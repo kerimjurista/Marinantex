@@ -789,7 +789,8 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
     }
   }
 
-  async function generateDraft() {
+  const replaceDialog = useRef<HTMLDialogElement>(null);
+  async function generateDraft(confirmed = false) {
     setActionMessage(null);
     const blocking = allBlockingErrors(form);
     if (blocking.length > 0) {
@@ -800,11 +801,10 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
       return;
     }
 
-    if (
-      editableDraftText !== null &&
-      !window.confirm('Yeni taslak, düzenlediğiniz metnin yerine geçecek. Devam edilsin mi?')
-    )
+    if (editableDraftText !== null && !confirmed) {
+      replaceDialog.current?.showModal();
       return;
+    }
     if (editableDraftText !== null) setPreviousText(editableDraftText);
     if (owner === 'visitor' || !form.use_ai_refinement) {
       setResult(localDeterministicPreview);
@@ -982,7 +982,15 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
   }, [hasUnsavedChanges, restoreDone, currentSnapshot, form.storage_preference, persistWorkspace]);
 
   return (
-    <section className="min-w-0 space-y-4 [overflow-wrap:anywhere]">
+    <section className="min-w-0 space-y-4 [overflow-wrap:anywhere] [&_button]:whitespace-nowrap">
+      <dialog ref={replaceDialog} aria-labelledby="draft-replace-heading" className="m-auto w-[min(92vw,26rem)] rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 text-[var(--text)] backdrop:bg-black/50">
+        <h2 id="draft-replace-heading" className="text-lg font-semibold">Taslağı yenilemek istiyor musunuz?</h2>
+        <p className="my-4">Yeni taslak, düzenlediğiniz metnin yerine geçecek.</p>
+        <div className="flex justify-end gap-3">
+          <Button variant="outline" onClick={()=>replaceDialog.current?.close()}>Vazgeç</Button>
+          <Button onClick={()=>{ replaceDialog.current?.close(); void generateDraft(true); }}>Taslağı yenile</Button>
+        </div>
+      </dialog>
       <div className="relative 2xl:sticky 2xl:top-0 z-20 rounded-xl border border-[var(--border)] bg-[var(--surface)]/95 p-3 shadow-sm backdrop-blur">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 flex-wrap basis-full items-center gap-2">
@@ -1339,7 +1347,7 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
                     />
                   </label>
                   <div className="space-y-2">
-                    <p className="text-sm font-medium">Kronoloji (opsiyonel ama onerilir)</p>
+                    <p className="text-sm font-medium">Kronoloji (isteğe bağlı)</p>
                     {form.chronology.map((item, index) => (
                       <div
                         key={`chronology-${index}`}
@@ -1377,7 +1385,7 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
                       </div>
                     ))}
                     <Button type="button" variant="outline" onClick={addChronologyItem}>
-                      Satir Ekle
+                      Satır ekle
                     </Button>
                   </div>
                 </div>
@@ -1518,7 +1526,7 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
               {stepIndex === 5 ? (
                 <div className="space-y-3">
                   <div className="flex flex-wrap items-center gap-2">
-                    <Button onClick={generateDraft} disabled={isGenerating} className="gap-2">
+                    <Button onClick={() => void generateDraft()} disabled={isGenerating} className="gap-2">
                       <Sparkles className="h-4 w-4" />
                       {isGenerating ? 'Taslak hazırlanıyor...' : 'Taslağı oluştur veya yenile'}
                     </Button>
@@ -1632,7 +1640,7 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
                   Geri
                 </Button>
                 <div className="flex gap-2">
-                  <Button variant="outline" onClick={generateDraft} disabled={isGenerating}>
+                  <Button variant="outline" onClick={() => void generateDraft()} disabled={isGenerating}>
                     Hızlı Taslak
                   </Button>
                   <Button onClick={nextStep} disabled={(stepIndex === 2 && !normalized.event_summary) || stepIndex >= STEP_TITLES.length - 1}>

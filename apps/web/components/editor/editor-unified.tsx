@@ -28,7 +28,7 @@ import {
   type JSONContent,
   useEditor,
 } from "@tiptap/react";
-import { Loader2, Redo2, Sparkles, Undo2, WandSparkles } from "lucide-react";
+import { Bold, Italic, Underline as UnderlineIcon, Strikethrough, Loader2, Redo2, Sparkles, Undo2, WandSparkles } from "lucide-react";
 import StarterKit from "@tiptap/starter-kit";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -365,6 +365,7 @@ const QUICK_COLORS = [
 ];
 const LOCAL_DOCUMENT_INDEX_KEY = "editor-unified:document-index";
 const SAFE_LINK_PROTOCOLS = new Set(["http:", "https:", "mailto:", "tel:"]);
+const statusText: Record<DocStatus,string> = { DRAFT: "Taslak", REVIEW: "İnceleme", FINAL: "Kesinleşti", ARCHIVED: "Arşiv" };
 const DOC_STATUS_TRANSITIONS: Record<DocStatus, DocStatus[]> = {
   DRAFT: ["REVIEW", "ARCHIVED"],
   REVIEW: ["DRAFT", "ARCHIVED", "FINAL"],
@@ -1940,7 +1941,7 @@ export default function EditorUnified({
   }, [message]);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    if (typeof window === "undefined" || parentManaged) return;
     let active = true;
 
     const syncApiAvailability = async () => {
@@ -1964,7 +1965,7 @@ export default function EditorUnified({
       window.removeEventListener("focus", onFocus);
       window.removeEventListener("storage", onStorage);
     };
-  }, []);
+  }, [parentManaged]);
 
   const refreshDocumentList = useCallback(async () => {
     const local = readLocalDocumentIndex().map((item) => ({
@@ -2810,11 +2811,11 @@ export default function EditorUnified({
         method: "POST",
         body: JSON.stringify({}),
       }).catch(() => {
-        setMessage("Export isteği başarısız.");
+        setMessage("Dışa aktarma isteği başarısız.");
         return null;
       });
       if (!requested) {
-        setMessage("Export API yanıt vermedi.");
+        setMessage("Dışa aktarma API yanıt vermedi.");
         return;
       }
       await refreshExports();
@@ -2891,7 +2892,7 @@ export default function EditorUnified({
           `/documents/${docId}/exports/${exportId}/signed-url`,
         ).catch(() => null);
         if (!signed?.signedUrl) {
-          setMessage("Export indirme linki oluşturulamadı.");
+          setMessage("Dışa aktarma indirme linki oluşturulamadı.");
           return;
         }
         window.open(signed.signedUrl, "_blank", "noopener,noreferrer");
@@ -2899,7 +2900,7 @@ export default function EditorUnified({
           method: "POST",
           body: JSON.stringify({}),
         }).catch(() => null);
-        setMessage("Export indirme başlatıldı.");
+        setMessage("Dışa aktarma indirme başlatıldı.");
       } finally {
         setDownloadingExportId(null);
       }
@@ -2933,7 +2934,7 @@ export default function EditorUnified({
       if (nextStatus === status) return;
       const allowed = DOC_STATUS_TRANSITIONS[status] || [];
       if (!allowed.includes(nextStatus)) {
-        setMessage(`Durum gecisi geçersiz: ${status} -> ${nextStatus}`);
+        setMessage(`Durum geçişi geçersiz: ${status} -> ${nextStatus}`);
         return;
       }
       if (!apiAvailable) {
@@ -4203,6 +4204,7 @@ export default function EditorUnified({
       });
   }, [
     apiAvailable,
+    parentManaged,
     bookmarkReferences,
     documentBookmarks,
     buildCanonicalTree,
@@ -4842,7 +4844,7 @@ export default function EditorUnified({
         className={toolbarMenuTriggerClass(menu)}
         onClick={() => setOpenToolbarMenu((prev) => (prev === menu ? null : menu))}
         title={meta.tooltip}
-        aria-label={`${meta.label} menusu`}
+        aria-label={`${meta.label} menüsü`}
       >
         <span
           className={cn(
@@ -5387,9 +5389,9 @@ export default function EditorUnified({
                           <option value="3">H3</option>
                         </select>
                         <div className="grid grid-cols-4 gap-2">
-                          <Button label="B" onClick={() => editor?.chain().focus().toggleBold().run()} active={Boolean(editor?.isActive("bold"))} disabled={editorReadOnly} className="h-8 px-2" />
-                          <Button label="I" onClick={() => editor?.chain().focus().toggleItalic().run()} active={Boolean(editor?.isActive("italic"))} disabled={editorReadOnly} className="h-8 px-2" />
-                          <Button label="U" onClick={() => editor?.chain().focus().toggleUnderline().run()} active={Boolean(editor?.isActive("underline"))} disabled={editorReadOnly} className="h-8 px-2" />
+                          <Button label={<Bold size={16} aria-hidden />} ariaLabel="Kalın" title="Kalın" onClick={() => editor?.chain().focus().toggleBold().run()} active={Boolean(editor?.isActive("bold"))} disabled={editorReadOnly} className="h-8 px-2" />
+                          <Button label={<Italic size={16} aria-hidden />} ariaLabel="İtalik" title="İtalik" onClick={() => editor?.chain().focus().toggleItalic().run()} active={Boolean(editor?.isActive("italic"))} disabled={editorReadOnly} className="h-8 px-2" />
+                          <Button label={<UnderlineIcon size={16} aria-hidden />} ariaLabel="Altı çizili" title="Altı çizili" onClick={() => editor?.chain().focus().toggleUnderline().run()} active={Boolean(editor?.isActive("underline"))} disabled={editorReadOnly} className="h-8 px-2" />
                           <Button label="Kod" onClick={() => editor?.chain().focus().toggleCode().run()} active={Boolean(editor?.isActive("code"))} disabled={editorReadOnly} className="h-8 px-2" />
                         </div>
                         <div className="grid grid-cols-4 gap-2">
@@ -5405,7 +5407,7 @@ export default function EditorUnified({
                           <Button label="Alıntı" onClick={() => editor?.chain().focus().toggleBlockquote().run()} active={Boolean(editor?.isActive("blockquote"))} disabled={editorReadOnly} className="h-8 px-2" />
                         </div>
                         <div className="grid grid-cols-4 gap-2">
-                          <Button label="S" onClick={() => editor?.chain().focus().toggleStrike().run()} active={Boolean(editor?.isActive("strike"))} disabled={editorReadOnly} className="h-8 px-2" />
+                          <Button label={<Strikethrough size={16} aria-hidden />} ariaLabel="Üstü çizili" title="Üstü çizili" onClick={() => editor?.chain().focus().toggleStrike().run()} active={Boolean(editor?.isActive("strike"))} disabled={editorReadOnly} className="h-8 px-2" />
                           <Button label="Sub" onClick={() => editor?.chain().focus().toggleSubscript().run()} active={Boolean(editor?.isActive("subscript"))} disabled={editorReadOnly} className="h-8 px-2" />
                           <Button label="Sup" onClick={() => editor?.chain().focus().toggleSuperscript().run()} active={Boolean(editor?.isActive("superscript"))} disabled={editorReadOnly} className="h-8 px-2" />
                           <Button label="Task" onClick={() => editor?.chain().focus().toggleTaskList().run()} active={Boolean(editor?.isActive("taskList"))} disabled={editorReadOnly} className="h-8 px-2" />
@@ -5572,7 +5574,7 @@ export default function EditorUnified({
           </div>
 
           <Button
-            label={isFindBarOpen ? "Find Kapat" : "Find"}
+            label={isFindBarOpen ? "Bulmayı kapat" : "Bul"}
             onClick={() => {
               setIsFindBarOpen((prev) => {
                 const next = !prev;
@@ -5651,7 +5653,7 @@ export default function EditorUnified({
               onClick={() => setMode("edit")}
               disabled={!canEnterEdit}
             >
-              Edit
+              Düzenle
             </button>
             <button
               type="button"
@@ -5680,7 +5682,7 @@ export default function EditorUnified({
           />
           <div data-export-menu className="relative flex-1 md:flex-none">
             <Button
-              label={requestingExportFormat ? `${requestingExportFormat.toUpperCase()} Hazırlanıyor` : "Exportlar"}
+              label={requestingExportFormat ? `${requestingExportFormat.toUpperCase()} Hazırlanıyor` : "Dışa aktar"}
               onClick={() => {
                 setIsExportMenuOpen((prev) => !prev);
               }}
@@ -5843,15 +5845,15 @@ export default function EditorUnified({
                         <option value="3">H3</option>
                       </select>
                       <div className="grid grid-cols-3 gap-2">
-                        <Button label="B" onClick={() => editor?.chain().focus().toggleBold().run()} active={Boolean(editor?.isActive("bold"))} disabled={editorReadOnly} className="h-8 px-2" />
-                        <Button label="I" onClick={() => editor?.chain().focus().toggleItalic().run()} active={Boolean(editor?.isActive("italic"))} disabled={editorReadOnly} className="h-8 px-2" />
-                        <Button label="U" onClick={() => editor?.chain().focus().toggleUnderline().run()} active={Boolean(editor?.isActive("underline"))} disabled={editorReadOnly} className="h-8 px-2" />
+                        <Button label={<Bold size={16} aria-hidden />} ariaLabel="Kalın" title="Kalın" onClick={() => editor?.chain().focus().toggleBold().run()} active={Boolean(editor?.isActive("bold"))} disabled={editorReadOnly} className="h-8 px-2" />
+                        <Button label={<Italic size={16} aria-hidden />} ariaLabel="İtalik" title="İtalik" onClick={() => editor?.chain().focus().toggleItalic().run()} active={Boolean(editor?.isActive("italic"))} disabled={editorReadOnly} className="h-8 px-2" />
+                        <Button label={<UnderlineIcon size={16} aria-hidden />} ariaLabel="Altı çizili" title="Altı çizili" onClick={() => editor?.chain().focus().toggleUnderline().run()} active={Boolean(editor?.isActive("underline"))} disabled={editorReadOnly} className="h-8 px-2" />
                       </div>
                       <div className="grid grid-cols-4 gap-2">
                         <Button label="Kod" onClick={() => editor?.chain().focus().toggleCode().run()} active={Boolean(editor?.isActive("code"))} disabled={editorReadOnly} className="h-8 px-2" />
                         <Button label="Kod Blok" onClick={() => editor?.chain().focus().toggleCodeBlock().run()} active={Boolean(editor?.isActive("codeBlock"))} disabled={editorReadOnly} className="h-8 px-2" />
                         <Button label="Alıntı" onClick={() => editor?.chain().focus().toggleBlockquote().run()} active={Boolean(editor?.isActive("blockquote"))} disabled={editorReadOnly} className="h-8 px-2" />
-                        <Button label="S" onClick={() => editor?.chain().focus().toggleStrike().run()} active={Boolean(editor?.isActive("strike"))} disabled={editorReadOnly} className="h-8 px-2" />
+                        <Button label={<Strikethrough size={16} aria-hidden />} ariaLabel="Üstü çizili" title="Üstü çizili" onClick={() => editor?.chain().focus().toggleStrike().run()} active={Boolean(editor?.isActive("strike"))} disabled={editorReadOnly} className="h-8 px-2" />
                       </div>
                       <div className="grid grid-cols-2 gap-2">
                         <Button label="Liste" onClick={() => editor?.chain().focus().toggleBulletList().run()} active={Boolean(editor?.isActive("bulletList"))} disabled={editorReadOnly} className="h-8 px-2" />
@@ -5945,14 +5947,14 @@ export default function EditorUnified({
               <div className="flex min-w-max items-center gap-1.5">
                 {(
                   [
-                    ["workflow", "Workflow"],
+                    ["workflow", "İş akışı"],
                     ["versions", "Versiyonlar"],
-                    ["exports", "Export"],
+                    ["exports", "Dışa aktar"],
                     ["shares", "Paylaşım"],
                     ["library", "Kütüphane"],
                     ["collab", "İşbirliği"],
                     ["comments", "Yorumlar"],
-                    ["bookmarks", "Bookmark"],
+                    ["bookmarks", "Yer imi"],
                     ["notes", "Notlar"],
                     ["suggestions", "Öneriler"],
                   ] as const
@@ -5991,7 +5993,7 @@ export default function EditorUnified({
                 <p className="text-[11px] font-semibold text-slate-600">Durum</p>
                 <div className="mt-1 flex items-center gap-2">
                   <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
-                    {status}
+                    {statusText[status]}
                   </span>
                   <select
                     value={status}
@@ -6003,7 +6005,7 @@ export default function EditorUnified({
                   >
                     {[status, ...statusOptions].map((item) => (
                       <option key={item} value={item}>
-                        {item}
+                        {statusText[item]}
                       </option>
                     ))}
                   </select>
@@ -6031,7 +6033,7 @@ export default function EditorUnified({
                 <p className="text-[11px] font-semibold text-slate-600">Belge İşlemi</p>
                 <div className="mt-1 flex flex-wrap gap-1.5">
                   <Button
-                    label="Finalize"
+                    label="Kesinleştir"
                     onClick={() => {
                       void finalizeDocument();
                     }}
@@ -6039,7 +6041,7 @@ export default function EditorUnified({
                     className="h-7 px-2"
                   />
                   <Button
-                    label="Draft Kopya"
+                    label="Taslak kopyası"
                     onClick={() => {
                       void forkDraft();
                     }}
@@ -6148,7 +6150,7 @@ export default function EditorUnified({
               </div>
               <div className="max-h-40 space-y-1 overflow-auto rounded-lg border border-slate-200 bg-white p-1.5">
                 {exports.length === 0 ? (
-                  <p className="px-1 py-1 text-[11px] text-slate-500">Export kaydı bulunamadı.</p>
+                  <p className="px-1 py-1 text-[11px] text-slate-500">Dışa aktarma kaydı bulunamadı.</p>
                 ) : (
                   exports.map((item) => (
                     <div key={item.id} className="flex items-center justify-between rounded-md border border-slate-200 bg-slate-50 px-2 py-1">
@@ -7291,7 +7293,7 @@ export default function EditorUnified({
     return (
       <div className={embeddedContainerClass}>
         {toolbar}
-        {editor ? <BubbleMenu editor={editor} tippyOptions={{ duration: 120 }} className="flex gap-1 rounded-lg border border-slate-300 bg-white p-1 shadow-[0_10px_28px_rgba(15,23,42,0.16)]"><Button label="B" onClick={() => editor.chain().focus().toggleBold().run()} active={editor.isActive("bold")} /><Button label="I" onClick={() => editor.chain().focus().toggleItalic().run()} active={editor.isActive("italic")} /></BubbleMenu> : null}
+        {editor ? <BubbleMenu editor={editor} tippyOptions={{ duration: 120 }} className="flex gap-1 rounded-lg border border-slate-300 bg-white p-1 shadow-[0_10px_28px_rgba(15,23,42,0.16)]"><Button label={<Bold size={16} aria-hidden />} ariaLabel="Kalın" title="Kalın" onClick={() => editor.chain().focus().toggleBold().run()} active={editor.isActive("bold")} /><Button label={<Italic size={16} aria-hidden />} ariaLabel="İtalik" title="İtalik" onClick={() => editor.chain().focus().toggleItalic().run()} active={editor.isActive("italic")} /></BubbleMenu> : null}
         {editor ? <FloatingMenu editor={editor} tippyOptions={{ duration: 120 }} className="flex gap-1 rounded-lg border border-slate-300 bg-white p-1 shadow-[0_10px_28px_rgba(15,23,42,0.16)]"><Button label="H1" onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()} active={editor.isActive("heading", { level: 1 })} /><Button label="H2" onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()} active={editor.isActive("heading", { level: 2 })} /></FloatingMenu> : null}
         {canvas}
         {mention ? (
