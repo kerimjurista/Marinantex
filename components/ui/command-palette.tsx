@@ -1,5 +1,6 @@
 'use client';
 
+import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useRef, useState, type ElementType } from 'react';
 import { useGuest } from '@/components/guest/context';
 import { useRouter } from 'next/navigation';
@@ -110,9 +111,9 @@ export function CommandPalette() {
   const filtered = [...matches, ...filterItems(query)];
   const grouped = groupItems(filtered);
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-[14vh]"
+      className="fixed inset-0 z-[100] flex items-center justify-center p-3"
       onClick={() => setOpen(false)}
       role="dialog"
       aria-modal="true"
@@ -122,7 +123,7 @@ export function CommandPalette() {
 
       <div
         className={cn(
-          'relative z-10 mx-4 w-full max-w-xl overflow-hidden rounded-[var(--radius-md)] border border-[var(--main-border,var(--border))]',
+          'relative z-10 mx-4 w-full max-w-xl max-h-[90dvh] overflow-y-auto rounded-[var(--radius-md)] border border-[var(--main-border,var(--border))]',
           'bg-[color-mix(in_srgb,var(--main-surface-3,var(--surface)),transparent_2%)] shadow-[var(--shadow-elev-3)] backdrop-blur-[var(--blur-heavy)]',
           'animate-fade-in-scale',
         )}
@@ -193,10 +194,10 @@ export function CommandPalette() {
         </div>
 
         <div className="border-t border-[var(--main-border,var(--border))] px-4 py-2 text-[10px] text-[var(--main-muted,var(--secondary))]">
-          Ctrl/Cmd + K: ac - ESC: kapat
+          Ctrl/Cmd + K ile aç · Esc ile kapat
         </div>
       </div>
-    </div>
+    </div>, document.body
   );
 }
 
