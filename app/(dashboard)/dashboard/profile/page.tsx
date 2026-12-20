@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { NobleraiPreferences } from '@/components/settings/noblerai-preferences';
 import { AppearanceSettingsPanel } from '@/components/settings/appearance-settings-panel';
 
 const USERNAME_PATTERN = /^[a-z0-9._]+$/;
@@ -11,6 +12,7 @@ const USERNAME_PATTERN = /^[a-z0-9._]+$/;
 type ProfilePayload = {
   profile: {
     id: string;
+    unlimitedDaily?: boolean;
     fullName: string;
     username: string | null;
     email: string | null;
@@ -19,6 +21,15 @@ type ProfilePayload = {
 };
 
 export default function ProfilePage() {
+  const [unlimited, setUnlimited] = useState(false);
+  const [showPro, setShowPro] = useState(false);
+  useEffect(() => {
+    const syncPlan = () => setShowPro(window.location.hash === '#plan-detay');
+    syncPlan();
+    window.addEventListener('hashchange', syncPlan);
+    return () => window.removeEventListener('hashchange', syncPlan);
+  }, []);
+  const [owner, setOwner] = useState('');
   const [fullName, setFullName] = useState('');
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
@@ -42,24 +53,26 @@ export default function ProfilePage() {
         const payload = (await response.json()) as ProfilePayload & { error?: string };
 
         if (!response.ok || !payload.profile) {
-          setMessage(payload.error ?? 'Profil bilgisi yuklenemedi.');
+          setMessage(payload.error ?? 'Profil bilgisi yüklenemedi.');
           setIsLoading(false);
           return;
         }
 
+        setOwner(payload.profile.id);
+        setUnlimited(payload.profile.unlimitedDaily === true);
         setFullName(payload.profile.fullName ?? '');
         setUsername(payload.profile.username ?? '');
         setEmail(payload.profile.email ?? '');
         setRole(payload.profile.role ?? '');
       } catch {
-        setMessage('Profil bilgisi yuklenemedi.');
+        setMessage('Profil bilgisi yüklenemedi.');
       } finally {
         setIsLoading(false);
       }
     }
 
     loadProfile().catch(() => {
-      setMessage('Profil bilgisi yuklenemedi.');
+      setMessage('Profil bilgisi yüklenemedi.');
       setIsLoading(false);
     });
   }, []);
@@ -68,12 +81,12 @@ export default function ProfilePage() {
     event.preventDefault();
 
     if (fullName.trim().length < 2) {
-      setMessage('Ad soyad en az 2 karakter olmali.');
+      setMessage('Ad soyad en az 2 karakter olmalı.');
       return;
     }
 
     if (!usernameValid) {
-      setMessage('Kullanici adi sadece a-z, 0-9, . ve _ icerebilir; minimum 3 karakter olmalidir.');
+      setMessage('Kullanıcı adı en az 3 karakter olmalıdır. Yalnızca a-z, 0-9, nokta ve alt çizgi kullanabilirsiniz.');
       return;
     }
 
@@ -93,7 +106,7 @@ export default function ProfilePage() {
       const payload = (await response.json()) as ProfilePayload & { error?: string };
 
       if (!response.ok || !payload.profile) {
-        setMessage(payload.error ?? 'Profil guncellenemedi.');
+        setMessage(payload.error ?? 'Profil güncellenemedi.');
         return;
       }
 
@@ -101,9 +114,9 @@ export default function ProfilePage() {
       setUsername(payload.profile.username ?? '');
       setEmail(payload.profile.email ?? email);
       setRole(payload.profile.role ?? role);
-      setMessage('Profil basariyla guncellendi.');
+      setMessage('Profil başarıyla güncellendi.');
     } catch {
-      setMessage('Profil guncellenemedi.');
+      setMessage('Profil güncellenemedi.');
     } finally {
       setIsSubmitting(false);
     }
@@ -111,14 +124,58 @@ export default function ProfilePage() {
 
   return (
     <main className="space-y-4">
+      <section
+        id="pro"
+        className="scroll-mt-24 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 target:ring-2 target:ring-[var(--primary)]"
+      >
+        {unlimited ? (
+          <div>
+            <h2 className="text-xl font-semibold">Noblerai · Sınırsız</h2>
+            <p className="mt-1 text-sm">
+              Günlük soru sınırınız yok. Dakikalık ve hizmet sağlayıcı sınırları geçerlidir.
+            </p>
+          </div>
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <p className="text-xs font-medium uppercase tracking-widest text-[var(--secondary)]">
+                  Noblerai · Ücretsiz plan
+                </p>
+                <h2 className="mt-1 text-xl font-semibold">Lexlieu Pro</h2>
+                <p className="mt-1 text-sm">Günde 10 soru hakkınız Türkiye saatiyle 00.00’da yenilenir.</p>
+              </div>
+              <a
+                aria-expanded={showPro}
+                aria-controls="plan-detay"
+                href="#plan-detay"
+                className="rounded-xl border border-[var(--border)] px-4 py-2 text-sm font-semibold"
+              >
+                Pro’ya yükselt
+              </a>
+            </div>
+            <div
+              id="plan-detay"
+              hidden={!showPro}
+              className="mt-4 scroll-mt-24 border-t border-[var(--border)] pt-4 text-sm"
+            >
+              <h3 className="font-semibold">Daha fazla soru hakkı</h3>
+              <p className="mt-1">Pro planı henüz satışa açılmadı. Mevcut planınızı kullanmaya devam edebilirsiniz.</p>
+              <a className="mt-3 inline-block underline" href="#pro">
+                Kapat
+              </a>
+            </div>
+          </>
+        )}
+      </section>
       <Card className="border-[var(--border)] shadow-sm">
         <CardHeader>
-          <CardTitle>Profil Ayarlari</CardTitle>
-          <p className="text-sm text-[var(--secondary)]">Ad soyad ve kullanici adi bilgilerinizi guncelleyin.</p>
+          <CardTitle>Profil Ayarları</CardTitle>
+          <p className="text-sm text-[var(--secondary)]">Adınızı, soyadınızı ve kullanıcı adınızı güncelleyin.</p>
         </CardHeader>
         <CardContent>
           {isLoading ? (
-            <p className="text-sm text-[var(--secondary)]">Yukleniyor...</p>
+            <p className="text-sm text-[var(--secondary)]">Yükleniyor...</p>
           ) : (
             <form onSubmit={saveProfile} className="space-y-3">
               <div>
@@ -136,7 +193,7 @@ export default function ProfilePage() {
 
               <div>
                 <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--secondary)]">
-                  Kullanici Adi
+                  Kullanıcı adı
                 </label>
                 <Input
                   value={username}
@@ -145,17 +202,15 @@ export default function ProfilePage() {
                   minLength={3}
                   maxLength={40}
                 />
-                <p className="mt-1 text-xs text-[var(--secondary)]">
-                  Opsiyonel. Sadece a-z, 0-9, . ve _ kullanin.
-                </p>
+                <p className="mt-1 text-xs text-[var(--secondary)]">Opsiyonel. Sadece a-z, 0-9, . ve _ kullanın.</p>
                 {usernameProvided && !usernameValid ? (
-                  <p className="mt-1 text-xs text-[var(--warning)]">Kullanici adi formati gecersiz.</p>
+                  <p className="mt-1 text-xs text-[var(--warning)]">Kullanıcı adı biçimi geçersiz.</p>
                 ) : null}
               </div>
 
               <div>
                 <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--secondary)]">
-                  E-Posta
+                  E-posta
                 </label>
                 <Input value={email} readOnly />
               </div>
@@ -165,7 +220,15 @@ export default function ProfilePage() {
                   Rol
                 </label>
                 <Input
-                  value={role === 'lawyer' ? 'Avukat' : role === 'assistant' ? 'Asistan' : role === 'client' ? 'Muvekkil' : '-'}
+                  value={
+                    role === 'lawyer'
+                      ? 'Avukat'
+                      : role === 'assistant'
+                        ? 'Asistan'
+                        : role === 'client'
+                          ? 'Müvekkil'
+                          : '-'
+                  }
                   readOnly
                 />
               </div>
@@ -182,6 +245,7 @@ export default function ProfilePage() {
         </CardContent>
       </Card>
 
+      {owner && <NobleraiPreferences owner={owner} />}
       <AppearanceSettingsPanel />
     </main>
   );

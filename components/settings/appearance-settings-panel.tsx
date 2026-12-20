@@ -18,22 +18,22 @@ import {
 
 const THEME_COPY: Record<(typeof THEME_OPTIONS)[number]['value'], { blurb: string; swatch: string }> = {
   'dark-mode': {
-    blurb: 'Premium koyu tonlar ve soft kontrast.',
+    blurb: 'Koyu arka plan ve yumuşak kontrast.',
     swatch:
       'linear-gradient(135deg, #0b1220 0%, #17213a 55%, #2f57ff 100%)',
   },
   'light-mode': {
-    blurb: 'Temiz, sade ve profesyonel aydinlik deneyim.',
+    blurb: 'Açık arka plan ve sade renkler.',
     swatch:
       'linear-gradient(135deg, #f8fbff 0%, #eef4fc 60%, #5f9bff 100%)',
   },
   'young-mode': {
-    blurb: 'Canli ama dengeli renk dili ile dinamik gorunum.',
+    blurb: 'Canlı renkler ve belirgin vurgular.',
     swatch:
       'linear-gradient(135deg, #eef3ff 0%, #cfd9ff 55%, #ff5f8a 100%)',
   },
   'reading-mode': {
-    blurb: 'Uzun sureli okumada gozu yormayan sicak tonlar.',
+    blurb: 'Uzun okumalar için sıcak tonlar.',
     swatch:
       'linear-gradient(135deg, #fefaf2 0%, #f3e8d2 60%, #b88e58 100%)',
   },
@@ -57,14 +57,14 @@ export function AppearanceSettingsPanel() {
       <CardHeader>
         <div className="flex items-center justify-between gap-3">
           <div>
-            <CardTitle>Gorunum ve Tema Ayarlari</CardTitle>
+            <CardTitle>Görünüm ve Tema Ayarları</CardTitle>
             <p className="mt-1 text-sm text-[var(--main-muted,var(--secondary))]">
-              Tema, tipografi ve erisilebilirlik tercihleri tum uygulamaya aninda uygulanir.
+              Tema, tipografi ve erişilebilirlik tercihleri tüm uygulamaya anında uygulanır.
             </p>
           </div>
           <Button type="button" variant="outline" size="sm" onClick={resetSettings}>
             <RotateCcw className="h-4 w-4" />
-            Sifirla
+            Sıfırla
           </Button>
         </div>
       </CardHeader>
@@ -116,7 +116,7 @@ export function AppearanceSettingsPanel() {
 
           <div>
             <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--main-muted,var(--secondary))]">
-              Yazi Font Ailesi
+              Yazı tipi
             </label>
             <Select
               value={settings.fontFamily}
@@ -133,7 +133,7 @@ export function AppearanceSettingsPanel() {
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--main-muted,var(--secondary))]">Font Boyutu</label>
+            <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--main-muted,var(--secondary))]">Yazı boyutu</label>
             <Select
               value={settings.fontSize}
               onChange={(event) => setFontSize(event.target.value as (typeof FONT_SIZE_OPTIONS)[number]['value'])}
@@ -147,7 +147,7 @@ export function AppearanceSettingsPanel() {
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--main-muted,var(--secondary))]">Satir Yuksekligi</label>
+            <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--main-muted,var(--secondary))]">Satır yüksekliği</label>
             <Select
               value={settings.lineHeight}
               onChange={(event) =>
@@ -163,7 +163,7 @@ export function AppearanceSettingsPanel() {
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--main-muted,var(--secondary))]">Sidebar Yogunlugu</label>
+            <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--main-muted,var(--secondary))]">Kenar çubuğu yoğunluğu</label>
             <Select
               value={settings.sidebarDensity}
               onChange={(event) =>
@@ -200,8 +200,8 @@ export function AppearanceSettingsPanel() {
         <div className="grid grid-cols-1 gap-3 md:grid-cols-1">
           <div className="flex items-center justify-between rounded-[var(--radius-sm)] border border-[var(--main-border,var(--border))] bg-[color-mix(in_srgb,var(--main-surface-3,var(--surface)),transparent_4%)] px-3 py-2">
             <div>
-              <p className="text-sm font-medium text-[var(--main-text,var(--text))]">Animasyonlari azalt</p>
-              <p className="text-xs text-[var(--main-muted,var(--secondary))]">Hareketli gecisleri minimuma indirir.</p>
+              <p className="text-sm font-medium text-[var(--main-text,var(--text))]">Animasyonları azalt</p>
+              <p className="text-xs text-[var(--main-muted,var(--secondary))]">Hareketli geçişleri azaltır.</p>
             </div>
             <Toggle checked={settings.reduceMotion} onCheckedChange={setReduceMotion} />
           </div>

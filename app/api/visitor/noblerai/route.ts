@@ -1,0 +1,115 @@
+import { requiresAIChallenge } from '@/lib/hukuk-ai/challenge';
+import { botCheck } from '@/lib/security/bot-check';
+import { createHmac, randomUUID } from 'node:crypto';
+import { isIP } from 'node:net';
+import { createClient } from '@supabase/supabase-js';
+import { serverEnv } from '@/lib/config/env.server';
+import {
+  context,
+  introduction,
+  modes,
+  sanitize,
+  sensitive,
+  warning,
+  writingTask,
+} from '@/lib/hukuk-ai/context';
+import { generate } from '@/lib/hukuk-ai/providers';
+import { z } from 'zod';
+
+export const maxDuration = 60;
+const text = z.string().trim().min(1).max(4000);
+const ask = z.object({
+  action: z.literal('ask'),
+  question: text,
+  anonymous: z.literal(true),
+  backup: z.boolean().default(false),
+  mode: z.string().refine((m) => modes.includes(m)),
+  document: z.object({ content: z.string().trim().min(1).max(100000) }).optional(),
+  prior: z
+    .array(z.object({ question: text, answer: z.string().max(12000) }))
+    .max(3)
+    .default([]),
+});
+const headers = { 'Cache-Control': 'private, no-store' };
+const fail = (error: string, status = 400) => Response.json({ error }, { status, headers });
+export async function POST(req: Request) {
+  if (
+    req.headers.get('x-lexlieu-local') !== 'anonymous' ||
+    !req.headers.get('content-type')?.startsWith('application/json') ||
+    req.headers.get('sec-fetch-site') === 'cross-site'
+  )
+    return fail('Oturum değişti. Sayfayı yenileyin.', 403);
+  const address = (req.headers.get('x-vercel-forwarded-for') || (!process.env.VERCEL ? '127.0.0.1' : ''))
+    .split(',')[0]
+    .trim();
+  if (!isIP(address) || !serverEnv.SUPABASE_SERVICE_KEY) return fail('Kota doğrulanamadı.', 503);
+  const f = createHmac('sha256', serverEnv.SUPABASE_SERVICE_KEY)
+    .update('noblerai-visitor:' + address)
+    .digest('hex');
+  const db = createClient(serverEnv.NEXT_PUBLIC_SUPABASE_URL!, serverEnv.SUPABASE_SERVICE_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const ticket = randomUUID();
+  const slot = async (op: string) => (await db.rpc('noblerai_slot', { f, ticket, op }).throwOnError()).data;
+  let reserved = false;
+  try {
+    if (Number(req.headers.get('content-length')) > 600000) return fail('İstek çok büyük.');
+    const data = await req.json();
+    if (data.action === 'list') {
+      const { data: row } = await db
+        .from('noblerai_meter')
+        .select('used')
+        .eq('fingerprint', f)
+        .maybeSingle()
+        .throwOnError();
+      return Response.json({ threads: [], admin: false, used: row?.used ?? 0, limit: 3 }, { headers });
+    }
+    const parsed = ask.safeParse(data);
+    if (!parsed.success) return fail('Mesajınızı ve anonim içerik onayını kontrol edin.');
+    if (parsed.data.action === 'ask' && requiresAIChallenge() && !(await botCheck(req.headers.get('x-turnstile-token'), 'noblerai')))
+      return fail('Güvenlik kontrolü başarısız. Tekrar deneyin.', 403);
+    const { question, mode, document, prior } = parsed.data;
+    const doc = document?.content || '';
+    if ([question, doc, ...prior.map((t) => t.question)].some((s) => sensitive(s) || sanitize(s) !== s))
+      return fail(warning);
+    const history = prior.map((t) => ({
+      ...t,
+      state: 'done',
+      answer: sanitize(t.answer)
+        .split('\n')
+        .filter((l) => !sensitive(l))
+        .join('\n'),
+    }));
+    const health = await db.from('hai_health').select('*').throwOnError();
+    const n = await slot('take');
+    if (typeof n !== 'number' || n < 0)
+      return fail('Devam eden bir isteğiniz var veya üç deneme hakkınız doldu.', 429);
+    reserved = true;
+    const identity = !doc && introduction(question);
+    const result = identity
+      ? { state: 'done', answer: identity }
+      : await generate(
+          context(history, question, mode, doc, []),
+          !!doc,
+          health.data || [],
+          req.signal,
+          () => {},
+          () => {},
+          writingTask(question, mode, !!doc),
+          history.at(-1)?.answer.split(/\s+/).length || 0,
+          parsed.data.backup && !doc ? question : null,
+        );
+    if (result.state !== 'done' || !result.answer)
+      return fail('Yanıt tamamlanamadı. Deneme hakkınız korunuyor.', 503);
+    if ((await slot('done')) !== n + 1) return fail('Kota doğrulanamadı.', 503);
+    reserved = false;
+    const frames = [{ token: result.answer }, { thread: ticket, state: 'done', sources: [] }];
+    return new Response(frames.map((v) => 'data: ' + JSON.stringify(v) + '\n\n').join(''), {
+      headers: { ...headers, 'Content-Type': 'text/event-stream; charset=utf-8' },
+    });
+  } catch {
+    return fail('İstek tamamlanamadı. Lütfen tekrar deneyin.', 503);
+  } finally {
+    if (reserved) await slot('release').catch(() => {});
+  }
+}

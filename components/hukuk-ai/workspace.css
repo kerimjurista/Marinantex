@@ -1,0 +1,892 @@
+.hai {
+  --line: var(--border);
+  --wash: color-mix(in srgb, var(--primary) 6%, var(--surface));
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - 8.5rem);
+  min-height: 450px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  overflow: hidden;
+  color: var(--text);
+  background: var(--surface);
+  font-size: 15px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  container-type: inline-size;
+}
+.hai * {
+  min-width: 0;
+}
+.hai :is(button, summary) {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font: inherit;
+  font-size: 13px;
+  min-height: 32px;
+  border-radius: 9px;
+  padding: 6px 8px;
+  transition: background-color 0.16s;
+  text-align: left;
+}
+.hai button:hover,
+.hai summary:hover,
+.hai [aria-pressed='true'],
+.hai .is-active {
+  background: var(--wash);
+  color: var(--primary);
+}
+.hai button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.hai svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+.hai :focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+.hai .hai-main {
+  background: var(--primary);
+  color: var(--primary-foreground, #fff);
+  font-weight: 600;
+}
+.hai .hai-main:hover {
+  filter: brightness(0.92);
+}
+.hai-bar,
+.hai-row,
+.hai-tools,
+.hai-by {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.hai-bar {
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+  flex: none;
+}
+.hai-bar strong {
+  white-space: nowrap;
+}
+.hai-title {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-left: 10px;
+  font-size: 13px;
+  opacity: 0.8;
+}
+.hai details {
+  position: relative;
+}
+.hai details div {
+  position: absolute;
+  right: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  z-index: 5;
+  border-radius: 12px;
+  padding: 6px;
+  box-shadow: 0 8px 22px #0001;
+  display: flex;
+}
+.hai-body {
+  position: relative;
+  display: flex;
+  min-height: 0;
+  flex: 1;
+}
+.hai-side {
+  width: 238px;
+  border-right: 1px solid var(--line);
+  background: var(--surface);
+  overflow: auto;
+  flex: none;
+  padding: 14px;
+  font-size: 13px;
+}
+.hai-side.right {
+  border-right: 0;
+  border-left: 1px solid var(--line);
+  width: 285px;
+}
+.hai-side .hai-row {
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.hai-side .hai-main {
+  width: 100%;
+  margin-bottom: 12px;
+}
+.hai-side :is(input, select),
+.hai select {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 7px;
+  color: inherit;
+  max-width: 100%;
+  font-size: 13px;
+}
+.hai h4 {
+  font-weight: 600;
+  margin: 18px 0 6px;
+}
+.hai-side a {
+  display: block;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  margin: 7px 0;
+}
+.hai-thread {
+  border-radius: 10px;
+  border-bottom: 1px solid var(--line);
+  padding-block: 4px;
+}
+.hai-thread > button {
+  justify-content: start;
+  width: 100%;
+}
+.hai-thread svg {
+  width: 14px;
+  height: 14px;
+}
+.hai-thread > div {
+  opacity: 0.76;
+}
+.hai-center {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.hai-feed {
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+  padding: 0 22px;
+}
+.hai-start,
+.hai article,
+.hai-bottom {
+  width: 100%;
+  margin: auto;
+  max-width: 810px;
+}
+.hai-start {
+  display: flex;
+  min-height: 100%;
+  flex-direction: column;
+  justify-content: center;
+  padding: 24px 0;
+}
+.hai-start h2 {
+  font:
+    500 clamp(26px, 3.6cqw, 38px)/1.2 Georgia,
+    serif;
+  letter-spacing: -0.03em;
+  text-align: center;
+}
+.hai-start p {
+  text-align: center;
+  margin: 10px auto 24px;
+  max-width: 490px;
+  opacity: 0.84;
+}
+.hai-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.hai-grid button {
+  border: 1px solid var(--line);
+  padding: 11px 14px;
+  justify-content: flex-start;
+  gap: 13px;
+  font-size: 14px;
+  font-weight: 550;
+}
+.hai-grid svg {
+  width: 20px;
+  height: 20px;
+  color: var(--primary);
+}
+.hai small {
+  display: block;
+  font-weight: 400;
+  font-size: 12px;
+  opacity: 0.8;
+}
+.hai-bottom {
+  padding: 10px 18px 12px;
+  max-height: 57%;
+  overflow: auto;
+}
+.hai-bottom form {
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: 0 3px 16px #00000009;
+}
+.hai-bottom form:focus-within {
+  border-color: var(--primary);
+}
+.hai-bottom .hai-row {
+  justify-content: space-between;
+}
+.hai-row small {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.hai-bottom textarea {
+  width: 100%;
+  display: block;
+  resize: none;
+  padding: 6px;
+  color: inherit;
+  font: inherit;
+  background: transparent;
+  border: none;
+  outline: none;
+}
+.hai-bottom form textarea {
+  min-height: 45px;
+}
+.hai-bottom select {
+  max-width: 56%;
+  text-overflow: ellipsis;
+}
+.hai-bottom input[hidden] {
+  display: none;
+}
+.hai-consent {
+  display: block;
+  margin: 8px 0 4px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.hai-consent input {
+  vertical-align: middle;
+  accent-color: var(--primary);
+}
+.hai-bottom > small {
+  text-align: center;
+  font-size: 11px;
+}
+.hai article {
+  padding: 20px 0;
+}
+.hai-question {
+  white-space: pre-wrap;
+  width: fit-content;
+  margin-left: auto;
+  max-width: 90%;
+  border-radius: 18px 18px 3px 18px;
+  background: var(--wash);
+  padding: 12px 16px;
+}
+.hai-tools {
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-top: 5px;
+}
+.hai-tools.end {
+  justify-content: flex-end;
+}
+.hai-by {
+  font-size: 14px;
+  font-weight: 600;
+}
+.hai-markdown {
+  line-height: 1.75;
+  overflow-x: auto;
+  font-size: 16px;
+}
+.hai-markdown :is(h1, h2, h3, h4) {
+  font-weight: 650;
+  font-size: 1.1em;
+  margin: 1em 0 0.3em;
+}
+.hai-markdown :is(ul, ol) {
+  padding-left: 24px;
+  list-style: revert;
+}
+.hai-markdown p {
+  margin: 10px 0;
+}
+.hai-markdown :is(th, td) {
+  padding: 7px;
+  border: 1px solid var(--line);
+}
+.hai-markdown blockquote,
+.hai-markdown pre {
+  background: var(--wash);
+  padding: 10px;
+  border-left: 3px solid var(--primary);
+  white-space: pre-wrap;
+}
+.hai .hai-down {
+  align-self: center;
+  border: 1px solid var(--line);
+}
+.hai .hai-shade {
+  display: none;
+}
+@container (max-width:960px) {
+  .hai-body .hai-side {
+    position: absolute;
+    inset: 0 auto 0 0;
+    z-index: 4;
+    width: min(88%, 320px);
+  }
+  .hai-body .right {
+    left: auto;
+    right: 0;
+  }
+  .hai-body .hai-shade {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    background: #0003;
+  }
+}
+@container (max-width:570px) {
+  .hai-grid {
+    grid-template-columns: 1fr;
+  }
+  .hai-grid button {
+    padding: 9px 12px;
+  }
+  .hai-feed {
+    padding: 0 12px;
+  }
+  .hai-start {
+    padding: 18px 0;
+  }
+  .hai-bottom {
+    padding: 6px 9px;
+  }
+  .hai-bottom textarea {
+    font-size: 16px;
+  }
+  .hai-bar {
+    padding: 7px;
+    gap: 2px;
+  }
+  .hai-title {
+    visibility: hidden;
+    margin: 0;
+  }
+  .hai select {
+    max-width: 46%;
+    font-size: 12px;
+  }
+  .hai-consent {
+    font-size: 11px;
+  }
+}
+@media (max-width: 767px) {
+  .hai {
+    height: calc(100dvh - 6.5rem);
+    border-radius: 14px;
+  }
+}
+html[data-theme='dark-mode'] .hai {
+  --wash: #21384a;
+  --primary: #a5deda;
+}
+html[data-theme='dark-mode'] .hai .hai-main {
+  background: #a5deda;
+  color: #102437;
+}
+html[data-theme='dark-mode'] .hai :is(button[aria-pressed='true'], .is-active, button:not(.hai-main):hover) {
+  background: var(--wash);
+  color: #f0fffc;
+}
+.hai .hai-grid button[aria-pressed='true'] {
+  border-color: var(--primary);
+}
+@media (forced-colors: active) {
+  .hai button[aria-pressed='true'] {
+    outline: 2px solid Highlight;
+  }
+}
+
+/* Fill the actual workspace height, including when the dashboard header wraps. */
+.lex-workspace:has(.hai) {
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+.lex-workspace .app-main-pane:has(.hai) {
+  min-height: 0;
+  overflow: hidden;
+}
+.lex-workspace .app-main-content:has(.hai) {
+  min-height: 0;
+  display: flex;
+  padding: 0;
+  overflow: hidden;
+}
+.lex-workspace .app-main-content:has(.hai) > div {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  max-width: none;
+  width: 100%;
+}
+.lex-workspace .app-main-content .hai {
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  max-width: none;
+  border: 0;
+  border-radius: 0;
+}
+.lex-workspace .app-main-pane:has(.hai-full) {
+  z-index: 48;
+}
+.lex-workspace .app-main-content .hai.hai-full {
+  position: fixed;
+  z-index: 49;
+  inset: 0;
+  height: 100dvh;
+}
+.hai .hai-bar {
+  padding: 9px clamp(8px, 2vw, 30px);
+}
+.hai .hai-bar strong {
+  font:
+    600 21px var(--font-serif, Georgia),
+    serif;
+  letter-spacing: -0.045em;
+}
+.hai .hai-bottom,
+.hai .hai-start,
+.hai .hai-feed article {
+  max-width: min(1060px, 96%);
+}
+.hai .hai-bottom {
+  padding: 8px 10px max(12px, env(safe-area-inset-bottom));
+}
+.hai .hai-bottom form {
+  background: var(--surface);
+  box-shadow: 0 3px 16px #0928300a;
+}
+.hai .hai-bottom form textarea {
+  border: 0;
+  box-shadow: none;
+  outline: 0;
+  min-height: 40px;
+}
+.hai .hai-consent {
+  font-size: 12px;
+  line-height: 1.45;
+}
+.hai .hai-by {
+  gap: 9px;
+  font-weight: 600;
+  min-height: 34px;
+}
+.hai .hai-by svg {
+  color: var(--primary);
+}
+.hai .hai-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+}
+.hai .hai-brand svg {
+  color: var(--primary);
+  width: 21px;
+  height: 21px;
+}
+.hai .hai-center {
+  background: radial-gradient(
+    ellipse at 50% 0%,
+    color-mix(in srgb, var(--primary) 6%, transparent),
+    transparent 72%
+  );
+  container-type: inline-size;
+}
+.hai-intro {
+  position: relative;
+  padding-inline: 40px;
+}
+.hai .hai-intro button {
+  position: absolute;
+  top: 0;
+  right: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  width: 34px;
+  height: 34px;
+}
+.hai-quiet {
+  display: grid;
+  place-items: center;
+  min-height: 100%;
+}
+.hai .hai-quiet button {
+  background: var(--wash);
+  border-radius: 100px;
+  padding: 9px 17px;
+}
+.hai .hai-grid {
+  gap: 12px;
+}
+.hai .hai-grid button {
+  border-radius: 16px;
+  background: var(--surface);
+  padding: 14px;
+  box-shadow: 0 2px 6px #102d3805;
+  transition:
+    border-color 0.18s,
+    box-shadow 0.18s;
+}
+.hai .hai-grid button:is(:hover, [aria-pressed='true']) {
+  background: var(--wash);
+  border-color: var(--primary);
+  box-shadow: 0 4px 16px #102d3809;
+}
+.hai .hai-grid svg {
+  width: 36px;
+  height: 36px;
+  padding: 8px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
+}
+.hai .hai-bottom form {
+  border-radius: 24px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--primary) 22%, var(--line));
+  box-shadow:
+    0 8px 28px #0928300d,
+    0 2px 5px #09283008;
+}
+.hai .hai-bottom form:focus-within {
+  border-color: var(--primary);
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--primary) 10%, transparent),
+    0 10px 30px #0928300d;
+}
+.hai .hai-bottom form .hai-row {
+  margin-top: 6px;
+  gap: 9px;
+}
+.hai .hai-bottom form select,
+.hai .hai-bottom form button[type='button'] {
+  background: var(--wash);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  min-height: 36px;
+  padding: 5px 10px;
+}
+.hai .hai-submit {
+  flex: none;
+  min-height: 44px;
+  padding: 0 19px;
+  border-radius: 99px !important;
+  background: linear-gradient(125deg, #123b40, #12665f);
+  color: white;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  gap: 9px;
+  box-shadow:
+    0 4px 12px #073b3826,
+    inset 0 1px 0 #ffffff35;
+  transition:
+    transform 0.18s,
+    box-shadow 0.18s;
+}
+.hai .hai-submit svg {
+  width: 19px;
+  height: 19px;
+}
+.hai .hai-submit:disabled {
+  opacity: 0.65;
+}
+.hai .hai-submit:not(:disabled):hover {
+  transform: translateY(-1px);
+  color: white;
+  background: #105450;
+  box-shadow: 0 6px 16px #103c4533;
+}
+.hai .hai-submit:active {
+  transform: scale(0.98);
+}
+html[data-theme='dark-mode'] .hai button.hai-submit {
+  background: #a5deda;
+  color: #122b37;
+}
+@container (min-width: 900px) {
+  .hai .hai-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .hai .hai-grid button {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-start;
+    gap: 12px;
+    padding: 17px;
+  }
+}
+@container (max-width: 570px) {
+  .hai .hai-submit {
+    width: 44px;
+    padding: 0;
+  }
+  .hai .hai-submit span {
+    display: none;
+  }
+  .hai .hai-grid button {
+    padding: 10px;
+  }
+  .hai .hai-grid {
+    gap: 8px;
+  }
+  .hai .hai-bottom form select {
+    max-width: 43%;
+  }
+  .hai .hai-bottom form .hai-row {
+    gap: 5px;
+  }
+  .hai .hai-intro p {
+    font-size: 13px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hai .hai-submit {
+    transition: none;
+  }
+}
+.hai svg.hai-pen {
+  width: 49px;
+  height: 36px;
+  overflow: visible;
+}
+.hai-nib {
+  offset-path: path('M3 30 Q6 24 9 29 T15 28 Q18 22 21 28 T27 27 Q30 23 33 29 L38 28');
+  offset-rotate: 0deg;
+  offset-anchor: 0px 0px;
+  transform-origin: 0 0;
+  animation:
+    hai-write 1.9s linear infinite,
+    hai-tilt 0.44s ease-in-out alternate infinite;
+}
+.hai-stroke {
+  stroke-dasharray: 1;
+  animation: hai-ink 1.9s linear infinite;
+}
+@keyframes hai-write {
+  0% {
+    offset-distance: 0%;
+  }
+  17% {
+    offset-distance: 24%;
+  }
+  35% {
+    offset-distance: 43%;
+  }
+  54% {
+    offset-distance: 73%;
+  }
+  76%,
+  83% {
+    offset-distance: 100%;
+    translate: 0 0;
+  }
+  92% {
+    offset-distance: 55%;
+    translate: 0 -4px;
+  }
+  100% {
+    offset-distance: 0%;
+    translate: 0 0;
+  }
+}
+@keyframes hai-ink {
+  0% {
+    stroke-dashoffset: 1;
+    opacity: 1;
+  }
+  17% {
+    stroke-dashoffset: 0.76;
+  }
+  35% {
+    stroke-dashoffset: 0.57;
+  }
+  54% {
+    stroke-dashoffset: 0.27;
+  }
+  76%,
+  83% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+@keyframes hai-tilt {
+  from {
+    rotate: -7deg;
+  }
+  to {
+    rotate: 8deg;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hai-nib,
+  .hai-stroke {
+    animation: none;
+  }
+  .hai-nib {
+    offset-distance: 100%;
+  }
+}
+html[data-reduce-motion='true'] .hai :is(.hai-nib, .hai-stroke) {
+  animation: none;
+}
+@container (max-width:570px) {
+  .hai .hai-bar strong {
+    font-size: 17px;
+  }
+  .hai .hai-bar {
+    padding: 6px;
+  }
+  .hai .hai-bar button {
+    padding: 6px;
+  }
+  .hai .hai-bottom,
+  .hai .hai-start,
+  .hai .hai-feed article {
+    max-width: 100%;
+  }
+  .hai .hai-bottom {
+    padding-inline: 10px;
+  }
+  .hai .hai-bottom form {
+    padding: 7px;
+  }
+  .hai .hai-bottom select {
+    max-width: 44%;
+  }
+  .hai .hai-consent {
+    font-size: 11px;
+  }
+}
+.hai .hai-consent {
+  text-align: center;
+  color: var(--secondary);
+}
+.hai .hai-consent label {
+  cursor: pointer;
+  color: var(--text);
+}
+.hai .hai-upgrade {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 14px;
+  margin-bottom: 8px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--primary) 9%, transparent);
+  font-size: 13px;
+}
+.hai .hai-upgrade a {
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.hai .noblerai-dialog {
+  margin: auto;
+  width: min(30rem, 94vw);
+  max-height: 90dvh;
+  overflow: auto;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: clamp(16px, 4vw, 28px);
+  font-size: 14px;
+  box-shadow: 0 24px 80px #071c3030;
+}
+.hai .noblerai-dialog::backdrop {
+  background: #09182980;
+  backdrop-filter: blur(4px);
+}
+.hai .noblerai-dialog h2 {
+  font-size: 21px;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+}
+.hai .noblerai-dialog p {
+  margin: 12px 0;
+}
+.hai .noblerai-dialog label {
+  background: var(--wash);
+  padding: 14px;
+  border-radius: 12px;
+}
+.hai .noblerai-dialog footer {
+  margin-top: 18px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.hai .noblerai-dialog footer button {
+  padding: 10px 14px;
+}
+.hai .noblerai-pdf {
+  width: min(44rem, 94vw);
+}
+.hai .noblerai-pdf :is(input, textarea) {
+  display: block;
+  width: 100%;
+  background: var(--wash);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px;
+  font-size: 16px;
+}
+.hai .noblerai-pdf textarea {
+  margin-top: 12px;
+  height: 42dvh;
+  resize: vertical;
+  line-height: 1.65;
+}
+
+.hai[data-large='true'] .hai-markdown {
+  font-size: 18px;
+  line-height: 1.8;
+}
+.hai-wait { margin-top: 16px; font-size: 13px; }
+.hai-wait i { display: block; height: 12px; margin: 17px 0; border-radius: 6px; background: var(--wash); }
+.hai-wait i:nth-child(2) {width: 78%}
+.hai-wait i:last-child {width: 55%}
+@container (max-width: 430px) {
+  .hai .hai-bar { gap: 1px; padding: 6px 4px; }
+  .hai .hai-bar :is(button, summary) { padding-inline: 5px; min-height: 36px; }
+  .hai .hai-bar strong { font-size: 17px; }
+  .hai .hai-bar .hai-brand svg { display: none; }
+  .hai .hai-bar details div { right: -38px; }
+}
+@media (max-width:767px) {
+  .lex-workspace:has(.hai) > aside { transition: none !important; }
+}

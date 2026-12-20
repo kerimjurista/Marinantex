@@ -1,0 +1,1155 @@
+'use client';
+import { useEffect, useRef, useState, useMemo, useCallback, type ReactNode } from 'react';
+import {
+  Plus,
+  PanelLeft,
+  PanelRight,
+  Scale,
+  FilePenLine,
+  FileSearch,
+  Library,
+  BookOpen,
+  AlignLeft,
+  PenLine,
+  PenTool,
+  ShieldCheck,
+  Maximize2,
+  Minimize2,
+  ArrowDown,
+  Paperclip,
+  Square,
+  X,
+  Copy,
+  RotateCcw,
+  ThumbsUp,
+  ThumbsDown,
+  Archive,
+  Pin,
+  Trash2,
+  Settings2,
+  Download,
+  Search,
+} from 'lucide-react';
+import {
+  modes,
+  sanitize,
+  sensitive,
+  prepareAttachment,
+  warning,
+  type Turn,
+  type Thread,
+  type Attachment,
+} from '@/lib/hukuk-ai/context';
+import { Answer, Sources } from './answer';
+import { Permission, PdfEditor } from './dialogs';
+import { Admin } from './admin';
+import { requiresAIChallenge, resumeChallengeAt } from '@/lib/hukuk-ai/challenge';
+import { BotCheck, needsCheck } from '@/components/auth/bot-check';
+import { defaults, preferences, savePreferences } from '@/lib/hukuk-ai/preferences';
+import type { HistoryState } from '@/lib/hukuk-ai/history.server';
+import './workspace.css';
+const url = '/api/hukuk-ai/workspace';
+const guestChoiceKey = 'noblerai.consent.guest.v1';
+const choices = [
+  [Scale, 'Kavram ve koşullar', 'İş güvencesinden yararlanma şartları nelerdir?'],
+  [FilePenLine, 'Taslak ve talepler', 'Kurgusal bir kira uyuşmazlığı için dilekçe taslağı hazırla.'],
+  [FileSearch, 'Maddeler ve riskler', 'Sözleşmedeki riskli hükümleri incele.'],
+  [
+    Library,
+    'Karar arama stratejisi',
+    'Kira tespitiyle ilgili içtihat araştırması için arama terimleri öner.',
+  ],
+  [BookOpen, 'Düzenleme ve kapsam', 'Kira sözleşmesinin feshi nasıl gerçekleşir?'],
+  [AlignLeft, 'Önemli noktalar', 'Bu belgenin ana noktalarını özetle.'],
+  [PenLine, 'Dil ve anlatım', 'Bu dilekçeyi hukuki dil açısından düzenle.'],
+  [ShieldCheck, 'Risk ve önlemler', 'Hukuki riskleri önem sırasına göre değerlendir.'],
+] as const;
+async function request(body: object, endpoint = url) {
+  const response = await fetch(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data) throw Error(data?.error || 'Sohbet alınamadı. Oturumunuzu kontrol edin.');
+  return data;
+}
+type Doc = { id: string; name: string };
+const groups = ['Sabitlenenler', 'Bugün', 'Dün', 'Son 7 gün', 'Son 30 gün', 'Daha eski'];
+const dayFormat = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Istanbul' });
+function group(t: Thread, today: number) {
+  const age = (today - Date.parse(dayFormat.format(new Date(t.updated_at)))) / 86400000;
+  return t.pinned ? 0 : age < 1 ? 1 : age < 2 ? 2 : age < 7 ? 3 : age < 30 ? 4 : 5;
+}
+function Icon({
+  name,
+  children,
+  run,
+  disabled = false,
+}: {
+  name: string;
+  children: ReactNode;
+  run: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <button type="button" title={name} aria-label={name} disabled={disabled} onClick={run}>
+      {children}
+    </button>
+  );
+}
+export function Workspace({
+  visitor,
+  owner = 'guest',
+  initial,
+}: {
+  visitor?: 'guest';
+  owner?: string;
+  initial?: Promise<HistoryState | null>;
+}) {
+  const [prefs, setPrefs] = useState(defaults);
+  const [historyStatus, setHistoryStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const revision = useRef(0);
+  const [permissions, setPermissions] = useState(false);
+  const [savingChoice, setSavingChoice] = useState(false);
+  const [choiceError, setChoiceError] = useState('');
+  const initialized = useRef(false);
+  const restoreChoice = useCallback((value: unknown) => {
+    if (initialized.current) return;
+    initialized.current = true;
+    check(typeof value === 'boolean');
+    setBackup(value === true);
+    setPermissions(typeof value !== 'boolean');
+  }, []);
+  const [backup, setBackup] = useState(false);
+  const [pdfText, setPdfText] = useState<string | null>(null);
+  const [challenge, setChallenge] = useState(false);
+  useEffect(() => {
+    if (!needsCheck) return;
+    if (requiresAIChallenge()) { setChallenge(true); return; }
+    const timer = setTimeout(() => setChallenge(true), resumeChallengeAt - Date.now());
+    return () => clearTimeout(timer);
+  }, []);
+  const [proof, setProof] = useState('');
+  const endpoint = visitor ? '/api/visitor/noblerai' : url;
+  const [fullscreen, setFullscreen] = useState(false);
+  const [threads, setThreads] = useState<Thread[]>([]),
+    [turns, setTurns] = useState<Turn[]>([]),
+    [docs, setDocs] = useState<Doc[]>([]);
+  const [thread, setThread] = useState(''),
+    [search, setSearch] = useState(''),
+    [archive, setArchive] = useState(false);
+  const [draft, setDraft] = useState(''),
+    [mode, setMode] = useState(modes[0]),
+    [note, setNote] = useState(''),
+    [quota, setQuota] = useState('—');
+  const [file, setFile] = useState<Attachment>(),
+    [docId, setDocId] = useState(''),
+    [preview, setPreview] = useState(false);
+  const [panel, setPanel] = useState(''),
+    [selected, select] = useState(''),
+    [admin, setAdmin] = useState(false),
+    [checked, check] = useState(false);
+  const [busy, setBusy] = useState(false),
+    [reading, setReading] = useState(false),
+    [loading, setLoading] = useState(false),
+    [away, setAway] = useState(false);
+  const active = useRef<AbortController | null>(null),
+    input = useRef<HTMLTextAreaElement>(null),
+    picker = useRef<HTMLInputElement>(null),
+    feed = useRef<HTMLDivElement>(null),
+    follow = useRef(true);
+  const current = threads.find((t) => t.id === thread),
+    review = turns.find((t) => t.id === selected) || turns.at(-1);
+  const [hideSuggestions, setHideSuggestions] = useState(false);
+  useEffect(() => {
+    const chosen = preferences(owner);
+    setPrefs(chosen);
+    setMode(chosen.mode);
+    setHideSuggestions(!chosen.suggestions);
+    if (!visitor && chosen.history && (feed.current?.clientWidth || 0) > 965) setPanel('history');
+  }, [owner, visitor]);
+  useEffect(() => {
+    if (!visitor) return;
+    function read() {
+      try {
+        const value = localStorage.getItem(guestChoiceKey);
+        restoreChoice(value === 'yes' ? true : value === 'no' ? false : null);
+      } catch {
+        restoreChoice(null);
+      }
+    }
+    read();
+    function sync(e: StorageEvent) {
+      if (e.key === guestChoiceKey || e.key === null) {
+        initialized.current = false;
+        read();
+      }
+    }
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
+  }, [visitor, restoreChoice]);
+  async function acceptChoice(allow: boolean) {
+    if (savingChoice) return;
+    setChoiceError('');
+    setSavingChoice(true);
+    try {
+      if (visitor) {
+        try {
+          localStorage.setItem(guestChoiceKey, allow ? 'yes' : 'no');
+        } catch {
+          setNote('Tarayıcı tercihinizi saklayamadı. Seçiminiz bu sayfada geçerli.');
+        }
+      } else {
+        await request({ action: 'consent', backup: allow });
+      }
+      initialized.current = true;
+      setBackup(allow);
+      check(true);
+      setPermissions(false);
+    } catch {
+      setChoiceError('Tercihiniz hesabınıza kaydedilemedi. Lütfen tekrar deneyin.');
+    } finally {
+      setSavingChoice(false);
+    }
+  }
+  function toggleSuggestions(hidden: boolean) {
+    setHideSuggestions(hidden);
+    try {
+      savePreferences(owner, { ...preferences(owner), suggestions: !hidden });
+    } catch {
+      /* Keep the preference in memory. */
+    }
+    if (hidden) input.current?.focus();
+    else feed.current?.scrollTo(0, 0);
+  }
+  const locked = busy || reading || loading;
+  useEffect(() => {
+    if (!visitor) return;
+    function discard() {
+      active.current?.abort();
+      setFile(undefined);
+      setTurns([]);
+      setDraft('');
+      setPdfText(null);
+      setThread('');
+    }
+    function restore(e: PageTransitionEvent) {
+      if (e.persisted) location.reload();
+    }
+    window.addEventListener('pagehide', discard);
+    window.addEventListener('pageshow', restore);
+    return () => {
+      window.removeEventListener('pagehide', discard);
+      window.removeEventListener('pageshow', restore);
+    };
+  }, [visitor]);
+  const [joined, setJoined] = useState(false);
+  async function keep() {
+    setLoading(true);
+    try {
+      await request({
+        action: 'keep',
+        turns: turns
+          .filter((t) => t.state === 'done')
+          .map(({ question, answer, mode }) => ({ question, answer, mode })),
+      });
+      location.replace('/tools/hukuk-ai');
+    } catch {
+      setNote('Bu sekmeye dönmeden önce üyelik girişini tamamlayın.');
+    } finally {
+      setLoading(false);
+    }
+  }
+  const exhausted = quota.startsWith('0 /');
+  function error(e: unknown) {
+    setNote(e instanceof Error ? e.message : 'İşlem tamamlanamadı.');
+  }
+  const refresh = useCallback(
+    async (preload?: Promise<HistoryState | null>) => {
+      if (visitor) {
+        const state = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'list' }),
+        });
+        if (state.status === 403 || state.status === 401) {
+          setJoined(true);
+          return;
+        }
+        if (!state.ok) throw Error('Deneme hakkı kontrol edilemedi.');
+        const data = await state.json();
+        setQuota(Math.max(0, data.limit - data.used) + ' / ' + data.limit);
+        return;
+      }
+      const version = ++revision.current;
+      let data: HistoryState;
+      try {
+        data = (await preload) ?? (await request({ action: 'list' }, endpoint));
+      } catch (e) {
+        if (version !== revision.current) return;
+        setHistoryStatus('error');
+        throw e;
+      }
+      if (version !== revision.current) return;
+      setHistoryStatus('ready');
+      restoreChoice(data.consent);
+      setThreads(data.threads);
+      setAdmin(data.admin);
+      setQuota(data.limit === null ? 'Sınırsız' : Math.max(0, data.limit - data.used) + ' / ' + data.limit);
+    },
+    [endpoint, visitor, restoreChoice],
+  );
+  useEffect(() => {
+    refresh(initial).catch(error);
+    let timer: ReturnType<typeof setTimeout>;
+    function schedule() {
+      clearTimeout(timer);
+      const now = new Date();
+      const day = now.toLocaleDateString('sv-SE', { timeZone: 'Europe/Istanbul' });
+      const midnight = Date.parse(day + 'T00:00:00+03:00') + 86400000;
+      timer = setTimeout(reloadQuota, midnight - now.getTime() + 1000);
+    }
+    function reloadQuota() {
+      if (document.hidden) return;
+      refresh().catch(error);
+      schedule();
+    }
+    schedule();
+    document.addEventListener('visibilitychange', reloadQuota);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', reloadQuota);
+      active.current?.abort();
+    };
+  }, [refresh, initial]);
+  useEffect(() => {
+    const el = input.current;
+    if (el) {
+      el.style.height = 'auto';
+      el.style.height = Math.min(el.scrollHeight, 140) + 'px';
+    }
+  }, [draft]);
+  useEffect(() => {
+    if (follow.current && feed.current) feed.current.scrollTop = turns.length ? feed.current.scrollHeight : 0;
+  }, [turns]);
+  function clear() {
+    setFile(undefined);
+    setDocId('');
+    setPreview(false);
+    setDraft('');
+    setNote('');
+    select('');
+    setMode(prefs.mode);
+    follow.current = true;
+    setAway(false);
+    if (window.innerWidth < 1320) setPanel('');
+  }
+  async function open(id = '') {
+    if (locked) return;
+    setLoading(true);
+    try {
+      const data = id ? await request({ action: 'open', thread: id }) : { turns: [], docs: [] };
+      clear();
+      setThread(id);
+      setTurns(data.turns);
+      setDocs(data.docs);
+      setDocId(data.docs[0]?.id || '');
+      if (!id) input.current?.focus();
+    } catch (e) {
+      error(e);
+    } finally {
+      setLoading(false);
+    }
+  }
+  async function change(t: Thread, op: string) {
+    if (locked) return;
+    const changes: Record<string, unknown> = {};
+    if (op === 'rename') {
+      const title = prompt('Sohbet adı', t.title)?.trim();
+      if (!title) return;
+      changes.title = title;
+    }
+    if (op === 'pin') changes.pinned = !t.pinned;
+    if (op === 'archive') changes.archived = !t.archived;
+    if (op === 'delete' && !confirm('Sohbet ve bu sohbete ait ek metinler kalıcı olarak silinsin mi?'))
+      return;
+    try {
+      await request(
+        op === 'delete' ? { action: 'delete', thread: t.id } : { action: 'update', thread: t.id, changes },
+      );
+      if (op === 'delete' && thread === t.id) await open();
+      await refresh();
+    } catch (e) {
+      error(e);
+    }
+  }
+  async function attach(f?: File) {
+    if (!f || locked) return;
+    setReading(true);
+    setNote('Metin bu cihazda okunuyor…');
+    setFile(undefined);
+    setDocId('');
+    try {
+      const extracted = await (await import('@/lib/hukuk-ai/files')).extract(f);
+      const content = prepareAttachment(extracted);
+      setFile({ name: f.name, content });
+      setPreview(false);
+      setNote(
+        sensitive(content)
+          ? 'Belgede hassas bilgi olabilir. Önizle’den kontrol edip düzenleyin.'
+          : content !== extracted
+            ? 'Olası kişi adları veya tanımlayıcılar maskelendi. Önizle’den kontrol edebilirsiniz.'
+            : '',
+      );
+      if (mode === modes[0]) setMode(modes[5]);
+    } catch {
+      setNote(
+        'Metin güvenilir biçimde okunamadı. En fazla 10 MB, 60 sayfa ve 100.000 karakterlik okunaklı bir belge seçin.',
+      );
+    } finally {
+      setReading(false);
+    }
+  }
+  async function save(text: string, format: string) {
+    if (format === 'pdf') {
+      setPdfText(text);
+      return;
+    }
+    try {
+      await (await import('@/lib/hukuk-ai/files')).download(text, format);
+      setNote('İndirme başlatıldı.');
+    } catch {
+      setNote('Dosya hazırlanamadı.');
+    }
+  }
+  async function copy(text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setNote('Kopyalandı.');
+    } catch {
+      setNote('Kopyalama izni verilmedi.');
+    }
+  }
+  async function feedback(t: Turn, value: number) {
+    const v = t.feedback === value ? 0 : value;
+    try {
+      await request({ action: 'feedback', turn: t.id, value: v });
+      setTurns((old) => old.map((a) => (a.id === t.id ? { ...a, feedback: v } : a)));
+    } catch (e) {
+      error(e);
+    }
+  }
+  async function send(raw = draft, work = mode) {
+    if (locked || active.current || exhausted || joined) return;
+    const q = raw.trim() || (file || docId ? work : '');
+    if (!q) return;
+    if (!checked) {
+      if (!initialized.current && !visitor) {
+        setNote('Tercihleriniz yükleniyor. Lütfen tekrar deneyin.');
+        void refresh().catch(error);
+        return;
+      }
+      setPermissions(true);
+      return;
+    }
+    const question = sanitize(q);
+    if (question !== q) {
+      setDraft(question);
+      setNote('Tanımlayıcı bilgiler maskelendi. Metni kontrol edip yeniden gönderin.');
+      return;
+    }
+    if (file && sanitize(file.content) !== file.content) {
+      setFile({ ...file, content: sanitize(file.content) });
+      setPreview(false);
+      setNote('Belgedeki tanımlayıcılar maskelendi. Yeniden kontrol edin.');
+      return;
+    }
+    if (file && sensitive(file.content)) {
+      const page = file.content
+        .split(/(?=\[Sayfa \d+\])/)
+        .find(sensitive)
+        ?.match(/^\[Sayfa (\d+)\]/)?.[1];
+      setNote(
+        (page ? page + '. sayfada' : 'Belgede') +
+          ' hassas bilgi olabilir. Önizle’den kişisel bilgileri kaldırın.',
+      );
+      return;
+    }
+    if (sensitive(q)) {
+      setNote(warning);
+      return;
+    }
+    if (needsCheck && requiresAIChallenge() && !proof) {
+      setNote('Soru göndermek için güvenlik kutusunu işaretleyin.');
+      return;
+    }
+    const id = crypto.randomUUID(),
+      ctrl = new AbortController();
+    active.current = ctrl;
+    const item: Turn = { id, question, answer: '', mode: work, state: 'pending', sources: [] };
+    let final = false;
+    let partial = '';
+    const patch = (values: Partial<Turn>) =>
+      setTurns((old) => old.map((a) => (a.id === id ? { ...a, ...values } : a)));
+    follow.current = true;
+    setAway(false);
+    setBusy(true);
+    setNote('');
+    select('');
+    setDraft('');
+    setTurns((old) => [...old, item]);
+    try {
+      setProof('');
+      const r = await fetch(endpoint, {
+        method: 'POST',
+        signal: ctrl.signal,
+        headers: { 'content-type': 'application/json', 'x-turnstile-token': proof },
+        body: JSON.stringify({
+          action: 'ask',
+          prior: visitor
+            ? turns
+                .filter((t) => t.state === 'done')
+                .slice(-3)
+                .map((t) => ({ question: t.question, answer: t.answer.slice(0, 12000) }))
+            : undefined,
+          thread: thread || undefined,
+          request: id,
+          question,
+          mode: work,
+          anonymous: checked,
+          backup,
+          document: file ? { name: 'belge.' + file.name.split('.').pop(), content: file.content } : undefined,
+          docId: (!file && docId) || undefined,
+        }),
+      });
+      if (!r.ok || !r.body || !r.headers.get('content-type')?.includes('text/event-stream'))
+        throw Error((await r.json().catch(() => null))?.error || 'Oturumunuzu kontrol edin.');
+      const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
+      let rest = '';
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const frames = (rest + value).split('\n\n');
+        rest = frames.pop() || '';
+        for (const frame of frames) {
+          if (!frame.startsWith('data: ')) continue;
+          const d = JSON.parse(frame.slice(6));
+          if (d.error) throw Error(d.error);
+          if (d.token) {
+            partial += d.token;
+            patch({ answer: partial });
+          }
+          if (d.thread) {
+            final = true;
+            setThread(d.thread);
+            patch({ state: d.state, sources: d.sources });
+            if (file && !visitor) {
+              setDocs((old) => [{ id, name: 'Belge.' + file.name.split('.').pop() }, ...old]);
+              setDocId(id);
+              setFile(undefined);
+              setPreview(false);
+            }
+          }
+        }
+      }
+      if (!final) throw Error('Yanıt akışı yarıda kesildi.');
+    } catch (e) {
+      if (partial) patch({ state: 'unsaved' });
+      else {
+        setTurns((old) => old.filter((t) => t.id !== id));
+        setDraft(q);
+      }
+      if (ctrl.signal.aborted) setNote('Yanıt durduruldu.');
+      else error(e);
+    } finally {
+      active.current = null;
+      setBusy(false);
+      refresh().catch(error);
+    }
+  }
+  const today = Date.parse(dayFormat.format(new Date()));
+  const buckets = useMemo(() => {
+    const result = groups.map(() => [] as Thread[]);
+    const needle = search.trim().toLocaleLowerCase('tr');
+    for (const t of threads) {
+      if (t.archived === archive && t.title.toLocaleLowerCase('tr').includes(needle))
+        result[group(t, today)].push(t);
+    }
+    return result;
+  }, [archive, search, threads, today]);
+  const toggle = (s: string) => setPanel((p) => (p === s ? '' : s));
+  const all = turns.map((t) => 'Siz\n' + t.question + '\n\nLexlieu\n' + t.answer).join('\n\n');
+  const actions = (text: string) => (
+    <>
+      {['pdf', 'docx'].map((f) => (
+        <button key={f} onClick={() => save(text, f)}>
+          {f === 'pdf' ? 'PDF' : 'Word'}
+        </button>
+      ))}
+    </>
+  );
+  return (
+    <section
+      data-large={prefs.large}
+      className={fullscreen ? 'hai hai-full' : 'hai'}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          if (!panel && !preview) setFullscreen(false);
+          setPanel('');
+          setPreview(false);
+        }
+      }}
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => {
+        e.preventDefault();
+        void attach(e.dataTransfer.files[0]);
+      }}
+    >
+      {permissions && (
+        <Permission
+          visitor={!!visitor}
+          initial={backup}
+          onAccept={acceptChoice}
+          pending={savingChoice}
+          error={choiceError}
+          onCancel={() => {
+            if (savingChoice) return;
+            setChoiceError('');
+            if (checked) setPermissions(false);
+            else location.assign('/dashboard');
+          }}
+        />
+      )}
+      {pdfText !== null && <PdfEditor initial={pdfText} close={() => setPdfText(null)} />}
+      <header className="hai-bar">
+        {!visitor && (
+          <Icon name="Sohbet geçmişi" run={() => toggle('history')}>
+            <PanelLeft />
+          </Icon>
+        )}
+        <strong className="hai-brand">
+          <PenTool aria-hidden="true" />
+          Noblerai
+        </strong>
+        <span className="hai-title">{current?.title}</span>
+        <button
+          type="button"
+          aria-label="PDF oluştur"
+          title="PDF oluştur"
+          onClick={() => setPdfText(draft.trim() || turns.at(-1)?.answer || '')}
+        >
+          PDF
+        </button>
+        <Icon name="Yeni sohbet" disabled={locked} run={() => open()}>
+          <Plus />
+        </Icon>
+        {!!turns.length && (
+          <details>
+            <summary aria-label="Sohbeti indir">
+              <Download />
+            </summary>
+            <div>
+              {actions(all)}
+              <button onClick={() => save(all, 'txt')}>Metin</button>
+            </div>
+          </details>
+        )}
+        <Icon
+          name={fullscreen ? 'Tam ekrandan çık' : 'Tam ekran'}
+          run={() => {
+            setFullscreen(!fullscreen);
+            setPanel('');
+          }}
+        >
+          {fullscreen ? <Minimize2 /> : <Maximize2 />}
+        </Icon>
+        {admin && (
+          <Icon name="Yönetim" run={() => toggle('admin')}>
+            <Settings2 />
+          </Icon>
+        )}
+        <Icon
+          name="İnceleme paneli"
+          run={() => {
+            select('');
+            toggle('review');
+          }}
+        >
+          <PanelRight />
+        </Icon>
+      </header>
+      <div className="hai-body">
+        {panel && <button className="hai-shade" aria-label="Paneli kapat" onClick={() => setPanel('')} />}
+        {panel === 'history' && (
+          <aside className="hai-side">
+            <div className="hai-row">
+              <b>Sohbetler</b>
+              <Icon name="Geçmişi kapat" run={() => setPanel('')}>
+                <X />
+              </Icon>
+            </div>
+            <button className="hai-main" disabled={locked} onClick={() => open()}>
+              <Plus />
+              Yeni sohbet
+            </button>
+            <label className="hai-row">
+              <Search />
+              <input
+                type="search"
+                aria-label="Sohbet ara"
+                placeholder="Sohbet ara"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </label>
+            <button onClick={() => setArchive(!archive)}>
+              <Archive />
+              {archive ? 'Tüm sohbetlere dön' : 'Arşiv'}
+            </button>
+            {historyStatus === 'loading' && (
+              <div className="hai-wait" role="status">
+                Sohbetler yükleniyor…
+                <i />
+                <i />
+                <i />
+              </div>
+            )}
+            {historyStatus === 'error' && (
+              <button
+                onClick={() => {
+                  setHistoryStatus('loading');
+                  setNote('');
+                  void refresh().catch(error);
+                }}
+              >
+                Geçmişi yeniden yükle
+              </button>
+            )}
+            {historyStatus === 'ready' && !buckets.some((b) => b.length) && (
+              <p>
+                {search
+                  ? 'Eşleşen başlık yok.'
+                  : archive
+                    ? 'Arşiv boş.'
+                    : 'İlk yanıtınızdan sonra sohbetiniz burada görünecek.'}
+              </p>
+            )}
+            {groups.map((label, i) => {
+              const items = buckets[i];
+              return items.length ? (
+                <div key={label}>
+                  <h4>{label}</h4>
+                  {items.map((t) => (
+                    <div key={t.id} className={'hai-thread ' + (t.id === thread ? 'is-active' : '')}>
+                      <button disabled={locked} onClick={() => open(t.id)}>
+                        {t.title}
+                      </button>
+                      <div>
+                        <Icon
+                          disabled={locked}
+                          name={t.pinned ? 'Sabitlemeyi kaldır' : 'Sabitle'}
+                          run={() => change(t, 'pin')}
+                        >
+                          <Pin />
+                        </Icon>
+                        <Icon disabled={locked} name="Adını değiştir" run={() => change(t, 'rename')}>
+                          <PenLine />
+                        </Icon>
+                        <Icon
+                          disabled={locked}
+                          name={t.archived ? 'Arşivden çıkar' : 'Arşivle'}
+                          run={() => change(t, 'archive')}
+                        >
+                          <Archive />
+                        </Icon>
+                        <Icon disabled={locked} name="Sohbeti sil" run={() => change(t, 'delete')}>
+                          <Trash2 />
+                        </Icon>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : null;
+            })}
+            <small>
+              {quota === 'Sınırsız'
+                ? 'Günlük soru hakkı sınırsız'
+                : (visitor ? 'Kalan deneme hakkı ' : 'Bugün kalan ') + quota}
+            </small>
+          </aside>
+        )}
+        <div className="hai-center">
+          <div
+            className="hai-feed"
+            ref={feed}
+            onScroll={(e) => {
+              const el = e.currentTarget;
+              follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 55;
+              setAway(!follow.current && turns.length > 0);
+            }}
+          >
+            {!turns.length ? (
+              hideSuggestions ? (
+                <div className="hai-quiet">
+                  <button type="button" onClick={() => toggleSuggestions(false)}>
+                    <Plus />
+                    Önerileri göster
+                  </button>
+                </div>
+              ) : (
+                <div className="hai-start">
+                  <div className="hai-intro">
+                    <Icon name="Önerileri kapat" run={() => toggleSuggestions(true)}>
+                      <X />
+                    </Icon>
+                    <h2>Bugün neyi inceleyelim?</h2>
+                    <p>
+                      Hukuki bir soru sorabilir, bir belgeyi inceleyebilir veya dilekçe taslağı
+                      hazırlayabilirsiniz.
+                    </p>
+                  </div>
+                  <div className="hai-grid">
+                    {choices.map(([Glyph, desc, example], i) => (
+                      <button
+                        key={desc}
+                        aria-pressed={mode === modes[i]}
+                        onClick={() => {
+                          setMode(modes[i]);
+                          setDraft(example);
+                          input.current?.focus();
+                        }}
+                      >
+                        <Glyph />
+                        <span>
+                          {modes[i]}
+                          <small>{desc}</small>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )
+            ) : (
+              turns.map((t) => (
+                <article key={t.id}>
+                  <div className="hai-question">{t.question}</div>
+                  <div className="hai-tools end">
+                    <Icon name="Soruyu kopyala" run={() => copy(t.question)}>
+                      <Copy />
+                    </Icon>
+                    <Icon
+                      disabled={locked}
+                      name="Soruyu düzenleyip yeniden gönder"
+                      run={() => {
+                        setDraft(t.question);
+                        setMode(t.mode);
+                        input.current?.focus();
+                        setNote('Düzenleyip gönderdiğiniz soru yeni bir mesaj olarak eklenir.');
+                      }}
+                    >
+                      <PenLine />
+                    </Icon>
+                  </div>
+                  <div className="hai-by" role={t.state === 'pending' ? 'status' : undefined}>
+                    {t.state === 'pending' ? <WritingPen /> : <PenLine aria-hidden="true" />}
+                    Lexlieu{t.state === 'pending' && !t.answer ? ' yanıt hazırlıyor…' : ''}
+                  </div>
+                  {t.answer && <Answer text={t.answer} />}
+                  {['partial', 'unsaved'].includes(t.state) && (
+                    <p>
+                      {t.state === 'partial'
+                        ? 'Yanıt yarım kaldı.'
+                        : 'Yanıt tamamlanmadan kesildi. Görünen metni kopyalayabilirsiniz.'}
+                    </p>
+                  )}
+                  {t.state !== 'pending' && (
+                    <div className="hai-tools">
+                      {t.answer && (
+                        <Icon name="Yanıtı kopyala" run={() => copy(t.answer)}>
+                          <Copy />
+                        </Icon>
+                      )}
+                      <Icon disabled={locked} name="Yeniden oluştur" run={() => send(t.question, t.mode)}>
+                        <RotateCcw />
+                      </Icon>
+                      {t.answer && actions(t.answer)}
+                      {!visitor && t.state === 'done' && (
+                        <>
+                          <button
+                            aria-label="Faydalı"
+                            aria-pressed={t.feedback === 1}
+                            onClick={() => feedback(t, 1)}
+                          >
+                            <ThumbsUp />
+                          </button>
+                          <button
+                            aria-label="Faydalı değil"
+                            aria-pressed={t.feedback === -1}
+                            onClick={() => feedback(t, -1)}
+                          >
+                            <ThumbsDown />
+                          </button>
+                        </>
+                      )}
+                      <button
+                        onClick={() => {
+                          select(t.id);
+                          setPanel('review');
+                        }}
+                      >
+                        Kaynaklar
+                      </button>
+                    </div>
+                  )}
+                </article>
+              ))
+            )}
+          </div>
+          {away && turns.length > 0 && (
+            <button
+              className="hai-down"
+              aria-label="Son mesaja dön"
+              onClick={() => {
+                if (feed.current) feed.current.scrollTop = feed.current.scrollHeight;
+              }}
+            >
+              <ArrowDown />
+            </button>
+          )}
+          <div className="hai-bottom">
+            {visitor && (
+              <div className="hai-upgrade">
+                <span>
+                  {exhausted ? 'Üç deneme hakkınız bitti.' : 'Üyeliksiz 3 soru hakkınız var.'} Sohbet sayfadan
+                  ayrıldığınızda silinir.
+                </span>
+                {joined ? (
+                  <>
+                    <a href="/tools/hukuk-ai">Hesabı aç</a>
+                    {turns.some((t) => t.state === 'done') && (
+                      <button disabled={locked} onClick={keep}>
+                        Sohbeti hesabıma kaydet
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  <a href="/signup?switch=1&next=/tools/hukuk-ai" target="_blank" rel="noopener noreferrer">
+                    Ücretsiz üye ol ↗
+                  </a>
+                )}
+              </div>
+            )}
+            {exhausted && visitor !== 'guest' && (
+              <div className="hai-upgrade" role="status">
+                <span>Bugünkü hakkınız doldu. Türkiye saatiyle 00.00’da yenilenir.</span>
+                <a href="/dashboard/profile#plan-detay" target="_blank" rel="noreferrer">
+                  Pro’ya yükselt ↗
+                </a>
+              </div>
+            )}
+            {note && (
+              <div role="status" className="hai-row">
+                {note}
+                <Icon name="Bildirimi kapat" run={() => setNote('')}>
+                  <X />
+                </Icon>
+              </div>
+            )}
+            {file && (
+              <div>
+                <div className="hai-row">
+                  <button aria-expanded={preview} onClick={() => setPreview(!preview)}>
+                    {file.name} · {preview ? 'Gizle' : 'Önizle'}
+                  </button>
+                  <Icon name="Belgeyi kaldır" disabled={locked} run={() => setFile(undefined)}>
+                    <X />
+                  </Icon>
+                </div>
+                {preview && (
+                  <textarea
+                    aria-label="Anonim belge önizlemesi"
+                    rows={4}
+                    disabled={locked}
+                    value={file.content}
+                    onChange={(e) => {
+                      setFile({ ...file, content: e.target.value });
+                    }}
+                  />
+                )}
+              </div>
+            )}
+            {!file && !!docs.length && (
+              <select
+                aria-label="Sohbet belgesi"
+                value={docId}
+                disabled={locked}
+                onChange={(e) => setDocId(e.target.value)}
+              >
+                <option value="">Belgesiz devam et</option>
+                {docs.map((d, i) => (
+                  <option key={d.id} value={d.id}>
+                    {docs.length - i}. {d.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            {challenge && !busy && !exhausted && <BotCheck action="noblerai" cycle={0} onToken={setProof} />}
+            {challenge && !proof && !busy && !exhausted && <small role="status">Soru göndermek için güvenlik kutusunu işaretleyin.</small>}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void send();
+              }}
+            >
+              <textarea
+                rows={1}
+                value={draft}
+                ref={input}
+                disabled={locked}
+                maxLength={4000}
+                aria-label="Hukuki soru"
+                placeholder="Sorunuzu yazın veya bir belge ekleyin…"
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (
+                    e.key === 'Enter' &&
+                    (prefs.enter || e.ctrlKey || e.metaKey) &&
+                    !e.shiftKey &&
+                    !e.nativeEvent.isComposing
+                  ) {
+                    e.preventDefault();
+                    void send();
+                  }
+                }}
+              />
+              <div className="hai-row">
+                <input
+                  hidden
+                  ref={picker}
+                  type="file"
+                  accept=".pdf,.docx,.txt,.jpg,.jpeg,.png"
+                  onChange={(e) => {
+                    void attach(e.target.files?.[0]);
+                    e.target.value = '';
+                  }}
+                />
+                <Icon name="Belge ekle" disabled={locked} run={() => picker.current?.click()}>
+                  <Paperclip />
+                </Icon>
+                <select
+                  aria-label="Çalışma modu"
+                  disabled={locked}
+                  value={mode}
+                  onChange={(e) => setMode(e.target.value)}
+                >
+                  {modes.map((m) => (
+                    <option key={m}>{m}</option>
+                  ))}
+                </select>
+                <small title={visitor ? 'Kalan deneme hakkı' : 'Günlük kalan soru hakkı'}>{quota}</small>
+                {busy ? (
+                  <Icon name="Yanıtı durdur" run={() => active.current?.abort()}>
+                    <Square />
+                  </Icon>
+                ) : (
+                  <button
+                    type="submit"
+                    className="hai-submit"
+                    title="Mesajı gönder"
+                    aria-label="Mesajı gönder"
+                    disabled={(challenge && !proof) || locked || joined || exhausted || (!draft.trim() && !file && !docId)}
+                  >
+                    <PenTool aria-hidden="true" />
+                    <span>Noblerai</span>
+                  </button>
+                )}
+              </div>
+            </form>
+            <div className="hai-consent">
+              <button type="button" className="underline" onClick={() => setPermissions(true)}>
+                Veri tercihleri
+              </button>{' '}
+              Yanıtları doğrulayın. Nihai hukuki sorumluluk size aittir.
+            </div>
+          </div>
+        </div>
+        {panel && panel !== 'history' && (
+          <aside className="hai-side right">
+            <div className="hai-row">
+              <b>{panel === 'admin' ? 'Yönetim' : 'İnceleme'}</b>
+              <Icon name="Kapat" run={() => setPanel('')}>
+                <X />
+              </Icon>
+            </div>
+            {panel === 'admin' && admin ? (
+              <Admin request={request} />
+            ) : (
+              <>
+                <h4>Kaynaklar</h4>
+                <Sources items={review?.sources || []} />
+                <h4>İncelenen belgeler</h4>
+                {docs.map((d, i) => (
+                  <p key={d.id}>
+                    {docs.length - i}. {d.name}
+                  </p>
+                ))}
+                {!docs.length && 'Ek yok.'}
+                {review && (
+                  <>
+                    <h4>Hukuki değerlendirme</h4>
+                    <p>{review.answer.slice(0, 420)}</p>
+                    {Object.entries({
+                      'Önemli tarihler': /\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|\b20\d{2}\b/,
+                      Riskler: /risk|süre|zamanaşımı/i,
+                      'Eksik bilgiler': /eksik|belirsiz|\?/i,
+                      Mevzuat: /kanun|madde|mevzuat/i,
+                      İçtihat: /karar|içtihat|yargıtay/i,
+                    }).map(([k, re]) => (
+                      <div key={k}>
+                        <h4>{k}</h4>
+                        <p>
+                          {review.answer
+                            .split('\n')
+                            .filter((s) => re.test(s))
+                            .slice(0, 3)
+                            .join(' ') || 'Yanıtta belirlenmedi.'}
+                        </p>
+                      </div>
+                    ))}
+                  </>
+                )}
+              </>
+            )}
+          </aside>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function WritingPen() {
+  return (
+    <svg
+      className="hai-pen"
+      viewBox="0 0 54 38"
+      fill="none"
+      aria-hidden="true"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path
+        className="hai-stroke"
+        pathLength="1"
+        d="M3 30 Q6 24 9 29 T15 28 Q18 22 21 28 T27 27 Q30 23 33 29 L38 28"
+      />
+      <g className="hai-nib">
+        <path fill="var(--surface)" d="M0 0 1 -7 15 -25Q17 -27 20 -24L22 -22Q23 -21 21 -18L7 -2Z" />
+        <path d="M1 -7 7 -2 M13 -22 19 -16 M0 0 4 -5" />
+        <path strokeWidth="3" d="M16 -22 19 -19" />
+      </g>
+    </svg>
+  );
+}
