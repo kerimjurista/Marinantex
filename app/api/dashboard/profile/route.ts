@@ -54,10 +54,18 @@ export async function GET() {
 
     const profileRecord = profile as Record<string, unknown>;
 
+    let dailyLimit: number | null | undefined;
+    try {
+      const {createAdminClient} = await import('@/utils/supabase/admin');
+      const {data: limits, error} = await createAdminClient().from('hai_limits').select('daily').eq('id', 1).single();
+      if (!error && limits) dailyLimit = dailyQuota(user.id, limits.daily ?? 10);
+    } catch {
+      // Profile fields remain available when the quota service is unavailable.
+    }
     return Response.json({
       profile: {
         id: profile.id,
-        unlimitedDaily: dailyQuota(user.id, 10) === null,
+        dailyLimit,
         fullName: profile.full_name,
         username: typeof profileRecord.username === 'string' ? profileRecord.username : null,
         role: profile.role,

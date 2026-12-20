@@ -12,7 +12,7 @@ const USERNAME_PATTERN = /^[a-z0-9._]+$/;
 type ProfilePayload = {
   profile: {
     id: string;
-    unlimitedDaily?: boolean;
+    dailyLimit?: number | null;
     fullName: string;
     username: string | null;
     email: string | null;
@@ -21,7 +21,7 @@ type ProfilePayload = {
 };
 
 export default function ProfilePage() {
-  const [unlimited, setUnlimited] = useState(false);
+  const [dailyLimit, setDailyLimit] = useState<number | null>();
   const [showPro, setShowPro] = useState(false);
   useEffect(() => {
     const syncPlan = () => setShowPro(window.location.hash === '#plan-detay');
@@ -59,7 +59,7 @@ export default function ProfilePage() {
         }
 
         setOwner(payload.profile.id);
-        setUnlimited(payload.profile.unlimitedDaily === true);
+        setDailyLimit(payload.profile.dailyLimit);
         setFullName(payload.profile.fullName ?? '');
         setUsername(payload.profile.username ?? '');
         setEmail(payload.profile.email ?? '');
@@ -128,7 +128,7 @@ export default function ProfilePage() {
         id="pro"
         className="scroll-mt-24 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 target:ring-2 target:ring-[var(--primary)]"
       >
-        {unlimited ? (
+        {isLoading ? <div role="status" aria-label="Plan bilgisi yükleniyor" className="h-16 animate-pulse rounded-xl bg-[var(--border)]" /> : dailyLimit === undefined ? <p>Plan bilgisi alınamadı.</p> : dailyLimit === null ? (
           <div>
             <h2 className="text-xl font-semibold">Noblerai · Sınırsız</h2>
             <p className="mt-1 text-sm">
@@ -142,8 +142,8 @@ export default function ProfilePage() {
                 <p className="text-xs font-medium uppercase tracking-widest text-[var(--secondary)]">
                   Noblerai · Ücretsiz plan
                 </p>
-                <h2 className="mt-1 text-xl font-semibold">Lexlieu Pro</h2>
-                <p className="mt-1 text-sm">Günde 10 soru hakkınız Türkiye saatiyle 00.00’da yenilenir.</p>
+                <h2 className="mt-1 text-xl font-semibold">Günlük soru hakkınız</h2>
+                <p className="mt-1 text-sm">Günde {dailyLimit} soru hakkınız Türkiye saatiyle 00.00’da yenilenir.</p>
               </div>
               <a
                 aria-expanded={showPro}
