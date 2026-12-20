@@ -1,6 +1,7 @@
 'use client';
 
-import Link from 'next/link';
+import { todayKey as istanbulKey, calendarLabel, timeZone } from '@/lib/date';
+import {useGuest,WorkspaceLink as Link} from '@/components/guest/context';
 import type { Route } from 'next';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -10,7 +11,6 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
-import { AnkaCounselorGreeting } from '@/components/dashboard/anka-counselor-greeting';
 import { fetchDashboardCases, fetchDashboardData, type DashboardCaseItem } from '@/lib/queries';
 import { formatDateTR } from '@/lib/date';
 import { cn } from '@/lib/utils';
@@ -25,21 +25,21 @@ const QUICK_ACTIONS: Array<{
 }> = [
   {
     title: 'Görev Oluştur',
-    description: 'Yeni görev formunu tek tıkla aç.',
+    description: 'Dosyaya görev ve son tarih ekleyin.',
     href: '/dashboard/tasks?openTask=1',
-    cta: 'Görevi Aç',
+    cta: 'Görev oluştur',
   },
   {
     title: 'Duruşma Notu',
-    description: 'İlk aktif dosya için hızlı not penceresini aç.',
+    description: 'İlk açık dosyanıza duruşma notu ekleyin.',
     href: '/dashboard/cases?openNote=1',
     cta: 'Not Ekle',
   },
   {
-    title: 'Müvekkile Mesaj',
-    description: 'Müvekkil iletişim ekranına hızlı geçiş yap.',
+    title: 'Müvekkiller',
+    description: 'Müvekkil kayıtlarını ve ilgili dosyaları inceleyin.',
     href: '/dashboard/clients',
-    cta: 'Mesaj Ekranı',
+    cta: 'Müvekkilleri gör',
   },
 ];
 
@@ -178,24 +178,15 @@ function dateKeyFromIso(isoString: string): string | null {
     return null;
   }
 
-  return dateKey(date);
+  return istanbulKey(isoString);
 }
 
 function isSameDate(left: Date, right: Date): boolean {
-  return (
-    left.getFullYear() === right.getFullYear() &&
-    left.getMonth() === right.getMonth() &&
-    left.getDate() === right.getDate()
-  );
+  return dateKey(left) === istanbulKey(right);
 }
 
-function formatDayLabel(dayKey: string): string {
-  const date = new Date(`${dayKey}T00:00:00+03:00`);
-  if (Number.isNaN(date.getTime())) {
-    return dayKey;
-  }
-
-  return format(date, "d MMMM yyyy, EEEE", { locale: tr });
+function formatDayLabel(dayKey: string) {
+  return calendarLabel(dayKey);
 }
 
 function formatTimeLabel(isoString: string, source: CalendarSource): string {
@@ -208,7 +199,7 @@ function formatTimeLabel(isoString: string, source: CalendarSource): string {
     return '--:--';
   }
 
-  return date.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+  return date.toLocaleTimeString('tr-TR', { timeZone, hour: '2-digit', minute: '2-digit' });
 }
 
 function sourceLabel(source: CalendarSource): string {
@@ -226,44 +217,58 @@ function eventLabel(kind: CalendarEventKind): string {
   return 'Hatırlatma';
 }
 
+interface LocalData {
+  cases: DashboardCaseItem[];
+  events: MiniCalendarDayItem[];
+}
+
 export function LiveDashboard() {
+  const guest=useGuest();
+  const localRecords:LocalData|undefined=useMemo(()=>guest?{cases:guest.files(),events:guest.events().filter(e=>!e.undated&&e.status!=='done')}:undefined,[guest]);
+  const CaseLink = localRecords ? 'a' : Link;
+  const scope = localRecords ? 'portfolio-localRecords' : 'dashboard';
   const [isReady, setIsReady] = useState(false);
   const [monthAnchor, setMonthAnchor] = useState(() => {
-    const now = new Date();
+    const now = new Date(istanbulKey()+'T12:00:00');
     return new Date(now.getFullYear(), now.getMonth(), 1);
   });
-  const [selectedMiniDayKey, setSelectedMiniDayKey] = useState(() => format(new Date(), 'yyyy-MM-dd'));
+  const [selectedMiniDayKey, setSelectedMiniDayKey] = useState(() => istanbulKey());
 
   useEffect(() => {
     setIsReady(true);
   }, []);
 
   const {
-    data: overviewData,
+    data: liveOverview,
     isLoading: isOverviewLoading,
     isError: isOverviewError,
     error: overviewError,
   } = useQuery({
-    queryKey: ['dashboard', 'overview'],
+    queryKey: [scope, 'overview'],
     queryFn: fetchDashboardData,
+    enabled: !localRecords,
   });
 
   const {
-    data: casesData,
+    data: liveCases,
     isLoading: isCasesLoading,
     isError: isCasesError,
     error: casesError,
   } = useQuery({
-    queryKey: ['dashboard', 'home-cases'],
+    queryKey: [scope, 'home-cases'],
+    enabled: !localRecords,
     queryFn: () =>
       fetchDashboardCases({
         page: 1,
         pageSize: 6,
+        itemsOnly: true,
         quickView: 'active',
         sortBy: 'updated_desc',
       }),
   });
 
+  const overviewData = useMemo(()=>localRecords ? { deadlines: localRecords.events.map(({id,title,when}) => ({id,title,date:when})) } : liveOverview,[localRecords,liveOverview]);
+  const casesData = useMemo(()=>localRecords ? { items: localRecords.cases } : liveCases,[localRecords,liveCases]);
   const summary = useMemo(() => {
     const deadlines = overviewData?.deadlines ?? [];
     const caseItems = casesData?.items ?? [];
@@ -295,13 +300,13 @@ export function LiveDashboard() {
       rows: [
         {
           title: 'Kritik süreler',
-          detail: '3 gün ve altındaki son tarihleri önceliklendir.',
+          detail: 'Önümüzdeki üç gün içinde dolan süreler.',
           value: criticalDeadlineCount,
           tone: criticalDeadlineCount > 0 ? ('critical' as const) : ('success' as const),
         },
         {
           title: '7 günlük takip',
-          detail: 'Bu hafta kapanması gereken süreler.',
+          detail: 'Önümüzdeki yedi gün içinde dolan süreler.',
           value: upcomingDeadlineCount,
           tone: upcomingDeadlineCount > 0 ? ('warning' as const) : ('success' as const),
         },
@@ -330,26 +335,36 @@ export function LiveDashboard() {
   }, [monthAnchor]);
 
   const { data: miniCalendarData, isLoading: isMiniCalendarLoading } = useQuery<MiniCalendarData, Error>({
-    queryKey: ['dashboard', 'mini-calendar-markers', monthFrom, monthTo],
+    queryKey: [scope, 'mini-calendar-markers', monthFrom, monthTo, ...(localRecords ? [localRecords.events] : [])],
     queryFn: async () => {
-      const [calendarResponse, holidayResponse] = await Promise.all([
-        fetch(`/api/dashboard/calendar?from=${encodeURIComponent(monthFrom)}&to=${encodeURIComponent(monthTo)}`, {
-          cache: 'no-store',
-        }),
-        fetch(`/api/dashboard/calendar/holidays?from=${encodeURIComponent(monthFrom)}&to=${encodeURIComponent(monthTo)}`, {
-          cache: 'no-store',
-        }),
-      ]);
+      let calendarPayload: CalendarApiResponse;
+      let holidayPayload: HolidayApiResponse;
+      if (localRecords) {
+        calendarPayload = { items: localRecords.events.filter(({when}) => {
+          const day = dateKeyFromIso(when);
+          return day && day >= monthFrom && day <= monthTo;
+        }) };
+        holidayPayload = {items: []};
+      } else {
+        const [calendarResponse, holidayResponse] = await Promise.all([
+          fetch(`/api/dashboard/calendar?from=${encodeURIComponent(monthFrom)}&to=${encodeURIComponent(monthTo)}`, {
+            cache: 'no-store',
+          }),
+          fetch(`/api/dashboard/calendar/holidays?from=${encodeURIComponent(monthFrom)}&to=${encodeURIComponent(monthTo)}`, {
+            cache: 'no-store',
+          }),
+        ]);
 
-      const calendarPayload = (await calendarResponse.json()) as CalendarApiResponse;
-      if (!calendarResponse.ok) {
-        throw new Error(calendarPayload.error ?? 'Takvim verisi alınamadı.');
+        calendarPayload = (await calendarResponse.json()) as CalendarApiResponse;
+        if (!calendarResponse.ok) {
+          throw new Error(calendarPayload.error ?? 'Takvim verisi alınamadı.');
+        }
+
+        holidayPayload = holidayResponse.ok
+          ? ((await holidayResponse.json()) as HolidayApiResponse)
+          : ({ items: [] } as HolidayApiResponse);
+
       }
-
-      const holidayPayload = holidayResponse.ok
-        ? ((await holidayResponse.json()) as HolidayApiResponse)
-        : ({ items: [] } as HolidayApiResponse);
-
       const markersByDay = new Map<string, MiniCalendarDayMarkers>();
       const itemsByDay = new Map<string, MiniCalendarDayItem[]>();
 
@@ -448,7 +463,7 @@ export function LiveDashboard() {
     const items = miniCalendarData?.itemsByDay.get(selectedMiniDayKey) ?? [];
     return [...items].sort((left, right) => left.when.localeCompare(right.when));
   }, [miniCalendarData, selectedMiniDayKey]);
-  const todayKey = useMemo(() => format(new Date(), 'yyyy-MM-dd'), []);
+  const todayKey = useMemo(() => istanbulKey(), []);
   const todayAgendaItems = useMemo(() => {
     const items = miniCalendarData?.itemsByDay.get(todayKey) ?? [];
     return [...items].sort((left, right) => left.when.localeCompare(right.when));
@@ -490,23 +505,16 @@ export function LiveDashboard() {
       ? overviewError.message
       : 'Özet verisi alınamadı.'
     : null;
-  const caseWarning =
-    isCasesError && !isCasesLoading
-      ? casesError instanceof Error
-        ? casesError.message
-        : 'Dosya verisinin bir bölümü yüklenemedi.'
-      : null;
-
   return (
     <div className="space-y-6">
-      <AnkaCounselorGreeting className={cn('transition-all duration-500', revealClass)} />
 
-      <section className={cn('grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px] transition-all duration-500', revealClass)}>
+
+      <section className={cn('grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px] motion-safe:transition-all motion-safe:duration-200', revealClass)}>
         <Card className="rounded-[22px] border-slate-200 bg-white shadow-[0_10px_28px_-26px_rgba(15,23,42,0.5)]">
           <CardHeader>
             <CardTitle className="font-serif text-2xl tracking-[-0.01em] text-[#12263e]">Günün Öncelikleri</CardTitle>
             <CardDescription className="text-slate-600">
-              Tek panelde kritik süre, hafta içindeki takip ve dosya sağlığı.
+              Yaklaşan son tarihler ve işlem bekleyen dosyalar.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
@@ -520,7 +528,7 @@ export function LiveDashboard() {
               </div>
             ) : (
               <>
-                {summary.rows.map((row) => (
+                <div className="priority-grid">{summary.rows.map((row) => (
                   <div key={row.title} className="flex items-start justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3">
                     <div className="min-w-0">
                       <p className="text-sm font-semibold text-[#132b44]">{row.title}</p>
@@ -535,8 +543,12 @@ export function LiveDashboard() {
                       {row.value}
                     </span>
                   </div>
-                ))}
-
+                ))}</div>
+                <div className="priority-files">
+                <h3>Son güncellenen dosyalar</h3>
+                {ongoingCases.slice(0,4).map(f=><CaseLink key={f.id} href={('/dashboard/cases/'+f.id) as Route}><span>{f.title}</span><small>{f.clientName}</small><span aria-hidden="true">↗</span></CaseLink>)}
+                {!ongoingCases.length&&<CaseLink href={('/dashboard/cases') as Route}>Dosyalara git →</CaseLink>}
+                </div>
                 <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3">
                   <Badge variant="blue">{summary.activeCaseCount} aktif dosya</Badge>
                   <Badge variant={summary.criticalDeadlineCount > 0 ? 'critical' : 'success'}>
@@ -555,7 +567,7 @@ export function LiveDashboard() {
         <Card className="rounded-[22px] border-slate-200 bg-white shadow-[0_10px_28px_-26px_rgba(15,23,42,0.5)]">
           <CardHeader className="pb-3">
             <div className="flex items-center justify-between">
-              <CardTitle className="font-serif text-xl tracking-[-0.01em] text-[#12263e]">Mini Takvim</CardTitle>
+              <CardTitle className="font-serif text-xl tracking-[-0.01em] text-[#12263e]">Takvim</CardTitle>
               <div className="flex items-center gap-1">
                 <button
                   type="button"
@@ -582,7 +594,7 @@ export function LiveDashboard() {
             <CardDescription>{format(monthAnchor, 'MMMM yyyy', { locale: tr })}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-2">
-            <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+            <div className="grid grid-cols-7 gap-1 text-center text-xs font-semibold uppercase tracking-wide text-slate-600">
               {WEEKDAY_LABELS.map((label) => (
                 <span key={label}>{label}</span>
               ))}
@@ -603,7 +615,7 @@ export function LiveDashboard() {
                     key={dayKey}
                     className={cn(
                       'relative flex h-8 items-center justify-center rounded-lg text-xs transition-colors',
-                      isCurrentMonth ? 'text-slate-700' : 'text-slate-400',
+                      isCurrentMonth ? 'text-slate-700' : 'text-slate-600',
                       isSelected
                         ? 'border border-[#12354f] bg-[#edf4fb] font-semibold text-[#12354f]'
                         : isToday
@@ -677,14 +689,14 @@ export function LiveDashboard() {
         </Card>
       </section>
 
-      <section className={cn('grid gap-3 md:grid-cols-3 transition-all duration-500', revealClass)}>
+      <section className={cn('grid gap-3 lg:grid-cols-3 motion-safe:transition-all motion-safe:duration-200', revealClass)}>
         {QUICK_ACTIONS.map((action) => (
           <Link
             key={action.title}
             href={action.href as never}
             className="group rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-[0_8px_22px_-24px_rgba(15,23,42,0.65)] transition-all duration-300 hover:-translate-y-0.5 hover:border-slate-300"
           >
-            <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-400">Hızlı Aksiyon</p>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-600">Hızlı işlem</p>
             <p className="mt-1 text-sm font-semibold text-[#132b44]">{action.title}</p>
             <p className="mt-1 text-xs leading-relaxed text-slate-500">{action.description}</p>
             <span className="mt-2 inline-flex text-xs font-semibold text-[#12354f] transition-colors group-hover:text-[#0d273c]">
@@ -694,10 +706,10 @@ export function LiveDashboard() {
         ))}
       </section>
 
-      <section className={cn('grid gap-4 xl:grid-cols-2 transition-all duration-500', revealClass)}>
+      <section className={cn('grid gap-4 xl:grid-cols-2 motion-safe:transition-all motion-safe:duration-200', revealClass)}>
         <Card className="rounded-[22px] border-slate-200 bg-white shadow-[0_10px_28px_-26px_rgba(15,23,42,0.5)]">
           <CardHeader>
-            <CardTitle className="font-serif text-xl tracking-[-0.01em] text-[#12263e]">Bugün Ajandası</CardTitle>
+            <CardTitle className="font-serif text-xl tracking-[-0.01em] text-[#12263e]">Bugünün ajandası</CardTitle>
             <CardDescription>{formatDayLabel(todayKey)}</CardDescription>
           </CardHeader>
           <CardContent>
@@ -734,8 +746,8 @@ export function LiveDashboard() {
 
         <Card className="rounded-[22px] border-slate-200 bg-white shadow-[0_10px_28px_-26px_rgba(15,23,42,0.5)]">
           <CardHeader>
-            <CardTitle className="font-serif text-xl tracking-[-0.01em] text-[#12263e]">Risk Uyarı Kutusu</CardTitle>
-            <CardDescription>Hızlı müdahale gerektiren sinyaller.</CardDescription>
+            <CardTitle className="font-serif text-xl tracking-[-0.01em] text-[#12263e]">Dikkat gerektiren işler</CardTitle>
+            <CardDescription>Takip gerektiren dosyalar ve tarihler.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-2">
             {riskAlerts.length === 0 ? (
@@ -761,18 +773,18 @@ export function LiveDashboard() {
         </Card>
       </section>
 
-      <section className={cn('space-y-4 transition-all duration-500', revealClass)}>
+      <section className={cn('space-y-4 motion-safe:transition-all motion-safe:duration-200', revealClass)}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-serif text-2xl tracking-[-0.01em] text-[#12263e]">Devam Eden Dosyalar</h2>
-            <p className="mt-1 text-sm text-slate-600">Tekrarsız, kısa ve aksiyon odaklı liste.</p>
+            <p className="mt-1 text-sm text-slate-600">Son güncellenen açık dosyalarınız.</p>
           </div>
-          <Link
-            href={'/dashboard/cases' as Route}
+          <CaseLink
+            href={('/dashboard/cases') as Route}
             className="rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-semibold tracking-[0.01em] text-[#12354f] transition-colors hover:border-slate-300 hover:text-[#0d273c]"
           >
             Tüm Dosyaları Gör
-          </Link>
+          </CaseLink>
         </div>
 
         {isCasesError ? (
@@ -780,7 +792,7 @@ export function LiveDashboard() {
             {casesError instanceof Error ? casesError.message : 'Devam eden dosyalar yüklenemedi.'}
           </div>
         ) : isCasesLoading ? (
-          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid gap-3 lg:grid-cols-2 xl:grid-cols-3">
             {Array.from({ length: 6 }).map((_, index) => (
               <Skeleton key={`ongoing-skeleton-${index}`} className="h-[154px] w-full rounded-xl" />
             ))}
@@ -790,7 +802,7 @@ export function LiveDashboard() {
             Devam eden dosya bulunamadı. Yeni çalışma başlatmak için dosya ekranına geçebilirsiniz.
           </div>
         ) : (
-          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid gap-3 lg:grid-cols-2 xl:grid-cols-3">
             {ongoingCases.map((item, index) => {
               const activityDate = getLatestActivityDate(item);
               return (
@@ -815,13 +827,13 @@ export function LiveDashboard() {
                   </p>
 
                   <div className="mt-4 flex items-center justify-between">
-                    <span className="text-[11px] font-medium uppercase tracking-[0.09em] text-slate-400">Çalışma kartı</span>
-                    <Link
-                      href={`/dashboard/cases/${item.id}` as Route}
+                    <span className="text-[11px] font-medium uppercase tracking-[0.09em] text-slate-600">Çalışma kartı</span>
+                    <CaseLink
+                      href={(`/dashboard/cases/${item.id}`) as Route}
                       className="text-xs font-semibold tracking-[0.01em] text-[#12354f] transition-colors hover:text-[#0d273c]"
                     >
                       Detaya Git
-                    </Link>
+                    </CaseLink>
                   </div>
                 </article>
               );
@@ -829,12 +841,7 @@ export function LiveDashboard() {
           </div>
         )}
 
-        {caseWarning ? (
-          <p className="rounded-xl border border-[#ebdfcf] bg-[#fdf9f2] px-4 py-2.5 text-xs leading-relaxed text-[#8c6526]">
-            {caseWarning}
-          </p>
-        ) : null}
-      </section>
+        </section>
     </div>
   );
 }

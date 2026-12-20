@@ -1,13 +1,13 @@
 ﻿'use client';
 
 import { Suspense, useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
+import {useGuest, WorkspaceLink as Link} from '@/components/guest/context';
 import type { Route } from 'next';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { formatDateTR } from '@/lib/date';
+import { formatDateTR, istanbulDate } from '@/lib/date';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
@@ -140,20 +140,23 @@ function getActivityRisk(updatedAt: string): { label: string; variant: 'blue' | 
   const days = Math.floor((Date.now() - new Date(updatedAt).getTime()) / (1000 * 60 * 60 * 24));
 
   if (days <= 3) {
-    return { label: 'Güncel (D-3)', variant: 'blue' };
+    return { label: days <= 0 ? 'Bugün güncellendi' : `${days} gün önce`, variant: 'blue' };
   }
 
   if (days <= 10) {
-    return { label: `Takip (D-${days})`, variant: 'orange' };
+    return { label: `Takip · ${days} gün önce`, variant: 'orange' };
   }
 
-  return { label: `Gecikme Riski (D-${days})`, variant: 'muted' };
+  return { label: `${days} gündür güncellenmedi`, variant: 'muted' };
 }
 
 function CasesPageContent() {
+  const guest=useGuest();
+  const request=guest?.request ?? fetch;
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const safePathname = pathname ?? '/dashboard/cases';
   const handledQuickTaskSearchRef = useRef<string | null>(null);
   const handledQuickNoteSearchRef = useRef<string | null>(null);
 
@@ -248,7 +251,7 @@ function CasesPageContent() {
   >({
     queryKey: ['dashboard', 'cases', query, statusFilter, quickView, sortBy, page, pageSize],
     queryFn: () =>
-      fetchDashboardCases({
+      (guest?.list ?? fetchDashboardCases)({
         query,
         statusFilter,
         quickView,
@@ -260,8 +263,9 @@ function CasesPageContent() {
 
   const { data: teamMembers = [] } = useQuery<TeamMemberItem[], Error>({
     queryKey: ['dashboard', 'cases', 'team-members'],
+    enabled: createCaseModalOpen || Boolean(taskModal),
     queryFn: async () => {
-      const response = await fetch('/api/office/team/members', { cache: 'no-store' });
+      const response = await request('/api/office/team/members', { cache: 'no-store' });
       const payload = (await response.json()) as { members?: TeamMemberItem[]; error?: string };
 
       if (!response.ok) {
@@ -281,8 +285,9 @@ function CasesPageContent() {
     Error
   >({
     queryKey: ['dashboard', 'cases', 'create-meta'],
+    enabled: createCaseModalOpen,
     queryFn: async () => {
-      const response = await fetch('/api/dashboard/cases/create', { cache: 'no-store' });
+      const response = await request('/api/dashboard/cases/create', { cache: 'no-store' });
       const payload = (await response.json()) as {
         clients?: CaseFormPersonItem[];
         lawyers?: CaseFormPersonItem[];
@@ -304,7 +309,7 @@ function CasesPageContent() {
   const { data: clientDirectory = [], refetch: refetchClientDirectory } = useQuery<ClientDirectoryItem[], Error>({
     queryKey: ['dashboard', 'cases', 'client-directory', clientSearch],
     queryFn: async () => {
-      const response = await fetch(`/api/dashboard/clients?query=${encodeURIComponent(clientSearch)}`, { cache: 'no-store' });
+      const response = await request(`/api/dashboard/clients?query=${encodeURIComponent(clientSearch)}`, { cache: 'no-store' });
       const payload = (await response.json()) as { directory?: ClientDirectoryItem[]; error?: string };
 
       if (!response.ok) {
@@ -363,7 +368,7 @@ function CasesPageContent() {
 
     setIsTaskDocumentsLoading(true);
     try {
-      const response = await fetch(`/api/dashboard/cases/documents?caseId=${encodeURIComponent(caseId)}`, { cache: 'no-store' });
+      const response = await request(`/api/dashboard/cases/documents?caseId=${encodeURIComponent(caseId)}`, { cache: 'no-store' });
       const payload = (await response.json()) as { items?: TaskDocumentItem[]; error?: string };
       if (!response.ok) {
         setTaskDocuments([]);
@@ -395,7 +400,7 @@ function CasesPageContent() {
     setActionMessage(null);
 
     try {
-      const response = await fetch('/api/dashboard/cases/tasks/assist', {
+      const response = await request('/api/dashboard/cases/tasks/assist', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -404,7 +409,7 @@ function CasesPageContent() {
           description: taskDescription.trim() || undefined,
           taskType,
           deadlineType: taskDeadlineType,
-          dueAt: taskDueAt ? new Date(taskDueAt).toISOString() : undefined,
+          dueAt: taskDueAt ? istanbulDate(taskDueAt).toISOString() : undefined,
         }),
       });
 
@@ -462,7 +467,7 @@ function CasesPageContent() {
     setActionLink(null);
 
     try {
-      const response = await fetch('/api/dashboard/cases/status', {
+      const response = await request('/api/dashboard/cases/status', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ caseIds, status }),
@@ -508,13 +513,13 @@ function CasesPageContent() {
   }
 
   useEffect(() => {
-    const shouldOpenTaskModal = searchParams.get('openTask') === '1';
+    const shouldOpenTaskModal = searchParams?.get('openTask') === '1';
     if (!shouldOpenTaskModal) {
       handledQuickTaskSearchRef.current = null;
       return;
     }
 
-    const currentSearch = searchParams.toString();
+    const currentSearch = searchParams?.toString() ?? '';
     if (handledQuickTaskSearchRef.current === currentSearch) {
       return;
     }
@@ -525,11 +530,11 @@ function CasesPageContent() {
     const nextParams = new URLSearchParams(currentSearch);
     nextParams.delete('openTask');
     const nextSearch = nextParams.toString();
-    router.replace((nextSearch ? `${pathname}?${nextSearch}` : pathname) as Route, { scroll: false });
-  }, [pathname, router, searchParams]);
+    if(!guest) router.replace((nextSearch ? `${safePathname}?${nextSearch}` : safePathname) as Route, { scroll: false });
+  }, [safePathname, router, searchParams,guest]);
 
   useEffect(() => {
-    const shouldOpenQuickNote = searchParams.get('openNote') === '1';
+    const shouldOpenQuickNote = searchParams?.get('openNote') === '1';
     if (!shouldOpenQuickNote) {
       handledQuickNoteSearchRef.current = null;
       return;
@@ -539,7 +544,7 @@ function CasesPageContent() {
       return;
     }
 
-    const currentSearch = searchParams.toString();
+    const currentSearch = searchParams?.toString() ?? '';
     if (handledQuickNoteSearchRef.current === currentSearch) {
       return;
     }
@@ -557,8 +562,8 @@ function CasesPageContent() {
     const nextParams = new URLSearchParams(currentSearch);
     nextParams.delete('openNote');
     const nextSearch = nextParams.toString();
-    router.replace((nextSearch ? `${pathname}?${nextSearch}` : pathname) as Route, { scroll: false });
-  }, [filteredCases, isLoading, pathname, router, searchParams]);
+    if(!guest) router.replace((nextSearch ? `${safePathname}?${nextSearch}` : safePathname) as Route, { scroll: false });
+  }, [filteredCases, isLoading, safePathname, router, searchParams,guest]);
 
   async function handleCreateCaseTask(caseId: string, caseTitle: string) {
     const defaultAssigneeId = getPreferredTaskAssigneeId();
@@ -597,7 +602,7 @@ function CasesPageContent() {
               caseIds: selectedCaseIds,
               title: taskTitle.trim(),
               priority: taskPriority,
-              dueAt: taskDueAt ? new Date(taskDueAt).toISOString() : undefined,
+              dueAt: taskDueAt ? istanbulDate(taskDueAt).toISOString() : undefined,
               assignedTo: taskAssignedTo || undefined,
             }
           : {
@@ -605,7 +610,7 @@ function CasesPageContent() {
               title: taskTitle.trim(),
               description: taskDescription.trim() || undefined,
               priority: taskPriority,
-              dueAt: taskDueAt ? new Date(taskDueAt).toISOString() : undefined,
+              dueAt: taskDueAt ? istanbulDate(taskDueAt).toISOString() : undefined,
               assignedTo: taskAssignedTo || undefined,
               taskType,
               deadlineType: taskDeadlineType,
@@ -632,7 +637,7 @@ function CasesPageContent() {
                   : undefined,
             };
 
-      const response = await fetch(endpoint, {
+      const response = await request(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
@@ -649,7 +654,7 @@ function CasesPageContent() {
           ? `${payload.createdCount ?? selectedCaseIds.length} dosya için görev oluşturuldu.`
           : 'Dosya için görev oluşturuldu.'
       );
-      setActionLink({ href: '/dashboard/tasks', label: 'Gorevler sayfasina git' });
+      setActionLink({ href: '/dashboard/tasks', label: 'Görevler sayfasina git' });
       setTaskModal(null);
       resetTaskDraft({ assigneeId: getPreferredTaskAssigneeId(), mode: 'quick' });
       if (taskModal.mode === 'bulk') {
@@ -681,7 +686,7 @@ function CasesPageContent() {
     try {
       const computedTitle = buildCaseDisplayTitle(newCaseTitle, { tag: newCaseTag });
 
-      const response = await fetch('/api/dashboard/cases/create', {
+      const response = await request('/api/dashboard/cases/create', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -720,14 +725,14 @@ function CasesPageContent() {
 
       if (createInitialTask && payload.case?.id) {
         try {
-          const taskResponse = await fetch('/api/dashboard/cases/tasks', {
+          const taskResponse = await request('/api/dashboard/cases/tasks', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               caseId: payload.case.id,
               title: initialTaskTitle.trim(),
               priority: initialTaskPriority,
-              dueAt: initialTaskDueAt ? new Date(initialTaskDueAt).toISOString() : undefined,
+              dueAt: initialTaskDueAt ? istanbulDate(initialTaskDueAt).toISOString() : undefined,
               assignedTo: initialTaskAssignedTo || newCaseLawyerId || undefined,
             }),
           });
@@ -828,7 +833,7 @@ function CasesPageContent() {
     setActionMessage(null);
 
     try {
-      const response = await fetch('/api/dashboard/clients', {
+      const response = await request('/api/dashboard/clients', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -872,7 +877,7 @@ function CasesPageContent() {
     setActionLink(null);
 
     try {
-      const response = await fetch('/api/dashboard/cases/notes', {
+      const response = await request('/api/dashboard/cases/notes', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -906,7 +911,7 @@ function CasesPageContent() {
     setIsLoadingNoteHistory(true);
 
     try {
-      const response = await fetch(`/api/dashboard/cases/notes?caseId=${encodeURIComponent(caseId)}`, { cache: 'no-store' });
+      const response = await request(`/api/dashboard/cases/notes?caseId=${encodeURIComponent(caseId)}`, { cache: 'no-store' });
       const payload = (await response.json()) as { notes?: CaseNoteItem[]; error?: string };
 
       if (!response.ok) {
@@ -1036,7 +1041,7 @@ function CasesPageContent() {
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid gap-3 md:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
             <div className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm">
               <p className="text-xs text-slate-500">Toplam Dosya</p>
               <p className="text-xl font-semibold text-slate-900">{isLoading ? '...' : stats.total}</p>
@@ -1123,7 +1128,7 @@ function CasesPageContent() {
               }}
               className={quickView === 'active' ? 'rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white' : 'rounded-md border border-border bg-white px-3 py-1.5 text-xs font-medium text-slate-700'}
             >
-              Aktif Süreç
+              Açık ve devam eden
             </button>
             <button
               type="button"
@@ -1133,7 +1138,7 @@ function CasesPageContent() {
               }}
               className={quickView === 'updated_this_week' ? 'rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white' : 'rounded-md border border-border bg-white px-3 py-1.5 text-xs font-medium text-slate-700'}
             >
-              Bu Hafta Güncellenen
+              Son 7 günde güncellenen
             </button>
             <button
               type="button"
@@ -1143,7 +1148,7 @@ function CasesPageContent() {
               }}
               className={quickView === 'high_risk' ? 'rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white' : 'rounded-md border border-border bg-white px-3 py-1.5 text-xs font-medium text-slate-700'}
             >
-              Yüksek Risk (10+ gün)
+              10 günden uzun süredir güncellenmeyen
             </button>
           </div>
 
@@ -1224,7 +1229,7 @@ function CasesPageContent() {
                       <th className="px-4 py-3">Dosya Adı</th>
                       <th className="px-4 py-3">Müvekkil</th>
                       <th className="px-4 py-3">Durum</th>
-                      <th className="px-4 py-3">Risk / SLA</th>
+                      <th className="px-4 py-3">Güncellik</th>
                       <th className="px-4 py-3">Son Güncelleme</th>
                       <th className="px-4 py-3">Hızlı Aksiyon</th>
                     </tr>
@@ -1338,9 +1343,9 @@ function CasesPageContent() {
                               >
                                 Not
                               </Button>
-                              <Link href={'/office' as Route} className="inline-flex h-9 items-center justify-center rounded-md border border-border bg-white px-3 text-xs font-medium text-slate-700 hover:bg-muted">
+                              {!guest&&<Link href={'/office' as Route} className="inline-flex h-9 items-center justify-center rounded-md border border-border bg-white px-3 text-xs font-medium text-slate-700 hover:bg-muted">
                                 Mesaj
-                              </Link>
+                              </Link>}
                             </div>
                           </td>
                         </tr>
@@ -1672,7 +1677,7 @@ function CasesPageContent() {
                   <div className="rounded-md border border-slate-200 bg-white p-3">
                     <div className="mb-2 flex items-center justify-between">
                       <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Müvekkil Ekle</p>
-                      <Button type="button" size="sm" variant="outline" onClick={() => setClientInviteFormOpen((value) => !value)}>
+                      <Button type="button" size="sm" variant="outline" disabled={!!guest} title={guest?"Misafir modunda davet gönderilmez":undefined} onClick={() => setClientInviteFormOpen((value) => !value)}>
                         {clientInviteFormOpen ? 'Kapat' : 'Davet Formu Aç'}
                       </Button>
                     </div>
@@ -1967,7 +1972,7 @@ function CasesPageContent() {
                           AI: {taskAiModel.provider}/{taskAiModel.id}
                         </span>
                       ) : null}
-                      <Button type="button" size="sm" variant="outline" disabled={isGeneratingTaskAssist} onClick={requestTaskAiAssist}>
+                      <Button type="button" size="sm" variant="outline" disabled={!!guest||isGeneratingTaskAssist} title={guest?"Misafir modunda canlı üretim kapalıdır":undefined} onClick={requestTaskAiAssist}>
                         {isGeneratingTaskAssist ? 'AI Öneriyor...' : 'AI ile Alt Görev Öner'}
                       </Button>
                     </div>

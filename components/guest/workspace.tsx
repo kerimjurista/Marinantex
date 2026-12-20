@@ -1,4 +1,5 @@
 'use client';
+import { formatDateTR } from '@/lib/date';
 import { useState, useReducer, useEffect, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 import { QueryClientProvider, QueryClient } from '@tanstack/react-query';
@@ -115,7 +116,7 @@ export function RecordContent({ children }: { children: ReactNode }) {
             .filter((e) => e.caseId === file.id)
             .map((e) => (
               <a href={e.source === 'task_deadline' ? '/dashboard/tasks' : '/dashboard/calendar'} key={e.id}>
-                {e.title} · {e.undated ? 'Tarih belirtilmedi' : new Date(e.when).toLocaleDateString('tr-TR')}{' '}
+                {e.title} · {e.undated ? 'Tarih belirtilmedi' : formatDateTR(e.when)}{' '}
                 {e.status === 'done' ? '✓' : ''}
               </a>
             ))}

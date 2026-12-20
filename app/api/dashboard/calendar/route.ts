@@ -1,3 +1,4 @@
+import { todayKey } from '@/lib/date';
 import { z } from 'zod';
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
 import { createAdminClient } from '@/utils/supabase/admin';
@@ -212,14 +213,12 @@ function parseIsoOrNull(value: string | null | undefined): string | null {
 }
 
 function toDateOnly(input: Date) {
-  return input.toISOString().slice(0, 10);
+  return todayKey(input);
 }
 
 function todayStartEnd() {
-  const start = new Date();
-  start.setHours(0, 0, 0, 0);
-  const end = new Date(start);
-  end.setDate(end.getDate() + 1);
+  const start = new Date(todayKey()+'T00:00:00+03:00');
+  const end = new Date(start.getTime()+86400000);
   return { start, end };
 }
 
