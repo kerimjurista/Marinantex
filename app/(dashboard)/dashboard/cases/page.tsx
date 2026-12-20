@@ -1,5 +1,6 @@
 ﻿'use client';
 
+import { todayKey } from '@/lib/date';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import {useGuest, WorkspaceLink as Link} from '@/components/guest/context';
 import type { Route } from 'next';
@@ -137,7 +138,10 @@ function getStatusVariant(status: CaseStatus): 'blue' | 'orange' | 'muted' {
 }
 
 function getActivityRisk(updatedAt: string): { label: string; variant: 'blue' | 'orange' | 'muted' } {
-  const days = Math.floor((Date.now() - new Date(updatedAt).getTime()) / (1000 * 60 * 60 * 24));
+  const key = todayKey(updatedAt);
+  if (!key) return {label:'Tarih yok',variant:'muted'};
+  const days = (Date.parse(todayKey()) - Date.parse(key)) / 86400000;
+  if (days < 0) return {label:'İleri tarih', variant:'muted'};
 
   if (days <= 3) {
     return { label: days <= 0 ? 'Bugün güncellendi' : `${days} gün önce`, variant: 'blue' };
@@ -148,6 +152,11 @@ function getActivityRisk(updatedAt: string): { label: string; variant: 'blue' | 
   }
 
   return { label: `${days} gündür güncellenmedi`, variant: 'muted' };
+}
+
+function ActivityBadge({updatedAt}: {updatedAt: string}) {
+  const activity = getActivityRisk(updatedAt);
+  return <Badge variant={activity.variant}>{activity.label}</Badge>;
 }
 
 function CasesPageContent() {
@@ -203,6 +212,12 @@ function CasesPageContent() {
   const [taskAssignedTo, setTaskAssignedTo] = useState('');
   const [createCaseModalOpen, setCreateCaseModalOpen] = useState(false);
   const [createCaseStep, setCreateCaseStep] = useState<1 | 2 | 3>(1);
+  const [titleError, setTitleError] = useState(false);
+  function invalidTitle() {
+    setCreateCaseStep(1);
+    setTitleError(true);
+    requestAnimationFrame(() => document.getElementById('new-case-title')?.focus());
+  }
   const [newCaseTitle, setNewCaseTitle] = useState('');
   const [newCaseStatus, setNewCaseStatus] = useState<CaseStatus>('open');
   const [newCaseClientIds, setNewCaseClientIds] = useState<string[]>([]);
@@ -495,7 +510,8 @@ function CasesPageContent() {
   }
 
   function openGeneralTaskModal() {
-    const preferredCase = filteredCases[0];
+    const requested = searchParams?.get('caseId');
+    const preferredCase = filteredCases.find(item => (!requested || item.id === requested) && ['open','in_progress'].includes(item.status));
     const defaultAssigneeId = getPreferredTaskAssigneeId();
     resetTaskDraft({ assigneeId: defaultAssigneeId, mode: 'smart' });
     setTaskModal({
@@ -550,17 +566,19 @@ function CasesPageContent() {
     }
     handledQuickNoteSearchRef.current = currentSearch;
 
-    const preferredCase = filteredCases[0];
+    const requested = searchParams?.get('caseId');
+    const preferredCase = filteredCases.find(item => (!requested || item.id === requested) && ['open','in_progress'].includes(item.status));
     if (preferredCase) {
       setNoteModalCase({ id: preferredCase.id, title: preferredCase.title });
       setNoteText('');
       setNotePublic(false);
     } else {
-      setActionMessage('Hızlı not için önce en az bir dosya oluşturmanız gerekiyor.');
+      setActionMessage('Hızlı not için açık bir dosya seçin.');
     }
 
     const nextParams = new URLSearchParams(currentSearch);
     nextParams.delete('openNote');
+    nextParams.delete('caseId');
     const nextSearch = nextParams.toString();
     if(!guest) router.replace((nextSearch ? `${safePathname}?${nextSearch}` : safePathname) as Route, { scroll: false });
   }, [filteredCases, isLoading, safePathname, router, searchParams,guest]);
@@ -670,7 +688,7 @@ function CasesPageContent() {
 
   async function submitCreateCase() {
     if (newCaseTitle.trim().length < 3) {
-      setActionMessage('Dosya başlığı en az 3 karakter olmalı.');
+      invalidTitle();
       return;
     }
 
@@ -759,7 +777,7 @@ function CasesPageContent() {
       }
       setCreateCaseModalOpen(false);
       setCreateCaseStep(1);
-      setNewCaseTitle('');
+      setTitleError(false); setNewCaseTitle('');
       setNewCaseStatus('open');
       setNewCaseClientIds([]);
       setNewCaseClientDisplay('');
@@ -1010,6 +1028,7 @@ function CasesPageContent() {
               <Button
                 type="button"
                 onClick={() => {
+                  setTitleError(false);
                   setCreateCaseModalOpen(true);
                   setCreateCaseStep(1);
                   setNewCaseClientIds([]);
@@ -1285,14 +1304,14 @@ function CasesPageContent() {
                                 ))}
                               </div>
                             ) : (
-                              item.clientName
+                              item.clientName || "Müvekkil atanmadı"
                             )}
                           </td>
                           <td className="px-4 py-3">
                             <Badge variant={getStatusVariant(item.status)}>{getStatusLabel(item.status)}</Badge>
                           </td>
                           <td className="px-4 py-3">
-                            <Badge variant={getActivityRisk(item.updatedAt).variant}>{getActivityRisk(item.updatedAt).label}</Badge>
+                            <ActivityBadge updatedAt={item.updatedAt} />
                           </td>
                           <td className="px-4 py-3" suppressHydrationWarning>
                             {formatDateTR(item.updatedAt)}
@@ -1476,7 +1495,7 @@ function CasesPageContent() {
                 type="button"
                 onClick={() => {
                   if (newCaseTitle.trim().length < 3) {
-                    setActionMessage('Önce dosya başlığını girin.');
+                    invalidTitle();
                     return;
                   }
                   setCreateCaseStep(2);
@@ -1489,7 +1508,7 @@ function CasesPageContent() {
                 type="button"
                 onClick={() => {
                   if (newCaseTitle.trim().length < 3) {
-                    setActionMessage('Önce başlık adımını tamamlayın.');
+                    invalidTitle();
                     return;
                   }
                   setCreateCaseStep(3);
@@ -1540,12 +1559,18 @@ function CasesPageContent() {
                   </div>
 
                   <div>
-                    <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Dosya Başlığı</label>
+                    <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500" htmlFor="new-case-title">Dosya Başlığı</label>
                     <Input
+                      id="new-case-title"
+                      aria-invalid={titleError && newCaseTitle.trim().length < 3}
+                      aria-describedby="new-case-title-error"
                       value={newCaseTitle}
                       onChange={(event) => setNewCaseTitle(event.target.value)}
-                      placeholder="Örn: Ahmet Yılmaz - İş Hukuku Davası"
+                      placeholder="Örn. İş hukuku davası"
                     />
+                    <p id="new-case-title-error" aria-live="polite" className="text-sm text-[var(--error)]">
+                      {titleError && newCaseTitle.trim().length < 3 && 'Dosya başlığı en az 3 karakter olmalı.'}
+                    </p>
                   </div>
 
                   <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
@@ -1870,7 +1895,7 @@ function CasesPageContent() {
                   onClick={() => {
                     setCreateCaseModalOpen(false);
                     setCreateCaseStep(1);
-                    setNewCaseTitle('');
+                    setTitleError(false); setNewCaseTitle('');
                     setNewCaseStatus('open');
                     setNewCaseClientIds([]);
                     setNewCaseClientDisplay('');
@@ -1904,7 +1929,7 @@ function CasesPageContent() {
                     type="button"
                     onClick={() => {
                       if (createCaseStep === 1 && newCaseTitle.trim().length < 3) {
-                        setActionMessage('Dosya başlığı en az 3 karakter olmalı.');
+                        invalidTitle();
                         return;
                       }
 
