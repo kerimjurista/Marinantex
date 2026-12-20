@@ -418,12 +418,8 @@ function monthInputToDateKey(value: string) {
     return null;
   }
 
-  const date = new Date(year, month - 1, 1, 0, 0, 0, 0);
-  if (Number.isNaN(date.getTime())) {
-    return null;
-  }
-
-  return todayKey(isoString);
+  if (month < 1 || month > 12) return null;
+  return todayKey(value + '-01') || null;
 }
 
 function taskTypeLabel(value: TaskType | null) {
@@ -476,7 +472,7 @@ function formatConflictWarningText(conflictWarning: CalendarConflictWarning | nu
   }
 
   const assigneeLabel = conflictWarning.assigneeName ?? 'atanan kullanici';
-  const sample = conflictWarning.conflicts.slice(0, 2).map((item) => `${item.source === 'holiday' ? 'Tüm gün' : formatTimeTR(item.when)} ${item.title}`);
+  const sample = conflictWarning.conflicts.slice(0, 2).map((item) => `${formatTimeTR(item.when)} ${item.title}`);
   return `${assigneeLabel} için +/-${conflictWarning.windowMinutes} dakikada ${conflictWarning.conflictCount} çakışma bulundu${
     sample.length > 0 ? ` (${sample.join(', ')})` : ''
   }.`;
