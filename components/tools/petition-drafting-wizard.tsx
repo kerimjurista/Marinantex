@@ -1,5 +1,6 @@
 'use client';
 
+import { todayKey } from '@/lib/date';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { JSONContent } from '@tiptap/react';
 import {
@@ -117,7 +118,7 @@ const ASSISTANT_ACTIONS: Array<{
 ];
 
 function getTodayIsoDate(): string {
-  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Istanbul' }).format(new Date());
+  return todayKey();
 }
 
 function createInitialForm(): PetitionGenerateInput {
@@ -883,7 +884,7 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
     const blob = new Blob([displayedDraftText], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    const dateLabel = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    const dateLabel = todayKey().replace(/-/g, '');
     link.href = url;
     link.download = `dilekçe-taslağı-${dateLabel}.txt`;
     document.body.appendChild(link);
