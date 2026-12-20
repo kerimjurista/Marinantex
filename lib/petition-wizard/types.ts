@@ -30,6 +30,7 @@ export const petitionChronologyItemSchema = z.object({
 export type PetitionChronologyItem = z.infer<typeof petitionChronologyItemSchema>;
 
 export const petitionGenerateInputSchema = z.object({
+  subject: z.string().trim().max(300).optional(),
   petition_type: z.string().trim().min(1).max(140),
   court_name: z.string().trim().min(1).max(240),
   parties: z.array(petitionPartySchema).min(1).max(20),
@@ -42,7 +43,7 @@ export const petitionGenerateInputSchema = z.object({
   date: z.string().trim().min(1).max(24),
   city: z.string().trim().max(120).optional().default(''),
   signer_name: z.string().trim().max(180).optional().default(''),
-  use_ai_refinement: z.boolean().optional().default(true),
+  use_ai_refinement: z.boolean().optional().default(false),
   mask_sensitive_data: z.boolean().optional().default(true),
   storage_preference: z.enum(['no_store', 'save_draft']).optional().default('no_store'),
 });
@@ -85,3 +86,13 @@ export const aiSelfCheckSchema = z.object({
 });
 
 export type AiSelfCheck = z.infer<typeof aiSelfCheckSchema>;
+
+// A draft may be saved before the required generation fields are complete.
+export const petitionWorkspaceSchema = petitionGenerateInputSchema.extend({
+  subject: z.string().trim().max(300).optional(),
+  petition_type: z.string(),
+  court_name: z.string(),
+  date: z.string(),
+  event_summary: z.string(),
+  parties: z.array(petitionPartySchema.extend({ name: z.string() })),
+});

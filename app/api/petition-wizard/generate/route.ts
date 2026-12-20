@@ -9,6 +9,7 @@ import {
 import {
   buildDeterministicPetitionDraft,
   normalizePetitionInput,
+  maskSensitiveText,
 } from '@/lib/petition-wizard/engine';
 import { resolveLegalModelWithFallback } from '@/lib/ai/model-provider';
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
@@ -40,53 +41,82 @@ const sourceProjectionSchema = z.object({
   signer_name: z.string(),
 });
 
+const STRUCTURING_SYSTEM_PROMPT = [
+  'SENİN ROLÜN:',
+  'PetitionStructurer-TR adlı, Türkçe resmî dilekçe yapılandırma asistanısın.',
+  '',
+  'GÖREV:',
+  'Kullanıcı verisini, anlamı değiştirmeden yapıya oturt ve schema alanlarını doğru doldur.',
+  '',
+  'ZORUNLU KURALLAR:',
+  '- Yalnızca verilen veriyi kullan.',
+  '- Yeni olgu, tarih, kişi, kurum, dosya no, kanun maddesi, emsal karar veya delil ekleme.',
+  '- Bilgi eksikse "belirtilmemiş" yaz ve missing_fields listesine ekle.',
+  '- Kesin sonuç/garanti dilinden kaçın.',
+  '- Talep ve delil listelerini kısa, somut ve resmî tut.',
+  '',
+  'ÇIKTI SÖZLEŞMESİ:',
+  '- Sadece schema ile uyumlu yapı dön.',
+  '- Markdown veya açıklama ekleme.',
+].join('\n');
+
+const VARIABLE_BLOCKS_SYSTEM_PROMPT = [
+  'SENİN ROLÜN:',
+  'PetitionBlocks-TR adlı, kontrollü değişken paragraf yazım asistanısın.',
+  '',
+  'GÖREV:',
+  'Deterministik dilekçe şablonu için yalnızca iki değişken blok üret:',
+  '1) facts_paragraph',
+  '2) result_paragraph',
+  '',
+  'ZORUNLU KURALLAR:',
+  '- Yalnızca verilen JSON verisini kullan.',
+  '- Yeni olgu, kanun maddesi, emsal karar veya kesin sonuç iddiası ekleme.',
+  '- Bilgi eksikse "belirtilmemiş" kullan ve missing_fields listesine ekle.',
+  '- Ton resmî, ölçülü ve açık olsun.',
+  '',
+  'ÇIKTI SÖZLEŞMESİ:',
+  '- Sadece schema ile uyumlu veri dön.',
+  '- Markdown veya açıklama ekleme.',
+].join('\n');
+
+const SELF_CHECK_SYSTEM_PROMPT = [
+  'SENİN ROLÜN:',
+  'PetitionSelfCheck-TR adlı, uydurma-risk denetimi yapan hukuki tutarlılık asistanısın.',
+  '',
+  'GÖREV:',
+  'Kaynak JSON ile taslak metni karşılaştır; uydurma veya aşırı iddia var mı denetle.',
+  '',
+  'DENETİM KRİTERLERİ:',
+  '- Kaynakta olmayan olgu/tarih/kişi/kurum var mı?',
+  '- Kaynakta açıkça geçmeyen kanun maddesi veya emsal karar numarası var mı?',
+  '- Kesin kazanma/garanti sonuç gibi aşırı iddia var mı?',
+  '',
+  'ÇIKTI SÖZLEŞMESİ:',
+  '- Sadece schema ile uyumlu sonuç dön.',
+  '- Sorun listesi kısa, somut ve doğrulanabilir olsun.',
+].join('\n');
+
 function buildStructuringPrompt(sourceJson: string): string {
   return [
-    'Role: legal petition normalizer.',
-    'Task: normalize given input into structured petition data.',
-    'Hard rules:',
-    '- Use only the provided data.',
-    '- Do not add any new facts, dates, people, institutions, law article numbers, or precedent numbers.',
-    '- If data is missing/unclear, keep text as "belirtilmemis" and list missing fields.',
-    '- Do not claim certainty or guaranteed legal outcome.',
-    '- Keep requests and evidence as short bullet-like entries.',
-    '',
-    'Input JSON:',
+    'KAYNAK JSON:',
     sourceJson,
   ].join('\n');
 }
 
 function buildVariableBlocksPrompt(sourceJson: string): string {
   return [
-    'Role: legal drafting assistant for variable paragraphs only.',
-    'Task: generate only two variable blocks for a deterministic petition template:',
-    '1) facts_paragraph',
-    '2) result_paragraph',
-    'Hard rules:',
-    '- Use only the provided JSON data.',
-    '- Never add new facts, law article numbers, precedent numbers, or legal certainty claims.',
-    '- If missing information exists, use "belirtilmemis" and also list it in missing_fields.',
-    '- Keep tone formal, neutral, and concise.',
-    '',
-    'Source JSON:',
+    'KAYNAK JSON:',
     sourceJson,
   ].join('\n');
 }
 
 function buildSelfCheckPrompt(sourceJson: string, draftText: string): string {
   return [
-    'Role: legal integrity checker.',
-    'Task: compare source JSON and draft text.',
-    'Check for fabrication:',
-    '- Any fact/date/person/institution that does not exist in source JSON.',
-    '- Any law article number or precedent number not explicitly in source JSON.',
-    '- Any certainty claim like guaranteed win.',
-    'Return has_fabrication=true if any issue exists and list issues precisely.',
-    '',
-    'Source JSON:',
+    'KAYNAK JSON:',
     sourceJson,
     '',
-    'Draft text:',
+    'TASLAK METİN:',
     draftText,
   ].join('\n');
 }
@@ -101,12 +131,12 @@ export async function POST(request: Request) {
   try {
     rawBody = await request.json();
   } catch {
-    return Response.json({ error: 'Gecersiz JSON govdesi.' }, { status: 400 });
+    return Response.json({ error: 'Geçersiz JSON gövdesi.' }, { status: 400 });
   }
 
   const parsedBody = petitionGenerateInputSchema.safeParse(rawBody);
   if (!parsedBody.success) {
-    return Response.json({ error: 'Dilekce verisi gecersiz veya eksik.' }, { status: 400 });
+    return Response.json({ error: 'Dilekçe verisi geçersiz veya eksik.' }, { status: 400 });
   }
 
   const normalizedInput = normalizePetitionInput(parsedBody.data);
@@ -118,6 +148,15 @@ export async function POST(request: Request) {
 
   try {
     const modelSelection = await resolveLegalModelWithFallback('drafting');
+    if (modelSelection.providerName !== 'google') {
+      return Response.json(
+        buildDeterministicPetitionDraft(normalizedInput, {
+          extraWarnings: [
+            'AI iyileştirme servisi şu an kullanılamıyor. Deterministik taslak oluşturuldu.',
+          ],
+        }),
+      );
+    }
     const projectedSource = sourceProjectionSchema.parse({
       petition_type: normalizedInput.petition_type,
       court_name: normalizedInput.court_name,
@@ -132,11 +171,12 @@ export async function POST(request: Request) {
       city: normalizedInput.city,
       signer_name: normalizedInput.signer_name,
     });
-    const sourceJson = JSON.stringify(projectedSource, null, 2);
+    const sourceJson = JSON.stringify(projectedSource, (_key, value) => normalizedInput.mask_sensitive_data && typeof value === 'string' ? maskSensitiveText(value) : value, 2);
 
     const stage1 = await generateObject({
       model: modelSelection.model,
       schema: aiStructuredPetitionSchema,
+      system: STRUCTURING_SYSTEM_PROMPT,
       prompt: buildStructuringPrompt(sourceJson),
       temperature: 0,
     });
@@ -144,7 +184,7 @@ export async function POST(request: Request) {
     const structured = stage1.object;
     const mergedInput = normalizePetitionInput({
       ...normalizedInput,
-      event_summary: structured.normalized_event_summary || normalizedInput.event_summary,
+      event_summary: normalizedInput.event_summary,
       chronology: structured.chronology.length > 0 ? structured.chronology : normalizedInput.chronology,
       requests: structured.requests.length > 0 ? structured.requests : normalizedInput.requests,
       evidence: structured.evidence.length > 0 ? structured.evidence : normalizedInput.evidence,
@@ -153,6 +193,7 @@ export async function POST(request: Request) {
     const stage2 = await generateObject({
       model: modelSelection.model,
       schema: aiVariableBlocksSchema,
+      system: VARIABLE_BLOCKS_SYSTEM_PROMPT,
       prompt: buildVariableBlocksPrompt(sourceJson),
       temperature: 0.1,
     });
@@ -165,13 +206,14 @@ export async function POST(request: Request) {
       extraMissingFields: [...structured.missing_fields, ...variableBlocks.missing_fields],
       extraConfidenceNotes: [
         ...variableBlocks.confidence_notes,
-        `Model: ${modelSelection.providerName}:${modelSelection.modelId}`,
+        'AI destekli iyilestirme uygulandi.',
       ],
     });
 
     const stage3 = await generateObject({
       model: modelSelection.model,
       schema: aiSelfCheckSchema,
+      system: SELF_CHECK_SYSTEM_PROMPT,
       prompt: buildSelfCheckPrompt(sourceJson, hybridDraft.draft_text),
       temperature: 0,
     });
@@ -185,11 +227,11 @@ export async function POST(request: Request) {
             ...structured.warnings,
             ...variableBlocks.warnings,
             ...fallbackWarnings,
-            'AI degisken bloklari olasi uydurma riski nedeniyle devre disi birakildi.',
+            'AI değişken blokları olası uydurma riski nedeniyle devre dışı bırakıldı.',
           ],
           extraMissingFields: [...structured.missing_fields, ...variableBlocks.missing_fields],
           extraConfidenceNotes: [
-            'Kendini denetleme adimi olasi uydurma isaretledi. Deterministik cikti kullanildi.',
+            'Kendini denetleme adımı olası uydurma işaretledi. Deterministik çıktı kullanıldı.',
           ],
         }),
       );
@@ -200,7 +242,7 @@ export async function POST(request: Request) {
     return Response.json(
       buildDeterministicPetitionDraft(normalizedInput, {
         extraWarnings: [
-          'AI iyilestirme adimi su an calismiyor. Deterministik taslak olusturuldu.',
+          'AI iyileştirme adımı şu an çalışmıyor. Deterministik taslak oluşturuldu.',
         ],
       }),
     );

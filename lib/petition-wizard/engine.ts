@@ -19,12 +19,12 @@ const COUNTERPARTY_ROLES = new Set<PetitionParty['role']>(['davali', 'supheli'])
 const ROLE_LABELS: Record<PetitionParty['role'], string> = {
   davaci: 'DAVACI',
   davali: 'DAVALI',
-  sikayetci: 'SIKAYETCI',
-  supheli: 'SUPHELI',
-  magdur: 'MAGDUR',
+  sikayetci: 'ŞİKÂYETÇİ',
+  supheli: 'ŞÜPHELİ',
+  magdur: 'MAĞDUR',
   katilan: 'KATILAN',
-  vekil: 'VEKIL',
-  diger: 'DIGER',
+  vekil: 'VEKİL',
+  diger: 'DİĞER',
 };
 
 const SENSITIVE_RULES: Array<{ label: string; pattern: RegExp; replacement: string }> = [
@@ -50,9 +50,9 @@ const RISKY_CONTENT_PATTERN =
   /\b(hakaret|tehdit|olumle tehdit|oldururum|yaralarim|siddet|santaj)\b/i;
 
 const DEFAULT_CONFIDENCE_NOTES = [
-  'Bu taslak yalnizca kullanicinin sagladigi bilgilere gore uretilmistir.',
-  'Metin hukuki danismanlik yerine gecmez; mahkemeye sunmadan once mutlaka gozden gecirilmelidir.',
-  'Kanun/madde/emsal numarasi kullanici tarafindan verilmediyse eklenmemistir.',
+  'Bu taslak yalnızca kullanıcının sağladığı bilgilerle oluşturulmuştur.',
+  'Metin hukuki danışmanlık yerine geçmez. Mahkemeye sunmadan önce gözden geçirin.',
+  'Kanun/madde/emsal numarası kullanıcı tarafından verilmediyse eklenmemiştir.',
 ];
 
 function uniq(values: string[]): string[] {
@@ -89,7 +89,7 @@ function parseDate(value: string): Date | null {
 export function formatDateForPetition(value: string): string {
   const parsed = parseDate(value);
   if (!parsed) {
-    return value.trim() || 'belirtilmemis';
+    return value.trim() || 'belirtilmemiş';
   }
 
   const day = parsed.getDate().toString().padStart(2, '0');
@@ -168,7 +168,7 @@ function chronologyWarnings(input: PetitionGenerateInput): string[] {
 
     const parsed = parseDate(item.date);
     if (!parsed) {
-      warnings.push(`Kronoloji tarihi anlasilamadi: "${item.date}". Format DD.MM.YYYY olmali.`);
+      warnings.push(`Kronoloji tarihi anlaşılamadı: "${item.date}". Format DD.MM.YYYY olmalı.`);
       continue;
     }
 
@@ -176,14 +176,14 @@ function chronologyWarnings(input: PetitionGenerateInput): string[] {
 
     if (petitionDate && parsed > petitionDate) {
       warnings.push(
-        `Kronoloji tarihi (${formatDateForPetition(item.date)}) dilekce tarihinden sonra gorunuyor.`,
+        `Kronoloji tarihi (${formatDateForPetition(item.date)}) dilekçe tarihinden sonra görünüyor.`,
       );
     }
   }
 
   for (let index = 1; index < chronologyDates.length; index += 1) {
     if (chronologyDates[index] < chronologyDates[index - 1]) {
-      warnings.push('Kronoloji tarihleri artan sirada degil.');
+      warnings.push('Kronoloji tarihleri artan sırada değil.');
       break;
     }
   }
@@ -194,6 +194,7 @@ function chronologyWarnings(input: PetitionGenerateInput): string[] {
 export function normalizePetitionInput(input: PetitionGenerateInput): PetitionGenerateInput {
   return {
     ...input,
+    subject: input.subject?.trim(),
     petition_type: input.petition_type.trim(),
     court_name: input.court_name.trim(),
     event_summary: input.event_summary.trim(),
@@ -220,7 +221,7 @@ export function collectMissingFields(input: PetitionGenerateInput): string[] {
   if (input.requests.length === 0) missing.push('requests');
   if (input.evidence.length === 0) missing.push('evidence');
   if (input.attachments.length === 0) missing.push('attachments');
-  if (input.chronology.length === 0) missing.push('chronology');
+  if (!input.subject) missing.push('subject');
   if (input.parties.length === 0) missing.push('parties');
 
   const hasClaimant = input.parties.some((party) => CLAIMANT_ROLES.has(party.role));
@@ -236,19 +237,15 @@ export function collectGuardrailWarnings(input: PetitionGenerateInput): string[]
   const warnings: string[] = [];
 
   if (input.requests.length === 0) {
-    warnings.push('Talep listesi bos; sonuc ve istem bolumu zayif kalabilir.');
+    warnings.push('Talep listenizi ekleyin.');
   }
 
   if (input.evidence.length === 0) {
-    warnings.push('Delil belirtilmemis; ispat gucu dusuk olabilir.');
-  }
-
-  if (input.chronology.length === 0) {
-    warnings.push('Kronoloji belirtilmemis; tarih-olay-delil akisi onerilir.');
+    warnings.push('Delil belirtilmemiş.');
   }
 
   if (!input.legal_reasons) {
-    warnings.push('Hukuki sebepler belirtilmemis; "Ilgili mevzuat hukumleri" ifadesi kullanilacak.');
+    warnings.push('Hukuki sebepler belirtilmemiş; "İlgili mevzuat hükümleri" ifadesi kullanılacak.');
   }
 
   const sensitiveLabels = detectSensitiveDataLabels(input);
@@ -257,20 +254,20 @@ export function collectGuardrailWarnings(input: PetitionGenerateInput): string[]
       warnings.push(
         `Hassas veri tespit edildi (${sensitiveLabels.join(
           ', ',
-        )}); cikti metninde maskeleme uygulanacak.`,
+        )}); çıktı metninde maskeleme uygulanacak.`,
       );
     } else {
       warnings.push(
         `Hassas veri tespit edildi (${sensitiveLabels.join(
           ', ',
-        )}); mahremiyet icin maskeleme acmaniz onerilir.`,
+        )}); mahremiyet için maskelemeyi açmanız önerilir.`,
       );
     }
   }
 
   if (RISKY_CONTENT_PATTERN.test([input.event_summary, ...input.requests].join('\n'))) {
     warnings.push(
-      'Hakaret/tehdit riski olabilecek ifadeler tespit edildi. Metin mahkemeye sunulmadan once uzman kontrolu onerilir.',
+      'Hakaret/tehdit riski olabilecek ifadeler tespit edildi. Metin mahkemeye sunulmadan önce uzman kontrolü önerilir.',
     );
   }
 
@@ -280,7 +277,7 @@ export function collectGuardrailWarnings(input: PetitionGenerateInput): string[]
 
 function buildPartySection(parties: PetitionParty[]): string {
   if (parties.length === 0) {
-    return '- TARAFLAR: belirtilmemis';
+    return '- TARAFLAR: belirtilmemiş';
   }
 
   const grouped = new Map<PetitionParty['role'], string[]>();
@@ -299,20 +296,17 @@ function buildPartySection(parties: PetitionParty[]): string {
     .filter((role) => grouped.has(role))
     .map((role) => `- ${ROLE_LABELS[role]}: ${(grouped.get(role) ?? []).join(' ; ')}`);
 
-  return lines.length > 0 ? lines.join('\n') : '- TARAFLAR: belirtilmemis';
+  return lines.length > 0 ? lines.join('\n') : '- TARAFLAR: belirtilmemiş';
 }
 
 function chronologyToLines(chronology: PetitionChronologyItem[], fallbackSummary: string): string[] {
-  if (chronology.length === 0) {
-    return [fallbackSummary || 'belirtilmemis'];
-  }
-
-  return chronology.map((item) => {
-    const dateText = item.date ? formatDateForPetition(item.date) : 'tarih belirtilmemis';
-    const eventText = item.event || 'olay belirtilmemis';
-    const evidenceText = item.related_evidence || 'delil belirtilmemis';
-    return `${dateText} - ${eventText} - ${evidenceText}`;
+  const events = chronology.filter(item => item.event).map(item => {
+    const event = item.event.replace(/[.]+$/, '');
+    const when = item.date ? formatDateForPetition(item.date) + ' tarihinde ' : '';
+    const evidence = item.related_evidence ? ' İlgili delil: ' + item.related_evidence : '';
+    return when + event + (/[!?]$/.test(event) ? '' : '.') + evidence;
   });
+  return [fallbackSummary, ...events].filter(Boolean);
 }
 
 export function buildDeterministicPetitionDraft(
@@ -324,42 +318,42 @@ export function buildDeterministicPetitionDraft(
   const warnings = uniq([...collectGuardrailWarnings(normalized), ...(blocks.extraWarnings ?? [])]);
 
   const chronologyLines = chronologyToLines(normalized.chronology, normalized.event_summary);
-  const legalReasonsText = normalized.legal_reasons || 'Ilgili mevzuat hukumleri.';
+  const legalReasonsText = normalized.legal_reasons || 'İlgili mevzuat hükümleri.';
   const dateText = formatDateForPetition(normalized.date);
   const cityAndDate = normalized.city ? `${normalized.city}, ${dateText}` : dateText;
-  const signer = normalized.signer_name || 'belirtilmemis';
+  const signer = normalized.signer_name || 'belirtilmemiş';
 
   const explanations = [
-    blocks.factsParagraph?.trim() || '',
-    renderNumberedList(chronologyLines, normalized.event_summary || 'belirtilmemis'),
+    blocks.factsParagraph?.trim() === normalized.event_summary ? '' : blocks.factsParagraph?.trim() || '',
+    renderNumberedList(chronologyLines, normalized.event_summary || 'belirtilmemiş'),
   ]
     .filter((value) => value.length > 0)
     .join('\n\n');
 
   const resultBlock = [
     blocks.resultParagraph?.trim() || '',
-    renderNumberedList(normalized.requests, 'belirtilmemis'),
+    renderNumberedList(normalized.requests, 'belirtilmemiş'),
   ]
     .filter((value) => value.length > 0)
     .join('\n\n');
 
   const draftSections = [
-    `${(normalized.court_name || 'belirtilmemis').toLocaleUpperCase('tr-TR')} SAYIN HAKIMLIGINA`,
+    `${(normalized.court_name || 'belirtilmemiş').toLocaleUpperCase('tr-TR')} SAYIN HÂKİMLİĞİNE`,
     'TARAFLAR:',
     buildPartySection(normalized.parties),
-    `KONU: ${normalized.petition_type || 'belirtilmemis'}`,
-    'ACIKLAMALAR:',
-    explanations || 'belirtilmemis',
-    'HUKUKI SEBEPLER:',
+    `KONU: ${normalized.subject || 'belirtilmemiş'}`,
+    'AÇIKLAMALAR:',
+    explanations || 'belirtilmemiş',
+    'HUKUKİ SEBEPLER:',
     legalReasonsText,
-    'DELILLER:',
-    renderNumberedList(normalized.evidence, 'belirtilmemis'),
-    'SONUC VE ISTEM:',
-    resultBlock || 'belirtilmemis',
+    'DELİLLER:',
+    renderNumberedList(normalized.evidence, 'belirtilmemiş'),
+    'SONUÇ VE İSTEM:',
+    resultBlock || 'belirtilmemiş',
     'EKLER:',
-    renderNumberedList(normalized.attachments, 'belirtilmemis'),
+    renderNumberedList(normalized.attachments, 'belirtilmemiş'),
     cityAndDate,
-    `Imza: ${signer}`,
+    `İmza: ${signer}`,
   ];
 
   let draft_text = `${draftSections.join('\n\n')}\n`;
