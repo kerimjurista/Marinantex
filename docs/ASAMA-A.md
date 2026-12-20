@@ -47,3 +47,12 @@
 3. Sihirbazda konu, taraflar, özet ve tarihsiz olay girin. Daha fazla menüsünden metni indirin. Özeti silince İleri kapanmalı.
 4. Profilde yazı boyutu ve gönderme tercihini değiştirin. Noblerai’yi yeniden açın. Koyu temada hızlı işlemler ve takvim metinlerini kontrol edin.
 5. Haberlerde bağlantı ve tarih etiketlerine bakın. Gerçek hesap, ödeme, harici mesaj veya gerçek müvekkil verisi kullanmayın.
+
+## İkinci kontrol • 20 Aralık
+
+- No 3, 4, 67 için kurgusal yeni dosya, not ve gece yarısı görevleri 20–24 Aralık aralığında iki saat diliminde de geçti. Gerçek büroda yazma testi yapılmadı.
+- No 37, 38, 69 için tarih veya makale bağlantısı vermeyen akış kaydı atlanıyor. Atom kaydında yayın tarihi güncelleme tarihinden önce geliyor.
+- No 10 için koyu temada Genel bakış, Takvim, Dosyalar, Görevler, Profil ve Noblerai açıldı. Yatay sayfa taşması ve aynı ön/arka renkli görünür metin kontrolü geçti. Bu kontrol tam erişilebilirlik denetimi değildir.
+- No 8, 9 için salt okunur incelemede kota işlemlerine doğrudan misafir/üye çalıştırma izni, herkese açık yapay zekâ satır politikası veya koşulsuz profil güncelleme politikası görülmedi. Tam rol matrisi, gerçek model çıktısı, harici alarm ayarları ve hukuki kararlar açık kalıyor.
+- Aşama A son turunda iki saat diliminde ayrı ayrı 273 yerel test, lint, iki TypeScript kontrolü ve build geçti. Yerel çalışma alanında PR kapsamı dışındaki testler de var. Editörün mevcut React bağımlılık uyarısı sürüyor.
+- Dağıtım öncesinde sunucuya NOBLERAI_UNLIMITED_USER_ID, PUBLIC_CONTACT_EMAIL, PUBLIC_GITHUB_URL ve PUBLIC_LINKEDIN_URL güvenli ortam ayarlarıyla sağlanmalı. İlki özel, diğerleri yalnız açıkça yayımlanacak iletişim alanlarıdır. Paylaşılan posta oturumu yapılandırma yoksa kapalıdır. Bu dal yayınlanmadı.
