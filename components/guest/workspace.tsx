@@ -55,6 +55,7 @@ function Records({ path, memberId, children }: { path: string; memberId: string 
 export function RecordContent({ children }: { children: ReactNode }) {
   const guest = useGuest();
   const [notice, notify] = useState('');
+  const [search,setSearch] = useState('');
   if (!guest) return children;
   const route = guest.path.replace(/^\/dashboard\/|^\//, '');
   if (route==='tools/kaynak-ictihat-arama')return <PublicSearch/>;
@@ -70,10 +71,12 @@ export function RecordContent({ children }: { children: ReactNode }) {
         <section className="folio">
           <WorkspaceLink href="/dashboard/clients">← Müvekkiller</WorkspaceLink>
           <h2>{person.fullName}</h2>
-          <form
+          <form noValidate
             onSubmit={(e) => {
               e.preventDefault();
-              person.fullName = String(new FormData(e.currentTarget).get('fullName')).trim();
+              const name = String(new FormData(e.currentTarget).get('fullName')).trim();
+              if(name.length<3){notify('Ad veya unvan en az üç karakter olmalı.');return;}
+              person.fullName = name;
               guest.save();
               notify('Müvekkil kaydedildi.');
             }}
@@ -98,10 +101,15 @@ export function RecordContent({ children }: { children: ReactNode }) {
         <section className="folio">
           <h2>Dosya belgeleri</h2>
           <p>Örnek belgeleri düzenlemek için dosyayı açın. Yükleme kapalıdır.</p>
-          {files.map((f) => (
-            <a key={f.id} href={'/dashboard/cases/' + f.id}>
-              {f.document || 'Belge ekle'} · {f.title}
-            </a>
+          <label>Belge ara<input type="search" value={search} onChange={e=>setSearch(e.target.value)}/></label>
+          {files.filter(f=>[f.title,f.document,f.note].join(' ').toLocaleLowerCase('tr-TR').includes(search.trim().toLocaleLowerCase('tr-TR'))).map(f=>(
+            <div key={f.id} className="flex flex-wrap items-center gap-2">
+              <a href={'/dashboard/cases/'+f.id}>{f.document || 'Belge ekle'} · {f.title}</a>
+              {f.note && ['pdf','docx'].map(format=><button type="button" key={format} onClick={async()=>{
+                try {await (await import('@/lib/hukuk-ai/files')).download(f.note,format,f.document || f.title);}
+                catch {notify('Belge indirilemedi. Tekrar deneyin.');}
+              }}>{format.toUpperCase()} indir</button>)}
+            </div>
           ))}
         </section>
       ) : file ? (
@@ -134,10 +142,11 @@ export function RecordContent({ children }: { children: ReactNode }) {
             .map((n) => (
               <p key={n.id}>{n.message}</p>
             ))}
-          <form
+          <form noValidate
             onSubmit={(e) => {
               e.preventDefault();
               const fields = new FormData(e.currentTarget);
+              if(!String(fields.get('name')||'').trim()){notify('Belge adı gerekli.');return;}
               const record = guest.data.cases.find((f) => f.id === file.id)!;
               record.document = String(fields.get('name')).trim();
               record.note = String(fields.get('body'));

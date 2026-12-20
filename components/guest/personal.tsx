@@ -18,6 +18,7 @@ export function Personal({ route }: { route: string }) {
     }
   });
   const [message, setMessage] = useState('');
+  const [officeTab, setOfficeTab]=useState('Notlar');
   const billing = route === 'time-billing',
     profile = route === 'profile',
     invites = route === 'invites';
@@ -42,14 +43,21 @@ export function Personal({ route }: { route: string }) {
             : 'Ücretsiz üyelikle sohbetlerinizi saklayabilir ve günde 10 soru sorabilirsiniz.'}
         </p>
       )}
-      {invites ? (
+      {route==='office' && <nav aria-label="Ofis bölümleri" className="flex flex-wrap gap-2">
+        {['Notlar','Görevler','Ekip','Bildirimler'].map(tab=><button key={tab} type="button" aria-pressed={officeTab===tab} onClick={()=>setOfficeTab(tab)}>{tab}</button>)}
+      </nav>}
+      {route==='office' && officeTab!=='Notlar' ? (
+        officeTab==='Görevler'?<a href="/dashboard/tasks">Görevlerimi aç →</a>:
+        officeTab==='Ekip'?<p>Bu kişisel alanda ekip üyesi yok. Büro üyeliği için yönetici daveti gerekir.</p>:
+        <p>Bu çalışma alanında yeni büro bildirimi yok.</p>
+      ) : invites ? (
         <>
-          <p>Arkadaşlarınız bu bağlantıyla kendi çalışma alanını açabilir. Büro kayıtlarınızı paylaşmaz.</p>
-          <input readOnly aria-label="Katılım bağlantısı" value={location.origin + '/dashboard'} />
+          <p>Bu bağlantı kişisel üyelik içindir. Büro erişimi için yetkili yöneticinin davet göndermesi gerekir.</p>
+          <input readOnly aria-label="Kişisel kayıt bağlantısı" value={location.origin + '/signup'} />
           <button
             onClick={async () => {
               try {
-                await navigator.clipboard.writeText(location.origin + '/dashboard');
+                await navigator.clipboard.writeText(location.origin + '/signup');
                 setMessage('Bağlantı kopyalandı.');
               } catch {
                 setMessage('Bağlantıyı seçip kopyalayın.');
@@ -68,7 +76,7 @@ export function Personal({ route }: { route: string }) {
               {entryTypes.map(kind=><span key={kind} className="mr-3">{kind} {currency.format(rows.filter(r=>(r.kind || 'Tahsilat')===kind).reduce((n,r)=>n+Math.round(r.amount*100),0)/100)}</span>)}
             </strong>
           )}
-          <form
+          <form noValidate
             onSubmit={(e) => {
               e.preventDefault();
               const f = new FormData(e.currentTarget);
@@ -79,7 +87,10 @@ export function Personal({ route }: { route: string }) {
                 kind: String(f.get('kind') || 'Tahsilat'),
                 caseId: String(f.get('caseId') || ''),
               };
-              if (!row.label) return;
+              if (!row.label) {setMessage('Lütfen bir ad veya açıklama girin.');return;}
+              if(billing && (!f.get('minutes') || !f.get('amount') || !e.currentTarget.checkValidity())){
+                setMessage('Geçerli bir süre ve tutar girin.');return;
+              }
               save(profile ? [row] : [row, ...rows]);
               e.currentTarget.reset();
             }}
@@ -162,7 +173,7 @@ export function PublicSearch() {
           }
         >
           {['Yargıtay', 'Anayasa Mahkemesi', 'Mevzuat', 'Danıştay'][i]}{' '}
-          {query.trim() ? '· Google ile ara' : ''} ↗
+          {query.trim() ? "· Google'da bu sitede ara" : ''} ↗
         </a>
       ))}
     </section>

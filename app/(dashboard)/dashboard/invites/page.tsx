@@ -48,6 +48,10 @@ export default function InvitesPage() {
 
   async function handleCreateInvite(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setMessage('Geçerli bir e-posta adresi girin.');
+      return;
+    }
     setIsSubmitting(true);
     setInviteUrl(null);
     setMessage(null);
@@ -93,7 +97,7 @@ export default function InvitesPage() {
           <CardTitle>Kullanıcı Davet Et</CardTitle>
         </CardHeader>
         <CardContent>
-          <form onSubmit={handleCreateInvite} className="grid gap-3 md:grid-cols-[1fr_180px_120px_auto]">
+          <form noValidate onSubmit={handleCreateInvite} className="grid gap-3 md:grid-cols-[1fr_180px_120px_auto]">
             <Input
               type="email"
               placeholder="davetli@ornek.com"
