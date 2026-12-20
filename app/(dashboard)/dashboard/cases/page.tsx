@@ -1753,7 +1753,7 @@ function CasesPageContent() {
                         <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Ad Soyad</label>
                         <Input value={clientDetailFullName} onChange={(event) => setClientDetailFullName(event.target.value)} placeholder="Örn: Ayşe Kaya" />
                       </div>
-                      
+
                       <div>
                         <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">İletişim Kişisi</label>
                         <Input value={clientDetailContactName} onChange={(event) => setClientDetailContactName(event.target.value)} placeholder="Örn: Ali Kaya" />
