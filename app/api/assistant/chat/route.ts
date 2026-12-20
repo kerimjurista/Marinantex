@@ -3,6 +3,7 @@ import type { Prisma } from '@prisma/client';
 import { getSessionUser } from '@/lib/auth/session';
 import { buildAssistantPlan, persistMemoryWrites } from '@/lib/assistant/orchestrator';
 import { dedupeClientDirectives, extractClientDirectivesFromToolOutput } from '@/lib/assistant/client-directives';
+import { extractAssistantResultCardsFromOutput } from '@/lib/assistant/result-cards';
 import { checkAssistantRateLimit } from '@/lib/assistant/rate-limit';
 import {
   appendMessage,
@@ -11,13 +12,14 @@ import {
   finalizeToolExecution,
   getAssistantPreference,
   getConversationMessages,
+  renameConversationIfGeneric,
   writeAuditLog,
 } from '@/lib/assistant/repository';
 import { streamAssistantReply } from '@/lib/gemini/assistant-chat';
 import { getTool, hasToolPermission, mapQuickActionToTool } from '@/lib/tools/registry';
 import { assistantMessageInputSchema } from '@/lib/validators/assistant';
 import { buildAssistantSystemPrompt } from '@/lib/assistant/system-prompt';
-import type { AssistantClientDirective } from '@/types/assistant';
+import type { AssistantClientDirective, AssistantResultCard, AssistantSourceAttributionItem } from '@/types/assistant';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -90,6 +92,34 @@ function dedupeUndoOptions(items: UndoOption[]) {
   return unique;
 }
 
+function dedupeSourceAttributions(items: AssistantSourceAttributionItem[]) {
+  const seen = new Set<string>();
+  const next: AssistantSourceAttributionItem[] = [];
+  for (const item of items) {
+    const key = `${item.source}:${item.label}:${item.detail ?? ''}`;
+    if (seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    next.push(item);
+  }
+  return next;
+}
+
+function dedupeResultCards(items: AssistantResultCard[]) {
+  const seen = new Set<string>();
+  const next: AssistantResultCard[] = [];
+  for (const item of items) {
+    const key = `${item.type}:${item.title}:${item.tasks.map((task) => task.id).join(',')}`;
+    if (seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    next.push(item);
+  }
+  return next;
+}
+
 function splitDraftToChunks(text: string) {
   const words = text.trim().split(/\s+/).filter(Boolean);
   const chunks: string[] = [];
@@ -99,8 +129,16 @@ function splitDraftToChunks(text: string) {
   return chunks.length > 0 ? chunks : [text];
 }
 
-function shouldRewriteAssistantDraft() {
-  return process.env.ASSISTANT_REWRITE_STREAM === 'true';
+function shouldRewriteAssistantDraft(input: {
+  interactionMode: 'chat' | 'action';
+  actionCount: number;
+  pendingCount: number;
+}) {
+  if (process.env.ASSISTANT_REWRITE_STREAM !== 'true') {
+    return false;
+  }
+
+  return input.interactionMode === 'chat' && input.actionCount === 0 && input.pendingCount === 0;
 }
 
 async function* safeReplyStream(input: { systemPrompt: string; reply: string; language: 'tr' | 'en' }) {
@@ -165,6 +203,7 @@ export async function POST(request: Request) {
       attachments: parsed.data.attachments,
     },
   });
+  await renameConversationIfGeneric(user, conversation.id, message);
 
   const historyMessages = await getConversationMessages(user, conversation.id);
   const historyForModel = historyMessages
@@ -180,6 +219,7 @@ export async function POST(request: Request) {
     message: quickActionKey ? `${message}\nHızlı aksiyon anahtarı: ${quickActionKey}` : message,
     history: historyForModel,
     quickActionKey,
+    preferences,
     routeContext,
   });
 
@@ -191,6 +231,15 @@ export async function POST(request: Request) {
   const autoExecutionSummaries: string[] = [];
   const clientDirectives: AssistantClientDirective[] = [];
   const undoOptions: UndoOption[] = [];
+  const resultCards: AssistantResultCard[] = [];
+  const sourceAttributions: AssistantSourceAttributionItem[] = [];
+  if (routeContext?.pathname) {
+    sourceAttributions.push({
+      source: 'route_context',
+      label: 'Ekran bağlamı',
+      detail: routeContext.pathname,
+    });
+  }
   const actions = [...planResult.plan.actions];
   const mappedFromQuickAction = quickActionKey ? mapQuickActionToTool(quickActionKey) : null;
   if (mappedFromQuickAction && actions.length === 0) {
@@ -199,8 +248,18 @@ export async function POST(request: Request) {
       params: mappedFromQuickAction.params,
     });
   }
+  const interactionMode = actions.length > 0 ? 'action' : 'chat';
+  const plannedActionSummary =
+    actions.length > 0
+      ? actions
+          .slice(0, 3)
+          .map((action) => {
+            const tool = getTool(action.toolName);
+            return tool ? tool.label : action.toolName;
+          })
+      : [];
 
-  for (const action of actions.slice(0, 2)) {
+  for (const action of actions.slice(0, 4)) {
     const tool = getTool(action.toolName);
     if (!tool) {
       continue;
@@ -209,6 +268,11 @@ export async function POST(request: Request) {
     const toolContext = { user, now: new Date() };
     if (!hasToolPermission(toolContext, tool.name)) {
       autoExecutionSummaries.push(`${tool.label} için yetki bulunamadı.`);
+      sourceAttributions.push({
+        source: 'tool',
+        label: tool.label,
+        detail: 'Yetki reddi',
+      });
       continue;
     }
 
@@ -237,6 +301,11 @@ export async function POST(request: Request) {
           params: action.params,
           requiresConfirmation: true,
         });
+        sourceAttributions.push({
+          source: 'tool',
+          label: tool.label,
+          detail: 'Onay bekleniyor',
+        });
         continue;
       }
 
@@ -261,8 +330,14 @@ export async function POST(request: Request) {
       if (undo) {
         undoOptions.push(undo);
       }
+      resultCards.push(...extractAssistantResultCardsFromOutput(result.output));
 
       autoExecutionSummaries.push(result.summary);
+      sourceAttributions.push({
+        source: 'tool',
+        label: tool.label,
+        detail: 'Başarıyla çalıştırıldı',
+      });
       await writeAuditLog({
         user,
         category: 'tool_execution',
@@ -275,15 +350,34 @@ export async function POST(request: Request) {
     } catch (error) {
       const reason = error instanceof Error ? error.message : 'Bilinmeyen hata';
       autoExecutionSummaries.push(`${tool.label} çalıştırılamadı: ${reason}`);
+      sourceAttributions.push({
+        source: 'tool',
+        label: tool.label,
+        detail: `Hata: ${reason.slice(0, 120)}`,
+      });
     }
+  }
+
+  if (sourceAttributions.length === 0) {
+    sourceAttributions.push({
+      source: 'model',
+      label: 'Model yanıtı',
+      detail: 'Araç çalıştırılmadan sohbet yanıtı üretildi',
+    });
   }
 
   const finalDraft =
     autoExecutionSummaries.length > 0
-      ? `${planResult.plan.reply}\n\nİşlem özeti:\n- ${autoExecutionSummaries.join('\n- ')}`
-      : planResult.plan.reply;
+      ? `${planResult.plan.reply}${
+          plannedActionSummary.length > 0 ? `\n\nYapacağım adımlar:\n- ${plannedActionSummary.join('\n- ')}` : ''
+        }\n\nİşlem özeti:\n- ${autoExecutionSummaries.join('\n- ')}`
+      : `${planResult.plan.reply}${
+          plannedActionSummary.length > 0 ? `\n\nYapacağım adımlar:\n- ${plannedActionSummary.join('\n- ')}` : ''
+        }`;
   const dedupedDirectives = dedupeClientDirectives(clientDirectives);
   const dedupedUndoOptions = dedupeUndoOptions(undoOptions);
+  const dedupedResultCards = dedupeResultCards(resultCards);
+  const dedupedSources = dedupeSourceAttributions(sourceAttributions);
 
   const systemPrompt = buildAssistantSystemPrompt({
     language: preferences.language,
@@ -292,8 +386,13 @@ export async function POST(request: Request) {
     userName: user.name,
     memoryEnabled: preferences.memoryEnabled,
     requireConfirmationCritical: preferences.requireConfirmationCritical,
+    autonomyMode: routeContext?.autonomyMode ?? 'assist',
   });
-  const rewriteAssistantDraft = shouldRewriteAssistantDraft();
+  const rewriteAssistantDraft = shouldRewriteAssistantDraft({
+    interactionMode,
+    actionCount: plannedActionSummary.length,
+    pendingCount: pendingActions.length,
+  });
 
   if (!shouldStream) {
     let reply = finalDraft;
@@ -322,10 +421,13 @@ export async function POST(request: Request) {
       content: reply,
       metadata: {
         intent: planResult.plan.intent,
+        interactionMode,
         suggestions: planResult.plan.suggestions,
         pendingActions,
         clientDirectives: dedupedDirectives,
         undoOptions: dedupedUndoOptions,
+        sourceAttribution: dedupedSources,
+        resultCards: dedupedResultCards,
       } as unknown as Prisma.InputJsonValue,
     });
 
@@ -333,10 +435,13 @@ export async function POST(request: Request) {
       conversationId: conversation.id,
       messageId: saved.id,
       reply,
+      interactionMode,
       suggestions: planResult.plan.suggestions,
       pendingActions,
       clientDirectives: dedupedDirectives,
       undoOptions: dedupedUndoOptions,
+      sourceAttribution: dedupedSources,
+      resultCards: dedupedResultCards,
     });
   }
 
@@ -351,10 +456,13 @@ export async function POST(request: Request) {
 
       emit('meta', {
         conversationId: conversation.id,
+        interactionMode,
         pendingActions,
         suggestions: planResult.plan.suggestions,
         clientDirectives: dedupedDirectives,
         undoOptions: dedupedUndoOptions,
+        sourceAttribution: dedupedSources,
+        resultCards: dedupedResultCards,
       });
 
       try {
@@ -382,10 +490,13 @@ export async function POST(request: Request) {
           content: finalText,
           metadata: {
             intent: planResult.plan.intent,
+            interactionMode,
             suggestions: planResult.plan.suggestions,
             pendingActions,
             clientDirectives: dedupedDirectives,
             undoOptions: dedupedUndoOptions,
+            sourceAttribution: dedupedSources,
+            resultCards: dedupedResultCards,
           } as unknown as Prisma.InputJsonValue,
         });
 
@@ -393,10 +504,13 @@ export async function POST(request: Request) {
           conversationId: conversation.id,
           messageId: saved.id,
           reply: finalText,
+          interactionMode,
           suggestions: planResult.plan.suggestions,
           pendingActions,
           clientDirectives: dedupedDirectives,
           undoOptions: dedupedUndoOptions,
+          sourceAttribution: dedupedSources,
+          resultCards: dedupedResultCards,
         });
       } catch (error) {
         const fallbackMessage = 'Yanıt üretirken geçici bir hata oldu. İstersen tekrar deneyelim.';

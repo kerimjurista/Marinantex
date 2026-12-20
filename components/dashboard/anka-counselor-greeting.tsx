@@ -41,11 +41,10 @@ const REPLY_OPTIONS: ReplyOption[] = [
   },
 ];
 
-function getToneIconPalette(accentMode: ScaleAccentMode): { color: string; glow: string; filter: string } {
+function getToneIconPalette(accentMode: ScaleAccentMode): { color: string; filter: string } {
   if (accentMode === 'great') {
     return {
       color: '#059669',
-      glow: 'rgba(5, 150, 105, 0.30)',
       filter: 'hue-rotate(78deg) saturate(1.5) brightness(1.02)',
     };
   }
@@ -53,7 +52,6 @@ function getToneIconPalette(accentMode: ScaleAccentMode): { color: string; glow:
   if (accentMode === 'hard') {
     return {
       color: '#dc2626',
-      glow: 'rgba(220, 38, 38, 0.30)',
       filter: 'hue-rotate(292deg) saturate(1.5) brightness(0.98)',
     };
   }
@@ -61,14 +59,12 @@ function getToneIconPalette(accentMode: ScaleAccentMode): { color: string; glow:
   if (accentMode === 'okay') {
     return {
       color: '#2563eb',
-      glow: 'rgba(37, 99, 235, 0.30)',
       filter: 'hue-rotate(28deg) saturate(1.45) brightness(1.03)',
     };
   }
 
   return {
     color: 'var(--primary)',
-    glow: 'rgba(31, 111, 235, 0.22)',
     filter: 'none',
   };
 }
@@ -76,7 +72,6 @@ function getToneIconPalette(accentMode: ScaleAccentMode): { color: string; glow:
 function LegalScaleLogo({ accentMode, motionSeed }: { accentMode: ScaleAccentMode; motionSeed: number }) {
   const palette = getToneIconPalette(accentMode);
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const glowRef = useRef<HTMLSpanElement | null>(null);
 
   useEffect(() => {
     let rafId = 0;
@@ -89,44 +84,29 @@ function LegalScaleLogo({ accentMode, motionSeed }: { accentMode: ScaleAccentMod
       let ty = 0;
       let rot = 0;
       let scale = 1;
-      let glowScale = 1;
-      let glowOpacity = 0.58;
 
       if (accentMode === 'great') {
         ty = -Math.abs(Math.sin(t * 5.8)) * 7.5;
         rot = Math.sin(t * 7.5) * 9;
         scale = 1 + Math.abs(Math.sin(t * 5.8)) * 0.14;
-        glowScale = 1.05 + Math.abs(Math.sin(t * 5.8)) * 0.25;
-        glowOpacity = 0.5 + Math.abs(Math.sin(t * 5.8)) * 0.4;
       } else if (accentMode === 'okay') {
         tx = Math.sin(t * 3.6) * 3.5;
         ty = Math.sin(t * 7.2) * 2;
         rot = Math.sin(t * 2.8) * 3.5;
         scale = 1 + Math.abs(Math.sin(t * 3.6)) * 0.08;
-        glowScale = 1 + Math.abs(Math.sin(t * 3.6)) * 0.18;
-        glowOpacity = 0.46 + Math.abs(Math.sin(t * 3.6)) * 0.32;
       } else if (accentMode === 'hard') {
         tx = Math.sin(t * 16) * 2.6;
         ty = Math.sin(t * 8) * 1.3;
         rot = Math.sin(t * 13) * 2.2;
         scale = 1 + Math.abs(Math.sin(t * 6.5)) * 0.1;
-        glowScale = 1 + Math.abs(Math.sin(t * 6.5)) * 0.22;
-        glowOpacity = 0.5 + Math.abs(Math.sin(t * 6.5)) * 0.38;
       } else {
         ty = Math.sin(t * 2.4) * 1.8;
         rot = Math.sin(t * 2.4) * 2;
         scale = 1 + Math.abs(Math.sin(t * 2.4)) * 0.04;
-        glowScale = 1 + Math.abs(Math.sin(t * 2.4)) * 0.14;
-        glowOpacity = 0.4 + Math.abs(Math.sin(t * 2.4)) * 0.2;
       }
 
       if (containerRef.current) {
         containerRef.current.style.transform = `translate3d(${tx}px, ${ty}px, 0) rotate(${rot}deg) scale(${scale})`;
-      }
-
-      if (glowRef.current) {
-        glowRef.current.style.transform = `scale(${glowScale})`;
-        glowRef.current.style.opacity = String(glowOpacity);
       }
 
       rafId = window.requestAnimationFrame(tick);
@@ -139,19 +119,10 @@ function LegalScaleLogo({ accentMode, motionSeed }: { accentMode: ScaleAccentMod
   return (
     <div
       ref={containerRef}
-      className="relative inline-flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full"
-      style={{ border: `1px solid ${palette.color}35`, willChange: 'transform' }}
+      className="relative inline-flex h-10 w-10 shrink-0 items-center justify-center"
+      style={{ willChange: 'transform' }}
     >
-      <span
-        ref={glowRef}
-        className="pointer-events-none absolute inset-0 rounded-full"
-        style={{
-          background: `radial-gradient(circle, ${palette.glow} 0%, rgba(31,111,235,0) 72%)`,
-          transformOrigin: 'center',
-          willChange: 'transform,opacity',
-        }}
-      />
-      <div className="relative z-[1] h-8 w-8" style={{ filter: palette.filter }}>
+      <div className="relative h-8 w-8" style={{ filter: palette.filter }}>
         <Logo width={42} height={42} className="h-8 w-auto" />
       </div>
     </div>
@@ -347,9 +318,9 @@ export function AnkaCounselorGreeting({ className }: { className?: string }) {
                 >
                   <Logo width={20} height={20} className="h-3.5 w-auto" />
                 </span>
-                Babylexit Asistan
+                Lexlieu Asistan
               </p>
-              <h2 className="font-serif text-xl leading-tight tracking-[-0.012em] text-[#0f2a43] sm:text-2xl">Merhaba, ben Babylexit Asistan.</h2>
+              <h2 className="font-serif text-xl leading-tight tracking-[-0.012em] text-[#0f2a43] sm:text-2xl">Merhaba, ben Lexlieu Asistan.</h2>
               <p className="max-w-2xl text-[13px] leading-relaxed text-[#3f556a]">{title}</p>
               <p
                 className="inline-flex items-center rounded-full border bg-white/90 px-2.5 py-1 text-[11px] font-semibold"

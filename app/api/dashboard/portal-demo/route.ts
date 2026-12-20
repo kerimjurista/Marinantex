@@ -8,6 +8,10 @@ const querySchema = z.object({
   autoSeed: z.enum(['0', '1']).default('1'),
 });
 
+function isPortalDemoEnabled() {
+  return process.env.NEXT_PUBLIC_PORTAL_DEMO_IN_SIDEBAR === 'true';
+}
+
 interface CaseRow {
   id: string;
   title: string;
@@ -17,6 +21,10 @@ interface CaseRow {
 }
 
 export async function GET(request: Request) {
+  if (!isPortalDemoEnabled()) {
+    return Response.json({ error: 'Portal demo devre dışı.' }, { status: 404 });
+  }
+
   const access = await requireInternalOfficeUser();
   if (!access.ok) {
     return Response.json({ error: access.message }, { status: access.status });
@@ -155,6 +163,10 @@ export async function GET(request: Request) {
 }
 
 export async function POST() {
+  if (!isPortalDemoEnabled()) {
+    return Response.json({ error: 'Portal demo devre dışı.' }, { status: 404 });
+  }
+
   const access = await requireInternalOfficeUser();
   if (!access.ok) {
     return Response.json({ error: access.message }, { status: access.status });
@@ -170,4 +182,3 @@ export async function POST() {
     seeded,
   });
 }
-

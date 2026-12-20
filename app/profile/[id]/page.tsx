@@ -11,12 +11,13 @@ import AcademicTabContent from '@/components/profile/AcademicTabContent';
 import { ExtendedProfile } from '@/app/types';
 
 export default function DynamicProfilePage() {
-  const params = useParams();
+  const params = useParams<{ id?: string }>();
   const searchParams = useSearchParams();
-  const userId = params.id as string;
+  const userId = (params?.id as string | undefined) ?? '';
   const supabase = createClient();
+  const safeSearchParams = searchParams ?? new URLSearchParams();
 
-  const isStrictAcademic = searchParams.get('view') === 'academic';
+  const isStrictAcademic = safeSearchParams.get('view') === 'academic';
 
   const [profile, setProfile] = useState<ExtendedProfile | null>(null);
   const [loading, setLoading] = useState(true);
@@ -30,6 +31,11 @@ export default function DynamicProfilePage() {
 
   useEffect(() => {
     const fetchData = async () => {
+      if (!userId) {
+        setLoading(false);
+        return;
+      }
+
       const { data: { user } } = await supabase.auth.getUser();
       setCurrentUserId(user?.id || null);
 

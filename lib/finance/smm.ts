@@ -28,6 +28,11 @@ export function getDefaultStopajByStatus(status: TaxpayerStatus): string {
 }
 
 export function calculateSmm(input: SmmCalculationInput): SmmCalculationResult {
+  const fields = [input.netAmount,input.stopajRatePercent,input.kdvRatePercent];
+  if(input.tevkifatEnabled) fields.push(input.tevkifatNumerator,input.tevkifatDenominator);
+  if(fields.some(v=>!/^\d+(?:\.\d+)?$/.test(v)||!Number.isFinite(Number(v)))||
+     Number(input.stopajRatePercent)>=100||Number(input.kdvRatePercent)>100||
+     (input.tevkifatEnabled&&(Number(input.tevkifatDenominator)<=0||Number(input.tevkifatNumerator)>Number(input.tevkifatDenominator)))) throw new RangeError('Tutar veya oran geçersiz.');
   const stopajRate = percentToRatio(input.stopajRatePercent);
   const kdvRate = percentToRatio(input.kdvRatePercent);
 
@@ -44,7 +49,7 @@ export function calculateSmm(input: SmmCalculationInput): SmmCalculationResult {
 
   const tevkifatAmount = mulMoney(kdvAmount, tevkifatRatio);
   const adjustedKdv = subMoney(kdvAmount, tevkifatAmount);
-  const totalReceivable = addMoney(grossAmount, adjustedKdv);
+  const totalReceivable = addMoney(subMoney(grossAmount, stopajAmount), adjustedKdv);
 
   return {
     grossAmount: toFixedMoney(grossAmount),

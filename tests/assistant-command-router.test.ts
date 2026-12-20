@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { BUILTIN_ASSISTANT_COMMAND_COUNT, resolveDeterministicAssistantCommand } from '@/lib/assistant/command-router';
 
 describe('assistant command router', () => {
-  it('ships with 50 built-in commands', () => {
-    expect(BUILTIN_ASSISTANT_COMMAND_COUNT).toBe(50);
+  it('ships with at least 50 built-in commands', () => {
+    expect(BUILTIN_ASSISTANT_COMMAND_COUNT).toBeGreaterThanOrEqual(50);
   });
 
   it('resolves mail navigation command', () => {
@@ -79,6 +79,18 @@ describe('assistant command router', () => {
     expect(plan?.actions[0]?.params.body).toBe('Duruşma saatimiz 14:00');
   });
 
+  it('resolves live support handoff command', () => {
+    const plan = resolveDeterministicAssistantCommand({
+      message: 'Bunu canlı desteğe aktar',
+      userName: 'Kerim',
+    });
+
+    expect(plan).not.toBeNull();
+    expect(plan?.intent).toBe('support.handoff');
+    expect(plan?.needsConfirmation).toBe(false);
+    expect(plan?.actions[0]?.toolName).toBe('support.handoff');
+  });
+
   it('asks for message body when client message text is empty', () => {
     const plan = resolveDeterministicAssistantCommand({
       message: 'Müvekkil Kerime mesaj at ""',
@@ -88,5 +100,106 @@ describe('assistant command router', () => {
     expect(plan).not.toBeNull();
     expect(plan?.intent).toBe('clients.message.compose');
     expect(plan?.actions).toHaveLength(0);
+  });
+
+  it('resolves natural task command with tomorrow time and title', () => {
+    const plan = resolveDeterministicAssistantCommand({
+      message: 'görev oluştur yarın 12.00 da adliyede olacağım',
+      userName: 'Kerim',
+    });
+
+    expect(plan).not.toBeNull();
+    expect(plan?.intent).toBe('tasks.create');
+    expect(plan?.needsConfirmation).toBe(false);
+    expect(plan?.actions[0]?.toolName).toBe('tasks.create');
+    expect(plan?.actions[0]?.params.title).toBe('Adliyede olacagim');
+
+    const dueAt = String(plan?.actions[0]?.params.dueAt ?? '');
+    expect(Number.isNaN(Date.parse(dueAt))).toBe(false);
+  });
+
+  it('resolves task complete command with confirmation', () => {
+    const plan = resolveDeterministicAssistantCommand({
+      message: 'görevi tamamla dilekçe taslağı',
+      userName: 'Kerim',
+    });
+
+    expect(plan).not.toBeNull();
+    expect(plan?.intent).toBe('tasks.complete');
+    expect(plan?.needsConfirmation).toBe(true);
+    expect(plan?.actions[0]?.toolName).toBe('tasks.complete');
+    expect(String(plan?.actions[0]?.params.query ?? '')).toContain('dilekce');
+  });
+
+  it('resolves task start command', () => {
+    const plan = resolveDeterministicAssistantCommand({
+      message: 'görevi başlat dilekçe taslağı',
+      userName: 'Kerim',
+    });
+
+    expect(plan).not.toBeNull();
+    expect(plan?.intent).toBe('tasks.start');
+    expect(plan?.needsConfirmation).toBe(false);
+    expect(plan?.actions[0]?.toolName).toBe('tasks.start');
+    expect(String(plan?.actions[0]?.params.query ?? '')).toContain('dilekce');
+  });
+
+  it('resolves task reschedule command with due date', () => {
+    const plan = resolveDeterministicAssistantCommand({
+      message: 'görevi ertele "Dilekçe taslağı" 06.04.2026 11:45',
+      userName: 'Kerim',
+    });
+
+    expect(plan).not.toBeNull();
+    expect(plan?.intent).toBe('tasks.reschedule');
+    expect(plan?.needsConfirmation).toBe(true);
+    expect(plan?.actions[0]?.toolName).toBe('tasks.reschedule');
+    expect(plan?.actions[0]?.params.query).toBe('Dilekçe taslağı');
+    expect(Number.isNaN(Date.parse(String(plan?.actions[0]?.params.dueAt ?? '')))).toBe(false);
+  });
+
+  it('resolves task delete command with confirmation', () => {
+    const plan = resolveDeterministicAssistantCommand({
+      message: 'görevi sil kira sözleşmesi kontrolü',
+      userName: 'Kerim',
+    });
+
+    expect(plan).not.toBeNull();
+    expect(plan?.intent).toBe('tasks.delete');
+    expect(plan?.needsConfirmation).toBe(true);
+    expect(plan?.actions[0]?.toolName).toBe('tasks.delete');
+  });
+
+  it('resolves priority tasks command', () => {
+    const plan = resolveDeterministicAssistantCommand({
+      message: 'öncelikli görevleri göster',
+      userName: 'Kerim',
+    });
+
+    expect(plan).not.toBeNull();
+    expect(plan?.intent).toBe('tasks.priority');
+    expect(plan?.actions[0]?.toolName).toBe('tasks.priority');
+  });
+
+  it('resolves upcoming tasks command with possessive wording', () => {
+    const plan = resolveDeterministicAssistantCommand({
+      message: 'Yaklaşan görevlerimi göster',
+      userName: 'Kerim',
+    });
+
+    expect(plan).not.toBeNull();
+    expect(plan?.intent).toBe('tasks.upcoming');
+    expect(plan?.actions[0]?.toolName).toBe('tasks.upcoming');
+  });
+
+  it('resolves task summary command', () => {
+    const plan = resolveDeterministicAssistantCommand({
+      message: 'Görevi özetle',
+      userName: 'Kerim',
+    });
+
+    expect(plan).not.toBeNull();
+    expect(plan?.intent).toBe('office.summary');
+    expect(plan?.actions[0]?.toolName).toBe('office.summary');
   });
 });

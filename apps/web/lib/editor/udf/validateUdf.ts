@@ -65,7 +65,7 @@ export function validateUdfContentXml(contentXml: string): UdfValidationResult {
     issues.push({
       severity: "error",
       code: "INVALID_XML_ROOT",
-      message: "content.xml root tag <udfContent> bulunamadi.",
+      message: "content.xml root tag <udfContent> bulunamadı.",
     });
   }
 
@@ -74,7 +74,7 @@ export function validateUdfContentXml(contentXml: string): UdfValidationResult {
     issues.push({
       severity: "error",
       code: "MISSING_CONTENT_BUFFER",
-      message: "content.xml icinde <contentBuffer> bulunamadi.",
+      message: "content.xml içinde <contentBuffer> bulunamadı.",
     });
   }
 
@@ -83,7 +83,7 @@ export function validateUdfContentXml(contentXml: string): UdfValidationResult {
     issues.push({
       severity: "error",
       code: "MISSING_BODY",
-      message: "content.xml icinde <body> bulunamadi.",
+      message: "content.xml içinde <body> bulunamadı.",
     });
   }
 
@@ -92,7 +92,7 @@ export function validateUdfContentXml(contentXml: string): UdfValidationResult {
     issues.push({
       severity: "error",
       code: "MISSING_BLOCKS",
-      message: "UDF body icinde paragraf veya tablo bulunamadi.",
+      message: "UDF body içinde paragraf veya tablo bulunamadı.",
     });
   }
 
@@ -133,14 +133,14 @@ export function validateUdfContentXml(contentXml: string): UdfValidationResult {
       issues.push({
         severity: "error",
         code: "REFERENCE_VALUE_MISMATCH",
-        message: "tab referansi content buffer icinde '\\t' degerini gostermiyor.",
+        message: "tab referansi content buffer içinde '\\t' degerini gostermiyor.",
       });
     }
     if (tagName === "lineBreak" && slice !== "\n") {
       issues.push({
         severity: "error",
         code: "REFERENCE_VALUE_MISMATCH",
-        message: "lineBreak referansi content buffer icinde '\\n' degerini gostermiyor.",
+        message: "lineBreak referansi content buffer içinde '\\n' degerini gostermiyor.",
       });
     }
 

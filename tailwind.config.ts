@@ -7,7 +7,7 @@ const config: Config = {
     './components/**/*.{js,jsx,ts,tsx,mdx}',
     './lib/**/*.{js,jsx,ts,tsx,mdx}',
     './store/**/*.{js,jsx,ts,tsx,mdx}',
-    './apps/web/**/*.{js,jsx,ts,tsx,mdx}',
+    './apps/web/{app,components,lib}/**/*.{js,jsx,ts,tsx,mdx}',
   ],
   theme: {
     extend: {

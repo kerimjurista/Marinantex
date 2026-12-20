@@ -1,0 +1,35 @@
+import { Document, Page, Text, Font, pdf } from '@react-pdf/renderer';
+
+export async function createPetitionPdf(title: string, content: string, formatted = false) {
+  Font.register({
+    family: 'PetitionSans',
+    src: window.location.origin + '/fonts/LiberationSans-Regular.ttf',
+  });
+  return pdf(
+    <Document title={title}>
+      <Page size="A4" style={{ padding: 56, fontFamily: 'PetitionSans', fontSize: 11, lineHeight: 1.55 }}>
+        {formatted && <Text style={{ fontSize: 18, marginBottom: 18, color: '#154b4b' }}>{title}</Text>}
+        {formatted && (
+          <Text
+            fixed
+            style={{
+              position: 'absolute',
+              bottom: 26,
+              left: 56,
+              right: 56,
+              color: '#536375',
+              fontSize: 9,
+              textAlign: 'right',
+            }}
+            render={({ pageNumber, totalPages }) => 'Lexlieu   /   ' + pageNumber + '   /   ' + totalPages}
+          />
+        )}
+        {content.split(/\r?\n/).map((line, index) => (
+          <Text key={index} orphans={2} widows={2}>
+            {line || ' '}
+          </Text>
+        ))}
+      </Page>
+    </Document>,
+  ).toBlob();
+}

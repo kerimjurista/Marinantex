@@ -1,4 +1,4 @@
-import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 
 interface PortalSignedDownloadPayload {
   type: 'portal_document_download';
@@ -10,14 +10,31 @@ interface PortalSignedDownloadPayload {
   exp: number;
 }
 
+let devSigningSecret: string | null = null;
+
+function isProduction() {
+  return process.env.NODE_ENV === 'production';
+}
+
 function resolveSigningSecret(): string {
-  return (
+  const configuredSecret =
     process.env.PORTAL_SIGNED_URL_SECRET?.trim() ||
     process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
-    process.env.SUPABASE_SERVICE_KEY?.trim() ||
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() ||
-    'portal-dev-secret'
-  );
+    process.env.SUPABASE_SERVICE_KEY?.trim();
+
+  if (configuredSecret) {
+    return configuredSecret;
+  }
+
+  if (isProduction()) {
+    throw new Error('PORTAL_SIGNED_URL_SECRET tanimli olmalidir.');
+  }
+
+  if (!devSigningSecret) {
+    devSigningSecret = randomBytes(32).toString('base64url');
+  }
+
+  return devSigningSecret;
 }
 
 function base64UrlEncode(value: string): string {
@@ -111,4 +128,3 @@ export function verifyPortalSignedDownloadToken(token: string): {
     payload: parsedPayload,
   };
 }
-

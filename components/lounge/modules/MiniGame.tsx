@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Briefcase, RotateCcw, Skull, Gamepad2, Zap, Target, Volume2, VolumeX, Play } from 'lucide-react';
+import { Briefcase, RotateCcw, Skull, Gamepad2, Zap, Target, Play } from 'lucide-react';
 import { cn } from '@/utils/cn';
 
 // Oyun dosyalarını çağırıyoruz
@@ -15,7 +15,6 @@ export default function MiniGame() {
   const [activeGame, setActiveGame] = useState<'NONE' | 'RUNNER' | 'SNAKE' | 'PONG'>('NONE');
   const [lastScore, setLastScore] = useState(0);
   const [showGameOver, setShowGameOver] = useState(false);
-  const [soundEnabled, setSoundEnabled] = useState(true);
 
   const handleGameOver = (score: number) => {
     setLastScore(score);
@@ -80,14 +79,9 @@ export default function MiniGame() {
                <p className="text-slate-400 text-xs font-medium mt-1">Stres atmak için bir mod seçin</p>
             </div>
          </div>
-         
-         <button 
-           onClick={() => setSoundEnabled(!soundEnabled)} 
-           className="p-2 rounded-full bg-slate-900 border border-slate-800 text-slate-400 hover:text-white transition-colors"
-           title="Ses Efektleri"
-         >
-           {soundEnabled ? <Volume2 size={18} /> : <VolumeX size={18} />}
-         </button>
+         <span className="text-[11px] text-slate-500 font-medium tracking-wide uppercase">
+            Mini Arcade
+         </span>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 flex-1 z-10">

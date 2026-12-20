@@ -23,8 +23,8 @@ export function ThemeToggle({ compact = false, className }: ThemeToggleProps) {
       <button
         type="button"
         onClick={() => setTheme(nextTheme.value)}
-        title={`Temayi degistir (${settings.theme} → ${nextTheme.label})`}
-        aria-label={`Temayi degistir. Siradaki tema: ${nextTheme.label}`}
+        title={`Temayı değiştir (${settings.theme} → ${nextTheme.label})`}
+        aria-label={`Temayı değiştir. Sıradaki tema: ${nextTheme.label}`}
         className={cn(
           'group relative grid h-10 w-10 min-h-[40px] min-w-[40px] shrink-0 place-items-center rounded-[var(--radius-sm)] border p-0 leading-none',
           'transition-all duration-200',
@@ -58,6 +58,7 @@ export function ThemeToggle({ compact = false, className }: ThemeToggleProps) {
     <div className={cn('inline-flex items-center gap-2', className)}>
       <span className="text-xs font-medium text-[var(--main-muted,var(--secondary))]">Tema</span>
       <select
+        aria-label="Tema"
         value={settings.theme}
         onChange={(event) => setTheme(event.target.value as (typeof THEME_OPTIONS)[number]['value'])}
         className={cn(
@@ -79,9 +80,9 @@ export function ThemeToggle({ compact = false, className }: ThemeToggleProps) {
           'hover:bg-[color-mix(in_srgb,var(--main-surface-2,var(--surface)),var(--accent)_10%)]',
           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring,var(--primary))]',
         )}
-        title="Kontrast seviyesini degistir"
+        title="Kontrast seviyesini değiştir"
       >
-        Kontrast: {settings.contrastLevel === 'high' ? 'High' : 'Normal'}
+        Kontrast: {settings.contrastLevel === 'high' ? 'Yüksek' : 'Normal'}
       </button>
     </div>
   );

@@ -86,8 +86,8 @@ export function ThemePaletteButton({ className }: ThemePaletteButtonProps) {
     <button
       type="button"
       onClick={handleCycleTheme}
-      title={`Temayi degistir (sonraki: ${nextThemeLabel})`}
-      aria-label={`Temayi degistir. Siradaki tema: ${nextThemeLabel}`}
+      title={`Temayi değiştir (sonraki: ${nextThemeLabel})`}
+      aria-label={`Temayi değiştir. Siradaki tema: ${nextThemeLabel}`}
       className={cn(
         'group relative grid h-10 w-10 shrink-0 place-items-center rounded-[var(--radius-sm)] border leading-none',
         'transition-all duration-200',

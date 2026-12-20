@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { createAdminClient } from '@/utils/supabase/admin';
 import { extractRequestIp, writePortalAuditEvent } from '@/lib/portal/audit';
 import { requirePortalClientAccess, resolvePortalCaseAccess } from '@/lib/portal/access';
+import { isSupabaseMissingTableError } from '@/lib/portal/supabase-error';
+import { extractPortalMessageAttachments } from '@/lib/portal/message-attachments';
 
 interface Params {
   params: Promise<{ caseId: string }>;
@@ -53,15 +55,21 @@ export async function GET(request: Request, { params }: Params) {
     .order('created_at', { ascending: false })
     .limit(parsedQuery.data.limit);
 
-  if (result.error && result.error.code !== '42P01') {
+  if (result.error && !isSupabaseMissingTableError(result.error)) {
     return Response.json({ error: 'Mesaj geçmişi alınamadı.' }, { status: 500 });
   }
 
   const messages = (result.data ?? []).map((item) => ({
+    attachments: extractPortalMessageAttachments(item.metadata).map((attachment) => ({
+      id: attachment.id,
+      fileName: attachment.fileName,
+      mimeType: attachment.mimeType,
+      fileSize: attachment.fileSize,
+      downloadPath: `/api/portal/messages/${item.id}/attachments/${attachment.id}`,
+    })),
     id: item.id,
     senderUserId: item.sender_user_id,
     body: item.body,
-    metadata: item.metadata ?? {},
     createdAt: item.created_at,
     isOwnMessage: item.sender_user_id === context.userId,
   }));
@@ -84,4 +92,3 @@ export async function GET(request: Request, { params }: Params) {
     items: messages,
   });
 }
-

@@ -1,6 +1,6 @@
 export const THEME_PRESETS = {
   'dark-mode': {
-    label: 'Dark Mode',
+    label: 'Koyu tema',
     primary: '#8FB3FF',
     secondary: '#9CA9C8',
     bg: '#0B1220',
@@ -15,7 +15,7 @@ export const THEME_PRESETS = {
     backgroundAltAsset: 'NONE',
   },
   'light-mode': {
-    label: 'Light Mode',
+    label: 'Açık tema',
     primary: '#1F64D8',
     secondary: '#64748B',
     bg: '#F4F7FC',
@@ -30,7 +30,7 @@ export const THEME_PRESETS = {
     backgroundAltAsset: 'NONE',
   },
   'young-mode': {
-    label: 'Young Mode',
+    label: 'Genç tema',
     primary: '#2563FF',
     secondary: '#576187',
     bg: '#F1F5FF',
@@ -45,7 +45,7 @@ export const THEME_PRESETS = {
     backgroundAltAsset: 'NONE',
   },
   'reading-mode': {
-    label: 'Reading Mode',
+    label: 'Okuma modu',
     primary: '#6D5B3B',
     secondary: '#746854',
     bg: '#F8F1E3',
@@ -142,10 +142,10 @@ export const DEFAULT_APPEARANCE_SETTINGS: UiAppearanceSettings = {
 export const DARK_THEMES: ThemePresetName[] = ['dark-mode'];
 
 export const THEME_OPTIONS: Array<{ value: ThemePresetName; label: string }> = [
-  { value: 'light-mode', label: 'Light Mode' },
-  { value: 'dark-mode', label: 'Dark Mode' },
-  { value: 'young-mode', label: 'Young Mode' },
-  { value: 'reading-mode', label: 'Reading Mode' },
+  { value: 'light-mode', label: 'Açık tema' },
+  { value: 'dark-mode', label: 'Koyu tema' },
+  { value: 'young-mode', label: 'Genç tema' },
+  { value: 'reading-mode', label: 'Okuma modu' },
 ];
 
 export const FONT_FAMILY_OPTIONS: Array<{ value: FontFamilySetting; label: string }> = [
@@ -158,22 +158,22 @@ export const FONT_FAMILY_OPTIONS: Array<{ value: FontFamilySetting; label: strin
 ];
 
 export const FONT_SIZE_OPTIONS: Array<{ value: FontSizeSetting; label: string }> = [
-  { value: 'small', label: 'Small' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'large', label: 'Large' },
+  { value: 'small', label: 'Küçük' },
+  { value: 'medium', label: 'Orta' },
+  { value: 'large', label: 'Büyük' },
   { value: 'xl', label: 'XL' },
 ];
 
 export const LINE_HEIGHT_OPTIONS: Array<{ value: LineHeightSetting; label: string }> = [
-  { value: 'compact', label: 'Compact' },
+  { value: 'compact', label: 'Sıkı' },
   { value: 'normal', label: 'Normal' },
-  { value: 'relaxed', label: 'Relaxed' },
+  { value: 'relaxed', label: 'Geniş' },
 ];
 
 export const SIDEBAR_DENSITY_OPTIONS: Array<{ value: SidebarDensitySetting; label: string }> = [
-  { value: 'comfortable', label: 'Comfortable' },
+  { value: 'comfortable', label: 'Rahat' },
   { value: 'normal', label: 'Normal' },
-  { value: 'compact', label: 'Compact' },
+  { value: 'compact', label: 'Sıkı' },
 ];
 
 export const CONTRAST_LEVEL_OPTIONS: Array<{ value: ContrastLevelSetting; label: string }> = [

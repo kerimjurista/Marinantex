@@ -7,19 +7,21 @@ import type { AssistantPendingAction } from '@/types/assistant';
 interface ConfirmationDialogProps {
   open: boolean;
   action: AssistantPendingAction | null;
+  criticalPrompt?: string | null;
   loading?: boolean;
   onCancel: () => void;
   onConfirm: () => void;
 }
 
-export function ConfirmationDialog({ open, action, loading, onCancel, onConfirm }: ConfirmationDialogProps) {
+export function ConfirmationDialog({ open, action, criticalPrompt = null, loading, onCancel, onConfirm }: ConfirmationDialogProps) {
   const [doubleConfirmArmed, setDoubleConfirmArmed] = useState(false);
+  const isCriticalStage = Boolean(criticalPrompt);
 
   useEffect(() => {
     if (!open || !action) {
       setDoubleConfirmArmed(false);
     }
-  }, [open, action]);
+  }, [open, action, criticalPrompt]);
 
   if (!open || !action) {
     return null;
@@ -41,6 +43,9 @@ export function ConfirmationDialog({ open, action, loading, onCancel, onConfirm 
           </div>
         </div>
         <p className="mb-3 rounded-lg border border-orange-200 bg-orange-50 px-2 py-1 text-[11px] text-orange-700">{riskSummary}</p>
+        {criticalPrompt ? (
+          <p className="mb-3 rounded-lg border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] text-blue-700">{criticalPrompt}</p>
+        ) : null}
 
         <pre className="max-h-40 overflow-auto rounded-xl border border-[var(--main-border,var(--border))] bg-[color-mix(in_srgb,var(--main-surface-1,var(--surface)),white_8%)] p-2 text-[11px] text-[var(--main-muted,var(--secondary))]">
           {JSON.stringify(action.preview, null, 2)}
@@ -58,6 +63,10 @@ export function ConfirmationDialog({ open, action, loading, onCancel, onConfirm 
           <button
             type="button"
             onClick={() => {
+              if (isCriticalStage) {
+                onConfirm();
+                return;
+              }
               if (!doubleConfirmArmed) {
                 setDoubleConfirmArmed(true);
                 return;
@@ -67,7 +76,7 @@ export function ConfirmationDialog({ open, action, loading, onCancel, onConfirm 
             disabled={loading}
             className="rounded-lg border border-[color-mix(in_srgb,var(--primary),white_35%)] bg-[color-mix(in_srgb,var(--primary),white_85%)] px-3 py-1.5 text-xs font-semibold text-[var(--primary)]"
           >
-            {loading ? 'Çalışıyor...' : doubleConfirmArmed ? 'Son onay: Çalıştır' : '1/2 Onayla'}
+            {loading ? 'Çalışıyor...' : isCriticalStage ? 'Son doğrulamayı tamamla' : doubleConfirmArmed ? 'Son onay: Çalıştır' : '1/2 Onayla'}
           </button>
         </div>
       </div>

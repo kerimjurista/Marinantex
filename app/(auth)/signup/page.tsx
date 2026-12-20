@@ -1,10 +1,36 @@
-import { SignupForm } from '@/components/auth/signup-form';
+import type { ReactNode } from 'react';
 import Link from 'next/link';
+import { PersonalSignup } from '@/components/auth/personal-signup';
+import { SignupForm } from '@/components/auth/signup-form';
 import { Button } from '@/components/ui/button';
 import { createAdminClient } from '@/utils/supabase/admin';
+import { AuthCinematicShell } from '@/components/auth/auth-cinematic-shell';
 
 interface SignupPageProps {
-  searchParams: Promise<{ invite?: string }>;
+  searchParams: Promise<{ invite?: string; next?: string }>;
+}
+
+interface SignupShellProps {
+  title: string;
+  description: string;
+  children: ReactNode;
+  scene?: 'neutral' | 'lawyer' | 'assistant' | 'client';
+  roleLabel?: string;
+  highlights?: string[];
+}
+
+function SignupShell({ title, description, children, scene, roleLabel, highlights }: SignupShellProps) {
+  return (
+    <AuthCinematicShell
+      scene={scene ?? 'neutral'}
+      roleLabel={roleLabel}
+      title={title}
+      description={description}
+      highlights={highlights}
+    >
+      {children}
+    </AuthCinematicShell>
+  );
 }
 
 export default async function SignupPage({ searchParams }: SignupPageProps) {
@@ -13,17 +39,16 @@ export default async function SignupPage({ searchParams }: SignupPageProps) {
 
   if (!inviteToken) {
     return (
-      <main className="mx-auto flex min-h-screen max-w-md items-center px-6">
-        <div className="w-full space-y-4 rounded-[var(--radius-md)] border border-[var(--main-border,var(--border))] bg-[color-mix(in_srgb,var(--main-surface-3,var(--surface)),transparent_4%)] p-6 shadow-[var(--shadow-elev-2)] backdrop-blur-[var(--blur-heavy)]">
-          <h1 className="text-2xl font-semibold tracking-[-0.01em] text-[var(--main-text,var(--text))]">Davet Gerekli</h1>
-          <p className="text-sm text-[var(--main-muted,var(--secondary))]">
-            Kayıt sadece yönetici tarafından oluşturulan davet ile yapılabilir. Lütfen size gönderilen davet linkini kullanın.
-          </p>
-          <Link href="/login?switch=1">
-            <Button className="w-full">Giriş Sayfasına Dön</Button>
-          </Link>
-        </div>
-      </main>
+      <SignupShell
+        title="Ücretsiz üye ol"
+        description="Kişisel hesabınızı Google ile veya e-postanıza gelen bağlantıyla açın. Davet kodu gerekmez."
+        highlights={['Kişisel sohbet geçmişi', 'Günde 10 Noblerai sorusu', 'Büro erişimi ayrı davetle']}
+      >
+        <PersonalSignup next={params.next === '/tools/hukuk-ai' ? params.next : '/dashboard'} />
+        <Link className="block text-center text-sm underline" href="/login?switch=1">
+          Zaten üye misiniz? Giriş yapın
+        </Link>
+      </SignupShell>
     );
   }
 
@@ -48,30 +73,30 @@ export default async function SignupPage({ searchParams }: SignupPageProps) {
 
   if (inviteError || !invite) {
     return (
-      <main className="mx-auto flex min-h-screen max-w-md items-center px-6">
-        <div className="w-full space-y-4 rounded-[var(--radius-md)] border border-[var(--main-border,var(--border))] bg-[color-mix(in_srgb,var(--main-surface-3,var(--surface)),transparent_4%)] p-6 shadow-[var(--shadow-elev-2)] backdrop-blur-[var(--blur-heavy)]">
-          <h1 className="text-2xl font-semibold tracking-[-0.01em] text-[var(--main-text,var(--text))]">Geçersiz Davet</h1>
-          <p className="text-sm text-[var(--main-muted,var(--secondary))]">Davet bulunamadı. Lütfen yeni bir davet bağlantısı isteyin.</p>
-          <Link href="/login?switch=1">
-            <Button className="w-full">Giriş Sayfasına Dön</Button>
-          </Link>
-        </div>
-      </main>
+      <SignupShell
+        title="Geçersiz Davet"
+        description="Davet bulunamadı. Lütfen yeni bir davet bağlantısı isteyin."
+        highlights={['Bağlantı doğrulaması başarısız', 'Yeni davet ile yeniden deneyin', 'Destek için yöneticinize ulaşın']}
+      >
+        <Link href="/login?switch=1">
+          <Button className="w-full">Giriş Sayfasına Dön</Button>
+        </Link>
+      </SignupShell>
     );
   }
 
   const inviteExpired = new Date(invite.expires_at).getTime() < Date.now();
   if (invite.accepted_at || inviteExpired) {
     return (
-      <main className="mx-auto flex min-h-screen max-w-md items-center px-6">
-        <div className="w-full space-y-4 rounded-[var(--radius-md)] border border-[var(--main-border,var(--border))] bg-[color-mix(in_srgb,var(--main-surface-3,var(--surface)),transparent_4%)] p-6 shadow-[var(--shadow-elev-2)] backdrop-blur-[var(--blur-heavy)]">
-          <h1 className="text-2xl font-semibold tracking-[-0.01em] text-[var(--main-text,var(--text))]">Davet Süresi Dolmuş</h1>
-          <p className="text-sm text-[var(--main-muted,var(--secondary))]">Bu davet daha önce kullanılmış veya süresi dolmuş.</p>
-          <Link href="/login?switch=1">
-            <Button className="w-full">Giriş Sayfasına Dön</Button>
-          </Link>
-        </div>
-      </main>
+      <SignupShell
+        title="Davet Süresi Dolmuş"
+        description="Bu davet daha önce kullanılmış veya süresi dolmuş."
+        highlights={['Güvenlik nedeniyle link kapatıldı', 'Yeni davet bağlantısı gerekli', 'Kayıt adımı yenilenmeli']}
+      >
+        <Link href="/login?switch=1">
+          <Button className="w-full">Giriş Sayfasına Dön</Button>
+        </Link>
+      </SignupShell>
     );
   }
 
@@ -80,18 +105,29 @@ export default async function SignupPage({ searchParams }: SignupPageProps) {
   const prefilledFullName = typeof inviteRecord.full_name === 'string' ? inviteRecord.full_name : '';
   const prefilledUsername = typeof inviteRecord.username === 'string' ? inviteRecord.username : '';
 
+  const targetRole = invite.target_role === 'lawyer' || invite.target_role === 'assistant' || invite.target_role === 'client'
+    ? invite.target_role
+    : 'neutral';
+
+  const roleLabel = targetRole === 'lawyer' ? 'Avukat' : targetRole === 'assistant' ? 'Asistan' : targetRole === 'client' ? 'Müvekkil' : undefined;
+
   return (
-    <main className="mx-auto flex min-h-screen max-w-md items-center px-6">
-      <div className="w-full space-y-4 rounded-[var(--radius-md)] border border-[var(--main-border,var(--border))] bg-[color-mix(in_srgb,var(--main-surface-3,var(--surface)),transparent_4%)] p-6 shadow-[var(--shadow-elev-2)] backdrop-blur-[var(--blur-heavy)]">
-        <h1 className="text-2xl font-semibold tracking-[-0.01em] text-[var(--main-text,var(--text))]">Kayıt Ol</h1>
-        <p className="text-sm text-[var(--main-muted,var(--secondary))]">Davetli hesabınızı oluşturun.</p>
-        <SignupForm
-          inviteToken={inviteToken}
-          prefilledEmail={prefilledEmail}
-          prefilledFullName={prefilledFullName}
-          prefilledUsername={prefilledUsername}
-        />
-      </div>
-    </main>
+    <SignupShell
+      title="Kayıt Ol"
+      description="Davetli hesabınızı oluşturun. Telefon numarası alanı zorunludur ve profil kaydınıza işlenir."
+      scene={targetRole}
+      roleLabel={roleLabel}
+      highlights={['Telefon bilgisi ile profil tamamlanır', 'Hızlı ve güvenli hesap oluşturma', 'Giriş sonrası role özel çalışma alanı']}
+    >
+      <SignupForm
+        inviteToken={inviteToken}
+        prefilledEmail={prefilledEmail}
+        prefilledFullName={prefilledFullName}
+        prefilledUsername={prefilledUsername}
+      />
+      <Link href="/login?switch=1" className="inline-flex text-sm font-medium text-[var(--primary)] hover:underline">
+        Hesabın var mı? Giriş yap
+      </Link>
+    </SignupShell>
   );
 }

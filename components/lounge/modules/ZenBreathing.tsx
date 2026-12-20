@@ -24,7 +24,7 @@ interface BreathingPattern {
 const PATTERNS: BreathingPattern[] = [
   {
     id: 'box',
-    name: '',
+    name: 'Box (4-4-4-4)',
     description: 'Odaklanma ve stres yönetimi için idealdir.',
     cycle: { inhale: 4000, 'hold-in': 4000, exhale: 4000, 'hold-out': 4000 }
   },

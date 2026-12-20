@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { createAdminClient } from '@/utils/supabase/admin';
 import { extractRequestIp, writePortalAuditEvent } from '@/lib/portal/audit';
 import { listPortalAccessibleCases, requirePortalClientAccess } from '@/lib/portal/access';
+import { isSupabaseMissingTableError } from '@/lib/portal/supabase-error';
 
 const querySchema = z.object({
   q: z.string().trim().min(2).max(120),
@@ -71,6 +72,7 @@ export async function GET(request: Request) {
     : [{ data: [], error: null }, { data: [], error: null }];
 
   const caseTitleById = new Map(accessibleCases.map((item) => [item.id, item.title]));
+  const documentRows = isSupabaseMissingTableError(documentsResult.error) ? [] : (documentsResult.data ?? []);
   const messageRows =
     messagesResult.error && messagesResult.error.code === '42P01' ? [] : (messagesResult.data ?? []);
 
@@ -86,7 +88,7 @@ export async function GET(request: Request) {
     metadata: {
       query: parsed.data.q,
       caseHits: matchingCases.length,
-      documentHits: documentsResult.error ? 0 : (documentsResult.data ?? []).length,
+      documentHits: documentRows.length,
       messageHits: messageRows.length,
     },
   }).catch(() => undefined);
@@ -94,16 +96,14 @@ export async function GET(request: Request) {
   return Response.json({
     query: parsed.data.q,
     cases: matchingCases,
-    documents: documentsResult.error
-      ? []
-      : (documentsResult.data ?? []).map((item) => ({
-          id: item.id,
-          caseId: item.case_id,
-          caseTitle: caseTitleById.get(item.case_id) ?? 'Dosya',
-          fileName: item.file_name,
-          mimeType: item.mime_type,
-          createdAt: item.created_at,
-        })),
+    documents: documentRows.map((item) => ({
+      id: item.id,
+      caseId: item.case_id,
+      caseTitle: caseTitleById.get(item.case_id) ?? 'Dosya',
+      fileName: item.file_name,
+      mimeType: item.mime_type,
+      createdAt: item.created_at,
+    })),
     messages: messageRows.map((item) => ({
       id: item.id,
       caseId: item.case_id,
@@ -114,4 +114,3 @@ export async function GET(request: Request) {
     })),
   });
 }
-

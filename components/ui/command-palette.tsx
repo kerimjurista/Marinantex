@@ -1,24 +1,11 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type ElementType } from 'react';
+import { useGuest } from '@/components/guest/context';
 import { useRouter } from 'next/navigation';
 import type { Route } from 'next';
-import {
-  ArrowRight,
-  BrainCircuit,
-  Briefcase,
-  Building2,
-  Calculator,
-  FileSignature,
-  Library,
-  LayoutDashboard,
-  Search,
-  Settings,
-  Users,
-  Wallet,
-  Mail,
-  X,
-} from 'lucide-react';
+import { ArrowRight, Search, X } from 'lucide-react';
+import { NAV_GROUPS } from '@/components/layout/workspace-nav';
 import { cn } from '@/lib/utils';
 
 interface CommandItem {
@@ -31,147 +18,24 @@ interface CommandItem {
   keywords: string[];
 }
 
-const COMMAND_ITEMS: CommandItem[] = [
-  {
-    id: 'dashboard',
-    label: 'Panel',
-    description: 'Genel ozet',
-    href: '/dashboard',
-    icon: LayoutDashboard,
-    group: 'Calisma Alani',
-    keywords: ['panel', 'ozet', 'dashboard'],
-  },
-  {
-    id: 'cases',
-    label: 'Dosyalar',
-    description: 'Dosyalar ve durumlar',
-    href: '/dashboard/cases',
-    icon: Briefcase,
-    group: 'Calisma Alani',
-    keywords: ['dava', 'dosya', 'case'],
-  },
-  {
-    id: 'mail-project',
-    label: 'Mail Projesi',
-    description: 'Ofis mail altyapisi ve proje sayfasi',
-    href: '/dashboard/mail',
-    icon: Mail,
-    group: 'Calisma Alani',
-    keywords: ['mail', 'eposta', 'inbox', 'outlook', 'gmail'],
-  },
-  {
-    id: 'clients',
-    label: 'Muvekkiller',
-    description: 'Muvekkil kayitlari',
-    href: '/dashboard/clients',
-    icon: Users,
-    group: 'Calisma Alani',
-    keywords: ['muvekkil', 'client'],
-  },
-  {
-    id: 'time-billing',
-    label: 'Zaman ve Tahsilat',
-    description: 'Sure, masraf, fatura ve cari paneli',
-    href: '/dashboard/time-billing',
-    icon: Wallet,
-    group: 'Calisma Alani',
-    keywords: ['zaman', 'ucret', 'fatura', 'tahsilat', 'cari', 'masraf'],
-  },
-  {
-    id: 'office',
-    label: 'Ofisim',
-    description: 'Ekip ve ofis akis',
-    href: '/office',
-    icon: Building2,
-    group: 'Calisma Alani',
-    keywords: ['ofis', 'ekip'],
-  },
-  {
-    id: 'settings',
-    label: 'Ayarlar',
-    description: 'Tema ve gorunum tercihleri',
-    href: '/dashboard/settings',
-    icon: Settings,
-    group: 'Calisma Alani',
-    keywords: ['ayar', 'tema', 'gorunum'],
-  },
-  {
-    id: 'corpus',
-    label: 'Corpus',
-    description: 'Corpus yonetimi',
-    href: '/dashboard/corpus',
-    icon: Library,
-    group: 'Yapay Zeka',
-    keywords: ['corpus', 'ingest'],
-  },
-  {
-    id: 'hukuk-ai',
-    label: 'Hukuk AI Chat',
-    description: 'RAG arastirmasi',
-    href: '/tools/hukuk-ai',
-    icon: BrainCircuit,
-    group: 'Yapay Zeka',
-    keywords: ['ai', 'rag', 'arastirma'],
-  },
-  {
-    id: 'dilekce-sihirbazi',
-    label: 'Dilekce Sihirbazi',
-    description: 'Adimli dilekce taslagi uretimi',
-    href: '/tools/dilekce-sihirbazi',
-    icon: FileSignature,
-    group: 'Yapay Zeka',
-    keywords: ['dilekce', 'sihirbaz', 'taslak', 'petition'],
-  },
-  {
-    id: 'kaynak-ictihat-arama',
-    label: 'Kaynak / Ictihat Arama',
-    description: 'Ictihat, mevzuat, akademik ve web aramasi',
-    href: '/tools/kaynak-ictihat-arama',
-    icon: Search,
-    group: 'Yapay Zeka',
-    keywords: ['kaynak', 'ictihat', 'mevzuat', 'akademik', 'web', 'arama'],
-  },
-  {
-    id: 'interest',
-    label: 'Faiz Hesaplayici',
-    description: 'TBK/HMK faiz',
-    href: '/tools/calculator/interest',
-    icon: Calculator,
-    group: 'Araclar',
-    keywords: ['faiz', 'hesapla'],
-  },
-  {
-    id: 'smm',
-    label: 'SMM Araci',
-    description: 'Serbest meslek',
-    href: '/tools/calculator/smm',
-    icon: Calculator,
-    group: 'Araclar',
-    keywords: ['smm'],
-  },
-  {
-    id: 'execution',
-    label: 'Icra Masrafi',
-    description: 'Icra giderleri',
-    href: '/tools/calculator/execution',
-    icon: Calculator,
-    group: 'Araclar',
-    keywords: ['icra', 'masraf'],
-  },
-];
-
-function filterItems(query: string): CommandItem[] {
-  if (!query.trim()) {
-    return COMMAND_ITEMS;
-  }
-
-  const normalized = query.toLowerCase().trim();
-  return COMMAND_ITEMS.filter(
-    (item) =>
-      item.label.toLowerCase().includes(normalized) ||
-      item.description?.toLowerCase().includes(normalized) ||
-      item.keywords.some((keyword) => keyword.includes(normalized)),
-  );
+const COMMAND_ITEMS: CommandItem[] = NAV_GROUPS.flatMap((group) =>
+  group.items.map((item) => ({
+    ...item,
+    id: item.href,
+    group: group.label,
+    keywords: [item.href, ...(item.href === '/dashboard' ? ['panel', 'özet'] : [])],
+  })),
+);
+function normalizeSearch(value: string) {
+  return value
+    .toLocaleLowerCase('tr')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replaceAll('ı', 'i');
+}
+function filterItems(query: string) {
+  const term = normalizeSearch(query.trim());
+  return COMMAND_ITEMS.filter((item) => normalizeSearch([item.label, ...item.keywords].join(' ')).includes(term));
 }
 
 function groupItems(items: CommandItem[]): Record<string, CommandItem[]> {
@@ -188,6 +52,7 @@ export function CommandPalette() {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const router = useRouter();
+  const guest = useGuest();
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -217,16 +82,32 @@ export function CommandPalette() {
   const handleSelect = useCallback(
     (href: string) => {
       setOpen(false);
-      router.push(href as Route);
+      if (guest) location.assign(href);
+      else router.push(href as Route);
     },
-    [router],
+    [router, guest],
   );
 
   if (!open) {
     return null;
   }
 
-  const filtered = filterItems(query);
+  const matches =
+    guest && query.trim()
+      ? guest
+          .files()
+          .filter((f) => normalizeSearch(f.title + ' ' + f.clientName).includes(normalizeSearch(query.trim())))
+          .map((f) => ({
+            id: f.id,
+            href: '/dashboard/cases/' + f.id,
+            label: f.title,
+            description: f.clientName || '',
+            icon: Search,
+            keywords: [],
+            group: 'Dosya sonuçları',
+          }))
+      : [];
+  const filtered = [...matches, ...filterItems(query)];
   const grouped = groupItems(filtered);
 
   return (
@@ -253,7 +134,7 @@ export function CommandPalette() {
             ref={inputRef}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Sayfa veya ozellik ara..."
+            placeholder="Sayfa veya özellik ara..."
             className="flex-1 bg-transparent text-sm text-[var(--main-text,var(--text))] placeholder:text-[var(--main-muted,var(--secondary))] focus:outline-none"
           />
           {query ? (
@@ -272,7 +153,7 @@ export function CommandPalette() {
 
         <div className="max-h-[62vh] overflow-y-auto py-2">
           {filtered.length === 0 ? (
-            <p className="px-4 py-7 text-center text-sm text-[var(--secondary)]">Sonuc bulunamadi.</p>
+            <p className="px-4 py-7 text-center text-sm text-[var(--secondary)]">Sonuç bulunamadı.</p>
           ) : (
             Object.entries(grouped).map(([group, items]) => (
               <div key={group}>
@@ -297,7 +178,9 @@ export function CommandPalette() {
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-medium text-[var(--main-text,var(--text))]">{item.label}</p>
                         {item.description ? (
-                          <p className="truncate text-xs text-[var(--main-muted,var(--secondary))]">{item.description}</p>
+                          <p className="truncate text-xs text-[var(--main-muted,var(--secondary))]">
+                            {item.description}
+                          </p>
                         ) : null}
                       </div>
                       <ArrowRight className="h-3.5 w-3.5 text-[var(--main-muted,var(--secondary))] opacity-0 transition-opacity group-hover:opacity-100" />

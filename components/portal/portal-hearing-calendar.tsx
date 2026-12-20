@@ -72,10 +72,16 @@ export function PortalHearingCalendar() {
                   {item.description ? <p className="mt-1 text-xs text-slate-600">{item.description}</p> : null}
                   <div className="mt-2">
                     {item.googleCalendarUrl ? (
-                      <Button asChild size="sm" variant="outline">
-                        <a href={item.googleCalendarUrl} target="_blank" rel="noreferrer">
-                          Google Takvime Ekle
-                        </a>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          if (typeof window !== 'undefined') {
+                            window.open(item.googleCalendarUrl!, '_blank', 'noopener,noreferrer');
+                          }
+                        }}
+                      >
+                        Google Takvime Ekle
                       </Button>
                     ) : null}
                   </div>

@@ -284,13 +284,13 @@ export function EditorToolbar({
           onClick={() => editor?.chain().focus().toggleOrderedList().run()}
         />
         <ToolbarButton
-          label="Gorev"
+          label="Görev"
           isActive={Boolean(editor?.isActive("taskList"))}
           disabled={disabled}
           onClick={() => editor?.chain().focus().toggleTaskList().run()}
         />
         <ToolbarButton
-          label="Alinti"
+          label="Alıntı"
           isActive={Boolean(editor?.isActive("blockquote"))}
           disabled={disabled}
           onClick={() => editor?.chain().focus().toggleBlockquote().run()}
@@ -420,13 +420,13 @@ export function EditorToolbar({
         />
 
         <ToolbarButton
-          label="Gorsel URL"
+          label="Görsel URL"
           disabled={disabled}
           onClick={() => {
             if (!editor) {
               return;
             }
-            const src = window.prompt("Gorsel URL", "https://");
+            const src = window.prompt("Görsel URL", "https://");
             if (!src) {
               return;
             }
@@ -434,7 +434,7 @@ export function EditorToolbar({
           }}
         />
         <ToolbarButton
-          label="Gorsel Yukle"
+          label="Görsel Yükle"
           disabled={disabled}
           onClick={() => fileInputRef.current?.click()}
         />
@@ -451,7 +451,7 @@ export function EditorToolbar({
         />
 
         <span className="ml-auto rounded-md bg-white px-2 py-1 text-xs font-semibold text-slate-700">
-          Sozcuk: {wordCount}
+          Sözcük: {wordCount}
         </span>
       </div>
     </div>

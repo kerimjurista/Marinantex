@@ -55,4 +55,33 @@ describe("canonical html renderer page meta", () => {
     expect(html).not.toContain('class="page-meta-footer"');
     expect(html).not.toContain('class="page-number"');
   });
+
+  it("renders landscape size and narrow margins when page layout meta is set", () => {
+    const html = renderCanonicalToPrintHtml({
+      documentTitle: "Page Layout Test",
+      status: "DRAFT",
+      generatedAtIso: "2026-03-27T00:00:00.000Z",
+      root: {
+        content: {
+          type: "doc",
+          pageMeta: {
+            pageOrientation: "landscape",
+            pageMarginPreset: "narrow",
+          },
+          content: [
+            {
+              type: "paragraph",
+              content: [{ type: "text", text: "Belge govdesi" }],
+            },
+          ],
+        },
+      },
+    });
+
+    expect(html).toContain("size: A4 landscape;");
+    expect(html).toContain("margin: 12mm 12mm 12mm 12mm;");
+    expect(html).toContain("width: 1123px;");
+    expect(html).toContain("min-height: 794px;");
+    expect(html).toContain('class="page page-landscape"');
+  });
 });

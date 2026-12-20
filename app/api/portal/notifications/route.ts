@@ -23,6 +23,19 @@ interface PersistedNotificationRow {
   is_read: boolean;
 }
 
+type PortalNotificationItem = {
+  id: string;
+  type: 'hearing_upcoming' | 'case_updated' | 'message_received' | 'document_uploaded' | 'system_notice';
+  category: 'hearings' | 'messages' | 'documents' | 'cases' | 'system';
+  title: string;
+  detail: string;
+  actionUrl?: string;
+  actionLabel?: string;
+  createdAt: string;
+  isRead: boolean;
+  source: 'db' | 'memory';
+};
+
 function inferCategory(input: {
   type: string;
   title: string | null;
@@ -61,7 +74,7 @@ async function loadPersistedPortalNotifications(input: {
   tenantId: string;
   userId: string;
   limit: number;
-}) {
+}): Promise<PortalNotificationItem[]> {
   const admin = createAdminClient();
   const baseSelect = 'id, type, title, body, resource_type, resource_id, created_at, is_read';
 
@@ -144,7 +157,7 @@ export async function GET(request: Request) {
     ),
   ]);
 
-  const map = new Map<string, (typeof persisted)[number]>();
+  const map = new Map<string, PortalNotificationItem>();
   persisted.forEach((item) => map.set(item.id, item));
   memory.forEach((item) => {
     if (!map.has(item.id)) {
@@ -243,4 +256,3 @@ export async function POST(request: Request) {
     markedCount: parsedBody.data.ids.length,
   });
 }
-

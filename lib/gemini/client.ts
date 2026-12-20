@@ -17,5 +17,5 @@ export function getGeminiClient() {
 }
 
 export function getGeminiModel() {
-  return process.env.GEMINI_MODEL?.trim() || 'gemini-3-flash-preview';
+  return process.env.GEMINI_MODEL?.trim() || 'gemini-3.0-flash';
 }

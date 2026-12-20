@@ -1,9 +1,10 @@
 import { redirect } from 'next/navigation';
 import { createClient } from '@/utils/supabase/server';
 import { OnboardingForm } from '@/components/auth/onboarding-form';
+import { AuthCinematicShell } from '@/components/auth/auth-cinematic-shell';
 
 interface OnboardingPageProps {
-  searchParams: Promise<{ next?: string }>;
+  searchParams: Promise<{ next?: string; as?: string }>;
 }
 
 function isSafeRedirect(pathname: string | undefined): pathname is string {
@@ -16,6 +17,8 @@ function isSafeRedirect(pathname: string | undefined): pathname is string {
 
 export default async function OnboardingPage({ searchParams }: OnboardingPageProps) {
   const params = await searchParams;
+  const lockedRole =
+    params.as === 'lawyer' || params.as === 'assistant' || params.as === 'client' ? params.as : undefined;
 
   const supabase = await createClient();
   const {
@@ -34,12 +37,13 @@ export default async function OnboardingPage({ searchParams }: OnboardingPagePro
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md items-center px-6">
-      <div className="w-full space-y-4 rounded-[var(--radius-md)] border border-[var(--main-border,var(--border))] bg-[color-mix(in_srgb,var(--main-surface-3,var(--surface)),transparent_4%)] p-6 shadow-[var(--shadow-elev-2)] backdrop-blur-[var(--blur-heavy)]">
-        <h1 className="text-2xl font-semibold tracking-[-0.01em] text-[var(--main-text,var(--text))]">Profilinizi Tamamlayın</h1>
-        <p className="text-sm text-[var(--main-muted,var(--secondary))]">Hesabınızı kullanabilmek için birkaç bilgiye ihtiyacımız var.</p>
-        <OnboardingForm nextPath={isSafeRedirect(params.next) ? params.next : undefined} />
-      </div>
-    </main>
+    <AuthCinematicShell
+      scene="neutral"
+      title="Profilinizi Tamamlayın"
+      description="Hesabınızı kullanabilmek için birkaç temel bilgiye ihtiyacımız var. Bu adımı tamamladığınızda çalışma alanınız açılır."
+      highlights={['Ad-soyad, telefon ve rol bilgisi', 'Rolünüze göre otomatik yönlendirme', 'Profil ayarlarından sonradan güncelleme']}
+    >
+      <OnboardingForm nextPath={isSafeRedirect(params.next) ? params.next : undefined} lockedRole={lockedRole} />
+    </AuthCinematicShell>
   );
 }

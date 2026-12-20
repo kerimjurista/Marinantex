@@ -1,166 +1,248 @@
 'use client';
 
 import { useState } from 'react';
-import { MessageSquareWarning, Sparkles } from 'lucide-react';
+import { AlertTriangle, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { fetchPortalWithSessionRefresh } from '@/lib/portal/client-fetch';
 
 interface ClientSummaryAssistantProps {
   caseId: string;
 }
 
-interface ClientSummaryResponse {
-  blocked: boolean;
-  reason?: string;
-  keywords?: string[];
-  summary?: string;
-  feedbackFlag?: boolean;
-  editRatio?: number | null;
+interface SummaryResult {
+  requestId: string;
+  summary: {
+    bulletPoints: string[];
+    keyFacts: string[];
+    risks: string[];
+    outcomeExplanation: string;
+    confidenceScore: number;
+    disclaimer: string;
+  };
 }
 
+const REPORT_REASONS = [
+  'Eksik bilgi',
+  'Yanlış yorum',
+  'Anlaşılması zor',
+  'Risk bölümü yetersiz',
+] as const;
+
 export function ClientSummaryAssistant({ caseId }: ClientSummaryAssistantProps) {
-  const [legalText, setLegalText] = useState('');
-  const [originalSummary, setOriginalSummary] = useState('');
-  const [editedSummary, setEditedSummary] = useState('');
-  const [warningText, setWarningText] = useState<string | null>(null);
+  const [sourceText, setSourceText] = useState('');
+  const [mode, setMode] = useState<'summary' | 'simplify'>('summary');
+  const [result, setResult] = useState<SummaryResult | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const [editRatio, setEditRatio] = useState<number | null>(null);
-  const [feedbackFlag, setFeedbackFlag] = useState(false);
+  const [status, setStatus] = useState<string | null>(null);
 
-  const generateSummary = async () => {
-    if (!legalText.trim()) {
-      setWarningText('Lütfen özetlenecek hukuki metni girin.');
+  const [showReportForm, setShowReportForm] = useState(false);
+  const [reportReason, setReportReason] = useState<(typeof REPORT_REASONS)[number]>(REPORT_REASONS[0]);
+  const [reportNote, setReportNote] = useState('');
+  const [reportLoading, setReportLoading] = useState(false);
+
+  async function generateSummary() {
+    if (!sourceText.trim()) {
+      setStatus('Lütfen özetlenecek metni girin.');
       return;
     }
 
     setIsLoading(true);
-    setWarningText(null);
+    setStatus(null);
+    setResult(null);
+    setShowReportForm(false);
 
     try {
-      const response = await fetch('/api/client-summary', {
+      const response = await fetchPortalWithSessionRefresh('/api/portal/ai/summaries', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          legalText,
+          caseId,
+          sourceText,
+          mode,
         }),
       });
 
-      const payload = (await response.json()) as ClientSummaryResponse;
+      const payload = (await response.json().catch(() => ({}))) as {
+        error?: string;
+        summary?: SummaryResult['summary'];
+        requestId?: string;
+      };
 
-      if (!response.ok || payload.blocked) {
-        const keywords = payload.keywords?.join(', ');
-        setWarningText(
-          payload.reason ??
-            (keywords ? `Kritik anahtar kelime tespit edildi: ${keywords}. Avukat onayı gereklidir.` : 'Özet üretilemedi.')
-        );
+      if (!response.ok || !payload.summary || !payload.requestId) {
+        setStatus(payload.error ?? 'AI özet üretilemedi.');
         return;
       }
 
-      const summary = payload.summary ?? '';
-      setOriginalSummary(summary);
-      setEditedSummary(summary);
-      setEditRatio(null);
-      setFeedbackFlag(false);
+      setResult({
+        requestId: payload.requestId,
+        summary: payload.summary,
+      });
+      setStatus('Özet başarıyla oluşturuldu.');
     } catch {
-      setWarningText('Özet üretimi sırasında bir hata oluştu.');
+      setStatus('Özet üretimi sırasında bir hata oluştu.');
     } finally {
       setIsLoading(false);
     }
-  };
+  }
 
-  const analyzeEdits = async () => {
-    if (!legalText.trim() || !originalSummary.trim() || !editedSummary.trim()) {
-      setWarningText('Analiz için metin, ilk özet ve düzenlenmiş özet gereklidir.');
+  async function reportIncorrectSummary() {
+    if (!result?.requestId) {
       return;
     }
 
-    setIsLoading(true);
-    setWarningText(null);
+    setReportLoading(true);
+    setStatus(null);
 
     try {
-      const response = await fetch('/api/client-summary', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
+      const response = await fetchPortalWithSessionRefresh(
+        `/api/portal/ai/requests/${result.requestId}/report-incorrect`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            reason: reportReason,
+            note: reportNote.trim() || undefined,
+          }),
         },
-        body: JSON.stringify({
-          legalText,
-          originalSummary,
-          editedSummary,
-        }),
-      });
+      );
 
-      const payload = (await response.json()) as ClientSummaryResponse;
-
-      if (!response.ok || payload.blocked) {
-        setWarningText(payload.reason ?? 'Düzenleme analizi yapılamadı.');
+      const payload = (await response.json().catch(() => ({}))) as { error?: string };
+      if (!response.ok) {
+        setStatus(payload.error ?? 'Geri bildirim gönderilemedi.');
         return;
       }
 
-      setEditRatio(payload.editRatio ?? null);
-      setFeedbackFlag(Boolean(payload.feedbackFlag));
+      setShowReportForm(false);
+      setReportNote('');
+      setStatus('Geri bildiriminiz alındı, teşekkür ederiz.');
     } catch {
-      setWarningText('Düzenleme analizi sırasında bir hata oluştu.');
+      setStatus('Geri bildirim gönderimi sırasında hata oluştu.');
     } finally {
-      setIsLoading(false);
+      setReportLoading(false);
     }
-  };
+  }
 
   return (
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
           <Sparkles className="h-4 w-4 text-orange-500" />
-          Müvekkil Özet Asistanı
+          AI Belge Özeti
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
         <p className="text-xs text-slate-500">Dosya: {caseId}</p>
 
+        <label className="space-y-1 text-sm">
+          <span className="text-slate-600">Mod</span>
+          <select
+            className="w-full rounded-md border border-input bg-white px-3 py-2 text-sm"
+            value={mode}
+            onChange={(event) => setMode(event.target.value as 'summary' | 'simplify')}
+          >
+            <option value="summary">Belge Özeti</option>
+            <option value="simplify">Sadeleştirilmiş Anlatım</option>
+          </select>
+        </label>
+
         <textarea
           className="min-h-28 w-full rounded-md border border-input bg-white px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          placeholder="Müvekkile açıklanacak hukuki metni buraya yapıştırın..."
-          value={legalText}
-          onChange={(event) => setLegalText(event.target.value)}
+          placeholder="Özetlenecek belge metnini girin..."
+          value={sourceText}
+          onChange={(event) => setSourceText(event.target.value)}
         />
 
-        <Button variant="accent" onClick={generateSummary} disabled={isLoading}>
-          {isLoading ? 'Özet Üretiliyor...' : 'Müvekkil Özeti Oluştur'}
+        <Button variant="accent" onClick={generateSummary} disabled={isLoading || !sourceText.trim()}>
+          {isLoading ? 'Özet Üretiliyor...' : 'AI Özeti Oluştur'}
         </Button>
 
-        {originalSummary ? (
-          <>
-            <div className="rounded-md border border-border bg-slate-50 p-3 text-sm">
-              <p className="mb-1 font-semibold text-slate-800">İlk Özet</p>
-              <p className="text-slate-700">{originalSummary}</p>
-            </div>
+        {result ? (
+          <div className="space-y-3 rounded-md border border-border bg-slate-50 p-3 text-sm">
+            <section>
+              <p className="font-semibold text-slate-900">Özet Maddeleri</p>
+              <ul className="mt-1 list-disc pl-5 text-slate-700">
+                {result.summary.bulletPoints.map((item, index) => (
+                  <li key={`${item}-${index}`}>{item}</li>
+                ))}
+              </ul>
+            </section>
 
-            <textarea
-              className="min-h-24 w-full rounded-md border border-input bg-white px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              placeholder="Avukat düzenlemesi"
-              value={editedSummary}
-              onChange={(event) => setEditedSummary(event.target.value)}
-            />
+            <section>
+              <p className="font-semibold text-slate-900">Temel Bulgular</p>
+              <ul className="mt-1 list-disc pl-5 text-slate-700">
+                {result.summary.keyFacts.map((item, index) => (
+                  <li key={`${item}-${index}`}>{item}</li>
+                ))}
+              </ul>
+            </section>
 
-            <Button variant="outline" onClick={analyzeEdits} disabled={isLoading}>
-              Düzenleme Etkisini Analiz Et
-            </Button>
-          </>
-        ) : null}
+            <section>
+              <p className="font-semibold text-slate-900">Riskler</p>
+              <ul className="mt-1 list-disc pl-5 text-slate-700">
+                {result.summary.risks.map((item, index) => (
+                  <li key={`${item}-${index}`}>{item}</li>
+                ))}
+              </ul>
+            </section>
 
-        {editRatio !== null ? (
-          <div className="rounded-md border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">
-            <p>Düzenleme Oranı: %{(editRatio * 100).toFixed(1)}</p>
-            {feedbackFlag ? <p className="mt-1 font-medium">Prompt optimizasyonu için işaretlendi.</p> : null}
+            <section>
+              <p className="font-semibold text-slate-900">Muhtemel Sonuç Açıklaması</p>
+              <p className="mt-1 text-slate-700">{result.summary.outcomeExplanation}</p>
+            </section>
+
+            <p className="text-xs text-slate-600">
+              Güven skoru: %{Math.round((result.summary.confidenceScore ?? 0) * 100)}
+            </p>
+            <p className="text-xs text-slate-500">{result.summary.disclaimer}</p>
+
+            {!showReportForm ? (
+              <Button type="button" variant="outline" size="sm" onClick={() => setShowReportForm(true)}>
+                Özeti Hatalı Olarak Bildir
+              </Button>
+            ) : (
+              <div className="space-y-2 rounded-md border border-orange-200 bg-orange-50 p-3">
+                <p className="text-sm font-medium text-orange-800">Geri Bildirim</p>
+                <select
+                  className="w-full rounded-md border border-input bg-white px-3 py-2 text-sm"
+                  value={reportReason}
+                  onChange={(event) => setReportReason(event.target.value as (typeof REPORT_REASONS)[number])}
+                >
+                  {REPORT_REASONS.map((item) => (
+                    <option key={item} value={item}>
+                      {item}
+                    </option>
+                  ))}
+                </select>
+                <textarea
+                  className="min-h-20 w-full rounded-md border border-input bg-white px-3 py-2 text-sm"
+                  value={reportNote}
+                  onChange={(event) => setReportNote(event.target.value)}
+                  placeholder="İsterseniz ek not bırakın"
+                />
+                <div className="flex gap-2">
+                  <Button type="button" size="sm" onClick={reportIncorrectSummary} disabled={reportLoading}>
+                    {reportLoading ? 'Gönderiliyor...' : 'Bildirimi Gönder'}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setShowReportForm(false)}
+                    disabled={reportLoading}
+                  >
+                    Vazgeç
+                  </Button>
+                </div>
+              </div>
+            )}
           </div>
         ) : null}
 
-        {warningText ? (
+        {status ? (
           <div className="inline-flex items-center gap-2 rounded-md border border-orange-300 bg-orange-50 px-3 py-2 text-sm text-orange-700">
-            <MessageSquareWarning className="h-4 w-4" />
-            {warningText}
+            <AlertTriangle className="h-4 w-4" />
+            {status}
           </div>
         ) : null}
       </CardContent>

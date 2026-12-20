@@ -5,13 +5,14 @@ import { assistantStructuredOutputSchema } from '@/lib/validators/assistant';
 import { mapQuickActionToTool } from '@/lib/tools/registry';
 import { resolveDeterministicAssistantCommand } from '@/lib/assistant/command-router';
 import type { SessionUser } from '@/lib/auth/session';
-import type { AssistantActionPlan } from '@/types/assistant';
+import type { AssistantActionPlan, AssistantPreferencePayload } from '@/types/assistant';
 
 interface BuildPlanInput {
   user: SessionUser;
   message: string;
   history: Array<{ role: 'user' | 'assistant'; content: string }>;
   quickActionKey?: string;
+  preferences?: AssistantPreferencePayload;
   routeContext?: {
     pathname?: string;
     section?: string;
@@ -24,8 +25,24 @@ interface BuildPlanInput {
     queryHints?: string[];
     preferredTone?: 'professional' | 'warm' | 'short' | 'detailed';
     preferredLength?: 'short' | 'detailed';
+    autonomyMode?: 'assist' | 'autopilot';
     topCommands?: string[];
+    pageTitle?: string;
+    focusHint?: string;
   };
+}
+
+const MODEL_PLAN_TIMEOUT_MS = 1800;
+
+function normalizeForMatch(value: string) {
+  return value
+    .toLocaleLowerCase('tr-TR')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/ı/g, 'i')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 function inferIntentFromText(message: string) {
@@ -48,7 +65,7 @@ function buildFallbackPlan(input: BuildPlanInput): AssistantActionPlan {
       ? [{ toolName: intent, params: mapped?.params ?? (intent === 'files.search' ? { query: input.message } : {}) }]
       : [];
 
-  const needsConfirmation = action.some((item) => item.toolName === 'tasks.create' || item.toolName === 'calendar.extract_tasks');
+  const needsConfirmation = action.some((item) => item.toolName === 'calendar.extract_tasks');
 
   return {
     intent,
@@ -63,18 +80,135 @@ function buildFallbackPlan(input: BuildPlanInput): AssistantActionPlan {
   };
 }
 
+function resolveContextualPlan(input: BuildPlanInput): AssistantActionPlan | null {
+  const section = input.routeContext?.section;
+  const pathname = input.routeContext?.pathname;
+  if (!section || !pathname) {
+    return null;
+  }
+
+  const normalized = normalizeForMatch(input.message);
+  const wantsPageSummary =
+    normalized.includes('bu sayfayi ozetle') ||
+    normalized.includes('burayi ozetle') ||
+    normalized.includes('ekrani ozetle');
+  if (wantsPageSummary) {
+    return {
+      intent: 'office.summary',
+      reply: 'Bulunduğun ekran bağlamına göre kısa bir çalışma özeti çıkarıyorum.',
+      actions: [
+        {
+          toolName: 'office.summary',
+          params: {
+            focus: 'current_page',
+            section,
+            pathname,
+          },
+        },
+      ],
+      needsConfirmation: false,
+      suggestions: ['Öncelikli görevleri göster', 'Yaklaşan görevleri göster', 'Dosya bul'],
+      memoryWrites: [],
+    };
+  }
+
+  const wantsResetFilters =
+    normalized.includes('filtreleri sifirla') || normalized.includes('filtreleri temizle') || normalized.includes('tum filtreleri kaldir');
+  if (wantsResetFilters) {
+    return {
+      intent: 'app.navigate',
+      reply: 'Filtreleri sıfırlamak için sayfayı temiz görünümde açıyorum.',
+      actions: [
+        {
+          toolName: 'app.navigate',
+          params: {
+            route: pathname.split('?')[0],
+            reason: 'Filtre sıfırlama komutu',
+          },
+        },
+      ],
+      needsConfirmation: false,
+      suggestions: ['Bu sayfayı özetle', 'Bugünü özetle', 'Görevlerimi aç'],
+      memoryWrites: [],
+    };
+  }
+
+  const wantsOverdueOnly =
+    normalized.includes('gecikenleri goster') || normalized.includes('sadece geciken') || normalized.includes('gecikmisleri goster');
+  if (wantsOverdueOnly && section === 'tasks') {
+    return {
+      intent: 'app.navigate',
+      reply: 'Görev ekranını geciken işleri odaklayacak şekilde açıyorum.',
+      actions: [
+        {
+          toolName: 'app.navigate',
+          params: {
+            route: '/dashboard/tasks?overdue=1',
+            reason: 'Geciken görev filtresi',
+          },
+        },
+      ],
+      needsConfirmation: false,
+      suggestions: ['Geciken işleri listele', 'Öncelikli görevleri göster', 'Görevi özetle'],
+      memoryWrites: [],
+    };
+  }
+
+  return null;
+}
+
+function hasGeminiConfiguration() {
+  return Boolean(
+    process.env.GEMINI_API_KEY?.trim() ||
+      process.env.GOOGLE_GENERATIVE_AI_API_KEY?.trim() ||
+      process.env.GOOGLE_API_KEY?.trim(),
+  );
+}
+
+async function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
+  let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
+  const timeoutPromise = new Promise<never>((_resolve, reject) => {
+    timeoutHandle = setTimeout(() => {
+      reject(new Error(`assistant model timeout (${timeoutMs}ms)`));
+    }, timeoutMs);
+  });
+
+  try {
+    return await Promise.race([promise, timeoutPromise]);
+  } finally {
+    if (timeoutHandle) {
+      clearTimeout(timeoutHandle);
+    }
+  }
+}
+
 export async function buildAssistantPlan(input: BuildPlanInput): Promise<{
   plan: AssistantActionPlan;
-  preferences: Awaited<ReturnType<typeof getAssistantPreference>>;
+  preferences: AssistantPreferencePayload;
 }> {
-  const preferences = await getAssistantPreference(input.user);
+  const preferences = input.preferences ?? (await getAssistantPreference(input.user));
   const deterministic = resolveDeterministicAssistantCommand({
     message: input.message,
     userName: input.user.name,
   });
-  if (deterministic && !input.quickActionKey) {
+  if (deterministic) {
     return {
       plan: deterministic,
+      preferences,
+    };
+  }
+
+  const contextual = resolveContextualPlan(input);
+  if (contextual) {
+    return {
+      plan: contextual,
+      preferences,
+    };
+  }
+
+  if (!hasGeminiConfiguration()) {
+    return {
+      plan: buildFallbackPlan(input),
       preferences,
     };
   }
@@ -83,6 +217,7 @@ export async function buildAssistantPlan(input: BuildPlanInput): Promise<{
     const systemPrompt = buildAssistantSystemPrompt({
       language: preferences.language,
       tone: preferences.tone,
+      autonomyMode: input.routeContext?.autonomyMode ?? 'assist',
       assistantName: preferences.assistantName,
       userName: input.user.name,
       memoryEnabled: preferences.memoryEnabled,
@@ -101,7 +236,10 @@ export async function buildAssistantPlan(input: BuildPlanInput): Promise<{
       input.routeContext?.queryHints?.length ? `Sorgu ipuçları: ${input.routeContext.queryHints.join(', ')}` : null,
       input.routeContext?.preferredTone ? `Kullanıcı tonu tercihi: ${input.routeContext.preferredTone}` : null,
       input.routeContext?.preferredLength ? `Kullanıcı yanıt uzunluğu tercihi: ${input.routeContext.preferredLength}` : null,
+      input.routeContext?.autonomyMode ? `Asistan çalışma modu: ${input.routeContext.autonomyMode}` : null,
       input.routeContext?.topCommands?.length ? `Sık komutlar: ${input.routeContext.topCommands.join(', ')}` : null,
+      input.routeContext?.pageTitle ? `Ekran başlığı: ${input.routeContext.pageTitle}` : null,
+      input.routeContext?.focusHint ? `Aktif alan: ${input.routeContext.focusHint}` : null,
       input.quickActionKey ? `Hızlı aksiyon: ${input.quickActionKey}` : null,
     ]
       .filter(Boolean)
@@ -109,11 +247,14 @@ export async function buildAssistantPlan(input: BuildPlanInput): Promise<{
 
     const messageForModel = routeMeta ? `${input.message}\n\nBağlam:\n${routeMeta}` : input.message;
 
-    const modelPlan = await generateAssistantPlan({
-      systemPrompt,
-      message: messageForModel,
-      history: input.history,
-    });
+    const modelPlan = await withTimeout(
+      generateAssistantPlan({
+        systemPrompt,
+        message: messageForModel,
+        history: input.history,
+      }),
+      MODEL_PLAN_TIMEOUT_MS,
+    );
 
     const validated = assistantStructuredOutputSchema.parse(modelPlan);
 

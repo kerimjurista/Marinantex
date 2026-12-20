@@ -1,5 +1,5 @@
 import { errorJson, getClientIdentifier, successJson, createCorrelationId } from '@/lib/source-search/http';
-import { checkSimpleRateLimit } from '@/lib/source-search/simple-rate-limit';
+import { checkDistributedRateLimit } from '@/lib/security/rate-limit';
 import { ensureLiveSearchAdapterRegistered } from '@/lib/source-search/live-rag-adapter';
 import {
   hasLiveSearchAdapter,
@@ -53,11 +53,12 @@ export async function GET(request: Request) {
   const requireLive = isTrueFlag(process.env.SEARCH_REQUIRE_LIVE, false);
   const allowMock = isTrueFlag(process.env.SEARCH_ALLOW_MOCK, false);
   const isProduction = isProductionSearchRuntime();
-  const rateLimit = checkSimpleRateLimit(
-    `${getClientIdentifier(request)}:search`,
-    SEARCH_RATE_LIMIT_PER_MINUTE,
-    60_000,
-  );
+  const rateLimit = await checkDistributedRateLimit({
+    key: `${getClientIdentifier(request)}:search`,
+    limit: SEARCH_RATE_LIMIT_PER_MINUTE,
+    windowMs: 60_000,
+    prefix: 'marinantex:search:query',
+  });
 
   if (!rateLimit.allowed) {
     return errorJson(
@@ -206,7 +207,7 @@ export async function GET(request: Request) {
       if (error instanceof SearchBackendContractError) {
         return errorJson(
           error.status,
-          error.message,
+          error.status === 429 ? 'Arama sınırına ulaşıldı. Lütfen daha sonra deneyin.' : 'Kaynak hizmeti aramayı tamamlayamadı.',
           correlationId,
           { code: error.code },
           rateLimit,

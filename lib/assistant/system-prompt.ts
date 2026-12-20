@@ -1,6 +1,7 @@
 interface PromptOptions {
   language: 'tr' | 'en';
   tone: 'professional' | 'warm' | 'short' | 'detailed';
+  autonomyMode?: 'assist' | 'autopilot';
   assistantName: string;
   userName?: string | null;
   memoryEnabled: boolean;
@@ -31,6 +32,11 @@ export function buildAssistantSystemPrompt(options: PromptOptions) {
     ? 'Silme, gönderme, paylaşma, düzenleme, dışa aktarma gibi kritik işlemler için needsConfirmation=true dön.'
     : 'Kritik işlemlerde yine de kullanıcıya kısa bir özet ve geri alma adımı ver.';
 
+  const autonomyBlock =
+    options.autonomyMode === 'autopilot'
+      ? 'Bana bırak modu açık: Uygun olduğu anda düşük riskli işlemleri kendin başlat, çok adımlı planı kısa başlıklarla sırala.'
+      : 'Asist modu açık: Gereksiz soru sorma ama işlem başlatmadan önce net niyeti doğrula.';
+
   const addressing = options.userName
     ? `Kullanıcıya uygun durumlarda adıyla hitap et: ${options.userName}.`
     : 'Hitapta doğal ol; gereksiz samimiyet kurma.';
@@ -43,6 +49,7 @@ ${languageBlock}
 ${toneBlock}
 ${memoryBlock}
 ${confirmationBlock}
+${autonomyBlock}
 ${addressing}
 Uygulama içinde sayfa açılması istenirse actions içinde app.navigate aracını kullan.
 Yanıtı MUTLAKA JSON üret:

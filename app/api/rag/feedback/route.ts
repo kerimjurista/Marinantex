@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { resolveBureauContext } from '@/app/api/rag/_lib/bureau-context';
 import { validateMatterScope } from '@/app/api/rag/_lib/matter-policy';
+import { createAdminClient } from '@/utils/supabase/admin';
 import { createClient } from '@/utils/supabase/server';
 
 const requestSchema = z.object({
@@ -9,6 +10,7 @@ const requestSchema = z.object({
   message_id: z.string().uuid(),
   reaction: z.enum(['like', 'dislike']),
   reason_code: z.string().trim().min(1).max(64).optional(),
+  complaint_text: z.string().trim().min(5).max(2000).optional(),
   metadata: z.record(z.string(), z.unknown()).optional(),
 });
 
@@ -78,7 +80,7 @@ export async function POST(req: Request) {
 
     const { data: message, error: messageError } = await supabase
       .from('ai_messages')
-      .select('id, role, bureau_id')
+      .select('id, role, bureau_id, content, model_used, created_at')
       .eq('id', parsed.data.message_id)
       .eq('thread_id', parsed.data.thread_id)
       .maybeSingle();
@@ -96,6 +98,22 @@ export async function POST(req: Request) {
     const reasonCode = parsed.data.reaction === 'dislike'
       ? (parsed.data.reason_code ?? null)
       : null;
+    const complaintText = parsed.data.reaction === 'dislike'
+      ? (parsed.data.complaint_text?.trim() || null)
+      : null;
+
+    if (reasonCode === 'diger' && !complaintText) {
+      return NextResponse.json(
+        { error: '"Diger" secildiginde aciklama yazmak zorunludur.' },
+        { status: 400 },
+      );
+    }
+
+    const feedbackMetadata = {
+      source: 'hukuk_ai_chat',
+      complaint_text: complaintText,
+      ...(parsed.data.metadata ?? {}),
+    };
 
     const { error: upsertError } = await supabase
       .from('ai_message_feedback')
@@ -107,16 +125,77 @@ export async function POST(req: Request) {
           message_id: parsed.data.message_id,
           reaction: parsed.data.reaction,
           reason_code: reasonCode,
-          metadata: {
-            source: 'hukuk_ai_chat',
-            ...(parsed.data.metadata ?? {}),
-          },
+          metadata: feedbackMetadata,
         },
         { onConflict: 'user_id,message_id' },
       );
 
     if (upsertError) {
       return NextResponse.json({ error: 'Geri bildirim kaydedilemedi.' }, { status: 503 });
+    }
+
+    const queryFromMetadata =
+      typeof parsed.data.metadata?.query_text === 'string'
+        ? parsed.data.metadata.query_text.trim()
+        : '';
+    let queryText = queryFromMetadata;
+    const allowTrainingUse = parsed.data.metadata?.privacy_allow_training_use === true;
+    const allowExternalTransfer = parsed.data.metadata?.privacy_allow_external_transfer === true;
+
+    if (!queryText) {
+      const { data: userMessageCandidate } = await supabase
+        .from('ai_messages')
+        .select('content')
+        .eq('thread_id', parsed.data.thread_id)
+        .eq('bureau_id', bureauId)
+        .eq('role', 'user')
+        .lte('created_at', String(message.created_at))
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      queryText = userMessageCandidate?.content?.trim() ?? '';
+    }
+
+    if (allowTrainingUse && allowExternalTransfer) {
+      try {
+        const admin = createAdminClient();
+        const reasons = [
+          `reaction:${parsed.data.reaction}`,
+          reasonCode ? `reason:${reasonCode}` : null,
+          complaintText ? 'complaint_text' : null,
+        ].filter((value): value is string => Boolean(value));
+
+        const { error: datasetError } = await admin
+          .from('rag_v3_feedback_examples')
+          .insert({
+            bureau_id: bureauId,
+            query_text: queryText || '(query_missing)',
+            answer_text: String(message.content ?? '').trim() || '(answer_missing)',
+            response_status: 'ok',
+            reasons,
+            fingerprint: {
+              model_used: message.model_used ?? null,
+            },
+            citations: [],
+            metadata: {
+              source: 'hukuk_ai_temporary_chat_feedback',
+              thread_id: parsed.data.thread_id,
+              message_id: parsed.data.message_id,
+              reaction: parsed.data.reaction,
+              reason_code: reasonCode,
+              complaint_text: complaintText,
+              user_id: userId,
+              route: '/api/rag/feedback',
+            },
+          });
+
+        // Table may not exist in every environment; feedback upsert above is the primary store.
+        if (datasetError && datasetError.code !== '42P01') {
+          logRouteException('/api/rag/feedback', 'POST_DATASET', datasetError);
+        }
+      } catch {
+        // Admin key may be unavailable in some environments; no-op for dataset mirror.
+      }
     }
 
     return NextResponse.json({ success: true }, { status: 200 });

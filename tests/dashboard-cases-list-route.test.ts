@@ -25,7 +25,7 @@ describe('GET /api/dashboard/cases/list', () => {
     vi.clearAllMocks();
   });
 
-  it('returns empty result for assistant when bureau scope is missing', async () => {
+  it.each([6,20])('accepts dashboard and table page sizes %i without a bureau', async (pageSize) => {
     const supabase = {
       from: vi.fn(),
     };
@@ -39,7 +39,7 @@ describe('GET /api/dashboard/cases/list', () => {
     mocked.createAdminClient.mockReturnValue({});
     mocked.resolveInternalUserBureauScope.mockResolvedValue(null);
 
-    const response = await GET(new Request('http://localhost/api/dashboard/cases/list?page=1&pageSize=20'));
+    const response = await GET(new Request('http://localhost/api/dashboard/cases/list?page=1&pageSize='+pageSize));
     const payload = (await response.json()) as {
       items?: unknown[];
       pagination?: { total?: number };

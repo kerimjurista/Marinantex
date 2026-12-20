@@ -47,6 +47,7 @@ export async function GET() {
   const { data, error } = await admin
     .from('user_invites')
     .select('id, email, target_role, expires_at, accepted_at, created_at')
+    .eq('invited_by', access.userId)
     .order('created_at', { ascending: false })
     .limit(50);
 

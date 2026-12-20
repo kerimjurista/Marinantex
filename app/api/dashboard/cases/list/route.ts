@@ -9,7 +9,7 @@ const listCasesQuerySchema = z.object({
   quickView: z.enum(['all', 'open', 'active', 'updated_this_week', 'high_risk']).default('all'),
   sortBy: z.enum(['updated_desc', 'updated_asc', 'title_asc']).default('updated_desc'),
   page: z.coerce.number().int().min(1).default(1),
-  pageSize: z.coerce.number().int().min(10).max(100).default(20),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20),
 });
 
 function getQuickViewThreshold(quickView: 'all' | 'open' | 'active' | 'updated_this_week' | 'high_risk') {
@@ -83,44 +83,65 @@ export async function GET(request: Request) {
       scopedLawyerIds = scope.bureauProfileIds;
     }
 
-    let casesQuery = supabase
-      .from('cases')
-      .select('id, title, status, updated_at, file_no, client_display_name', { count: 'exact' });
-
-    if (access.role === 'lawyer') {
-      casesQuery = casesQuery.eq('lawyer_id', access.userId);
-    } else if (scopedLawyerIds) {
-      casesQuery = casesQuery.in('lawyer_id', scopedLawyerIds);
-    }
-
-    if (status !== 'all') {
-      casesQuery = casesQuery.eq('status', status);
-    }
-
-    if (quickView === 'open') {
-      casesQuery = casesQuery.eq('status', 'open');
-    } else if (quickView === 'active') {
-      casesQuery = casesQuery.in('status', ['open', 'in_progress']);
-    } else if (quickView === 'updated_this_week') {
-      const threshold = getQuickViewThreshold(quickView);
-      if (threshold) {
-        casesQuery = casesQuery.gte('updated_at', threshold);
+    const { role, userId: actorId } = access;
+    const itemsOnly = url.searchParams.get('itemsOnly') === '1';
+    const fields = 'id, title, status, updated_at, file_no, client_display_name';
+    function buildQuery(expand: boolean) {
+      let casesQuery = supabase
+        .from('cases')
+        .select(
+          expand
+            ? fields +
+                ',case_updates(created_at),office_tasks(created_at),case_clients(public_ref_code,clients(id,full_name,public_ref_code,file_no))'
+            : fields,
+          itemsOnly ? {} : { count: 'exact' },
+        );
+      if (expand) {
+        casesQuery = casesQuery.is('case_clients.deleted_at', null).is('case_clients.clients.deleted_at', null);
+        for (const referencedTable of ['case_updates', 'office_tasks']) {
+          casesQuery = casesQuery
+            .order('created_at', { referencedTable, ascending: false })
+            .limit(1, { referencedTable });
+        }
       }
-    } else if (quickView === 'high_risk') {
-      const threshold = getQuickViewThreshold(quickView);
-      if (threshold) {
-        casesQuery = casesQuery.lt('updated_at', threshold);
+
+      if (role === 'lawyer') {
+        casesQuery = casesQuery.eq('lawyer_id', actorId);
+      } else if (scopedLawyerIds) {
+        casesQuery = casesQuery.in('lawyer_id', scopedLawyerIds);
       }
-    }
 
-    if (sortBy === 'title_asc') {
-      casesQuery = casesQuery.order('title', { ascending: true });
-    } else if (sortBy === 'updated_asc') {
-      casesQuery = casesQuery.order('updated_at', { ascending: true });
-    } else {
-      casesQuery = casesQuery.order('updated_at', { ascending: false });
-    }
+      if (status !== 'all') {
+        casesQuery = casesQuery.eq('status', status);
+      }
 
+      if (quickView === 'open') {
+        casesQuery = casesQuery.eq('status', 'open');
+      } else if (quickView === 'active') {
+        casesQuery = casesQuery.in('status', ['open', 'in_progress']);
+      } else if (quickView === 'updated_this_week') {
+        const threshold = getQuickViewThreshold(quickView);
+        if (threshold) {
+          casesQuery = casesQuery.gte('updated_at', threshold);
+        }
+      } else if (quickView === 'high_risk') {
+        const threshold = getQuickViewThreshold(quickView);
+        if (threshold) {
+          casesQuery = casesQuery.lt('updated_at', threshold);
+        }
+      }
+
+      if (sortBy === 'title_asc') {
+        casesQuery = casesQuery.order('title', { ascending: true });
+      } else if (sortBy === 'updated_asc') {
+        casesQuery = casesQuery.order('updated_at', { ascending: true });
+      } else {
+        casesQuery = casesQuery.order('updated_at', { ascending: false });
+      }
+
+      return casesQuery;
+    }
+    const casesQuery = buildQuery(false);
     const from = (page - 1) * pageSize;
     const to = from + pageSize - 1;
     const shouldUseWideRange = Boolean(q && q.trim().length > 0);
@@ -136,6 +157,82 @@ export async function GET(request: Request) {
     let rows: CaseListRow[] = [];
     let baseTotalCount = 0;
 
+    const counts = itemsOnly
+      ? null
+      : Promise.all(
+          ['open', 'in_progress', 'closed', 'archived'].map(async (status) => {
+            let query = supabase.from('cases').select('id', { count: 'exact', head: true }).eq('status', status);
+            if (role === 'lawyer') query = query.eq('lawyer_id', actorId);
+            else if (scopedLawyerIds) query = query.in('lawyer_id', scopedLawyerIds);
+            const result = await query;
+            return result.count ?? 0;
+          }),
+        ).catch(() => null);
+
+    async function respond(items: unknown[], total: number) {
+      if (!counts) return Response.json({ items });
+      const values = await counts;
+      if (!values) return Response.json({ error: 'Dosya sayıları alınamadı.' }, { status: 500 });
+      const [open, inProgress, closed, archived] = values;
+      return Response.json({
+        items,
+        pagination: { page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)) },
+        stats: { open, inProgress, closed, archived, total: open + inProgress + closed + archived },
+      });
+    }
+
+    // One scoped read per page. Keep the legacy path for schemas missing relationships and for wide searches.
+    if (!shouldUseWideRange) {
+      const expanded = await buildQuery(true).range(from, to);
+      if (!expanded.error && expanded.data) {
+        type Expanded = CaseListRow & {
+          case_updates: { created_at: string }[];
+          office_tasks: { created_at: string }[];
+          case_clients: {
+            public_ref_code: string;
+            clients: { id: string; full_name: string; public_ref_code: string; file_no: string | null } | null;
+          }[];
+        };
+        const records = expanded.data as unknown as Expanded[];
+        if (
+          records.every(
+            (r) => Array.isArray(r.case_clients) && Array.isArray(r.office_tasks) && Array.isArray(r.case_updates),
+          )
+        ) {
+          return respond(
+            records.map((row) => {
+              const clients = row.case_clients.flatMap(({ clients: c, public_ref_code }) =>
+                c
+                  ? [
+                      {
+                        id: c.id,
+                        fullName: c.full_name,
+                        publicRefCode: c.public_ref_code,
+                        fileNo: c.file_no,
+                        relationRefCode: public_ref_code,
+                      },
+                    ]
+                  : [],
+              );
+              return {
+                id: row.id,
+                title: row.title,
+                status: row.status,
+                fileNo: row.file_no,
+                updatedAt: row.updated_at,
+                clients,
+                clientName: clients.length
+                  ? clients.map((c) => c.fullName).join(', ')
+                  : (row.client_display_name ?? 'Atanmamış Müvekkil'),
+                lastNoteAt: row.case_updates[0]?.created_at ?? null,
+                lastTaskAt: row.office_tasks[0]?.created_at ?? null,
+              };
+            }),
+            expanded.count ?? 0,
+          );
+        }
+      }
+    }
     if (shouldUseWideRange) {
       const chunkSize = 400;
       const maxChunks = 10;
@@ -149,7 +246,7 @@ export async function GET(request: Request) {
           return Response.json({ error: 'Dosya listesi alinamadi.' }, { status: 500 });
         }
 
-        const chunkRows = (chunkResult.data ?? []) as CaseListRow[];
+        const chunkRows = (chunkResult.data ?? []) as unknown as CaseListRow[];
         rows.push(...chunkRows);
         if (chunkRows.length < chunkSize) {
           break;
@@ -161,49 +258,35 @@ export async function GET(request: Request) {
         return Response.json({ error: 'Dosya listesi alinamadi.' }, { status: 500 });
       }
 
-      rows = (queryResult.data ?? []) as CaseListRow[];
+      rows = (queryResult.data ?? []) as unknown as CaseListRow[];
       baseTotalCount = queryResult.count ?? 0;
     }
 
     const caseIds = rows.map((item) => item.id);
 
-    let openCountQuery = supabase.from('cases').select('id', { count: 'exact', head: true }).eq('status', 'open');
-    let inProgressCountQuery = supabase.from('cases').select('id', { count: 'exact', head: true }).eq('status', 'in_progress');
-    let closedCountQuery = supabase.from('cases').select('id', { count: 'exact', head: true }).eq('status', 'closed');
-    let archivedCountQuery = supabase.from('cases').select('id', { count: 'exact', head: true }).eq('status', 'archived');
-
-    if (access.role === 'lawyer') {
-      openCountQuery = openCountQuery.eq('lawyer_id', access.userId);
-      inProgressCountQuery = inProgressCountQuery.eq('lawyer_id', access.userId);
-      closedCountQuery = closedCountQuery.eq('lawyer_id', access.userId);
-      archivedCountQuery = archivedCountQuery.eq('lawyer_id', access.userId);
-    } else if (scopedLawyerIds) {
-      openCountQuery = openCountQuery.in('lawyer_id', scopedLawyerIds);
-      inProgressCountQuery = inProgressCountQuery.in('lawyer_id', scopedLawyerIds);
-      closedCountQuery = closedCountQuery.in('lawyer_id', scopedLawyerIds);
-      archivedCountQuery = archivedCountQuery.in('lawyer_id', scopedLawyerIds);
-    }
-
-    const [noteDatesResult, taskDatesResult, caseClientsResult, openCountResult, inProgressCountResult, closedCountResult, archivedCountResult] =
-      await Promise.all([
-        caseIds.length
-          ? supabase.from('case_updates').select('case_id, created_at').in('case_id', caseIds).order('created_at', { ascending: false })
-          : Promise.resolve({ data: [], error: null }),
-        caseIds.length
-          ? supabase.from('office_tasks').select('case_id, created_at').in('case_id', caseIds).order('created_at', { ascending: false })
-          : Promise.resolve({ data: [], error: null }),
-        caseIds.length
-          ? supabase
-              .from('case_clients')
-              .select('case_id, client_id, public_ref_code')
-              .in('case_id', caseIds)
-              .is('deleted_at', null)
-          : Promise.resolve({ data: [], error: null }),
-        openCountQuery,
-        inProgressCountQuery,
-        closedCountQuery,
-        archivedCountQuery,
-      ]);
+    const [noteDatesResult, taskDatesResult, caseClientsResult] = await Promise.all([
+      caseIds.length
+        ? supabase
+            .from('case_updates')
+            .select('case_id, created_at')
+            .in('case_id', caseIds)
+            .order('created_at', { ascending: false })
+        : Promise.resolve({ data: [], error: null }),
+      caseIds.length
+        ? supabase
+            .from('office_tasks')
+            .select('case_id, created_at')
+            .in('case_id', caseIds)
+            .order('created_at', { ascending: false })
+        : Promise.resolve({ data: [], error: null }),
+      caseIds.length
+        ? supabase
+            .from('case_clients')
+            .select('case_id, client_id, public_ref_code')
+            .in('case_id', caseIds)
+            .is('deleted_at', null)
+        : Promise.resolve({ data: [], error: null }),
+    ]);
 
     if (caseClientsResult.error && caseClientsResult.error.code !== '42P01') {
       return Response.json({ error: 'Dosya-müvekkil iliskileri alinamadi.' }, { status: 500 });
@@ -255,7 +338,14 @@ export async function GET(request: Request) {
     });
 
     const clientsById = new Map(
-      ((clientsResult.data ?? []) as Array<{ id: string; full_name: string; public_ref_code: string; file_no: string | null }>).map((item) => [
+      (
+        (clientsResult.data ?? []) as Array<{
+          id: string;
+          full_name: string;
+          public_ref_code: string;
+          file_no: string | null;
+        }>
+      ).map((item) => [
         item.id,
         {
           id: item.id,
@@ -263,10 +353,13 @@ export async function GET(request: Request) {
           publicRefCode: item.public_ref_code,
           fileNo: item.file_no,
         },
-      ])
+      ]),
     );
 
-    const linksByCaseId = new Map<string, Array<{ id: string; fullName: string; publicRefCode: string; fileNo: string | null; relationRefCode: string }>>();
+    const linksByCaseId = new Map<
+      string,
+      Array<{ id: string; fullName: string; publicRefCode: string; fileNo: string | null; relationRefCode: string }>
+    >();
 
     caseClientRows.forEach((item) => {
       const client = clientsById.get(item.client_id);
@@ -287,7 +380,7 @@ export async function GET(request: Request) {
       const displayName =
         linkedClients.length > 0
           ? linkedClients.map((client) => client.fullName).join(', ')
-          : item.client_display_name ?? 'Atanmamis Müvekkil';
+          : (item.client_display_name ?? 'Atanmamis Müvekkil');
 
       return {
         id: item.id,
@@ -316,31 +409,9 @@ export async function GET(request: Request) {
 
     const pagedItems = shouldUseWideRange ? searchedItems.slice(from, from + pageSize) : searchedItems;
     const total = shouldUseWideRange ? searchedItems.length : baseTotalCount;
-    const totalPages = Math.max(1, Math.ceil(total / pageSize));
-
-    return Response.json({
-      items: pagedItems,
-      pagination: {
-        page,
-        pageSize,
-        total,
-        totalPages,
-      },
-      stats: {
-        total:
-          (openCountResult.count ?? 0) +
-          (inProgressCountResult.count ?? 0) +
-          (closedCountResult.count ?? 0) +
-          (archivedCountResult.count ?? 0),
-        open: openCountResult.count ?? 0,
-        inProgress: inProgressCountResult.count ?? 0,
-        closed: closedCountResult.count ?? 0,
-        archived: archivedCountResult.count ?? 0,
-      },
-    });
+    return respond(pagedItems, total);
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Dosya listesi islenirken beklenmeyen bir hata olustu.';
     return Response.json({ error: message }, { status: 500 });
   }
 }
-

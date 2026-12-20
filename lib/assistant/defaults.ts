@@ -2,7 +2,7 @@ import type { AssistantPreferencePayload } from '@/types/assistant';
 
 export function buildDefaultPreference(override?: Partial<AssistantPreferencePayload>): AssistantPreferencePayload {
   return {
-    assistantName: 'Babylexit Asistan',
+    assistantName: 'Lexlieu Asistan',
     tone: 'professional',
     language: 'tr',
     responseLength: 'short',

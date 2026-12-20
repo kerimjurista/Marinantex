@@ -6,7 +6,7 @@ import type { Route } from 'next';
 import { useQuery } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+
 import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { formatDateTR } from '@/lib/date';
@@ -76,7 +76,7 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
       };
 
       if (!response.ok || !payload.client) {
-        throw new Error(payload.error ?? 'Muvekkil detayi alinamadi.');
+        throw new Error(payload.error ?? 'Müvekkil detayı alınamadı.');
       }
 
       return {
@@ -99,7 +99,7 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
       const payload = (await response.json()) as { messages?: ClientMessage[]; error?: string };
 
       if (!response.ok) {
-        throw new Error(payload.error ?? 'Mesaj gecmisi alinamadi.');
+        throw new Error(payload.error ?? 'Mesaj gecmisi alınamadı.');
       }
 
       return {
@@ -112,7 +112,7 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
 
   async function sendMessage() {
     if (!messageBody.trim()) {
-      setActionMessage('Mesaj metni bos olamaz.');
+      setActionMessage('Mesaj metni boş olamaz.');
       return;
     }
 
@@ -136,16 +136,16 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
       };
 
       if (!response.ok) {
-        setActionMessage(payload.error ?? 'Mesaj gonderilemedi.');
+        setActionMessage(payload.error ?? 'Mesaj gönderilemedi.');
         return;
       }
 
       const status = payload.message?.status ?? 'pending';
       setActionMessage(
         status === 'failed'
-          ? `Mesaj kaydi olustu ancak teslim basarisiz: ${payload.message?.emailError ?? '-'}`
+          ? `Mesaj kaydı oluştu ancak teslim basarisiz: ${payload.message?.emailError ?? '-'}`
           : status === 'sent'
-            ? 'Mesaj gonderildi.'
+            ? 'Mesaj gönderildi.'
             : 'Mesaj beklemede.',
       );
 
@@ -153,7 +153,7 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
       setMessageCaseId('');
       await refetchMessages();
     } catch {
-      setActionMessage('Mesaj gonderimi sirasinda ag hatasi olustu.');
+      setActionMessage('Mesaj gonderimi sırasında ag hatasi oluştu.');
     } finally {
       setIsSending(false);
     }
@@ -162,9 +162,9 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold text-slate-900">Muvekkil Detay</h1>
+        <h1 className="text-xl font-semibold text-slate-900">Müvekkil Bilgileri</h1>
         <Link href={'/dashboard/clients' as Route} className="text-sm font-medium text-blue-700 hover:underline">
-          Listeye Don
+          Listeye Dön
         </Link>
       </div>
 
@@ -174,7 +174,7 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
           <Skeleton className="h-60 w-full" />
         </div>
       ) : isError ? (
-        <p className="text-sm text-orange-600">{error instanceof Error ? error.message : 'Muvekkil detayi alinamadi.'}</p>
+        <p className="text-sm text-orange-600">{error instanceof Error ? error.message : 'Müvekkil detayı alınamadı.'}</p>
       ) : data ? (
         <>
           <Card>
@@ -184,28 +184,28 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
             <CardContent className="grid gap-3 md:grid-cols-3 text-sm">
               <div>
                 <p className="text-xs text-slate-500">E-Posta</p>
-                <p className="font-medium text-slate-800">{data.client.email ?? '-'}</p>
+                <p className="break-words font-medium text-slate-800">{data.client.email ?? '-'}</p>
               </div>
               <div>
                 <p className="text-xs text-slate-500">Telefon</p>
-                <p className="font-medium text-slate-800">{data.client.phone ?? '-'}</p>
+                <p className="break-words font-medium text-slate-800">{data.client.phone ?? '-'}</p>
               </div>
               <div>
                 <p className="text-xs text-slate-500">Taraf Tipi</p>
-                <p className="font-medium text-slate-800">{partyTypeLabel(data.client.partyType)}</p>
+                <p className="break-words font-medium text-slate-800">{partyTypeLabel(data.client.partyType)}</p>
               </div>
               <div>
                 <p className="text-xs text-slate-500">Dosya No</p>
-                <p className="font-medium text-slate-800">{data.client.fileNo ?? '-'}</p>
+                <p className="break-words font-medium text-slate-800">{data.client.fileNo ?? '-'}</p>
               </div>
               <div>
-                <p className="text-xs text-slate-500">Public Ref</p>
-                <p className="font-medium text-slate-800">{data.client.publicRefCode ?? '-'}</p>
+                <p className="text-xs text-slate-500">Referans Kodu</p>
+                <p className="break-words font-medium text-slate-800">{data.client.publicRefCode ?? '-'}</p>
               </div>
               <div>
                 <p className="text-xs text-slate-500">Durum</p>
                 <Badge variant={data.client.status === 'active' ? 'blue' : data.client.status === 'invited' ? 'orange' : 'muted'}>
-                  {data.client.status}
+                  {data.client.status === 'active' ? 'Aktif' : data.client.status === 'invited' ? 'Davet edildi' : data.client.status === 'inactive' ? 'Pasif' : 'Diğer'}
                 </Badge>
               </div>
             </CardContent>
@@ -215,7 +215,7 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
             <Card>
               <CardHeader>
                 <div className="flex items-center justify-between">
-                  <CardTitle>Bagli Dosyalar</CardTitle>
+                  <CardTitle>Bağlı Dosyalar</CardTitle>
                   <Button type="button" size="sm" variant="outline" onClick={() => refetch()}>
                     Yenile
                   </Button>
@@ -223,17 +223,17 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
               </CardHeader>
               <CardContent>
                 {data.linkedCases.length === 0 ? (
-                  <p className="text-sm text-slate-500">Bagli dosya bulunamadi.</p>
+                  <p className="text-sm text-slate-500">Bağlı dosya bulunamadı.</p>
                 ) : (
                   <ul className="space-y-2">
                     {data.linkedCases.map((item) => (
                       <li key={item.id} className="rounded-md border border-slate-200 bg-slate-50 p-3">
-                        <div className="flex items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
                           <div>
                             <p className="text-sm font-medium text-slate-900">{item.title}</p>
                             <p className="text-xs text-slate-600">Dosya No: {item.fileNo ?? '-'}</p>
                             <p className="text-xs text-slate-500" suppressHydrationWarning>
-                              Son guncelleme: {formatDateTR(item.updatedAt)}
+                              Son güncelleme: {formatDateTR(item.updatedAt)}
                             </p>
                           </div>
                           <Link
@@ -252,12 +252,12 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
 
             <Card>
               <CardHeader>
-                <CardTitle>Mesaj Gonder</CardTitle>
+                <CardTitle>Mesaj Gönder</CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
                 <div>
-                  <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Case ID (opsiyonel)</label>
-                  <Input value={messageCaseId} onChange={(event) => setMessageCaseId(event.target.value)} />
+                  <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Dosya seçimi (isteğe bağlı)</label>
+                  <select aria-label="Bağlı dosya" className="w-full rounded-lg border bg-transparent p-2" value={messageCaseId} onChange={event=>setMessageCaseId(event.target.value)}><option value="">Dosya seçilmedi</option>{data.linkedCases.map(c=><option key={c.id} value={c.id}>{c.title}</option>)}</select>
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Mesaj</label>
@@ -265,7 +265,7 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
                     value={messageBody}
                     onChange={(event) => setMessageBody(event.target.value)}
                     className="min-h-[130px] w-full rounded-md border border-input px-3 py-2 text-sm"
-                    placeholder="Muvekkile iletilecek mesaji yazin..."
+                    placeholder="Müvekkile iletilecek mesajı yazın..."
                   />
                 </div>
                 <label className="flex items-center gap-2 text-sm text-slate-700">
@@ -275,7 +275,7 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
                 {actionMessage ? <p className="text-xs text-slate-600">{actionMessage}</p> : null}
                 <div className="flex justify-end">
                   <Button type="button" disabled={isSending || !messageBody.trim()} onClick={sendMessage}>
-                    {isSending ? 'Gonderiliyor...' : 'Mesaj Gonder'}
+                    {isSending ? 'Gönderiliyor...' : 'Mesaj Gönder'}
                   </Button>
                 </div>
               </CardContent>
@@ -285,7 +285,7 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
           <Card>
             <CardHeader>
               <div className="flex items-center justify-between">
-                <CardTitle>Mesaj Gecmisi</CardTitle>
+                <CardTitle>Mesaj Geçmişi</CardTitle>
                 <Button type="button" size="sm" variant="outline" onClick={() => refetchMessages()}>
                   Yenile
                 </Button>
@@ -298,9 +298,9 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
                   <Skeleton className="h-16 w-full" />
                 </div>
               ) : messageIsError ? (
-                <p className="text-sm text-orange-600">{messageError instanceof Error ? messageError.message : 'Mesaj gecmisi alinamadi.'}</p>
+                <p className="text-sm text-orange-600">{messageError instanceof Error ? messageError.message : 'Mesaj gecmisi alınamadı.'}</p>
               ) : messages.length === 0 ? (
-                <p className="text-sm text-slate-500">Henuz mesaj yok.</p>
+                <p className="text-sm text-slate-500">Henüz mesaj yok.</p>
               ) : (
                 <ul className="space-y-3">
                   {messages.map((message) => (

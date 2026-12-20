@@ -19,7 +19,7 @@ const LEGAL_STYLE_PRESETS: LegalStylePreset[] = [
   {
     id: "petition_standard",
     label: "Dilekce Standart",
-    description: "Mahkeme dilekceleri icin okunabilir ve resmi varsayilan.",
+    description: "Mahkeme dilekceleri için okunabilir ve resmi varsayilan.",
     fontFamily: "'Times New Roman',serif",
     fontSize: "12px",
     lineHeight: "1.5",
@@ -29,8 +29,8 @@ const LEGAL_STYLE_PRESETS: LegalStylePreset[] = [
   },
   {
     id: "contract_compact",
-    label: "Sozlesme Kompakt",
-    description: "Madde bazli sozlesmeler icin daha sik satir duzeni.",
+    label: "Sözleşme Kompakt",
+    description: "Madde bazli sozlesmeler için daha sik satir düzeni.",
     fontFamily: "Calibri,'Segoe UI',sans-serif",
     fontSize: "11px",
     lineHeight: "1.35",
@@ -41,7 +41,7 @@ const LEGAL_STYLE_PRESETS: LegalStylePreset[] = [
   {
     id: "defense_readable",
     label: "Savunma Okunakli",
-    description: "Uzun savunma metinlerinde rahat okuma icin.",
+    description: "Uzun savunma metinlerinde rahat okuma için.",
     fontFamily: "Georgia,serif",
     fontSize: "12px",
     lineHeight: "1.6",

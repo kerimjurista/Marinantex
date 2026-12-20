@@ -20,7 +20,7 @@ export default function SharedDocumentPage() {
 
   const [previewHtml, setPreviewHtml] = useState<string>("");
   const [permission, setPermission] = useState<"VIEW" | "COMMENT">("VIEW");
-  const [documentTitle, setDocumentTitle] = useState("Paylasilan Belge");
+  const [documentTitle, setDocumentTitle] = useState("Paylaşılan Belge");
   const [comments, setComments] = useState<CommentItem[]>([]);
   const [authorName, setAuthorName] = useState("");
   const [body, setBody] = useState("");
@@ -40,7 +40,7 @@ export default function SharedDocumentPage() {
         setComments(payload.comments);
       })
       .catch(() => {
-        setError("Paylasim linki gecersiz veya suresi dolmus.");
+        setError("Paylaşım linki gecersiz veya suresi dolmus.");
       });
   }, [token]);
 
@@ -66,7 +66,7 @@ export default function SharedDocumentPage() {
     <main className="mx-auto min-h-screen w-full max-w-5xl px-4 py-8">
       <section className="rounded-xl border border-slate-200 bg-white p-4">
         <h1 className="text-xl font-bold text-slate-900">{documentTitle}</h1>
-        <p className="mt-1 text-xs text-slate-500">Paylasim izin tipi: {permission}</p>
+        <p className="mt-1 text-xs text-slate-500">Paylaşım izin tipi: {permission}</p>
         {error ? <p className="mt-2 text-xs text-rose-700">{error}</p> : null}
       </section>
 
@@ -115,7 +115,7 @@ export default function SharedDocumentPage() {
               disabled={saving || authorName.trim().length < 2 || body.trim().length < 2}
               className="rounded-md border border-brand-600 px-3 py-1.5 text-sm font-semibold text-brand-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {saving ? "Gonderiliyor..." : "Yorum Gonder"}
+              {saving ? "Gönderiliyor..." : "Yorum Gönder"}
             </button>
           </div>
         ) : null}

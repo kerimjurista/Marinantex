@@ -481,9 +481,7 @@ async function ensureMessageLedger(input: {
       metadata: {
         source: 'demo_seed',
       },
-    })
-    .then(() => undefined)
-    .catch(() => undefined);
+    });
 }
 
 async function ensureNotification(input: {
@@ -498,38 +496,32 @@ async function ensureNotification(input: {
   }
 
   const admin = createPortalSeedAdminClient();
-  await admin
-    .from('notifications')
-    .insert({
-      recipient_id: input.recipientUserId,
-      actor_id: null,
-      type: 'portal_demo_case_update',
-      title: input.title,
-      body: `${SEED_MARKER} ${input.detail}`,
-      resource_type: 'case',
-      resource_id: input.caseId,
-      is_read: false,
-      tenant_id: input.tenantId,
-    })
-    .then(() => undefined)
-    .catch(async (error) => {
-      if (isMissingColumnError(error)) {
-        await admin
-          .from('notifications')
-          .insert({
-            recipient_id: input.recipientUserId,
-            actor_id: null,
-            type: 'portal_demo_case_update',
-            title: input.title,
-            body: `${SEED_MARKER} ${input.detail}`,
-            resource_type: 'case',
-            resource_id: input.caseId,
-            is_read: false,
-          })
-          .then(() => undefined)
-          .catch(() => undefined);
-      }
-    });
+  const withTenantResult = await admin.from('notifications').insert({
+    recipient_id: input.recipientUserId,
+    actor_id: null,
+    type: 'portal_demo_case_update',
+    title: input.title,
+    body: `${SEED_MARKER} ${input.detail}`,
+    resource_type: 'case',
+    resource_id: input.caseId,
+    is_read: false,
+    tenant_id: input.tenantId,
+  });
+
+  if (!isMissingColumnError(withTenantResult.error)) {
+    return;
+  }
+
+  await admin.from('notifications').insert({
+    recipient_id: input.recipientUserId,
+    actor_id: null,
+    type: 'portal_demo_case_update',
+    title: input.title,
+    body: `${SEED_MARKER} ${input.detail}`,
+    resource_type: 'case',
+    resource_id: input.caseId,
+    is_read: false,
+  });
 }
 
 export async function seedPortalDemoDataset(input?: {

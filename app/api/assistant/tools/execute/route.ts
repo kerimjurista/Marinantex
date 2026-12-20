@@ -1,6 +1,12 @@
 import type { Prisma } from '@prisma/client';
 import { getSessionUser } from '@/lib/auth/session';
+import {
+  consumeCriticalChallenge,
+  createCriticalChallenge,
+  isCriticalToolForSecondConfirmation,
+} from '@/lib/assistant/critical-confirmation';
 import { dedupeClientDirectives, extractClientDirectivesFromToolOutput } from '@/lib/assistant/client-directives';
+import { extractAssistantResultCardsFromOutput } from '@/lib/assistant/result-cards';
 import { checkAssistantRateLimit } from '@/lib/assistant/rate-limit';
 import { createToolExecutionLog, finalizeToolExecution, writeAuditLog } from '@/lib/assistant/repository';
 import { getTool, hasToolPermission } from '@/lib/tools/registry';
@@ -112,12 +118,47 @@ export async function POST(request: Request) {
       });
     }
 
+    if (requiresConfirmation && parsed.data.confirmation?.approved && isCriticalToolForSecondConfirmation(tool.name)) {
+      const challengeId = parsed.data.confirmation.criticalChallenge?.challengeId;
+      if (!challengeId) {
+        const challenge = createCriticalChallenge({
+          userId: user.id,
+          executionId,
+          toolName: tool.name,
+        });
+        return Response.json({
+          executionId,
+          toolName: tool.name,
+          status: 'REQUIRES_SECOND_CONFIRMATION',
+          summary: 'Kritik işlem için son doğrulama gerekli.',
+          challenge,
+          requiresConfirmation: true,
+        });
+      }
+
+      const verified = consumeCriticalChallenge({
+        challengeId,
+        userId: user.id,
+        executionId,
+        toolName: tool.name,
+      });
+      if (!verified) {
+        return Response.json(
+          {
+            error: 'Güvenlik doğrulaması geçersiz veya süresi dolmuş. İşlemi yeniden başlatın.',
+          },
+          { status: 400 },
+        );
+      }
+    }
+
     const result = await tool.run({
       params: parsed.data.params,
       context: toolContext,
     });
     const clientDirectives = dedupeClientDirectives(extractClientDirectivesFromToolOutput(result.output));
     const undoOption = extractUndoOption(result.output);
+    const resultCards = extractAssistantResultCardsFromOutput(result.output);
 
     await finalizeToolExecution({
       executionId,
@@ -145,8 +186,16 @@ export async function POST(request: Request) {
       summary: result.summary,
       output: result.output,
       undoOption,
+      resultCards,
       clientDirectives,
       requiresConfirmation,
+      sourceAttribution: [
+        {
+          source: 'tool',
+          label: tool.label,
+          detail: 'Onaylı işlem başarıyla çalıştı',
+        },
+      ],
     });
   } catch (error) {
     return Response.json(

@@ -20,6 +20,7 @@ interface SessionItem {
 
 interface SessionsPayload {
   currentSessionId: string | null;
+  storageMode?: 'persistent' | 'stateless';
   items: SessionItem[];
 }
 
@@ -46,6 +47,8 @@ export function PortalSessionManager() {
   });
 
   const sessions = sessionsQuery.data?.items ?? [];
+  const storageMode = sessionsQuery.data?.storageMode ?? 'persistent';
+  const statelessMode = storageMode === 'stateless';
   const activeCount = useMemo(() => sessions.filter((item) => !item.revokedAt).length, [sessions]);
 
   async function refreshSession() {
@@ -66,6 +69,11 @@ export function PortalSessionManager() {
   }
 
   async function revokeSession(sessionId: string) {
+    if (statelessMode) {
+      setStatusMessage('Bu ortamda cihaz iptali desteklenmiyor (stateless session).');
+      return;
+    }
+
     setStatusMessage(null);
     setBusySessionId(sessionId);
     try {
@@ -83,6 +91,11 @@ export function PortalSessionManager() {
   }
 
   async function revokeOthers() {
+    if (statelessMode) {
+      setStatusMessage('Bu ortamda diğer cihazları kapatma desteklenmiyor (stateless session).');
+      return;
+    }
+
     setStatusMessage(null);
     setBusySessionId('others');
     try {
@@ -113,13 +126,24 @@ export function PortalSessionManager() {
           <Button type="button" variant="outline" size="sm" onClick={refreshSession} disabled={refreshing}>
             {refreshing ? 'Yenileniyor...' : 'Bu Cihazı Yenile'}
           </Button>
-          <Button type="button" variant="outline" size="sm" onClick={revokeOthers} disabled={busySessionId === 'others'}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={revokeOthers}
+            disabled={busySessionId === 'others' || statelessMode}
+          >
             {busySessionId === 'others' ? 'Kapatılıyor...' : 'Diğer Cihazları Kapat'}
           </Button>
         </div>
       </CardHeader>
       <CardContent className="space-y-3">
         <p className="text-xs text-slate-600">Aktif cihaz sayısı: {activeCount}</p>
+        {statelessMode ? (
+          <p className="text-xs text-orange-700">
+            Bu ortamda `sessions` tablosu aktif değil. Cihaz listesi sınırlı görünebilir ve toplu iptal devre dışıdır.
+          </p>
+        ) : null}
         {sessionsQuery.isLoading ? <p className="text-sm text-slate-500">Oturumlar yükleniyor...</p> : null}
         {sessionsQuery.isError ? <p className="text-sm text-orange-700">Oturum verisi alınamadı.</p> : null}
 
@@ -140,7 +164,7 @@ export function PortalSessionManager() {
                         size="sm"
                         variant="outline"
                         onClick={() => revokeSession(item.id)}
-                        disabled={busySessionId === item.id}
+                        disabled={busySessionId === item.id || statelessMode}
                       >
                         {busySessionId === item.id ? 'İptal...' : 'Cihazı Kapat'}
                       </Button>

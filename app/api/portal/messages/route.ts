@@ -5,11 +5,25 @@ import { publishPortalNotification } from '@/lib/portal/notifications';
 import { checkSimpleRateLimit } from '@/lib/source-search/simple-rate-limit';
 import { requirePortalClientAccess, resolvePortalCaseAccess } from '@/lib/portal/access';
 import { extractRequestIp, writePortalAuditEvent } from '@/lib/portal/audit';
+import { isSupabaseMissingTableError } from '@/lib/portal/supabase-error';
+import { normalizePortalMessageAttachments } from '@/lib/portal/message-attachments';
 import { createAdminClient } from '@/utils/supabase/admin';
 
 const bodySchema = z.object({
   message: z.string().trim().min(1).max(4000),
   caseId: z.string().uuid(),
+  attachments: z
+    .array(
+      z.object({
+        fileName: z.string().trim().min(1).max(180),
+        mimeType: z.string().trim().max(120).optional(),
+        fileSize: z.number().int().positive().max(5 * 1024 * 1024).optional(),
+        contentBase64: z.string().trim().min(1).max(10_000_000),
+      }),
+    )
+    .max(8)
+    .optional()
+    .default([]),
 });
 
 function parsePositiveInt(raw: string | undefined, fallback: number): number {
@@ -67,6 +81,16 @@ export async function POST(request: Request) {
   }
 
   const sentiment = detectRiskySentiment(parsed.data.message);
+  let attachments;
+  try {
+    attachments = normalizePortalMessageAttachments(parsed.data.attachments ?? []);
+  } catch (error) {
+    return Response.json(
+      { error: error instanceof Error ? error.message : 'Ekler doğrulanamadı.' },
+      { status: 400 },
+    );
+  }
+
   const admin = createAdminClient();
   let persistedMessageId: string | null = null;
   let persistedToLedger = false;
@@ -84,13 +108,14 @@ export async function POST(request: Request) {
           risky: sentiment.isRisky,
           matched: sentiment.matched,
         },
+        attachments,
         source: 'portal',
       },
     })
     .select('id')
     .maybeSingle();
 
-  if (insertResult.error && insertResult.error.code !== '42P01') {
+  if (insertResult.error && !isSupabaseMissingTableError(insertResult.error)) {
     await writePortalAuditEvent({
       tenantId: context.bureauId,
       actorUserId: context.userId,
@@ -104,6 +129,7 @@ export async function POST(request: Request) {
         caseId: parsed.data.caseId,
         clientId: context.clientId,
         messageLength: parsed.data.message.length,
+        attachmentCount: attachments.length,
         rateLimitKey,
         risky: sentiment.isRisky,
         riskyKeywords: sentiment.matched,
@@ -142,6 +168,7 @@ export async function POST(request: Request) {
       caseId: parsed.data.caseId,
       clientId: context.clientId,
       messageLength: parsed.data.message.length,
+      attachmentCount: attachments.length,
       rateLimitKey,
       risky: sentiment.isRisky,
       riskyKeywords: sentiment.matched,
@@ -166,6 +193,7 @@ export async function POST(request: Request) {
     accepted: true,
     persisted: persistedToLedger,
     messageId: persistedMessageId,
+    attachmentCount: attachments.length,
     risky: sentiment.isRisky,
     matchedKeywords: sentiment.matched,
   });

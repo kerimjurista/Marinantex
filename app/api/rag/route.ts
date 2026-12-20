@@ -37,6 +37,11 @@ const DEFAULT_NO_SOURCE_ACTIONS = [
   'Belge yukle',
 ] as const;
 
+const JURISDICTIONS = ['TR', 'DE', 'EU', 'US', 'OTHER'] as const;
+const LEGAL_DOMAINS = ['genel', 'ceza', 'is', 'kira', 'aile', 'ticaret', 'tuketici', 'vergi', 'kvkk_gdpr'] as const;
+const USER_PROFILE_MODES = ['vatandas', 'kobi', 'ik_uzmani', 'sozlesme_yoneticisi', 'avukat'] as const;
+const RESPONSE_LANGUAGES = ['tr', 'en'] as const;
+
 const TIER_TIMEOUT_MS: Record<AiTier, number> = {
   [AiTier.HAZIR_CEVAP]: 45_000,
   [AiTier.DUSUNCELI]: 70_000,
@@ -144,6 +149,13 @@ type RagV3Structured = {
   confidence?: number;
   warnings?: string[];
   legal_disclaimer?: string;
+  should_escalate?: boolean;
+  follow_up_questions?: string[];
+};
+
+type RagV3Policy = {
+  risk_level?: string;
+  should_escalate?: boolean;
 };
 
 type RagV3CostEstimate = {
@@ -165,6 +177,9 @@ type RagV3QueryPayload = {
   citations: RagV3Citation[];
   fingerprint: RagV3Fingerprint;
   structured: RagV3Structured;
+  confidence_score?: number;
+  policy?: RagV3Policy;
+  resolved_as_of_date?: string;
   review_required?: boolean;
   review_reason_codes?: string[];
   low_confidence?: boolean;
@@ -218,6 +233,26 @@ function splitAnswerSentences(answer: string): string[] {
     .slice(0, 24);
 }
 
+function resolveConfidenceLevel(input: {
+  confidenceScore?: number;
+  lowConfidence?: boolean;
+}): 'Yuksek' | 'Orta' | 'Dusuk' | 'DogrulamaGerekir' {
+  if (input.lowConfidence) return 'DogrulamaGerekir';
+  const score = input.confidenceScore;
+  if (typeof score !== 'number' || !Number.isFinite(score)) return 'Orta';
+  if (score >= 0.8) return 'Yuksek';
+  if (score >= 0.55) return 'Orta';
+  if (score >= 0.3) return 'Dusuk';
+  return 'DogrulamaGerekir';
+}
+
+function mapRiskLevel(raw?: string): 'dusuk' | 'orta' | 'yuksek' {
+  const token = String(raw ?? '').trim().toUpperCase();
+  if (token === 'LOW') return 'dusuk';
+  if (token === 'HIGH' || token === 'CRITICAL') return 'yuksek';
+  return 'orta';
+}
+
 function normalizeRagV3Response(body: unknown): RagV3QueryPayload | null {
   const obj = asObject(body);
   if (!obj) return null;
@@ -229,7 +264,31 @@ function normalizeRagV3Response(body: unknown): RagV3QueryPayload | null {
     ? obj.citations.filter((item): item is RagV3Citation => item !== null && typeof item === 'object')
     : [];
   const fingerprint = asObject(obj.fingerprint) ?? {};
-  const structured = asObject(obj.structured) ?? {};
+  const rawStructured = asObject(obj.structured) ?? {};
+  const structured: RagV3Structured = {
+    confidence: typeof rawStructured.confidence === 'number' && Number.isFinite(rawStructured.confidence)
+      ? Math.max(0, Math.min(1, rawStructured.confidence))
+      : undefined,
+    warnings: Array.isArray(rawStructured.warnings)
+      ? rawStructured.warnings.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+      : undefined,
+    legal_disclaimer: typeof rawStructured.legal_disclaimer === 'string' ? rawStructured.legal_disclaimer : undefined,
+    should_escalate: typeof rawStructured.should_escalate === 'boolean' ? rawStructured.should_escalate : undefined,
+    follow_up_questions: Array.isArray(rawStructured.follow_up_questions)
+      ? rawStructured.follow_up_questions.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+      : undefined,
+  };
+  const rawPolicy = asObject(obj.policy) ?? {};
+  const policy: RagV3Policy | undefined = Object.keys(rawPolicy).length > 0
+    ? {
+        risk_level: typeof rawPolicy.risk_level === 'string' ? rawPolicy.risk_level : undefined,
+        should_escalate: typeof rawPolicy.should_escalate === 'boolean' ? rawPolicy.should_escalate : undefined,
+      }
+    : undefined;
+  const confidenceScore = typeof obj.confidence_score === 'number' && Number.isFinite(obj.confidence_score)
+    ? Math.max(0, Math.min(1, obj.confidence_score))
+    : undefined;
+  const resolvedAsOfDate = typeof obj.resolved_as_of_date === 'string' ? obj.resolved_as_of_date : undefined;
   const rawCostEstimate = asObject(obj.cost_estimate) ?? {};
   const costEstimate: RagV3CostEstimate = {
     model_id: typeof rawCostEstimate.model_id === 'string' ? rawCostEstimate.model_id : undefined,
@@ -265,6 +324,9 @@ function normalizeRagV3Response(body: unknown): RagV3QueryPayload | null {
     citations,
     fingerprint,
     structured,
+    confidence_score: confidenceScore,
+    policy,
+    resolved_as_of_date: resolvedAsOfDate,
     review_required: typeof obj.review_required === 'boolean' ? obj.review_required : undefined,
     review_reason_codes: Array.isArray(obj.review_reason_codes)
       ? obj.review_reason_codes.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
@@ -308,6 +370,11 @@ function adaptRagV3ToLegacy(
       as_of_date?: string;
       event_date?: string;
       decision_date?: string;
+    };
+    context: {
+      jurisdiction: string;
+      legal_domain?: string;
+      response_language?: string;
     };
   },
 ) {
@@ -374,6 +441,37 @@ function adaptRagV3ToLegacy(
     const key = String(source.quality_source_class || 'ikincil_kaynak');
     sourceTypeDistribution[key] = (sourceTypeDistribution[key] ?? 0) + 1;
   }
+
+  const confidenceScore = payload.confidence_score ?? payload.structured?.confidence;
+  const confidenceLevel = resolveConfidenceLevel({
+    confidenceScore,
+    lowConfidence: Boolean(payload.low_confidence),
+  });
+  const mappedRiskLevel = mapRiskLevel(payload.policy?.risk_level);
+  const followUpQuestions = payload.structured?.follow_up_questions ?? [];
+  const structuredWarnings = payload.structured?.warnings ?? [];
+  const deadlineWarnings = structuredWarnings
+    .filter((item) => /sure|süre|deadline|hak dusurucu|hak düşürücü/i.test(item));
+  const reviewRequired = Boolean(payload.review_required);
+  const handoffRecommended = reviewRequired
+    || Boolean(payload.policy?.should_escalate)
+    || mappedRiskLevel === 'yuksek';
+  const handoffReason = payload.review_reason_codes?.length
+    ? payload.review_reason_codes.join(', ')
+    : handoffRecommended
+      ? 'policy_or_risk_escalation'
+      : '';
+  const recommendationType =
+    mappedRiskLevel === 'yuksek'
+      ? 'somut_tavsiye_gerektirir'
+      : sources.length >= 2
+        ? 'olasilik_degerlendirmesi'
+        : 'genel_bilgi';
+  const actionPlan = payload.status === 'no_answer'
+    ? [...DEFAULT_NO_SOURCE_ACTIONS]
+    : followUpQuestions.length > 0
+      ? followUpQuestions.slice(0, 5).map((question, index) => `${index + 1}) ${question}`)
+      : ['Resmi kaynak metnini dogrulayın.', 'Kritik adimdan once uzman avukat gorusu alin.'];
 
   const modelName = String(payload.fingerprint.model_name ?? '').trim();
   const modelVersion = String(payload.fingerprint.model_version ?? '').trim();
@@ -444,30 +542,57 @@ function adaptRagV3ToLegacy(
       rate_per_1m_out: rateOut,
     },
     audit_trail_id: auditTrailId,
-    temporal_fields: options.temporal,
+    temporal_fields: {
+      ...options.temporal,
+      as_of_date: options.temporal.as_of_date ?? payload.resolved_as_of_date,
+    },
     legal_disclaimer: {
       disclaimer_text:
         payload.structured?.legal_disclaimer?.trim()
         || payload.human_responsibility_notice?.trim()
         || 'Nihai hukuki gorus yerine gecmez. Kritik adimlardan once birincil kaynak dogrulamasi yapin.',
       severity: payload.low_confidence || payload.review_required ? 'warning' : 'info',
-      requires_expert: Boolean(payload.review_required),
+      requires_expert: handoffRecommended,
       disclaimer_types: payload.low_confidence
         ? ['GENEL_HUKUKI', 'DUSUK_GUVEN']
         : ['GENEL_HUKUKI'],
     },
     aym_warnings: [],
     warnings: [
+      ...structuredWarnings,
       ...(payload.low_confidence ? ['low_confidence'] : []),
       ...(payload.review_required ? ['review_required'] : []),
       ...(payload.review_reason_codes ?? []),
     ],
-    review_required: Boolean(payload.review_required),
+    review_required: reviewRequired,
     review_reason_codes: payload.review_reason_codes ?? [],
     low_confidence: Boolean(payload.low_confidence),
     low_confidence_reason: payload.low_confidence_reason ?? '',
     legal_disclaimer_required: Boolean(payload.legal_disclaimer_required),
     human_responsibility_notice: payload.human_responsibility_notice ?? '',
+    confidence_level: confidenceLevel,
+    recommendation_type: recommendationType,
+    missing_facts: [],
+    follow_up_questions: followUpQuestions,
+    fact_basis: [],
+    reasoning_summary: '',
+    timeline_events: [],
+    deadline_warnings: deadlineWarnings,
+    action_plan: actionPlan,
+    institution_guidance: [],
+    evidence_requirements: [],
+    alternative_interpretations: [],
+    counter_arguments: [],
+    risk_level: mappedRiskLevel,
+    human_handoff_recommended: handoffRecommended,
+    human_handoff_reason: handoffReason,
+    handoff_summary: handoffRecommended
+      ? `Risk seviyesi: ${mappedRiskLevel}. Gerekce: ${handoffReason || 'otomatik_escalation'}.`
+      : '',
+    ai_identity_notice: 'Ben bir yapay zeka hukuk asistaniyim; avukat degilim.',
+    jurisdiction: options.context.jurisdiction,
+    legal_domain: options.context.legal_domain,
+    response_language: options.context.response_language,
   };
 }
 
@@ -486,12 +611,19 @@ const requestSchema = z.object({
   as_of_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-AA-GG formati gerekli.').optional(),
   event_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-AA-GG formati gerekli.').optional(),
   decision_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-AA-GG formati gerekli.').optional(),
+  jurisdiction: z.enum(JURISDICTIONS).optional(),
+  legal_domain: z.enum(LEGAL_DOMAINS).optional(),
+  user_profile_mode: z.enum(USER_PROFILE_MODES).optional(),
+  response_language: z.enum(RESPONSE_LANGUAGES).optional(),
   max_sources: z.number().int().min(1).max(20).optional(),
   // Backward-compat alias, mapped to max_sources when max_sources is absent.
   top_k: z.number().int().min(1).max(20).optional(),
   strict_grounding: z.boolean().optional(),
   legal_disclaimer_ack: z.boolean().optional(),
   human_responsibility_ack: z.boolean().optional(),
+  privacy_allow_training_use: z.boolean().optional(),
+  privacy_allow_external_transfer: z.boolean().optional(),
+  privacy_auto_mask_sensitive_data: z.boolean().optional(),
   selected_mode: z.string().max(40).optional(),
   active_document_ids: z.array(z.string().uuid()).optional(),
   save_mode: z.nativeEnum(SaveMode).optional(),
@@ -564,6 +696,8 @@ export async function POST(req: Request) {
     }
     const requestedMatterId = resolveRequestedMatterId(req.headers) ?? restPayload.case_id ?? null;
     const effectiveTier = flags.tier_selector_ui ? restPayload.ai_tier : AiTier.HAZIR_CEVAP;
+    const effectiveResponseDepth =
+      effectiveTier === AiTier.HAZIR_CEVAP ? ResponseDepth.SHORT : restPayload.response_depth;
     const effectiveStrictGrounding = flags.strict_grounding_v2
       ? (
           effectiveTier === AiTier.HAZIR_CEVAP
@@ -580,18 +714,36 @@ export async function POST(req: Request) {
       ? { matter_id: requestedMatterId, case_id: requestedMatterId }
       : {};
     policyContext.chat_mode = restPayload.chat_mode;
-    policyContext.response_depth = restPayload.response_depth;
+    policyContext.response_depth = effectiveResponseDepth;
     if (restPayload.thread_id) {
       policyContext.thread_id = restPayload.thread_id;
     }
     if (restPayload.active_document_ids && restPayload.active_document_ids.length > 0) {
       policyContext.active_document_ids = restPayload.active_document_ids;
     }
+    if (restPayload.legal_domain) {
+      policyContext.legal_domain = restPayload.legal_domain;
+    }
+    if (restPayload.user_profile_mode) {
+      policyContext.user_profile_mode = restPayload.user_profile_mode;
+    }
+    if (restPayload.response_language) {
+      policyContext.response_language = restPayload.response_language;
+    }
+    if (typeof restPayload.privacy_allow_training_use === 'boolean') {
+      policyContext.privacy_allow_training_use = restPayload.privacy_allow_training_use;
+    }
+    if (typeof restPayload.privacy_allow_external_transfer === 'boolean') {
+      policyContext.privacy_allow_external_transfer = restPayload.privacy_allow_external_transfer;
+    }
+    if (typeof restPayload.privacy_auto_mask_sensitive_data === 'boolean') {
+      policyContext.privacy_auto_mask_sensitive_data = restPayload.privacy_auto_mask_sensitive_data;
+    }
     const upstreamPayload = {
       query: restPayload.query,
       history: restPayload.history,
       top_k: effectiveTopK,
-      jurisdiction: 'TR',
+      jurisdiction: restPayload.jurisdiction ?? 'TR',
       source_types: restPayload.source_types,
       as_of_date: restPayload.as_of_date,
       event_date: restPayload.event_date,
@@ -693,6 +845,11 @@ export async function POST(req: Request) {
         as_of_date: restPayload.as_of_date,
         event_date: restPayload.event_date,
         decision_date: restPayload.decision_date,
+      },
+      context: {
+        jurisdiction: restPayload.jurisdiction ?? 'TR',
+        legal_domain: restPayload.legal_domain,
+        response_language: restPayload.response_language,
       },
     });
     return NextResponse.json(adapted, { status: 200 });

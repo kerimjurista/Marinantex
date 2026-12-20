@@ -49,6 +49,26 @@ export interface TemporalFields {
   decision_date?: string;
 }
 
+export type JurisdictionCode = 'TR' | 'DE' | 'EU' | 'US' | 'OTHER';
+export type LegalDomainCode =
+  | 'genel'
+  | 'ceza'
+  | 'is'
+  | 'kira'
+  | 'aile'
+  | 'ticaret'
+  | 'tuketici'
+  | 'vergi'
+  | 'kvkk_gdpr';
+export type UserProfileMode = 'vatandas' | 'kobi' | 'ik_uzmani' | 'sozlesme_yoneticisi' | 'avukat';
+export type ResponseLanguage = 'tr' | 'en';
+
+export interface TimelineEventV1 {
+  date: string;
+  event: string;
+  source_refs: number[];
+}
+
 export interface RagAnswerSentenceV3 {
   sentence_id: number;
   text: string;
@@ -60,10 +80,12 @@ export interface RagSourceV3 {
   id?: string;
   doc_id?: string;
   title?: string;
+  citation?: string;
   content: string;
   source_type?: string;
   source_origin?: string;
   source_anchor?: string;
+  source_url?: string;
   page_no?: number;
   char_start?: number;
   char_end?: number;
@@ -110,6 +132,13 @@ export interface RagQueryRequestV3 {
   save_mode?: SaveMode;
   client_action?: ClientAction;
   max_sources?: number;
+  jurisdiction?: JurisdictionCode;
+  legal_domain?: LegalDomainCode;
+  user_profile_mode?: UserProfileMode;
+  response_language?: ResponseLanguage;
+  privacy_allow_training_use?: boolean;
+  privacy_allow_external_transfer?: boolean;
+  privacy_auto_mask_sensitive_data?: boolean;
 }
 
 export interface RagResponseV3 {
@@ -132,6 +161,27 @@ export interface RagResponseV3 {
   low_confidence_reason?: string;
   legal_disclaimer_required?: boolean;
   human_responsibility_notice?: string;
+  confidence_level?: 'Yuksek' | 'Orta' | 'Dusuk' | 'DogrulamaGerekir' | string;
+  recommendation_type?: 'genel_bilgi' | 'olasilik_degerlendirmesi' | 'somut_tavsiye_gerektirir' | string;
+  missing_facts?: string[];
+  follow_up_questions?: string[];
+  fact_basis?: string[];
+  reasoning_summary?: string;
+  timeline_events?: TimelineEventV1[];
+  deadline_warnings?: string[];
+  action_plan?: string[];
+  institution_guidance?: string[];
+  evidence_requirements?: string[];
+  alternative_interpretations?: string[];
+  counter_arguments?: string[];
+  risk_level?: 'dusuk' | 'orta' | 'yuksek' | string;
+  human_handoff_recommended?: boolean;
+  human_handoff_reason?: string;
+  handoff_summary?: string;
+  ai_identity_notice?: string;
+  jurisdiction?: JurisdictionCode | string;
+  legal_domain?: LegalDomainCode | string;
+  response_language?: ResponseLanguage | string;
 }
 
 export interface RagCitationSnapshotItemV3 {

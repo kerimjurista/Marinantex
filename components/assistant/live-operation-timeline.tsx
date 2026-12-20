@@ -19,19 +19,17 @@ export function LiveOperationTimeline({ items }: LiveOperationTimelineProps) {
     return null;
   }
 
+  const latest = items[items.length - 1];
+
   return (
     <div className="mx-3 mt-2 rounded-xl border border-[var(--main-border,var(--border))] bg-[var(--main-surface-2,var(--surface))] p-2">
       <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--main-muted,var(--secondary))]">Şimdi ne yapıyorum?</p>
-      <div className="space-y-1.5">
-        {items.slice(-4).map((item) => (
-          <div key={item.id} className="flex items-start gap-2">
-            <span className={cn('mt-0.5 inline-flex h-2.5 w-2.5 rounded-full border', statusClass(item.status))} />
-            <div className="min-w-0">
-              <p className="truncate text-[11px] text-[var(--main-text,var(--text))]">{item.step}</p>
-              {item.detail ? <p className="truncate text-[10px] text-[var(--main-muted,var(--secondary))]">{item.detail}</p> : null}
-            </div>
-          </div>
-        ))}
+      <div className="flex items-start gap-2">
+        <span className={cn('mt-0.5 inline-flex h-2.5 w-2.5 rounded-full border', statusClass(latest.status))} />
+        <div className="min-w-0">
+          <p className="truncate text-[11px] text-[var(--main-text,var(--text))]">{latest.step}</p>
+          {latest.detail ? <p className="truncate text-[10px] text-[var(--main-muted,var(--secondary))]">{latest.detail}</p> : null}
+        </div>
       </div>
     </div>
   );

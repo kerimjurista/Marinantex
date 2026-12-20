@@ -147,32 +147,50 @@ export function PortalNotificationStream() {
     const unreadIds = events.filter((item) => !readState[item.id]).map((item) => item.id);
     if (unreadIds.length === 0) return;
 
-    setReadState((previous) => {
-      const next = { ...previous };
-      unreadIds.forEach((id) => {
-        next[id] = true;
-      });
-      return next;
+    const previousState = readState;
+    const optimisticState = { ...previousState };
+    unreadIds.forEach((id) => {
+      optimisticState[id] = true;
     });
+    setReadState(optimisticState);
 
-    await fetchPortalWithSessionRefresh('/api/portal/notifications', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ ids: unreadIds }),
-    }).catch(() => undefined);
+    try {
+      const response = await fetchPortalWithSessionRefresh('/api/portal/notifications', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ ids: unreadIds }),
+      });
+      if (!response.ok) {
+        throw new Error('mark_all_read_failed');
+      }
+    } catch {
+      setReadState(previousState);
+    }
   }
 
-  function markRead(id: string) {
-    setReadState((previous) => ({ ...previous, [id]: true }));
-    void fetchPortalWithSessionRefresh('/api/portal/notifications', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ ids: [id] }),
-    }).catch(() => undefined);
+  async function markRead(id: string) {
+    const previousState = readState;
+    if (previousState[id]) {
+      return;
+    }
+
+    setReadState({ ...previousState, [id]: true });
+    try {
+      const response = await fetchPortalWithSessionRefresh('/api/portal/notifications', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ ids: [id] }),
+      });
+      if (!response.ok) {
+        throw new Error('mark_read_failed');
+      }
+    } catch {
+      setReadState(previousState);
+    }
   }
 
   return (
@@ -216,7 +234,9 @@ export function PortalNotificationStream() {
                     <Link
                       href={item.actionUrl as Route}
                       className="rounded-md border border-border bg-white px-2 py-1 text-[11px] font-medium text-slate-700"
-                      onClick={() => markRead(item.id)}
+                      onClick={() => {
+                        void markRead(item.id);
+                      }}
                     >
                       {item.actionLabel ?? 'Aç'}
                     </Link>
@@ -224,7 +244,9 @@ export function PortalNotificationStream() {
                   {!readState[item.id] ? (
                     <button
                       type="button"
-                      onClick={() => markRead(item.id)}
+                      onClick={() => {
+                        void markRead(item.id);
+                      }}
                       className="rounded-md border border-border bg-white px-2 py-1 text-[11px] font-medium text-slate-700"
                     >
                       Okundu

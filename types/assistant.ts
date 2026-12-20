@@ -142,5 +142,105 @@ export interface AssistantProactiveSignal {
 export interface AssistantStyleProfile {
   preferredTone: AssistantToneUi;
   preferredLength: 'short' | 'detailed';
+  autonomyMode: 'assist' | 'autopilot';
   commandCounters: Record<string, number>;
+}
+
+export interface AssistantSourceAttributionItem {
+  source: 'tool' | 'model' | 'route_context' | 'memory';
+  label: string;
+  detail?: string;
+}
+
+export interface AssistantResultTaskItem {
+  id: string;
+  title: string;
+  status?: string;
+  priority?: string;
+  dueAt?: string | null;
+}
+
+export interface AssistantResultCard {
+  type: 'task_list';
+  title: string;
+  tasks: AssistantResultTaskItem[];
+  emptyLabel?: string;
+}
+
+export interface AssistantCommandHistoryItem {
+  id: string;
+  message: string;
+  label: string;
+  createdAt: string;
+  quickActionKey?: string;
+}
+
+export interface AssistantAnalyticsPayload {
+  periodDays: number;
+  totals: {
+    toolRuns: number;
+    toolSuccess: number;
+    toolFailed: number;
+    pendingConfirmations: number;
+    feedbackUseful: number;
+    feedbackNotUseful: number;
+  };
+  topTools: Array<{
+    toolName: string;
+    count: number;
+  }>;
+  daily: Array<{
+    date: string;
+    toolRuns: number;
+    failed: number;
+    useful: number;
+    notUseful: number;
+  }>;
+}
+
+export interface AssistantOpsAnalyticsPayload {
+  periodDays: number;
+  viewerRole: 'lawyer' | 'assistant';
+  requestedScope: 'mine' | 'bureau';
+  scope: 'mine' | 'bureau';
+  degraded: boolean;
+  degradedReason?: string;
+  totals: {
+    usersInScope: number;
+    activeUsers: number;
+    toolRuns: number;
+    toolSuccess: number;
+    toolFailed: number;
+    pendingConfirmations: number;
+    feedbackUseful: number;
+    feedbackNotUseful: number;
+  };
+  topTools: Array<{
+    toolName: string;
+    count: number;
+    successRate: number;
+  }>;
+  users: Array<{
+    userId: string;
+    displayName: string;
+    role: 'lawyer' | 'assistant';
+    toolRuns: number;
+    failed: number;
+    useful: number;
+    notUseful: number;
+  }>;
+  daily: Array<{
+    date: string;
+    toolRuns: number;
+    failed: number;
+    useful: number;
+    notUseful: number;
+  }>;
+}
+
+export interface AssistantTaskFormPayload {
+  title: string;
+  description?: string;
+  priority: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
+  dueAt?: string;
 }

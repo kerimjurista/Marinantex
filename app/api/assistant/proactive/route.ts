@@ -40,47 +40,51 @@ async function listUpcomingOfficeItems(now: Date): Promise<UpcomingOfficeItem[]>
     return [];
   }
 
-  const admin = createAdminClient();
-  let visibleCaseIds: string[] | null = null;
+  try {
+    const admin = createAdminClient();
+    let visibleCaseIds: string[] | null = null;
 
-  if (access.role === 'lawyer') {
-    const caseScope = await admin.from('cases').select('id').eq('lawyer_id', access.userId);
-    if (caseScope.error) {
+    if (access.role === 'lawyer') {
+      const caseScope = await admin.from('cases').select('id').eq('lawyer_id', access.userId);
+      if (caseScope.error) {
+        return [];
+      }
+      visibleCaseIds = (caseScope.data ?? []).map((item) => item.id);
+      if (visibleCaseIds.length === 0) {
+        return [];
+      }
+    }
+
+    const upperBound = new Date(now.getTime() + 1000 * 60 * 90).toISOString();
+    const lowerBound = now.toISOString();
+
+    const query = admin
+      .from('office_tasks')
+      .select('title,due_at,status')
+      .gte('due_at', lowerBound)
+      .lte('due_at', upperBound)
+      .in('status', ['open', 'in_progress'])
+      .order('due_at', { ascending: true })
+      .limit(12);
+
+    if (visibleCaseIds) {
+      query.in('case_id', visibleCaseIds);
+    }
+
+    const result = await query;
+    if (result.error) {
       return [];
     }
-    visibleCaseIds = (caseScope.data ?? []).map((item) => item.id);
-    if (visibleCaseIds.length === 0) {
-      return [];
-    }
-  }
 
-  const upperBound = new Date(now.getTime() + 1000 * 60 * 90).toISOString();
-  const lowerBound = now.toISOString();
-
-  const query = admin
-    .from('office_tasks')
-    .select('title,due_at,status')
-    .gte('due_at', lowerBound)
-    .lte('due_at', upperBound)
-    .in('status', ['open', 'in_progress'])
-    .order('due_at', { ascending: true })
-    .limit(12);
-
-  if (visibleCaseIds) {
-    query.in('case_id', visibleCaseIds);
-  }
-
-  const result = await query;
-  if (result.error) {
+    return (result.data ?? [])
+      .filter((item) => typeof item.title === 'string' && typeof item.due_at === 'string')
+      .map((item) => ({
+        title: item.title as string,
+        dueAt: item.due_at as string,
+      }));
+  } catch {
     return [];
   }
-
-  return (result.data ?? [])
-    .filter((item) => typeof item.title === 'string' && typeof item.due_at === 'string')
-    .map((item) => ({
-      title: item.title as string,
-      dueAt: item.due_at as string,
-    }));
 }
 
 async function buildOfficeTaskStats(now: Date) {
@@ -89,47 +93,51 @@ async function buildOfficeTaskStats(now: Date) {
     return null;
   }
 
-  const admin = createAdminClient();
-  let visibleCaseIds: string[] | null = null;
+  try {
+    const admin = createAdminClient();
+    let visibleCaseIds: string[] | null = null;
 
-  if (access.role === 'lawyer') {
-    const caseScope = await admin.from('cases').select('id').eq('lawyer_id', access.userId);
-    if (caseScope.error) {
+    if (access.role === 'lawyer') {
+      const caseScope = await admin.from('cases').select('id').eq('lawyer_id', access.userId);
+      if (caseScope.error) {
+        return null;
+      }
+      visibleCaseIds = (caseScope.data ?? []).map((item) => item.id);
+      if (visibleCaseIds.length === 0) {
+        return { completed: 0, open: 0, overdue: 0 };
+      }
+    }
+
+    const query = admin
+      .from('office_tasks')
+      .select('status,due_at')
+      .order('updated_at', { ascending: false })
+      .limit(300);
+
+    if (visibleCaseIds) {
+      query.in('case_id', visibleCaseIds);
+    }
+
+    const result = await query;
+    if (result.error) {
       return null;
     }
-    visibleCaseIds = (caseScope.data ?? []).map((item) => item.id);
-    if (visibleCaseIds.length === 0) {
-      return { completed: 0, open: 0, overdue: 0 };
-    }
-  }
 
-  const query = admin
-    .from('office_tasks')
-    .select('status,due_at')
-    .order('updated_at', { ascending: false })
-    .limit(300);
+    const rows = result.data ?? [];
+    const completed = rows.filter((item) => item.status === 'done').length;
+    const open = rows.filter((item) => item.status !== 'done').length;
+    const overdue = rows.filter((item) => {
+      if (item.status === 'done' || !item.due_at) {
+        return false;
+      }
+      const due = Date.parse(item.due_at);
+      return Number.isFinite(due) && due < now.getTime();
+    }).length;
 
-  if (visibleCaseIds) {
-    query.in('case_id', visibleCaseIds);
-  }
-
-  const result = await query;
-  if (result.error) {
+    return { completed, open, overdue };
+  } catch {
     return null;
   }
-
-  const rows = result.data ?? [];
-  const completed = rows.filter((item) => item.status === 'done').length;
-  const open = rows.filter((item) => item.status !== 'done').length;
-  const overdue = rows.filter((item) => {
-    if (item.status === 'done' || !item.due_at) {
-      return false;
-    }
-    const due = Date.parse(item.due_at);
-    return Number.isFinite(due) && due < now.getTime();
-  }).length;
-
-  return { completed, open, overdue };
 }
 
 export async function GET(request: Request) {

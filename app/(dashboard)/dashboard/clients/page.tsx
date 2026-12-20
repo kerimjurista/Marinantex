@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import Link from 'next/link';
+import {useGuest, WorkspaceLink as Link} from '@/components/guest/context';
 import type { Route } from 'next';
 import { useQuery } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -68,6 +68,8 @@ type ClientDraftItem = {
 };
 
 export default function ClientsPage() {
+  const guest=useGuest();
+  const request=guest?.request ?? fetch;
   const [query, setQuery] = useState('');
   const [inviteModalOpen, setInviteModalOpen] = useState(false);
   const [inviteFullName, setInviteFullName] = useState('');
@@ -105,7 +107,7 @@ export default function ClientsPage() {
   const isInviteUsernameProvided = normalizedInviteUsername.length > 0;
   const isInviteUsernameLengthValid = normalizedInviteUsername.length >= 3;
   const isInviteUsernameFormatValid = USERNAME_PATTERN.test(normalizedInviteUsername);
-  const isInviteEmailValid = EMAIL_PATTERN.test(normalizedInviteEmail);
+  const isInviteEmailValid = !!guest || EMAIL_PATTERN.test(normalizedInviteEmail);
   const isInviteUsernameValid =
     !isInviteUsernameProvided || (isInviteUsernameLengthValid && isInviteUsernameFormatValid);
 
@@ -118,7 +120,7 @@ export default function ClientsPage() {
   >({
     queryKey: ['dashboard', 'clients'],
     queryFn: async () => {
-      const response = await fetch('/api/dashboard/clients', { cache: 'no-store' });
+      const response = await request('/api/dashboard/clients', { cache: 'no-store' });
       const payload = (await response.json()) as {
         clients?: ClientItem[];
         invites?: ClientInviteItem[];
@@ -126,7 +128,7 @@ export default function ClientsPage() {
       };
 
       if (!response.ok) {
-        throw new Error(payload.error ?? 'Müvekkil verileri alinamadi.');
+        throw new Error(payload.error ?? 'Müvekkil verileri alınamadı.');
       }
 
       return {
@@ -158,7 +160,7 @@ export default function ClientsPage() {
         qs.set('status', draftStatusFilter);
       }
       qs.set('limit', '80');
-      const response = await fetch(`/api/dashboard/clients/drafts?${qs.toString()}`, {
+      const response = await request(`/api/dashboard/clients/drafts?${qs.toString()}`, {
         cache: 'no-store',
       });
       const payload = (await response.json()) as {
@@ -168,7 +170,7 @@ export default function ClientsPage() {
         error?: string;
       };
       if (!response.ok) {
-        throw new Error(payload.error ?? 'Müvekkil taslaklari alinamadi.');
+        throw new Error(payload.error ?? 'Müvekkil taslakları alınamadı.');
       }
       return {
         drafts: payload.drafts ?? [],
@@ -178,8 +180,8 @@ export default function ClientsPage() {
     },
   });
 
-  const clients = data?.clients ?? [];
-  const invites = data?.invites ?? [];
+  const clients = useMemo(()=>data?.clients ?? [],[data]);
+  const invites = useMemo(()=>data?.invites ?? [],[data]);
   const clientDrafts = draftsPayload?.drafts ?? [];
   const draftSummary = draftsPayload?.summary ?? { total: 0, draft: 0, approved: 0, archived: 0 };
   const viewerRole = draftsPayload?.viewerRole ?? 'assistant';
@@ -197,13 +199,13 @@ export default function ClientsPage() {
   }, [clients, invites]);
 
   const filteredClients = useMemo(() => {
-    const normalized = query.trim().toLowerCase();
+    const normalized = query.trim().toLocaleLowerCase('tr');
     if (!normalized) {
       return clients;
     }
 
     return clients.filter((item) => {
-      const haystack = `${item.fullName} ${item.email ?? ''} ${item.fileNo ?? ''} ${item.publicRefCode ?? ''}`.toLowerCase();
+      const haystack = `${item.fullName} ${item.email ?? ''} ${item.fileNo ?? ''} ${item.publicRefCode ?? ''}`.toLocaleLowerCase('tr');
       return haystack.includes(normalized);
     });
   }, [clients, query]);
@@ -250,7 +252,7 @@ export default function ClientsPage() {
     setDraftActionMessage(null);
 
     try {
-      const response = await fetch('/api/dashboard/clients/drafts', {
+      const response = await request('/api/dashboard/clients/drafts', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -260,7 +262,7 @@ export default function ClientsPage() {
       });
       const payload = (await response.json()) as { error?: string };
       if (!response.ok) {
-        setDraftActionMessage(payload.error ?? 'Taslak durumu guncellenemedi.');
+        setDraftActionMessage(payload.error ?? 'Taslak durumu güncellenemedi.');
         return;
       }
       setDraftActionMessage(
@@ -268,11 +270,11 @@ export default function ClientsPage() {
           ? 'Taslak avukat onayi ile onaylandi.'
           : status === 'archived'
             ? 'Taslak arsivlendi.'
-            : 'Taslak yeniden duzenleme moduna alindi.',
+            : 'Taslak yeniden düzenleme moduna alındı.',
       );
       await refetchDrafts();
     } catch {
-      setDraftActionMessage('Taslak durumu guncellenirken ag hatasi olustu.');
+      setDraftActionMessage('Taslak durumu güncellenirken ağ hatası oluştu.');
     } finally {
       setIsUpdatingDraftId(null);
     }
@@ -285,20 +287,20 @@ export default function ClientsPage() {
     setLinkedCasesError(null);
 
     try {
-      const response = await fetch(`/api/dashboard/clients/${clientId}/cases`, { cache: 'no-store' });
+      const response = await request(`/api/dashboard/clients/${clientId}/cases`, { cache: 'no-store' });
       const payload = (await response.json()) as {
         items?: Array<{ id: string; title: string; status: string; fileNo: string | null; updatedAt: string; publicRefCode: string }>;
         error?: string;
       };
 
       if (!response.ok) {
-        setLinkedCasesError(payload.error ?? 'Müvekkil dosyalari alinamadi.');
+        setLinkedCasesError(payload.error ?? 'Müvekkil dosyaları alınamadı.');
         return;
       }
 
       setLinkedCases(payload.items ?? []);
     } catch {
-      setLinkedCasesError('Müvekkil dosyalari yuklenirken ag hatasi olustu.');
+      setLinkedCasesError('Müvekkil dosyaları yüklenirken ağ hatası oluştu.');
     } finally {
       setIsLoadingLinkedCases(false);
     }
@@ -306,7 +308,7 @@ export default function ClientsPage() {
 
   async function submitClientMessage() {
     if (!messageModalClient || !messageBody.trim()) {
-      setMessageAction('Mesaj metni bos olamaz.');
+      setMessageAction('Mesaj metni boş olamaz.');
       return;
     }
 
@@ -314,7 +316,7 @@ export default function ClientsPage() {
     setMessageAction(null);
 
     try {
-      const response = await fetch(`/api/dashboard/clients/${messageModalClient.clientId}/messages`, {
+      const response = await request(`/api/dashboard/clients/${messageModalClient.clientId}/messages`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -330,22 +332,22 @@ export default function ClientsPage() {
       };
 
       if (!response.ok) {
-        setMessageAction(payload.error ?? 'Mesaj gonderilemedi.');
+        setMessageAction(payload.error ?? 'Mesaj gönderilemedi.');
         return;
       }
 
       const status = payload.message?.status ?? 'pending';
       setMessageAction(
         status === 'failed'
-          ? `Mesaj kaydedildi ancak teslimde sorun var: ${payload.message?.emailError ?? 'Teslim basarisiz.'}`
+          ? `Mesaj kaydedildi ancak teslimde sorun var: ${payload.message?.emailError ?? 'Teslim başarısız.'}`
           : status === 'sent'
-            ? 'Mesaj gonderildi.'
-            : 'Mesaj beklemeye alindi.',
+            ? 'Mesaj gönderildi.'
+            : 'Mesaj beklemeye alındı.',
       );
       setMessageBody('');
       setMessageCaseId('');
     } catch {
-      setMessageAction('Mesaj gonderimi sirasinda ag hatasi olustu.');
+      setMessageAction('Mesaj gönderimi sırasında ağ hatası oluştu.');
     } finally {
       setIsSendingMessage(false);
     }
@@ -353,17 +355,17 @@ export default function ClientsPage() {
 
   async function submitClientInvite() {
     if (inviteFullName.trim().length < 3) {
-      setActionMessage('Lutfen müvekkil ad soyad bilgisini girin.');
+      setActionMessage('Lütfen müvekkil ad soyad bilgisini girin.');
       return;
     }
 
     if (!isInviteEmailValid) {
-      setActionMessage('Lutfen gecerli bir e-posta girin.');
+      setActionMessage('Lütfen geçerli bir e-posta girin.');
       return;
     }
 
     if (!isInviteUsernameValid) {
-      setActionMessage('Kullanici adi sadece a-z, 0-9, . ve _ icerebilir; girildiyse en az 3 karakter olmali.');
+      setActionMessage('Kullanıcı adı sadece a-z, 0-9, . ve _ içerebilir; girildiyse en az 3 karakter olmalı.');
       return;
     }
 
@@ -372,7 +374,7 @@ export default function ClientsPage() {
     setInviteUrl(null);
 
     try {
-      const response = await fetch('/api/dashboard/clients', {
+      const response = await request('/api/dashboard/clients', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -390,11 +392,11 @@ export default function ClientsPage() {
 
       const payload = (await response.json()) as { error?: string; inviteUrl?: string };
       if (!response.ok) {
-        setActionMessage(payload.error ?? 'Müvekkil daveti gonderilemedi.');
+        setActionMessage(payload.error ?? 'Müvekkil daveti gönderilemedi.');
         return;
       }
 
-      setActionMessage('Müvekkil daveti olusturuldu.');
+      if(guest)setInviteModalOpen(false);setActionMessage(guest?'Örnek müvekkil kaydedildi.':'Müvekkil daveti oluşturuldu.');
       setInviteUrl(payload.inviteUrl ?? null);
       setInviteFullName('');
       setInviteUsername('');
@@ -407,7 +409,7 @@ export default function ClientsPage() {
       setInviteDays(7);
       await refetch();
     } catch {
-      setActionMessage('Müvekkil daveti gonderilirken hata olustu.');
+      setActionMessage('Müvekkil daveti gönderilirken hata oluştu.');
     } finally {
       setIsSubmittingInvite(false);
     }
@@ -435,7 +437,7 @@ export default function ClientsPage() {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="space-y-2">
               <CardTitle>Müvekkil Yönetimi</CardTitle>
-              <p className="text-sm text-slate-500">Müvekkil listenizi takip edin, yeni müvekkil daveti oluşturun.</p>
+              <p className="text-sm text-slate-500">Müvekkil kayıtlarını ve ilgili dosyaları inceleyin.</p>
               <div className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white p-1">
                 <Link href={'/dashboard/clients' as Route}>
                   <span className="inline-flex h-8 items-center rounded-full bg-slate-900 px-3 text-xs font-semibold text-white">
@@ -469,7 +471,7 @@ export default function ClientsPage() {
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid gap-3 md:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
             <div className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm">
               <p className="text-xs text-slate-500">Toplam Müvekkil</p>
               <p className="text-xl font-semibold text-slate-900">{isLoading ? '...' : stats.totalClients}</p>
@@ -489,7 +491,7 @@ export default function ClientsPage() {
           </div>
 
           <Input
-            placeholder="Müvekkil adina gore ara"
+            placeholder="Müvekkil adına göre ara"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
@@ -502,7 +504,7 @@ export default function ClientsPage() {
             </div>
           ) : isError ? (
             <p className="text-sm text-orange-600">
-              {error instanceof Error ? error.message : 'Müvekkiller alinamadi.'}
+              {error instanceof Error ? error.message : 'Müvekkiller alınamadı.'}
             </p>
           ) : (
             <>
@@ -514,14 +516,14 @@ export default function ClientsPage() {
                       <th className="px-4 py-3">Dosya</th>
                       <th className="px-4 py-3">Referans</th>
                       <th className="px-4 py-3">Durum</th>
-                      <th className="px-4 py-3">Son Guncelleme</th>
+                      <th className="px-4 py-3">Son Güncelleme</th>
                     </tr>
                   </thead>
                   <tbody>
                     {filteredClients.length === 0 ? (
                       <tr>
                         <td colSpan={5} className="px-4 py-8 text-center text-sm text-slate-500">
-                          Müvekkil bulunamadi.
+                          Müvekkil bulunamadı.
                         </td>
                       </tr>
                     ) : (
@@ -537,7 +539,7 @@ export default function ClientsPage() {
                             <div className="flex flex-wrap gap-1">
                               <Badge variant="blue">Toplam: {item.caseCount}</Badge>
                               <Badge variant={item.openCaseCount > 0 ? 'orange' : 'muted'}>
-                                Acik: {item.openCaseCount}
+                                Açık: {item.openCaseCount}
                               </Badge>
                             </div>
                             <div className="mt-2 flex flex-wrap gap-2">
@@ -553,7 +555,7 @@ export default function ClientsPage() {
                                 type="button"
                                 size="sm"
                                 variant="outline"
-                                onClick={() => {
+                                disabled={!!guest} title={guest?"Misafir modunda mesaj gönderilmez":undefined} onClick={() => {
                                   setMessageModalClient({ clientId: item.id, fullName: item.fullName });
                                   setMessageAction(null);
                                   setMessageBody('');
@@ -561,7 +563,7 @@ export default function ClientsPage() {
                                   setSendAsEmail(true);
                                 }}
                               >
-                                Mesaj Gonder
+                                Mesaj Gönder
                               </Button>
                             </div>
                           </td>
@@ -574,9 +576,9 @@ export default function ClientsPage() {
                           <td className="px-4 py-3">
                             <div className="flex flex-col gap-1">
                               <Badge variant={item.status === 'invited' ? 'orange' : item.status === 'inactive' ? 'muted' : 'blue'}>
-                                {item.status === 'invited' ? 'Davet Gonderildi' : item.status === 'inactive' ? 'Pasif' : 'Aktif'}
+                                {item.status === 'invited' ? 'Davet Gönderildi' : item.status === 'inactive' ? 'Pasif' : 'Aktif'}
                               </Badge>
-                              <span className="text-xs text-slate-500">Acik dosya: {item.openCaseCount}</span>
+                              <span className="text-xs text-slate-500">Açık dosya: {item.openCaseCount}</span>
                             </div>
                           </td>
                           <td className="px-4 py-3 text-slate-600" suppressHydrationWarning>
@@ -601,7 +603,7 @@ export default function ClientsPage() {
                       disabled={clientsPage <= 1}
                       onClick={() => setClientsPage((current) => Math.max(1, current - 1))}
                     >
-                      Onceki
+                      Önceki
                     </Button>
                     <span>
                       Sayfa {clientsPage} / {totalClientPages}
@@ -626,7 +628,7 @@ export default function ClientsPage() {
                   </Button>
                 </div>
                 {invites.length === 0 ? (
-                  <p className="text-xs text-slate-500">Henuz müvekkil daveti olusturulmadi.</p>
+                  <p className="text-xs text-slate-500">Henüz müvekkil daveti oluşturulmadı.</p>
                 ) : (
                   <ul className="space-y-2 text-xs">
                     {invites.slice(0, 8).map((invite) => (
@@ -645,7 +647,7 @@ export default function ClientsPage() {
                               {invite.tcIdentity && (invite.contactName || invite.phone || invite.partyType)
                                 ? ' - '
                                 : null}
-                              {invite.contactName ? `Iletisim: ${invite.contactName}` : null}
+                              {invite.contactName ? `İletişim: ${invite.contactName}` : null}
                               {invite.contactName && (invite.phone || invite.partyType) ? ' - ' : null}
                               {invite.phone ? `Tel: ${invite.phone}` : null}
                               {invite.phone && invite.partyType ? ' - ' : null}
@@ -678,7 +680,7 @@ export default function ClientsPage() {
                       Müvekkil Taslaklari (AI)
                     </p>
                     <p className="text-xs text-blue-700/80">
-                      Müvekkile gitmeden once avukat onayi zorunludur. (MVP: otomatik gonderim yok)
+                      Müvekkile gitmeden önce avukat onayi zorunludur. (MVP: otomatik gonderim yok)
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
@@ -687,10 +689,10 @@ export default function ClientsPage() {
                       onChange={(event) => setDraftStatusFilter(event.target.value as ClientDraftStatus | 'all')}
                       className="h-8 rounded-md border border-blue-200 bg-white px-2 text-xs text-slate-700"
                     >
-                      <option value="all">Tum durumlar</option>
+                      <option value="all">Tüm durumlar</option>
                       <option value="draft">Taslak</option>
-                      <option value="approved">Onayli</option>
-                      <option value="archived">Arsiv</option>
+                      <option value="approved">Onaylı</option>
+                      <option value="archived">Arşiv</option>
                     </select>
                     <Button
                       type="button"
@@ -707,8 +709,8 @@ export default function ClientsPage() {
                 <div className="mb-2 flex flex-wrap gap-2 text-xs">
                   <Badge variant="blue">Toplam: {draftSummary.total}</Badge>
                   <Badge variant="orange">Taslak: {draftSummary.draft}</Badge>
-                  <Badge variant="blue">Onayli: {draftSummary.approved}</Badge>
-                  <Badge variant="muted">Arsiv: {draftSummary.archived}</Badge>
+                  <Badge variant="blue">Onaylı: {draftSummary.approved}</Badge>
+                  <Badge variant="muted">Arşiv: {draftSummary.archived}</Badge>
                 </div>
 
                 {draftActionMessage ? <p className="mb-2 text-xs text-blue-800">{draftActionMessage}</p> : null}
@@ -720,17 +722,17 @@ export default function ClientsPage() {
                   </div>
                 ) : draftsIsError ? (
                   <p className="text-xs text-orange-700">
-                    {draftsError instanceof Error ? draftsError.message : 'Taslaklar alinamadi.'}
+                    {draftsError instanceof Error ? draftsError.message : 'Taslaklar alınamadı.'}
                   </p>
                 ) : clientDrafts.length === 0 ? (
-                  <p className="text-xs text-blue-800/80">Bu filtrede gosterilecek taslak bulunmuyor.</p>
+                  <p className="text-xs text-blue-800/80">Bu filtrede gösterilecek taslak bulunmuyor.</p>
                 ) : (
                   <ul className="space-y-2 text-xs">
                     {clientDrafts.slice(0, 20).map((draft) => (
                       <li key={draft.id} className="rounded-md border border-blue-100 bg-white px-3 py-2">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div>
-                            <p className="font-medium text-slate-900">{draft.title ?? 'Müvekkil Taslagi'}</p>
+                            <p className="font-medium text-slate-900">{draft.title ?? 'Müvekkil Taslağı'}</p>
                             <p className="text-slate-600">
                               {draft.clientName ?? 'Müvekkil baglanmamis'}{' '}
                               {draft.caseTitle ? ` - ${draft.caseTitle}` : ''}
@@ -743,20 +745,20 @@ export default function ClientsPage() {
                               }
                             >
                               {draft.status === 'approved'
-                                ? 'Onayli'
+                                ? 'Onaylı'
                                 : draft.status === 'archived'
-                                  ? 'Arsiv'
+                                  ? 'Arşiv'
                                   : 'Taslak'}
                             </Badge>
                             <Badge variant="muted">
-                              {draft.action === 'translate_for_client_draft' ? 'Sadelestirme' : 'Kayit'}
+                              {draft.action === 'translate_for_client_draft' ? 'Sadeleştirme' : 'Kayıt'}
                             </Badge>
                           </div>
                         </div>
 
                         <p className="mt-1 whitespace-pre-wrap text-slate-700">{draft.contentPreview}</p>
                         <div className="mt-1 text-[11px] text-slate-500" suppressHydrationWarning>
-                          Olusturma: {formatDateTR(draft.createdAt)} - Guncelleme: {formatDateTR(draft.updatedAt)}
+                          Olusturma: {formatDateTR(draft.createdAt)} - Güncelleme: {formatDateTR(draft.updatedAt)}
                         </div>
                         <div className="mt-1 text-[11px] text-slate-500">
                           trace: msg={draft.sourceMessageId ? draft.sourceMessageId.slice(0, 8) : '-'} - out=
@@ -773,7 +775,7 @@ export default function ClientsPage() {
                               disabled={isUpdatingDraftId === draft.id}
                               onClick={() => updateDraftStatus(draft.id, 'approved')}
                             >
-                              Avukat Onayi Ver
+                              Avukat Onayı Ver
                             </Button>
                           )}
                           {draft.status === 'approved' && (
@@ -812,8 +814,8 @@ export default function ClientsPage() {
       {inviteModalOpen && portalRoot
         ? createPortal(
             <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/50 p-4">
-              <div className="w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl">
-                <h3 className="text-base font-semibold text-slate-900">Müvekkil Daveti Oluştur</h3>
+              <div className="max-h-[90dvh] overflow-auto w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl">
+                {guest?<h3>Kurgusal müvekkil ekle</h3>:<><h3 className="text-base font-semibold text-slate-900">Müvekkil Daveti Oluştur</h3>
                 <p className="mt-1 text-sm text-slate-600">
                   Müvekkil kartını detaylı oluşturup davet bağlantısını tek adımda üretin.
                 </p>
@@ -822,7 +824,7 @@ export default function ClientsPage() {
                   İpucu: Kullanıcı adı, taraf tipi ve dosya no bilgileri sonradan filtreleme ve takipte hız kazandırır.
                 </div>
 
-                <div className="mt-3 space-y-3">
+                </>}<div className="mt-3 space-y-3">
                   <div>
                     <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">
                       Ad Soyad
@@ -833,7 +835,7 @@ export default function ClientsPage() {
                       placeholder="Örn. Ayşe Yılmaz"
                     />
                   </div>
-                  <div>
+                  {!guest&&<><div>
                     <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">
                       Kullanıcı Adı (Opsiyonel)
                     </label>
@@ -933,7 +935,7 @@ export default function ClientsPage() {
                       <option value={30}>30 gün</option>
                     </select>
                   </div>
-                </div>
+                </>}</div>
 
                 {actionMessage ? <p className="mt-3 text-xs text-slate-600">{actionMessage}</p> : null}
                 {inviteUrl ? (
@@ -964,7 +966,7 @@ export default function ClientsPage() {
                     }
                     onClick={submitClientInvite}
                   >
-                    Davet Oluştur
+                    {guest?"Kaydet":"Davet Oluştur"}
                   </Button>
                 </div>
               </div>
@@ -977,7 +979,7 @@ export default function ClientsPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <div className="w-full max-w-2xl rounded-xl border border-slate-200 bg-white p-4 shadow-xl">
             <div className="mb-3 flex items-center justify-between">
-              <h3 className="text-base font-semibold text-slate-900">{linkedCasesModal.fullName} - Bagli Dosyalar</h3>
+              <h3 className="text-base font-semibold text-slate-900">{linkedCasesModal.fullName} - Bağlı Dosyalar</h3>
               <Button
                 type="button"
                 variant="outline"
@@ -1003,7 +1005,7 @@ export default function ClientsPage() {
               </p>
             ) : linkedCases.length === 0 ? (
               <p className="rounded-md border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
-                Bu müvekkile bagli dosya bulunamadi.
+                Bu müvekkile bağlı dosya bulunamadı.
               </p>
             ) : (
               <ul className="max-h-[360px] space-y-2 overflow-y-auto">
@@ -1016,7 +1018,7 @@ export default function ClientsPage() {
                           Ref: {item.publicRefCode} - Dosya No: {item.fileNo ?? '-'}
                         </p>
                         <p className="text-xs text-slate-500" suppressHydrationWarning>
-                          Son guncelleme: {formatDateTR(item.updatedAt)}
+                          Son güncelleme: {formatDateTR(item.updatedAt)}
                         </p>
                       </div>
                       <Link
@@ -1037,8 +1039,8 @@ export default function ClientsPage() {
       {messageModalClient ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <div className="w-full max-w-lg rounded-xl border border-slate-200 bg-white p-4 shadow-xl">
-            <h3 className="text-base font-semibold text-slate-900">{messageModalClient.fullName} - Mesaj Gonder</h3>
-            <p className="mt-1 text-xs text-slate-600">Mesaj uygulama ici kaydedilir. Isterseniz e-posta olarak da gonderilir.</p>
+            <h3 className="text-base font-semibold text-slate-900">{messageModalClient.fullName} - Mesaj Gönder</h3>
+            <p className="mt-1 text-xs text-slate-600">Mesaj uygulama içi kaydedilir. İsterseniz e-posta olarak da gönderilir.</p>
 
             <div className="mt-3 space-y-3">
               <div>
@@ -1077,7 +1079,7 @@ export default function ClientsPage() {
                 Kapat
               </Button>
               <Button type="button" disabled={isSendingMessage || !messageBody.trim()} onClick={submitClientMessage}>
-                {isSendingMessage ? 'Gonderiliyor...' : 'Mesaj Gonder'}
+                {isSendingMessage ? 'Gönderiliyor...' : 'Mesaj Gönder'}
               </Button>
             </div>
           </div>

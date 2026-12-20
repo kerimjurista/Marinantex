@@ -1,7 +1,11 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "lib": ["dom", "dom.iterable", "esnext"],
+    "lib": [
+      "dom",
+      "dom.iterable",
+      "esnext"
+    ],
     "allowJs": false,
     "skipLibCheck": true,
     "strict": true,
@@ -13,20 +17,39 @@
     "isolatedModules": true,
     "jsx": "preserve",
     "incremental": true,
-    "plugins": [{ "name": "next" }],
+    "plugins": [
+      {
+        "name": "next"
+      }
+    ],
     "baseUrl": ".",
     "paths": {
-      "@/*": ["./*"],
-      "react-hot-toast": ["./shims/react-hot-toast"],
-      "framer-motion": ["./shims/framer-motion"],
-      "@radix-ui/react-hover-card": ["./shims/radix-hover-card"],
-      "browser-image-compression": ["./shims/browser-image-compression"],
-      "@tanstack/react-virtual": ["./shims/tanstack-react-virtual"],
-      "@cosmograph/react": ["./shims/cosmograph-react"]
+      "@/*": [
+        "./*"
+      ],
+      "react-hot-toast": [
+        "./shims/react-hot-toast"
+      ],
+      "framer-motion": [
+        "./shims/framer-motion"
+      ],
+      "@radix-ui/react-hover-card": [
+        "./shims/radix-hover-card"
+      ],
+      "browser-image-compression": [
+        "./shims/browser-image-compression"
+      ],
+      "@tanstack/react-virtual": [
+        "./shims/tanstack-react-virtual"
+      ],
+      "@cosmograph/react": [
+        "./shims/cosmograph-react"
+      ]
     }
   },
   "include": [
-    "next-env.d.ts",
+    ".next-web/types/**/*.ts",
+    ".next/types/**/*.ts",
     "app/**/*.ts",
     "app/**/*.tsx",
     "components/**/*.ts",
@@ -35,14 +58,16 @@
     "hooks/**/*.tsx",
     "lib/**/*.ts",
     "lib/**/*.tsx",
+    "middleware.ts",
+    "next-env.d.ts",
+    "pages/**/*.ts",
+    "pages/**/*.tsx",
     "shims/**/*.ts",
     "shims/**/*.tsx",
     "types/**/*.ts",
     "types/**/*.tsx",
     "utils/**/*.ts",
-    "utils/**/*.tsx",
-    "middleware.ts",
-    ".next/types/**/*.ts"
+    "utils/**/*.tsx"
   ],
   "exclude": [
     "node_modules",

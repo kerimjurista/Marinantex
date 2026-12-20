@@ -29,6 +29,13 @@ export async function DELETE(request: Request, { params }: Params) {
 
   const targetSessionId = parsedPath.data.sessionId;
   const context = access.context;
+  if (context.sessionPersisted === false) {
+    return Response.json(
+      { error: 'Bu ortamda cihaz bazlı iptal desteklenmiyor (stateless session modu).' },
+      { status: 409 },
+    );
+  }
+
   const cookieStore = await cookies();
   const cookieSessionId = getPortalSessionCookies(cookieStore).sessionId;
   const currentSessionId = context.sessionId ?? cookieSessionId ?? null;
@@ -65,4 +72,3 @@ export async function DELETE(request: Request, { params }: Params) {
     revokedCurrentSession: isCurrentSession,
   });
 }
-

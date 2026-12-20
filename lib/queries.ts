@@ -84,6 +84,7 @@ export interface DashboardCaseStats {
 }
 
 export interface DashboardCasesQueryParams {
+  itemsOnly?: boolean;
   query?: string;
   statusFilter?: 'all' | CaseStatus;
   quickView?: 'all' | 'open' | 'active' | 'updated_this_week' | 'high_risk';
@@ -242,6 +243,7 @@ export async function fetchDashboardCases(params: DashboardCasesQueryParams = {}
 
   searchParams.set('page', String(params.page ?? 1));
   searchParams.set('pageSize', String(params.pageSize ?? 20));
+  if (params.itemsOnly) searchParams.set('itemsOnly', '1');
   searchParams.set('status', params.statusFilter ?? 'all');
   searchParams.set('quickView', params.quickView ?? 'all');
   searchParams.set('sortBy', params.sortBy ?? 'updated_desc');

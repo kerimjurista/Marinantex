@@ -18,6 +18,7 @@ import { cn } from "@/utils/cn";
 
 export default function MobileNavbar() {
   const pathname = usePathname();
+  const safePathname = pathname ?? "";
 
   // YENİ SIRALAMA:
   // Ana Akış -> Lexwoow -> Soru Sor -> Cevapla -> Yayınlar -> Market -> Hesabım
@@ -37,7 +38,7 @@ export default function MobileNavbar() {
   ];
 
   // "Cevapla" sekmesi aktif mi? (/questions ile başlıyorsa)
-  const isAnswerTabActive = pathname === "/questions";
+  const isAnswerTabActive = safePathname === "/questions";
 
   return (
     <>
@@ -73,11 +74,11 @@ export default function MobileNavbar() {
       {/* Lexwoow seçiliyken arkaya hafif glow efekti ekliyoruz */}
       <nav className={cn(
           "fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-gray-200 pb-safe shadow-[0_-5px_20px_rgba(0,0,0,0.03)] transition-all duration-500",
-          pathname === "/lexwoow" && "shadow-[0_-10px_40px_rgba(255,107,107,0.2)]"
+          safePathname === "/lexwoow" && "shadow-[0_-10px_40px_rgba(255,107,107,0.2)]"
         )}>
         <div className="flex justify-around items-end h-[65px] px-1 pb-2">
           {navItems.map((item) => {
-            const isActive = pathname === item.href;
+            const isActive = safePathname === item.href;
             const Icon = item.icon;
 
             // LEXWOOW ÖZEL TASARIMI

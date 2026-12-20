@@ -98,7 +98,7 @@ function parseNewsBridgeMessage(message: TeamMessage): ParsedNewsBridgeMessage |
       section = 'summary';
       continue;
     }
-    if (line === 'Onerilen Aksiyonlar:') {
+    if (line === 'Önerilen Aksiyonlar:') {
       section = 'actions';
       continue;
     }
@@ -116,14 +116,14 @@ function parseNewsBridgeMessage(message: TeamMessage): ParsedNewsBridgeMessage |
     }
 
     section = null;
-    parsed.title = parseLineValue(line, 'Baslik: ') || parsed.title;
+    parsed.title = parseLineValue(line, 'Başlık: ') || parsed.title;
     parsed.categoryPriority = parseLineValue(line, 'Kategori / Oncelik: ') || parsed.categoryPriority;
     parsed.source = parseLineValue(line, 'Kaynak: ') || parsed.source;
     parsed.publishedAt = parseLineValue(line, 'Yayin: ') || parsed.publishedAt;
     parsed.workspaces = parseLineValue(line, 'Calisma Alanlari: ') || parsed.workspaces;
     parsed.tags = parseLineValue(line, 'Etiketler: ') || parsed.tags;
-    parsed.sourceUrl = parseLineValue(line, 'Kaynak baglantisi: ') || parsed.sourceUrl;
-    parsed.newsId = parseLineValue(line, 'News kaydi: ') || parsed.newsId;
+    parsed.sourceUrl = parseLineValue(line, 'Kaynak bağlantısı: ') || parsed.sourceUrl;
+    parsed.newsId = parseLineValue(line, 'News kaydı: ') || parsed.newsId;
   }
 
   if (!parsed.title && !parsed.sourceUrl && parsed.summaryPoints.length === 0) {
@@ -653,7 +653,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
 
                                   {newsBridge.actionPoints.length > 0 ? (
                                     <div>
-                                      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">Onerilen Aksiyonlar</p>
+                                      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">Önerilen Aksiyonlar</p>
                                       <ul className="mt-1 space-y-1 text-xs text-slate-700">
                                         {newsBridge.actionPoints.slice(0, 3).map((point, index) => (
                                           <li key={`${message.id}-action-${index}`} className="rounded-md border border-slate-200 bg-white px-2 py-1">
@@ -826,7 +826,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
                 </div>
 
                 {selectableMembers.length === 0 ? (
-                  <p className="text-xs text-slate-500">Goruntulenecek baska ekip uyesi bulunamadi.</p>
+                  <p className="text-xs text-slate-500">Görüntülenecek başka ekip üyesi bulunamadı.</p>
                 ) : (
                   <ul className="max-h-[300px] space-y-2 overflow-y-auto pr-1">
                     {selectableMembers.map((member) => (

@@ -3,11 +3,11 @@
 import { useMemo, useState } from 'react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { createClient as createSupabaseClient } from '@/utils/supabase/client';
+import { BotCheck, needsCheck } from './bot-check';
+import { requestLoginLink } from '@/app/(auth)/actions';
 
 interface MagicLinkFormProps {
   nextPath?: string;
-  expectedRole: 'lawyer' | 'assistant' | 'client';
 }
 
 function isSafeNext(nextPath: string | undefined): nextPath is string {
@@ -18,7 +18,8 @@ function isSafeNext(nextPath: string | undefined): nextPath is string {
   return nextPath.startsWith('/') && !nextPath.startsWith('//') && !nextPath.startsWith('/api');
 }
 
-export function MagicLinkForm({ nextPath, expectedRole }: MagicLinkFormProps) {
+export function MagicLinkForm({ nextPath }: MagicLinkFormProps) {
+  const [proof, setProof] = useState('');
   const [email, setEmail] = useState('');
   const [isPending, setIsPending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -31,29 +32,12 @@ export function MagicLinkForm({ nextPath, expectedRole }: MagicLinkFormProps) {
     setIsPending(true);
 
     try {
-      const supabase = createSupabaseClient();
-      const origin = window.location.origin;
-
-      const redirectUrl = new URL('/auth/callback', origin);
-      if (safeNext) {
-        redirectUrl.searchParams.set('next', safeNext);
-      }
-      redirectUrl.searchParams.set('as', expectedRole);
-
-      const { error } = await supabase.auth.signInWithOtp({
-        email,
-        options: {
-          emailRedirectTo: redirectUrl.toString(),
-          shouldCreateUser: true,
-        },
-      });
-
-      if (error) {
-        setMessage(error.message);
+      if (!(await requestLoginLink(email.trim().toLowerCase(), safeNext, proof))) {
+        setMessage('Güvenlik kontrolü veya istek sınırı nedeniyle bağlantı gönderilemedi. Tekrar deneyin.');
         return;
       }
 
-      setMessage('Giriş bağlantısı e-posta adresinize gönderildi. Lütfen e-postanızdan onaylayın.');
+      setMessage('Eğer hesabınız mevcutsa giriş bağlantısı e-posta adresinize gönderildi.');
     } catch {
       setMessage('Beklenmeyen bir hata oluştu. Lütfen tekrar deneyin.');
     } finally {
@@ -72,11 +56,12 @@ export function MagicLinkForm({ nextPath, expectedRole }: MagicLinkFormProps) {
         required
       />
       {message ? <p className="text-sm text-[var(--main-muted,var(--secondary))]">{message}</p> : null}
-      <Button type="submit" className="w-full" disabled={isPending}>
-        {isPending ? 'Bağlantı gönderiliyor...' : 'Magic Link Gönder'}
+      <BotCheck action="magic" cycle={isPending} onToken={setProof} />
+      <Button type="submit" className="w-full" disabled={isPending || (needsCheck && !proof)}>
+        {isPending ? 'Bağlantı gönderiliyor...' : 'Giriş bağlantısı gönder'}
       </Button>
       <p className="text-xs text-[var(--main-muted,var(--secondary))]">
-        Not: İlk girişte sizden ad-soyad ve rol seçimi istenebilir.
+        Mevcut hesabınızın e-posta adresini kullanın.
       </p>
     </form>
   );

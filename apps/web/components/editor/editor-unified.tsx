@@ -17,6 +17,7 @@ import TaskItem from "@tiptap/extension-task-item";
 import TaskList from "@tiptap/extension-task-list";
 import TextAlign from "@tiptap/extension-text-align";
 import TextStyle from "@tiptap/extension-text-style";
+import Typography from "@tiptap/extension-typography";
 import Underline from "@tiptap/extension-underline";
 import { Extension, Node, mergeAttributes } from "@tiptap/core";
 import {
@@ -27,8 +28,9 @@ import {
   type JSONContent,
   useEditor,
 } from "@tiptap/react";
+import { Loader2, Redo2, Sparkles, Undo2, WandSparkles } from "lucide-react";
 import StarterKit from "@tiptap/starter-kit";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { LAW_DATA } from "@/lib/laws";
 import {
@@ -48,7 +50,9 @@ import {
   toSafeReplaceRanges,
 } from "../../lib/editor/find-replace";
 import {
+  filterDocumentComments,
   normalizeDocumentComments,
+  type DocumentCommentFilter,
   type DocumentComment,
 } from "../../lib/editor/comments";
 import {
@@ -58,6 +62,18 @@ import {
   type DocumentNote,
   type DocumentNoteScope,
 } from "../../lib/editor/document-notes";
+import {
+  filterDocumentRevisions,
+  normalizeDocumentRevisions,
+  type DocumentRevision,
+  type DocumentRevisionFilter,
+} from "../../lib/editor/revisions";
+import {
+  normalizeDocumentBookmarkReferences,
+  normalizeDocumentBookmarks,
+  type DocumentBookmark,
+  type DocumentBookmarkReference,
+} from "../../lib/editor/bookmarks";
 import {
   getLegalStylePresetById,
   listLegalStylePresets,
@@ -76,6 +92,11 @@ type OrderedListStyleValue =
   | "upper-alpha"
   | "lower-roman"
   | "upper-roman";
+type TextDirectionValue = "ltr" | "rtl";
+type TableStylePresetValue = "grid" | "compact" | "airy";
+type ImageAlignValue = "left" | "center" | "right";
+type PageOrientationValue = "portrait" | "landscape";
+type PageMarginPresetValue = "normal" | "narrow" | "wide";
 type ToolbarMenu =
   | "typography"
   | "color"
@@ -112,6 +133,44 @@ interface MentionUi {
   items: MentionItem[];
 }
 
+type SlashCommandId =
+  | "heading_1"
+  | "heading_2"
+  | "paragraph"
+  | "text_dir_ltr"
+  | "text_dir_rtl"
+  | "text_dir_auto"
+  | "bullet_list"
+  | "ordered_list"
+  | "task_list"
+  | "table"
+  | "image_upload"
+  | "footnote"
+  | "toc"
+  | "page_break"
+  | "comment_add"
+  | "note_add"
+  | "bookmark_add"
+  | "cross_reference_add"
+  | "find_replace_open";
+
+interface SlashCommandItem {
+  id: SlashCommandId;
+  label: string;
+  description: string;
+  keywords: string;
+}
+
+interface SlashMenuUi {
+  query: string;
+  from: number;
+  to: number;
+  top: number;
+  left: number;
+  selected: number;
+  items: SlashCommandItem[];
+}
+
 interface OutlineItem {
   id: string;
   level: number;
@@ -134,6 +193,13 @@ interface DocumentPageMeta {
   headerText: string;
   footerText: string;
   showPageNumbers: boolean;
+  pageOrientation: PageOrientationValue;
+  pageMarginPreset: PageMarginPresetValue;
+}
+
+interface HorizontalScrollHint {
+  canScrollLeft: boolean;
+  canScrollRight: boolean;
 }
 interface TemplateItem {
   id: string;
@@ -199,12 +265,30 @@ interface CollaborationPeer {
   mode: "edit" | "preview";
 }
 
-interface SuggestionItem {
-  id: string;
+type AiRewriteAction = "enhance" | "summarize" | "tone_serious" | "tone_polite" | "tone_angry";
+
+interface EditorContextMenuState {
+  x: number;
+  y: number;
+  from: number;
+  to: number;
   selectedText: string;
-  proposedText: string;
-  note: string;
+}
+
+interface AiRewriteResult {
+  id: string;
+  action: AiRewriteAction;
+  actionLabel: string;
+  selectedText: string;
+  outputText: string;
+  from: number;
+  to: number;
   createdAt: string;
+}
+
+interface ImageResizeHandleState {
+  top: number;
+  left: number;
 }
 
 interface DocumentListItem {
@@ -228,6 +312,8 @@ export interface EditorUnifiedProps {
   initialContent?: JSONContent;
   lawItems?: MentionItem[];
   readOnly?: boolean;
+  parentManaged?: boolean;
+  onParentSave?: () => void;
   enableLegacyEvents?: boolean;
   onReady?: (editor: Editor) => void;
   onChange?: (data: { json: JSONContent; html: string; text: string }) => void;
@@ -236,7 +322,7 @@ export interface EditorUnifiedProps {
 const DEFAULT_DOC_ID = "local-draft-document";
 const INITIAL_CONTENT: JSONContent = {
   type: "doc",
-  content: [{ type: "paragraph", content: [{ type: "text", text: "Belge metnini yazin..." }] }],
+  content: [{ type: "paragraph", content: [{ type: "text", text: "Belge metnini yazın..." }] }],
 };
 const LOCAL_MENTIONS: MentionItem[] = LAW_DATA;
 const LOCAL_TEMPLATES: TemplateItem[] = [
@@ -265,7 +351,7 @@ const LOCAL_CLAUSES: ClauseItem[] = [
   },
 ];
 const LOCAL_DYNAMIC_FIELDS = [
-  { fieldKey: "client_name", label: "Muvekkil Adi", defaultValue: "" },
+  { fieldKey: "client_name", label: "Müvekkil Adi", defaultValue: "" },
   { fieldKey: "case_no", label: "Dosya No", defaultValue: "" },
   { fieldKey: "court_name", label: "Mahkeme", defaultValue: "" },
   { fieldKey: "hearing_date", label: "Durusma Tarihi", defaultValue: "" },
@@ -292,6 +378,10 @@ const ORDERED_LIST_STYLE_VALUES = [
   "lower-roman",
   "upper-roman",
 ] as const;
+const TABLE_STYLE_PRESET_VALUES = ["grid", "compact", "airy"] as const;
+const IMAGE_ALIGN_VALUES = ["left", "center", "right"] as const;
+const PAGE_ORIENTATION_VALUES = ["portrait", "landscape"] as const;
+const PAGE_MARGIN_PRESET_VALUES = ["normal", "narrow", "wide"] as const;
 
 function toSafeDate(input?: string): number {
   if (!input) return 0;
@@ -328,7 +418,7 @@ function deriveDocumentTitle(text: string, docId: string): string {
     .split(/\n+/)
     .map((line) => line.trim())
     .find(Boolean);
-  if (!firstLine || firstLine === "Belge metnini yazin...") return fallbackDocumentTitle(docId);
+  if (!firstLine || firstLine === "Belge metnini yazın...") return fallbackDocumentTitle(docId);
   return firstLine.slice(0, 80);
 }
 
@@ -351,12 +441,24 @@ function normalizePageMeta(input: {
   headerText?: unknown;
   footerText?: unknown;
   showPageNumbers?: unknown;
+  pageOrientation?: unknown;
+  pageMarginPreset?: unknown;
 }): DocumentPageMeta | null {
   const headerText = typeof input.headerText === "string" ? input.headerText.trim() : "";
   const footerText = typeof input.footerText === "string" ? input.footerText.trim() : "";
   const showPageNumbers = input.showPageNumbers === true;
-  if (!headerText && !footerText && !showPageNumbers) return null;
-  return { headerText, footerText, showPageNumbers };
+  const pageOrientation = normalizePageOrientation(input.pageOrientation);
+  const pageMarginPreset = normalizePageMarginPreset(input.pageMarginPreset);
+  const hasCustomLayout =
+    pageOrientation !== "portrait" || pageMarginPreset !== "normal";
+  if (!headerText && !footerText && !showPageNumbers && !hasCustomLayout) return null;
+  return {
+    headerText,
+    footerText,
+    showPageNumbers,
+    pageOrientation,
+    pageMarginPreset,
+  };
 }
 
 function extractPageMetaFromContent(content: unknown): DocumentPageMeta | null {
@@ -380,10 +482,35 @@ function extractDocumentNotesFromContent(content: unknown): DocumentNote[] {
   return normalizeDocumentNotes(root.notes);
 }
 
+function extractDocumentRevisionsFromContent(content: unknown): DocumentRevision[] {
+  if (!content || typeof content !== "object" || Array.isArray(content)) return [];
+  const root = content as Record<string, unknown>;
+  return normalizeDocumentRevisions(root.revisions);
+}
+
+function extractDocumentBookmarksFromContent(content: unknown): DocumentBookmark[] {
+  if (!content || typeof content !== "object" || Array.isArray(content)) return [];
+  const root = content as Record<string, unknown>;
+  return normalizeDocumentBookmarks(root.bookmarks);
+}
+
+function extractDocumentBookmarkReferencesFromContent(
+  content: unknown,
+): DocumentBookmarkReference[] {
+  if (!content || typeof content !== "object" || Array.isArray(content)) return [];
+  const root = content as Record<string, unknown>;
+  return normalizeDocumentBookmarkReferences(root.bookmarkReferences);
+}
+
 function stripEditorMetaFromContent(content: unknown): JSONContent | null {
   if (!content || typeof content !== "object" || Array.isArray(content)) return null;
-  const root = content as Record<string, unknown>;
-  const { pageMeta: _pageMeta, comments: _comments, notes: _notes, ...withoutMeta } = root;
+  const withoutMeta = { ...(content as Record<string, unknown>) };
+  delete withoutMeta.pageMeta;
+  delete withoutMeta.comments;
+  delete withoutMeta.notes;
+  delete withoutMeta.revisions;
+  delete withoutMeta.bookmarks;
+  delete withoutMeta.bookmarkReferences;
   return withoutMeta as JSONContent;
 }
 
@@ -392,6 +519,9 @@ function withEditorMeta(
   pageMeta: DocumentPageMeta | null,
   comments: DocumentComment[],
   notes: DocumentNote[],
+  revisions: DocumentRevision[],
+  bookmarks: DocumentBookmark[],
+  bookmarkReferences: DocumentBookmarkReference[],
 ): Record<string, unknown> {
   const root =
     content && typeof content === "object" && !Array.isArray(content)
@@ -411,6 +541,21 @@ function withEditorMeta(
     root.notes = notes;
   } else {
     delete root.notes;
+  }
+  if (revisions.length > 0) {
+    root.revisions = revisions;
+  } else {
+    delete root.revisions;
+  }
+  if (bookmarks.length > 0) {
+    root.bookmarks = bookmarks;
+  } else {
+    delete root.bookmarks;
+  }
+  if (bookmarkReferences.length > 0) {
+    root.bookmarkReferences = bookmarkReferences;
+  } else {
+    delete root.bookmarkReferences;
   }
   return root;
 }
@@ -449,6 +594,99 @@ function normalizeOrderedListStyle(value: unknown): OrderedListStyleValue {
     return value as OrderedListStyleValue;
   }
   return "decimal";
+}
+
+function normalizeOrderedListLegalHierarchy(value: unknown): boolean {
+  if (value === true) return true;
+  if (typeof value !== "string") return false;
+  const normalized = value.trim().toLowerCase();
+  return normalized === "true" || normalized === "1" || normalized === "yes" || normalized === "on";
+}
+
+function normalizeTextDirection(value: unknown): TextDirectionValue | null {
+  if (value === "ltr" || value === "rtl") {
+    return value;
+  }
+  return null;
+}
+
+function normalizeTableStylePreset(value: unknown): TableStylePresetValue {
+  if (
+    typeof value === "string" &&
+    (TABLE_STYLE_PRESET_VALUES as readonly string[]).includes(value)
+  ) {
+    return value as TableStylePresetValue;
+  }
+  return "grid";
+}
+
+function tableStylePresetCss(value: TableStylePresetValue): string {
+  if (value === "compact") {
+    return "width:100%;table-layout:fixed;border-collapse:collapse;font-size:0.875rem;";
+  }
+  if (value === "airy") {
+    return "width:100%;table-layout:auto;border-collapse:separate;border-spacing:0 6px;";
+  }
+  return "width:100%;table-layout:auto;border-collapse:collapse;";
+}
+
+function normalizeImageAlign(value: unknown): ImageAlignValue {
+  if (
+    typeof value === "string" &&
+    (IMAGE_ALIGN_VALUES as readonly string[]).includes(value)
+  ) {
+    return value as ImageAlignValue;
+  }
+  return "left";
+}
+
+function normalizeImageWidthPercent(value: unknown): number {
+  if (typeof value === "number") {
+    return clampNumber(Math.round(value), 20, 100);
+  }
+  if (typeof value === "string" && value.trim()) {
+    const cleaned = value.replace("%", "").trim();
+    const parsed = Number.parseFloat(cleaned);
+    if (Number.isFinite(parsed)) {
+      return clampNumber(Math.round(parsed), 20, 100);
+    }
+  }
+  return 100;
+}
+
+function normalizePageOrientation(value: unknown): PageOrientationValue {
+  if (
+    typeof value === "string" &&
+    (PAGE_ORIENTATION_VALUES as readonly string[]).includes(value)
+  ) {
+    return value as PageOrientationValue;
+  }
+  return "portrait";
+}
+
+function normalizePageMarginPreset(value: unknown): PageMarginPresetValue {
+  if (
+    typeof value === "string" &&
+    (PAGE_MARGIN_PRESET_VALUES as readonly string[]).includes(value)
+  ) {
+    return value as PageMarginPresetValue;
+  }
+  return "normal";
+}
+
+function imageAlignCss(value: ImageAlignValue): string {
+  if (value === "center") {
+    return "display:block;margin-left:auto;margin-right:auto;";
+  }
+  if (value === "right") {
+    return "display:block;margin-left:auto;margin-right:0;";
+  }
+  return "display:block;margin-left:0;margin-right:auto;";
+}
+
+function imageLayoutCss(align: ImageAlignValue, widthPercent: number): string {
+  const safeWidth = normalizeImageWidthPercent(widthPercent);
+  return `${imageAlignCss(align)}max-width:${safeWidth}%;height:auto;`;
 }
 
 function parseNoteTagsInput(raw: string): string[] {
@@ -560,7 +798,7 @@ function esc(value: string): string {
 }
 
 function snippetHtml(title: string, content: string): string {
-  return `<blockquote><strong>${esc(title || "Alinti")}</strong><br/>${esc(content).replaceAll("\n", "<br/>")}</blockquote><p></p>`;
+  return `<blockquote><strong>${esc(title || "Alıntı")}</strong><br/>${esc(content).replaceAll("\n", "<br/>")}</blockquote><p></p>`;
 }
 
 function downloadBlob(filename: string, blob: Blob) {
@@ -592,6 +830,213 @@ function mentionUi(editor: Editor, source: MentionItem[]): MentionUi | null {
     selected: 0,
     items,
   };
+}
+
+const SLASH_COMMANDS: SlashCommandItem[] = [
+  { id: "heading_1", label: "Başlık 1", description: "Büyük başlık bloğu", keywords: "h1 baslik title" },
+  { id: "heading_2", label: "Başlık 2", description: "Alt başlık bloğu", keywords: "h2 baslik subtitle" },
+  { id: "paragraph", label: "Paragraf", description: "Normal metin paragrafı", keywords: "p duz metin paragraph" },
+  { id: "text_dir_ltr", label: "Yön LTR", description: "Soldan sağa metin yönü", keywords: "ltr yon soldan saga direction" },
+  { id: "text_dir_rtl", label: "Yön RTL", description: "Sağdan sola metin yönü", keywords: "rtl yon sagdan sola direction" },
+  { id: "text_dir_auto", label: "Yön Oto", description: "Metin yönünü varsayılana döndürür", keywords: "yon oto auto direction varsayilan" },
+  { id: "bullet_list", label: "Madde İmli Liste", description: "• madde listesi", keywords: "liste bullet ul madde" },
+  { id: "ordered_list", label: "Numaralı Liste", description: "1. 2. 3. listesi", keywords: "liste ordered ol numarali" },
+  { id: "task_list", label: "Görev Listesi", description: "Onay kutulu liste", keywords: "task checklist gorev yapilacaklar" },
+  { id: "table", label: "Tablo Ekle", description: "3x3 tablo ekler", keywords: "table tablo hucre satir sutun" },
+  { id: "image_upload", label: "Görsel Yükle", description: "Dosyadan görsel ekler", keywords: "image gorsel resim yukle" },
+  { id: "footnote", label: "Dipnot Ekle", description: "Seçime dipnot ekler", keywords: "dipnot footnote kaynak basvuru" },
+  { id: "toc", label: "İçindekiler Ekle", description: "Başlıklardan TOC üretir", keywords: "icindekiler toc outline" },
+  { id: "page_break", label: "Sayfa Sonu", description: "Sayfa kırımı ekler", keywords: "sayfa sonu page break" },
+  { id: "comment_add", label: "Yorum Ekle", description: "Seçili metne yorum ekler", keywords: "yorum comment aciklama secim" },
+  { id: "note_add", label: "Not Ekle", description: "Belge notu ekler", keywords: "not belge private team" },
+  { id: "bookmark_add", label: "Yer İşareti Ekle", description: "Seçime bookmark ekler", keywords: "bookmark yer isareti referans secim" },
+  { id: "cross_reference_add", label: "Çapraz Referans", description: "Bookmark için Bkz bağlantısı ekler", keywords: "xref capraz referans bkz link" },
+  { id: "find_replace_open", label: "Bul/Değiştir Aç", description: "Bul ve değiştir panelini açar", keywords: "bul degistir find replace search" },
+];
+
+function slashMenuUi(editor: Editor, source: SlashCommandItem[]): SlashMenuUi | null {
+  const { from, empty } = editor.state.selection;
+  if (!empty) return null;
+  const text = editor.state.doc.textBetween(Math.max(0, from - 120), from, "\n", "\0");
+  const match = /(?:^|\s)\/([\p{L}0-9_-]*)$/u.exec(text);
+  if (!match) return null;
+  const rawQuery = match[1] ?? "";
+  const query = rawQuery.toLocaleLowerCase("tr");
+  const items = source
+    .filter((item) =>
+      `${item.label} ${item.description} ${item.keywords}`.toLocaleLowerCase("tr").includes(query),
+    )
+    .slice(0, 8);
+  if (!items.length) return null;
+  const coords = editor.view.coordsAtPos(from);
+  return {
+    query: rawQuery,
+    from: from - (rawQuery.length + 1),
+    to: from,
+    top: coords.bottom + 6,
+    left: coords.left,
+    selected: 0,
+    items,
+  };
+}
+
+function executeSlashCommand(input: {
+  editor: Editor | null;
+  commandId: SlashCommandId;
+  range?: { from: number; to: number } | null;
+  openImagePicker: () => void;
+  openFindReplace: () => void;
+  addCommentFromSelection: () => void;
+  addNoteFromPrompt: () => void;
+  addBookmarkFromSelection: () => void;
+  addCrossReference: () => void;
+  setMessage: (value: string) => void;
+}): boolean {
+  const {
+    editor,
+    commandId,
+    range,
+    openImagePicker,
+    openFindReplace,
+    addCommentFromSelection,
+    addNoteFromPrompt,
+    addBookmarkFromSelection,
+    addCrossReference,
+    setMessage,
+  } = input;
+  if (!editor || !editor.isEditable) return false;
+
+  if (range && Number.isFinite(range.from) && Number.isFinite(range.to)) {
+    const from = Math.max(1, Math.floor(range.from));
+    const to = Math.max(from, Math.floor(range.to));
+    editor.chain().focus().deleteRange({ from, to }).run();
+  }
+
+  const updateActiveBlockDirection = (direction: TextDirectionValue | null) => {
+    if (editor.isActive("heading")) {
+      editor.chain().focus().updateAttributes("heading", { dir: direction }).run();
+      return;
+    }
+    editor.chain().focus().updateAttributes("paragraph", { dir: direction }).run();
+  };
+
+  switch (commandId) {
+    case "heading_1":
+      editor.chain().focus().setHeading({ level: 1 }).run();
+      setMessage("Başlık 1 uygulandı.");
+      return true;
+    case "heading_2":
+      editor.chain().focus().setHeading({ level: 2 }).run();
+      setMessage("Başlık 2 uygulandı.");
+      return true;
+    case "paragraph":
+      editor.chain().focus().setParagraph().run();
+      setMessage("Paragraf uygulandı.");
+      return true;
+    case "text_dir_ltr":
+      updateActiveBlockDirection("ltr");
+      setMessage("Metin yönü: Soldan sağa.");
+      return true;
+    case "text_dir_rtl":
+      updateActiveBlockDirection("rtl");
+      setMessage("Metin yönü: Sağdan sola.");
+      return true;
+    case "text_dir_auto":
+      updateActiveBlockDirection(null);
+      setMessage("Metin yönü otomatik.");
+      return true;
+    case "bullet_list":
+      editor.chain().focus().toggleBulletList().run();
+      setMessage("Madde imli liste güncellendi.");
+      return true;
+    case "ordered_list":
+      editor.chain().focus().toggleOrderedList().run();
+      setMessage("Numaralı liste güncellendi.");
+      return true;
+    case "task_list":
+      editor.chain().focus().toggleTaskList().run();
+      setMessage("Görev listesi güncellendi.");
+      return true;
+    case "table":
+      editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
+      setMessage("Tablo eklendi.");
+      return true;
+    case "image_upload":
+      openImagePicker();
+      setMessage("Görsel seçici açıldı.");
+      return true;
+    case "footnote": {
+      const note = window.prompt("Dipnot metni", "");
+      if (note === null || !note.trim()) {
+        setMessage("Dipnot ekleme iptal edildi.");
+        return true;
+      }
+      editor.chain().focus().insertFootnote(note.trim()).run();
+      setMessage("Dipnot eklendi.");
+      return true;
+    }
+    case "toc": {
+      const headings: Array<{ level: number; text: string }> = [];
+      editor.state.doc.descendants((node) => {
+        if (node.type.name !== "heading") return;
+        const text = node.textContent.trim();
+        if (!text) return;
+        headings.push({
+          level: Number(node.attrs.level) || 1,
+          text,
+        });
+      });
+      const toc = buildTableOfContentsContent(headings);
+      editor.chain().focus().insertContent(toc).run();
+      setMessage("İçindekiler eklendi.");
+      return true;
+    }
+    case "page_break":
+      editor.chain().focus().setHorizontalRule().insertContent("<p></p>").run();
+      setMessage("Sayfa sonu eklendi.");
+      return true;
+    case "comment_add":
+      addCommentFromSelection();
+      return true;
+    case "note_add":
+      addNoteFromPrompt();
+      return true;
+    case "bookmark_add":
+      addBookmarkFromSelection();
+      return true;
+    case "cross_reference_add":
+      addCrossReference();
+      return true;
+    case "find_replace_open":
+      openFindReplace();
+      setMessage("Bul/değiştir paneli açıldı.");
+      return true;
+    default:
+      return false;
+  }
+}
+
+function getSelectedImageElement(editor: Editor | null): HTMLImageElement | null {
+  if (!editor) return null;
+  if (!editor.isActive("image")) return null;
+
+  const nodeAtSelection = editor.view.nodeDOM(editor.state.selection.from);
+  if (nodeAtSelection instanceof HTMLImageElement) {
+    return nodeAtSelection;
+  }
+  if (nodeAtSelection instanceof HTMLElement) {
+    const nestedImage = nodeAtSelection.querySelector("img");
+    if (nestedImage instanceof HTMLImageElement) {
+      return nestedImage;
+    }
+  }
+
+  const selected = editor.view.dom.querySelector("img.ProseMirror-selectednode");
+  if (selected instanceof HTMLImageElement) {
+    return selected;
+  }
+
+  return null;
 }
 
 declare module "@tiptap/core" {
@@ -655,6 +1100,29 @@ const BlockLayout = Extension.create({
   },
 });
 
+const TextDirection = Extension.create({
+  name: "textDirection",
+  addGlobalAttributes() {
+    return [
+      {
+        types: ["paragraph", "heading"],
+        attributes: {
+          dir: {
+            default: null,
+            parseHTML: (el: HTMLElement) =>
+              normalizeTextDirection(el.getAttribute("dir")),
+            renderHTML: (attrs: { dir?: string | null }) => {
+              const dir = normalizeTextDirection(attrs.dir);
+              if (!dir) return {};
+              return { dir };
+            },
+          },
+        },
+      },
+    ];
+  },
+});
+
 const OrderedListStyle = Extension.create({
   name: "orderedListStyle",
   addGlobalAttributes() {
@@ -668,10 +1136,95 @@ const OrderedListStyle = Extension.create({
               const styleRaw = el.style.listStyleType?.trim().toLowerCase();
               return normalizeOrderedListStyle(styleRaw);
             },
-            renderHTML: (attrs: { listStyleType?: string | null }) => {
+            renderHTML: (attrs: { listStyleType?: string | null; legalHierarchy?: unknown }) => {
               const listStyleType = normalizeOrderedListStyle(attrs.listStyleType);
-              if (listStyleType === "decimal") return {};
+              const legalHierarchy = normalizeOrderedListLegalHierarchy(attrs.legalHierarchy);
+              if (legalHierarchy || listStyleType === "decimal") return {};
               return { style: `list-style-type:${listStyleType}` };
+            },
+          },
+          legalHierarchy: {
+            default: false,
+            parseHTML: (el: HTMLElement) =>
+              normalizeOrderedListLegalHierarchy(
+                el.getAttribute("data-legal-hierarchy"),
+              ),
+            renderHTML: (attrs: { legalHierarchy?: unknown }) =>
+              normalizeOrderedListLegalHierarchy(attrs.legalHierarchy)
+                ? { "data-legal-hierarchy": "true" }
+                : {},
+          },
+        },
+      },
+    ];
+  },
+});
+
+const TableStyle = Extension.create({
+  name: "tableStyle",
+  addGlobalAttributes() {
+    return [
+      {
+        types: ["table"],
+        attributes: {
+          tableStyle: {
+            default: "grid",
+            parseHTML: (el: HTMLElement) =>
+              normalizeTableStylePreset(el.getAttribute("data-table-style")),
+            renderHTML: (attrs: { tableStyle?: string | null }) => {
+              const tableStyle = normalizeTableStylePreset(attrs.tableStyle);
+              return {
+                "data-table-style": tableStyle,
+                style: tableStylePresetCss(tableStyle),
+              };
+            },
+          },
+        },
+      },
+    ];
+  },
+});
+
+const ImageLayout = Extension.create({
+  name: "imageLayout",
+  addGlobalAttributes() {
+    return [
+      {
+        types: ["image"],
+        attributes: {
+          align: {
+            default: "left",
+            parseHTML: (el: HTMLElement) =>
+              normalizeImageAlign(el.getAttribute("data-align")),
+            renderHTML: (attrs: {
+              align?: string | null;
+              widthPercent?: string | number | null;
+            }) => {
+              const align = normalizeImageAlign(attrs.align);
+              const widthPercent = normalizeImageWidthPercent(attrs.widthPercent);
+              return {
+                "data-align": align,
+                "data-width-percent": String(widthPercent),
+                style: imageLayoutCss(align, widthPercent),
+              };
+            },
+          },
+          widthPercent: {
+            default: 100,
+            parseHTML: (el: HTMLElement) =>
+              normalizeImageWidthPercent(
+                el.getAttribute("data-width-percent") ||
+                el.style.maxWidth ||
+                el.style.width,
+              ),
+            renderHTML: () => ({}),
+          },
+          caption: {
+            default: null,
+            parseHTML: (el: HTMLElement) => el.getAttribute("data-caption"),
+            renderHTML: (attrs: { caption?: string | null }) => {
+              if (!attrs.caption) return {};
+              return { "data-caption": attrs.caption };
             },
           },
         },
@@ -760,9 +1313,101 @@ const DynamicField = Node.create({
   },
 });
 
+function getHorizontalScrollHint(node: HTMLDivElement | null): HorizontalScrollHint {
+  if (!node) {
+    return { canScrollLeft: false, canScrollRight: false };
+  }
+  const maxScrollLeft = Math.max(0, node.scrollWidth - node.clientWidth);
+  if (maxScrollLeft <= 1) {
+    return { canScrollLeft: false, canScrollRight: false };
+  }
+  return {
+    canScrollLeft: node.scrollLeft > 2,
+    canScrollRight: node.scrollLeft < maxScrollLeft - 2,
+  };
+}
+
 function cn(...classes: Array<string | false | null | undefined>) {
   return classes.filter(Boolean).join(" ");
 }
+
+const TURKISH_UI_TEXT_RULES: ReadonlyArray<readonly [RegExp, string]> = [
+  [/Paylaşılıyor/g, "Paylaşılıyor"],
+  [/Paylaşılan/g, "Paylaşılan"],
+  [/Paylaşım/g, "Paylaşım"],
+  [/\bPaylas\b/g, "Paylaş"],
+  [/Gönderiliyor/g, "Gönderiliyor"],
+  [/Gönderimi/g, "Gönderimi"],
+  [/\bGonder\b/g, "Gönder"],
+  [/Yükleniyor/g, "Yükleniyor"],
+  [/Yüklenen/g, "Yüklenen"],
+  [/Yükleme/g, "Yükleme"],
+  [/\bYukle\b/g, "Yükle"],
+  [/Görünüm/g, "Görünüm"],
+  [/Görünümü/g, "Görünümü"],
+  [/Görsel/g, "Görsel"],
+  [/Düzenleme/g, "Düzenleme"],
+  [/Düzenlemeyi/g, "Düzenlemeyi"],
+  [/\bDuzenle\b/g, "Düzenle"],
+  [/\bDuzen\b/g, "Düzen"],
+  [/İçindekiler/g, "İçindekiler"],
+  [/Başvurular/g, "Başvurular"],
+  [/Açıklama/g, "Açıklama"],
+  [/Önizleme/g, "Önizleme"],
+  [/\bOnizle\b/g, "Önizle"],
+  [/Öneriler/g, "Öneriler"],
+  [/\bOneri\b/g, "Öneri"],
+  [/Yakınlaştırma/g, "Yakınlaştırma"],
+  [/\bYakinlastir\b/g, "Yakınlaştır"],
+  [/\bUzaklastir\b/g, "Uzaklaştır"],
+  [/\bKucult\b/g, "Küçült"],
+  [/\bBuyut\b/g, "Büyüt"],
+  [/Sözcük/g, "Sözcük"],
+  [/Seçili/g, "Seçili"],
+  [/Seçim/g, "Seçim"],
+  [/\bSec\b/g, "Seç"],
+  [/\bDegistir\b/g, "Değiştir"],
+  [/Numaralı/g, "Numaralı"],
+  [/\bAlinti\b/g, "Alıntı"],
+];
+
+function normalizeTurkishUiText(input: string): string {
+  return TURKISH_UI_TEXT_RULES.reduce(
+    (value, [pattern, replacement]) => value.replace(pattern, replacement),
+    input,
+  );
+}
+
+const AI_REWRITE_ACTION_META: Record<
+  AiRewriteAction,
+  { label: string; instruction: string }
+> = {
+  enhance: {
+    label: "Metni Güçlendir",
+    instruction:
+      "Metni hukuki yazım kalitesini artırarak güçlendir. Anlamı değiştirme. Sonucu yalnızca düzenlenmiş metin olarak döndür.",
+  },
+  summarize: {
+    label: "Metni Özetle",
+    instruction:
+      "Metni kısa, açık ve hukuki bağlamı koruyacak şekilde özetle. Sonucu yalnızca özet metin olarak döndür.",
+  },
+  tone_serious: {
+    label: "Üslup: Ciddi",
+    instruction:
+      "Metni ciddi ve resmi bir hukuk diliyle yeniden yaz. İçeriği koru. Sonucu yalnızca düzenlenmiş metin olarak döndür.",
+  },
+  tone_polite: {
+    label: "Üslup: Nazik",
+    instruction:
+      "Metni nazik ve profesyonel bir hukuk diliyle yeniden yaz. İçeriği koru. Sonucu yalnızca düzenlenmiş metin olarak döndür.",
+  },
+  tone_angry: {
+    label: "Üslup: Öfkeli",
+    instruction:
+      "Metni sert ve vurucu bir üslupla yeniden yaz fakat hukuki gerçekleri değiştirme. Sonucu yalnızca düzenlenmiş metin olarak döndür.",
+  },
+};
 
 function Button({
   label,
@@ -771,13 +1416,17 @@ function Button({
   disabled,
   variant = "ghost",
   className,
+  title,
+  ariaLabel,
 }: {
-  label: string;
+  label: ReactNode;
   onClick: () => void;
   active?: boolean;
   disabled?: boolean;
   variant?: "ghost" | "secondary" | "primary";
   className?: string;
+  title?: string;
+  ariaLabel?: string;
 }) {
   const variantClass =
     variant === "primary"
@@ -792,6 +1441,14 @@ function Button({
       type="button"
       onClick={onClick}
       disabled={disabled}
+      title={typeof title === "string" ? normalizeTurkishUiText(title) : title}
+      aria-label={
+        typeof ariaLabel === "string"
+          ? normalizeTurkishUiText(ariaLabel)
+          : typeof label === "string"
+            ? normalizeTurkishUiText(label)
+            : undefined
+      }
       className={cn(
         "inline-flex h-9 shrink-0 items-center justify-center rounded-lg border px-3 text-xs font-medium leading-none whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2",
         variantClass,
@@ -799,7 +1456,7 @@ function Button({
         className,
       )}
     >
-      {label}
+      {typeof label === "string" ? normalizeTurkishUiText(label) : label}
     </button>
   );
 }
@@ -810,6 +1467,8 @@ export default function EditorUnified({
   initialContent,
   lawItems,
   readOnly = false,
+  parentManaged = false,
+  onParentSave,
   enableLegacyEvents = true,
   onReady,
   onChange,
@@ -833,12 +1492,25 @@ export default function EditorUnified({
   const [previewHtml, setPreviewHtml] = useState<string | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [mention, setMention] = useState<MentionUi | null>(null);
+  const [slashMenu, setSlashMenu] = useState<SlashMenuUi | null>(null);
   const [mentionPreview, setMentionPreview] = useState<MentionPreview | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isFocusMode, setIsFocusMode] = useState(false);
   const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
   const [isFindBarOpen, setIsFindBarOpen] = useState(false);
   const [openToolbarMenu, setOpenToolbarMenu] = useState<ToolbarMenu>(null);
+  const [desktopToolbarScrollHint, setDesktopToolbarScrollHint] = useState<HorizontalScrollHint>({
+    canScrollLeft: false,
+    canScrollRight: false,
+  });
+  const [mobileToolbarScrollHint, setMobileToolbarScrollHint] = useState<HorizontalScrollHint>({
+    canScrollLeft: false,
+    canScrollRight: false,
+  });
+  const [inspectorTabsScrollHint, setInspectorTabsScrollHint] = useState<HorizontalScrollHint>({
+    canScrollLeft: false,
+    canScrollRight: false,
+  });
   const [hasWriteLease, setHasWriteLease] = useState(true);
   const [apiAvailable, setApiAvailable] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>("idle");
@@ -847,6 +1519,8 @@ export default function EditorUnified({
   const [headerText, setHeaderText] = useState("");
   const [footerText, setFooterText] = useState("");
   const [showPageNumbers, setShowPageNumbers] = useState(false);
+  const [pageOrientation, setPageOrientation] = useState<PageOrientationValue>("portrait");
+  const [pageMarginPreset, setPageMarginPreset] = useState<PageMarginPresetValue>("normal");
   const [outlineItems, setOutlineItems] = useState<OutlineItem[]>([]);
   const [findQuery, setFindQuery] = useState("");
   const [replaceQuery, setReplaceQuery] = useState("");
@@ -858,6 +1532,10 @@ export default function EditorUnified({
   const [findMatches, setFindMatches] = useState<FindMatch[]>([]);
   const [activeFindMatch, setActiveFindMatch] = useState(-1);
   const [documentComments, setDocumentComments] = useState<DocumentComment[]>([]);
+  const [commentFilter, setCommentFilter] = useState<DocumentCommentFilter>("ALL");
+  const [documentBookmarks, setDocumentBookmarks] = useState<DocumentBookmark[]>([]);
+  const [bookmarkReferences, setBookmarkReferences] = useState<DocumentBookmarkReference[]>([]);
+  const [bookmarkSearchQuery, setBookmarkSearchQuery] = useState("");
   const [documentNotes, setDocumentNotes] = useState<DocumentNote[]>([]);
   const [noteDraft, setNoteDraft] = useState("");
   const [noteTagsDraft, setNoteTagsDraft] = useState("");
@@ -867,7 +1545,7 @@ export default function EditorUnified({
   const [noteSearchScope, setNoteSearchScope] = useState<"ALL" | DocumentNoteScope>("ALL");
   const [noteSearchPinnedOnly, setNoteSearchPinnedOnly] = useState(false);
   const [activeInspectorTab, setActiveInspectorTab] = useState<
-    "workflow" | "versions" | "exports" | "shares" | "library" | "collab" | "suggestions" | "comments" | "notes"
+    "workflow" | "versions" | "exports" | "shares" | "library" | "collab" | "suggestions" | "comments" | "bookmarks" | "notes"
   >("workflow");
   const [restoringVersionId, setRestoringVersionId] = useState<string | null>(null);
   const [downloadingExportId, setDownloadingExportId] = useState<string | null>(null);
@@ -875,18 +1553,34 @@ export default function EditorUnified({
   const [requestingExportFormat, setRequestingExportFormat] = useState<"pdf" | "docx" | null>(null);
   const [creatingShareLink, setCreatingShareLink] = useState(false);
   const [suggestionMode, setSuggestionMode] = useState(false);
-  const [suggestions, setSuggestions] = useState<SuggestionItem[]>([]);
+  const [suggestions, setSuggestions] = useState<DocumentRevision[]>([]);
+  const [suggestionFilter, setSuggestionFilter] = useState<DocumentRevisionFilter>("ALL");
+  const [contextMenuState, setContextMenuState] = useState<EditorContextMenuState | null>(null);
+  const [aiRewriteLoading, setAiRewriteLoading] = useState(false);
+  const [aiRewriteResult, setAiRewriteResult] = useState<AiRewriteResult | null>(null);
+  const [imageResizeHandle, setImageResizeHandle] = useState<ImageResizeHandleState | null>(null);
+  const [imageResizeActive, setImageResizeActive] = useState(false);
   const [peerSessions, setPeerSessions] = useState<CollaborationPeer[]>([]);
   const [currentLock, setCurrentLock] = useState<LockSnapshot | null>(null);
   const mentionRef = useRef<MentionUi | null>(null);
+  const slashMenuRef = useRef<SlashMenuUi | null>(null);
+  const imageResizeDragRef = useRef<{
+    startX: number;
+    startWidthPercent: number;
+    containerWidthPx: number;
+  } | null>(null);
   const autosaveRef = useRef<number | null>(null);
   const lockRefreshRef = useRef<number | null>(null);
   const presenceChannelRef = useRef<BroadcastChannel | null>(null);
   const sessionIdRef = useRef(`session-${Math.random().toString(36).slice(2, 12)}`);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
   const udfInputRef = useRef<HTMLInputElement | null>(null);
+  const docxInputRef = useRef<HTMLInputElement | null>(null);
   const findInputRef = useRef<HTMLInputElement | null>(null);
   const replaceInputRef = useRef<HTMLInputElement | null>(null);
+  const desktopToolbarScrollRef = useRef<HTMLDivElement | null>(null);
+  const mobileToolbarScrollRef = useRef<HTMLDivElement | null>(null);
+  const inspectorTabsScrollRef = useRef<HTMLDivElement | null>(null);
   const findQueryRef = useRef("");
   const findCaseSensitiveRef = useRef(false);
   const findWholeWordRef = useRef(false);
@@ -908,16 +1602,46 @@ export default function EditorUnified({
         headerText,
         footerText,
         showPageNumbers,
+        pageOrientation,
+        pageMarginPreset,
       }),
-    [footerText, headerText, showPageNumbers],
+    [footerText, headerText, pageMarginPreset, pageOrientation, showPageNumbers],
   );
   const canonicalComments = useMemo(
     () => normalizeDocumentComments(documentComments),
     [documentComments],
   );
+  const canonicalBookmarks = useMemo(
+    () => normalizeDocumentBookmarks(documentBookmarks),
+    [documentBookmarks],
+  );
+  const canonicalBookmarkReferences = useMemo(
+    () => normalizeDocumentBookmarkReferences(bookmarkReferences),
+    [bookmarkReferences],
+  );
+  const filteredDocumentBookmarks = useMemo(() => {
+    const query = bookmarkSearchQuery.trim().toLocaleLowerCase("tr");
+    if (!query) return canonicalBookmarks;
+    return canonicalBookmarks.filter((item) => {
+      const haystack = `${item.name} ${item.selectedText}`.toLocaleLowerCase("tr");
+      return haystack.includes(query);
+    });
+  }, [bookmarkSearchQuery, canonicalBookmarks]);
+  const filteredDocumentComments = useMemo(
+    () => filterDocumentComments(documentComments, commentFilter),
+    [commentFilter, documentComments],
+  );
   const canonicalNotes = useMemo(
     () => normalizeDocumentNotes(documentNotes),
     [documentNotes],
+  );
+  const canonicalSuggestions = useMemo(
+    () => normalizeDocumentRevisions(suggestions),
+    [suggestions],
+  );
+  const filteredSuggestions = useMemo(
+    () => filterDocumentRevisions(suggestions, suggestionFilter),
+    [suggestionFilter, suggestions],
   );
   const noteQuickTags = useMemo(
     () => collectTopNoteTags(documentNotes, 6),
@@ -947,6 +1671,10 @@ export default function EditorUnified({
   );
 
   const updateMention = useCallback((value: MentionUi | null) => { mentionRef.current = value; setMention(value); }, []);
+  const updateSlashMenu = useCallback((value: SlashMenuUi | null) => {
+    slashMenuRef.current = value;
+    setSlashMenu(value);
+  }, []);
 
   const syncLocalDocument = useCallback((next: {
     id: string;
@@ -1059,6 +1787,8 @@ export default function EditorUnified({
           headerText?: string;
           footerText?: string;
           showPageNumbers?: boolean;
+          pageOrientation?: string;
+          pageMarginPreset?: string;
         };
         if (typeof parsed.zoomLevel === "number") {
           setZoomLevel(clampNumber(parsed.zoomLevel, 60, 180));
@@ -1071,6 +1801,12 @@ export default function EditorUnified({
         }
         if (typeof parsed.showPageNumbers === "boolean") {
           setShowPageNumbers(parsed.showPageNumbers);
+        }
+        if (typeof parsed.pageOrientation === "string") {
+          setPageOrientation(normalizePageOrientation(parsed.pageOrientation));
+        }
+        if (typeof parsed.pageMarginPreset === "string") {
+          setPageMarginPreset(normalizePageMarginPreset(parsed.pageMarginPreset));
         }
       } catch {
         // Ignore malformed stored data.
@@ -1089,9 +1825,22 @@ export default function EditorUnified({
         headerText,
         footerText,
         showPageNumbers,
+        pageOrientation,
+        pageMarginPreset,
       }),
     );
-  }, [docId, footerText, headerText, isFocusMode, layout, showPageNumbers, wordGoal, zoomLevel]);
+  }, [
+    docId,
+    footerText,
+    headerText,
+    isFocusMode,
+    layout,
+    pageMarginPreset,
+    pageOrientation,
+    showPageNumbers,
+    wordGoal,
+    zoomLevel,
+  ]);
 
   useEffect(() => {
     findQueryRef.current = findQuery;
@@ -1113,11 +1862,15 @@ export default function EditorUnified({
       if (!target) return;
       if (!target.closest("[data-export-menu]") && !target.closest("[data-export-floating]")) setIsExportMenuOpen(false);
       if (!target.closest("[data-toolbar-menu]") && !target.closest("[data-toolbar-floating]")) setOpenToolbarMenu(null);
+      if (!target.closest("[data-editor-context-menu]")) setContextMenuState(null);
+      if (!target.closest("[data-slash-menu]")) updateSlashMenu(null);
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       setIsExportMenuOpen(false);
       setOpenToolbarMenu(null);
+      setContextMenuState(null);
+      updateSlashMenu(null);
     };
     window.addEventListener("mousedown", onMouseDown);
     window.addEventListener("keydown", onKeyDown);
@@ -1125,7 +1878,52 @@ export default function EditorUnified({
       window.removeEventListener("mousedown", onMouseDown);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, []);
+  }, [updateSlashMenu]);
+
+  useEffect(() => {
+    const node = desktopToolbarScrollRef.current;
+    if (!node) return;
+    const update = () => {
+      setDesktopToolbarScrollHint(getHorizontalScrollHint(node));
+    };
+    update();
+    node.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    return () => {
+      node.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
+  }, [isFindBarOpen, openToolbarMenu]);
+
+  useEffect(() => {
+    const node = mobileToolbarScrollRef.current;
+    if (!node) return;
+    const update = () => {
+      setMobileToolbarScrollHint(getHorizontalScrollHint(node));
+    };
+    update();
+    node.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    return () => {
+      node.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
+  }, [isFindBarOpen, openToolbarMenu]);
+
+  useEffect(() => {
+    const node = inspectorTabsScrollRef.current;
+    if (!node) return;
+    const update = () => {
+      setInspectorTabsScrollHint(getHorizontalScrollHint(node));
+    };
+    update();
+    node.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    return () => {
+      node.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
+  }, [activeInspectorTab]);
 
   useEffect(() => {
     if (!message) return;
@@ -1218,22 +2016,22 @@ export default function EditorUnified({
   }, [docId, localDocuments, remoteDocuments]);
 
   useEffect(() => {
-    if (localDocuments.some((item) => item.id === docId)) return;
+    if (parentManaged || localDocuments.some((item) => item.id === docId)) return;
     syncLocalDocument({
       id: docId,
       title: fallbackDocumentTitle(docId),
       status,
       updatedAt: new Date().toISOString(),
     });
-  }, [docId, localDocuments, status, syncLocalDocument]);
+  }, [docId, localDocuments, status, syncLocalDocument, parentManaged]);
 
   const editor = useEditor({
     immediatelyRender: false,
     extensions: [
-      StarterKit, TextStyle, FontSize, BlockLayout, OrderedListStyle, FontFamily.configure({ types: ["textStyle"] }), Color, Highlight.configure({ multicolor: true }),
-      Underline, Subscript, Superscript, TaskList, TaskItem.configure({ nested: true }), Table.configure({ resizable: true }), TableRow, TableHeader, TableCell, Image.configure({ allowBase64: true }),
+      StarterKit, TextStyle, FontSize, BlockLayout, TextDirection, OrderedListStyle, TableStyle, FontFamily.configure({ types: ["textStyle"] }), Color, Highlight.configure({ multicolor: true }),
+      Underline, Subscript, Superscript, TaskList, TaskItem.configure({ nested: true }), Table.configure({ resizable: true }), TableRow, TableHeader, TableCell, Image.configure({ allowBase64: true }), ImageLayout,
       LinkExtension.configure({ openOnClick: false, autolink: true, defaultProtocol: "https" }), TextAlign.configure({ types: ["heading", "paragraph"] }), CharacterCount,
-      Placeholder.configure({ placeholder: "Belge metnini yazin veya @ ile kanun maddesi ekleyin..." }), Footnote, LawMention, DynamicField,
+      Typography, Placeholder.configure({ placeholder: "Belge metnini yazın veya @ ile kanun maddesi ekleyin..." }), Footnote, LawMention, DynamicField,
     ],
     content: initialContent ?? INITIAL_CONTENT,
     editorProps: {
@@ -1249,6 +2047,54 @@ export default function EditorUnified({
             const item = current.items[current.selected];
             editor?.chain().focus().insertContentAt({ from: current.from, to: current.to }, { type: "lawMention", attrs: item }).insertContent(" ").run();
             updateMention(null);
+            return true;
+          }
+        }
+
+        const slashCurrent = slashMenuRef.current;
+        if (slashCurrent) {
+          if (event.key === "ArrowDown") {
+            event.preventDefault();
+            updateSlashMenu({
+              ...slashCurrent,
+              selected: (slashCurrent.selected + 1) % slashCurrent.items.length,
+            });
+            return true;
+          }
+          if (event.key === "ArrowUp") {
+            event.preventDefault();
+            updateSlashMenu({
+              ...slashCurrent,
+              selected: (slashCurrent.selected + slashCurrent.items.length - 1) % slashCurrent.items.length,
+            });
+            return true;
+          }
+          if (event.key === "Escape") {
+            event.preventDefault();
+            updateSlashMenu(null);
+            return true;
+          }
+          if (event.key === "Enter" || event.key === "Tab") {
+            event.preventDefault();
+            const item = slashCurrent.items[slashCurrent.selected];
+            if (item) {
+              executeSlashCommand({
+                editor,
+                commandId: item.id,
+                range: { from: slashCurrent.from, to: slashCurrent.to },
+                openImagePicker: () => imageInputRef.current?.click(),
+                openFindReplace: () => {
+                  setIsFindBarOpen(true);
+                  window.setTimeout(() => findInputRef.current?.focus(), 0);
+                },
+                addCommentFromSelection: createCommentFromSelection,
+                addNoteFromPrompt: createDocumentNoteFromPrompt,
+                addBookmarkFromSelection: createDocumentBookmarkFromSelection,
+                addCrossReference: insertCrossReferenceFromPrompt,
+                setMessage,
+              });
+            }
+            updateSlashMenu(null);
             return true;
           }
         }
@@ -1361,7 +2207,7 @@ export default function EditorUnified({
         }
         const raw = dt.getData("application/x-jurix-snippet") || dt.getData("text/plain");
         if (!raw) return false;
-        let title = "Alinti"; let content = raw;
+        let title = "Alıntı"; let content = raw;
         try {
           if (raw.startsWith("{")) { const parsed = JSON.parse(raw) as { title?: string; content?: string }; title = parsed.title || title; content = parsed.content || ""; }
           else if (raw.includes("\n")) { const [h, ...rest] = raw.split("\n"); title = h || title; content = rest.join("\n"); }
@@ -1384,9 +2230,20 @@ export default function EditorUnified({
         canonicalPageMeta,
         canonicalComments,
         canonicalNotes,
+        canonicalSuggestions,
+        canonicalBookmarks,
+        canonicalBookmarkReferences,
       ),
     };
-  }, [canonicalComments, canonicalNotes, canonicalPageMeta, editor]);
+  }, [
+    canonicalBookmarkReferences,
+    canonicalBookmarks,
+    canonicalComments,
+    canonicalNotes,
+    canonicalPageMeta,
+    canonicalSuggestions,
+    editor,
+  ]);
 
   const applyEditorContent = useCallback((contentCandidate: unknown): boolean => {
     if (!editor) return false;
@@ -1397,13 +2254,22 @@ export default function EditorUnified({
       setHeaderText(pageMeta.headerText);
       setFooterText(pageMeta.footerText);
       setShowPageNumbers(pageMeta.showPageNumbers);
+      setPageOrientation(pageMeta.pageOrientation);
+      setPageMarginPreset(pageMeta.pageMarginPreset);
     } else {
       setHeaderText("");
       setFooterText("");
       setShowPageNumbers(false);
+      setPageOrientation("portrait");
+      setPageMarginPreset("normal");
     }
     setDocumentComments(extractDocumentCommentsFromContent(contentCandidate));
+    setDocumentBookmarks(extractDocumentBookmarksFromContent(contentCandidate));
+    setBookmarkReferences(
+      extractDocumentBookmarkReferencesFromContent(contentCandidate),
+    );
     setDocumentNotes(extractDocumentNotesFromContent(contentCandidate));
+    setSuggestions(extractDocumentRevisionsFromContent(contentCandidate));
     editor.commands.setContent(content);
     return true;
   }, [editor]);
@@ -1411,11 +2277,11 @@ export default function EditorUnified({
   const insertImageFile = useCallback((file: File) => {
     if (!editor) return;
     if (!file.type.startsWith("image/")) {
-      setMessage("Sadece gorsel dosyasi desteklenir.");
+      setMessage("Sadece görsel dosyası desteklenir.");
       return;
     }
     if (file.size > 8 * 1024 * 1024) {
-      setMessage("Gorsel boyutu 8MB sinirini asiyor.");
+      setMessage("Görsel boyutu 8MB sınırını aşıyor.");
       return;
     }
     const reader = new FileReader();
@@ -1435,12 +2301,36 @@ export default function EditorUnified({
   useEffect(() => {
     if (!editor) return;
 
+    const syncImageResizeHandle = () => {
+      if (!editor.isEditable || !editor.isActive("image")) {
+        setImageResizeHandle(null);
+        return;
+      }
+      const imageElement = getSelectedImageElement(editor);
+      if (!imageElement) {
+        setImageResizeHandle(null);
+        return;
+      }
+      const rect = imageElement.getBoundingClientRect();
+      setImageResizeHandle({
+        top: rect.bottom - 7,
+        left: rect.right - 7,
+      });
+    };
+
     const refreshComputedState = () => {
       const count =
         (editor.storage.characterCount as { words?: () => number })?.words?.() ??
         editor.getText().trim().split(/\s+/).filter(Boolean).length;
       setWordCount(count);
-      updateMention(mentionUi(editor, mentionSource));
+      syncImageResizeHandle();
+      const nextMention = mentionUi(editor, mentionSource);
+      updateMention(nextMention);
+      if (nextMention) {
+        updateSlashMenu(null);
+      } else {
+        updateSlashMenu(slashMenuUi(editor, SLASH_COMMANDS));
+      }
       setOutlineItems(collectOutlineItems(editor));
       const liveFindQuery = findQueryRef.current;
       if (liveFindQuery.trim()) {
@@ -1463,7 +2353,7 @@ export default function EditorUnified({
 
     const handleUpdate = () => {
       refreshComputedState();
-      if (!readOnly && mode === "edit" && status !== "FINAL" && status !== "ARCHIVED") {
+      if (!parentManaged && !readOnly && mode === "edit" && status !== "FINAL" && status !== "ARCHIVED") {
         if (autosaveRef.current) window.clearTimeout(autosaveRef.current);
         autosaveRef.current = window.setTimeout(async () => {
           setSaveState("saving");
@@ -1511,11 +2401,18 @@ export default function EditorUnified({
     };
 
     const handleSelectionUpdate = () => {
-      updateMention(mentionUi(editor, mentionSource));
+      syncImageResizeHandle();
+      const nextMention = mentionUi(editor, mentionSource);
+      updateMention(nextMention);
+      if (nextMention) {
+        updateSlashMenu(null);
+      } else {
+        updateSlashMenu(slashMenuUi(editor, SLASH_COMMANDS));
+      }
     };
 
     refreshComputedState();
-    onChange?.({
+    if (!parentManaged) onChange?.({
       json: editor.getJSON() as JSONContent,
       html: editor.getHTML(),
       text: editor.getText(),
@@ -1530,7 +2427,7 @@ export default function EditorUnified({
       editor.off("update", handleUpdate);
       editor.off("selectionUpdate", handleSelectionUpdate);
     };
-  }, [apiAvailable, buildCanonicalTree, collectFindMatches, collectOutlineItems, docId, draftKey, editor, mentionSource, mode, onChange, readOnly, status, syncLocalDocument, updateMention]);
+  }, [apiAvailable, buildCanonicalTree, collectFindMatches, collectOutlineItems, docId, draftKey, editor, mentionSource, mode, onChange, parentManaged, readOnly, status, syncLocalDocument, updateMention, updateSlashMenu]);
 
   useEffect(() => {
     if (!editor) return;
@@ -1562,21 +2459,21 @@ export default function EditorUnified({
   }, []);
 
   useEffect(() => {
-    if (!editor || hydratedDraftRef.current) return;
+    if (parentManaged || !editor || hydratedDraftRef.current) return;
     hydratedDraftRef.current = true;
     try {
       const raw = window.localStorage.getItem(draftKey);
       if (!raw) return;
       const parsed = JSON.parse(raw) as { canonical?: { content?: JSONContent } };
       if (!parsed.canonical?.content) return;
-      const hasRealContent = editor.getText().trim() && editor.getText().trim() !== "Belge metnini yazin...";
+      const hasRealContent = editor.getText().trim() && editor.getText().trim() !== "Belge metnini yazın...";
       if (hasRealContent) return;
       if (!applyEditorContent(parsed.canonical.content)) return;
-      setMessage("Yerel draft geri yuklendi.");
+      setMessage("Yerel draft geri yüklendi.");
     } catch {
       // ignore malformed draft payload
     }
-  }, [applyEditorContent, draftKey, editor]);
+  }, [applyEditorContent, draftKey, editor, parentManaged]);
 
   const insertSnippet = useCallback((title: string, content: string, pos?: number) => {
     if (!editor) return;
@@ -1591,7 +2488,7 @@ export default function EditorUnified({
     if (rawHref === null) return;
     const href = normalizeEditorLinkHref(rawHref);
     if (!href) {
-      setMessage("Gecersiz veya guvensiz baglanti adresi.");
+      setMessage("Geçersiz veya güvensiz bağlantı adresi.");
       return;
     }
     editor.chain().focus().extendMarkRange("link").setLink({ href }).run();
@@ -1601,7 +2498,7 @@ export default function EditorUnified({
     if (!editor || !enableLegacyEvents) return;
     const handler = (event: Event) => {
       const e = event as CustomEvent<{ title?: string; content?: string; pos?: number }>;
-      insertSnippet(e.detail?.title || "Alinti", e.detail?.content || "", e.detail?.pos);
+      insertSnippet(e.detail?.title || "Alıntı", e.detail?.content || "", e.detail?.pos);
     };
     window.addEventListener("jurix:insert-text", handler);
     window.addEventListener("jurix:drop-text", handler);
@@ -1696,7 +2593,7 @@ export default function EditorUnified({
     if (!apiAvailable) {
       setHasWriteLease(true);
       setSaveState("offline");
-      setMessage("Yerel duzenleme modu aktif: kilit, export ve paylasim API baglantisi olmadan sinirli calisir.");
+      setMessage("Yerel düzenleme modu aktif: kilit, export ve paylaşım API bağlantısı olmadan sınırlı çalışır.");
       return;
     }
     let active = true;
@@ -1712,7 +2609,7 @@ export default function EditorUnified({
         setHasWriteLease(false);
         setCurrentLock(null);
         setMode("preview");
-        setMessage("Yazma kilidi alinamadi. Belge onizleme modunda acildi.");
+        setMessage("Yazma kilidi alınamadı. Belge önizleme modunda açıldı.");
         return;
       }
       setHasWriteLease(true);
@@ -1734,7 +2631,7 @@ export default function EditorUnified({
           setHasWriteLease(false);
           setCurrentLock(null);
           setMode("preview");
-          setMessage("Yazma kilidi yenilenemedi. Onizleme moduna gecildi.");
+          setMessage("Yazma kilidi yenilenemedi. Önizleme moduna geçildi.");
         });
       }, 90_000);
     };
@@ -1837,10 +2734,11 @@ export default function EditorUnified({
 
   useEffect(() => {
     if (!suggestionMode) return;
-    setMessage("Oneri modu acik: degisiklikleri suggestion paneline not etmeyi unutmayin.");
+    setMessage("Öneri modu açık: değişiklikleri suggestion paneline not etmeyi unutmayın.");
   }, [suggestionMode]);
 
   const syncCanonicalBeforePreviewOrExport = useCallback(async () => {
+    if (parentManaged) return;
     if (!apiAvailable || !editor) return;
     if (status === "FINAL" || status === "ARCHIVED") return;
     const canonical = buildCanonicalTree();
@@ -1853,7 +2751,7 @@ export default function EditorUnified({
         recoveredFromCrash: false,
       }),
     }).catch(() => null);
-  }, [apiAvailable, buildCanonicalTree, docId, editor, status]);
+  }, [apiAvailable, buildCanonicalTree, docId, editor, status, parentManaged]);
 
   useEffect(() => {
     if (layout !== "full" || mode !== "preview") return;
@@ -1897,10 +2795,10 @@ export default function EditorUnified({
           if (!editor) return;
           const html = `<!doctype html><html><head><meta charset=\"utf-8\"/></head><body>${editor.getHTML()}</body></html>`;
           downloadBlob(`belge-${docId}.doc`, new Blob([html], { type: "application/msword;charset=utf-8" }));
-          setMessage("Yerel DOCX cikti olusturuldu.");
+          setMessage("Yerel Word (.doc) çıktısı oluşturuldu.");
         } else {
           setMode("preview");
-          setMessage("PDF export API baglantisi olmadan kullanilamiyor. Tarayicidan yazdir secenegini kullanin.");
+          setMessage("PDF export API bağlantısı olmadan kullanılamıyor. Tarayıcıdan yazdır seçeneğini kullanın.");
         }
         return;
       }
@@ -1912,11 +2810,11 @@ export default function EditorUnified({
         method: "POST",
         body: JSON.stringify({}),
       }).catch(() => {
-        setMessage("Export istegi basarisiz.");
+        setMessage("Export isteği başarısız.");
         return null;
       });
       if (!requested) {
-        setMessage("Export API yanit vermedi.");
+        setMessage("Export API yanıt vermedi.");
         return;
       }
       await refreshExports();
@@ -1940,7 +2838,7 @@ export default function EditorUnified({
     try {
       if (!apiAvailable) {
         setNewLink(`${window.location.origin}/editor/${docId}`);
-        setMessage("Yerel modda genel paylasim linki uretilmez. Sadece sayfa adresi olusturuldu.");
+        setMessage("Yerel modda genel paylaşım linki üretilmez. Sadece sayfa adresi oluşturuldu.");
         return;
       }
       const created = await apiRequest<{ publicUrl?: string }>(`/documents/${docId}/share-links`, {
@@ -1948,7 +2846,7 @@ export default function EditorUnified({
         body: JSON.stringify({ permission, expiresInHours: 72 }),
       }).catch(() => null);
       if (!created?.publicUrl) {
-        setMessage("Paylasim linki olusturulamadi.");
+        setMessage("Paylaşım linki oluşturulamadı.");
         return;
       }
       setNewLink(created.publicUrl);
@@ -1962,9 +2860,9 @@ export default function EditorUnified({
     if (!newLink) return;
     try {
       await navigator.clipboard.writeText(newLink);
-      setMessage("Paylasim linki kopyalandi.");
+      setMessage("Paylaşım linki kopyalandı.");
     } catch {
-      setMessage("Paylasim linki kopyalanamadi; manuel olarak secip kopyalayin.");
+      setMessage("Paylaşım linki kopyalanamadı; manuel olarak seçip kopyalayın.");
     }
   }, [newLink]);
 
@@ -1984,7 +2882,7 @@ export default function EditorUnified({
   const downloadExport = useCallback(
     async (exportId: string) => {
       if (!apiAvailable) {
-        setMessage("Yerel modda kuyruk export indirme kullanilamaz.");
+        setMessage("Yerel modda kuyruk export indirme kullanılamaz.");
         return;
       }
       setDownloadingExportId(exportId);
@@ -1993,7 +2891,7 @@ export default function EditorUnified({
           `/documents/${docId}/exports/${exportId}/signed-url`,
         ).catch(() => null);
         if (!signed?.signedUrl) {
-          setMessage("Export indirme linki olusturulamadi.");
+          setMessage("Export indirme linki oluşturulamadı.");
           return;
         }
         window.open(signed.signedUrl, "_blank", "noopener,noreferrer");
@@ -2001,7 +2899,7 @@ export default function EditorUnified({
           method: "POST",
           body: JSON.stringify({}),
         }).catch(() => null);
-        setMessage("Export indirme baslatildi.");
+        setMessage("Export indirme başlatıldı.");
       } finally {
         setDownloadingExportId(null);
       }
@@ -2013,7 +2911,7 @@ export default function EditorUnified({
     async (shareLinkId: string) => {
       if (!apiAvailable) {
         setLinks((prev) => prev.filter((item) => item.id !== shareLinkId));
-        setMessage("Yerel modda paylasim kaydi sadece listeden kaldirildi.");
+        setMessage("Yerel modda paylaşım kaydı sadece listeden kaldırıldı.");
         return;
       }
       setRevokingShareId(shareLinkId);
@@ -2035,7 +2933,7 @@ export default function EditorUnified({
       if (nextStatus === status) return;
       const allowed = DOC_STATUS_TRANSITIONS[status] || [];
       if (!allowed.includes(nextStatus)) {
-        setMessage(`Durum gecisi gecersiz: ${status} -> ${nextStatus}`);
+        setMessage(`Durum gecisi geçersiz: ${status} -> ${nextStatus}`);
         return;
       }
       if (!apiAvailable) {
@@ -2045,7 +2943,7 @@ export default function EditorUnified({
           status: nextStatus,
           updatedAt: new Date().toISOString(),
         });
-        setMessage(`Yerel modda durum ${nextStatus} olarak guncellendi.`);
+        setMessage(`Yerel modda durum ${nextStatus} olarak güncellendi.`);
         return;
       }
       const updated = await apiRequest<{ status?: DocStatus }>(
@@ -2056,7 +2954,7 @@ export default function EditorUnified({
         },
       ).catch(() => null);
       if (!updated?.status) {
-        setMessage("Durum guncellenemedi.");
+        setMessage("Durum güncellenemedi.");
         return;
       }
       setStatus(updated.status);
@@ -2065,7 +2963,7 @@ export default function EditorUnified({
         status: updated.status,
         updatedAt: new Date().toISOString(),
       });
-      setMessage(`Durum ${updated.status} olarak guncellendi.`);
+      setMessage(`Durum ${updated.status} olarak güncellendi.`);
     },
     [apiAvailable, docId, status, syncLocalDocument],
   );
@@ -2080,7 +2978,7 @@ export default function EditorUnified({
         updatedAt: new Date().toISOString(),
       });
       setMode("preview");
-      setMessage("Yerel modda belge final olarak isaretlendi.");
+      setMessage("Yerel modda belge final olarak işaretlendi.");
       return;
     }
     const finalized = await apiRequest<{ status?: DocStatus }>(
@@ -2108,11 +3006,11 @@ export default function EditorUnified({
   const restoreVersion = useCallback(
     async (version: DocumentVersionItem) => {
       if (status === "FINAL" || status === "ARCHIVED") {
-        setMessage("Final/Arsiv belgede geri yukleme icin once Draft kopyasi olusturun.");
+        setMessage("Final/Arşiv belgede geri yükleme için önce Draft kopyası oluşturun.");
         return;
       }
       if (!apiAvailable) {
-        setMessage("Versiyon geri yukleme yalnizca sunucu modunda kullanilabilir.");
+        setMessage("Versiyon geri yükleme yalnızca sunucu modunda kullanılabilir.");
         return;
       }
       setRestoringVersionId(version.id);
@@ -2126,7 +3024,7 @@ export default function EditorUnified({
           body: JSON.stringify({}),
         }).catch(() => null);
         if (!restored) {
-          setMessage("Versiyon geri yuklenemedi.");
+          setMessage("Versiyon geri yüklenemedi.");
           return;
         }
         if (editor) {
@@ -2142,7 +3040,7 @@ export default function EditorUnified({
         await refreshVersions();
         await refreshDocumentList();
         setSaveState("saved");
-        setMessage(`v${version.versionNumber} surumu geri yuklendi.`);
+        setMessage(`v${version.versionNumber} sürümü geri yüklendi.`);
       } finally {
         setRestoringVersionId(null);
       }
@@ -2172,7 +3070,7 @@ export default function EditorUnified({
       body: JSON.stringify({}),
     }).catch(() => null);
     if (!next?.id) {
-      setMessage("Yeni draft olusturulamadi.");
+      setMessage("Yeni draft oluşturulamadı.");
       return;
     }
     window.location.assign(`/editor/${next.id}`);
@@ -2183,11 +3081,11 @@ export default function EditorUnified({
       if (!editor) return;
       const content = extractTemplateContent(template);
       if (!content) {
-        setMessage("Template icerigi okunamadi.");
+        setMessage("Template içeriği okunamadi.");
         return;
       }
       if (!applyEditorContent(content)) {
-        setMessage("Template icerigi gecersiz.");
+        setMessage("Template içeriği geçersiz.");
         return;
       }
       setMessage(`Template uygulandi: ${template.name}`);
@@ -2243,7 +3141,7 @@ export default function EditorUnified({
       editor.chain().focus().sinkListItem("listItem").run() ||
       editor.chain().focus().sinkListItem("taskItem").run();
     if (!handled) {
-      setMessage("Girinti artirmak icin bir liste satiri secin.");
+      setMessage("Girinti artırmak için bir liste satırı seçin.");
     }
   }, [editor]);
 
@@ -2253,7 +3151,7 @@ export default function EditorUnified({
       editor.chain().focus().liftListItem("listItem").run() ||
       editor.chain().focus().liftListItem("taskItem").run();
     if (!handled) {
-      setMessage("Girinti azaltmak icin bir alt liste satiri secin.");
+      setMessage("Girinti azaltmak için bir alt liste satırı seçin.");
     }
   }, [editor]);
 
@@ -2275,6 +3173,19 @@ export default function EditorUnified({
     },
     [updateActiveBlockAttributes],
   );
+
+  const setTextDirection = useCallback(
+    (direction: TextDirectionValue) => {
+      updateActiveBlockAttributes({ dir: direction });
+      setMessage(direction === "rtl" ? "Metin yönü: Sağdan sola." : "Metin yönü: Soldan sağa.");
+    },
+    [updateActiveBlockAttributes],
+  );
+
+  const clearTextDirection = useCallback(() => {
+    updateActiveBlockAttributes({ dir: null });
+    setMessage("Metin yönü otomatik.");
+  }, [updateActiveBlockAttributes]);
 
   const adjustParagraphSpacing = useCallback(
     (delta: number) => {
@@ -2352,8 +3263,8 @@ export default function EditorUnified({
     editor.chain().focus().insertContent(tocContent).run();
     setMessage(
       outlineItems.length
-        ? `${outlineItems.length} basliktan icindekiler eklendi.`
-        : "Belgede baslik olmadigi icin yonlendirme metni eklendi.",
+        ? `${outlineItems.length} başlıktan içindekiler eklendi.`
+        : "Belgede başlık olmadığı için yönlendirme metni eklendi.",
     );
     setOpenToolbarMenu(null);
   }, [editor, outlineItems]);
@@ -2366,7 +3277,7 @@ export default function EditorUnified({
       : [];
     const range = findTableOfContentsRange(rootContent);
     if (!range) {
-      setMessage("Guncellenecek icindekiler bulunamadi. Once 'Icindekiler Ekle' kullanin.");
+      setMessage("Güncellenecek içindekiler bulunamadı. Önce 'İçindekiler Ekle' kullanın.");
       return;
     }
 
@@ -2392,12 +3303,12 @@ export default function EditorUnified({
       editor.view.dispatch(transaction.scrollIntoView());
       setMessage(
         outlineItems.length
-          ? `${outlineItems.length} baslikla icindekiler guncellendi.`
-          : "Icindekiler baslik bulunmadigi icin yonlendirme metniyle guncellendi.",
+          ? `${outlineItems.length} başlıkla içindekiler güncellendi.`
+          : "İçindekiler başlık bulunmadığı için yönlendirme metniyle güncellendi.",
       );
       setOpenToolbarMenu(null);
     } catch {
-      setMessage("Icindekiler guncellenirken bir hata olustu.");
+      setMessage("İçindekiler güncellenirken bir hata oluştu.");
     }
   }, [editor, outlineItems]);
 
@@ -2409,58 +3320,511 @@ export default function EditorUnified({
     (style: OrderedListStyleValue) => {
       if (!editor) return;
       const normalized = normalizeOrderedListStyle(style);
+      const legalHierarchy = normalizeOrderedListLegalHierarchy(
+        editor.getAttributes("orderedList").legalHierarchy,
+      );
       let chain = editor.chain().focus();
       if (!editor.isActive("orderedList")) {
         chain = chain.toggleOrderedList();
       }
-      chain.updateAttributes("orderedList", { listStyleType: normalized }).run();
-      setMessage(`Numaralandirma bicimi: ${normalized}`);
+      chain
+        .updateAttributes("orderedList", {
+          listStyleType: normalized,
+          legalHierarchy,
+        })
+        .run();
+      setMessage(`Numaralandırma biçimi: ${normalized}`);
     },
     [editor],
   );
+
+  const setOrderedListLegalHierarchy = useCallback(
+    (enabled: boolean) => {
+      if (!editor) return;
+      const listStyleType = normalizeOrderedListStyle(
+        editor.getAttributes("orderedList").listStyleType,
+      );
+      let chain = editor.chain().focus();
+      if (!editor.isActive("orderedList")) {
+        chain = chain.toggleOrderedList();
+      }
+      chain
+        .updateAttributes("orderedList", {
+          listStyleType,
+          legalHierarchy: enabled,
+        })
+        .run();
+      setMessage(
+        enabled
+          ? "Hukuki çok seviyeli numaralandırma aktif."
+          : "Hukuki çok seviyeli numaralandırma kapatıldı.",
+      );
+    },
+    [editor],
+  );
+
+  const setTableStylePreset = useCallback(
+    (preset: TableStylePresetValue) => {
+      if (!editor) return;
+      if (!editor.isActive("table")) {
+        setMessage("Tablo stili için önce bir tablo hücresini seçin.");
+        return;
+      }
+      const normalized = normalizeTableStylePreset(preset);
+      editor.chain().focus().updateAttributes("table", { tableStyle: normalized }).run();
+      const label =
+        normalized === "compact"
+          ? "Kompakt"
+          : normalized === "airy"
+            ? "Ferah"
+            : "Standart";
+      setMessage(`Tablo stili: ${label}`);
+    },
+    [editor],
+  );
+
+  const toggleTableHeaderRow = useCallback(() => {
+    if (!editor) return;
+    const handled = editor.chain().focus().toggleHeaderRow().run();
+    if (!handled) {
+      setMessage("Başlık satırı için önce bir tablo seçin.");
+      return;
+    }
+    setMessage("Tablo başlık satırı güncellendi.");
+  }, [editor]);
+
+  const toggleTableHeaderColumn = useCallback(() => {
+    if (!editor) return;
+    const handled = editor.chain().focus().toggleHeaderColumn().run();
+    if (!handled) {
+      setMessage("Başlık sütunu için önce bir tablo seçin.");
+      return;
+    }
+    setMessage("Tablo başlık sütunu güncellendi.");
+  }, [editor]);
+
+  const mergeTableCells = useCallback(() => {
+    if (!editor) return;
+    const handled = editor.chain().focus().mergeCells().run();
+    if (!handled) {
+      setMessage("Hücre birleştirmek için bitişik hücreleri seçin.");
+      return;
+    }
+    setMessage("Seçili hücreler birleştirildi.");
+  }, [editor]);
+
+  const splitTableCell = useCallback(() => {
+    if (!editor) return;
+    const handled = editor.chain().focus().splitCell().run();
+    if (!handled) {
+      setMessage("Bölmek için önce bir birleşik hücre seçin.");
+      return;
+    }
+    setMessage("Hücre bölündü.");
+  }, [editor]);
+
+  const setImageAlignment = useCallback(
+    (align: ImageAlignValue) => {
+      if (!editor) return;
+      if (!editor.isActive("image")) {
+        setMessage("Görsel hizalamak için önce bir görsel seçin.");
+        return;
+      }
+      const normalized = normalizeImageAlign(align);
+      editor.chain().focus().updateAttributes("image", { align: normalized }).run();
+      const label =
+        normalized === "center" ? "Ortala" : normalized === "right" ? "Sağa yasla" : "Sola yasla";
+      setMessage(`Görsel hizalama: ${label}`);
+    },
+    [editor],
+  );
+
+  const setImageWidthPercent = useCallback(
+    (widthPercent: number) => {
+      if (!editor) return;
+      if (!editor.isActive("image")) {
+        setMessage("Görsel boyutlandırmak için önce bir görsel seçin.");
+        return;
+      }
+      const normalized = normalizeImageWidthPercent(widthPercent);
+      editor.chain().focus().updateAttributes("image", { widthPercent: normalized }).run();
+      setMessage(`Görsel genişliği: %${normalized}`);
+    },
+    [editor],
+  );
+
+  const adjustImageWidthPercent = useCallback(
+    (delta: number) => {
+      if (!editor) return;
+      if (!editor.isActive("image")) {
+        setMessage("Görsel boyutlandırmak için önce bir görsel seçin.");
+        return;
+      }
+      const current = normalizeImageWidthPercent(editor.getAttributes("image").widthPercent);
+      const next = normalizeImageWidthPercent(current + delta);
+      editor.chain().focus().updateAttributes("image", { widthPercent: next }).run();
+      setMessage(`Görsel genişliği: %${next}`);
+    },
+    [editor],
+  );
+
+  const setImageWidthFromPrompt = useCallback(() => {
+    if (!editor) return;
+    if (!editor.isActive("image")) {
+      setMessage("Özel genişlik için önce bir görsel seçin.");
+      return;
+    }
+    const current = normalizeImageWidthPercent(editor.getAttributes("image").widthPercent);
+    const raw = window.prompt("Görsel genişliği (%)", String(current));
+    if (raw === null) return;
+    const parsed = Number.parseFloat(raw.replace("%", "").trim());
+    if (!Number.isFinite(parsed)) {
+      setMessage("Geçerli bir yüzde değeri girin.");
+      return;
+    }
+    const next = normalizeImageWidthPercent(parsed);
+    editor.chain().focus().updateAttributes("image", { widthPercent: next }).run();
+    setMessage(`Görsel genişliği: %${next}`);
+  }, [editor]);
+
+  const refreshImageResizeHandle = useCallback(() => {
+    if (!editor || !editor.isEditable) {
+      setImageResizeHandle(null);
+      return;
+    }
+    const imageElement = getSelectedImageElement(editor);
+    if (!imageElement) {
+      setImageResizeHandle(null);
+      return;
+    }
+    const rect = imageElement.getBoundingClientRect();
+    setImageResizeHandle({
+      top: rect.bottom - 7,
+      left: rect.right - 7,
+    });
+  }, [editor]);
+
+  const startImageResizeDrag = useCallback(
+    (event: ReactMouseEvent<HTMLButtonElement>) => {
+      if (!editor || !editor.isEditable) return;
+      const imageElement = getSelectedImageElement(editor);
+      if (!imageElement) {
+        setMessage("Boyutlandırmak için önce bir görsel seçin.");
+        return;
+      }
+      const container =
+        imageElement.closest(".ProseMirror") ||
+        imageElement.closest("[data-editor-canvas]") ||
+        editor.view.dom;
+      const containerRect = container instanceof HTMLElement ? container.getBoundingClientRect() : null;
+      const containerWidthPx = Math.max(containerRect?.width ?? 0, 160);
+      const startWidthPercent = normalizeImageWidthPercent(editor.getAttributes("image").widthPercent);
+
+      event.preventDefault();
+      event.stopPropagation();
+      setImageResizeActive(true);
+      imageResizeDragRef.current = {
+        startX: event.clientX,
+        startWidthPercent,
+        containerWidthPx,
+      };
+
+      const onMouseMove = (moveEvent: MouseEvent) => {
+        const drag = imageResizeDragRef.current;
+        if (!drag || !editor?.isEditable) return;
+        const deltaX = moveEvent.clientX - drag.startX;
+        const deltaPercent = (deltaX / drag.containerWidthPx) * 100;
+        const next = normalizeImageWidthPercent(drag.startWidthPercent + deltaPercent);
+        editor.chain().focus().updateAttributes("image", { widthPercent: next }).run();
+      };
+
+      const onMouseUp = () => {
+        const finalWidth = normalizeImageWidthPercent(editor.getAttributes("image").widthPercent);
+        setImageResizeActive(false);
+        imageResizeDragRef.current = null;
+        window.removeEventListener("mousemove", onMouseMove);
+        window.removeEventListener("mouseup", onMouseUp);
+        setMessage(`Görsel genişliği: %${finalWidth}`);
+      };
+
+      window.addEventListener("mousemove", onMouseMove);
+      window.addEventListener("mouseup", onMouseUp);
+    },
+    [editor],
+  );
+
+  useEffect(() => {
+    if (!imageResizeHandle) return;
+    const reposition = () => {
+      refreshImageResizeHandle();
+    };
+    window.addEventListener("scroll", reposition, true);
+    window.addEventListener("resize", reposition);
+    return () => {
+      window.removeEventListener("scroll", reposition, true);
+      window.removeEventListener("resize", reposition);
+    };
+  }, [imageResizeHandle, refreshImageResizeHandle]);
+
+  const insertImageCaptionFromPrompt = useCallback(() => {
+    if (!editor) return;
+    if (!editor.isActive("image")) {
+      setMessage("Açıklama eklemek için önce bir görsel seçin.");
+      return;
+    }
+    const input = window.prompt("Görsel açıklaması", "");
+    if (input === null) return;
+    const caption = input.trim();
+    const selectionTo = editor.state.selection.to;
+    const activeAlign = normalizeImageAlign(editor.getAttributes("image").align);
+    editor.chain().focus().updateAttributes("image", { caption: caption || null }).run();
+    if (!caption) {
+      setMessage("Görsel açıklaması temizlendi.");
+      return;
+    }
+    const textAlign = activeAlign === "right" ? "right" : activeAlign === "center" ? "center" : "left";
+    editor
+      .chain()
+      .focus()
+      .insertContentAt(selectionTo, {
+        type: "paragraph",
+        attrs: { textAlign },
+        content: [{ type: "text", text: caption }],
+      })
+      .run();
+    setMessage("Görsel açıklaması eklendi.");
+  }, [editor]);
 
   const createSuggestion = useCallback(() => {
     if (!editor) return;
     const { from, to, empty } = editor.state.selection;
     if (empty) {
-      setMessage("Oneri icin once bir metin secin.");
+      setMessage("Öneri için önce bir metin seçin.");
       return;
     }
     const selectedText = editor.state.doc.textBetween(from, to, "\n", "\0").trim();
     if (!selectedText) {
-      setMessage("Secilen metin bos.");
+      setMessage("Seçilen metin boş.");
       return;
     }
-    const proposedText = window.prompt("Onerilen yeni metin", selectedText);
+    const proposedText = window.prompt("Önerilen yeni metin", selectedText);
     if (proposedText === null) return;
-    const note = window.prompt("Kisa not (opsiyonel)", "") || "";
-    setSuggestions((prev) => [
-      {
-        id: `s-${Date.now().toString(36)}`,
-        selectedText,
-        proposedText: proposedText.trim(),
-        note: note.trim(),
-        createdAt: new Date().toISOString(),
-      },
-      ...prev,
-    ]);
-    setMessage("Oneri eklendi.");
+    const note = window.prompt("Kısa not (opsiyonel)", "") || "";
+    const nowIso = new Date().toISOString();
+    setSuggestions((prev) =>
+      normalizeDocumentRevisions([
+        {
+          id: `rv-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+          selectedText,
+          proposedText: proposedText.trim(),
+          note: note.trim(),
+          createdAt: nowIso,
+          status: "OPEN",
+          source: "MANUAL",
+          from,
+          to,
+        },
+        ...prev,
+      ]),
+    );
+    setMessage("Öneri eklendi.");
   }, [editor]);
+
+  const handleEditorContextMenu = useCallback((event: ReactMouseEvent<HTMLDivElement>) => {
+    if (!editor || !editor.isEditable) return;
+    const { from, to, empty } = editor.state.selection;
+    if (empty) return;
+    const selectedText = editor.state.doc.textBetween(from, to, "\n", "\0").trim();
+    if (!selectedText) return;
+    event.preventDefault();
+    setContextMenuState({
+      x: event.clientX,
+      y: event.clientY,
+      from,
+      to,
+      selectedText,
+    });
+  }, [editor]);
+
+  const runContextAiRewrite = useCallback(async (action: AiRewriteAction) => {
+    const payload = contextMenuState;
+    if (!payload) return;
+    const meta = AI_REWRITE_ACTION_META[action];
+    if (!meta) return;
+    setContextMenuState(null);
+    setAiRewriteLoading(true);
+    try {
+      const response = await fetch("/api/editor/rewrite", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action,
+          text: payload.selectedText,
+          instruction: meta.instruction,
+          locale: "tr-TR",
+        }),
+      });
+      const data = (await response.json().catch(() => null)) as {
+        outputText?: string;
+        error?: string;
+      } | null;
+      if (!response.ok || !data?.outputText) {
+        const detail = data?.error ? ` (${data.error})` : "";
+        setMessage(`AI dönüşümü tamamlanamadı${detail}.`);
+        return;
+      }
+      setAiRewriteResult({
+        id: `ai-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+        action,
+        actionLabel: meta.label,
+        selectedText: payload.selectedText,
+        outputText: data.outputText.trim(),
+        from: payload.from,
+        to: payload.to,
+        createdAt: new Date().toISOString(),
+      });
+      setMessage(`${meta.label} sonucu hazır.`);
+      setActiveInspectorTab("suggestions");
+    } catch {
+      setMessage("AI servis bağlantısı başarısız oldu.");
+    } finally {
+      setAiRewriteLoading(false);
+    }
+  }, [contextMenuState]);
+
+  const copyAiRewriteResult = useCallback(async () => {
+    if (!aiRewriteResult?.outputText) return;
+    try {
+      await navigator.clipboard.writeText(aiRewriteResult.outputText);
+      setMessage("AI sonucu panoya kopyalandı.");
+    } catch {
+      setMessage("AI sonucu panoya kopyalanamadı.");
+    }
+  }, [aiRewriteResult?.outputText]);
+
+  const saveAiRewriteAsSuggestion = useCallback(() => {
+    if (!aiRewriteResult?.outputText) return;
+    setSuggestions((prev) =>
+      normalizeDocumentRevisions([
+        {
+          id: `rv-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+          selectedText: aiRewriteResult.selectedText,
+          proposedText: aiRewriteResult.outputText,
+          note: aiRewriteResult.actionLabel,
+          createdAt: new Date().toISOString(),
+          status: "OPEN",
+          source: "AI",
+          from: aiRewriteResult.from,
+          to: aiRewriteResult.to,
+        },
+        ...prev,
+      ]),
+    );
+    setActiveInspectorTab("suggestions");
+    setMessage("AI önerisi revizyon listesine eklendi.");
+  }, [aiRewriteResult]);
+
+  const applyAiRewriteResult = useCallback(() => {
+    if (!editor || !aiRewriteResult?.outputText) return;
+    const maxPos = Math.max(1, editor.state.doc.content.size);
+    const from = clampNumber(aiRewriteResult.from, 1, maxPos);
+    const to = clampNumber(aiRewriteResult.to, from, maxPos);
+    editor.chain().focus().insertContentAt({ from, to }, aiRewriteResult.outputText).run();
+    const nowIso = new Date().toISOString();
+    setSuggestions((prev) =>
+      normalizeDocumentRevisions([
+        {
+          id: `rv-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+          selectedText: aiRewriteResult.selectedText,
+          proposedText: aiRewriteResult.outputText,
+          note: aiRewriteResult.actionLabel,
+          createdAt: aiRewriteResult.createdAt,
+          status: "ACCEPTED",
+          source: "AI",
+          resolvedAt: nowIso,
+          from,
+          to,
+        },
+        ...prev,
+      ]),
+    );
+    setMessage("AI önerisi belgeye uygulandı.");
+  }, [aiRewriteResult, editor]);
+
+  const rejectSuggestion = useCallback((suggestionId: string) => {
+    const nowIso = new Date().toISOString();
+    setSuggestions((prev) =>
+      normalizeDocumentRevisions(
+        prev.map((item) =>
+          item.id === suggestionId
+            ? {
+                ...item,
+                status: "REJECTED",
+                resolvedAt: nowIso,
+              }
+            : item,
+        ),
+      ),
+    );
+    setMessage("Revizyon reddedildi.");
+  }, []);
+
+  const acceptSuggestion = useCallback(
+    (suggestionId: string) => {
+      if (!editor || !editor.isEditable) {
+        setMessage("Revizyon uygulamak için düzenleme moduna geçin.");
+        return;
+      }
+      const target = suggestions.find((item) => item.id === suggestionId);
+      if (!target || target.status !== "OPEN") return;
+      if (typeof target.from !== "number" || typeof target.to !== "number") {
+        setMessage("Revizyon konumu bulunamadı.");
+        return;
+      }
+
+      const maxPos = Math.max(1, editor.state.doc.content.size);
+      const from = clampNumber(target.from, 1, maxPos);
+      const to = clampNumber(target.to, from, maxPos);
+      const currentText = editor.state.doc.textBetween(from, to, "\n", "\0").trim();
+      if (currentText && currentText !== target.selectedText.trim()) {
+        setMessage("Metin değiştiği için revizyon güvenli uygulanamadı.");
+        return;
+      }
+
+      editor.chain().focus().insertContentAt({ from, to }, target.proposedText).run();
+      const nowIso = new Date().toISOString();
+      setSuggestions((prev) =>
+        normalizeDocumentRevisions(
+          prev.map((item) =>
+            item.id === suggestionId
+              ? {
+                  ...item,
+                  status: "ACCEPTED",
+                  resolvedAt: nowIso,
+                }
+              : item,
+          ),
+        ),
+      );
+      setMessage("Revizyon kabul edilip belgeye uygulandı.");
+    },
+    [editor, suggestions],
+  );
 
   const createCommentFromSelection = useCallback(() => {
     if (!editor) return;
     if (!editor.isEditable) {
-      setMessage("Yorum eklemek icin duzenleme moduna gecin.");
+      setMessage("Yorum eklemek için düzenleme moduna geçin.");
       return;
     }
     const { from, to, empty } = editor.state.selection;
     if (empty) {
-      setMessage("Yorum icin once bir metin secin.");
+      setMessage("Yorum için önce bir metin seçin.");
       return;
     }
     const selectedText = editor.state.doc.textBetween(from, to, "\n", "\0").trim();
     if (!selectedText) {
-      setMessage("Secilen metin bos.");
+      setMessage("Seçilen metin boş.");
       return;
     }
     const bodyRaw = window.prompt("Yorum", "");
@@ -2472,6 +3836,7 @@ export default function EditorUnified({
       selectedText,
       createdAt: nowIso,
       resolved: false,
+      replies: [],
       from,
       to,
     };
@@ -2484,7 +3849,7 @@ export default function EditorUnified({
     (comment: DocumentComment) => {
       if (!editor) return;
       if (typeof comment.from !== "number" || typeof comment.to !== "number") {
-        setMessage("Yorum secim konumu bulunamadi.");
+        setMessage("Yorum seçim konumu bulunamadı.");
         return;
       }
       const maxPos = Math.max(1, editor.state.doc.content.size);
@@ -2508,18 +3873,156 @@ export default function EditorUnified({
     );
   }, []);
 
+  const addCommentReply = useCallback((commentId: string) => {
+    const bodyRaw = window.prompt("Yorum yanıtı", "");
+    if (bodyRaw === null || !bodyRaw.trim()) return;
+    const nowIso = new Date().toISOString();
+    const reply = {
+      id: `rp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      body: bodyRaw.trim(),
+      createdAt: nowIso,
+    };
+    setDocumentComments((prev) =>
+      prev.map((item) => {
+        if (item.id !== commentId) return item;
+        const replies = [...(item.replies || []), reply];
+        return {
+          ...item,
+          replies,
+        };
+      }),
+    );
+    setMessage("Yanıt eklendi.");
+  }, []);
+
   const removeComment = useCallback((commentId: string) => {
     setDocumentComments((prev) => prev.filter((item) => item.id !== commentId));
   }, []);
 
+  const createDocumentBookmarkFromSelection = useCallback(() => {
+    if (!editor) return;
+    if (!editor.isEditable) {
+      setMessage("Yer işareti eklemek için düzenleme moduna geçin.");
+      return;
+    }
+    const { from, to, empty } = editor.state.selection;
+    if (empty) {
+      setMessage("Yer işareti için önce bir metin seçin.");
+      return;
+    }
+    const selectedText = editor.state.doc.textBetween(from, to, "\n", "\0").trim();
+    if (!selectedText) {
+      setMessage("Seçilen metin boş.");
+      return;
+    }
+    const defaultName =
+      selectedText.length > 48 ? `${selectedText.slice(0, 48).trim()}...` : selectedText;
+    const labelRaw = window.prompt("Yer işareti adı", defaultName);
+    if (labelRaw === null) return;
+    const name = labelRaw.trim() || defaultName;
+    const nowIso = new Date().toISOString();
+    const bookmark: DocumentBookmark = {
+      id: `bm-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      name,
+      selectedText,
+      createdAt: nowIso,
+      from,
+      to,
+    };
+    setDocumentBookmarks((prev) => normalizeDocumentBookmarks([bookmark, ...prev]));
+    setActiveInspectorTab("bookmarks");
+    setMessage("Yer işareti eklendi.");
+  }, [editor]);
+
+  const focusDocumentBookmark = useCallback(
+    (bookmark: DocumentBookmark) => {
+      if (!editor) return;
+      if (typeof bookmark.from !== "number" || typeof bookmark.to !== "number") {
+        setMessage("Yer işareti seçim konumu bulunamadı.");
+        return;
+      }
+      const maxPos = Math.max(1, editor.state.doc.content.size);
+      const from = clampNumber(bookmark.from, 1, maxPos);
+      const to = clampNumber(bookmark.to, from, maxPos);
+      editor.chain().focus().setTextSelection({ from, to }).scrollIntoView().run();
+    },
+    [editor],
+  );
+
+  const removeDocumentBookmark = useCallback((bookmarkId: string) => {
+    setDocumentBookmarks((prev) => prev.filter((item) => item.id !== bookmarkId));
+    setBookmarkReferences((prev) => prev.filter((item) => item.bookmarkId !== bookmarkId));
+  }, []);
+
+  const insertCrossReferenceFromPrompt = useCallback(() => {
+    if (!editor) return;
+    if (!editor.isEditable) {
+      setMessage("Çapraz referans eklemek için düzenleme moduna geçin.");
+      return;
+    }
+    if (canonicalBookmarks.length === 0) {
+      setMessage("Çapraz referans için önce en az bir yer işareti ekleyin.");
+      return;
+    }
+    const shortlist = canonicalBookmarks.slice(0, 20);
+    const selector = window.prompt(
+      [
+        "Referans hedefini numarayla seçin:",
+        ...shortlist.map((item, index) => `${index + 1}. ${item.name}`),
+      ].join("\n"),
+      "1",
+    );
+    if (selector === null) return;
+    const selectedIndex = Number.parseInt(selector.trim(), 10);
+    if (!Number.isFinite(selectedIndex) || selectedIndex < 1 || selectedIndex > shortlist.length) {
+      setMessage("Geçersiz referans seçimi.");
+      return;
+    }
+    const target = shortlist[selectedIndex - 1];
+    if (!target) return;
+    const labelRaw = window.prompt("Referans etiketi", `Bkz: ${target.name}`);
+    if (labelRaw === null) return;
+    const label = labelRaw.trim() || `Bkz: ${target.name}`;
+    editor
+      .chain()
+      .focus()
+      .insertContent([
+        {
+          type: "text",
+          text: label,
+          marks: [
+            {
+              type: "link",
+              attrs: {
+                href: `#bookmark-${target.id}`,
+              },
+            },
+          ],
+        },
+        { type: "text", text: " " },
+      ])
+      .run();
+    const reference: DocumentBookmarkReference = {
+      id: `xref-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      bookmarkId: target.id,
+      label,
+      createdAt: new Date().toISOString(),
+    };
+    setBookmarkReferences((prev) =>
+      normalizeDocumentBookmarkReferences([reference, ...prev]),
+    );
+    setActiveInspectorTab("bookmarks");
+    setMessage("Çapraz referans eklendi.");
+  }, [canonicalBookmarks, editor]);
+
   const createDocumentNote = useCallback(() => {
     const body = noteDraft.trim();
     if (!body) {
-      setMessage("Not metni bos olamaz.");
+      setMessage("Not metni boş olamaz.");
       return;
     }
     if (!editor || !editor.isEditable) {
-      setMessage("Not eklemek icin duzenleme moduna gecin.");
+      setMessage("Not eklemek için düzenleme moduna geçin.");
       return;
     }
     const nowIso = new Date().toISOString();
@@ -2556,7 +4059,7 @@ export default function EditorUnified({
   const createDocumentNoteFromPrompt = useCallback(() => {
     if (!editor) return;
     if (!editor.isEditable) {
-      setMessage("Not eklemek icin duzenleme moduna gecin.");
+      setMessage("Not eklemek için düzenleme moduna geçin.");
       return;
     }
     const bodyRaw = window.prompt("Not", "");
@@ -2615,7 +4118,7 @@ export default function EditorUnified({
     (note: DocumentNote) => {
       if (!editor) return;
       if (typeof note.from !== "number" || typeof note.to !== "number") {
-        setMessage("Not secim konumu bulunamadi.");
+        setMessage("Not seçim konumu bulunamadı.");
         return;
       }
       const maxPos = Math.max(1, editor.state.doc.content.size);
@@ -2633,7 +4136,7 @@ export default function EditorUnified({
         focusDocumentNoteSelection(note);
         return;
       }
-      setMessage("Not secim konumu olmadigi icin Notlar sekmesi acildi.");
+      setMessage("Not seçim konumu olmadığı için Notlar sekmesi açıldı.");
     },
     [focusDocumentNoteSelection],
   );
@@ -2660,6 +4163,7 @@ export default function EditorUnified({
 
   useEffect(() => {
     if (!editor) return;
+    if (parentManaged) return;
     if (!commentsHydratedRef.current) {
       commentsHydratedRef.current = true;
       return;
@@ -2697,7 +4201,21 @@ export default function EditorUnified({
       .catch(() => {
         setSaveState("error");
       });
-  }, [apiAvailable, buildCanonicalTree, docId, documentComments, draftKey, editor, readOnly, status, syncLocalDocument]);
+  }, [
+    apiAvailable,
+    bookmarkReferences,
+    documentBookmarks,
+    buildCanonicalTree,
+    docId,
+    documentComments,
+    documentNotes,
+    draftKey,
+    editor,
+    readOnly,
+    status,
+    suggestions,
+    syncLocalDocument,
+  ]);
 
   useEffect(() => {
     if (!apiAvailable || layout !== "full") {
@@ -2717,7 +4235,7 @@ export default function EditorUnified({
     if (!editor || !mentionPreview) return;
     const payload = mentionPreview.text || mentionSource.find((item) => item.id === mentionPreview.id)?.text || "";
     if (!payload.trim()) {
-      setMessage("Kanun metni bulunamadi.");
+      setMessage("Kanun metni bulunamadı.");
       return;
     }
     editor
@@ -2794,7 +4312,7 @@ export default function EditorUnified({
       try {
         const imported = await importUdfFile(file);
         if (!applyEditorContent(imported.editorJson)) {
-          setMessage("UDF icerigi gecersiz.");
+          setMessage("UDF içeriği geçersiz.");
           return;
         }
 
@@ -2820,21 +4338,67 @@ export default function EditorUnified({
     [applyEditorContent, editor],
   );
 
+  const importDocx = useCallback(
+    async (file: File) => {
+      if (!editor) return;
+      if (!file.name.toLocaleLowerCase("tr").endsWith(".docx")) {
+        setMessage("Sadece .docx dosyası desteklenir.");
+        return;
+      }
+      try {
+        const formData = new FormData();
+        formData.set("file", file);
+        const response = await fetch("/api/editor/import-docx", {
+          method: "POST",
+          body: formData,
+        });
+        const payload = (await response.json().catch(() => null)) as
+          | { html?: string; warnings?: string[]; error?: string }
+          | null;
+        if (!response.ok || !payload?.html) {
+          const detail = payload?.error ? ` (${payload.error})` : "";
+          setMessage(`DOCX yüklenemedi${detail}.`);
+          return;
+        }
+        editor.commands.setContent(payload.html);
+        setHeaderText("");
+        setFooterText("");
+        setShowPageNumbers(false);
+        setPageOrientation("portrait");
+        setPageMarginPreset("normal");
+        setDocumentComments([]);
+        setDocumentBookmarks([]);
+        setBookmarkReferences([]);
+        setDocumentNotes([]);
+        setSuggestions([]);
+        setMessage(
+          payload.warnings?.length
+            ? `DOCX yüklendi (best effort). ${payload.warnings.length} uyarı var.`
+            : "DOCX başarıyla yüklendi.",
+        );
+      } catch {
+        setMessage("DOCX yüklenemedi.");
+      }
+    },
+    [editor],
+  );
+
   const exportWordLocal = useCallback(() => {
     if (!editor) return;
     const html = `<!doctype html><html><head><meta charset=\"utf-8\"/></head><body>${editor.getHTML()}</body></html>`;
     downloadBlob(`belge-${docId}.doc`, new Blob([html], { type: "application/msword;charset=utf-8" }));
-    setMessage("Word dosyasi indirildi.");
+    setMessage("Word dosyası indirildi.");
   }, [docId, editor]);
 
   const saveLexgeLocal = useCallback(() => {
     if (!editor) return;
     const payload = JSON.stringify(editor.getJSON(), null, 2);
     downloadBlob(`belge-${docId}.lexge`, new Blob([payload], { type: "application/json;charset=utf-8" }));
-    setMessage("Lexge dosyasi kaydedildi.");
+    setMessage("Lexge dosyası kaydedildi.");
   }, [docId, editor]);
 
   const saveCurrentDocument = useCallback(async () => {
+    if (parentManaged) { onParentSave?.(); return; }
     if (!editor) return;
     const nowIso = new Date().toISOString();
     const currentTitle = deriveDocumentTitle(editor.getText(), docId);
@@ -2878,10 +4442,10 @@ export default function EditorUnified({
     });
     setMessage(
       apiAvailable
-        ? "Sunucu kaydi basarisiz; taslak yerel olarak kaydedildi."
+        ? "Sunucu kaydı başarısız; taslak yerel olarak kaydedildi."
         : "Taslak yerel olarak kaydedildi.",
     );
-  }, [apiAvailable, buildCanonicalTree, docId, draftKey, editor, refreshVersions, status, syncLocalDocument]);
+  }, [apiAvailable, buildCanonicalTree, docId, draftKey, editor, refreshVersions, status, syncLocalDocument, parentManaged, onParentSave]);
 
   useEffect(() => {
     const handleShortcuts = (event: KeyboardEvent) => {
@@ -2931,6 +4495,21 @@ export default function EditorUnified({
       if (!event.shiftKey && key === "x") {
         event.preventDefault();
         document.execCommand("cut");
+        return;
+      }
+      if (event.altKey && !event.shiftKey && key === "m") {
+        event.preventDefault();
+        createCommentFromSelection();
+        return;
+      }
+      if (event.altKey && !event.shiftKey && key === "n") {
+        event.preventDefault();
+        createDocumentNoteFromPrompt();
+        return;
+      }
+      if (event.altKey && !event.shiftKey && key === "d") {
+        event.preventDefault();
+        insertFootnoteFromPrompt();
         return;
       }
       if (event.altKey && key === "c") {
@@ -2991,7 +4570,15 @@ export default function EditorUnified({
     return () => {
       window.removeEventListener("keydown", handleShortcuts);
     };
-  }, [copyForUyap, copyInternalUdf, editor, saveCurrentDocument]);
+  }, [
+    copyForUyap,
+    copyInternalUdf,
+    createCommentFromSelection,
+    createDocumentNoteFromPrompt,
+    editor,
+    insertFootnoteFromPrompt,
+    saveCurrentDocument,
+  ]);
 
   const insertPageBreak = useCallback(() => {
     if (!editor) return;
@@ -3069,7 +4656,7 @@ export default function EditorUnified({
     if (empty || to <= from) {
       setFindInSelection(false);
       setFindSelectionWindow(null);
-      setMessage("Secimde arama icin once bir metin secin.");
+      setMessage("Seçimde arama için önce bir metin seçin.");
       return;
     }
     setFindInSelection(true);
@@ -3081,11 +4668,11 @@ export default function EditorUnified({
     if (!editor || !editor.isEditable) return;
     const query = findQuery.trim();
     if (!query) {
-      setMessage("Degistir icin once bir arama metni girin.");
+      setMessage("Değiştir için önce bir arama metni girin.");
       return;
     }
     if (!findMatches.length) {
-      setMessage("Degistirilecek eslesme bulunamadi.");
+      setMessage("Değiştirilecek eşleşme bulunamadı.");
       return;
     }
     const safeIndex = activeFindMatch >= 0 ? activeFindMatch : 0;
@@ -3098,19 +4685,19 @@ export default function EditorUnified({
       .setTextSelection({ from: match.from, to: match.to })
       .insertContent(replaceQuery)
       .run();
-    setMessage("Secili eslesme degistirildi.");
+    setMessage("Seçili eşleşme değiştirildi.");
   }, [activeFindMatch, editor, findMatches, findQuery, replaceQuery]);
 
   const replaceAllFindMatches = useCallback(() => {
     if (!editor || !editor.isEditable) return;
     const query = findQuery.trim();
     if (!query) {
-      setMessage("Tumunu degistir icin once bir arama metni girin.");
+      setMessage("Tümünü değiştir için önce bir arama metni girin.");
       return;
     }
     const ranges = toSafeReplaceRanges(findMatches);
     if (!ranges.length) {
-      setMessage("Degistirilecek eslesme bulunamadi.");
+      setMessage("Değiştirilecek eşleşme bulunamadı.");
       return;
     }
 
@@ -3120,7 +4707,7 @@ export default function EditorUnified({
     });
     chain.run();
     setActiveFindMatch(-1);
-    setMessage(`${ranges.length} eslesme degistirildi.`);
+    setMessage(`${ranges.length} eşleşme değiştirildi.`);
   }, [editor, findMatches, findQuery, replaceQuery]);
 
   const editorReadOnly =
@@ -3130,6 +4717,16 @@ export default function EditorUnified({
     status === "ARCHIVED" ||
     (layout === "full" && !hasWriteLease);
   useEffect(() => { editor?.setEditable(!editorReadOnly); }, [editor, editorReadOnly]);
+  useEffect(() => {
+    if (!editorReadOnly) return;
+    setImageResizeActive(false);
+    setImageResizeHandle(null);
+    imageResizeDragRef.current = null;
+  }, [editorReadOnly]);
+  const canUndo = Boolean(editor && editor.isEditable && editor.can().chain().focus().undo().run());
+  const canRedo = Boolean(editor && editor.isEditable && editor.can().chain().focus().redo().run());
+  const canMergeTableCells = Boolean(editor && editor.isEditable && editor.can().chain().focus().mergeCells().run());
+  const canSplitTableCell = Boolean(editor && editor.isEditable && editor.can().chain().focus().splitCell().run());
 
   const canEnterEdit = status !== "FINAL" && status !== "ARCHIVED" && hasWriteLease;
   const readingMinutes = Math.max(1, Math.ceil(wordCount / 220));
@@ -3141,10 +4738,10 @@ export default function EditorUnified({
       : saveState === "saved"
         ? "Kaydedildi"
         : saveState === "error"
-          ? "Kayit Hatasi"
+          ? "Kayıt Hatası"
           : saveState === "offline"
-            ? "Yerel Kayit"
-            : "Hazir";
+            ? "Yerel Kayıt"
+            : "Hazır";
   const saveStateClass =
     saveState === "saved"
       ? "bg-emerald-100 text-emerald-800"
@@ -3157,17 +4754,110 @@ export default function EditorUnified({
             : "bg-slate-100 text-slate-700";
   const activePeersCount = peerSessions.length;
   const unresolvedCommentsCount = documentComments.filter((item) => !item.resolved).length;
+  const resolvedCommentsCount = documentComments.length - unresolvedCommentsCount;
+  const visibleCommentsCount = filteredDocumentComments.length;
+  const visibleBookmarksCount = filteredDocumentBookmarks.length;
+  const openSuggestionsCount = suggestions.filter((item) => item.status === "OPEN").length;
+  const acceptedSuggestionsCount = suggestions.filter((item) => item.status === "ACCEPTED").length;
+  const rejectedSuggestionsCount = suggestions.filter((item) => item.status === "REJECTED").length;
+  const visibleSuggestionsCount = filteredSuggestions.length;
   const pinnedNotesCount = documentNotes.filter((item) => item.pinned).length;
   const teamNotesCount = documentNotes.filter((item) => item.scope === "TEAM").length;
   const visibleNotesCount = filteredDocumentNotes.length;
   const statusOptions = DOC_STATUS_TRANSITIONS[status] || [];
+  const toolbarMenuMeta: Record<Exclude<ToolbarMenu, null>, { label: string; badge: string; tooltip: string }> = {
+    typography: { label: "Stiller", badge: "Aa", tooltip: "Yazı, paragraf ve stil ayarları" },
+    color: { label: "Renk", badge: "Clr", tooltip: "Yazı ve vurgu renkleri" },
+    table: { label: "Tablo", badge: "Tbl", tooltip: "Tablo ekleme ve tablo düzenleme" },
+    insert: { label: "Ekle", badge: "Ins", tooltip: "Görsel ve belge içeriği ekleme" },
+    layout: { label: "Düzen", badge: "Lyt", tooltip: "Boşluk, girinti, satır aralığı, üst/alt bilgi" },
+    view: { label: "Görünüm", badge: "Vw", tooltip: "Önizleme, odak ve yakınlaştırma ayarları" },
+    references: { label: "Başvurular", badge: "Ref", tooltip: "Dipnot, yorum ve hukuki referans blokları" },
+    outline: { label: "İçindekiler", badge: "TOC", tooltip: "İçindekiler ekle, yenile ve başlık gezgini" },
+  };
+  const typographyShortcutHints = [
+    { action: "Kalın", keys: "Ctrl/Cmd + B" },
+    { action: "İtalik", keys: "Ctrl/Cmd + I" },
+    { action: "Altı Çizili", keys: "Ctrl/Cmd + U" },
+    { action: "Numaralı Liste", keys: "Ctrl/Cmd + Shift + 7" },
+    { action: "Madde Imli Liste", keys: "Ctrl/Cmd + Shift + 8" },
+  ] as const;
+  const editingShortcutHints = [
+    { action: "Kaydet", keys: "Ctrl/Cmd + S" },
+    { action: "Bul", keys: "Ctrl/Cmd + F" },
+    { action: "Değiştir", keys: "Ctrl/Cmd + H" },
+    { action: "Geri Al / Yinele", keys: "Ctrl/Cmd + Z / Y" },
+  ] as const;
+  const insertShortcutHints = [
+    { action: "UDF İç Kopyala", keys: "Ctrl/Cmd + Alt + C" },
+    { action: "UYAP Kopyala", keys: "Ctrl/Cmd + Alt + U" },
+  ] as const;
+  const referencesShortcutHints = [
+    { action: "Yorum Ekle", keys: "Ctrl/Cmd + Alt + M" },
+    { action: "Not Ekle", keys: "Ctrl/Cmd + Alt + N" },
+    { action: "Dipnot Ekle", keys: "Ctrl/Cmd + Alt + D" },
+    { action: "Yer İşareti", keys: "Slash: /bookmark_add" },
+  ] as const;
+  const renderShortcutHints = (
+    title: string,
+    hints: ReadonlyArray<{ action: string; keys: string }>,
+  ) => (
+    <div className="space-y-1 rounded-lg border border-slate-200 bg-slate-50 p-2">
+      <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{title}</p>
+      <div className="space-y-1">
+        {hints.map((hint) => (
+          <div
+            key={`${title}-${hint.action}`}
+            className="flex items-center justify-between rounded-md border border-slate-200 bg-white px-2 py-1 text-[10px] text-slate-700"
+          >
+            <span>{hint.action}</span>
+            <kbd className="rounded border border-slate-300 bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-700">
+              {hint.keys}
+            </kbd>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+  const renderScrollHintBadge = (direction: "left" | "right") => (
+    <span
+      className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-slate-300 bg-white/95 text-[10px] font-bold text-slate-600 shadow-sm"
+      aria-hidden="true"
+    >
+      {direction === "left" ? "<" : ">"}
+    </span>
+  );
   const toolbarMenuTriggerClass = (menu: Exclude<ToolbarMenu, null>) =>
     cn(
-      "inline-flex h-8 items-center rounded-md border px-3 text-xs font-semibold leading-none whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2",
+      "inline-flex h-8 items-center gap-2 rounded-md border px-2.5 text-xs font-semibold leading-none whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2",
       openToolbarMenu === menu
         ? "border-slate-900 bg-slate-900 text-white shadow-sm"
         : "border-slate-300 bg-white text-slate-700 hover:border-slate-400 hover:bg-slate-50",
     );
+  const renderToolbarMenuTrigger = (menu: Exclude<ToolbarMenu, null>) => {
+    const meta = toolbarMenuMeta[menu];
+    return (
+      <button
+        type="button"
+        className={toolbarMenuTriggerClass(menu)}
+        onClick={() => setOpenToolbarMenu((prev) => (prev === menu ? null : menu))}
+        title={meta.tooltip}
+        aria-label={`${meta.label} menusu`}
+      >
+        <span
+          className={cn(
+            "inline-flex h-5 min-w-[26px] items-center justify-center rounded border px-1 text-[10px] font-bold uppercase tracking-wide",
+            openToolbarMenu === menu
+              ? "border-white/40 bg-white/20 text-white"
+              : "border-slate-300 bg-slate-100 text-slate-600",
+          )}
+        >
+          {meta.badge}
+        </span>
+        <span>{meta.label}</span>
+      </button>
+    );
+  };
   const toolbarMenuPanelClass =
     "fixed right-3 top-24 hidden w-[330px] rounded-xl border border-slate-200 bg-white p-3 shadow-[0_12px_30px_rgba(15,23,42,0.16)] md:block";
   const toolbarMenuPanelStyle = {
@@ -3181,18 +4871,27 @@ export default function EditorUnified({
     ? editor.getAttributes("heading")
     : editor?.getAttributes("paragraph") || {};
   const activeLineHeight = String(activeBlockAttrs.lineHeight || "1.5");
+  const activeTextDirection = normalizeTextDirection(activeBlockAttrs.dir);
   const paragraphSpacingValue = parseCssPixel(activeBlockAttrs.marginBottom, 0);
   const paragraphIndentValue = parseCssPixel(activeBlockAttrs.marginLeft, 0);
   const activeOrderedListStyle = normalizeOrderedListStyle(
     editor?.getAttributes("orderedList").listStyleType,
   );
+  const activeOrderedListLegalHierarchy = normalizeOrderedListLegalHierarchy(
+    editor?.getAttributes("orderedList").legalHierarchy,
+  );
+  const activeTableStyle = normalizeTableStylePreset(
+    editor?.getAttributes("table").tableStyle,
+  );
+  const activeImageAlign = normalizeImageAlign(editor?.getAttributes("image").align);
+  const activeImageWidth = normalizeImageWidthPercent(editor?.getAttributes("image").widthPercent);
   const zoomLabel = `${zoomLevel}%`;
 
   const colorMenuContent = (
     <div className="space-y-3">
       <div className="space-y-2">
         <div className="flex items-center justify-between">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Yazi Rengi</p>
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Yazı Rengi</p>
           <button
             type="button"
             className="text-[11px] font-medium text-slate-500 hover:text-slate-700"
@@ -3216,7 +4915,7 @@ export default function EditorUnified({
                   active ? "border-slate-900 ring-2 ring-blue-200" : "border-white shadow-sm",
                 )}
                 style={{ backgroundColor: color }}
-                aria-label={`Yazi rengi ${color}`}
+                aria-label={`Yazı rengi ${color}`}
                 title={color}
               />
             );
@@ -3278,10 +4977,78 @@ export default function EditorUnified({
     </div>
   );
 
+  const tableMenuContent = (
+    <div className="space-y-2">
+      <div className="grid grid-cols-2 gap-2">
+        <Button label="Tablo +" onClick={() => editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()} disabled={editorReadOnly} className="h-8 px-2" />
+        <Button label="Tablo Sil" onClick={() => editor?.chain().focus().deleteTable().run()} disabled={editorReadOnly} className="h-8 px-2" />
+        <Button label="Satır +" onClick={() => editor?.chain().focus().addRowAfter().run()} disabled={editorReadOnly} className="h-8 px-2" />
+        <Button label="Satır -" onClick={() => editor?.chain().focus().deleteRow().run()} disabled={editorReadOnly} className="h-8 px-2" />
+        <Button label="Sütun +" onClick={() => editor?.chain().focus().addColumnAfter().run()} disabled={editorReadOnly} className="h-8 px-2" />
+        <Button label="Sütun -" onClick={() => editor?.chain().focus().deleteColumn().run()} disabled={editorReadOnly} className="h-8 px-2" />
+        <Button
+          label="Hücre Birleştir"
+          onClick={mergeTableCells}
+          disabled={editorReadOnly || !canMergeTableCells}
+          className="h-8 px-2"
+        />
+        <Button
+          label="Hücre Böl"
+          onClick={splitTableCell}
+          disabled={editorReadOnly || !canSplitTableCell}
+          className="h-8 px-2"
+        />
+      </div>
+      <div className="grid grid-cols-2 gap-2 border-t border-slate-100 pt-2">
+        <Button label="Başlık Satırı" onClick={toggleTableHeaderRow} disabled={editorReadOnly} className="h-8 px-2" />
+        <Button label="Başlık Sütunu" onClick={toggleTableHeaderColumn} disabled={editorReadOnly} className="h-8 px-2" />
+      </div>
+      <div className="space-y-1 border-t border-slate-100 pt-2">
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Tablo Stili</p>
+        <select
+          className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs text-slate-700"
+          value={activeTableStyle}
+          disabled={editorReadOnly}
+          onChange={(event) => setTableStylePreset(event.target.value as TableStylePresetValue)}
+        >
+          <option value="grid">Standart</option>
+          <option value="compact">Kompakt</option>
+          <option value="airy">Ferah</option>
+        </select>
+      </div>
+    </div>
+  );
+
   const layoutMenuContent = (
     <div className="space-y-3">
       <div className="space-y-2">
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Satir Araligi</p>
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Metin Yönü</p>
+        <div className="grid grid-cols-3 gap-2">
+          <Button
+            label="LTR"
+            onClick={() => setTextDirection("ltr")}
+            active={activeTextDirection === "ltr"}
+            disabled={editorReadOnly}
+            className="h-8 px-2"
+          />
+          <Button
+            label="RTL"
+            onClick={() => setTextDirection("rtl")}
+            active={activeTextDirection === "rtl"}
+            disabled={editorReadOnly}
+            className="h-8 px-2"
+          />
+          <Button
+            label="Oto"
+            onClick={clearTextDirection}
+            active={activeTextDirection === null}
+            disabled={editorReadOnly}
+            className="h-8 px-2"
+          />
+        </div>
+      </div>
+      <div className="space-y-2">
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Satır Aralığı</p>
         <select
           className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs text-slate-700"
           value={activeLineHeight}
@@ -3295,8 +5062,8 @@ export default function EditorUnified({
         </select>
       </div>
       <div className="grid grid-cols-2 gap-2">
-        <Button label="Bosluk +" onClick={() => adjustParagraphSpacing(6)} disabled={editorReadOnly} className="h-8 px-2" />
-        <Button label="Bosluk -" onClick={() => adjustParagraphSpacing(-6)} disabled={editorReadOnly} className="h-8 px-2" />
+        <Button label="Boşluk +" onClick={() => adjustParagraphSpacing(6)} disabled={editorReadOnly} className="h-8 px-2" />
+        <Button label="Boşluk -" onClick={() => adjustParagraphSpacing(-6)} disabled={editorReadOnly} className="h-8 px-2" />
         <Button label="Girinti +" onClick={() => adjustParagraphIndent(12)} disabled={editorReadOnly} className="h-8 px-2" />
         <Button label="Girinti -" onClick={() => adjustParagraphIndent(-12)} disabled={editorReadOnly} className="h-8 px-2" />
       </div>
@@ -3304,7 +5071,7 @@ export default function EditorUnified({
         Aktif bosluk: {paragraphSpacingValue}px · Girinti: {paragraphIndentValue}px
       </div>
       <div className="space-y-1 border-t border-slate-100 pt-2">
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Numaralandirma Bicimi</p>
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Numaralandırma Biçimi</p>
         <select
           className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs text-slate-700"
           value={activeOrderedListStyle}
@@ -3317,16 +5084,23 @@ export default function EditorUnified({
           <option value="lower-roman">i. ii. iii.</option>
           <option value="upper-roman">I. II. III.</option>
         </select>
+        <Button
+          label={activeOrderedListLegalHierarchy ? "Hukuki 1.1 Aktif" : "Hukuki 1.1 Aç"}
+          onClick={() => setOrderedListLegalHierarchy(!activeOrderedListLegalHierarchy)}
+          active={activeOrderedListLegalHierarchy}
+          disabled={editorReadOnly}
+          className="h-8 w-full px-2"
+        />
         <p className="text-[10px] text-slate-500">
-          Secili numarali listeye uygulanir. Girinti ile cok seviyeli yapi kurabilirsiniz.
+          Seçili numaralı listeye uygulanır. Girinti ile çok seviyeli yapı kurabilirsiniz.
         </p>
       </div>
       <div className="space-y-1 border-t border-slate-100 pt-2">
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Ust/Alt Bilgi</p>
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Üst/Alt Bilgi</p>
         <input
           value={headerText}
           onChange={(event) => setHeaderText(event.target.value)}
-          placeholder="Ust bilgi metni"
+          placeholder="Üst bilgi metni"
           className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs text-slate-700"
         />
         <input
@@ -3336,13 +5110,38 @@ export default function EditorUnified({
           className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs text-slate-700"
         />
         <label className="flex items-center justify-between rounded-md border border-slate-200 bg-slate-50 px-2 py-1.5 text-[11px] text-slate-700">
-          <span>Sayfa numarasi goster</span>
+          <span>Sayfa numarası göster</span>
           <input
             type="checkbox"
             checked={showPageNumbers}
             onChange={(event) => setShowPageNumbers(event.target.checked)}
           />
         </label>
+        <select
+          value={pageOrientation}
+          onChange={(event) =>
+            setPageOrientation(
+              normalizePageOrientation(event.target.value),
+            )
+          }
+          className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs text-slate-700"
+        >
+          <option value="portrait">Yön: Dikey (Portrait)</option>
+          <option value="landscape">Yön: Yatay (Landscape)</option>
+        </select>
+        <select
+          value={pageMarginPreset}
+          onChange={(event) =>
+            setPageMarginPreset(
+              normalizePageMarginPreset(event.target.value),
+            )
+          }
+          className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs text-slate-700"
+        >
+          <option value="normal">Kenar Boşluğu: Normal</option>
+          <option value="narrow">Kenar Boşluğu: Dar</option>
+          <option value="wide">Kenar Boşluğu: Geniş</option>
+        </select>
       </div>
     </div>
   );
@@ -3350,13 +5149,13 @@ export default function EditorUnified({
   const viewMenuContent = (
     <div className="space-y-3">
       <div className="grid grid-cols-2 gap-2">
-        <Button label="Duzenle" onClick={() => setMode("edit")} active={mode === "edit"} className="h-8 px-2" />
-        <Button label="Onizle" onClick={() => setMode("preview")} active={mode === "preview"} className="h-8 px-2" />
-        <Button label={isFocusMode ? "Odak Kapat" : "Odak Ac"} onClick={() => setIsFocusMode((prev) => !prev)} className="h-8 px-2" />
+        <Button label="Düzenle" onClick={() => setMode("edit")} active={mode === "edit"} className="h-8 px-2" />
+        <Button label="Önizle" onClick={() => setMode("preview")} active={mode === "preview"} className="h-8 px-2" />
+        <Button label={isFocusMode ? "Odak Kapat" : "Odak Aç"} onClick={() => setIsFocusMode((prev) => !prev)} className="h-8 px-2" />
         <Button label={isFullscreen ? "Tam Ekran Kapat" : "Tam Ekran"} onClick={() => setIsFullscreen((prev) => !prev)} className="h-8 px-2" />
       </div>
       <div className="space-y-2 border-t border-slate-100 pt-2">
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Yakinlastirma</p>
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Yakınlaştırma</p>
         <div className="flex items-center gap-2">
           <Button label="-" onClick={() => setZoomSafe(zoomLevel - 10)} className="h-8 w-10 px-0" />
           <span className="inline-flex h-8 min-w-[64px] items-center justify-center rounded-md border border-slate-300 bg-white px-2 text-xs font-semibold text-slate-700">
@@ -3373,33 +5172,36 @@ export default function EditorUnified({
     <div className="space-y-2">
       <Button label="Yorum Ekle" onClick={createCommentFromSelection} disabled={editorReadOnly} className="h-8 w-full px-2" />
       <Button label="Not Ekle" onClick={createDocumentNoteFromPrompt} disabled={editorReadOnly} className="h-8 w-full px-2" />
+      <Button label="Yer İşareti Ekle" onClick={createDocumentBookmarkFromSelection} disabled={editorReadOnly} className="h-8 w-full px-2" />
+      <Button label="Çapraz Referans Ekle" onClick={insertCrossReferenceFromPrompt} disabled={editorReadOnly} className="h-8 w-full px-2" />
       <Button label="Dipnot Ekle" onClick={insertFootnoteFromPrompt} disabled={editorReadOnly} className="h-8 w-full px-2" />
-      <Button label="Aciklama Ekle" onClick={() => insertLegalBlock("explanations")} disabled={editorReadOnly} className="h-8 w-full px-2" />
+      <Button label="Açıklama Ekle" onClick={() => insertLegalBlock("explanations")} disabled={editorReadOnly} className="h-8 w-full px-2" />
       <Button label="Hukuki Nedenler" onClick={() => insertLegalBlock("legal_reasons")} disabled={editorReadOnly} className="h-8 w-full px-2" />
       <Button label="Deliller" onClick={() => insertLegalBlock("evidence")} disabled={editorReadOnly} className="h-8 w-full px-2" />
       <p className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-[11px] text-slate-600">
-        Basvurular menusu dipnot ve hukuki referans bloklarini hizli ekler.
+        Başvurular menüsü dipnot, bookmark ve hukuki referans bloklarını hızlı ekler.
       </p>
+      {renderShortcutHints("Başvurular Kısayolları", referencesShortcutHints)}
     </div>
   );
 
   const outlineMenuContent = (
     <div className="space-y-2">
       <Button
-        label="Icindekiler Ekle"
+        label="İçindekiler Ekle"
         onClick={insertTableOfContents}
         disabled={editorReadOnly}
         className="h-8 w-full px-2"
       />
       <Button
-        label="Icindekiler Yenile"
+        label="İçindekiler Yenile"
         onClick={refreshTableOfContents}
         disabled={editorReadOnly}
         className="h-8 w-full px-2"
       />
       {outlineItems.length === 0 ? (
         <p className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-2 text-[11px] text-slate-600">
-          Baslik bulunamadi. Icindekiler icin H1/H2/H3 kullanin.
+          Başlık bulunamadı. İçindekiler için H1/H2/H3 kullanın.
         </p>
       ) : (
         <div className="max-h-[260px] space-y-1 overflow-auto rounded-lg border border-slate-200 bg-slate-50 p-1.5">
@@ -3425,14 +5227,14 @@ export default function EditorUnified({
   const canvas = (
     <div
       className={cn(
-        "relative z-0 mx-auto w-full max-w-[900px] rounded-[20px] border border-slate-200/80 bg-white/95 shadow-[0_18px_40px_rgba(15,23,42,0.08)]",
+        "relative z-0 mx-auto w-full max-w-[900px] rounded-[20px] border border-slate-200/80 bg-white shadow-[0_18px_40px_rgba(15,23,42,0.08)]",
         isFocusMode ? "max-w-[820px] border-slate-200 shadow-[0_20px_42px_rgba(15,23,42,0.12)]" : "",
       )}
     >
       <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2 text-[11px] font-medium text-slate-500 md:px-10">
-        <span>{mode === "preview" ? "Preview mode" : "Draft mode"}</span>
+        <span>{mode === "preview" ? "Önizleme modu" : "Taslak modu"}</span>
         <span>
-          Sozcuk: {wordCount} · Zoom: {zoomLabel}
+          Sözcük: {wordCount} · Zoom: {zoomLabel}
         </span>
       </div>
       <div className="px-4 py-6 md:px-10 md:py-8">
@@ -3444,7 +5246,7 @@ export default function EditorUnified({
           ) : null}
           {mode === "preview" ? (
             previewLoading ? (
-              <p className="text-sm text-slate-600">Preview yukleniyor...</p>
+              <p className="text-sm text-slate-600">Önizleme yükleniyor...</p>
             ) : (
               <iframe
                 title="preview"
@@ -3455,12 +5257,30 @@ export default function EditorUnified({
               />
             )
           ) : (
-            <EditorContent editor={editor} />
+            <div
+              onContextMenu={handleEditorContextMenu}
+              className="rounded-lg"
+            >
+              <EditorContent editor={editor} />
+            </div>
           )}
           {showInlinePageMeta && (footerText || showPageNumbers) ? (
             <div className="mt-3 flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-600">
               <span>{footerText ? `Alt Bilgi: ${footerText}` : "Alt Bilgi: -"}</span>
               {showPageNumbers ? <span>Sayfa 1</span> : null}
+            </div>
+          ) : null}
+          {showInlinePageMeta &&
+          (pageOrientation !== "portrait" || pageMarginPreset !== "normal") ? (
+            <div className="mt-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] font-medium text-slate-600">
+              Sayfa Düzeni:{" "}
+              {pageOrientation === "landscape" ? "Yatay" : "Dikey"} · Kenar
+              Boşluğu:{" "}
+              {pageMarginPreset === "narrow"
+                ? "Dar"
+                : pageMarginPreset === "wide"
+                  ? "Geniş"
+                  : "Normal"}
             </div>
           ) : null}
         </div>
@@ -3474,19 +5294,31 @@ export default function EditorUnified({
       style={{ zIndex: 210 }}
     >
       <div className="mx-auto flex max-w-[1280px] flex-wrap items-center gap-2 px-2 py-2 md:px-6">
-        <div className="hidden min-w-0 flex-1 flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/80 p-2 md:flex">
-          <Button label="Undo" onClick={() => editor?.chain().focus().undo().run()} disabled={editorReadOnly} className="h-8 px-2.5" />
-          <Button label="Redo" onClick={() => editor?.chain().focus().redo().run()} disabled={editorReadOnly} className="h-8 px-2.5" />
+        <div
+          ref={desktopToolbarScrollRef}
+          className="relative hidden min-w-0 flex-1 items-center gap-2 overflow-x-auto rounded-xl border border-slate-200 bg-white p-2 md:flex"
+        >
+          <Button
+            label={<Undo2 size={15} aria-hidden />}
+            title="Son işlemi geri al"
+            ariaLabel="Geri al"
+            onClick={() => editor?.chain().focus().undo().run()}
+            disabled={editorReadOnly || !canUndo}
+            className="h-8 w-8 px-0"
+          />
+          <Button
+            label={<Redo2 size={15} aria-hidden />}
+            title="Geri alınan işlemi yinele"
+            ariaLabel="Yinele"
+            onClick={() => editor?.chain().focus().redo().run()}
+            disabled={editorReadOnly || !canRedo}
+            className="h-8 w-8 px-0"
+          />
           <span className="h-5 w-px bg-slate-200" />
+          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500">Biçim</span>
 
           <div data-toolbar-menu className="relative">
-            <button
-              type="button"
-              className={toolbarMenuTriggerClass("typography")}
-              onClick={() => setOpenToolbarMenu((prev) => (prev === "typography" ? null : "typography"))}
-            >
-              Stiller
-            </button>
+            {renderToolbarMenuTrigger("typography")}
             {openToolbarMenu === "typography" ? (
               typeof document !== "undefined"
                 ? createPortal(
@@ -3535,11 +5367,42 @@ export default function EditorUnified({
                           <option value="20px">20px</option>
                           <option value="24px">24px</option>
                         </select>
+                        <select
+                          className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs text-slate-700"
+                          defaultValue="paragraph"
+                          disabled={editorReadOnly}
+                          onChange={(event) => {
+                            const value = event.target.value;
+                            if (!editor) return;
+                            if (value === "paragraph") {
+                              editor.chain().focus().setParagraph().run();
+                              return;
+                            }
+                            editor.chain().focus().toggleHeading({ level: Number.parseInt(value, 10) as 1 | 2 | 3 | 4 | 5 | 6 }).run();
+                          }}
+                        >
+                          <option value="paragraph">H/Paragraf</option>
+                          <option value="1">H1</option>
+                          <option value="2">H2</option>
+                          <option value="3">H3</option>
+                        </select>
+                        <div className="grid grid-cols-4 gap-2">
+                          <Button label="B" onClick={() => editor?.chain().focus().toggleBold().run()} active={Boolean(editor?.isActive("bold"))} disabled={editorReadOnly} className="h-8 px-2" />
+                          <Button label="I" onClick={() => editor?.chain().focus().toggleItalic().run()} active={Boolean(editor?.isActive("italic"))} disabled={editorReadOnly} className="h-8 px-2" />
+                          <Button label="U" onClick={() => editor?.chain().focus().toggleUnderline().run()} active={Boolean(editor?.isActive("underline"))} disabled={editorReadOnly} className="h-8 px-2" />
+                          <Button label="Kod" onClick={() => editor?.chain().focus().toggleCode().run()} active={Boolean(editor?.isActive("code"))} disabled={editorReadOnly} className="h-8 px-2" />
+                        </div>
                         <div className="grid grid-cols-4 gap-2">
                           <Button label="Sola" onClick={() => editor?.chain().focus().setTextAlign("left").run()} active={Boolean(editor?.isActive({ textAlign: "left" }))} disabled={editorReadOnly} className="h-8 px-1.5" />
                           <Button label="Ortala" onClick={() => editor?.chain().focus().setTextAlign("center").run()} active={Boolean(editor?.isActive({ textAlign: "center" }))} disabled={editorReadOnly} className="h-8 px-1.5" />
-                          <Button label="Saga" onClick={() => editor?.chain().focus().setTextAlign("right").run()} active={Boolean(editor?.isActive({ textAlign: "right" }))} disabled={editorReadOnly} className="h-8 px-1.5" />
+                          <Button label="Sağa" onClick={() => editor?.chain().focus().setTextAlign("right").run()} active={Boolean(editor?.isActive({ textAlign: "right" }))} disabled={editorReadOnly} className="h-8 px-1.5" />
                           <Button label="Yasla" onClick={() => editor?.chain().focus().setTextAlign("justify").run()} active={Boolean(editor?.isActive({ textAlign: "justify" }))} disabled={editorReadOnly} className="h-8 px-1.5" />
+                        </div>
+                        <div className="grid grid-cols-4 gap-2">
+                          <Button label="Liste" onClick={() => editor?.chain().focus().toggleBulletList().run()} active={Boolean(editor?.isActive("bulletList"))} disabled={editorReadOnly} className="h-8 px-2" />
+                          <Button label="Numaralı" onClick={() => editor?.chain().focus().toggleOrderedList().run()} active={Boolean(editor?.isActive("orderedList"))} disabled={editorReadOnly} className="h-8 px-2" />
+                          <Button label="Kod Blok" onClick={() => editor?.chain().focus().toggleCodeBlock().run()} active={Boolean(editor?.isActive("codeBlock"))} disabled={editorReadOnly} className="h-8 px-2" />
+                          <Button label="Alıntı" onClick={() => editor?.chain().focus().toggleBlockquote().run()} active={Boolean(editor?.isActive("blockquote"))} disabled={editorReadOnly} className="h-8 px-2" />
                         </div>
                         <div className="grid grid-cols-4 gap-2">
                           <Button label="S" onClick={() => editor?.chain().focus().toggleStrike().run()} active={Boolean(editor?.isActive("strike"))} disabled={editorReadOnly} className="h-8 px-2" />
@@ -3556,6 +5419,8 @@ export default function EditorUnified({
                           <Button label="Link Sil" onClick={() => editor?.chain().focus().unsetLink().run()} disabled={editorReadOnly} className="h-8 px-2" />
                           <Button label="Temizle" onClick={() => editor?.chain().focus().clearNodes().unsetAllMarks().run()} disabled={editorReadOnly} className="h-8 px-2" />
                         </div>
+                        {renderShortcutHints("Klavye Kısayolları", typographyShortcutHints)}
+                        {renderShortcutHints("Düzenleme Kısayolları", editingShortcutHints)}
                       </div>
                     </div>,
                     document.body,
@@ -3565,13 +5430,7 @@ export default function EditorUnified({
           </div>
 
           <div data-toolbar-menu className="relative">
-            <button
-              type="button"
-              className={toolbarMenuTriggerClass("color")}
-              onClick={() => setOpenToolbarMenu((prev) => (prev === "color" ? null : "color"))}
-            >
-              Renk
-            </button>
+            {renderToolbarMenuTrigger("color")}
             {openToolbarMenu === "color" ? (
               typeof document !== "undefined"
                 ? createPortal(
@@ -3585,27 +5444,12 @@ export default function EditorUnified({
           </div>
 
           <div data-toolbar-menu className="relative">
-            <button
-              type="button"
-              className={toolbarMenuTriggerClass("table")}
-              onClick={() => setOpenToolbarMenu((prev) => (prev === "table" ? null : "table"))}
-            >
-              Tablo
-            </button>
+            {renderToolbarMenuTrigger("table")}
             {openToolbarMenu === "table" ? (
               typeof document !== "undefined"
                 ? createPortal(
                     <div data-toolbar-floating className={toolbarMenuPanelClass} style={{ ...toolbarMenuPanelStyle, zIndex: 9999 }}>
-                      <div className="grid grid-cols-2 gap-2">
-                        <Button label="Tablo +" onClick={() => editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()} disabled={editorReadOnly} className="h-8 px-2" />
-                        <Button label="Tablo Sil" onClick={() => editor?.chain().focus().deleteTable().run()} disabled={editorReadOnly} className="h-8 px-2" />
-                        <Button label="Satir +" onClick={() => editor?.chain().focus().addRowAfter().run()} disabled={editorReadOnly} className="h-8 px-2" />
-                        <Button label="Satir -" onClick={() => editor?.chain().focus().deleteRow().run()} disabled={editorReadOnly} className="h-8 px-2" />
-                        <Button label="Sutun +" onClick={() => editor?.chain().focus().addColumnAfter().run()} disabled={editorReadOnly} className="h-8 px-2" />
-                        <Button label="Sutun -" onClick={() => editor?.chain().focus().deleteColumn().run()} disabled={editorReadOnly} className="h-8 px-2" />
-                        <Button label="Birlestir" onClick={() => editor?.chain().focus().mergeCells().run()} disabled={editorReadOnly} className="h-8 px-2" />
-                        <Button label="Ayir" onClick={() => editor?.chain().focus().splitCell().run()} disabled={editorReadOnly} className="h-8 px-2" />
-                      </div>
+                      {tableMenuContent}
                     </div>,
                     document.body,
                   )
@@ -3613,32 +5457,53 @@ export default function EditorUnified({
             ) : null}
           </div>
 
+          <span className="h-5 w-px bg-slate-200" />
+          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500">Belge</span>
+
           <div data-toolbar-menu className="relative">
-            <button
-              type="button"
-              className={toolbarMenuTriggerClass("insert")}
-              onClick={() => setOpenToolbarMenu((prev) => (prev === "insert" ? null : "insert"))}
-            >
-              Ekle
-            </button>
+            {renderToolbarMenuTrigger("insert")}
             {openToolbarMenu === "insert" ? (
               typeof document !== "undefined"
                 ? createPortal(
                     <div data-toolbar-floating className={toolbarMenuPanelClass} style={{ ...toolbarMenuPanelStyle, zIndex: 9999 }}>
                       <div className="grid grid-cols-1 gap-2">
-                        <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Icerik Ekle</p>
-                        <Button label="Gorsel URL" onClick={() => { const src = window.prompt("Gorsel URL", "https://"); if (src) editor?.chain().focus().setImage({ src }).run(); }} disabled={editorReadOnly} className="h-8 px-2" />
-                        <Button label="Gorsel Yukle" onClick={() => imageInputRef.current?.click()} disabled={editorReadOnly} className="h-8 px-2" />
+                        <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">İçerik Ekle</p>
+                        <Button label="Görsel URL" onClick={() => { const src = window.prompt("Görsel URL", "https://"); if (src) editor?.chain().focus().setImage({ src }).run(); }} disabled={editorReadOnly} className="h-8 px-2" />
+                        <Button label="Görsel Yükle" onClick={() => imageInputRef.current?.click()} disabled={editorReadOnly} className="h-8 px-2" />
+                        <div className="grid grid-cols-2 gap-2">
+                          <Button label="Görsel Sola" onClick={() => setImageAlignment("left")} active={editor?.isActive("image") && activeImageAlign === "left"} disabled={editorReadOnly} className="h-8 px-2" />
+                          <Button label="Görsel Ortala" onClick={() => setImageAlignment("center")} active={editor?.isActive("image") && activeImageAlign === "center"} disabled={editorReadOnly} className="h-8 px-2" />
+                          <Button label="Görsel Sağa" onClick={() => setImageAlignment("right")} active={editor?.isActive("image") && activeImageAlign === "right"} disabled={editorReadOnly} className="h-8 px-2" />
+                          <Button label="Görsel Açıklama" onClick={insertImageCaptionFromPrompt} disabled={editorReadOnly} className="h-8 px-2" />
+                        </div>
+                        <div className="space-y-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5">
+                          <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                            Görsel Boyutu (%{activeImageWidth})
+                          </p>
+                          <div className="grid grid-cols-4 gap-2">
+                            <Button label="%50" onClick={() => setImageWidthPercent(50)} disabled={editorReadOnly} className="h-8 px-2" />
+                            <Button label="%75" onClick={() => setImageWidthPercent(75)} disabled={editorReadOnly} className="h-8 px-2" />
+                            <Button label="%90" onClick={() => setImageWidthPercent(90)} disabled={editorReadOnly} className="h-8 px-2" />
+                            <Button label="%100" onClick={() => setImageWidthPercent(100)} disabled={editorReadOnly} className="h-8 px-2" />
+                          </div>
+                          <div className="grid grid-cols-3 gap-2">
+                            <Button label="Daralt" onClick={() => adjustImageWidthPercent(-10)} disabled={editorReadOnly} className="h-8 px-2" />
+                            <Button label="Genişlet" onClick={() => adjustImageWidthPercent(10)} disabled={editorReadOnly} className="h-8 px-2" />
+                            <Button label="Özel %" onClick={setImageWidthFromPrompt} disabled={editorReadOnly} className="h-8 px-2" />
+                          </div>
+                        </div>
                         <Button label="Sayfa Sonu" onClick={insertPageBreak} disabled={editorReadOnly} className="h-8 px-2" />
                         <Button label="Oto Sayfala" onClick={autoFormatPages} disabled={editorReadOnly} className="h-8 px-2" />
-                        <Button label="Ayirici" onClick={() => editor?.chain().focus().setHorizontalRule().run()} disabled={editorReadOnly} className="h-8 px-2" />
-                        <Button label="UDF indir" onClick={downloadUdf} className="h-8 px-2" />
+                        <Button label="Ayırıcı" onClick={() => editor?.chain().focus().setHorizontalRule().run()} disabled={editorReadOnly} className="h-8 px-2" />
+                        <Button label="UDF İndir" onClick={downloadUdf} className="h-8 px-2" />
                         <Button label="UDF yükle" onClick={() => udfInputRef.current?.click()} disabled={editorReadOnly} className="h-8 px-2" />
+                        <Button label="DOCX yükle" onClick={() => docxInputRef.current?.click()} disabled={editorReadOnly} className="h-8 px-2" />
                         <Button label="UDF iç kopyala" onClick={() => { void copyInternalUdf(); }} disabled={editorReadOnly} className="h-8 px-2" />
                         <Button label="UYAP uyumlu kopyala" onClick={() => { void copyForUyap(); }} disabled={editorReadOnly} className="h-8 px-2" />
                         <Button label="Word" onClick={exportWordLocal} disabled={editorReadOnly} className="h-8 px-2" />
                         <Button label="Lexge Kaydet" onClick={saveLexgeLocal} disabled={editorReadOnly} className="h-8 px-2" />
-                        <Button label={isFullscreen ? "Kucult" : "Tam Ekran"} onClick={() => setIsFullscreen((v) => !v)} className="h-8 px-2" />
+                        <Button label={isFullscreen ? "Küçült" : "Tam Ekran"} onClick={() => setIsFullscreen((v) => !v)} className="h-8 px-2" />
+                        {renderShortcutHints("Ekle Kısayolları", insertShortcutHints)}
                       </div>
                     </div>,
                     document.body,
@@ -3648,13 +5513,7 @@ export default function EditorUnified({
           </div>
 
           <div data-toolbar-menu className="relative">
-            <button
-              type="button"
-              className={toolbarMenuTriggerClass("layout")}
-              onClick={() => setOpenToolbarMenu((prev) => (prev === "layout" ? null : "layout"))}
-            >
-              Duzen
-            </button>
+            {renderToolbarMenuTrigger("layout")}
             {openToolbarMenu === "layout" ? (
               typeof document !== "undefined"
                 ? createPortal(
@@ -3668,13 +5527,7 @@ export default function EditorUnified({
           </div>
 
           <div data-toolbar-menu className="relative">
-            <button
-              type="button"
-              className={toolbarMenuTriggerClass("view")}
-              onClick={() => setOpenToolbarMenu((prev) => (prev === "view" ? null : "view"))}
-            >
-              Gorunum
-            </button>
+            {renderToolbarMenuTrigger("view")}
             {openToolbarMenu === "view" ? (
               typeof document !== "undefined"
                 ? createPortal(
@@ -3687,14 +5540,11 @@ export default function EditorUnified({
             ) : null}
           </div>
 
+          <span className="h-5 w-px bg-slate-200" />
+          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500">Referans</span>
+
           <div data-toolbar-menu className="relative">
-            <button
-              type="button"
-              className={toolbarMenuTriggerClass("references")}
-              onClick={() => setOpenToolbarMenu((prev) => (prev === "references" ? null : "references"))}
-            >
-              Basvurular
-            </button>
+            {renderToolbarMenuTrigger("references")}
             {openToolbarMenu === "references" ? (
               typeof document !== "undefined"
                 ? createPortal(
@@ -3708,13 +5558,7 @@ export default function EditorUnified({
           </div>
 
           <div data-toolbar-menu className="relative">
-            <button
-              type="button"
-              className={toolbarMenuTriggerClass("outline")}
-              onClick={() => setOpenToolbarMenu((prev) => (prev === "outline" ? null : "outline"))}
-            >
-              Icindekiler
-            </button>
+            {renderToolbarMenuTrigger("outline")}
             {openToolbarMenu === "outline" ? (
               typeof document !== "undefined"
                 ? createPortal(
@@ -3737,26 +5581,67 @@ export default function EditorUnified({
               });
             }}
             active={isFindBarOpen}
+            title="Belgede bul ve değiştir panelini aç"
             className="h-8 px-2.5"
           />
-          <Button label={isFocusMode ? "Odak Cik" : "Odak"} onClick={() => setIsFocusMode((prev) => !prev)} active={isFocusMode} className="h-8 px-2.5" />
+          <Button label={isFocusMode ? "Odak Çık" : "Odak"} title="Dikkat dağıtıcı panelleri azalt" onClick={() => setIsFocusMode((prev) => !prev)} active={isFocusMode} className="h-8 px-2.5" />
+          {desktopToolbarScrollHint.canScrollLeft ? (
+            <div className="pointer-events-none absolute inset-y-2 left-0 flex items-center pl-1.5">
+              {renderScrollHintBadge("left")}
+            </div>
+          ) : null}
+          {desktopToolbarScrollHint.canScrollRight ? (
+            <div className="pointer-events-none absolute inset-y-2 right-0 flex items-center pr-1">
+              {renderScrollHintBadge("right")}
+            </div>
+          ) : null}
         </div>
 
-        <div className="flex w-full flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/80 p-2 md:hidden">
-          <Button label="Undo" onClick={() => editor?.chain().focus().undo().run()} disabled={editorReadOnly} className="h-9 flex-1 px-2" />
-          <Button label="Redo" onClick={() => editor?.chain().focus().redo().run()} disabled={editorReadOnly} className="h-9 flex-1 px-2" />
-          <Button label="Stiller" onClick={() => setOpenToolbarMenu((prev) => (prev === "typography" ? null : "typography"))} active={openToolbarMenu === "typography"} className="h-9 flex-1 px-2" />
-          <Button label="Renk" onClick={() => setOpenToolbarMenu((prev) => (prev === "color" ? null : "color"))} active={openToolbarMenu === "color"} className="h-9 flex-1 px-2" />
-          <Button label="Ekle" onClick={() => setOpenToolbarMenu((prev) => (prev === "insert" ? null : "insert"))} active={openToolbarMenu === "insert"} className="h-9 flex-1 px-2" />
-          <Button label="Duzen" onClick={() => setOpenToolbarMenu((prev) => (prev === "layout" ? null : "layout"))} active={openToolbarMenu === "layout"} className="h-9 flex-1 px-2" />
-          <Button label="Gorunum" onClick={() => setOpenToolbarMenu((prev) => (prev === "view" ? null : "view"))} active={openToolbarMenu === "view"} className="h-9 flex-1 px-2" />
-          <Button label="Basvurular" onClick={() => setOpenToolbarMenu((prev) => (prev === "references" ? null : "references"))} active={openToolbarMenu === "references"} className="h-9 flex-1 px-2" />
-          <Button label="Icindekiler" onClick={() => setOpenToolbarMenu((prev) => (prev === "outline" ? null : "outline"))} active={openToolbarMenu === "outline"} className="h-9 flex-1 px-2" />
-          <Button label="Find" onClick={() => { setIsFindBarOpen(true); window.setTimeout(() => findInputRef.current?.focus(), 0); }} active={isFindBarOpen} className="h-9 flex-1 px-2" />
+        <div
+          ref={mobileToolbarScrollRef}
+          className="relative w-full overflow-x-auto rounded-xl border border-slate-200 bg-white p-2 md:hidden"
+        >
+          <div className="flex min-w-max items-center gap-2">
+            <Button
+              label={<Undo2 size={16} aria-hidden />}
+              title="Son işlemi geri al"
+              ariaLabel="Geri al"
+              onClick={() => editor?.chain().focus().undo().run()}
+              disabled={editorReadOnly || !canUndo}
+              className="h-9 w-9 px-0"
+            />
+            <Button
+              label={<Redo2 size={16} aria-hidden />}
+              title="Geri alınan işlemi yinele"
+              ariaLabel="Yinele"
+              onClick={() => editor?.chain().focus().redo().run()}
+              disabled={editorReadOnly || !canRedo}
+              className="h-9 w-9 px-0"
+            />
+            <Button label="Stiller" onClick={() => setOpenToolbarMenu((prev) => (prev === "typography" ? null : "typography"))} active={openToolbarMenu === "typography"} className="h-9 px-3" />
+            <Button label="Renk" onClick={() => setOpenToolbarMenu((prev) => (prev === "color" ? null : "color"))} active={openToolbarMenu === "color"} className="h-9 px-3" />
+            <Button label="Tablo" onClick={() => setOpenToolbarMenu((prev) => (prev === "table" ? null : "table"))} active={openToolbarMenu === "table"} className="h-9 px-3" />
+            <Button label="Ekle" onClick={() => setOpenToolbarMenu((prev) => (prev === "insert" ? null : "insert"))} active={openToolbarMenu === "insert"} className="h-9 px-3" />
+            <Button label="Düzen" onClick={() => setOpenToolbarMenu((prev) => (prev === "layout" ? null : "layout"))} active={openToolbarMenu === "layout"} className="h-9 px-3" />
+            <Button label="Görünüm" onClick={() => setOpenToolbarMenu((prev) => (prev === "view" ? null : "view"))} active={openToolbarMenu === "view"} className="h-9 px-3" />
+            <Button label="Başvurular" onClick={() => setOpenToolbarMenu((prev) => (prev === "references" ? null : "references"))} active={openToolbarMenu === "references"} className="h-9 px-3" />
+            <Button label="İçindekiler" onClick={() => setOpenToolbarMenu((prev) => (prev === "outline" ? null : "outline"))} active={openToolbarMenu === "outline"} className="h-9 px-3" />
+            <Button label="Bul" title="Belgede bul ve değiştir panelini aç" onClick={() => { setIsFindBarOpen(true); window.setTimeout(() => findInputRef.current?.focus(), 0); }} active={isFindBarOpen} className="h-9 px-3" />
+          </div>
+          {mobileToolbarScrollHint.canScrollLeft ? (
+            <div className="pointer-events-none absolute inset-y-2 left-0 flex items-center pl-1.5">
+              {renderScrollHintBadge("left")}
+            </div>
+          ) : null}
+          {mobileToolbarScrollHint.canScrollRight ? (
+            <div className="pointer-events-none absolute inset-y-2 right-0 flex items-center pr-1">
+              {renderScrollHintBadge("right")}
+            </div>
+          ) : null}
         </div>
 
         <div className="flex w-full items-center gap-2 md:ml-auto md:w-auto">
-          <div className="inline-flex h-9 shrink-0 overflow-hidden rounded-lg border border-slate-300 bg-slate-100/70 md:h-8">
+          <div className="inline-flex h-9 shrink-0 overflow-hidden rounded-lg border border-slate-300 bg-white md:h-8">
             <button
               type="button"
               className={cn(
@@ -3776,7 +5661,7 @@ export default function EditorUnified({
               )}
               onClick={() => setMode("preview")}
             >
-              Preview
+              Önizleme
             </button>
           </div>
           <Button
@@ -3787,7 +5672,7 @@ export default function EditorUnified({
             className="h-9 flex-1 px-2 md:h-8 md:flex-none md:px-2.5"
           />
           <Button
-            label={creatingShareLink ? "Paylasiliyor" : "Paylas"}
+            label={creatingShareLink ? "Paylaşılıyor" : "Paylaş"}
             onClick={() => { void createShareLink(); }}
             disabled={creatingShareLink}
             variant="primary"
@@ -3795,7 +5680,7 @@ export default function EditorUnified({
           />
           <div data-export-menu className="relative flex-1 md:flex-none">
             <Button
-              label={requestingExportFormat ? `${requestingExportFormat.toUpperCase()} Hazirlaniyor` : "Exportlar"}
+              label={requestingExportFormat ? `${requestingExportFormat.toUpperCase()} Hazırlanıyor` : "Exportlar"}
               onClick={() => {
                 setIsExportMenuOpen((prev) => !prev);
               }}
@@ -3819,7 +5704,7 @@ export default function EditorUnified({
                           downloadUdf();
                         }}
                       >
-                        UDF indir
+                        UDF İndir
                       </button>
                       <button
                         type="button"
@@ -3833,7 +5718,7 @@ export default function EditorUnified({
                           void requestExport("pdf");
                         }}
                       >
-                        {requestingExportFormat === "pdf" ? "PDF Hazirlaniyor" : "PDF"}
+                        {requestingExportFormat === "pdf" ? "PDF Hazırlanıyor" : "PDF"}
                       </button>
                       <button
                         type="button"
@@ -3847,7 +5732,7 @@ export default function EditorUnified({
                           void requestExport("docx");
                         }}
                       >
-                        {requestingExportFormat === "docx" ? "DOCX Hazirlaniyor" : "DOCX"}
+                        {requestingExportFormat === "docx" ? "DOCX Hazırlanıyor" : "DOCX"}
                       </button>
                     </div>,
                     document.body,
@@ -3879,7 +5764,7 @@ export default function EditorUnified({
               rel="noopener noreferrer"
               className="inline-flex h-9 items-center justify-center rounded-md border border-blue-300 bg-white px-3 text-xs font-semibold text-blue-700 hover:bg-blue-50"
             >
-              Ac
+              Aç
             </a>
           </div>
         ) : null}
@@ -3962,9 +5847,20 @@ export default function EditorUnified({
                         <Button label="I" onClick={() => editor?.chain().focus().toggleItalic().run()} active={Boolean(editor?.isActive("italic"))} disabled={editorReadOnly} className="h-8 px-2" />
                         <Button label="U" onClick={() => editor?.chain().focus().toggleUnderline().run()} active={Boolean(editor?.isActive("underline"))} disabled={editorReadOnly} className="h-8 px-2" />
                       </div>
+                      <div className="grid grid-cols-4 gap-2">
+                        <Button label="Kod" onClick={() => editor?.chain().focus().toggleCode().run()} active={Boolean(editor?.isActive("code"))} disabled={editorReadOnly} className="h-8 px-2" />
+                        <Button label="Kod Blok" onClick={() => editor?.chain().focus().toggleCodeBlock().run()} active={Boolean(editor?.isActive("codeBlock"))} disabled={editorReadOnly} className="h-8 px-2" />
+                        <Button label="Alıntı" onClick={() => editor?.chain().focus().toggleBlockquote().run()} active={Boolean(editor?.isActive("blockquote"))} disabled={editorReadOnly} className="h-8 px-2" />
+                        <Button label="S" onClick={() => editor?.chain().focus().toggleStrike().run()} active={Boolean(editor?.isActive("strike"))} disabled={editorReadOnly} className="h-8 px-2" />
+                      </div>
                       <div className="grid grid-cols-2 gap-2">
                         <Button label="Liste" onClick={() => editor?.chain().focus().toggleBulletList().run()} active={Boolean(editor?.isActive("bulletList"))} disabled={editorReadOnly} className="h-8 px-2" />
-                        <Button label="Numarali" onClick={() => editor?.chain().focus().toggleOrderedList().run()} active={Boolean(editor?.isActive("orderedList"))} disabled={editorReadOnly} className="h-8 px-2" />
+                        <Button label="Numaralı" onClick={() => editor?.chain().focus().toggleOrderedList().run()} active={Boolean(editor?.isActive("orderedList"))} disabled={editorReadOnly} className="h-8 px-2" />
+                      </div>
+                      <div className="grid grid-cols-3 gap-2">
+                        <Button label="Sub" onClick={() => editor?.chain().focus().toggleSubscript().run()} active={Boolean(editor?.isActive("subscript"))} disabled={editorReadOnly} className="h-8 px-2" />
+                        <Button label="Sup" onClick={() => editor?.chain().focus().toggleSuperscript().run()} active={Boolean(editor?.isActive("superscript"))} disabled={editorReadOnly} className="h-8 px-2" />
+                        <Button label="Task" onClick={() => editor?.chain().focus().toggleTaskList().run()} active={Boolean(editor?.isActive("taskList"))} disabled={editorReadOnly} className="h-8 px-2" />
                       </div>
                       <div className="grid grid-cols-2 gap-2">
                         <Button label="Girinti +" onClick={indentListItem} disabled={editorReadOnly} className="h-8 px-2" />
@@ -3975,25 +5871,54 @@ export default function EditorUnified({
                         <Button label="Link Sil" onClick={() => editor?.chain().focus().unsetLink().run()} disabled={editorReadOnly} className="h-8 px-2" />
                         <Button label="Temizle" onClick={() => editor?.chain().focus().clearNodes().unsetAllMarks().run()} disabled={editorReadOnly} className="h-8 px-2" />
                       </div>
+                      {renderShortcutHints("Klavye Kısayolları", typographyShortcutHints)}
+                      {renderShortcutHints("Düzenleme Kısayolları", editingShortcutHints)}
                     </div>
                   ) : null}
                   {openToolbarMenu === "color" ? (
                     colorMenuContent
                   ) : null}
+                  {openToolbarMenu === "table" ? (
+                    tableMenuContent
+                  ) : null}
                   {openToolbarMenu === "insert" ? (
                     <div className="grid grid-cols-1 gap-2">
-                      <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Icerik Ekle</p>
-                      <Button label="Gorsel URL" onClick={() => { const src = window.prompt("Gorsel URL", "https://"); if (src) editor?.chain().focus().setImage({ src }).run(); }} disabled={editorReadOnly} className="h-8 px-2" />
-                      <Button label="Gorsel Yukle" onClick={() => imageInputRef.current?.click()} disabled={editorReadOnly} className="h-8 px-2" />
+                      <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">İçerik Ekle</p>
+                      <Button label="Görsel URL" onClick={() => { const src = window.prompt("Görsel URL", "https://"); if (src) editor?.chain().focus().setImage({ src }).run(); }} disabled={editorReadOnly} className="h-8 px-2" />
+                      <Button label="Görsel Yükle" onClick={() => imageInputRef.current?.click()} disabled={editorReadOnly} className="h-8 px-2" />
+                      <div className="grid grid-cols-2 gap-2">
+                        <Button label="Görsel Sola" onClick={() => setImageAlignment("left")} active={Boolean(editor?.isActive("image") && activeImageAlign === "left")} disabled={editorReadOnly} className="h-8 px-2" />
+                        <Button label="Görsel Ortala" onClick={() => setImageAlignment("center")} active={Boolean(editor?.isActive("image") && activeImageAlign === "center")} disabled={editorReadOnly} className="h-8 px-2" />
+                        <Button label="Görsel Sağa" onClick={() => setImageAlignment("right")} active={Boolean(editor?.isActive("image") && activeImageAlign === "right")} disabled={editorReadOnly} className="h-8 px-2" />
+                        <Button label="Görsel Açıklama" onClick={insertImageCaptionFromPrompt} disabled={editorReadOnly} className="h-8 px-2" />
+                      </div>
+                      <div className="space-y-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5">
+                        <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                          Görsel Boyutu (%{activeImageWidth})
+                        </p>
+                        <div className="grid grid-cols-4 gap-2">
+                          <Button label="%50" onClick={() => setImageWidthPercent(50)} disabled={editorReadOnly} className="h-8 px-2" />
+                          <Button label="%75" onClick={() => setImageWidthPercent(75)} disabled={editorReadOnly} className="h-8 px-2" />
+                          <Button label="%90" onClick={() => setImageWidthPercent(90)} disabled={editorReadOnly} className="h-8 px-2" />
+                          <Button label="%100" onClick={() => setImageWidthPercent(100)} disabled={editorReadOnly} className="h-8 px-2" />
+                        </div>
+                        <div className="grid grid-cols-3 gap-2">
+                          <Button label="Daralt" onClick={() => adjustImageWidthPercent(-10)} disabled={editorReadOnly} className="h-8 px-2" />
+                          <Button label="Genişlet" onClick={() => adjustImageWidthPercent(10)} disabled={editorReadOnly} className="h-8 px-2" />
+                          <Button label="Özel %" onClick={setImageWidthFromPrompt} disabled={editorReadOnly} className="h-8 px-2" />
+                        </div>
+                      </div>
                       <Button label="Sayfa Sonu" onClick={insertPageBreak} disabled={editorReadOnly} className="h-8 px-2" />
                       <Button label="Oto Sayfala" onClick={autoFormatPages} disabled={editorReadOnly} className="h-8 px-2" />
-                      <Button label="Ayirici" onClick={() => editor?.chain().focus().setHorizontalRule().run()} disabled={editorReadOnly} className="h-8 px-2" />
-                      <Button label="UDF indir" onClick={downloadUdf} className="h-8 px-2" />
+                      <Button label="Ayırıcı" onClick={() => editor?.chain().focus().setHorizontalRule().run()} disabled={editorReadOnly} className="h-8 px-2" />
+                      <Button label="UDF İndir" onClick={downloadUdf} className="h-8 px-2" />
                       <Button label="UDF yükle" onClick={() => udfInputRef.current?.click()} disabled={editorReadOnly} className="h-8 px-2" />
+                      <Button label="DOCX yükle" onClick={() => docxInputRef.current?.click()} disabled={editorReadOnly} className="h-8 px-2" />
                       <Button label="UDF iç kopyala" onClick={() => { void copyInternalUdf(); }} disabled={editorReadOnly} className="h-8 px-2" />
                       <Button label="UYAP uyumlu kopyala" onClick={() => { void copyForUyap(); }} disabled={editorReadOnly} className="h-8 px-2" />
                       <Button label="Word" onClick={exportWordLocal} disabled={editorReadOnly} className="h-8 px-2" />
                       <Button label="Lexge Kaydet" onClick={saveLexgeLocal} disabled={editorReadOnly} className="h-8 px-2" />
+                      {renderShortcutHints("Ekle Kısayolları", insertShortcutHints)}
                     </div>
                   ) : null}
                   {openToolbarMenu === "layout" ? (
@@ -4014,35 +5939,50 @@ export default function EditorUnified({
             : null
         ) : null}
 
-        <div className="w-full rounded-xl border border-slate-200 bg-slate-50/80 p-2">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {(
-              [
-                ["workflow", "Workflow"],
-                ["versions", "Versiyonlar"],
-                ["exports", "Export"],
-                ["shares", "Paylasim"],
-                ["library", "Kutuphane"],
-                ["collab", "Isbirligi"],
-                ["comments", "Yorumlar"],
-                ["notes", "Notlar"],
-                ["suggestions", "Oneriler"],
-              ] as const
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setActiveInspectorTab(id)}
-                className={cn(
-                  "rounded-md border px-2.5 py-1 text-[11px] font-semibold transition",
-                  activeInspectorTab === id
-                    ? "border-slate-900 bg-slate-900 text-white"
-                    : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100",
-                )}
-              >
-                {label}
-              </button>
-            ))}
+        <div className="w-full rounded-xl border border-slate-200 bg-white p-2">
+          <div className="relative">
+            <div ref={inspectorTabsScrollRef} className="overflow-x-auto pb-1">
+              <div className="flex min-w-max items-center gap-1.5">
+                {(
+                  [
+                    ["workflow", "Workflow"],
+                    ["versions", "Versiyonlar"],
+                    ["exports", "Export"],
+                    ["shares", "Paylaşım"],
+                    ["library", "Kütüphane"],
+                    ["collab", "İşbirliği"],
+                    ["comments", "Yorumlar"],
+                    ["bookmarks", "Bookmark"],
+                    ["notes", "Notlar"],
+                    ["suggestions", "Öneriler"],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setActiveInspectorTab(id)}
+                    className={cn(
+                      "rounded-md border px-2.5 py-1 text-[11px] font-semibold transition",
+                      activeInspectorTab === id
+                        ? "border-slate-900 bg-slate-900 text-white"
+                        : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100",
+                    )}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {inspectorTabsScrollHint.canScrollLeft ? (
+              <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-1.5">
+                {renderScrollHintBadge("left")}
+              </div>
+            ) : null}
+            {inspectorTabsScrollHint.canScrollRight ? (
+              <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-1">
+                {renderScrollHintBadge("right")}
+              </div>
+            ) : null}
           </div>
 
           {activeInspectorTab === "workflow" ? (
@@ -4071,7 +6011,7 @@ export default function EditorUnified({
               </div>
 
               <div className="rounded-lg border border-slate-200 bg-white p-2">
-                <p className="text-[11px] font-semibold text-slate-600">Kayit Durumu</p>
+                <p className="text-[11px] font-semibold text-slate-600">Kayıt Durumu</p>
                 <div className="mt-1 flex items-center gap-2">
                   <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold", saveStateClass)}>
                     {saveStateLabel}
@@ -4088,7 +6028,7 @@ export default function EditorUnified({
               </div>
 
               <div className="rounded-lg border border-slate-200 bg-white p-2">
-                <p className="text-[11px] font-semibold text-slate-600">Belge Islemi</p>
+                <p className="text-[11px] font-semibold text-slate-600">Belge İşlemi</p>
                 <div className="mt-1 flex flex-wrap gap-1.5">
                   <Button
                     label="Finalize"
@@ -4109,23 +6049,23 @@ export default function EditorUnified({
               </div>
 
               <div className="rounded-lg border border-slate-200 bg-white p-2">
-                <p className="text-[11px] font-semibold text-slate-600">Oneri Modu</p>
+                <p className="text-[11px] font-semibold text-slate-600">Öneri Modu</p>
                 <div className="mt-1 flex flex-wrap items-center gap-1.5">
                   <Button
-                    label={suggestionMode ? "Oneri Acik" : "Oneri Kapali"}
+                    label={suggestionMode ? "Öneri Açık" : "Öneri Kapalı"}
                     onClick={() => setSuggestionMode((prev) => !prev)}
                     className="h-7 px-2"
                     active={suggestionMode}
                   />
                   <Button
-                    label="Secimi Oneriye Cevir"
+                    label="Seçimi Öneriye Çevir"
                     onClick={createSuggestion}
                     disabled={!suggestionMode}
                     className="h-7 px-2"
                   />
                 </div>
                 <p className="mt-1 text-[10px] text-slate-500">
-                  Baslik sayisi: {outlineItems.length}
+                  Başlık sayısı: {outlineItems.length}
                 </p>
               </div>
             </div>
@@ -4135,7 +6075,7 @@ export default function EditorUnified({
             <div className="mt-2 space-y-2">
               <div className="flex items-center justify-between">
                 <p className="text-[11px] font-semibold text-slate-600">
-                  Son Surumler ({versions.length})
+                  Son Sürümler ({versions.length})
                 </p>
                 <Button
                   label="Yenile"
@@ -4147,7 +6087,7 @@ export default function EditorUnified({
               </div>
               <div className="max-h-40 space-y-1 overflow-auto rounded-lg border border-slate-200 bg-white p-1.5">
                 {versions.length === 0 ? (
-                  <p className="px-1 py-1 text-[11px] text-slate-500">Surum kaydi bulunamadi.</p>
+                  <p className="px-1 py-1 text-[11px] text-slate-500">Sürüm kaydı bulunamadı.</p>
                 ) : (
                   versions.map((version) => (
                     <div key={version.id} className="flex items-center justify-between rounded-md border border-slate-200 bg-slate-50 px-2 py-1">
@@ -4161,7 +6101,7 @@ export default function EditorUnified({
                         </p>
                       </div>
                       <Button
-                        label={restoringVersionId === version.id ? "Yukleniyor" : "Geri Yukle"}
+                        label={restoringVersionId === version.id ? "Yükleniyor" : "Geri Yükle"}
                         onClick={() => {
                           void restoreVersion(version);
                         }}
@@ -4183,7 +6123,7 @@ export default function EditorUnified({
             <div className="mt-2 space-y-2">
               <div className="flex flex-wrap items-center gap-1.5">
                 <Button
-                  label={requestingExportFormat === "pdf" ? "PDF Hazirlaniyor" : "PDF Istek"}
+                  label={requestingExportFormat === "pdf" ? "PDF Hazırlanıyor" : "PDF İstek"}
                   onClick={() => {
                     void requestExport("pdf");
                   }}
@@ -4191,7 +6131,7 @@ export default function EditorUnified({
                   className="h-7 px-2"
                 />
                 <Button
-                  label={requestingExportFormat === "docx" ? "DOCX Hazirlaniyor" : "DOCX Istek"}
+                  label={requestingExportFormat === "docx" ? "DOCX Hazırlanıyor" : "DOCX İstek"}
                   onClick={() => {
                     void requestExport("docx");
                   }}
@@ -4208,7 +6148,7 @@ export default function EditorUnified({
               </div>
               <div className="max-h-40 space-y-1 overflow-auto rounded-lg border border-slate-200 bg-white p-1.5">
                 {exports.length === 0 ? (
-                  <p className="px-1 py-1 text-[11px] text-slate-500">Export kaydi bulunamadi.</p>
+                  <p className="px-1 py-1 text-[11px] text-slate-500">Export kaydı bulunamadı.</p>
                 ) : (
                   exports.map((item) => (
                     <div key={item.id} className="flex items-center justify-between rounded-md border border-slate-200 bg-slate-50 px-2 py-1">
@@ -4223,7 +6163,7 @@ export default function EditorUnified({
                       <Button
                         label={
                           downloadingExportId === item.id
-                            ? "Hazirlaniyor"
+                            ? "Hazırlanıyor"
                             : "COMPLETED" === item.status
                               ? "Indir"
                               : "Bekle"
@@ -4253,7 +6193,7 @@ export default function EditorUnified({
                   <option value="COMMENT">COMMENT</option>
                 </select>
                 <Button
-                  label={creatingShareLink ? "Olusturuluyor" : "Link Olustur"}
+                  label={creatingShareLink ? "Oluşturuluyor" : "Link Oluştur"}
                   onClick={() => {
                     void createShareLink();
                   }}
@@ -4270,7 +6210,7 @@ export default function EditorUnified({
               </div>
               <div className="max-h-40 space-y-1 overflow-auto rounded-lg border border-slate-200 bg-white p-1.5">
                 {links.length === 0 ? (
-                  <p className="px-1 py-1 text-[11px] text-slate-500">Paylasim kaydi bulunamadi.</p>
+                  <p className="px-1 py-1 text-[11px] text-slate-500">Paylaşım kaydı bulunamadı.</p>
                 ) : (
                   links.map((item) => (
                     <div key={item.id} className="flex items-center justify-between rounded-md border border-slate-200 bg-slate-50 px-2 py-1">
@@ -4279,7 +6219,7 @@ export default function EditorUnified({
                           {item.permission} · {item.revokedAt ? "REVOKED" : "ACTIVE"}
                         </p>
                         <p className="truncate text-[10px] text-slate-500">
-                          Olusma: {formatDate(item.createdAt)} · Son: {formatDate(item.lastAccessedAt)}
+                          Oluşma: {formatDate(item.createdAt)} · Son: {formatDate(item.lastAccessedAt)}
                         </p>
                       </div>
                       <Button
@@ -4365,7 +6305,7 @@ export default function EditorUnified({
           {activeInspectorTab === "collab" ? (
             <div className="mt-2 grid gap-2 md:grid-cols-2">
               <div className="rounded-lg border border-slate-200 bg-white p-2">
-                <p className="text-[11px] font-semibold text-slate-600">Canli Kilit</p>
+                <p className="text-[11px] font-semibold text-slate-600">Canlı Kilit</p>
                 {currentLock ? (
                   <p className="mt-1 text-[11px] text-slate-700">
                     Kilit sahibi: {currentLock.userId.slice(0, 10)}... · Bitis: {formatDate(currentLock.expiresAt)}
@@ -4376,11 +6316,11 @@ export default function EditorUnified({
               </div>
               <div className="rounded-lg border border-slate-200 bg-white p-2">
                 <p className="text-[11px] font-semibold text-slate-600">
-                  Canli Oturumlar ({activePeersCount})
+                  Canlı Oturumlar ({activePeersCount})
                 </p>
                 <div className="mt-1 max-h-20 space-y-1 overflow-auto">
                   {peerSessions.length === 0 ? (
-                    <p className="text-[11px] text-slate-500">Ayni dokumanda diger aktif oturum gorunmuyor.</p>
+                    <p className="text-[11px] text-slate-500">Aynı dokümanda diğer aktif oturum görünmüyor.</p>
                   ) : (
                     peerSessions.map((peer) => (
                       <p key={peer.id} className="text-[11px] text-slate-700">
@@ -4397,29 +6337,82 @@ export default function EditorUnified({
             <div className="mt-2 space-y-2">
               <div className="flex flex-wrap items-center gap-1.5">
                 <Button
-                  label="Secimden Yorum Ekle"
+                  label="Seçimden Yorum Ekle"
                   onClick={createCommentFromSelection}
                   disabled={editorReadOnly}
                   className="h-7 px-2"
                 />
                 <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
-                  Acik: {unresolvedCommentsCount}/{documentComments.length}
+                  Açık: {unresolvedCommentsCount}/{documentComments.length}
                 </span>
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                  Çözüldü: {resolvedCommentsCount}
+                </span>
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                  Görünen: {visibleCommentsCount}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setCommentFilter("ALL")}
+                  className={cn(
+                    "inline-flex h-6 items-center rounded-full border px-2.5 text-[10px] font-semibold transition",
+                    commentFilter === "ALL"
+                      ? "border-slate-900 bg-slate-900 text-white"
+                      : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100",
+                  )}
+                >
+                  Tümü
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCommentFilter("OPEN")}
+                  className={cn(
+                    "inline-flex h-6 items-center rounded-full border px-2.5 text-[10px] font-semibold transition",
+                    commentFilter === "OPEN"
+                      ? "border-slate-900 bg-slate-900 text-white"
+                      : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100",
+                  )}
+                >
+                  Açık
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCommentFilter("RESOLVED")}
+                  className={cn(
+                    "inline-flex h-6 items-center rounded-full border px-2.5 text-[10px] font-semibold transition",
+                    commentFilter === "RESOLVED"
+                      ? "border-slate-900 bg-slate-900 text-white"
+                      : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100",
+                  )}
+                >
+                  Çözüldü
+                </button>
               </div>
               <div className="max-h-48 space-y-1 overflow-auto rounded-lg border border-slate-200 bg-white p-1.5">
                 {documentComments.length === 0 ? (
-                  <p className="px-1 py-1 text-[11px] text-slate-500">Henuz yorum yok.</p>
+                  <p className="px-1 py-1 text-[11px] text-slate-500">Henüz yorum yok.</p>
+                ) : filteredDocumentComments.length === 0 ? (
+                  <p className="px-1 py-1 text-[11px] text-slate-500">
+                    Bu filtrede yorum bulunamadı.
+                  </p>
                 ) : (
-                  documentComments.map((comment) => (
+                  filteredDocumentComments.map((comment) => (
                     <div key={comment.id} className="rounded-md border border-slate-200 bg-slate-50 p-2">
                       <div className="flex items-center justify-between gap-2">
                         <p className="truncate text-[11px] font-semibold text-slate-700">
-                          {comment.resolved ? "Cozuldu" : "Acik"} · {formatDate(comment.createdAt)}
+                          {comment.resolved ? "Çözüldü" : "Açık"} · {formatDate(comment.createdAt)}
                         </p>
                         <div className="flex items-center gap-1">
                           <Button
-                            label={comment.resolved ? "Geri Ac" : "Coz"}
+                            label={comment.resolved ? "Geri Ac" : "Çöz"}
                             onClick={() => toggleCommentResolved(comment.id)}
+                            className="h-6 px-2"
+                          />
+                          <Button
+                            label="Yanıtla"
+                            onClick={() => addCommentReply(comment.id)}
                             className="h-6 px-2"
                           />
                           <Button
@@ -4430,12 +6423,24 @@ export default function EditorUnified({
                         </div>
                       </div>
                       <p className="mt-1 text-[11px] text-slate-700">{comment.body}</p>
+                      {comment.replies.length ? (
+                        <div className="mt-1.5 space-y-1 rounded border border-slate-200 bg-white p-1.5">
+                          {comment.replies.map((reply) => (
+                            <div key={reply.id} className="rounded border border-slate-200 bg-slate-50 px-2 py-1">
+                              <p className="text-[10px] font-semibold text-slate-600">
+                                Yanit · {formatDate(reply.createdAt)}
+                              </p>
+                              <p className="mt-0.5 text-[11px] text-slate-700">{reply.body}</p>
+                            </div>
+                          ))}
+                        </div>
+                      ) : null}
                       <p className="mt-1 rounded bg-white px-1.5 py-1 text-[10px] text-slate-600">
-                        Secim: {comment.selectedText}
+                        Seçim: {comment.selectedText}
                       </p>
                       <div className="mt-1 flex justify-end">
                         <Button
-                          label="Secime Git"
+                          label="Seçime Git"
                           onClick={() => focusCommentSelection(comment)}
                           disabled={
                             typeof comment.from !== "number" ||
@@ -4451,6 +6456,86 @@ export default function EditorUnified({
             </div>
           ) : null}
 
+          {activeInspectorTab === "bookmarks" ? (
+            <div className="mt-2 space-y-2">
+              <div className="rounded-lg border border-slate-200 bg-white p-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Button
+                    label="Seçimden Yer İşareti Ekle"
+                    onClick={createDocumentBookmarkFromSelection}
+                    disabled={editorReadOnly}
+                    className="h-7 px-2"
+                  />
+                  <Button
+                    label="Çapraz Referans Ekle"
+                    onClick={insertCrossReferenceFromPrompt}
+                    disabled={editorReadOnly}
+                    className="h-7 px-2"
+                  />
+                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                    Bookmark: {canonicalBookmarks.length}
+                  </span>
+                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                    Referans: {canonicalBookmarkReferences.length}
+                  </span>
+                </div>
+                <div className="mt-1.5 grid gap-1.5 md:grid-cols-2">
+                  <input
+                    value={bookmarkSearchQuery}
+                    onChange={(event) => setBookmarkSearchQuery(event.target.value)}
+                    placeholder="Bookmark ara..."
+                    className="h-7 rounded border border-slate-300 bg-white px-2 text-[11px] text-slate-700 outline-none focus:border-slate-500"
+                  />
+                  <p className="inline-flex h-7 items-center rounded border border-slate-300 bg-slate-50 px-2 text-[11px] text-slate-700">
+                    Görünen: {visibleBookmarksCount}/{canonicalBookmarks.length}
+                  </p>
+                </div>
+              </div>
+              <div className="max-h-52 space-y-1 overflow-auto rounded-lg border border-slate-200 bg-white p-1.5">
+                {canonicalBookmarks.length === 0 ? (
+                  <p className="px-1 py-1 text-[11px] text-slate-500">Henüz yer işareti yok.</p>
+                ) : filteredDocumentBookmarks.length === 0 ? (
+                  <p className="px-1 py-1 text-[11px] text-slate-500">Aramaya uygun yer işareti bulunamadı.</p>
+                ) : (
+                  filteredDocumentBookmarks.map((bookmark) => {
+                    const refCount = canonicalBookmarkReferences.filter(
+                      (item) => item.bookmarkId === bookmark.id,
+                    ).length;
+                    return (
+                      <div key={bookmark.id} className="rounded-md border border-slate-200 bg-slate-50 p-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="truncate text-[11px] font-semibold text-slate-700">
+                            {bookmark.name}
+                          </p>
+                          <div className="flex items-center gap-1">
+                            <Button
+                              label="Seçime Git"
+                              onClick={() => focusDocumentBookmark(bookmark)}
+                              disabled={
+                                typeof bookmark.from !== "number" ||
+                                typeof bookmark.to !== "number"
+                              }
+                              className="h-6 px-2"
+                            />
+                            <Button
+                              label="Sil"
+                              onClick={() => removeDocumentBookmark(bookmark.id)}
+                              className="h-6 px-2"
+                            />
+                          </div>
+                        </div>
+                        <p className="mt-0.5 text-[11px] text-slate-600">{bookmark.selectedText}</p>
+                        <p className="mt-1 text-[10px] text-slate-500">
+                          {formatDate(bookmark.createdAt)} · Referans: {refCount}
+                        </p>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          ) : null}
+
           {activeInspectorTab === "notes" ? (
             <div className="mt-2 space-y-2">
               <div className="rounded-lg border border-slate-200 bg-white p-2">
@@ -4458,7 +6543,7 @@ export default function EditorUnified({
                 <textarea
                   value={noteDraft}
                   onChange={(event) => setNoteDraft(event.target.value)}
-                  placeholder="Kisa notunuzu yazin..."
+                  placeholder="Kısa notunuzu yazın..."
                   className="mt-1 h-20 w-full resize-none rounded border border-slate-300 bg-white px-2 py-1.5 text-[11px] text-slate-700 outline-none focus:border-slate-500"
                 />
                 <div className="mt-1.5 grid gap-1.5 md:grid-cols-3">
@@ -4473,7 +6558,7 @@ export default function EditorUnified({
                     onChange={(event) => setNoteScope(event.target.value as DocumentNoteScope)}
                     className="h-7 rounded border border-slate-300 bg-white px-2 text-[11px] text-slate-700 outline-none focus:border-slate-500"
                   >
-                    <option value="PRIVATE">Ozel Not</option>
+                    <option value="PRIVATE">Özel Not</option>
                     <option value="TEAM">Ekip Notu</option>
                   </select>
                   <label className="inline-flex h-7 items-center gap-1 rounded border border-slate-300 bg-slate-50 px-2 text-[11px] text-slate-700">
@@ -4482,7 +6567,7 @@ export default function EditorUnified({
                       checked={noteAttachSelection}
                       onChange={(event) => setNoteAttachSelection(event.target.checked)}
                     />
-                    Secime bagla
+                    Seçime bağla
                   </label>
                 </div>
                 <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
@@ -4500,7 +6585,7 @@ export default function EditorUnified({
                   </span>
                 </div>
                 <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                  <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Hizli Filtre:</p>
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Hızlı Filtre:</p>
                   <button
                     type="button"
                     onClick={() => applyNoteQuickFilter("all")}
@@ -4511,7 +6596,7 @@ export default function EditorUnified({
                         : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100",
                     )}
                   >
-                    Tum
+                    Tüm
                   </button>
                   <button
                     type="button"
@@ -4565,8 +6650,8 @@ export default function EditorUnified({
                     onChange={(event) => setNoteSearchScope(event.target.value as "ALL" | DocumentNoteScope)}
                     className="h-7 rounded border border-slate-300 bg-white px-2 text-[11px] text-slate-700 outline-none focus:border-slate-500"
                   >
-                    <option value="ALL">Tum Notlar</option>
-                    <option value="PRIVATE">Sadece Ozel</option>
+                    <option value="ALL">Tüm Notlar</option>
+                    <option value="PRIVATE">Sadece Özel</option>
                     <option value="TEAM">Sadece Ekip</option>
                   </select>
                   <label className="inline-flex h-7 items-center gap-1 rounded border border-slate-300 bg-slate-50 px-2 text-[11px] text-slate-700">
@@ -4579,26 +6664,26 @@ export default function EditorUnified({
                   </label>
                 </div>
                 <p className="mt-1 text-[10px] text-slate-500">
-                  Gorunen not: {visibleNotesCount}/{documentNotes.length}
+                  Görünen not: {visibleNotesCount}/{documentNotes.length}
                 </p>
               </div>
               <div className="max-h-56 space-y-1 overflow-auto rounded-lg border border-slate-200 bg-white p-1.5">
                 {visibleNotesCount === 0 ? (
                   <p className="px-1 py-1 text-[11px] text-slate-500">
                     {documentNotes.length === 0
-                      ? "Henuz belge notu yok."
-                      : "Filtreye uygun not bulunamadi."}
+                      ? "Henüz belge notu yok."
+                      : "Filtreye uygun not bulunamadı."}
                   </p>
                 ) : (
                   filteredDocumentNotes.map((note) => (
                     <div key={note.id} className="rounded-md border border-slate-200 bg-slate-50 p-2">
                       <div className="flex items-center justify-between gap-2">
                         <p className="truncate text-[11px] font-semibold text-slate-700">
-                          {note.scope === "TEAM" ? "Ekip" : "Ozel"} · {formatDate(note.createdAt)}
+                          {note.scope === "TEAM" ? "Ekip" : "Özel"} · {formatDate(note.createdAt)}
                         </p>
                         <div className="flex items-center gap-1">
                           <Button
-                            label={note.pinned ? "Sabitlemeyi Kaldir" : "Sabitle"}
+                            label={note.pinned ? "Sabitlemeyi Kaldır" : "Sabitle"}
                             onClick={() => toggleDocumentNotePinned(note.id)}
                             className="h-6 px-2"
                           />
@@ -4615,12 +6700,12 @@ export default function EditorUnified({
                       ) : null}
                       {note.selectedText ? (
                         <p className="mt-1 rounded bg-white px-1.5 py-1 text-[10px] text-slate-600">
-                          Secim: {note.selectedText}
+                          Seçim: {note.selectedText}
                         </p>
                       ) : null}
                       <div className="mt-1 flex justify-end">
                         <Button
-                          label="Secime Git"
+                          label="Seçime Git"
                           onClick={() => focusDocumentNoteSelection(note)}
                           disabled={
                             typeof note.from !== "number" ||
@@ -4640,29 +6725,122 @@ export default function EditorUnified({
             <div className="mt-2 space-y-2">
               <div className="flex flex-wrap items-center gap-1.5">
                 <Button
-                  label={suggestionMode ? "Oneri Modu Acik" : "Oneri Modu Kapali"}
+                  label={suggestionMode ? "Öneri Modu Açık" : "Öneri Modu Kapalı"}
                   onClick={() => setSuggestionMode((prev) => !prev)}
                   active={suggestionMode}
                   className="h-7 px-2"
                 />
                 <Button
-                  label="Secimi Oneriye Cevir"
+                  label="Seçimi Öneriye Çevir"
                   onClick={createSuggestion}
                   disabled={!suggestionMode}
                   className="h-7 px-2"
                 />
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                  Açık: {openSuggestionsCount}/{suggestions.length}
+                </span>
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                  Kabul: {acceptedSuggestionsCount}
+                </span>
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                  Red: {rejectedSuggestionsCount}
+                </span>
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                  Görünen: {visibleSuggestionsCount}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setSuggestionFilter("ALL")}
+                  className={cn(
+                    "inline-flex h-6 items-center rounded-full border px-2.5 text-[10px] font-semibold transition",
+                    suggestionFilter === "ALL"
+                      ? "border-slate-900 bg-slate-900 text-white"
+                      : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100",
+                  )}
+                >
+                  Tümü
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSuggestionFilter("OPEN")}
+                  className={cn(
+                    "inline-flex h-6 items-center rounded-full border px-2.5 text-[10px] font-semibold transition",
+                    suggestionFilter === "OPEN"
+                      ? "border-slate-900 bg-slate-900 text-white"
+                      : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100",
+                  )}
+                >
+                  Açık
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSuggestionFilter("ACCEPTED")}
+                  className={cn(
+                    "inline-flex h-6 items-center rounded-full border px-2.5 text-[10px] font-semibold transition",
+                    suggestionFilter === "ACCEPTED"
+                      ? "border-slate-900 bg-slate-900 text-white"
+                      : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100",
+                  )}
+                >
+                  Kabul
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSuggestionFilter("REJECTED")}
+                  className={cn(
+                    "inline-flex h-6 items-center rounded-full border px-2.5 text-[10px] font-semibold transition",
+                    suggestionFilter === "REJECTED"
+                      ? "border-slate-900 bg-slate-900 text-white"
+                      : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100",
+                  )}
+                >
+                  Red
+                </button>
               </div>
               <div className="max-h-40 space-y-1 overflow-auto rounded-lg border border-slate-200 bg-white p-1.5">
                 {suggestions.length === 0 ? (
-                  <p className="px-1 py-1 text-[11px] text-slate-500">Henuz oneriniz yok.</p>
+                  <p className="px-1 py-1 text-[11px] text-slate-500">Henüz öneriniz yok.</p>
+                ) : filteredSuggestions.length === 0 ? (
+                  <p className="px-1 py-1 text-[11px] text-slate-500">Bu filtrede revizyon yok.</p>
                 ) : (
-                  suggestions.map((item) => (
+                  filteredSuggestions.map((item) => (
                     <div key={item.id} className="rounded-md border border-slate-200 bg-slate-50 p-2">
-                      <p className="text-[11px] font-semibold text-slate-700">Secili Metin</p>
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-[10px] font-semibold text-slate-600">
+                          {item.status === "OPEN"
+                            ? "Açık"
+                            : item.status === "ACCEPTED"
+                              ? "Kabul Edildi"
+                              : "Reddedildi"}{" "}
+                          · {item.source === "AI" ? "AI" : "Manuel"}
+                        </p>
+                        {item.status === "OPEN" ? (
+                          <div className="flex items-center gap-1">
+                            <Button
+                              label="Kabul Et"
+                              onClick={() => acceptSuggestion(item.id)}
+                              disabled={editorReadOnly}
+                              className="h-6 px-2"
+                            />
+                            <Button
+                              label="Reddet"
+                              onClick={() => rejectSuggestion(item.id)}
+                              className="h-6 px-2"
+                            />
+                          </div>
+                        ) : null}
+                      </div>
+                      <p className="text-[11px] font-semibold text-slate-700">Seçili Metin</p>
                       <p className="mt-0.5 text-[11px] text-slate-600">{item.selectedText}</p>
-                      <p className="mt-1 text-[11px] font-semibold text-slate-700">Oneri</p>
+                      <p className="mt-1 text-[11px] font-semibold text-slate-700">Öneri</p>
                       <p className="mt-0.5 text-[11px] text-slate-600">{item.proposedText}</p>
                       {item.note ? <p className="mt-1 text-[10px] text-slate-500">Not: {item.note}</p> : null}
+                      <p className="mt-1 text-[10px] text-slate-500">
+                        {formatDate(item.createdAt)}
+                        {item.resolvedAt ? ` · Sonuç: ${formatDate(item.resolvedAt)}` : ""}
+                      </p>
                     </div>
                   ))
                 )}
@@ -4677,7 +6855,7 @@ export default function EditorUnified({
               Hedef: %{wordGoalProgress}
             </span>
           ) : null}
-          <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700">Sozcuk: {wordCount}</span>
+          <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700">Sözcük: {wordCount}</span>
           <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700">Okuma: {readingMinutes}dk</span>
         </div>
 
@@ -4715,7 +6893,7 @@ export default function EditorUnified({
                   }
                   replaceCurrentFindMatch();
                 }}
-                placeholder="Degistir..."
+                placeholder="Değiştir..."
                 className="h-9 min-w-[180px] flex-1 rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-700 outline-none focus:border-slate-500"
               />
               <label className="inline-flex h-9 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-700">
@@ -4748,7 +6926,7 @@ export default function EditorUnified({
                     toggleFindScopeSelection(event.target.checked);
                   }}
                 />
-                Secimde
+                Seçimde
               </label>
               <label className="inline-flex h-9 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-700">
                 <input
@@ -4772,7 +6950,7 @@ export default function EditorUnified({
                 onClick={() => goToFindDelta(-1)}
                 disabled={!findMatches.length}
               >
-                Onceki
+                Önceki
               </button>
               <button
                 type="button"
@@ -4788,7 +6966,7 @@ export default function EditorUnified({
                 onClick={replaceCurrentFindMatch}
                 disabled={!findMatches.length || editorReadOnly}
               >
-                Degistir
+                Değiştir
               </button>
               <button
                 type="button"
@@ -4796,7 +6974,7 @@ export default function EditorUnified({
                 onClick={replaceAllFindMatches}
                 disabled={!findMatches.length || editorReadOnly}
               >
-                Tumunu Degistir
+                Tümünü Değiştir
               </button>
               <button
                 type="button"
@@ -4817,11 +6995,11 @@ export default function EditorUnified({
             {findIncludeNotes && findQuery.trim() ? (
               <div className="mt-2 rounded-lg border border-slate-200 bg-white p-2">
                 <div className="mb-1.5 flex items-center justify-between">
-                  <p className="text-[11px] font-semibold text-slate-700">Not Sonuclari</p>
-                  <p className="text-[10px] text-slate-500">{findMatchedNotes.length} eslesme</p>
+                  <p className="text-[11px] font-semibold text-slate-700">Not Sonuçları</p>
+                  <p className="text-[10px] text-slate-500">{findMatchedNotes.length} eşleşme</p>
                 </div>
                 {findMatchedNotes.length === 0 ? (
-                  <p className="text-[11px] text-slate-500">Notlarda eslesen sonuc yok.</p>
+                  <p className="text-[11px] text-slate-500">Notlarda eşleşen sonuç yok.</p>
                 ) : (
                   <div className="max-h-36 space-y-1 overflow-auto">
                     {findMatchedNotes.map((note) => (
@@ -4832,7 +7010,7 @@ export default function EditorUnified({
                         className="w-full rounded-md border border-slate-200 bg-slate-50 px-2 py-1.5 text-left hover:bg-slate-100"
                       >
                         <p className="truncate text-[11px] font-semibold text-slate-700">
-                          {note.scope === "TEAM" ? "Ekip" : "Ozel"} · {formatDate(note.createdAt)}
+                          {note.scope === "TEAM" ? "Ekip" : "Özel"} · {formatDate(note.createdAt)}
                         </p>
                         <p className="mt-0.5 text-[11px] text-slate-600">{note.body}</p>
                       </button>
@@ -4868,21 +7046,32 @@ export default function EditorUnified({
             event.currentTarget.value = "";
           }}
         />
+        <input
+          ref={docxInputRef}
+          type="file"
+          accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+          className="hidden"
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            if (file) {
+              void importDocx(file);
+            }
+            event.currentTarget.value = "";
+          }}
+        />
       </div>
     </div>
   );
 
   const embeddedContainerClass = isFullscreen
-    ? "fixed inset-0 z-[120] space-y-4 overflow-y-auto bg-gradient-to-b from-stone-100 via-slate-50 to-stone-100 p-5"
+    ? "fixed inset-0 z-[120] space-y-4 overflow-y-auto bg-white p-5"
     : "space-y-4";
 
   const fullContainerClass = cn(
     isFullscreen
       ? "fixed inset-0 z-[120] flex w-full flex-col overflow-hidden xl:flex-row"
       : "flex h-screen w-full flex-col overflow-hidden xl:flex-row",
-    isFocusMode
-      ? "bg-[#f8f8f6]"
-      : "bg-gradient-to-b from-stone-100 via-slate-50 to-stone-100",
+    "bg-white",
   );
 
   const mentionPreviewCard = mentionPreview ? (
@@ -4892,7 +7081,7 @@ export default function EditorUnified({
       style={{ top: mentionPreview.top, left: mentionPreview.left, zIndex: 132 }}
     >
       <p className="text-sm font-semibold text-slate-900">{mentionPreview.label}</p>
-      <p className="mt-1 line-clamp-5 text-xs leading-5 text-slate-600">{mentionPreview.text || "Kanun metni bulunamadi."}</p>
+      <p className="mt-1 line-clamp-5 text-xs leading-5 text-slate-600">{mentionPreview.text || "Kanun metni bulunamadı."}</p>
       <button
         type="button"
         className="mt-3 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-100"
@@ -4903,6 +7092,198 @@ export default function EditorUnified({
       >
         Metne Ekle
       </button>
+    </div>
+  ) : null;
+
+  const imageResizeHandleCard =
+    imageResizeHandle && !editorReadOnly ? (
+      <button
+        type="button"
+        data-image-resize-handle
+        onMouseDown={startImageResizeDrag}
+        className={cn(
+          "fixed z-[134] inline-flex h-4 w-4 items-center justify-center rounded-full border border-slate-700 bg-slate-900 text-[10px] text-white shadow-[0_6px_16px_rgba(15,23,42,0.25)]",
+          imageResizeActive ? "cursor-grabbing" : "cursor-se-resize",
+        )}
+        style={{
+          top: imageResizeHandle.top,
+          left: imageResizeHandle.left,
+          zIndex: 134,
+        }}
+        title="Görsel boyutlandır"
+        aria-label="Görsel boyutlandır"
+      >
+        ◢
+      </button>
+    ) : null;
+
+  const slashMenuCard = slashMenu ? (
+    <div
+      data-slash-menu
+      className="fixed z-[131] w-[360px] rounded-xl border border-slate-300 bg-white p-1 shadow-[0_18px_46px_rgba(15,23,42,0.24)]"
+      style={{ top: slashMenu.top, left: slashMenu.left, zIndex: 131 }}
+    >
+      {slashMenu.items.map((item, index) => (
+        <button
+          key={`slash-${item.id}`}
+          type="button"
+          className={cn(
+            "block w-full rounded-lg px-2 py-2 text-left transition",
+            slashMenu.selected === index ? "bg-slate-900 text-slate-100" : "text-slate-700 hover:bg-slate-100",
+          )}
+          onMouseDown={(event) => {
+            event.preventDefault();
+            executeSlashCommand({
+              editor,
+              commandId: item.id,
+              range: { from: slashMenu.from, to: slashMenu.to },
+              openImagePicker: () => imageInputRef.current?.click(),
+              openFindReplace: () => {
+                setIsFindBarOpen(true);
+                window.setTimeout(() => findInputRef.current?.focus(), 0);
+              },
+              addCommentFromSelection: createCommentFromSelection,
+              addNoteFromPrompt: createDocumentNoteFromPrompt,
+              addBookmarkFromSelection: createDocumentBookmarkFromSelection,
+              addCrossReference: insertCrossReferenceFromPrompt,
+              setMessage,
+            });
+            updateSlashMenu(null);
+          }}
+        >
+          <p className="text-xs font-semibold">{item.label}</p>
+          <p className={cn("mt-0.5 text-[11px]", slashMenu.selected === index ? "text-slate-300" : "text-slate-500")}>
+            {item.description}
+          </p>
+        </button>
+      ))}
+    </div>
+  ) : null;
+
+  const contextMenuCard =
+    contextMenuState && typeof document !== "undefined"
+      ? createPortal(
+          <div
+            data-editor-context-menu
+            className="fixed z-[145] w-[260px] rounded-xl border border-slate-200 bg-white p-2 shadow-[0_14px_34px_rgba(15,23,42,0.22)]"
+            style={{
+              top: contextMenuState.y + 6,
+              left: contextMenuState.x + 6,
+              zIndex: 145,
+            }}
+          >
+            <p className="px-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">AI Yazım</p>
+            <p className="mt-1 line-clamp-3 rounded-md bg-slate-50 px-2 py-1 text-[11px] text-slate-600">
+              {contextMenuState.selectedText}
+            </p>
+            <div className="mt-2 grid grid-cols-1 gap-1">
+              <button
+                type="button"
+                onClick={() => {
+                  void runContextAiRewrite("enhance");
+                }}
+                disabled={aiRewriteLoading}
+                className="inline-flex h-8 items-center gap-1 rounded-md border border-slate-300 bg-white px-2 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Sparkles size={13} aria-hidden />
+                Metni Güçlendir
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  void runContextAiRewrite("summarize");
+                }}
+                disabled={aiRewriteLoading}
+                className="inline-flex h-8 items-center gap-1 rounded-md border border-slate-300 bg-white px-2 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <WandSparkles size={13} aria-hidden />
+                Metni Özetle
+              </button>
+            </div>
+            <div className="mt-2 grid grid-cols-3 gap-1">
+              <button
+                type="button"
+                onClick={() => {
+                  void runContextAiRewrite("tone_serious");
+                }}
+                disabled={aiRewriteLoading}
+                className="inline-flex h-8 items-center justify-center rounded-md border border-slate-300 bg-white px-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Ciddi
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  void runContextAiRewrite("tone_polite");
+                }}
+                disabled={aiRewriteLoading}
+                className="inline-flex h-8 items-center justify-center rounded-md border border-slate-300 bg-white px-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Nazik
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  void runContextAiRewrite("tone_angry");
+                }}
+                disabled={aiRewriteLoading}
+                className="inline-flex h-8 items-center justify-center rounded-md border border-slate-300 bg-white px-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Öfkeli
+              </button>
+            </div>
+          </div>,
+          document.body,
+        )
+      : null;
+
+  const aiRewriteCard = layout === "full" && (aiRewriteLoading || aiRewriteResult) ? (
+    <div className="fixed right-3 top-[94px] z-[126] hidden w-[340px] xl:block">
+      <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-[0_14px_34px_rgba(15,23,42,0.18)]">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs font-semibold text-slate-800">AI Yazım Kutusu (Gemini 3.0 Flash)</p>
+          {aiRewriteLoading ? (
+            <Loader2 size={14} className="animate-spin text-slate-500" aria-hidden />
+          ) : null}
+        </div>
+        {aiRewriteResult ? (
+          <>
+            <p className="mt-1 text-[11px] text-slate-500">{aiRewriteResult.actionLabel}</p>
+            <div className="mt-2 rounded-md border border-slate-200 bg-slate-50 p-2">
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Seçilen Metin</p>
+              <p className="mt-1 line-clamp-3 text-[11px] text-slate-600">{aiRewriteResult.selectedText}</p>
+            </div>
+            <textarea
+              readOnly
+              value={aiRewriteResult.outputText}
+              className="mt-2 h-36 w-full resize-none rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-700"
+            />
+            <div className="mt-2 flex items-center gap-1.5">
+              <Button
+                label="Kopyala"
+                onClick={() => {
+                  void copyAiRewriteResult();
+                }}
+                className="h-8 px-2"
+              />
+              <Button
+                label="Revizyona Ekle"
+                onClick={saveAiRewriteAsSuggestion}
+                disabled={editorReadOnly}
+                className="h-8 px-2"
+              />
+              <Button
+                label="Belgeye Uygula"
+                onClick={applyAiRewriteResult}
+                disabled={editorReadOnly}
+                className="h-8 px-2"
+              />
+            </div>
+          </>
+        ) : (
+          <p className="mt-2 text-[11px] text-slate-500">Sağ tık menüsünden bir AI işlemi seçin.</p>
+        )}
+      </div>
     </div>
   ) : null;
 
@@ -4924,6 +7305,9 @@ export default function EditorUnified({
           </div>
         ) : null}
         {mentionPreviewCard}
+        {imageResizeHandleCard}
+        {slashMenuCard}
+        {contextMenuCard}
       </div>
     );
   }
@@ -4955,6 +7339,10 @@ export default function EditorUnified({
         </div>
       ) : null}
       {mentionPreviewCard}
+      {imageResizeHandleCard}
+      {slashMenuCard}
+      {contextMenuCard}
+      {aiRewriteCard}
 
       <style jsx global>{`
         .ProseMirror { min-height: 940px; line-height: 1.72; color: #0f172a; counter-reset: footnote-counter; }
@@ -4962,6 +7350,11 @@ export default function EditorUnified({
         .ProseMirror h1, .ProseMirror h2, .ProseMirror h3 { color: #020617; letter-spacing: -0.01em; }
         .ProseMirror p { margin: 0.4rem 0; }
         .ProseMirror blockquote { border-left: 4px solid #475569; margin-left: 0; margin-right: 0; padding: 0.65rem 1rem; background-color: #f8fafc; color: #334155; border-radius: 0 8px 8px 0; }
+        .ProseMirror ol[data-legal-hierarchy="true"] { list-style: none !important; counter-reset: legal-item; margin-left: 0; padding-left: 1.5rem; }
+        .ProseMirror ol[data-legal-hierarchy="true"] > li { display: block; position: relative; counter-increment: legal-item; }
+        .ProseMirror ol[data-legal-hierarchy="true"] > li::before { content: counters(legal-item, ".") ". "; position: absolute; left: -1.5rem; top: 0; min-width: 1.25rem; color: #334155; font-weight: 600; }
+        .ProseMirror ol[data-legal-hierarchy="true"] > li > p { margin-top: 0.2rem; }
+        .ProseMirror ol[data-legal-hierarchy="true"] ol[data-legal-hierarchy="true"] { margin-top: 0.25rem; padding-left: 1.8rem; }
         .ProseMirror table { border-collapse: collapse; width: 100%; border: 1px solid #64748b; }
         .ProseMirror td, .ProseMirror th { border: 1px solid #64748b; padding: 8px; vertical-align: top; }
         .law-mention-node { background: #e2e8f0; border: 1px solid #64748b; border-radius: 8px; color: #0f172a; padding: 2px 6px; font-size: 12px; font-weight: 700; }
@@ -4972,5 +7365,3 @@ export default function EditorUnified({
     </div>
   );
 }
-
-

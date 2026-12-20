@@ -1,6 +1,8 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
+import type { Route } from 'next';
 import { useQuery } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -116,6 +118,12 @@ export function PortalDemoPanel() {
                   )}
                   {item.latestDocument ? <p>Son belge: {item.latestDocument.fileName}</p> : <p>Son belge: -</p>}
                   {item.latestMessage ? <p>Son mesaj: {item.latestMessage.body}</p> : <p>Son mesaj: -</p>}
+                  <Link
+                    href={item.openInPortalHref as Route}
+                    className="inline-flex rounded-md border border-border bg-white px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    Müvekkil Portalında Aç
+                  </Link>
                 </CardContent>
               </Card>
             ))}
@@ -125,4 +133,3 @@ export function PortalDemoPanel() {
     </div>
   );
 }
-

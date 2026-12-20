@@ -250,13 +250,13 @@ export function LitigationIntelligencePanel({ caseId }: LitigationIntelligencePa
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Network className="h-4 w-4 text-blue-600" />
-            5D Zamansal Bilgi Grafı Kokpiti
+            Dosya ilişkileri
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-3 text-sm">
           <p>Bu panel, olgusal tarih ve keşif tarihini ayrıştırarak çelişki analizi üretir.</p>
           <div className="rounded-md border border-slate-200 bg-slate-50 p-3">
-            WebGL/Cosmograph ve Worker tabanlı yerleşim motoru entegrasyonu için mimari hazırlandı.
+            Bağlantılar dosyada bulunan kayıtlara dayanır.
           </div>
         </CardContent>
       </Card>
@@ -283,7 +283,7 @@ export function LitigationIntelligencePanel({ caseId }: LitigationIntelligencePa
             Tahmini Tarih: <strong>{advisory.estimatedDate}</strong>
           </p>
           <p className="text-xs text-orange-700">
-            Bu tarih yalnızca "Danışma/Tahmini" niteliktedir. Nihai sorumluluk kullanıcı doğrulamasına tabidir.
+            Bu tarih tahminidir. İşlem yapmadan önce dayanak belgelerle doğrulayın.
           </p>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={accepted} onChange={(event) => setAccepted(event.target.checked)} />

@@ -73,10 +73,10 @@ type TimelineEvent = {
 };
 
 function statusLabel(status: CaseDetailData['case']['status']) {
-  if (status === 'open') return 'Acik';
+  if (status === 'open') return 'Açık';
   if (status === 'in_progress') return 'Ilerliyor';
-  if (status === 'closed') return 'Kapali';
-  return 'Arsiv';
+  if (status === 'closed') return 'Kapalı';
+  return 'Arşiv';
 }
 
 function statusVariant(status: CaseDetailData['case']['status']) {
@@ -110,7 +110,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
       const payload = (await response.json()) as CaseDetailData & { error?: string };
 
       if (!response.ok || !payload.case) {
-        throw new Error(payload.error ?? 'Dosya detayi alinamadi.');
+        throw new Error(payload.error ?? 'Dosya detayı alınamadı.');
       }
 
       return payload;
@@ -130,7 +130,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
       const payload = (await response.json()) as { items?: CaseDocument[]; error?: string };
 
       if (!response.ok) {
-        throw new Error(payload.error ?? 'Belge listesi alinamadi.');
+        throw new Error(payload.error ?? 'Belge listesi alınamadı.');
       }
 
       return { items: payload.items ?? [] };
@@ -150,7 +150,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
       const payload = (await response.json()) as { items?: TimelineEvent[]; error?: string };
 
       if (!response.ok) {
-        throw new Error(payload.error ?? 'Timeline alinamadi.');
+        throw new Error(payload.error ?? 'Zaman Çizelgesi alınamadı.');
       }
 
       return { items: payload.items ?? [] };
@@ -192,7 +192,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
       };
 
       if (!response.ok || !payload.summary) {
-        throw new Error(payload.error ?? 'AI dosya ozeti alinamadi.');
+        throw new Error(payload.error ?? 'AI dosya özeti alınamadı.');
       }
 
       return { summary: payload.summary };
@@ -237,7 +237,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
       setOverviewAction('Genel bakis notu kaydedildi.');
       await refetch();
     } catch {
-      setOverviewAction('Genel bakis notu kaydedilirken ag hatasi olustu.');
+      setOverviewAction('Genel bakis notu kaydedilirken ag hatasi oluştu.');
     } finally {
       setIsSavingOverview(false);
     }
@@ -259,14 +259,14 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
 
       const payload = (await response.json()) as { error?: string };
       if (!response.ok) {
-        setUploadAction(payload.error ?? 'Belge yukleme basarisiz oldu.');
+        setUploadAction(payload.error ?? 'Belge yükleme başarısız oldu.');
         return;
       }
 
       setUploadAction('Belge yuklendi.');
       await Promise.all([refetchDocuments(), refetchTimeline()]);
     } catch {
-      setUploadAction('Belge yukleme sirasinda ag hatasi olustu.');
+      setUploadAction('Belge yükleme sırasında ag hatasi oluştu.');
     } finally {
       setIsUploading(false);
     }
@@ -294,7 +294,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
       setUploadAction('Belge silindi.');
       await Promise.all([refetchDocuments(), refetchTimeline()]);
     } catch {
-      setUploadAction('Belge silme sirasinda ag hatasi olustu.');
+      setUploadAction('Belge silme sırasında ag hatasi oluştu.');
     }
   }
 
@@ -330,17 +330,17 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
 
       const payload = (await response.json()) as { error?: string };
       if (!response.ok) {
-        setTimelineAction(payload.error ?? 'Timeline event eklenemedi.');
+        setTimelineAction(payload.error ?? 'Etkinlik eklenemedi.');
         return;
       }
 
-      setTimelineAction(editingTimelineEventId ? 'Timeline event guncellendi.' : 'Timeline event eklendi.');
+      setTimelineAction(editingTimelineEventId ? 'Etkinlik güncellendi.' : 'Etkinlik eklendi.');
       setTimelineTitle('');
       setTimelineDescription('');
       setEditingTimelineEventId(null);
       await refetchTimeline();
     } catch {
-      setTimelineAction('Timeline event eklenirken ag hatasi olustu.');
+      setTimelineAction('Etkinlik eklenirken ag hatasi oluştu.');
     } finally {
       setIsTimelineSubmitting(false);
     }
@@ -359,13 +359,13 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
       });
       const payload = (await response.json()) as { error?: string };
       if (!response.ok) {
-        setTimelineAction(payload.error ?? 'Timeline event silinemedi.');
+        setTimelineAction(payload.error ?? 'Etkinlik silinemedi.');
         return;
       }
-      setTimelineAction('Timeline event silindi.');
+      setTimelineAction('Etkinlik silindi.');
       await refetchTimeline();
     } catch {
-      setTimelineAction('Timeline event silinirken ag hatasi olustu.');
+      setTimelineAction('Etkinlik silinirken ag hatasi oluştu.');
     }
   }
 
@@ -384,14 +384,14 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
 
       const payload = (await response.json()) as { error?: string };
       if (!response.ok) {
-        setSummaryAction(payload.error ?? 'AI ozet olusturulamadi.');
+        setSummaryAction(payload.error ?? 'AI ozet oluşturulamadı.');
         return;
       }
 
-      setSummaryAction('AI dosya ozeti guncellendi.');
+      setSummaryAction('AI dosya özeti güncellendi.');
       await Promise.all([refetchSummary(), refetchTimeline()]);
     } catch {
-      setSummaryAction('AI ozet olusturulurken ag hatasi olustu.');
+      setSummaryAction('AI ozet olusturulurken ag hatasi oluştu.');
     } finally {
       setIsRegeneratingSummary(false);
     }
@@ -400,24 +400,24 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
   const tabItems = [
     {
       value: 'overview',
-      label: 'Genel Bakis',
+      label: 'Genel Bakış',
       content: (
         <div className="space-y-4">
           <Card>
             <CardHeader>
-              <CardTitle>Genel Bakis Notu</CardTitle>
+              <CardTitle>Genel Bakış Notu</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
               <Textarea
                 value={overviewText}
                 onChange={(event) => setOverviewDraft(event.target.value)}
-                placeholder="Bu dosya icin serbest notlarinizi yazin..."
+                placeholder="Bu dosya için serbest notlarinizi yazın..."
                 className="min-h-[220px]"
               />
               {overviewAction ? <p className="text-xs text-slate-600">{overviewAction}</p> : null}
               <div className="flex justify-end gap-2">
                 <Button type="button" variant="outline" onClick={() => setOverviewDraft(data?.case.overviewNotes ?? '')}>
-                  Sifirla
+                  Sıfırla
                 </Button>
                 <Button type="button" disabled={isSavingOverview} onClick={saveOverview}>
                   {isSavingOverview ? 'Kaydediliyor...' : 'Kaydet'}
@@ -428,7 +428,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
 
           <Card>
             <CardHeader>
-              <CardTitle>Bagli Muvekkiller</CardTitle>
+              <CardTitle>Bağlı Müvekkiller</CardTitle>
             </CardHeader>
             <CardContent>
               {data?.case.linkedClients.length ? (
@@ -444,7 +444,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
                   ))}
                 </div>
               ) : (
-                <p className="text-sm text-slate-500">Bu dosyaya bagli muvekkil bulunamadi.</p>
+                <p className="text-sm text-slate-500">Bu dosyaya bağlı müvekkil bulunamadı.</p>
               )}
             </CardContent>
           </Card>
@@ -458,7 +458,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
         <div className="space-y-4">
           <Card>
             <CardHeader>
-              <CardTitle>Belge Yukleme</CardTitle>
+              <CardTitle>Belge Yükleme</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
               <input
@@ -470,7 +470,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
                     return;
                   }
                   uploadDocument(file).catch(() => {
-                    setUploadAction('Belge yukleme sirasinda beklenmeyen hata olustu.');
+                    setUploadAction('Belge yükleme sırasında beklenmeyen hata oluştu.');
                   });
                   event.currentTarget.value = '';
                 }}
@@ -485,7 +485,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
           <Card>
             <CardHeader>
               <div className="flex items-center justify-between">
-                <CardTitle>Yuklenen Belgeler</CardTitle>
+                <CardTitle>Yüklenen Belgeler</CardTitle>
                 <Button type="button" size="sm" variant="outline" onClick={() => refetchDocuments()}>
                   Yenile
                 </Button>
@@ -498,9 +498,9 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
                   <Skeleton className="h-14 w-full" />
                 </div>
               ) : documentsError ? (
-                <p className="text-sm text-orange-600">{documentsErrorMessage instanceof Error ? documentsErrorMessage.message : 'Belge listesi alinamadi.'}</p>
+                <p className="text-sm text-orange-600">{documentsErrorMessage instanceof Error ? documentsErrorMessage.message : 'Belge listesi alınamadı.'}</p>
               ) : documents.length === 0 ? (
-                <p className="text-sm text-slate-500">Henuz belge yuklenmedi.</p>
+                <p className="text-sm text-slate-500">Henüz belge yuklenmedi.</p>
               ) : (
                 <ul className="space-y-2">
                   {documents.map((item) => (
@@ -516,7 +516,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
                             href={`/api/dashboard/cases/documents/download?caseId=${encodeURIComponent(caseId)}&documentId=${encodeURIComponent(item.id)}`}
                             className="inline-flex h-9 items-center justify-center rounded-md border border-border bg-white px-3 text-xs font-medium text-slate-700 hover:bg-muted"
                           >
-                            Indir
+                            İndir
                           </a>
                           <Button type="button" size="sm" variant="outline" onClick={() => deleteDocument(item.id)}>
                             Sil
@@ -534,12 +534,12 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
     },
     {
       value: 'timeline',
-      label: 'Zaman Cizelgesi',
+      label: 'Zaman Çizelgesi',
       content: (
         <div className="space-y-4">
           <Card>
             <CardHeader>
-              <CardTitle>Yeni Event Ekle</CardTitle>
+              <CardTitle>Yeni Etkinlik Ekle</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
               <div className="grid gap-2 md:grid-cols-3">
@@ -549,11 +549,11 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
                   className="h-10 rounded-md border border-input bg-white px-3 text-sm"
                 >
                   <option value="note">Not</option>
-                  <option value="document_upload">Belge Yukleme</option>
-                  <option value="message_sent">Mesaj Gonderimi</option>
-                  <option value="status_change">Durum Degisikligi</option>
-                  <option value="reminder">Tarih/Hatirlatma</option>
-                  <option value="user_action">Kullanici Islemi</option>
+                  <option value="document_upload">Belge Yükleme</option>
+                  <option value="message_sent">Mesaj Gönderimi</option>
+                  <option value="status_change">Durum Değişikliği</option>
+                  <option value="reminder">Tarih/Hatırlatma</option>
+                  <option value="user_action">Kullanıcı İşlemi</option>
                 </select>
                 <Input
                   value={timelineTitle}
@@ -561,13 +561,13 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
                   placeholder="Event basligi"
                 />
                 <Button type="button" disabled={isTimelineSubmitting} onClick={addTimelineEvent}>
-                  {isTimelineSubmitting ? 'Kaydediliyor...' : editingTimelineEventId ? 'Guncelle' : 'Event Ekle'}
+                  {isTimelineSubmitting ? 'Kaydediliyor...' : editingTimelineEventId ? 'Güncelle' : 'Etkinlik Ekle'}
                 </Button>
               </div>
               <Textarea
                 value={timelineDescription}
                 onChange={(event) => setTimelineDescription(event.target.value)}
-                placeholder="Aciklama (opsiyonel)"
+                placeholder="Açıklama (opsiyonel)"
               />
               {editingTimelineEventId ? (
                 <div className="flex justify-end">
@@ -580,7 +580,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
                       setTimelineDescription('');
                     }}
                   >
-                    Duzenlemeyi Iptal Et
+                    Düzenlemeyi İptal Et
                   </Button>
                 </div>
               ) : null}
@@ -591,7 +591,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
           <Card>
             <CardHeader>
               <div className="flex items-center justify-between">
-                <CardTitle>Timeline</CardTitle>
+                <CardTitle>Zaman Çizelgesi</CardTitle>
                 <Button type="button" size="sm" variant="outline" onClick={() => refetchTimeline()}>
                   Yenile
                 </Button>
@@ -604,16 +604,16 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
                   <Skeleton className="h-14 w-full" />
                 </div>
               ) : timelineIsError ? (
-                <p className="text-sm text-orange-600">{timelineError instanceof Error ? timelineError.message : 'Timeline alinamadi.'}</p>
+                <p className="text-sm text-orange-600">{timelineError instanceof Error ? timelineError.message : 'Zaman Çizelgesi alınamadı.'}</p>
               ) : timelineItems.length === 0 ? (
-                <p className="text-sm text-slate-500">Timeline bos.</p>
+                <p className="text-sm text-slate-500">Zaman Çizelgesi boş.</p>
               ) : (
                 <ul className="space-y-2">
                   {timelineItems.map((item) => (
                     <li key={item.id} className="rounded-md border border-slate-200 bg-slate-50 p-3">
                       <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2">
-                        <Badge variant="blue">{item.eventType}</Badge>
+                        <Badge variant="blue">{{ note:'Not',document_upload:'Belge yükleme',message_sent:'Mesaj gönderimi',status_change:'Durum değişikliği',reminder:'Hatırlatma',user_action:'Kullanıcı işlemi' }[item.eventType] ?? 'Etkinlik'}</Badge>
                         <span className="text-xs text-slate-500" suppressHydrationWarning>{formatDateTR(item.createdAt)}</span>
                         </div>
                         <div className="flex gap-2">
@@ -629,7 +629,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
                               setTimelineAction(null);
                             }}
                           >
-                            Duzenle
+                            Düzenle
                           </Button>
                           <Button type="button" size="sm" variant="outline" onClick={() => deleteTimelineEvent(item.id)}>
                             Sil
@@ -649,14 +649,14 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
     },
     {
       value: 'ai-summary',
-      label: 'AI Dosya Ozeti',
+      label: 'Dosya Özeti',
       content: (
         <Card>
           <CardHeader>
             <div className="flex items-center justify-between">
-              <CardTitle>AI Dosya Ozeti</CardTitle>
+              <CardTitle>Dosya Özeti</CardTitle>
               <Button type="button" disabled={isRegeneratingSummary} onClick={regenerateSummary}>
-                {isRegeneratingSummary ? 'Uretiliyor...' : 'Ozeti Yeniden Olustur'}
+                {isRegeneratingSummary ? 'Uretiliyor...' : 'Ozeti Yeniden Oluştur'}
               </Button>
             </div>
           </CardHeader>
@@ -665,12 +665,12 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
             {summaryLoading ? (
               <Skeleton className="h-40 w-full" />
             ) : summaryIsError ? (
-              <p className="text-sm text-orange-600">{summaryError instanceof Error ? summaryError.message : 'AI ozet alinamadi.'}</p>
+              <p className="text-sm text-orange-600">{summaryError instanceof Error ? summaryError.message : 'AI ozet alınamadı.'}</p>
             ) : (
               <>
                 <p className="whitespace-pre-wrap text-sm text-slate-800">{summaryPayload?.summary.summaryText}</p>
                 <p className="text-xs text-slate-500" suppressHydrationWarning>
-                  Son guncellenme: {summaryPayload?.summary.updatedAt ? formatDateTR(summaryPayload.summary.updatedAt) : '-'}
+                  Son güncellenme: {summaryPayload?.summary.updatedAt ? formatDateTR(summaryPayload.summary.updatedAt) : '-'}
                 </p>
               </>
             )}
@@ -680,7 +680,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
     },
     {
       value: 'petition',
-      label: 'Dilekce Sihirbazi',
+      label: 'Dilekçe Sihirbazı',
       content: <PetitionWizard caseId={caseId} />,
     },
   ];
@@ -695,27 +695,27 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
   }
 
   if (isError || !data?.case) {
-    return <p className="text-sm text-orange-600">{error instanceof Error ? error.message : 'Dosya detayi alinamadi.'}</p>;
+    return <p className="text-sm text-orange-600">{error instanceof Error ? error.message : 'Dosya detayı alınamadı.'}</p>;
   }
 
   return (
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="text-xl font-semibold text-slate-900">{data.case.title}</h1>
+          <h1 className="break-words text-xl font-semibold text-slate-900">{data.case.title}</h1>
           <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-600">
             <Badge variant={statusVariant(data.case.status)}>{statusLabel(data.case.status)}</Badge>
-            <span>CaseCode: {data.case.caseCode ?? '-'}</span>
-            <span>DosyaNo: {data.case.fileNo ?? '-'}</span>
-            <span suppressHydrationWarning>Son Guncelleme: {formatDateTR(data.case.updatedAt)}</span>
+            {data.case.caseCode && <span>Dosya kodu · {data.case.caseCode}</span>}
+            {data.case.fileNo && <span>Dosya no · {data.case.fileNo}</span>}
+            <span suppressHydrationWarning>Son Güncelleme: {formatDateTR(data.case.updatedAt)}</span>
           </div>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <Link href={`/cases/${caseId}/finance` as Route} className="text-sm font-medium text-blue-600 hover:underline">
-            Finans Sayfasi
+            Finans
           </Link>
           <Link href={`/cases/${caseId}/intelligence` as Route} className="text-sm font-medium text-blue-600 hover:underline">
-            Intelligence
+            Dosya Analizi
           </Link>
           <Button type="button" size="sm" variant="outline" onClick={() => refetch()}>
             Yenile

@@ -55,48 +55,48 @@ interface FilterFieldConfig {
 const TAB_ORDER: SearchTab[] = ['ictihat', 'mevzuat', 'akademik', 'web'];
 
 const TAB_LABELS: Record<SearchTab, string> = {
-  ictihat: 'Ictihat',
+  ictihat: 'İçtihat',
   mevzuat: 'Mevzuat',
   akademik: 'Akademik',
   web: 'Web',
 };
 
 const TAB_PLACEHOLDERS: Record<SearchTab, string> = {
-  ictihat: 'Orn: Yargitay 3. HD 2021/3456 E. 2022/7890 K.',
-  mevzuat: 'Orn: 6098 TBK madde 138',
-  akademik: 'Orn: kira uyarlama dergipark',
-  web: 'Orn: site:gov.tr uyap duyuru',
+  ictihat: 'Örn. Yargıtay 3. HD 2021/3456 E. 2022/7890 K.',
+  mevzuat: 'Örn. 6098 TBK madde 138',
+  akademik: 'Örn. kira uyarlama dergipark',
+  web: 'Örn. site:gov.tr uyap duyuru',
 };
 
 const FILTER_CONFIG: Record<SearchTab, FilterFieldConfig[]> = {
   ictihat: [
-    { key: 'source_name', label: 'Mahkeme/Kaynak', placeholder: 'Orn: Yargitay' },
-    { key: 'court', label: 'Mahkeme', placeholder: 'Orn: Danistay' },
-    { key: 'chamber', label: 'Daire/Kurul', placeholder: 'Orn: 3. Hukuk Dairesi' },
-    { key: 'decision_date_from', label: 'Karar Tarihi Baslangic', placeholder: 'YYYY-AA-GG', type: 'date' },
-    { key: 'decision_date_to', label: 'Karar Tarihi Bitis', placeholder: 'YYYY-AA-GG', type: 'date' },
-    { key: 'esas_no', label: 'Esas No', placeholder: 'Orn: 2021/3456' },
-    { key: 'karar_no', label: 'Karar No', placeholder: 'Orn: 2022/7890' },
+    { key: 'source_name', label: 'Mahkeme/Kaynak', placeholder: 'Örn. Yargıtay' },
+    { key: 'court', label: 'Mahkeme', placeholder: 'Örn. Danıştay' },
+    { key: 'chamber', label: 'Daire/Kurul', placeholder: 'Örn. 3. Hukuk Dairesi' },
+    { key: 'decision_date_from', label: 'Karar Tarihi Başlangıç', placeholder: 'YYYY-AA-GG', type: 'date' },
+    { key: 'decision_date_to', label: 'Karar Tarihi Bitiş', placeholder: 'YYYY-AA-GG', type: 'date' },
+    { key: 'esas_no', label: 'Esas No', placeholder: 'Örn. 2021/3456' },
+    { key: 'karar_no', label: 'Karar No', placeholder: 'Örn. 2022/7890' },
   ],
   mevzuat: [
-    { key: 'law_name', label: 'Kanun Adi', placeholder: 'Orn: Turk Borclar Kanunu' },
-    { key: 'law_no', label: 'Kanun No', placeholder: 'Orn: 6098' },
-    { key: 'article', label: 'Madde', placeholder: 'Orn: 138' },
-    { key: 'publish_date_from', label: 'Tarih Baslangic', placeholder: 'YYYY-AA-GG', type: 'date' },
-    { key: 'publish_date_to', label: 'Tarih Bitis', placeholder: 'YYYY-AA-GG', type: 'date' },
-    { key: 'official_gazette', label: 'Resmi Gazete', placeholder: 'Orn: 27836' },
+    { key: 'law_name', label: 'Kanun Adı', placeholder: 'Örn. Türk Borçlar Kanunu' },
+    { key: 'law_no', label: 'Kanun No', placeholder: 'Örn. 6098' },
+    { key: 'article', label: 'Madde', placeholder: 'Örn. 138' },
+    { key: 'publish_date_from', label: 'Tarih Başlangıç', placeholder: 'YYYY-AA-GG', type: 'date' },
+    { key: 'publish_date_to', label: 'Tarih Bitiş', placeholder: 'YYYY-AA-GG', type: 'date' },
+    { key: 'official_gazette', label: 'Resmî Gazete', placeholder: 'Örn. 27836' },
   ],
   akademik: [
-    { key: 'journal', label: 'Dergi', placeholder: 'Orn: DergiPark' },
-    { key: 'year', label: 'Yil', placeholder: 'Orn: 2024' },
-    { key: 'keyword', label: 'Anahtar Kelime', placeholder: 'Orn: uyarlama' },
-    { key: 'author', label: 'Yazar', placeholder: 'Orn: Yilmaz' },
-    { key: 'doi', label: 'DOI', placeholder: 'Orn: 10.xxxx/xxxx' },
+    { key: 'journal', label: 'Dergi', placeholder: 'Örn. DergiPark' },
+    { key: 'year', label: 'Yıl', placeholder: 'Örn. 2024' },
+    { key: 'keyword', label: 'Anahtar Kelime', placeholder: 'Örn. uyarlama' },
+    { key: 'author', label: 'Yazar', placeholder: 'Örn. Yılmaz' },
+    { key: 'doi', label: 'DOI', placeholder: 'Örn. 10.xxxx/xxxx' },
   ],
   web: [
-    { key: 'domain', label: 'Alan Adi Kisiti', placeholder: 'Orn: gov.tr' },
-    { key: 'publish_date_from', label: 'Tarih Baslangic', placeholder: 'YYYY-AA-GG', type: 'date' },
-    { key: 'publish_date_to', label: 'Tarih Bitis', placeholder: 'YYYY-AA-GG', type: 'date' },
+    { key: 'domain', label: 'Alan Adı Kısıtı', placeholder: 'Örn. gov.tr' },
+    { key: 'publish_date_from', label: 'Tarih Başlangıç', placeholder: 'YYYY-AA-GG', type: 'date' },
+    { key: 'publish_date_to', label: 'Tarih Bitiş', placeholder: 'YYYY-AA-GG', type: 'date' },
   ],
 };
 
@@ -199,7 +199,9 @@ export function KaynakIctihatSearchPage() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const searchParamsKey = searchParams.toString();
+  const safePathname = pathname ?? '/tools/kaynak-ictihat-arama';
+  const safeSearchParams = searchParams ?? new URLSearchParams();
+  const searchParamsKey = safeSearchParams.toString();
   const parsedState = useMemo(() => parseStateFromQueryString(searchParamsKey), [searchParamsKey]);
 
   const [uiState, setUiState] = useState<SearchUIState>(parsedState);
@@ -222,15 +224,21 @@ export function KaynakIctihatSearchPage() {
     (nextState: SearchUIState) => {
       setUiState(nextState);
       const nextQuery = toQueryString(nextState);
-      const nextUrl = (nextQuery ? `${pathname}?${nextQuery}` : pathname) as Route;
+      const nextUrl = (nextQuery ? `${safePathname}?${nextQuery}` : safePathname) as Route;
       router.replace(nextUrl, { scroll: false });
     },
-    [pathname, router],
+    [safePathname, router],
   );
 
   const filtersKey = useMemo(() => JSON.stringify(sanitizeFilters(uiState.filters)), [uiState.filters]);
 
   useEffect(() => {
+    if (!uiState.q.trim()) {
+      setResult(null);
+      setError(null);
+      setIsLoading(false);
+      return;
+    }
     const controller = new AbortController();
     setIsLoading(true);
     setError(null);
@@ -244,14 +252,14 @@ export function KaynakIctihatSearchPage() {
         const payload = (await response.json()) as SearchApiResponse | ErrorApiResponse;
         if (!response.ok) {
           const message = 'error' in payload ? payload.error?.message : undefined;
-          throw new Error(message ?? 'Arama basarisiz.');
+          throw new Error(message ?? 'Arama başarısız.');
         }
-        setResult(payload as SearchApiResponse);
+        if (!controller.signal.aborted) setResult(payload as SearchApiResponse);
       })
-      .catch((fetchError) => {
+      .catch(() => {
         if (controller.signal.aborted) return;
         setResult(null);
-        setError(fetchError instanceof Error ? fetchError.message : 'Arama basarisiz.');
+        setError('Kaynak hizmetinden sonuç alınamadı. Lütfen daha sonra tekrar deneyin.');
       })
       .finally(() => {
         if (!controller.signal.aborted) {
@@ -295,12 +303,12 @@ export function KaynakIctihatSearchPage() {
       const response = await fetch(`/api/documents/${encodeURIComponent(id)}`, { headers: { Accept: 'application/json' } });
       const payload = (await response.json()) as { item?: DocumentRecord; error?: { message?: string } };
       if (!response.ok || !payload.item) {
-        throw new Error(payload.error?.message ?? 'Detay alinamadi.');
+        throw new Error(payload.error?.message ?? 'Detay alınamadı.');
       }
       setDetail(payload.item);
-    } catch (requestError) {
+    } catch {
       setDetail(null);
-      setDetailError(requestError instanceof Error ? requestError.message : 'Detay alinamadi.');
+      setDetailError('Kaynağın ayrıntıları alınamadı. Lütfen tekrar deneyin.');
     } finally {
       setDetailLoading(false);
     }
@@ -315,7 +323,7 @@ export function KaynakIctihatSearchPage() {
         body: JSON.stringify({ document_id: documentId }),
       });
       if (!response.ok) {
-        throw new Error('Bookmark kaydi basarisiz.');
+        throw new Error('Bookmark kaydı başarısız.');
       }
       setBookmarkStates((prev) => ({ ...prev, [documentId]: 'saved' }));
     } catch {
@@ -330,11 +338,11 @@ export function KaynakIctihatSearchPage() {
       <header className="space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-xl font-semibold text-[var(--text)]">Kaynak / Ictihat Arama</h1>
-            <p className="text-sm text-[var(--secondary)]">Ictihat, mevzuat, akademik ve web aramalarini tek ekranda yonetin.</p>
+            <h1 className="text-xl font-semibold text-[var(--text)]">Kaynak / İçtihat Arama</h1>
+            <p className="text-sm text-[var(--secondary)]">İçtihat, mevzuat, akademik yayın ve web aramalarını tek ekrandan yönetin.</p>
           </div>
           <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">
-            Bu bir hukuki danismanlik degildir.
+            Bu içerik hukuki danışmanlık niteliği taşımaz.
           </div>
         </div>
 
@@ -353,7 +361,7 @@ export function KaynakIctihatSearchPage() {
               aria-label="Arama sorgusu"
             />
           </div>
-          <Button type="submit">Ara</Button>
+          <Button type="submit" disabled={!queryInput.trim() || isLoading}>Ara</Button>
         </form>
 
         <div role="tablist" aria-label="Arama sekmeleri" className="flex flex-wrap gap-2">
@@ -407,7 +415,7 @@ export function KaynakIctihatSearchPage() {
 
           <div className="space-y-1.5">
             <label htmlFor="sort-input" className="text-xs font-medium text-[var(--secondary)]">
-              Siralama
+              Sıralama
             </label>
             <select
               id="sort-input"
@@ -422,7 +430,7 @@ export function KaynakIctihatSearchPage() {
               }}
               className="flex min-h-[44px] w-full rounded-xl border border-[var(--main-border,var(--border))] bg-[var(--main-surface-2,var(--surface))] px-3 py-2 text-sm text-[var(--main-text,var(--text))]"
             >
-              <option value="relevance">Ilgi</option>
+              <option value="relevance">İlgi</option>
               <option value="date_desc">Tarih (Yeni -&gt; Eski)</option>
               <option value="date_asc">Tarih (Eski -&gt; Yeni)</option>
             </select>
@@ -434,9 +442,9 @@ export function KaynakIctihatSearchPage() {
             <div className="rounded-2xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-900">
               <div className="mb-1 flex items-center gap-2 font-medium">
                 <AlertTriangle className="h-4 w-4" />
-                Mock Arama Modu
+                Örnek arama
               </div>
-              <p>Bu ekrandaki arama sonuclari demo/mock veri uzerinden uretiliyor; canli resmi kaynak teyidi saglamaz.</p>
+              <p>Bu ekrandaki arama sonuçları örnek verilerden oluşur. Resmî kaynaklardan doğrulanmamıştır.</p>
             </div>
           ) : null}
 
@@ -444,7 +452,7 @@ export function KaynakIctihatSearchPage() {
             <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
               <div className="mb-1 flex items-center gap-2 font-medium">
                 <AlertTriangle className="h-4 w-4" />
-                Uyari
+                Uyarı
               </div>
               <div className="space-y-1">
                 {result.warnings.slice(0, 3).map((warning) => (
@@ -456,7 +464,7 @@ export function KaynakIctihatSearchPage() {
 
           {result?.adapters?.length ? (
             <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3">
-              <h2 className="mb-2 text-sm font-semibold text-[var(--text)]">Adapter Durumu</h2>
+              <h2 className="mb-2 text-sm font-semibold text-[var(--text)]">Kaynak durumu</h2>
               <div className="space-y-2">
                 {result.adapters.map((adapter) => (
                   <div key={adapter.adapter_id} className="flex items-center justify-between rounded-xl border border-[var(--border)] p-2 text-xs">
@@ -470,9 +478,9 @@ export function KaynakIctihatSearchPage() {
 
           <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3">
             <div className="mb-3 flex items-center justify-between gap-3">
-              <h2 className="text-sm font-semibold text-[var(--text)]">Sonuclar</h2>
+              <h2 className="text-sm font-semibold text-[var(--text)]">Sonuçlar</h2>
               <div className="text-xs text-[var(--secondary)]" aria-live="polite">
-                {isLoading ? 'Yukleniyor...' : `${result?.total ?? 0} sonuc`}
+                {isLoading ? 'Yükleniyor...' : `${result?.total ?? 0} sonuç`}
               </div>
             </div>
 
@@ -491,6 +499,7 @@ export function KaynakIctihatSearchPage() {
             {!isLoading && error ? (
               <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900">
                 <p className="font-medium">{error}</p>
+                {uiState.tab === 'ictihat' && <a className="block mt-2 underline" target="_blank" rel="noopener noreferrer" href="https://karararama.yargitay.gov.tr/">Yargıtay Karar Arama’yı aç ↗</a>}
                 <Button variant="outline" size="sm" className="mt-3" onClick={() => setReloadToken((old) => old + 1)}>
                   Tekrar dene
                 </Button>
@@ -499,7 +508,7 @@ export function KaynakIctihatSearchPage() {
 
             {!isLoading && !error && !result?.items.length ? (
               <div className="rounded-xl border border-[var(--border)] bg-[color-mix(in_srgb,var(--surface),var(--bg)_8%)] p-4 text-sm text-[var(--secondary)]">
-                Sonuc bulunamadi.
+                {uiState.q.trim() ? 'Sonuç bulunamadı.' : 'Arama yapmak için bir anahtar kelime girin.'}
               </div>
             ) : null}
 
@@ -576,7 +585,7 @@ export function KaynakIctihatSearchPage() {
                     disabled={uiState.page <= 1}
                     onClick={() => applyState({ ...uiState, page: uiState.page - 1 })}
                   >
-                    Onceki
+                    Önceki
                   </Button>
                   <Button
                     variant="outline"
@@ -593,11 +602,11 @@ export function KaynakIctihatSearchPage() {
         </div>
 
         <aside className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 xl:sticky xl:top-24 xl:h-fit">
-          <h2 className="mb-3 text-sm font-semibold text-[var(--text)]">Sonuc Detayi</h2>
+          <h2 className="mb-3 text-sm font-semibold text-[var(--text)]">Sonuç Detayı</h2>
           {detailLoading ? (
             <div className="flex items-center gap-2 text-sm text-[var(--secondary)]">
               <Loader2 className="h-4 w-4 animate-spin" />
-              Detay yukleniyor...
+              Detay yükleniyor...
             </div>
           ) : null}
           {!detailLoading && detailError ? (
@@ -622,7 +631,7 @@ export function KaynakIctihatSearchPage() {
           ) : null}
           {!detailLoading && !detailError && !detail ? (
             <p className="text-sm text-[var(--secondary)]">
-              Sonuc kartinda <strong>Detay</strong> butonuna basarak bu paneli acin.
+              Sonuç kartında <strong>Detay</strong> butonuna basarak bu paneli açın.
             </p>
           ) : null}
         </aside>

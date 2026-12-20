@@ -1,6 +1,6 @@
 import { createBookmark, listBookmarks } from '@/lib/source-search/bookmark-store';
 import { createCorrelationId, errorJson, getClientIdentifier, successJson } from '@/lib/source-search/http';
-import { checkSimpleRateLimit } from '@/lib/source-search/simple-rate-limit';
+import { checkDistributedRateLimit } from '@/lib/security/rate-limit';
 import { getDocumentById } from '@/lib/source-search/search-service';
 
 export const dynamic = 'force-dynamic';
@@ -22,11 +22,12 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   const correlationId = createCorrelationId();
-  const rateLimit = checkSimpleRateLimit(
-    `${getClientIdentifier(request)}:bookmark:create`,
-    BOOKMARK_RATE_LIMIT_PER_MINUTE,
-    60_000,
-  );
+  const rateLimit = await checkDistributedRateLimit({
+    key: `${getClientIdentifier(request)}:bookmark:create`,
+    limit: BOOKMARK_RATE_LIMIT_PER_MINUTE,
+    windowMs: 60_000,
+    prefix: 'marinantex:search:bookmark',
+  });
 
   if (!rateLimit.allowed) {
     return errorJson(
@@ -116,4 +117,3 @@ export async function POST(request: Request) {
 
   return successJson({ bookmark }, 201, correlationId, rateLimit);
 }
-

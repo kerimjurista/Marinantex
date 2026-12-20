@@ -56,7 +56,10 @@ export const assistantMessageInputSchema = z.object({
       queryHints: z.array(z.string().min(1).max(120)).max(12).optional(),
       preferredTone: z.enum(['professional', 'warm', 'short', 'detailed']).optional(),
       preferredLength: z.enum(['short', 'detailed']).optional(),
+      autonomyMode: z.enum(['assist', 'autopilot']).optional(),
       topCommands: z.array(z.string().min(1).max(80)).max(6).optional(),
+      pageTitle: z.string().min(1).max(180).optional(),
+      focusHint: z.string().min(1).max(180).optional(),
     })
     .optional(),
 });
@@ -69,6 +72,11 @@ export const toolExecuteInputSchema = z.object({
     .object({
       approved: z.boolean(),
       executionId: z.string().uuid().optional(),
+      criticalChallenge: z
+        .object({
+          challengeId: z.string().uuid(),
+        })
+        .optional(),
     })
     .optional(),
 });
@@ -113,6 +121,7 @@ export const assistantStructuredOutputSchema = z.object({
 export const assistantStyleProfileSchema = z.object({
   preferredTone: z.enum(['professional', 'warm', 'short', 'detailed']),
   preferredLength: z.enum(['short', 'detailed']),
+  autonomyMode: z.enum(['assist', 'autopilot']).default('assist'),
   commandCounters: z.record(z.string(), z.number().int().min(0).max(10000)).default({}),
 });
 

@@ -1,5 +1,7 @@
 'use server';
 
+import { personalMember } from '@/lib/security/personal-member';
+import { botCheck } from '@/lib/security/bot-check';
 import { z } from 'zod';
 import { redirect } from 'next/navigation';
 import { cookies, headers } from 'next/headers';
@@ -8,16 +10,26 @@ import { createAdminClient } from '../../utils/supabase/admin';
 import type { ActionResult } from '@/types';
 import type { UserRole } from '@/types';
 import { clearPortalSessionCookies, getPortalSessionCookies, revokePortalSessionByRefreshToken } from '@/lib/portal/session';
+import { checkDistributedRateLimit } from '@/lib/security/rate-limit';
 
 const loginSchema = z.object({
-  email: z.string().email(),
-  password: z.string().min(8),
+  email: z.string().trim().email(),
+  password: z.string().min(1),
   nextPath: z.string().optional(),
   expectedRole: z.enum(['lawyer', 'assistant', 'client']).optional(),
 });
 
+const phoneSchema = z
+  .string()
+  .trim()
+  .min(10)
+  .max(40)
+  .regex(/^[+0-9()\-\s]+$/)
+  .refine((value) => value.replace(/\D/g, '').length >= 10);
+
 const signupSchema = z.object({
   fullName: z.string().min(2).max(120),
+  phone: phoneSchema,
   email: z.string().email(),
   password: z.string().min(8),
   inviteToken: z.string().min(16),
@@ -26,11 +38,24 @@ const signupSchema = z.object({
 
 const onboardingSchema = z.object({
   fullName: z.string().min(2).max(120),
+  phone: phoneSchema,
   role: z.enum(['lawyer', 'assistant', 'client']),
   nextPath: z.string().optional(),
 });
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL?.trim() || 'http://localhost:4000';
+
+async function buildRateLimitKey(scope: string): Promise<string> {
+  const headerStore = await headers();
+  const forwardedFor = headerStore.get('x-forwarded-for');
+  const clientIp =
+    forwardedFor?.split(',')[0]?.trim() ??
+    headerStore.get('x-real-ip')?.trim() ??
+    headerStore.get('cf-connecting-ip')?.trim() ??
+    'unknown';
+
+  return `${scope}:${clientIp}`;
+}
 
 async function bridgeApiLogout(): Promise<void> {
   const cookieHeader = (await headers()).get('cookie');
@@ -54,7 +79,7 @@ function isSafeRedirect(pathname: string | undefined): pathname is string {
     return false;
   }
 
-  return pathname.startsWith('/') && !pathname.startsWith('//') && !pathname.startsWith('/api');
+  return !pathname.includes('\\') && pathname.startsWith('/') && !pathname.startsWith('//') && !pathname.startsWith('/api');
 }
 
 export async function loginAction(
@@ -73,15 +98,36 @@ export async function loginAction(
       return { success: false, error: 'Lütfen geçerli e-posta ve şifre girin.' };
     }
 
+    const normalizedEmail = payload.data.email.trim().toLowerCase();
+    if (!(await botCheck(formData.get('cf-turnstile-response'), 'login')))
+      return { success: false, error: 'Güvenlik kontrolü başarısız. Tekrar deneyin.' };
+    const loginRateLimit = await checkDistributedRateLimit({
+      key: await buildRateLimitKey(`auth-login:${normalizedEmail}`),
+      limit: 12,
+      windowMs: 5 * 60 * 1000,
+      prefix: 'marinantex:auth:login',
+    });
+
+    if (!loginRateLimit.allowed) {
+      return { success: false, error: 'Çok fazla giriş denemesi yaptınız. Lütfen birkaç dakika sonra tekrar deneyin.' };
+    }
+
     const supabase = await createClient();
 
     const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
-      email: payload.data.email,
+      email: normalizedEmail,
       password: payload.data.password,
     });
 
     if (authError || !authData.user) {
-      return { success: false, error: 'Giriş başarısız. Bilgilerinizi kontrol edin.' };
+      const error = authError?.code === 'email_not_confirmed'
+        ? 'Giriş için e-posta adresinizi doğrulayın.'
+        : authError?.status === 429
+          ? 'Çok fazla deneme yapıldı. Bir süre sonra tekrar deneyin.'
+          : authError?.code === 'invalid_credentials'
+            ? 'E-posta veya parola hatalı.'
+            : 'Giriş hizmetine ulaşılamadı. Lütfen daha sonra tekrar deneyin.';
+      return { success: false, error };
     }
 
     const { data: profile, error: profileError } = await supabase
@@ -90,7 +136,13 @@ export async function loginAction(
       .eq('id', authData.user.id)
       .single();
 
-    if (profileError || !profile) {
+    if (profileError && profileError.code !== 'PGRST116') {
+      await supabase.auth.signOut({ scope: 'local' });
+      return { success: false, error: 'Giriş doğrulandı ancak profil yüklenemedi. Lütfen tekrar deneyin.' };
+    }
+    if (!profile) {
+      if (personalMember(authData.user))
+        return { success: true, data: { redirectTo: payload.data.nextPath === '/tools/hukuk-ai' ? payload.data.nextPath : '/dashboard' } };
       const redirectTo = `/onboarding?next=${encodeURIComponent(
         isSafeRedirect(payload.data.nextPath) ? payload.data.nextPath : '/dashboard'
       )}`;
@@ -98,6 +150,7 @@ export async function loginAction(
     }
 
     if (payload.data.expectedRole && profile.role !== payload.data.expectedRole) {
+      await supabase.auth.signOut({ scope: 'local' });
       const roleLabel =
         payload.data.expectedRole === 'lawyer'
           ? 'avukat'
@@ -126,6 +179,7 @@ export async function signupAction(
   try {
     const payload = signupSchema.safeParse({
       fullName: formData.get('fullName'),
+      phone: formData.get('phone'),
       email: formData.get('email'),
       password: formData.get('password'),
       inviteToken: formData.get('inviteToken'),
@@ -133,7 +187,21 @@ export async function signupAction(
     });
 
     if (!payload.success) {
-      return { success: false, error: 'Davet bağlantısı geçersiz veya eksik.' };
+      return { success: false, error: 'Lütfen ad-soyad, telefon, e-posta ve şifre alanlarını kontrol edin.' };
+    }
+
+    const normalizedEmail = payload.data.email.trim().toLowerCase();
+    if (!(await botCheck(formData.get('cf-turnstile-response'), 'signup')))
+      return { success: false, error: 'Güvenlik kontrolü başarısız. Tekrar deneyin.' };
+    const signupRateLimit = await checkDistributedRateLimit({
+      key: await buildRateLimitKey(`auth-signup:${normalizedEmail}`),
+      limit: 6,
+      windowMs: 15 * 60 * 1000,
+      prefix: 'marinantex:auth:signup',
+    });
+
+    if (!signupRateLimit.allowed) {
+      return { success: false, error: 'Kısa sürede çok fazla kayıt denemesi yapıldı. Lütfen daha sonra tekrar deneyin.' };
     }
 
     const supabase = await createClient();
@@ -166,7 +234,7 @@ export async function signupAction(
       return { success: false, error: 'Davet süresi dolmuş veya daha önce kullanılmış.' };
     }
 
-    if (invite.email.toLowerCase() !== payload.data.email.toLowerCase()) {
+    if (invite.email.toLowerCase() !== normalizedEmail) {
       return { success: false, error: 'Bu e-posta adresi ile bu davet eşleşmiyor.' };
     }
 
@@ -180,7 +248,7 @@ export async function signupAction(
     const resolvedUsername = inviteUsername ?? submittedUsername;
 
     const { data: signupData, error: signupError } = await supabase.auth.signUp({
-      email: payload.data.email,
+      email: normalizedEmail,
       password: payload.data.password,
       options: {
         data: {
@@ -207,6 +275,7 @@ export async function signupAction(
       .upsert({
         id: signupData.user.id,
         full_name: payload.data.fullName,
+        phone: payload.data.phone,
         username: resolvedUsername,
         role,
         avatar_url: null,
@@ -221,6 +290,7 @@ export async function signupAction(
             .upsert({
               id: signupData.user.id,
               full_name: payload.data.fullName,
+              phone: payload.data.phone,
               role,
               avatar_url: null,
             })
@@ -328,12 +398,23 @@ export async function completeOnboardingAction(
   try {
     const payload = onboardingSchema.safeParse({
       fullName: formData.get('fullName'),
+      phone: formData.get('phone'),
       role: formData.get('role'),
       nextPath: formData.get('nextPath') ?? undefined,
     });
 
     if (!payload.success) {
-      return { success: false, error: 'Lütfen ad-soyad ve rol bilgisini girin.' };
+      return { success: false, error: 'Lütfen ad-soyad, telefon ve rol bilgisini girin.' };
+    }
+
+    const onboardingRateLimit = await checkDistributedRateLimit({
+      key: await buildRateLimitKey('auth-onboarding'),
+      limit: 10,
+      windowMs: 15 * 60 * 1000,
+      prefix: 'marinantex:auth:onboarding',
+    });
+    if (!onboardingRateLimit.allowed) {
+      return { success: false, error: 'Kısa sürede çok fazla deneme yaptınız. Lütfen daha sonra tekrar deneyin.' };
     }
 
     const supabase = await createClient();
@@ -348,16 +429,100 @@ export async function completeOnboardingAction(
     }
 
     const role: UserRole = payload.data.role;
+    const normalizedEmail = user.email?.trim().toLowerCase();
+    if (!normalizedEmail) {
+      return { success: false, error: 'Hesap e-posta bilgisi doğrulanamadı. Lütfen tekrar giriş yapın.' };
+    }
+
+    const adminSupabase = createAdminClient();
+    const inviteLookup = await adminSupabase
+      .from('user_invites')
+      .select('id, email, target_role, expires_at, accepted_at, accepted_by')
+      .eq('email', normalizedEmail)
+      .eq('target_role', role)
+      .order('created_at', { ascending: false })
+      .limit(5);
+
+    const inviteLookupFallback =
+      inviteLookup.error?.code === '42703'
+        ? await adminSupabase
+            .from('user_invites')
+            .select('id, email, target_role, expires_at, accepted_at')
+            .eq('email', normalizedEmail)
+            .eq('target_role', role)
+            .order('created_at', { ascending: false })
+            .limit(5)
+        : inviteLookup;
+
+    const inviteRows = (inviteLookupFallback.data ?? []) as Array<{
+      id: string;
+      email: string;
+      target_role: UserRole;
+      expires_at: string;
+      accepted_at: string | null;
+      accepted_by?: string | null;
+    }>;
+    const inviteError = inviteLookupFallback.error;
+
+    if (inviteError || inviteRows.length === 0) {
+      return { success: false, error: 'Bu hesap için aktif davet bulunamadı. Lütfen yöneticiniz ile iletişime geçin.' };
+    }
+
+    let hasExpiredInvite = false;
+    let hasUsedInvite = false;
+    const invite = inviteRows.find((row) => {
+      const inviteExpired = new Date(row.expires_at).getTime() < Date.now();
+      if (inviteExpired) {
+        hasExpiredInvite = true;
+        return false;
+      }
+
+      const acceptedBy = row.accepted_by ?? null;
+      if (acceptedBy && acceptedBy !== user.id) {
+        hasUsedInvite = true;
+        return false;
+      }
+
+      if (row.accepted_at && acceptedBy !== user.id) {
+        hasUsedInvite = true;
+        return false;
+      }
+
+      return true;
+    });
+
+    if (!invite) {
+      if (hasUsedInvite) {
+        return { success: false, error: 'Bu davet başka bir hesap tarafından kullanılmış.' };
+      }
+      if (hasExpiredInvite) {
+        return { success: false, error: 'Davet süresi dolmuş. Lütfen yeni davet bağlantısı isteyin.' };
+      }
+      return { success: false, error: 'Bu hesap için aktif davet bulunamadı. Lütfen yöneticiniz ile iletişime geçin.' };
+    }
 
     const { error: profileInsertError } = await supabase.from('profiles').upsert({
       id: user.id,
       full_name: payload.data.fullName,
+      phone: payload.data.phone,
       role,
       avatar_url: null,
     });
 
     if (profileInsertError) {
       return { success: false, error: 'Profil kaydı tamamlanamadı. Lütfen tekrar deneyin.' };
+    }
+
+    const markInviteAccepted = await adminSupabase
+      .from('user_invites')
+      .update({ accepted_at: new Date().toISOString(), accepted_by: user.id })
+      .eq('id', invite.id);
+
+    if (markInviteAccepted.error?.code === '42703') {
+      await adminSupabase
+        .from('user_invites')
+        .update({ accepted_at: new Date().toISOString() })
+        .eq('id', invite.id);
     }
 
     if (role === 'lawyer') {
@@ -430,4 +595,63 @@ export async function completeOnboardingAction(
   } catch {
     return { success: false, error: 'Beklenmeyen bir hata oluştu. Lütfen tekrar deneyin.' };
   }
+}
+
+export async function requestLoginLink(email: string, next: string, proof: string) {
+  if (!z.string().email().max(254).safeParse(email).success || !(await botCheck(proof, 'magic')))
+    return false;
+  const limit = await checkDistributedRateLimit({
+    key: await buildRateLimitKey('auth-link'),
+    limit: 6,
+    windowMs: 600000,
+    prefix: 'marinantex:auth:link',
+  });
+  if (!limit.allowed) return false;
+  const origin = process.env.VERCEL_ENV === 'production'
+    ? 'https://lexlieu.vercel.app'
+    : (await headers()).get('origin');
+  if (!origin || !/^https:\/\/lexlieu\.vercel\.app$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin))
+    return false;
+  const callback = new URL('/auth/callback', origin);
+  if (typeof next === 'string' && /^\/(?![\\/]|api)/.test(next))
+    callback.searchParams.set('next', next);
+  const client = await createClient();
+  await client.auth.signInWithOtp({
+    email,
+    options: { emailRedirectTo: callback.href, shouldCreateUser: false },
+  });
+  return true;
+}
+
+export async function joinPersonal(method: 'google' | 'email', email: string, proof: string, next: string) {
+  if (method !== 'google' && (method !== 'email' || !z.string().email().max(254).safeParse(email).success))
+    return { kind: 'error', message: 'Geçerli bir e-posta adresi girin.' } as const;
+  if (!(await botCheck(proof, 'signup')))
+    return { kind: 'blocked', message: 'Güvenlik kontrolü başarısız. Tekrar deneyin.' } as const;
+  const limit = await checkDistributedRateLimit({
+    key: await buildRateLimitKey('personal-signup'),
+    limit: 6, windowMs: 600000, prefix: 'lexlieu:personal-signup',
+  });
+  if (!limit.allowed)
+    return { kind: 'limited', message: 'Çok fazla deneme yapıldı. Lütfen daha sonra tekrar deneyin.' } as const;
+  const origin = process.env.VERCEL_ENV === 'production' ? 'https://lexlieu.vercel.app' : (await headers()).get('origin');
+  if (!origin || !/^(https:\/\/lexlieu\.vercel\.app|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/.test(origin))
+    return { kind: 'error', message: 'Üyelik sayfasını Lexlieu üzerinden açın.' } as const;
+  const url = new URL('/auth/callback', origin);
+  if (next === '/tools/hukuk-ai') url.searchParams.set('next', next);
+  const client = await createClient();
+  if (method === 'google') {
+    const { data,error } = await client.auth.signInWithOAuth({
+      provider: 'google', options: { redirectTo: url.href, skipBrowserRedirect: true, queryParams: { prompt: 'select_account' } },
+    });
+    if (!error && data.url) return { kind: 'oauth', url: data.url } as const;
+    return { kind:'error',message:'Google bağlantısı kurulamadı. E-posta ile deneyin.' } as const;
+  }
+  const { error } = await client.auth.signInWithOtp({
+    email: email.toLowerCase(), options: { shouldCreateUser: true, emailRedirectTo: url.href },
+  });
+  if (error) return { kind: 'error', message: error.status === 429
+    ? 'E-posta gönderim sınırına ulaşıldı. Daha sonra tekrar deneyin veya Google ile devam edin.'
+    : 'E-posta bağlantısı gönderilemedi. Google ile devam edebilirsiniz.' } as const;
+  return { kind: 'sent' } as const;
 }

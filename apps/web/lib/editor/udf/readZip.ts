@@ -31,7 +31,7 @@ export function readStoredZipEntries(archive: Uint8Array): ZipReadEntry[] {
 
   while (cursor + 30 <= archive.length) {
     if (entries.length >= MAX_ZIP_ENTRY_COUNT) {
-      throw new Error(`UDF arsivi cok fazla dosya iceriyor (>${MAX_ZIP_ENTRY_COUNT}).`);
+      throw new Error(`UDF arsivi çok fazla dosya iceriyor (>${MAX_ZIP_ENTRY_COUNT}).`);
     }
 
     const signature = readUInt32LE(archive, cursor);
@@ -71,7 +71,7 @@ export function readStoredZipEntries(archive: Uint8Array): ZipReadEntry[] {
 
     totalBytes += uncompressedSize;
     if (totalBytes > MAX_ZIP_TOTAL_BYTES) {
-      throw new Error(`UDF arsivi cok buyuk (>${MAX_ZIP_TOTAL_BYTES} byte).`);
+      throw new Error(`UDF arsivi çok buyuk (>${MAX_ZIP_TOTAL_BYTES} byte).`);
     }
 
     entries.push({ name, data });

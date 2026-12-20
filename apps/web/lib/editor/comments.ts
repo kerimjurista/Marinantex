@@ -4,15 +4,76 @@ export interface DocumentComment {
   selectedText: string;
   createdAt: string;
   resolved: boolean;
+  replies: DocumentCommentReply[];
   from?: number;
   to?: number;
 }
+
+export interface DocumentCommentReply {
+  id: string;
+  body: string;
+  createdAt: string;
+}
+
+export type DocumentCommentFilter = "ALL" | "OPEN" | "RESOLVED";
 
 function toFinitePosition(value: unknown): number | undefined {
   if (typeof value !== "number" || !Number.isFinite(value)) return undefined;
   const rounded = Math.floor(value);
   if (rounded <= 0) return undefined;
   return rounded;
+}
+
+function toSafeIsoDate(input: unknown, fallbackIso: string): string {
+  if (typeof input !== "string") return fallbackIso;
+  const trimmed = input.trim();
+  if (!trimmed) return fallbackIso;
+  return Number.isFinite(Date.parse(trimmed)) ? trimmed : fallbackIso;
+}
+
+function normalizeCommentReplyRecord(
+  value: unknown,
+  fallbackIso: string,
+): DocumentCommentReply | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const input = value as Record<string, unknown>;
+  const body = typeof input.body === "string" ? input.body.trim() : "";
+  if (!body) return null;
+
+  const createdAt = toSafeIsoDate(input.createdAt, fallbackIso);
+  const idRaw = typeof input.id === "string" ? input.id.trim() : "";
+  const id =
+    idRaw ||
+    `reply-${createdAt}-${body
+      .toLocaleLowerCase("tr")
+      .replace(/\s+/g, "-")
+      .slice(0, 24)}`;
+
+  return {
+    id,
+    body,
+    createdAt,
+  };
+}
+
+function normalizeCommentReplies(
+  input: unknown,
+  fallbackIso: string,
+): DocumentCommentReply[] {
+  if (!Array.isArray(input)) return [];
+
+  const seen = new Set<string>();
+  const replies: DocumentCommentReply[] = [];
+  input.forEach((item) => {
+    const reply = normalizeCommentReplyRecord(item, fallbackIso);
+    if (!reply) return;
+    if (seen.has(reply.id)) return;
+    seen.add(reply.id);
+    replies.push(reply);
+  });
+
+  replies.sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+  return replies;
 }
 
 function normalizeCommentRecord(value: unknown): DocumentComment | null {
@@ -25,7 +86,7 @@ function normalizeCommentRecord(value: unknown): DocumentComment | null {
   const selectedText =
     typeof input.selectedText === "string" && input.selectedText.trim().length > 0
       ? input.selectedText.trim()
-      : "(secim kaydi yok)";
+      : "(seçim kaydı yok)";
 
   const createdAtRaw = typeof input.createdAt === "string" ? input.createdAt : "";
   const createdAt =
@@ -42,6 +103,7 @@ function normalizeCommentRecord(value: unknown): DocumentComment | null {
 
   const from = toFinitePosition(input.from);
   const to = toFinitePosition(input.to);
+  const replies = normalizeCommentReplies(input.replies, createdAt);
 
   return {
     id,
@@ -49,6 +111,7 @@ function normalizeCommentRecord(value: unknown): DocumentComment | null {
     selectedText,
     createdAt,
     resolved: input.resolved === true,
+    replies,
     from,
     to,
   };
@@ -69,4 +132,17 @@ export function normalizeDocumentComments(input: unknown): DocumentComment[] {
 
   normalized.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
   return normalized;
+}
+
+export function filterDocumentComments(
+  comments: DocumentComment[],
+  filter: DocumentCommentFilter,
+): DocumentComment[] {
+  if (filter === "OPEN") {
+    return comments.filter((item) => !item.resolved);
+  }
+  if (filter === "RESOLVED") {
+    return comments.filter((item) => item.resolved);
+  }
+  return comments;
 }

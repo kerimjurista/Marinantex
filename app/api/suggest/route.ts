@@ -1,5 +1,5 @@
 import { createCorrelationId, errorJson, getClientIdentifier, successJson } from '@/lib/source-search/http';
-import { checkSimpleRateLimit } from '@/lib/source-search/simple-rate-limit';
+import { checkDistributedRateLimit } from '@/lib/security/rate-limit';
 import { suggestQueries } from '@/lib/source-search/search-service';
 import { ensureLiveSearchAdapterRegistered } from '@/lib/source-search/live-rag-adapter';
 import { isSearchTab } from '@/lib/source-search/types';
@@ -45,11 +45,12 @@ export async function GET(request: Request) {
   const requireLive = isTrueFlag(process.env.SEARCH_REQUIRE_LIVE, false);
   const allowMock = isTrueFlag(process.env.SEARCH_ALLOW_MOCK, false);
   const isProduction = isProductionSearchRuntime();
-  const rateLimit = checkSimpleRateLimit(
-    `${getClientIdentifier(request)}:suggest`,
-    SUGGEST_RATE_LIMIT_PER_MINUTE,
-    60_000,
-  );
+  const rateLimit = await checkDistributedRateLimit({
+    key: `${getClientIdentifier(request)}:suggest`,
+    limit: SUGGEST_RATE_LIMIT_PER_MINUTE,
+    windowMs: 60_000,
+    prefix: 'marinantex:search:suggest',
+  });
 
   if (!rateLimit.allowed) {
     return errorJson(
@@ -139,4 +140,3 @@ export async function GET(request: Request) {
     rateLimit,
   );
 }
-

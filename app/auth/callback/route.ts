@@ -1,24 +1,41 @@
+import { personalMember } from '@/lib/security/personal-member';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/utils/supabase/server';
+import { createAdminClient } from '@/utils/supabase/admin';
 import type { Database } from '@/types/database';
 
 type UserRole = Database['public']['Enums']['user_role'];
+
+function isKnownRole(value: string | null | undefined): value is UserRole {
+  return value === 'lawyer' || value === 'assistant' || value === 'client';
+}
 
 function isSafeRedirect(pathname: string | null): pathname is string {
   if (!pathname) {
     return false;
   }
 
-  return pathname.startsWith('/') && !pathname.startsWith('//') && !pathname.startsWith('/api');
+  return !pathname.includes('\\') && pathname.startsWith('/') && !pathname.startsWith('//') && !pathname.startsWith('/api');
 }
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
+  const next = url.searchParams.get('next');
+  const expectedRole = url.searchParams.get('as');
+
+  const shouldAttachExpectedRole =
+    expectedRole === 'lawyer' || expectedRole === 'assistant' || expectedRole === 'client';
 
   const error = url.searchParams.get('error');
   const errorDescription = url.searchParams.get('error_description');
   if (error) {
-    const redirectUrl = new URL('/', url.origin);
+    const redirectUrl = new URL('/login', url.origin);
+    if (shouldAttachExpectedRole) {
+      redirectUrl.searchParams.set('as', expectedRole);
+    }
+    if (isSafeRedirect(next)) {
+      redirectUrl.searchParams.set('next', next);
+    }
     redirectUrl.searchParams.set('error', error);
     if (errorDescription) {
       redirectUrl.searchParams.set('error_description', errorDescription);
@@ -32,11 +49,15 @@ export async function GET(request: Request) {
   }
 
   const code = url.searchParams.get('code');
-  const next = url.searchParams.get('next');
-  const expectedRole = url.searchParams.get('as');
 
   if (!code) {
-    const redirectUrl = new URL('/', url.origin);
+    const redirectUrl = new URL('/login', url.origin);
+    if (shouldAttachExpectedRole) {
+      redirectUrl.searchParams.set('as', expectedRole);
+    }
+    if (isSafeRedirect(next)) {
+      redirectUrl.searchParams.set('next', next);
+    }
     redirectUrl.searchParams.set('error', 'missing_code');
     redirectUrl.searchParams.set('error_description', 'Auth callback URL içinde code parametresi bulunamadı.');
 
@@ -52,7 +73,13 @@ export async function GET(request: Request) {
   const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
 
   if (exchangeError) {
-    const redirectUrl = new URL('/', url.origin);
+    const redirectUrl = new URL('/login', url.origin);
+    if (shouldAttachExpectedRole) {
+      redirectUrl.searchParams.set('as', expectedRole);
+    }
+    if (isSafeRedirect(next)) {
+      redirectUrl.searchParams.set('next', next);
+    }
     redirectUrl.searchParams.set('error', 'exchange_failed');
     redirectUrl.searchParams.set('error_description', exchangeError.message);
 
@@ -84,14 +111,67 @@ export async function GET(request: Request) {
     .from('profiles')
     .select('role')
     .eq('id', user.id)
-    .single();
+    .maybeSingle();
 
-  if (profileError || !profile) {
+  if (profileError) {
+    await supabase.auth.signOut({ scope: 'local' });
+    return NextResponse.redirect(new URL('/login?switch=1&error=profile_unavailable', url.origin));
+  }
+  if (!profile) {
+    const normalizedEmail = user.email?.trim().toLowerCase();
+    if (!normalizedEmail) {
+      await supabase.auth.signOut();
+      const redirectUrl = new URL('/login', url.origin);
+      redirectUrl.searchParams.set('switch', '1');
+      redirectUrl.searchParams.set('error', 'missing_email');
+      redirectUrl.searchParams.set('error_description', 'Hesap e-posta doğrulaması yapılamadı.');
+      return NextResponse.redirect(redirectUrl);
+    }
+
+    const adminSupabase = createAdminClient();
+    const inviteLookup = await adminSupabase
+      .from('user_invites')
+      .select('target_role, expires_at, accepted_at')
+      .eq('email', normalizedEmail)
+      .order('created_at', { ascending: false })
+      .limit(5);
+
+    if (inviteLookup.error) {
+      await supabase.auth.signOut({ scope: 'local' });
+      return NextResponse.redirect(new URL('/login?switch=1&error=invite_unavailable', url.origin));
+    }
+
+    const inviteRows = (inviteLookup.data ?? []).filter((row) => {
+      const notExpired = new Date(row.expires_at).getTime() >= Date.now();
+      return notExpired && row.accepted_at === null;
+    });
+    const activeInviteRole = inviteRows.find((row) => isKnownRole(row.target_role))?.target_role;
+
+    if (!activeInviteRole && personalMember(user)) {
+      return NextResponse.redirect(new URL(next==='/tools/hukuk-ai'?next:'/dashboard', url.origin));
+    }
+
+    if (!activeInviteRole) {
+      await supabase.auth.signOut();
+      const redirectUrl = new URL('/login', url.origin);
+      redirectUrl.searchParams.set('switch', '1');
+      if (shouldAttachExpectedRole) {
+        redirectUrl.searchParams.set('as', expectedRole);
+      }
+      redirectUrl.searchParams.set('error', 'invite_required');
+      redirectUrl.searchParams.set(
+        'error_description',
+        'Bu hesap için aktif davet bulunamadı. Lütfen yöneticinizden davet bağlantısı isteyin.'
+      );
+      return NextResponse.redirect(redirectUrl);
+    }
+
     if (process.env.NODE_ENV !== 'production') {
       console.error('[auth/callback] missing profile; redirecting to onboarding', profileError);
     }
 
     const onboardingUrl = new URL('/onboarding', url.origin);
+    onboardingUrl.searchParams.set('as', activeInviteRole);
     if (isSafeRedirect(next)) {
       onboardingUrl.searchParams.set('next', next);
     }

@@ -7,6 +7,11 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import type { LedgerEntry } from '@/types/finance';
 
+function money(value: string | undefined) {
+  if (!value || !/^-?\d+(?:\.\d+)?$/.test(value)) return '—';
+  const [whole, fraction = ''] = value.split('.');
+  return whole.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ',' + fraction.padEnd(2, '0');
+}
 interface CaseFinancePanelProps {
   caseId: string;
 }
@@ -48,14 +53,20 @@ export function CaseFinancePanel({ caseId }: CaseFinancePanelProps) {
   const handleExportPdf = async () => {
     const reactPdf = await import('@react-pdf/renderer');
 
+    reactPdf.Font.register({
+      family: 'LexlieuSans',
+      src: window.location.origin + '/fonts/LiberationSans-Regular.ttf',
+    });
     const FinanceReportDocument = (
       <reactPdf.Document>
-        <reactPdf.Page size="A4" style={{ padding: 24 }}>
-          <reactPdf.Text style={{ fontSize: 14, marginBottom: 12 }}>Dosya Finans Raporu</reactPdf.Text>
-          <reactPdf.Text>Dosya No: {caseId}</reactPdf.Text>
-          <reactPdf.Text>Munzam Zarar: {munzam.munzamDamage} TL</reactPdf.Text>
-          <reactPdf.Text>Enflasyon Bazlı: {munzam.inflationAdjusted} TL</reactPdf.Text>
-          <reactPdf.Text>Yasal Faiz Bazlı: {munzam.legalInterestAdjusted} TL</reactPdf.Text>
+        <reactPdf.Page size="A4" style={{ padding: 36, fontFamily: 'LexlieuSans', fontSize: 12, lineHeight: 1.6 }}>
+          <reactPdf.Text style={{ fontSize: 14, marginBottom: 12 }}>Örnek finans karşılaştırması</reactPdf.Text>
+          <reactPdf.Text>
+            Varsayımsal hesap · 100.000,00 TL · Enflasyon %58 · Faiz %24. Hukuki sonuç değildir.
+          </reactPdf.Text>
+          <reactPdf.Text>Örnek fark: {money(munzam.munzamDamage)} TL</reactPdf.Text>
+          <reactPdf.Text>Enflasyon Bazlı: {money(munzam.inflationAdjusted)} TL</reactPdf.Text>
+          <reactPdf.Text>Yasal Faiz Bazlı: {money(munzam.legalInterestAdjusted)} TL</reactPdf.Text>
         </reactPdf.Page>
       </reactPdf.Document>
     );
@@ -73,14 +84,18 @@ export function CaseFinancePanel({ caseId }: CaseFinancePanelProps) {
     <div className="space-y-4">
       <Card>
         <CardHeader>
-          <CardTitle>Munzam Zarar Karşılaştırması</CardTitle>
+          <CardTitle>Örnek finans karşılaştırması</CardTitle>
         </CardHeader>
         <CardContent className="space-y-2 text-sm text-slate-700">
-          <p>Enflasyon Bazlı Artış: {munzam.inflationAdjusted} TL</p>
-          <p>Yasal Faiz Bazlı Artış: {munzam.legalInterestAdjusted} TL</p>
-          <p>Munzam Zarar Farkı: {munzam.munzamDamage} TL</p>
-          <p>USD Kıyas: {munzam.usdBenchmark ?? '-'}</p>
-          <p>Altın Kıyas: {munzam.goldBenchmark ?? '-'}</p>
+          <p>
+            Örnek tutar 100.000,00 TL. Varsayımlar enflasyon %58, faiz %24, dolar %32 ve altın %44. Bu hesap dosya
+            verilerine dayanmaz ve hukuki sonuç göstermez.
+          </p>
+          <p>Enflasyon Bazlı Artış: {money(munzam.inflationAdjusted)} TL</p>
+          <p>Yasal Faiz Bazlı Artış: {money(munzam.legalInterestAdjusted)} TL</p>
+          <p>Örnek fark: {money(munzam.munzamDamage)} TL</p>
+          <p>USD Kıyas: {money(munzam.usdBenchmark)} TL</p>
+          <p>Altın Kıyas: {money(munzam.goldBenchmark)} TL</p>
           <Button variant="outline" onClick={handleExportPdf}>
             PDF Raporu Oluştur
           </Button>
@@ -89,7 +104,7 @@ export function CaseFinancePanel({ caseId }: CaseFinancePanelProps) {
 
       <Card>
         <CardHeader>
-          <CardTitle>Immutable Finans Defteri</CardTitle>
+          <CardTitle>Finans Defteri</CardTitle>
         </CardHeader>
         <CardContent>
           {isLoading ? <p className="text-sm text-slate-500">Defter yükleniyor...</p> : null}
@@ -111,7 +126,9 @@ export function CaseFinancePanel({ caseId }: CaseFinancePanelProps) {
                       <td className="px-2 py-2">{entry.transactionDate}</td>
                       <td className="px-2 py-2">{entry.type}</td>
                       <td className="px-2 py-2">{entry.category}</td>
-                      <td className="px-2 py-2">{entry.amount} {entry.currency}</td>
+                      <td className="px-2 py-2">
+                        {money(entry.amount)} {entry.currency}
+                      </td>
                     </tr>
                   ))}
                 </tbody>

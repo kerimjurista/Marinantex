@@ -11,7 +11,7 @@ type LogoProps = {
 
 export function Logo({
   className,
-  alt = 'Lextopus',
+  alt = 'Lexlieu',
   width = 160,
   height = 48,
   priority = false,
@@ -19,7 +19,7 @@ export function Logo({
 }: LogoProps) {
   return (
     <Image
-      src="/brand/lextopus.svg"
+      src="/brand/lexlieu-octopus-icon.svg"
       alt={alt}
       width={width}
       height={height}

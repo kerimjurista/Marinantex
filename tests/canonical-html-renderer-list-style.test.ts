@@ -56,4 +56,32 @@ describe("canonical html renderer ordered list styles", () => {
     expect(html).toContain("<ol>");
     expect(html).not.toContain("list-style-type:decimal");
   });
+
+  it("renders legal hierarchy class for multi-level numbering mode", () => {
+    const html = renderCanonicalToPrintHtml({
+      documentTitle: "Hukuki Numaralandirma",
+      status: "DRAFT",
+      generatedAtIso: "2026-03-27T00:00:00.000Z",
+      root: {
+        content: {
+          type: "doc",
+          content: [
+            {
+              type: "orderedList",
+              attrs: { legalHierarchy: true },
+              content: [
+                {
+                  type: "listItem",
+                  content: [{ type: "paragraph", content: [{ type: "text", text: "Bir" }] }],
+                },
+              ],
+            },
+          ],
+        },
+      },
+    });
+
+    expect(html).toContain('<ol class="legal-numbering">');
+    expect(html).toContain("counters(legal-item, \".\")");
+  });
 });

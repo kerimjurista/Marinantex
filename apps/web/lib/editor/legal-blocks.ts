@@ -58,7 +58,7 @@ const LEGAL_BLOCKS: LegalBlockDefinition[] = [
 ];
 
 const TOC_TITLE_TEXT = "ICINDEKILER:";
-const TOC_GUIDANCE_TEXT = "Icindekiler olusturmak icin belgeye H1/H2/H3 basliklari ekleyin.";
+const TOC_GUIDANCE_TEXT = "İçindekiler olusturmak için belgeye H1/H2/H3 basliklari ekleyin.";
 
 function blockTitleParagraph(title: string): JSONContent {
   return {

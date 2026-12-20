@@ -1,3 +1,4 @@
+import { headers } from 'next/headers';
 import { OfficeDashboard } from '@/components/office/office-dashboard';
 import { createClient } from '@/utils/supabase/server';
 import { redirect } from 'next/navigation';
@@ -7,6 +8,8 @@ interface OfficePageProps {
 }
 
 export default async function OfficePage({ searchParams }: OfficePageProps) {
+  const local = (await headers()).get('x-lexlieu-local');
+  if (local) return null;
   const params = await searchParams;
   const supabase = await createClient();
 

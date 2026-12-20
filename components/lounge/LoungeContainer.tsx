@@ -22,9 +22,11 @@ interface LoungeContainerProps {
   onComplete: () => void;
 }
 
+type LoungeTabId = 'trivia' | 'quote' | 'zen' | 'game' | 'read';
+
 export default function LoungeContainer({ isReady, onComplete }: LoungeContainerProps) {
   // 2. Tab Yönetimi
-  const [activeTab, setActiveTab] = useState<'trivia' | 'quote' | 'zen' | 'game' | 'read'>('trivia');
+  const [activeTab, setActiveTab] = useState<LoungeTabId>('trivia');
 
   return (
     <AuroraBackground>
@@ -89,8 +91,16 @@ export default function LoungeContainer({ isReady, onComplete }: LoungeContainer
   );
 }
 
+interface TabButtonProps {
+  id: LoungeTabId;
+  icon: React.ComponentType<{ size?: number; className?: string }>;
+  active: LoungeTabId;
+  onClick: (id: LoungeTabId) => void;
+  label: string;
+}
+
 // --- TAB BUTONU ---
-function TabButton({ id, icon: Icon, active, onClick, label }: any) {
+function TabButton({ id, icon: Icon, active, onClick, label }: TabButtonProps) {
   const isActive = active === id;
   return (
     <button

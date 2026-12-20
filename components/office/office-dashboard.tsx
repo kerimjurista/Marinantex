@@ -19,21 +19,23 @@ export function OfficeDashboard({ activeRole, initialTab, initialTeamThreadId }:
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const safePathname = pathname ?? '/office';
+  const safeSearchParams = searchParams ?? new URLSearchParams();
 
   const tabs: Array<{ id: OfficeTab; label: string; icon: typeof Bell }> = [
     { id: 'notifications', label: 'Operasyon', icon: Bell },
     { id: 'team', label: 'Ekip', icon: Users },
-    { id: 'feed', label: 'Ana Akis', icon: Sparkles },
+    { id: 'feed', label: 'Ana Akış', icon: Sparkles },
   ];
 
-  const queryTab = searchParams.get('tab');
+  const queryTab = safeSearchParams.get('tab');
   const activeTab: OfficeTab =
     queryTab === 'notifications' || queryTab === 'team' || queryTab === 'feed'
       ? queryTab
       : initialTab ?? 'notifications';
 
   const handleTabChange = (tab: OfficeTab) => {
-    const params = new URLSearchParams(searchParams.toString());
+    const params = new URLSearchParams(safeSearchParams.toString());
     params.set('tab', tab);
 
     if (tab !== 'team') {
@@ -41,7 +43,7 @@ export function OfficeDashboard({ activeRole, initialTab, initialTeamThreadId }:
     }
 
     const nextQuery = params.toString();
-    router.replace((nextQuery.length > 0 ? `${pathname}?${nextQuery}` : pathname) as never, { scroll: false });
+    router.replace((nextQuery.length > 0 ? `${safePathname}?${nextQuery}` : safePathname) as never, { scroll: false });
   };
 
   return (
@@ -75,7 +77,7 @@ export function OfficeDashboard({ activeRole, initialTab, initialTeamThreadId }:
         </div>
       </div>
 
-      {/* Icerik alani */}
+      {/* İçerik alani */}
       <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
         <div className="rounded-xl border border-slate-200 bg-white p-3">
           {activeTab === 'notifications' ? <OfficeNotificationFeed /> : null}

@@ -172,12 +172,12 @@ export function AssistantMemoryPanel() {
       );
       const payload = await asJson(response);
       if (!response.ok) {
-        setError(typeof payload.error === 'string' ? payload.error : 'Memory kaydi silinemedi.');
+        setError(typeof payload.error === 'string' ? payload.error : 'Memory kaydı silinemedi.');
         return;
       }
       await refresh();
     } catch {
-      setError('Memory kaydi silinemedi.');
+      setError('Memory kaydı silinemedi.');
     } finally {
       setSaving(false);
     }
@@ -253,7 +253,7 @@ export function AssistantMemoryPanel() {
         </CardHeader>
         <CardContent className="flex items-center gap-2 text-xs text-slate-500">
           <Loader2 className="h-4 w-4 animate-spin" />
-          Yukleniyor...
+          Yükleniyor...
         </CardContent>
       </Card>
     );
@@ -266,7 +266,7 @@ export function AssistantMemoryPanel() {
           <CardTitle className="text-sm">Asistanin Ogrendikleri</CardTitle>
         </CardHeader>
         <CardContent className="text-xs text-slate-500">
-          Memory dashboard bu tenant icin kapali.
+          Memory dashboard bu tenant için kapalı.
         </CardContent>
       </Card>
     );
@@ -287,7 +287,7 @@ export function AssistantMemoryPanel() {
               disabled={saving}
               onChange={(event) => void toggleWriteback(event.target.checked)}
             />
-            {memory.memory_writeback_enabled ? 'Acik' : 'Kapali'}
+            {memory.memory_writeback_enabled ? 'Açık' : 'Kapalı'}
           </label>
         </div>
 
@@ -339,7 +339,7 @@ export function AssistantMemoryPanel() {
               </div>
               <div className="flex shrink-0 gap-1">
                 <Button type="button" size="sm" variant="outline" disabled={saving} onClick={() => void editFact(fact)}>
-                  Duzenle
+                  Düzenle
                 </Button>
                 <Button
                   type="button"
@@ -372,7 +372,7 @@ export function AssistantMemoryPanel() {
                   disabled={saving}
                   onClick={() => void editPreference(pref)}
                 >
-                  Duzenle
+                  Düzenle
                 </Button>
                 <Button
                   type="button"

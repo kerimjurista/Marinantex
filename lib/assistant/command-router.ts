@@ -42,6 +42,8 @@ const ROUTE_COMMANDS: RouteCommand[] = [
   { id: 'route_office_open', phrase: 'ofis sayfasini ac', route: '/office', label: 'Ofis' },
   { id: 'route_hukukai_open', phrase: 'hukuk ai sayfasini ac', route: '/tools/hukuk-ai', label: 'Hukuk-AI' },
   { id: 'route_hukukai_short', phrase: 'hukuk ai ac', route: '/tools/hukuk-ai', label: 'Hukuk-AI' },
+  { id: 'route_senecea_open', phrase: 'senecea sayfasini ac', route: '/tools/senecea', label: 'senecea' },
+  { id: 'route_senecea_short', phrase: 'senecea ac', route: '/tools/senecea', label: 'senecea' },
   { id: 'route_case_law_open', phrase: 'ictihat arama ac', route: '/tools/kaynak-ictihat-arama', label: 'İçtihat Arama' },
   { id: 'route_case_law_full', phrase: 'kaynak ictihat arama ac', route: '/tools/kaynak-ictihat-arama', label: 'İçtihat Arama' },
   { id: 'route_petition_open', phrase: 'dilekce sihirbazini ac', route: '/tools/dilekce-sihirbazi', label: 'Dilekçe Sihirbazı' },
@@ -50,7 +52,7 @@ const ROUTE_COMMANDS: RouteCommand[] = [
   { id: 'route_calc_smm', phrase: 'smm hesaplama ac', route: '/tools/calculator/smm', label: 'SMM Hesaplama' },
   { id: 'route_time_billing_open', phrase: 'time billing ac', route: '/dashboard/time-billing', label: 'Time Billing' },
   { id: 'route_time_billing_tr', phrase: 'zaman faturalandirmayi ac', route: '/dashboard/time-billing', label: 'Time Billing' },
-  { id: 'route_lounge_open', phrase: 'lounge ac', route: '/lounge', label: 'Lounge' },
+  { id: 'route_lounge_open', phrase: 'lounge ac', route: '/dashboard/lounge', label: 'Lounge' },
   { id: 'route_social_open', phrase: 'sosyal akisi ac', route: '/social', label: 'Sosyal Akış' },
   { id: 'route_messages_open', phrase: 'mesajlari ac', route: '/messages', label: 'Mesajlar' },
   { id: 'route_portal_open', phrase: 'portali ac', route: '/portal', label: 'Portal' },
@@ -68,12 +70,25 @@ const TOOL_COMMANDS: ToolCommand[] = [
   { id: 'tool_meetings_extract', phrase: 'toplantilarimdan gorev cikar', toolName: 'calendar.extract_tasks', label: 'Toplantıdan Görev Çıkar' },
   { id: 'tool_task_create', phrase: 'yeni gorev olustur', toolName: 'tasks.create', label: 'Yeni Görev' },
   { id: 'tool_task_add', phrase: 'gorev ekle', toolName: 'tasks.create', label: 'Yeni Görev' },
+  { id: 'tool_task_complete', phrase: 'gorevi tamamla', toolName: 'tasks.complete', label: 'Görev Tamamla', requiresQuery: true },
+  { id: 'tool_task_start', phrase: 'gorevi baslat', toolName: 'tasks.start', label: 'Görev Başlat', requiresQuery: true },
+  { id: 'tool_task_block', phrase: 'gorevi engelle', toolName: 'tasks.block', label: 'Görev Engelle', requiresQuery: true },
+  { id: 'tool_task_reopen', phrase: 'gorevi yeniden ac', toolName: 'tasks.reopen', label: 'Görev Yeniden Aç', requiresQuery: true },
+  { id: 'tool_task_delete', phrase: 'gorevi sil', toolName: 'tasks.delete', label: 'Görev Sil', requiresQuery: true },
   { id: 'tool_task_today', phrase: 'bugunku gorevleri goster', toolName: 'tasks.today', label: 'Bugünkü Görevler' },
+  { id: 'tool_task_upcoming', phrase: 'yaklasan gorevleri goster', toolName: 'tasks.upcoming', label: 'Yaklaşan Görevler' },
+  { id: 'tool_task_upcoming_2', phrase: 'yaklasan gorevlerimi goster', toolName: 'tasks.upcoming', label: 'Yaklaşan Görevler' },
+  { id: 'tool_task_upcoming_3', phrase: 'yaklasan isleri goster', toolName: 'tasks.upcoming', label: 'Yaklaşan Görevler' },
+  { id: 'tool_task_summary_a', phrase: 'gorevi ozetle', toolName: 'office.summary', label: 'Görev Özeti' },
+  { id: 'tool_task_summary_b', phrase: 'gorevleri ozetle', toolName: 'office.summary', label: 'Görev Özeti' },
+  { id: 'tool_task_priority', phrase: 'oncelikli gorevleri goster', toolName: 'tasks.priority', label: 'Öncelikli Görevler' },
+  { id: 'tool_task_priority_2', phrase: 'onemli gorevleri listele', toolName: 'tasks.priority', label: 'Öncelikli Görevler' },
   { id: 'tool_task_overdue_a', phrase: 'geciken isleri listele', toolName: 'tasks.overdue', label: 'Geciken İşler' },
   { id: 'tool_task_overdue_b', phrase: 'gecikmis isleri listele', toolName: 'tasks.overdue', label: 'Geciken İşler' },
+  { id: 'tool_task_reschedule', phrase: 'gorevi yeniden planla', toolName: 'tasks.reschedule', label: 'Görevi Yeniden Planla', requiresQuery: true },
+  { id: 'tool_task_reschedule_2', phrase: 'gorevi ertele', toolName: 'tasks.reschedule', label: 'Görevi Yeniden Planla', requiresQuery: true },
   { id: 'tool_file_find', phrase: 'dosya bul', toolName: 'files.search', label: 'Dosya Arama', requiresQuery: true, queryFallback: 'dosya' },
   { id: 'tool_file_search', phrase: 'dosya ara', toolName: 'files.search', label: 'Dosya Arama', requiresQuery: true, queryFallback: 'dosya' },
-  { id: 'tool_important_work', phrase: 'onemli isleri listele', toolName: 'tasks.overdue', label: 'Önemli İşler' },
   { id: 'tool_commands_help', phrase: 'komutlari goster', toolName: 'assistant.help', label: 'Komut Yardımı' },
 ];
 
@@ -295,6 +310,294 @@ function tryResolveClientMessageCommand(message: string, userName?: string | nul
   };
 }
 
+function tryResolveHandoffCommand(message: string, userName?: string | null): AssistantActionPlan | null {
+  const normalized = normalizeForMatch(message);
+  const hasSupport = hasNearToken(normalized, ['canli', 'destek', 'insan', 'operator', 'operatore']);
+  const hasTransfer = hasNearToken(normalized, ['aktar', 'devret', 'bagla', 'baglan']);
+  if (!hasSupport || !hasTransfer) {
+    return null;
+  }
+
+  const addressPrefix = buildAddressPrefix(userName);
+  return {
+    intent: 'support.handoff',
+    reply: `${addressPrefix}canlı destek devrini başlatıyorum. Kısa bir özet hazırlayıp ilgili ekrana taşıyorum.`,
+    actions: [
+      {
+        toolName: 'support.handoff',
+        params: {
+          reason: message,
+        },
+      },
+    ],
+    needsConfirmation: false,
+    suggestions: ['Mail sayfasını aç', 'Görevlerimi aç', 'Bugünü özetle'],
+    memoryWrites: [],
+  };
+}
+
+function parseRelativeDueAtFromMessage(message: string, now: Date) {
+  const normalized = normalizeForMatch(message);
+  const hasTomorrow = hasNearToken(normalized, ['yarin']);
+  const hasToday = hasNearToken(normalized, ['bugun']);
+  if (!hasTomorrow && !hasToday) {
+    return null;
+  }
+
+  const dayTimeMatch = normalized.match(/\b(?:yarin|bugun)\b\s*(?:saat\s*)?(\d{1,2})(?:\s+(\d{1,2}))?/);
+  const hourRaw = dayTimeMatch?.[1];
+  const minuteRaw = dayTimeMatch?.[2];
+  if (!hourRaw) {
+    return null;
+  }
+
+  const hour = Number.parseInt(hourRaw, 10);
+  const minute = minuteRaw ? Number.parseInt(minuteRaw, 10) : 0;
+  if (!Number.isFinite(hour) || hour < 0 || hour > 23 || !Number.isFinite(minute) || minute < 0 || minute > 59) {
+    return null;
+  }
+
+  const dueAt = new Date(now);
+  dueAt.setSeconds(0, 0);
+  dueAt.setHours(hour, minute, 0, 0);
+  if (hasTomorrow) {
+    dueAt.setDate(dueAt.getDate() + 1);
+  }
+
+  return dueAt.toISOString();
+}
+
+function parseAbsoluteDueAtFromMessage(message: string, now: Date) {
+  const match = message.match(
+    /\b(\d{1,2})[./-](\d{1,2})(?:[./-](\d{2,4}))?(?:\s*(?:saat)?\s*(\d{1,2})(?:[:.](\d{1,2}))?)?/i,
+  );
+  if (!match) {
+    return null;
+  }
+
+  const day = Number.parseInt(match[1], 10);
+  const month = Number.parseInt(match[2], 10);
+  const rawYear = match[3] ? Number.parseInt(match[3], 10) : now.getFullYear();
+  const hour = match[4] ? Number.parseInt(match[4], 10) : 9;
+  const minute = match[5] ? Number.parseInt(match[5], 10) : 0;
+  const year = rawYear < 100 ? 2000 + rawYear : rawYear;
+
+  if (
+    !Number.isFinite(day) ||
+    !Number.isFinite(month) ||
+    !Number.isFinite(year) ||
+    !Number.isFinite(hour) ||
+    !Number.isFinite(minute)
+  ) {
+    return null;
+  }
+  if (day < 1 || day > 31 || month < 1 || month > 12 || hour < 0 || hour > 23 || minute < 0 || minute > 59) {
+    return null;
+  }
+
+  const dueAt = new Date(now);
+  dueAt.setSeconds(0, 0);
+  dueAt.setFullYear(year, month - 1, day);
+  dueAt.setHours(hour, minute, 0, 0);
+  return dueAt.toISOString();
+}
+
+function extractTaskTitleFromMessage(message: string) {
+  const quoted =
+    message.match(/["“']([^"”']{2,220})["”']/)?.[1]?.trim() ??
+    message.match(/“([^”]{2,220})”/)?.[1]?.trim() ??
+    '';
+  if (quoted) {
+    return quoted;
+  }
+
+  const normalized = normalizeForMatch(message)
+    .replace(/\bgorev\b/g, ' ')
+    .replace(/\b(olustur|olusturalim|olusturun|ekle|ekleyelim|yarin|bugun|saat|da|de)\b/g, ' ')
+    .replace(/\b\d{1,2}(?:\s+\d{1,2})?\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (!normalized) {
+    return 'Yeni görev';
+  }
+
+  return normalized.charAt(0).toUpperCase() + normalized.slice(1);
+}
+
+function extractTaskQueryFromMessage(message: string) {
+  const quoted =
+    message.match(/["“']([^"”']{2,220})["”']/)?.[1]?.trim() ??
+    message.match(/“([^”]{2,220})”/)?.[1]?.trim() ??
+    '';
+  if (quoted) {
+    return quoted;
+  }
+
+  const normalized = normalizeForMatch(message)
+    .replace(/\bgorevi\b/g, ' ')
+    .replace(/\bgorev\b/g, ' ')
+    .replace(/\b(tamamla|tamamlandi|bitir|kapat|isaretle|olarak)\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return normalized;
+}
+
+function extractRescheduleQueryFromMessage(message: string) {
+  const quoted =
+    message.match(/["“']([^"”']{2,220})["”']/)?.[1]?.trim() ??
+    message.match(/“([^”]{2,220})”/)?.[1]?.trim() ??
+    '';
+  if (quoted) {
+    return quoted;
+  }
+
+  const normalized = normalizeForMatch(message)
+    .replace(/\bgorevi\b/g, ' ')
+    .replace(/\bgorev\b/g, ' ')
+    .replace(/\b(yeniden|planla|ertele|tarihini|saat|bugun|yarin)\b/g, ' ')
+    .replace(/\b\d{1,2}[./-]\d{1,2}(?:[./-]\d{2,4})?\b/g, ' ')
+    .replace(/\b\d{1,2}(?:[:.]\d{1,2})?\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  return normalized;
+}
+
+function tryResolveTaskCreateCommand(message: string, userName?: string | null): AssistantActionPlan | null {
+  const normalized = normalizeForMatch(message);
+  const hasTaskWord = hasNearToken(normalized, ['gorev']);
+  const hasCreateWord = hasNearToken(normalized, ['olustur', 'ekle']);
+  if (!hasTaskWord || !hasCreateWord) {
+    return null;
+  }
+
+  const now = new Date();
+  const dueAt = parseRelativeDueAtFromMessage(message, now);
+  const title = extractTaskTitleFromMessage(message);
+  const addressPrefix = buildAddressPrefix(userName);
+  const dueText = dueAt
+    ? ` Son tarih: ${new Date(dueAt).toLocaleString('tr-TR', {
+        day: '2-digit',
+        month: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+      })}.`
+    : '';
+
+  return {
+    intent: 'tasks.create',
+    reply: `${addressPrefix}"${title}" görevini oluşturuyorum.${dueText}`,
+    actions: [
+      {
+        toolName: 'tasks.create',
+        params: dueAt
+          ? {
+              title,
+              dueAt,
+            }
+          : {
+              title,
+        },
+      },
+    ],
+    needsConfirmation: false,
+    suggestions: ['Bugünü özetle', 'Geciken işleri listele', 'Görevlerimi aç'],
+    memoryWrites: [],
+  };
+}
+
+function tryResolveTaskCompleteCommand(message: string, userName?: string | null): AssistantActionPlan | null {
+  const normalized = normalizeForMatch(message);
+  const hasTaskWord = hasNearToken(normalized, ['gorev', 'gorevi']);
+  const hasCompleteWord = hasNearToken(normalized, ['tamamla', 'bitir', 'kapat']);
+  if (!hasTaskWord || !hasCompleteWord) {
+    return null;
+  }
+
+  const query = extractTaskQueryFromMessage(message);
+  const addressPrefix = buildAddressPrefix(userName);
+  if (!query) {
+    return {
+      intent: 'tasks.complete',
+      reply: `${addressPrefix}hangi görevi tamamlayayım? Örnek: Görevi tamamla "Dilekçe taslağı".`,
+      actions: [],
+      needsConfirmation: false,
+      suggestions: ['Bugünkü görevleri göster', 'Öncelikli görevleri göster', 'Geciken işleri listele'],
+      memoryWrites: [],
+    };
+  }
+
+  return {
+    intent: 'tasks.complete',
+    reply: `${addressPrefix}"${query}" görevini tamamlandı olarak işaretlemek için hazır.`,
+    actions: [
+      {
+        toolName: 'tasks.complete',
+        params: {
+          query,
+        },
+      },
+    ],
+    needsConfirmation: true,
+    suggestions: ['Bugünkü görevleri göster', 'Öncelikli görevleri göster', 'Görevlerimi aç'],
+    memoryWrites: [],
+  };
+}
+
+function tryResolveTaskRescheduleCommand(message: string, userName?: string | null): AssistantActionPlan | null {
+  const normalized = normalizeForMatch(message);
+  const hasTaskWord = hasNearToken(normalized, ['gorev', 'gorevi']);
+  const hasRescheduleWord = hasNearToken(normalized, ['planla', 'ertele', 'tarihini']);
+  if (!hasTaskWord || !hasRescheduleWord) {
+    return null;
+  }
+
+  const now = new Date();
+  const dueAt = parseRelativeDueAtFromMessage(message, now) ?? parseAbsoluteDueAtFromMessage(message, now);
+  const query = extractRescheduleQueryFromMessage(message);
+  const addressPrefix = buildAddressPrefix(userName);
+
+  if (!query) {
+    return {
+      intent: 'tasks.reschedule',
+      reply: `${addressPrefix}hangi görevi yeniden planlayayım? Örnek: Görevi ertele "Duruşma notu" yarın saat 11:30.`,
+      actions: [],
+      needsConfirmation: false,
+      suggestions: ['Bugünkü görevleri göster', 'Öncelikli görevleri göster', 'Görevlerimi aç'],
+      memoryWrites: [],
+    };
+  }
+
+  if (!dueAt) {
+    return {
+      intent: 'tasks.reschedule',
+      reply: `${addressPrefix}"${query}" için yeni tarihi de yazmalısın. Örnek: Görevi ertele "${query}" 06.04.2026 10:30.`,
+      actions: [],
+      needsConfirmation: false,
+      suggestions: ['Bugünkü görevleri göster', 'Yaklaşan görevleri göster', 'Görevlerimi aç'],
+      memoryWrites: [],
+    };
+  }
+
+  return {
+    intent: 'tasks.reschedule',
+    reply: `${addressPrefix}"${query}" görevi ${new Date(dueAt).toLocaleString('tr-TR')} tarihine taşınmak üzere hazır.`,
+    actions: [
+      {
+        toolName: 'tasks.reschedule',
+        params: {
+          query,
+          dueAt,
+        },
+      },
+    ],
+    needsConfirmation: true,
+    suggestions: ['Yaklaşan görevleri göster', 'Bugünkü görevleri göster', 'Görevlerimi aç'],
+    memoryWrites: [],
+  };
+}
+
 function resolveRouteCommand(normalizedMessage: string, userName?: string | null): AssistantActionPlan | null {
   const match = ROUTE_COMMANDS.find((command) => fuzzyPhraseIncluded(normalizedMessage, command.phrase));
   if (!match) {
@@ -323,7 +626,7 @@ function resolveRouteCommand(normalizedMessage: string, userName?: string | null
 
 function buildCommandCatalogReply(userName?: string | null) {
   const addressPrefix = buildAddressPrefix(userName);
-  return `${addressPrefix}hazır 50+ komut yüklü. Örnekler: "mail sayfasını aç", "görevlerimi aç", "takvimi aç", "bugünü özetle", "dosya bul kira sözleşmesi", "müvekkil Kerim'e mesaj at \\"Duruşma 14:00\\"".`;
+  return `${addressPrefix}hazır 50+ komut yüklü. Örnekler: "mail sayfasını aç", "görevlerimi aç", "görevi başlat dilekçe taslağı", "görevi tamamla dilekçe taslağı", "görevi ertele \\"Duruşma notu\\" yarın saat 11:30", "görevi sil \\"Tahsilat raporu\\"", "dosya bul kira sözleşmesi", "müvekkil Kerim'e mesaj at \\"Duruşma 14:00\\"".`;
 }
 
 function resolveToolCommand(message: string, normalizedMessage: string, userName?: string | null): AssistantActionPlan | null {
@@ -343,7 +646,27 @@ function resolveToolCommand(message: string, normalizedMessage: string, userName
     };
   }
 
-  const query = match.requiresQuery ? extractQueryFromMessage(message) || match.queryFallback || 'dosya' : undefined;
+  const query = match.requiresQuery
+    ? match.toolName === 'tasks.complete' ||
+      match.toolName === 'tasks.start' ||
+      match.toolName === 'tasks.block' ||
+      match.toolName === 'tasks.reopen' ||
+      match.toolName === 'tasks.delete'
+      ? extractTaskQueryFromMessage(message)
+      : match.toolName === 'tasks.reschedule'
+      ? extractRescheduleQueryFromMessage(message)
+      : extractQueryFromMessage(message) || match.queryFallback || 'dosya'
+    : undefined;
+
+  const dueAt =
+    match.toolName === 'tasks.reschedule'
+      ? parseRelativeDueAtFromMessage(message, new Date()) ?? parseAbsoluteDueAtFromMessage(message, new Date())
+      : undefined;
+  const createDueAt =
+    match.toolName === 'tasks.create'
+      ? parseRelativeDueAtFromMessage(message, new Date()) ?? parseAbsoluteDueAtFromMessage(message, new Date())
+      : undefined;
+  const createTitle = match.toolName === 'tasks.create' ? extractTaskTitleFromMessage(message) : undefined;
   const addressPrefix = buildAddressPrefix(userName);
 
   return {
@@ -352,10 +675,27 @@ function resolveToolCommand(message: string, normalizedMessage: string, userName
     actions: [
       {
         toolName: match.toolName,
-        params: query ? { query } : {},
+        params:
+          match.toolName === 'tasks.create'
+            ? {
+                ...(createTitle ? { title: createTitle } : {}),
+                ...(createDueAt ? { dueAt: createDueAt } : {}),
+              }
+            : match.toolName === 'tasks.reschedule'
+            ? {
+                ...(query ? { query } : {}),
+                ...(dueAt ? { dueAt } : {}),
+              }
+            : query
+            ? { query }
+            : {},
       },
     ],
-    needsConfirmation: match.toolName === 'tasks.create' || match.toolName === 'calendar.extract_tasks',
+    needsConfirmation:
+      match.toolName === 'calendar.extract_tasks' ||
+      match.toolName === 'tasks.complete' ||
+      match.toolName === 'tasks.delete' ||
+      match.toolName === 'tasks.reschedule',
     suggestions: ['Bugünü özetle', 'Geciken işleri listele', 'Mail sayfasını aç'],
     memoryWrites: [],
   };
@@ -375,6 +715,26 @@ export function resolveDeterministicAssistantCommand(input: ResolveCommandInput)
   const clientMessage = tryResolveClientMessageCommand(input.message, input.userName);
   if (clientMessage) {
     return clientMessage;
+  }
+
+  const handoffPlan = tryResolveHandoffCommand(input.message, input.userName);
+  if (handoffPlan) {
+    return handoffPlan;
+  }
+
+  const taskCreate = tryResolveTaskCreateCommand(input.message, input.userName);
+  if (taskCreate) {
+    return taskCreate;
+  }
+
+  const taskComplete = tryResolveTaskCompleteCommand(input.message, input.userName);
+  if (taskComplete) {
+    return taskComplete;
+  }
+
+  const taskReschedule = tryResolveTaskRescheduleCommand(input.message, input.userName);
+  if (taskReschedule) {
+    return taskReschedule;
   }
 
   const routePlan = resolveRouteCommand(normalized, input.userName);

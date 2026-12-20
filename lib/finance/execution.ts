@@ -17,9 +17,11 @@ export interface ExecutionCalculationResult {
 
 export function calculateExecutionCosts(input: ExecutionCalculationInput): ExecutionCalculationResult {
   const tahsilRate = percentToRatio(input.rateOverrides?.tahsilHarciRatePercent ?? input.tahsilHarciRatePercent);
+  if(!/^\d+(?:\.\d+)?$/.test(input.collectedAmount)||!Number.isFinite(Number(input.collectedAmount))||!tahsilRate.isFinite()||tahsilRate.lt(0)||tahsilRate.gt(1))throw new RangeError('Tutar veya harç oranı geçersiz.');
   const tahsilHarciAmount = mulMoney(input.collectedAmount, tahsilRate);
 
-  const prisonRate = percentToRatio(input.rateOverrides?.prisonFeeRatePercent ?? input.prisonFeeRatePercent);
+  const prisonRate = percentToRatio(input.prisonFeeEnabled?(input.rateOverrides?.prisonFeeRatePercent ?? input.prisonFeeRatePercent):'0');
+  if(!prisonRate.isFinite()||prisonRate.lt(0)||prisonRate.gt(1)) throw new RangeError('Oran geçersiz.');
   const prisonFeeAmount = input.prisonFeeEnabled ? mulMoney(input.collectedAmount, prisonRate) : addMoney(0, 0);
 
   const totalCost = addMoney(tahsilHarciAmount, prisonFeeAmount);

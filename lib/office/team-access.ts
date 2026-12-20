@@ -38,6 +38,7 @@ export async function requireInternalOfficeUser() {
     userId: user.id,
     role: profile.role as InternalOfficeRole,
     bureauId: profile.bureau_id,
+    nobleraiChoice: user.user_metadata?.noblerai_v1,
     supabase,
   };
 }

@@ -44,6 +44,7 @@ export async function GET(request: Request) {
 
   return Response.json({
     currentSessionId,
+    storageMode: context.sessionPersisted === false ? 'stateless' : 'persistent',
     items: sessions.map((item) => ({
       ...item,
       isCurrent: currentSessionId ? item.id === currentSessionId : false,
@@ -63,6 +64,13 @@ export async function DELETE(request: Request) {
   }
 
   const context = access.context;
+  if (context.sessionPersisted === false) {
+    return Response.json(
+      { error: 'Bu ortamda çoklu cihaz iptali desteklenmiyor (stateless session modu).' },
+      { status: 409 },
+    );
+  }
+
   const cookieStore = await cookies();
   const fallbackSessionId = getPortalSessionCookies(cookieStore).sessionId;
   const keepSessionId = payload.data.keepSessionId ?? context.sessionId ?? fallbackSessionId ?? null;
@@ -94,4 +102,3 @@ export async function DELETE(request: Request) {
 
   return Response.json({ success: true, keptSessionId: keepSessionId });
 }
-

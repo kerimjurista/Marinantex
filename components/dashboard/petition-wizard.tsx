@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
+import { htmlToSafeText } from '@/lib/security/html-safe-text';
 
 interface PetitionWizardProps {
   caseId: string;
@@ -187,7 +188,7 @@ export function PetitionWizard({ caseId }: PetitionWizardProps) {
               {petition.sections.map((section) => (
                 <div key={section.title} className="rounded-md border border-border p-3">
                   <h3 className="mb-2 text-sm font-semibold text-blue-700">{section.title}</h3>
-                  <div className="text-sm text-slate-700" dangerouslySetInnerHTML={{ __html: section.content }} />
+                  <p className="whitespace-pre-wrap text-sm text-slate-700">{htmlToSafeText(String(section.content ?? ''))}</p>
                 </div>
               ))}
             </div>

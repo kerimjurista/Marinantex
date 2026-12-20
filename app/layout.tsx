@@ -1,30 +1,15 @@
+import {PrivacyControls} from '@/components/privacy-controls';
 import type { Metadata } from 'next';
 import Script from 'next/script';
-import { Manrope, Source_Serif_4 } from 'next/font/google';
+import './typefaces.css';
 import './globals.css';
 import { Providers } from '@/components/providers';
-import { AssistantShell } from '@/components/assistant/assistant-shell';
 
-const manrope = Manrope({
-  subsets: ['latin'],
-  variable: '--font-sans',
-  display: 'swap',
-});
-
-const sourceSerif = Source_Serif_4({
-  subsets: ['latin'],
-  variable: '--font-serif',
-  display: 'swap',
-});
 
 export const metadata: Metadata = {
-  title: 'Babylexit',
-  description: 'Yapay zekâ destekli hukuk işletim sistemi',
-  icons: {
-    icon: '/brand/lextopus.svg',
-    shortcut: '/brand/lextopus.svg',
-    apple: '/brand/lextopus.svg',
-  },
+  title: 'Lexlieu | Hukuk bürosu yönetimi',
+  description: 'Kerim Can Güzel’in LegalTech projesinde dosya, müvekkil ve duruşma takibini üyelik olmadan deneyin.',
+  openGraph: { title: 'Lexlieu', description: 'Hukuk büroları için dosya ve süre takibi. Kurgusal verilerle etkileşimli demo.', locale: 'tr_TR', type: 'website' },
 };
 
 const APPEARANCE_STORAGE_KEY = 'babylexit_ui_appearance_v1';
@@ -35,10 +20,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html
       lang="tr"
       suppressHydrationWarning
-      className={`${manrope.variable} ${sourceSerif.variable}`}
+      className="lex-typefaces"
       // fallback (JS çalışmazsa)
       data-theme="light-mode"
-      data-font-family="system"
+      data-font-family="inter"
       data-font-size="medium"
       data-line-height="normal"
       data-sidebar-density="normal"
@@ -101,9 +86,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 var normalizedTheme = themeMap[themeRaw] || themeRaw || 'light-mode';
                 if (!allowedThemes[normalizedTheme]) normalizedTheme = 'light-mode';
                 var pathname = window.location.pathname || '';
-                var isThemeLockedRoute =
+                var isEditorRoute =
                   pathname === '/editor' ||
-                  pathname.indexOf('/editor/') === 0 ||
+                  pathname.indexOf('/editor/') === 0;
+                var isSocialRoute =
                   pathname === '/social' ||
                   pathname.indexOf('/social/') === 0;
                 var isMailRoute =
@@ -111,7 +97,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                   pathname.indexOf('/mail/') === 0 ||
                   pathname === '/dashboard/mail' ||
                   pathname.indexOf('/dashboard/mail/') === 0;
-                var effectiveTheme = isMailRoute ? 'light-mode' : (isThemeLockedRoute ? 'reading-mode' : normalizedTheme);
+                var effectiveTheme = isMailRoute || isEditorRoute
+                  ? 'light-mode'
+                  : (isSocialRoute ? 'reading-mode' : normalizedTheme);
 
                 root.setAttribute('data-theme', effectiveTheme);
                 localStorage.setItem('${THEME_STORAGE_KEY}', normalizedTheme);
@@ -129,7 +117,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 if (parsed.fontFamily && allowedFontFamilies[parsed.fontFamily]) {
                   root.setAttribute('data-font-family', parsed.fontFamily);
                 } else {
-                  root.setAttribute('data-font-family', 'system');
+                  root.setAttribute('data-font-family', 'inter');
                 }
                 if (parsed.fontSize && allowedFontSizes[parsed.fontSize]) {
                   root.setAttribute('data-font-size', parsed.fontSize);
@@ -168,8 +156,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 
         <Providers>
           {children}
-          <AssistantShell />
-        </Providers>
+
+        <PrivacyControls/>
+</Providers>
       </body>
     </html>
   );

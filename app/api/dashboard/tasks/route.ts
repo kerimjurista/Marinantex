@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
 import { createAdminClient } from '@/utils/supabase/admin';
 
@@ -30,60 +31,103 @@ export async function GET() {
 
   const admin = createAdminClient();
 
-  let visibleCaseIds: string[] | null = null;
-  if (access.role === 'lawyer') {
-    const caseScope = await admin.from('cases').select('id').eq('lawyer_id', access.userId);
+  let visibleCaseIds: string[] = [];
+  {
+    const owned = admin.from('cases').select('id');
+    // Older cases may have only a lawyer_id. Follow the same ownership rule as canAccessCase.
+    const caseScope =
+      access.role === 'lawyer'
+        ? await owned.eq('lawyer_id', access.userId)
+        : await owned.eq('bureau_id', access.bureauId);
     if (caseScope.error) {
-      return Response.json({ error: 'Dosya erisim alani dogrulanamadi.' }, { status: 500 });
+      return Response.json({ error: 'Dosya erişim alanı doğrulanamadı.' }, { status: 500 });
     }
 
     visibleCaseIds = (caseScope.data ?? []).map((item) => item.id);
-    if (visibleCaseIds.length === 0) {
-      return Response.json({ items: [] });
-    }
   }
 
-  let rows: ExtendedTaskRow[] = [];
   let usedLegacySelect = false;
+  const extendedSelect =
+    'id, case_id, title, description, status, priority, assigned_to, due_at, created_at, updated_at, task_type, deadline_type, risk_level, confidentiality_level, metadata';
+  const legacySelect =
+    'id, case_id, title, description, status, priority, assigned_to, due_at, created_at, updated_at';
 
-  const extendedQuery = admin
-    .from('office_tasks')
-    .select(
-      'id, case_id, title, description, status, priority, assigned_to, due_at, created_at, updated_at, task_type, deadline_type, risk_level, confidentiality_level, metadata'
-    )
-    .order('created_at', { ascending: false })
-    .limit(300);
-
-  if (visibleCaseIds) {
-    extendedQuery.in('case_id', visibleCaseIds);
-  }
-
-  const extendedResult = await extendedQuery;
-
-  if (!extendedResult.error) {
-    rows = (extendedResult.data ?? []) as ExtendedTaskRow[];
-  } else {
-    usedLegacySelect = true;
-    const legacyQuery = admin
+  const queryExtended = async (options: { caseIds?: string[]; personalOnly?: boolean }) => {
+    const query = admin
       .from('office_tasks')
-      .select('id, case_id, title, description, status, priority, assigned_to, due_at, created_at, updated_at')
+      .select(extendedSelect)
       .order('created_at', { ascending: false })
       .limit(300);
+    if (options.caseIds && options.caseIds.length > 0) {
+      query.in('case_id', options.caseIds);
+    }
+    if (options.personalOnly) {
+      if (access.role === 'assistant') query.is('case_id', null);
+      query.or(`assigned_to.eq.${access.userId},created_by.eq.${access.userId}`);
+    }
+    const result = await query;
+    if (result.error) {
+      return null;
+    }
+    return (result.data ?? []) as ExtendedTaskRow[];
+  };
 
-    if (visibleCaseIds) {
-      legacyQuery.in('case_id', visibleCaseIds);
+  const queryLegacy = async (options: { caseIds?: string[]; personalOnly?: boolean }) => {
+    const query = admin
+      .from('office_tasks')
+      .select(legacySelect)
+      .order('created_at', { ascending: false })
+      .limit(300);
+    if (options.caseIds && options.caseIds.length > 0) {
+      query.in('case_id', options.caseIds);
+    }
+    if (options.personalOnly) {
+      if (access.role === 'assistant') query.is('case_id', null);
+      query.or(`assigned_to.eq.${access.userId},created_by.eq.${access.userId}`);
+    }
+    const result = await query;
+    if (result.error) {
+      return null;
+    }
+    return (result.data ?? []) as ExtendedTaskRow[];
+  };
+
+  const loadRows = async (options: { caseIds?: string[]; personalOnly?: boolean }) => {
+    const extendedRows = await queryExtended(options);
+    if (extendedRows) {
+      return extendedRows;
+    }
+    const legacyRows = await queryLegacy(options);
+    if (legacyRows) {
+      usedLegacySelect = true;
+      return legacyRows;
+    }
+    return null;
+  };
+
+  const mergedRows = new Map<string, ExtendedTaskRow>();
+  {
+    const [caseRows, personalRows] = await Promise.all([
+      visibleCaseIds.length > 0
+        ? loadRows({ caseIds: visibleCaseIds })
+        : Promise.resolve([] as ExtendedTaskRow[] | null),
+      loadRows({ personalOnly: true }),
+    ]);
+
+    if (caseRows === null || personalRows === null) {
+      return Response.json({ error: 'Görevler alınamadı.' }, { status: 500 });
     }
 
-    const legacyResult = await legacyQuery;
-    if (legacyResult.error) {
-      return Response.json({ error: 'Gorevler alinamadi.' }, { status: 500 });
+    for (const row of [...(caseRows ?? []), ...(personalRows ?? [])]) {
+      mergedRows.set(row.id, row);
     }
-
-    rows = (legacyResult.data ?? []) as ExtendedTaskRow[];
   }
+  const rows = [...mergedRows.values()].sort((a, b) => b.created_at.localeCompare(a.created_at));
 
   const caseIds = [...new Set(rows.map((row) => row.case_id).filter((id): id is string => Boolean(id)))];
-  const assigneeIds = [...new Set(rows.map((row) => row.assigned_to).filter((id): id is string => Boolean(id)))];
+  const assigneeIds = [
+    ...new Set(rows.map((row) => row.assigned_to).filter((id): id is string => Boolean(id))),
+  ];
 
   const [caseResult, assigneeResult] = await Promise.all([
     caseIds.length
@@ -99,7 +143,7 @@ export async function GET() {
   }
 
   if (assigneeResult.error) {
-    return Response.json({ error: 'Gorev sorumlu bilgileri alinamadi.' }, { status: 500 });
+    return Response.json({ error: 'Görev sorumlusu bilgileri alınamadı.' }, { status: 500 });
   }
 
   const caseTitleById = new Map((caseResult.data ?? []).map((item) => [item.id, item.title]));
@@ -109,21 +153,77 @@ export async function GET() {
     items: rows.map((row) => ({
       id: row.id,
       caseId: row.case_id,
-      caseTitle: row.case_id ? caseTitleById.get(row.case_id) ?? null : null,
+      caseTitle: row.case_id ? (caseTitleById.get(row.case_id) ?? null) : null,
       title: row.title,
       description: row.description,
       status: row.status,
       priority: row.priority,
       assignedTo: row.assigned_to,
-      assignedName: row.assigned_to ? assigneeNameById.get(row.assigned_to) ?? null : null,
+      assignedName: row.assigned_to ? (assigneeNameById.get(row.assigned_to) ?? null) : null,
       dueAt: row.due_at,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
-      taskType: usedLegacySelect ? 'follow_up' : row.task_type ?? 'follow_up',
-      deadlineType: usedLegacySelect ? 'due_date' : row.deadline_type ?? 'due_date',
-      riskLevel: usedLegacySelect ? 'medium' : row.risk_level ?? 'medium',
-      confidentiality: usedLegacySelect ? 'team' : row.confidentiality_level ?? 'team',
+      taskType: usedLegacySelect ? 'follow_up' : (row.task_type ?? 'follow_up'),
+      deadlineType: usedLegacySelect ? 'due_date' : (row.deadline_type ?? 'due_date'),
+      riskLevel: usedLegacySelect ? 'medium' : (row.risk_level ?? 'medium'),
+      confidentiality: usedLegacySelect ? 'team' : (row.confidentiality_level ?? 'team'),
       metadata: usedLegacySelect ? {} : (row.metadata ?? {}),
     })),
   });
+}
+
+const personalTask = z.object({
+  caseId: z.null().optional(),
+  title: z.string().trim().min(3).max(180),
+  description: z.string().trim().max(4000).optional(),
+  priority: z.enum(['low', 'normal', 'high']).default('normal'),
+  dueAt: z.string().datetime().optional(),
+  assignedTo: z.never().optional(),
+});
+
+export async function POST(request: Request) {
+  const access = await requireInternalOfficeUser();
+  if (!access.ok) return Response.json({ error: access.message }, { status: access.status });
+  const body = personalTask.safeParse(await request.json().catch(() => null));
+  if (!body.success)
+    return Response.json({ error: 'Görev başlığını ve tarihi kontrol edin.' }, { status: 400 });
+  const { title, description, priority, dueAt } = body.data;
+  const { data, error } = await createAdminClient()
+    .from('office_tasks')
+    .insert({
+      case_id: null,
+      title,
+      description: description || null,
+      priority,
+      due_at: dueAt ?? null,
+      created_by: access.userId,
+      assigned_to: access.userId,
+      status: 'open',
+    })
+    .select('id')
+    .single();
+  if (error || !data) return Response.json({ error: 'Kişisel görev kaydedilemedi.' }, { status: 500 });
+  return Response.json({ id: data.id }, { status: 201 });
+}
+
+export async function PATCH(request: Request) {
+  const access = await requireInternalOfficeUser();
+  if (!access.ok) return Response.json({ error: access.message }, { status: access.status });
+  const body = z
+    .object({ id: z.string().uuid(), done: z.boolean() })
+    .strict()
+    .safeParse(await request.json().catch(() => null));
+  if (!body.success) return Response.json({ error: 'Geçersiz görev.' }, { status: 400 });
+  const { data, error } = await createAdminClient()
+    .from('office_tasks')
+    .update({ status: body.data.done ? 'done' : 'open', updated_at: new Date().toISOString() })
+    .eq('id', body.data.id)
+    .eq('assigned_to', access.userId)
+    .eq('created_by', access.userId)
+    .is('case_id', null)
+    .select('id')
+    .maybeSingle();
+  if (error || !data)
+    return Response.json({ error: 'Kişisel görev güncellenemedi.' }, { status: error ? 500 : 404 });
+  return Response.json({ id: data.id });
 }

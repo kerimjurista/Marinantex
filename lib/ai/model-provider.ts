@@ -18,6 +18,14 @@ const SUMMARY_PRIMARY_MODEL_ID = 'gemini-2.0-flash';
 const SUMMARY_FALLBACK_MODEL_ID = 'gemini-2.0-flash-lite';
 const FORCE_GEMINI_SUMMARY =
   (process.env.NEWS_FORCE_GEMINI_SUMMARY ?? 'true').toLowerCase() !== 'false';
+const DRAFTING_PRIMARY_MODEL_ID =
+  process.env.LEGAL_DRAFTING_GEMINI_MODEL?.trim()
+  || process.env.HUKUK_AI_TIER1_MODEL?.trim()
+  || process.env.GEMINI_MODEL?.trim()
+  || 'gemini-3.0-flash';
+const DRAFTING_FALLBACK_MODEL_ID =
+  process.env.LEGAL_DRAFTING_GEMINI_FALLBACK_MODEL?.trim()
+  || 'gemini-2.0-flash';
 
 export const getLegalModel = (tier: LegalModelTier = 'drafting'): SupportedModel => {
   if (!serverEnv.GOOGLE_GENERATIVE_AI_API_KEY) {
@@ -28,7 +36,7 @@ export const getLegalModel = (tier: LegalModelTier = 'drafting'): SupportedModel
     return google(SUMMARY_PRIMARY_MODEL_ID);
   }
 
-  return google('gemini-1.5-pro');
+  return google(DRAFTING_PRIMARY_MODEL_ID);
 };
 
 function getFallbackSummaryModel(): SupportedModel {
@@ -112,6 +120,15 @@ export async function resolveLegalModelWithFallback(tier: LegalModelTier = 'draf
     };
   }
 
+  if (!serverEnv.GOOGLE_GENERATIVE_AI_API_KEY) {
+    const fallbackDraftingModel = getFallbackDraftingModel();
+    return {
+      model: fallbackDraftingModel,
+      providerName: serverEnv.COHERE_API_KEY ? 'cohere' : 'openai',
+      modelId: serverEnv.COHERE_API_KEY ? 'command-r-plus' : 'gpt-4o',
+    };
+  }
+
   const primaryModel = getLegalModel('drafting');
   const isPrimaryHealthy = await checkModelHealth(primaryModel);
 
@@ -119,7 +136,17 @@ export async function resolveLegalModelWithFallback(tier: LegalModelTier = 'draf
     return {
       model: primaryModel,
       providerName: 'google',
-      modelId: 'gemini-1.5-pro',
+      modelId: DRAFTING_PRIMARY_MODEL_ID,
+    };
+  }
+
+  const draftingFallbackModel = google(DRAFTING_FALLBACK_MODEL_ID) as SupportedModel;
+  const isDraftingFallbackHealthy = await checkModelHealth(draftingFallbackModel);
+  if (isDraftingFallbackHealthy) {
+    return {
+      model: draftingFallbackModel,
+      providerName: 'google',
+      modelId: DRAFTING_FALLBACK_MODEL_ID,
     };
   }
 

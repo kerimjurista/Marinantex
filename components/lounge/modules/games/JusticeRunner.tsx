@@ -18,6 +18,7 @@ export default function JusticeRunner({ onGameOver, onBack }: { onGameOver: (sco
   const obstacleRef = useRef<HTMLDivElement>(null);
   const cloudRef = useRef<HTMLDivElement>(null);
   const requestRef = useRef<number | null>(null);
+  const pendingJumpOnStartRef = useRef(false);
   
   // FİZİK AYARLARI (Optimize)
   const physics = useRef({
@@ -33,12 +34,21 @@ export default function JusticeRunner({ onGameOver, onBack }: { onGameOver: (sco
 
   useEffect(() => {
     scoreRef.current = score;
-    const saved = localStorage.getItem('runner_highscore');
-    if (saved) setHighScore(parseInt(saved));
   }, [score]);
+
+  useEffect(() => {
+    const saved = localStorage.getItem('runner_highscore');
+    if (!saved) return;
+
+    const parsed = Number.parseInt(saved, 10);
+    if (Number.isFinite(parsed) && parsed >= 0) {
+      setHighScore(parsed);
+    }
+  }, []);
 
   const jump = useCallback(() => {
     if (!isPlaying) {
+      pendingJumpOnStartRef.current = true;
       setIsPlaying(true);
       return;
     }
@@ -98,11 +108,12 @@ export default function JusticeRunner({ onGameOver, onBack }: { onGameOver: (sco
       const hitX = playerRect.right - buffer > obstacleRect.left + buffer && playerRect.left + buffer < obstacleRect.right - buffer;
       const hitY = playerRect.bottom - buffer > obstacleRect.top + buffer;
 
-      if (hitX && hitY) {
+        if (hitX && hitY) {
         playSound('crash');
         setIsPlaying(false);
         if (scoreRef.current > highScore) {
             localStorage.setItem('runner_highscore', scoreRef.current.toString());
+            setHighScore(scoreRef.current);
         }
         setTimeout(() => onGameOver(scoreRef.current), 0);
         return; 
@@ -119,6 +130,11 @@ export default function JusticeRunner({ onGameOver, onBack }: { onGameOver: (sco
         obstaclePos: 100, cloudPos: 100, speed: 0.8, 
         gravity: 0.5, jumpStrength: 13 
       };
+      if (pendingJumpOnStartRef.current) {
+        physics.current.isJumping = true;
+        physics.current.velocity = physics.current.jumpStrength;
+        pendingJumpOnStartRef.current = false;
+      }
       setScore(0);
       requestRef.current = requestAnimationFrame(loop);
     }

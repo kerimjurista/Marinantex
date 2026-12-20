@@ -1,8 +1,6 @@
 import { spawn } from 'node:child_process';
 import { createClient } from '@/utils/supabase/server';
 
-const DEFAULT_MAIL_WORKSPACE_LOGIN_EMAIL = 'owner@demo.lexoffice.ai';
-const DEFAULT_MAIL_WORKSPACE_LOGIN_PASSWORD = 'ChangeMe123!';
 const DEFAULT_MAIL_WORKSPACE_TENANT_SLUG = 'demo-hukuk';
 const DEFAULT_MAIL_WORKSPACE_PROXY_TARGET = 'http://localhost:3001';
 
@@ -151,15 +149,16 @@ export async function POST() {
     return Response.json({ error: 'Ana uygulama oturumu bulunamadi.' }, { status: 401 });
   }
 
-  const email = process.env.MAIL_WORKSPACE_LOGIN_EMAIL?.trim() || DEFAULT_MAIL_WORKSPACE_LOGIN_EMAIL;
-  const password = process.env.MAIL_WORKSPACE_LOGIN_PASSWORD?.trim() || DEFAULT_MAIL_WORKSPACE_LOGIN_PASSWORD;
+  const email = process.env.MAIL_WORKSPACE_LOGIN_EMAIL?.trim();
+  const password = process.env.MAIL_WORKSPACE_LOGIN_PASSWORD?.trim();
+  if (!email || !password) return Response.json({error:'E-posta bağlantısı yapılandırılmamış.'},{status:503});
   const tenantSlug = process.env.MAIL_WORKSPACE_TENANT_SLUG?.trim() || DEFAULT_MAIL_WORKSPACE_TENANT_SLUG;
   const proxyTarget = getProxyTarget();
 
   const ready = await ensureWorkspaceReady(proxyTarget);
   if (!ready) {
     return Response.json(
-      { error: 'Mail workspace servisine ulasilamadi. `npm run dev` komutu ile tum servisleri birlikte acin.' },
+      { error: 'E-posta hizmetine şu anda ulaşılamıyor. Lütfen daha sonra tekrar deneyin.' },
       { status: 502 },
     );
   }
@@ -190,7 +189,7 @@ export async function POST() {
 
   if (!upstream) {
     return Response.json(
-      { error: 'Mail workspace servisine ulasilamadi. Lutfen `npm run dev` ile yeniden deneyin.' },
+      { error: 'E-posta hizmetine ulaşılamadı.' },
       { status: 502 },
     );
   }
@@ -205,8 +204,8 @@ export async function POST() {
       (typeof payload?.error === 'string' ? payload.error : payload?.error?.message) ||
       payload?.message ||
       (setCookies.length === 0 && upstream.ok
-        ? 'Mail workspace oturum cerezini donmedi. Servisi yeniden baslatin.'
-        : 'Mail workspace oturumu baslatilamadi.');
+        ? 'E-posta oturumu doğrulanamadı.'
+        : 'E-posta oturumu başlatılamadı.');
 
     return Response.json({ error: message }, { status: 502 });
   }

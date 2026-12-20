@@ -1,4 +1,5 @@
 'use client';
+import { optionalStorage } from '@/lib/browser-preferences';
 
 import {
   useCallback,
@@ -20,6 +21,8 @@ import { cn } from '@/lib/utils';
 import { useAssistantStore } from '@/store/assistant-store';
 import type {
   AssistantAuditLogItem,
+  AssistantAnalyticsPayload,
+  AssistantCommandHistoryItem,
   AssistantClientDirective,
   AssistantConversationSummary,
   AssistantLiveTimelineItem,
@@ -29,7 +32,9 @@ import type {
   AssistantPreferencePayload,
   AssistantProactiveSignal,
   AssistantQuickActionItem,
+  AssistantResultCard,
   AssistantStyleProfile,
+  AssistantTaskFormPayload,
   AssistantUndoOption,
 } from '@/types/assistant';
 
@@ -37,6 +42,10 @@ const POSITION_STORAGE_KEY = 'babylexit_assistant_bubble_position_v2';
 const CORNER_STATS_STORAGE_KEY = 'babylexit_assistant_corner_stats_v1';
 const STYLE_PROFILE_STORAGE_KEY = 'babylexit_assistant_style_profile_v1';
 const UNDO_STORAGE_KEY = 'babylexit_assistant_undo_v1';
+const PANEL_MODE_STORAGE_KEY = 'babylexit_assistant_panel_mode_v1';
+const PINNED_ACTIONS_STORAGE_KEY = 'babylexit_assistant_pinned_actions_v1';
+const COMMAND_HISTORY_STORAGE_KEY = 'babylexit_assistant_command_history_v1';
+const FEEDBACK_STORAGE_KEY = 'babylexit_assistant_feedback_v1';
 const LONG_PRESS_MS = 420;
 const EDGE_GAP = 12;
 const MOBILE_BOTTOM_SAFE = 88;
@@ -85,9 +94,15 @@ interface BrowserSpeechRecognition {
   onend: (() => void) | null;
 }
 
+type CriticalChallengeState = {
+  challengeId: string;
+  prompt: string;
+};
+
 const DEFAULT_STYLE_PROFILE: CommandStyleProfile = {
   preferredTone: 'professional',
   preferredLength: 'short',
+  autonomyMode: 'assist',
   commandCounters: {},
 };
 
@@ -232,7 +247,7 @@ function buildRouteContext(pathname: string, styleProfile: CommandStyleProfile) 
     };
   }
 
-  if (pathname.startsWith('/tools/hukuk-ai')) {
+  if (pathname.startsWith('/tools/hukuk-ai') || pathname.startsWith('/tools/senecea')) {
     return {
       pathname,
       section: 'hukuk_ai',
@@ -283,6 +298,53 @@ function buildRouteContext(pathname: string, styleProfile: CommandStyleProfile) 
   };
 }
 
+function collectRouteContextEntityHints(pathname: string, searchParams: URLSearchParams) {
+  const segments = pathname.split('/').filter(Boolean);
+  const caseSegmentIndex = segments.indexOf('cases');
+  const clientSegmentIndex = segments.indexOf('clients');
+
+  const caseIdFromPath = caseSegmentIndex >= 0 ? segments[caseSegmentIndex + 1] : undefined;
+  const clientIdFromPath = clientSegmentIndex >= 0 ? segments[clientSegmentIndex + 1] : undefined;
+  const taskIdFromQuery = searchParams.get('taskId') || searchParams.get('openTask') || undefined;
+  const caseIdFromQuery = searchParams.get('caseId') || undefined;
+  const clientIdFromQuery = searchParams.get('clientId') || undefined;
+
+  const resolvedCaseId = caseIdFromPath && caseIdFromPath !== 'cases' ? caseIdFromPath : caseIdFromQuery;
+  const resolvedClientId = clientIdFromPath && clientIdFromPath !== 'clients' ? clientIdFromPath : clientIdFromQuery;
+
+  const relatedEntityIds = [resolvedCaseId, resolvedClientId, taskIdFromQuery].filter((item): item is string => Boolean(item));
+
+  if (resolvedCaseId) {
+    return {
+      entityType: 'case' as const,
+      entityId: resolvedCaseId,
+      relatedEntityIds: [...new Set(relatedEntityIds)].slice(0, 6),
+    };
+  }
+
+  if (resolvedClientId) {
+    return {
+      entityType: 'client' as const,
+      entityId: resolvedClientId,
+      relatedEntityIds: [...new Set(relatedEntityIds)].slice(0, 6),
+    };
+  }
+
+  if (taskIdFromQuery) {
+    return {
+      entityType: 'task' as const,
+      entityId: taskIdFromQuery,
+      relatedEntityIds: [...new Set(relatedEntityIds)].slice(0, 6),
+    };
+  }
+
+  return {
+    entityType: undefined,
+    entityId: undefined,
+    relatedEntityIds: [] as string[],
+  };
+}
+
 function mapBubbleStatus(state: ReturnType<typeof useAssistantStore.getState>['bubbleState']) {
   if (state === 'thinking') return 'Düşünüyor';
   if (state === 'working') return 'İşlem yürütüyor';
@@ -290,7 +352,7 @@ function mapBubbleStatus(state: ReturnType<typeof useAssistantStore.getState>['b
   if (state === 'success') return 'Tamamlandı';
   if (state === 'error') return 'Hata';
   if (state === 'listening') return 'Dinliyor';
-  return 'Çevrim içi';
+  return 'Hazır';
 }
 
 function createLocalMessage(role: 'user' | 'assistant', content: string): AssistantMessageItem {
@@ -382,6 +444,39 @@ function parseUndoOption(payload: Record<string, unknown>) {
   } satisfies AssistantUndoOption;
 }
 
+function parseSourceAttribution(payload: Record<string, unknown>) {
+  const raw = payload.sourceAttribution;
+  if (!Array.isArray(raw)) {
+    return [] as Array<{ source: string; label: string; detail?: string }>;
+  }
+  return raw
+    .filter((item): item is { source: string; label: string; detail?: string } => {
+      if (typeof item !== 'object' || item === null) {
+        return false;
+      }
+      const candidate = item as Record<string, unknown>;
+      return typeof candidate.source === 'string' && typeof candidate.label === 'string';
+    })
+    .slice(0, 4);
+}
+
+function parseResultCards(payload: Record<string, unknown>) {
+  const raw = payload.resultCards;
+  if (!Array.isArray(raw)) {
+    return [] as AssistantResultCard[];
+  }
+
+  return raw
+    .filter((item): item is AssistantResultCard => {
+      if (typeof item !== 'object' || item === null) {
+        return false;
+      }
+      const candidate = item as Record<string, unknown>;
+      return candidate.type === 'task_list' && typeof candidate.title === 'string' && Array.isArray(candidate.tasks);
+    })
+    .slice(0, 3);
+}
+
 function parseStoredUndo(raw: string | null) {
   if (!raw) {
     return null;
@@ -409,12 +504,105 @@ function safeJsonParse<T>(raw: string, fallback: T): T {
   }
 }
 
+function loadPinnedActionKeys() {
+  if (typeof window === 'undefined') {
+    return [] as string[];
+  }
+  const raw = optionalStorage.getItem(PINNED_ACTIONS_STORAGE_KEY);
+  if (!raw) {
+    return [] as string[];
+  }
+  const parsed = safeJsonParse<unknown>(raw, []);
+  if (!Array.isArray(parsed)) {
+    return [] as string[];
+  }
+  return parsed.filter((item): item is string => typeof item === 'string' && item.length > 0).slice(0, 16);
+}
+
+function loadCommandHistory() {
+  if (typeof window === 'undefined') {
+    return [] as AssistantCommandHistoryItem[];
+  }
+  const raw = optionalStorage.getItem(COMMAND_HISTORY_STORAGE_KEY);
+  if (!raw) {
+    return [] as AssistantCommandHistoryItem[];
+  }
+  const parsed = safeJsonParse<unknown>(raw, []);
+  if (!Array.isArray(parsed)) {
+    return [] as AssistantCommandHistoryItem[];
+  }
+  return parsed
+    .filter((item): item is AssistantCommandHistoryItem => {
+      if (typeof item !== 'object' || item === null) {
+        return false;
+      }
+      const candidate = item as Record<string, unknown>;
+      return (
+        typeof candidate.id === 'string' &&
+        typeof candidate.message === 'string' &&
+        typeof candidate.label === 'string' &&
+        typeof candidate.createdAt === 'string'
+      );
+    })
+    .slice(0, 24);
+}
+
+function loadFeedbackMap() {
+  if (typeof window === 'undefined') {
+    return {} as Record<string, 'up' | 'down'>;
+  }
+  const raw = optionalStorage.getItem(FEEDBACK_STORAGE_KEY);
+  if (!raw) {
+    return {} as Record<string, 'up' | 'down'>;
+  }
+  const parsed = safeJsonParse<unknown>(raw, {});
+  if (typeof parsed !== 'object' || parsed === null) {
+    return {} as Record<string, 'up' | 'down'>;
+  }
+
+  const next: Record<string, 'up' | 'down'> = {};
+  for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+    if ((value === 'up' || value === 'down') && key.length <= 120) {
+      next[key] = value;
+    }
+  }
+  return next;
+}
+
+function getActiveFocusHint() {
+  if (typeof window === 'undefined') {
+    return null;
+  }
+
+  const active = document.activeElement;
+  if (!(active instanceof HTMLElement)) {
+    return null;
+  }
+
+  const hints = [
+    active.getAttribute('aria-label'),
+    active.getAttribute('placeholder'),
+    active.getAttribute('name'),
+    active.id,
+    active.getAttribute('data-field'),
+  ]
+    .filter((item): item is string => Boolean(item))
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0);
+
+  if (hints.length === 0) {
+    return null;
+  }
+
+  return hints.join(' / ').slice(0, 180);
+}
+
 function loadStyleProfileFromStorage(): CommandStyleProfile {
   if (typeof window === 'undefined') {
     return DEFAULT_STYLE_PROFILE;
   }
 
-  const raw = localStorage.getItem(STYLE_PROFILE_STORAGE_KEY);
+  const raw = optionalStorage.getItem(STYLE_PROFILE_STORAGE_KEY);
   if (!raw) {
     return DEFAULT_STYLE_PROFILE;
   }
@@ -429,6 +617,7 @@ function loadStyleProfileFromStorage(): CommandStyleProfile {
         ? parsed.preferredTone
         : DEFAULT_STYLE_PROFILE.preferredTone,
     preferredLength: parsed.preferredLength === 'detailed' ? 'detailed' : 'short',
+    autonomyMode: parsed.autonomyMode === 'autopilot' ? 'autopilot' : 'assist',
     commandCounters: parsed.commandCounters && typeof parsed.commandCounters === 'object' ? parsed.commandCounters : {},
   };
 }
@@ -444,7 +633,7 @@ function detectMessageTone(message: string) {
   if (lowered.includes('knk') || lowered.includes('kanka') || lowered.includes('abi')) {
     return 'warm' as const;
   }
-  if (lowered.includes('lütfen') || lowered.includes('lutfen') || lowered.includes('rica')) {
+  if (lowered.includes('lütfen') || lowered.includes('lütfen') || lowered.includes('rica')) {
     return 'professional' as const;
   }
   return null;
@@ -477,7 +666,7 @@ function loadCornerStatsFromStorage() {
     return EMPTY_CORNER_STATS;
   }
 
-  const raw = localStorage.getItem(CORNER_STATS_STORAGE_KEY);
+  const raw = optionalStorage.getItem(CORNER_STATS_STORAGE_KEY);
   if (!raw) {
     return EMPTY_CORNER_STATS;
   }
@@ -491,7 +680,7 @@ function loadCornerStatsFromStorage() {
 }
 
 function saveCornerStats(stats: Record<BubbleCorner, number>) {
-  localStorage.setItem(CORNER_STATS_STORAGE_KEY, JSON.stringify(stats));
+  optionalStorage.setItem(CORNER_STATS_STORAGE_KEY, JSON.stringify(stats));
 }
 
 function getPreferredCorner(stats: Record<BubbleCorner, number>) {
@@ -580,8 +769,38 @@ async function readEventStream(response: Response, onEvent: (event: string, payl
   }
 }
 
+async function fetchWithTimeout(input: RequestInfo | URL, init: RequestInit, timeoutMs: number) {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => {
+    controller.abort();
+  }, timeoutMs);
+
+  try {
+    return await fetch(input, {
+      ...init,
+      signal: controller.signal,
+    });
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+function normalizeNetworkError(error: unknown) {
+  if (!(error instanceof Error)) {
+    return 'Bağlantı sırasında beklenmeyen bir hata oluştu.';
+  }
+  if (error.name === 'AbortError') {
+    return 'Asistan yanıtı zaman aşımına uğradı. Lütfen tekrar dene.';
+  }
+  if (error.message.toLocaleLowerCase('tr-TR').includes('failed to fetch')) {
+    return 'Sunucuya erişilemedi. Bağlantıyı kontrol edip tekrar dener misin?';
+  }
+  return error.message;
+}
+
 export function AssistantShell() {
   const pathname = usePathname();
+  const safePathname = pathname ?? '/dashboard';
   const router = useRouter();
   const queryClient = useQueryClient();
 
@@ -591,6 +810,7 @@ export function AssistantShell() {
     unreadCount,
     activeConversationId,
     tab,
+    panelMode,
     bubbleX,
     bubbleY,
     bubbleSize,
@@ -602,6 +822,7 @@ export function AssistantShell() {
     resetUnread,
     setActiveConversationId,
     setTab,
+    setPanelMode,
     setBubblePosition,
     setBubbleSize,
     setHasHydratedPosition,
@@ -609,6 +830,7 @@ export function AssistantShell() {
 
   const [localMessages, setLocalMessages] = useState<AssistantMessageItem[]>([]);
   const [pendingActions, setPendingActions] = useState<AssistantPendingAction[]>([]);
+  const [criticalChallenge, setCriticalChallenge] = useState<CriticalChallengeState | null>(null);
   const [isTyping, setIsTyping] = useState(false);
   const [isConfirmingAction, setIsConfirmingAction] = useState(false);
   const [streamingMessageId, setStreamingMessageId] = useState<string | null>(null);
@@ -624,6 +846,10 @@ export function AssistantShell() {
   const [proactiveSignal, setProactiveSignal] = useState<AssistantProactiveSignal | null>(null);
   const [isVoiceListening, setIsVoiceListening] = useState(false);
   const [engagementTick, setEngagementTick] = useState(() => Date.now());
+  const [interactionMode, setInteractionMode] = useState<'chat' | 'action'>('chat');
+  const [pinnedActionKeys, setPinnedActionKeys] = useState<string[]>([]);
+  const [commandHistory, setCommandHistory] = useState<AssistantCommandHistoryItem[]>([]);
+  const [feedbackMap, setFeedbackMap] = useState<Record<string, 'up' | 'down'>>({});
 
   const draggingRef = useRef({
     pointerId: -1,
@@ -645,7 +871,20 @@ export function AssistantShell() {
   const lastSyncedStyleProfileRef = useRef('');
 
   const appendTimeline = useCallback((step: string, status: AssistantLiveTimelineItem['status'], detail?: string) => {
-    setLiveTimeline((current) => [...current.slice(-23), createTimelineItem(step, status, detail)]);
+    setLiveTimeline((current) => {
+      const last = current[current.length - 1];
+      if (last && last.step === step) {
+        return [
+          {
+            ...last,
+            status,
+            detail: detail ?? last.detail,
+            createdAt: new Date().toISOString(),
+          },
+        ];
+      }
+      return [createTimelineItem(step, status, detail)];
+    });
   }, []);
 
   const armUndo = useCallback((nextUndo: AssistantUndoOption) => {
@@ -653,6 +892,32 @@ export function AssistantShell() {
     setUndoDeadline(Date.now() + nextUndo.expiresInSec * 1000);
     appendTimeline('Geri al penceresi açıldı', 'done', nextUndo.label);
   }, [appendTimeline]);
+
+  const recordCommandHistory = useCallback((message: string, quickActionKey?: string) => {
+    const normalizedMessage = message.replace(/\s+/g, ' ').trim();
+    if (!normalizedMessage) {
+      return;
+    }
+
+    const nextItem: AssistantCommandHistoryItem = {
+      id: crypto.randomUUID(),
+      message: normalizedMessage,
+      quickActionKey,
+      label: normalizedMessage.length > 52 ? `${normalizedMessage.slice(0, 52)}...` : normalizedMessage,
+      createdAt: new Date().toISOString(),
+    };
+
+    setCommandHistory((current) => {
+      const deduped = current.filter(
+        (item) => !(item.message === nextItem.message && (item.quickActionKey ?? '') === (nextItem.quickActionKey ?? '')),
+      );
+      return [nextItem, ...deduped].slice(0, 24);
+    });
+  }, []);
+
+  const toggleQuickActionPin = useCallback((key: string) => {
+    setPinnedActionKeys((current) => (current.includes(key) ? current.filter((item) => item !== key) : [...current, key].slice(0, 16)));
+  }, []);
 
   const updateStyleProfile = useCallback((message: string, quickActionKey?: string) => {
     setStyleProfile((current) => {
@@ -665,10 +930,22 @@ export function AssistantShell() {
       const nextProfile: CommandStyleProfile = {
         preferredTone: detectedTone ?? current.preferredTone,
         preferredLength: detectMessageLength(message),
+        autonomyMode: current.autonomyMode,
         commandCounters: nextCounters,
       };
-      localStorage.setItem(STYLE_PROFILE_STORAGE_KEY, JSON.stringify(nextProfile));
+      optionalStorage.setItem(STYLE_PROFILE_STORAGE_KEY, JSON.stringify(nextProfile));
       return nextProfile;
+    });
+  }, []);
+
+  const toggleAutonomyMode = useCallback(() => {
+    setStyleProfile((current) => {
+      const next: CommandStyleProfile = {
+        ...current,
+        autonomyMode: current.autonomyMode === 'autopilot' ? 'assist' : 'autopilot',
+      };
+      optionalStorage.setItem(STYLE_PROFILE_STORAGE_KEY, JSON.stringify(next));
+      return next;
     });
   }, []);
 
@@ -696,6 +973,8 @@ export function AssistantShell() {
   });
 
   const conversationsQuery = useQuery({
+    enabled: isOpen,
+    staleTime: 30_000,
     queryKey: ['assistant', 'conversations'],
     queryFn: async () => {
       const response = await fetch('/api/assistant/conversations', { cache: 'no-store' });
@@ -716,7 +995,7 @@ export function AssistantShell() {
 
   const messagesQuery = useQuery({
     queryKey: ['assistant', 'messages', activeConversationId],
-    enabled: Boolean(activeConversationId),
+    enabled: isOpen && Boolean(activeConversationId),
     queryFn: async () => {
       const response = await fetch(`/api/assistant/conversations/${activeConversationId}`, {
         cache: 'no-store',
@@ -730,6 +1009,8 @@ export function AssistantShell() {
   });
 
   const memoryQuery = useQuery({
+    enabled: isOpen,
+    staleTime: 30_000,
     queryKey: ['assistant', 'memory'],
     queryFn: async () => {
       const response = await fetch('/api/assistant/memory', { cache: 'no-store' });
@@ -757,6 +1038,23 @@ export function AssistantShell() {
       }
       const data = (await response.json()) as { profile: AssistantStyleProfile };
       return data.profile;
+    },
+    retry: false,
+  });
+
+  const analyticsQuery = useQuery({
+    enabled: isOpen,
+    staleTime: 30_000,
+    queryKey: ['assistant', 'analytics'],
+    queryFn: async () => {
+      const response = await fetch('/api/assistant/analytics?days=7', { cache: 'no-store' });
+      if (response.status === 401) {
+        return null;
+      }
+      if (!response.ok) {
+        throw new Error('Analitik alınamadı.');
+      }
+      return (await response.json()) as AssistantAnalyticsPayload;
     },
     retry: false,
   });
@@ -854,11 +1152,34 @@ export function AssistantShell() {
   const baseQuickActions = conversationsQuery.data?.quickActions ?? [];
   const conversationList = conversationsQuery.data?.conversations ?? [];
   const auditLogs = conversationsQuery.data?.auditLogs ?? [];
+  const analytics = analyticsQuery.data ?? null;
   const memoryItems = memoryQuery.data ?? [];
   const pendingAction = pendingActions.length > 0 ? pendingActions[0] : null;
   const statusLabel = lastError ? `Hata: ${lastError}` : mapBubbleStatus(bubbleState);
 
-  const routeContext = useMemo(() => buildRouteContext(pathname, styleProfile), [pathname, styleProfile]);
+  useEffect(() => {
+    if (!pendingAction) {
+      setCriticalChallenge(null);
+    }
+  }, [pendingAction]);
+
+  const routeContext = useMemo(() => {
+    const base = buildRouteContext(safePathname, styleProfile);
+    const search = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '');
+    const hints = collectRouteContextEntityHints(safePathname, search);
+    const pageTitle = typeof document !== 'undefined' && document.title ? document.title.slice(0, 180) : undefined;
+    const focusHint = getActiveFocusHint() ?? undefined;
+
+    return {
+      ...base,
+      autonomyMode: styleProfile.autonomyMode,
+      ...(hints.entityType ? { entityType: hints.entityType } : {}),
+      ...(hints.entityId ? { entityId: hints.entityId } : {}),
+      ...(hints.relatedEntityIds.length > 0 ? { relatedEntityIds: hints.relatedEntityIds } : {}),
+      ...(pageTitle ? { pageTitle } : {}),
+      ...(focusHint ? { focusHint } : {}),
+    };
+  }, [safePathname, styleProfile]);
 
   const contextualQuickActions = useMemo<AssistantQuickActionItem[]>(() => {
     if (routeContext.section === 'cases' || routeContext.section === 'documents') {
@@ -923,8 +1244,28 @@ export function AssistantShell() {
       merged.push(item);
     }
 
-    return merged.slice(0, 10);
-  }, [baseQuickActions, contextualQuickActions]);
+    if (!seen.has('handoff_support')) {
+      merged.push({
+        key: 'handoff_support',
+        label: 'Canlıya devret',
+        description: 'Konuyu canlı destek ekranına özetle taşır.',
+        prompt: 'Canlı desteğe aktar.',
+        icon: 'LifeBuoy',
+        requiresConfirmation: false,
+      });
+    }
+
+    const sorted = merged.sort((a, b) => {
+      const aPinned = pinnedActionKeys.includes(a.key) ? 1 : 0;
+      const bPinned = pinnedActionKeys.includes(b.key) ? 1 : 0;
+      if (aPinned !== bPinned) {
+        return bPinned - aPinned;
+      }
+      return a.label.localeCompare(b.label, 'tr');
+    });
+
+    return sorted.slice(0, 8);
+  }, [baseQuickActions, contextualQuickActions, pinnedActionKeys]);
 
   const idleMs = engagementTick - lastActiveAtRef.current;
   const adaptiveBubbleSize = useMemo(() => {
@@ -944,6 +1285,15 @@ export function AssistantShell() {
   }, [bubbleSize, bubbleState, idleMs, isOpen]);
 
   useEffect(() => {
+    const rawPanelMode = optionalStorage.getItem(PANEL_MODE_STORAGE_KEY);
+    if (rawPanelMode === 'compact' || rawPanelMode === 'split' || rawPanelMode === 'expanded') {
+      setPanelMode(rawPanelMode);
+    } else if (window.innerWidth <= 768) {
+      setPanelMode('compact');
+    } else {
+      setPanelMode('split');
+    }
+
     const localStyle = loadStyleProfileFromStorage();
     setStyleProfile(localStyle);
     styleProfileReadyRef.current = true;
@@ -958,7 +1308,27 @@ export function AssistantShell() {
       setUndoOption(storedUndo.option);
       setUndoDeadline(storedUndo.deadline);
     }
-  }, []);
+
+    setPinnedActionKeys(loadPinnedActionKeys());
+    setCommandHistory(loadCommandHistory());
+    setFeedbackMap(loadFeedbackMap());
+  }, [setPanelMode]);
+
+  useEffect(() => {
+    optionalStorage.setItem(PANEL_MODE_STORAGE_KEY, panelMode);
+  }, [panelMode]);
+
+  useEffect(() => {
+    optionalStorage.setItem(PINNED_ACTIONS_STORAGE_KEY, JSON.stringify(pinnedActionKeys));
+  }, [pinnedActionKeys]);
+
+  useEffect(() => {
+    optionalStorage.setItem(COMMAND_HISTORY_STORAGE_KEY, JSON.stringify(commandHistory));
+  }, [commandHistory]);
+
+  useEffect(() => {
+    optionalStorage.setItem(FEEDBACK_STORAGE_KEY, JSON.stringify(feedbackMap));
+  }, [feedbackMap]);
 
   useEffect(() => {
     const tick = window.setInterval(() => {
@@ -974,7 +1344,7 @@ export function AssistantShell() {
 
     setStyleProfile(styleProfileQuery.data);
     const serialized = JSON.stringify(styleProfileQuery.data);
-    localStorage.setItem(STYLE_PROFILE_STORAGE_KEY, serialized);
+    optionalStorage.setItem(STYLE_PROFILE_STORAGE_KEY, serialized);
     lastSyncedStyleProfileRef.current = serialized;
     styleProfileReadyRef.current = true;
   }, [styleProfileQuery.data]);
@@ -1036,7 +1406,7 @@ export function AssistantShell() {
   useEffect(() => {
     if (!hasHydratedPosition) {
       try {
-        const raw = localStorage.getItem(POSITION_STORAGE_KEY);
+        const raw = optionalStorage.getItem(POSITION_STORAGE_KEY);
         if (raw) {
           const parsed = safeJsonParse<{ x?: number; y?: number }>(raw, {});
           if (typeof parsed.x === 'number' && typeof parsed.y === 'number') {
@@ -1248,13 +1618,13 @@ export function AssistantShell() {
       return;
     }
     const currentPathWithQuery =
-      typeof window !== 'undefined' ? `${pathname}${window.location.search || ''}` : pathname;
+      typeof window !== 'undefined' ? `${safePathname}${window.location.search || ''}` : safePathname;
     if (navigation.route === currentPathWithQuery) {
       return;
     }
     const nextRoute = navigation.route as Parameters<typeof router.push>[0];
     router.push(nextRoute);
-  }, [pathname, router]);
+  }, [safePathname, router]);
 
   const handleUndo = useCallback(async () => {
     if (!undoOption || isUndoing) {
@@ -1309,7 +1679,7 @@ export function AssistantShell() {
     }
   }, [activeConversationId, appendTimeline, applyClientDirectives, isUndoing, setBubbleState, undoOption]);
 
-  const sendMessage = useCallback(async (message: string, quickActionKey?: string) => {
+  const sendMessage = useCallback(async (message: string, quickActionKey?: string, options?: { skipHistory?: boolean }) => {
     if (requestInFlightRef.current) {
       return;
     }
@@ -1322,6 +1692,9 @@ export function AssistantShell() {
     setProactiveSignal(null);
     lastActiveAtRef.current = Date.now();
     setEngagementTick(Date.now());
+    if (!options?.skipHistory) {
+      recordCommandHistory(message, quickActionKey);
+    }
 
     updateStyleProfile(message, quickActionKey);
 
@@ -1364,112 +1737,196 @@ export function AssistantShell() {
           ),
         );
       };
+      const requestPayload = {
+        conversationId: useAssistantStore.getState().activeConversationId ?? undefined,
+        message,
+        quickActionKey,
+        routeContext,
+      };
 
-      const response = await fetch('/api/assistant/chat', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          conversationId: useAssistantStore.getState().activeConversationId ?? undefined,
-          message,
-          quickActionKey,
-          routeContext,
-          stream: true,
-        }),
-      });
+      const applyTerminalPayload = (payload: Record<string, unknown>) => {
+        const mode = payload.interactionMode === 'action' ? 'action' : 'chat';
+        setInteractionMode(mode);
 
-      if (!response.ok) {
-        const payload = (await response.json().catch(() => ({}))) as { error?: string };
-        throw new Error(payload.error ?? 'Sohbet hatası');
+        const pending = Array.isArray(payload.pendingActions) ? (payload.pendingActions as AssistantPendingAction[]) : [];
+        setPendingActions((current) => [
+          ...current,
+          ...pending.filter((item) => !current.some((existing) => existing.executionId === item.executionId)),
+        ]);
+
+        const conversationId = typeof payload.conversationId === 'string' ? payload.conversationId : null;
+        if (conversationId) {
+          setActiveConversationId(conversationId);
+        }
+
+        const directives = parseClientDirectives(payload);
+        if (directives.length > 0) {
+          applyClientDirectives(directives);
+        }
+
+        const undos = parseUndoOptions(payload);
+        if (undos.length > 0) {
+          armUndo(undos[undos.length - 1]);
+        }
+
+        const suggestions = Array.isArray(payload.suggestions)
+          ? payload.suggestions.filter((item): item is string => typeof item === 'string' && item.trim().length > 0).slice(0, 4)
+          : [];
+        const sourceAttribution = parseSourceAttribution(payload);
+        const resultCards = parseResultCards(payload);
+        setLocalMessages((current) =>
+          current.map((item) =>
+            item.id === assistantDraftId
+              ? {
+                  ...item,
+                  metadata: {
+                    ...(item.metadata ?? {}),
+                    ...(suggestions.length > 0 ? { suggestions } : {}),
+                    ...(sourceAttribution.length > 0 ? { sourceAttribution } : {}),
+                    ...(resultCards.length > 0 ? { resultCards } : {}),
+                    ...(pending.length > 0 ? { pendingActions: pending } : {}),
+                  },
+                }
+              : item,
+          ),
+        );
+
+        appendTimeline('Yanıt tamamlandı', 'done');
+        setBubbleState(pending.length > 0 ? 'needs_confirmation' : 'success');
+        window.setTimeout(() => {
+          setBubbleState(pending.length > 0 ? 'needs_confirmation' : 'idle');
+        }, 800);
+      };
+
+      try {
+        const response = await fetchWithTimeout(
+          '/api/assistant/chat',
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              ...requestPayload,
+              stream: true,
+            }),
+          },
+          16_000,
+        );
+
+        if (!response.ok) {
+          const payload = (await response.json().catch(() => ({}))) as { error?: string };
+          throw new Error(payload.error ?? 'Sohbet hatası');
+        }
+
+        await readEventStream(response, (event, payload) => {
+          if (event === 'token') {
+            const token = typeof payload.token === 'string' ? payload.token : '';
+            if (!token) return;
+            tokenBuffer += token;
+            if (frameId === null) {
+              frameId = window.requestAnimationFrame(flushTokenBuffer);
+            }
+            return;
+          }
+
+          if (event === 'meta') {
+            const mode = payload.interactionMode === 'action' ? 'action' : 'chat';
+            setInteractionMode(mode);
+            appendTimeline(mode === 'action' ? 'Aksiyon modu aktif' : 'Sohbet modu aktif', 'done');
+
+            const pending = Array.isArray(payload.pendingActions) ? (payload.pendingActions as AssistantPendingAction[]) : [];
+            if (pending.length > 0) {
+              setPendingActions(pending);
+              appendTimeline('Kritik işlem önizlemesi hazır', 'done', `${pending.length} işlem`);
+            } else {
+              appendTimeline('İşlem planı hazırlandı', 'done');
+            }
+
+            const directives = parseClientDirectives(payload);
+            if (directives.length > 0) {
+              applyClientDirectives(directives);
+              appendTimeline('Sayfa yönlendirmesi uygulandı', 'done', directives[directives.length - 1]?.route);
+            }
+
+            const undos = parseUndoOptions(payload);
+            if (undos.length > 0) {
+              armUndo(undos[undos.length - 1]);
+            }
+            return;
+          }
+
+          if (event === 'done') {
+            if (frameId !== null) {
+              window.cancelAnimationFrame(frameId);
+              frameId = null;
+            }
+            flushTokenBuffer();
+            applyTerminalPayload(payload);
+            return;
+          }
+
+          if (event === 'error') {
+            if (frameId !== null) {
+              window.cancelAnimationFrame(frameId);
+              frameId = null;
+            }
+            flushTokenBuffer();
+
+            const messageText = typeof payload.message === 'string' ? payload.message : 'Yanıt üretilemedi.';
+            setLastError(messageText);
+            appendTimeline('Sohbet hatası', 'error', messageText);
+            setBubbleState('error');
+            setLocalMessages((current) =>
+              current.map((item) => (item.id === assistantDraftId ? { ...item, content: messageText } : item)),
+            );
+            window.setTimeout(() => setBubbleState('idle'), 1200);
+          }
+        });
+      } catch (streamError) {
+        if (frameId !== null) {
+          window.cancelAnimationFrame(frameId);
+          frameId = null;
+        }
+        flushTokenBuffer();
+        appendTimeline('Bağlantı yeniden deneniyor', 'running', 'Klasik mod');
+
+        const fallbackResponse = await fetchWithTimeout(
+          '/api/assistant/chat',
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              ...requestPayload,
+              stream: false,
+            }),
+          },
+          12_000,
+        );
+
+        if (!fallbackResponse.ok) {
+          const payload = (await fallbackResponse.json().catch(() => ({}))) as { error?: string };
+          const streamMessage = normalizeNetworkError(streamError);
+          throw new Error(payload.error ?? streamMessage ?? 'Sohbet hatası');
+        }
+
+        const payload = (await fallbackResponse.json().catch(() => ({}))) as Record<string, unknown>;
+        const reply = typeof payload.reply === 'string' ? payload.reply : 'Yanıt üretilemedi.';
+        setLocalMessages((current) =>
+          current.map((item) =>
+            item.id === assistantDraftId
+              ? {
+                  ...item,
+                  content: reply,
+                }
+              : item,
+          ),
+        );
+        applyTerminalPayload(payload);
+        appendTimeline('Yedek yanıt modu kullanıldı', 'done');
       }
-
-      await readEventStream(response, (event, payload) => {
-        if (event === 'token') {
-          const token = typeof payload.token === 'string' ? payload.token : '';
-          if (!token) return;
-          tokenBuffer += token;
-          if (frameId === null) {
-            frameId = window.requestAnimationFrame(flushTokenBuffer);
-          }
-          return;
-        }
-
-        if (event === 'meta') {
-          const pending = Array.isArray(payload.pendingActions) ? (payload.pendingActions as AssistantPendingAction[]) : [];
-          if (pending.length > 0) {
-            setPendingActions(pending);
-            appendTimeline('Kritik işlem önizlemesi hazır', 'done', `${pending.length} işlem`);
-          } else {
-            appendTimeline('İşlem planı hazırlandı', 'done');
-          }
-
-          const directives = parseClientDirectives(payload);
-          if (directives.length > 0) {
-            applyClientDirectives(directives);
-            appendTimeline('Sayfa yönlendirmesi uygulandı', 'done', directives[directives.length - 1]?.route);
-          }
-
-          const undos = parseUndoOptions(payload);
-          if (undos.length > 0) {
-            armUndo(undos[undos.length - 1]);
-          }
-          return;
-        }
-
-        if (event === 'done') {
-          if (frameId !== null) {
-            window.cancelAnimationFrame(frameId);
-            frameId = null;
-          }
-          flushTokenBuffer();
-
-          const pending = Array.isArray(payload.pendingActions) ? (payload.pendingActions as AssistantPendingAction[]) : [];
-          setPendingActions((current) => [
-            ...current,
-            ...pending.filter((item) => !current.some((existing) => existing.executionId === item.executionId)),
-          ]);
-
-          const conversationId = typeof payload.conversationId === 'string' ? payload.conversationId : null;
-          if (conversationId) {
-            setActiveConversationId(conversationId);
-          }
-
-          const directives = parseClientDirectives(payload);
-          if (directives.length > 0) {
-            applyClientDirectives(directives);
-          }
-
-          const undos = parseUndoOptions(payload);
-          if (undos.length > 0) {
-            armUndo(undos[undos.length - 1]);
-          }
-
-          appendTimeline('Yanıt tamamlandı', 'done');
-          setBubbleState(pending.length > 0 ? 'needs_confirmation' : 'success');
-          window.setTimeout(() => {
-            setBubbleState(pending.length > 0 ? 'needs_confirmation' : 'idle');
-          }, 800);
-          return;
-        }
-
-        if (event === 'error') {
-          if (frameId !== null) {
-            window.cancelAnimationFrame(frameId);
-            frameId = null;
-          }
-          flushTokenBuffer();
-
-          const messageText = typeof payload.message === 'string' ? payload.message : 'Yanıt üretilemedi.';
-          setLastError(messageText);
-          appendTimeline('Sohbet hatası', 'error', messageText);
-          setBubbleState('error');
-          setLocalMessages((current) =>
-            current.map((item) => (item.id === assistantDraftId ? { ...item, content: messageText } : item)),
-          );
-          window.setTimeout(() => setBubbleState('idle'), 1200);
-        }
-      });
 
       if (!isOpen) {
         incrementUnread();
@@ -1479,7 +1936,7 @@ export function AssistantShell() {
         queryKey: ['assistant', 'messages', useAssistantStore.getState().activeConversationId],
       });
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Sohbet sırasında hata oluştu.';
+      const errorMessage = normalizeNetworkError(error);
       setLastError(errorMessage);
       appendTimeline('Sohbet hatası', 'error', errorMessage);
       setBubbleState('error');
@@ -1506,11 +1963,141 @@ export function AssistantShell() {
     incrementUnread,
     isOpen,
     queryClient,
+    recordCommandHistory,
     routeContext,
     setActiveConversationId,
     setBubbleState,
     updateStyleProfile,
   ]);
+
+  const runQuickAction = useCallback(
+    async (quickActionKey: string, prompt: string) => {
+      if (quickActionKey === 'open_mail_page') {
+        setInteractionMode('action');
+        router.push('/dashboard/mail');
+        appendTimeline('Hızlı komut çalıştı', 'done', 'Mail sayfası açıldı');
+        return;
+      }
+
+      if (requestInFlightRef.current) {
+        return;
+      }
+
+      requestInFlightRef.current = true;
+      setLastError(null);
+      setIsTyping(true);
+      setBubbleState('working');
+      setInteractionMode('action');
+      setCommandWheelOpen(false);
+      setProactiveSignal(null);
+      lastActiveAtRef.current = Date.now();
+      setEngagementTick(Date.now());
+      recordCommandHistory(prompt, quickActionKey);
+      updateStyleProfile(prompt, quickActionKey);
+      appendTimeline('Hızlı komut çalıştırılıyor', 'running', quickActionKey);
+      setLocalMessages((current) => [...current, createLocalMessage('user', prompt)]);
+
+      try {
+        const response = await fetch('/api/assistant/quick-actions/execute', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            quickActionKey,
+            conversationId: useAssistantStore.getState().activeConversationId ?? undefined,
+            prompt,
+          }),
+        });
+
+        if (!response.ok) {
+          const payload = (await response.json().catch(() => ({}))) as { error?: string };
+          throw new Error(payload.error ?? 'Hızlı komut çalıştırılamadı.');
+        }
+
+        const payload = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+        const summary = typeof payload.summary === 'string' ? payload.summary : 'İşlem tamamlandı.';
+        const conversationId = typeof payload.conversationId === 'string' ? payload.conversationId : null;
+        if (conversationId) {
+          setActiveConversationId(conversationId);
+        }
+        const pendingActionCandidate = payload.pendingAction;
+        const pendingAction =
+          typeof pendingActionCandidate === 'object' && pendingActionCandidate !== null
+            ? (pendingActionCandidate as AssistantPendingAction)
+            : null;
+
+        if (pendingAction) {
+          setPendingActions((current) => [...current, pendingAction]);
+          appendTimeline('Kritik işlem önizlemesi hazır', 'done', summary);
+          setBubbleState('needs_confirmation');
+        } else {
+          appendTimeline('Hızlı komut tamamlandı', 'done', summary);
+          setBubbleState('success');
+          window.setTimeout(() => setBubbleState('idle'), 900);
+        }
+
+        const sources = parseSourceAttribution(payload);
+        const resultCards = parseResultCards(payload);
+        setLocalMessages((current) => [
+          ...current,
+          {
+            ...createLocalMessage('assistant', summary),
+            metadata:
+              sources.length > 0 || resultCards.length > 0
+                ? {
+                    ...(sources.length > 0 ? { sourceAttribution: sources } : {}),
+                    ...(resultCards.length > 0 ? { resultCards } : {}),
+                  }
+                : null,
+          },
+        ]);
+
+        const directives = parseClientDirectives(payload);
+        if (directives.length > 0) {
+          applyClientDirectives(directives);
+        }
+
+        const parsedUndo = parseUndoOption(payload);
+        if (parsedUndo) {
+          armUndo(parsedUndo);
+        }
+
+        if (!isOpen) {
+          incrementUnread();
+        }
+        void queryClient.invalidateQueries({ queryKey: ['assistant', 'conversations'] });
+        void queryClient.invalidateQueries({
+          queryKey: ['assistant', 'messages', useAssistantStore.getState().activeConversationId],
+        });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Hızlı komut çalıştırılamadı.';
+        appendTimeline('Hızlı komut başarısız, sohbet fallback', 'error', message);
+        requestInFlightRef.current = false;
+        setIsTyping(false);
+        await sendMessage(prompt, quickActionKey, { skipHistory: true });
+        return;
+      } finally {
+        setStreamingMessageId(null);
+        setIsTyping(false);
+        requestInFlightRef.current = false;
+      }
+    },
+    [
+      appendTimeline,
+      applyClientDirectives,
+      armUndo,
+      incrementUnread,
+      isOpen,
+      queryClient,
+      recordCommandHistory,
+      router,
+      sendMessage,
+      setActiveConversationId,
+      setBubbleState,
+      updateStyleProfile,
+    ],
+  );
 
   const handlePendingConfirm = useCallback(async () => {
     if (!pendingAction || isConfirmingAction) {
@@ -1533,17 +2120,42 @@ export function AssistantShell() {
           confirmation: {
             approved: true,
             executionId: pendingAction.executionId,
+            ...(criticalChallenge
+              ? {
+                  criticalChallenge: {
+                    challengeId: criticalChallenge.challengeId,
+                  },
+                }
+              : {}),
           },
         }),
       });
 
       const payload = (await response.json().catch(() => ({}))) as {
+        status?: string;
         summary?: string;
         error?: string;
         undoOption?: AssistantUndoOption;
+        sourceAttribution?: Array<{ source: string; label: string; detail?: string }>;
+        resultCards?: AssistantResultCard[];
+        challenge?: {
+          challengeId: string;
+          prompt: string;
+          expiresInSec: number;
+        };
       };
       if (!response.ok) {
         throw new Error(payload.error ?? 'İşlem çalıştırılamadı.');
+      }
+
+      if (payload.status === 'REQUIRES_SECOND_CONFIRMATION' && payload.challenge) {
+        setCriticalChallenge({
+          challengeId: payload.challenge.challengeId,
+          prompt: payload.challenge.prompt,
+        });
+        appendTimeline('Son güvenlik doğrulaması bekleniyor', 'running', pendingAction.summary);
+        setBubbleState('needs_confirmation');
+        return;
       }
       const directives = parseClientDirectives(payload as Record<string, unknown>);
       if (directives.length > 0) {
@@ -1556,9 +2168,25 @@ export function AssistantShell() {
       }
 
       const summary = payload.summary ?? 'İşlem tamamlandı.';
-      setLocalMessages((current) => [...current, createLocalMessage('assistant', summary)]);
+      const sources = parseSourceAttribution(payload as Record<string, unknown>);
+      const resultCards = parseResultCards(payload as Record<string, unknown>);
+      setLocalMessages((current) => [
+        ...current,
+        {
+          ...createLocalMessage('assistant', summary),
+          metadata:
+            sources.length > 0 || resultCards.length > 0
+              ? {
+                  ...(sources.length > 0 ? { sourceAttribution: sources } : {}),
+                  ...(resultCards.length > 0 ? { resultCards } : {}),
+                }
+              : null,
+        },
+      ]);
+      setCriticalChallenge(null);
       setPendingActions((current) => current.slice(1));
       appendTimeline('Onaylı işlem tamamlandı', 'done', summary);
+      setInteractionMode('action');
       setBubbleState('success');
       window.setTimeout(() => setBubbleState('idle'), 900);
       void queryClient.invalidateQueries({ queryKey: ['assistant', 'conversations'] });
@@ -1576,6 +2204,7 @@ export function AssistantShell() {
     appendTimeline,
     applyClientDirectives,
     armUndo,
+    criticalChallenge,
     isConfirmingAction,
     pendingAction,
     queryClient,
@@ -1608,6 +2237,7 @@ export function AssistantShell() {
     }
 
     appendTimeline('İşlem iptal edildi', 'done', pendingAction.summary);
+    setCriticalChallenge(null);
     setPendingActions((current) => current.slice(1));
     setBubbleState('idle');
   }, [activeConversationId, appendTimeline, pendingAction, setBubbleState]);
@@ -1669,6 +2299,88 @@ export function AssistantShell() {
     setBubbleState('listening');
     recognition.start();
   }, [isVoiceListening, sendMessage, setBubbleState]);
+
+  const handleCommandHistoryRun = useCallback(
+    (item: AssistantCommandHistoryItem) => {
+      if (item.quickActionKey) {
+        void runQuickAction(item.quickActionKey, item.message);
+        return;
+      }
+      void sendMessage(item.message);
+    },
+    [runQuickAction, sendMessage],
+  );
+
+  const handleMessageFeedback = useCallback(
+    async (messageId: string, useful: boolean) => {
+      if (!messageId || feedbackMap[messageId]) {
+        return;
+      }
+
+      setFeedbackMap((current) => ({
+        ...current,
+        [messageId]: useful ? 'up' : 'down',
+      }));
+
+      try {
+        await fetch('/api/assistant/feedback', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            conversationId: activeConversationId ?? undefined,
+            messageId,
+            useful,
+          }),
+        });
+      } catch {
+        // geri bildirim isteği sessizce geçilir
+      }
+    },
+    [activeConversationId, feedbackMap],
+  );
+
+  const handleTaskFormSubmit = useCallback(
+    (payload: AssistantTaskFormPayload) => {
+      const normalizedTitle = payload.title.replace(/\s+/g, ' ').trim();
+      if (!normalizedTitle) {
+        return;
+      }
+
+      const chunks = [`Görev oluştur "${normalizedTitle}"`];
+      if (payload.dueAt) {
+        const due = new Date(payload.dueAt);
+        if (!Number.isNaN(due.getTime())) {
+          const datePart = due
+            .toLocaleDateString('tr-TR', {
+              day: '2-digit',
+              month: '2-digit',
+              year: 'numeric',
+            })
+            .replace(/\//g, '.');
+          const timePart = due.toLocaleTimeString('tr-TR', {
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: false,
+          });
+          chunks.push(`${datePart} ${timePart}`);
+        }
+      }
+      if (payload.priority && payload.priority !== 'MEDIUM') {
+        const priorityLabel =
+          payload.priority === 'LOW' ? 'düşük' : payload.priority === 'HIGH' ? 'yüksek' : payload.priority === 'URGENT' ? 'acil' : 'orta';
+        chunks.push(`öncelik ${priorityLabel}`);
+      }
+      if (payload.description) {
+        chunks.push(`açıklama "${payload.description}"`);
+      }
+
+      appendTimeline('Mini form komutu hazırlandı', 'done', normalizedTitle);
+      void sendMessage(chunks.join(' '));
+    },
+    [appendTimeline, sendMessage],
+  );
 
   const handleBubblePointerDown = useCallback((event: ReactPointerEvent<HTMLButtonElement>) => {
     if (event.pointerType === 'mouse' && event.button !== 0) {
@@ -1770,7 +2482,7 @@ export function AssistantShell() {
       const snap = chooseSmartSnapPosition(current, adaptiveBubbleSize, preferred);
       latestBubblePositionRef.current = snap.position;
       setBubblePosition(snap.position.x, snap.position.y);
-      localStorage.setItem(POSITION_STORAGE_KEY, JSON.stringify(snap.position));
+      optionalStorage.setItem(POSITION_STORAGE_KEY, JSON.stringify(snap.position));
 
       const bounds = getBounds(adaptiveBubbleSize);
       const snapCorner = detectCornerForPosition(snap.position, bounds);
@@ -1795,7 +2507,9 @@ export function AssistantShell() {
         }
       }
 
-      appendTimeline('Balon konumu güncellendi', 'done', snapCorner);
+      if (isOpen) {
+        appendTimeline('Balon konumu güncellendi', 'done', snapCorner);
+      }
       draggingRef.current.pointerId = -1;
     };
 
@@ -1826,6 +2540,7 @@ export function AssistantShell() {
     setBubblePosition,
     setBubbleState,
     toggleOpen,
+    isOpen,
   ]);
 
   if (preferencesQuery.data === null) {
@@ -1857,12 +2572,7 @@ export function AssistantShell() {
         }}
         onSelect={(item: CommandWheelAction) => {
           setCommandWheelOpen(false);
-          if (item.quickActionKey === 'open_mail_page') {
-            router.push('/dashboard/mail');
-            appendTimeline('Hızlı komut çalıştı', 'done', 'Mail sayfası açıldı');
-            return;
-          }
-          void sendMessage(item.prompt, item.quickActionKey);
+          void runQuickAction(item.quickActionKey, item.prompt);
         }}
       />
 
@@ -1870,22 +2580,32 @@ export function AssistantShell() {
         open={isOpen}
         assistantName={assistantName}
         statusLabel={statusLabel}
+        interactionMode={interactionMode}
         isTyping={isTyping || Boolean(streamingMessageId)}
         userName={userName}
         conversations={conversationList}
         activeConversationId={activeConversationId}
         messages={localMessages}
         quickActions={quickActions}
+        pinnedActionKeys={pinnedActionKeys}
+        recentCommands={commandHistory}
         liveTimeline={liveTimeline}
         memoryItems={memoryItems}
         auditLogs={auditLogs}
+        analytics={analytics}
+        analyticsLoading={analyticsQuery.isFetching}
         preference={preferencesQuery.data ?? null}
         pendingAction={pendingAction}
+        pendingCriticalPrompt={criticalChallenge?.prompt ?? null}
         confirmingAction={isConfirmingAction}
         savingPreferences={savePreferencesMutation.isPending}
         loadingMemory={memoryQuery.isFetching || memoryCreateMutation.isPending || memoryDeleteMutation.isPending}
         tab={tab}
+        panelMode={panelMode}
+        autonomyMode={styleProfile.autonomyMode}
         onClose={() => setOpen(false)}
+        onToggleAutonomyMode={toggleAutonomyMode}
+        onSetPanelMode={setPanelMode}
         onSetTab={setTab}
         onNewConversation={() => {
           void newConversationMutation.mutateAsync();
@@ -1895,8 +2615,16 @@ export function AssistantShell() {
           setLocalMessages([]);
         }}
         onQuickAction={(item) => {
-          void sendMessage(item.prompt, item.key);
+          void runQuickAction(item.key, item.prompt);
         }}
+        onQuickActionPinToggle={toggleQuickActionPin}
+        onCommandHistoryRun={handleCommandHistoryRun}
+        feedbackMap={feedbackMap}
+        onMessageFeedback={handleMessageFeedback}
+        onSuggestionRun={(suggestion) => {
+          void sendMessage(suggestion);
+        }}
+        onTaskFormSubmit={handleTaskFormSubmit}
         onSendMessage={(message) => {
           void sendMessage(message);
         }}

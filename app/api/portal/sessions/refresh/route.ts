@@ -8,12 +8,16 @@ import {
 } from '@/lib/portal/session';
 
 export async function POST(request: Request) {
-  const access = await requirePortalClientAccess({ requireTwoFactor: true });
+  const access = await requirePortalClientAccess();
   if (!access.ok) {
     return Response.json({ error: access.message }, { status: access.status });
   }
 
   const cookieStore = await cookies();
+  if (cookieStore.get('portal_2fa_verified')?.value !== 'true') {
+    return Response.json({ error: 'İki adımlı doğrulama zorunludur.' }, { status: 403 });
+  }
+
   const sessionCookies = getPortalSessionCookies(cookieStore);
   if (!sessionCookies.refreshToken) {
     return Response.json({ error: 'Yenileme tokenı bulunamadı.' }, { status: 401 });
@@ -64,4 +68,3 @@ export async function POST(request: Request) {
     persisted: rotated.persisted,
   });
 }
-

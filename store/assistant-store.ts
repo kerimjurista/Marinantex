@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { AssistantBubbleState } from '@/types/assistant';
 
 export type AssistantPanelTab = 'chat' | 'memory' | 'activity' | 'settings';
+export type AssistantPanelMode = 'compact' | 'split' | 'expanded';
 
 interface AssistantStoreState {
   isOpen: boolean;
@@ -9,6 +10,7 @@ interface AssistantStoreState {
   unreadCount: number;
   activeConversationId: string | null;
   tab: AssistantPanelTab;
+  panelMode: AssistantPanelMode;
   bubbleX: number;
   bubbleY: number;
   bubbleSize: number;
@@ -21,6 +23,7 @@ interface AssistantStoreState {
   resetUnread: () => void;
   setActiveConversationId: (id: string | null) => void;
   setTab: (tab: AssistantPanelTab) => void;
+  setPanelMode: (mode: AssistantPanelMode) => void;
   setBubblePosition: (x: number, y: number) => void;
   setBubbleSize: (size: number) => void;
   setHasHydratedPosition: (value: boolean) => void;
@@ -32,6 +35,7 @@ export const useAssistantStore = create<AssistantStoreState>((set) => ({
   unreadCount: 0,
   activeConversationId: null,
   tab: 'chat',
+  panelMode: 'split',
   bubbleX: 24,
   bubbleY: 160,
   bubbleSize: 80,
@@ -44,6 +48,7 @@ export const useAssistantStore = create<AssistantStoreState>((set) => ({
   resetUnread: () => set({ unreadCount: 0 }),
   setActiveConversationId: (activeConversationId) => set({ activeConversationId }),
   setTab: (tab) => set({ tab }),
+  setPanelMode: (panelMode) => set({ panelMode }),
   setBubblePosition: (bubbleX, bubbleY) => set({ bubbleX, bubbleY }),
   setBubbleSize: (bubbleSize) => set({ bubbleSize }),
   setHasHydratedPosition: (hasHydratedPosition) => set({ hasHydratedPosition }),

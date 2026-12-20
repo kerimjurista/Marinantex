@@ -9,6 +9,63 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
   size?: ButtonSize;
 }
 
+const TURKISH_BUTTON_TEXT_RULES: ReadonlyArray<readonly [RegExp, string]> = [
+  [/Paylaşılıyor/g, 'Paylaşılıyor'],
+  [/Paylaşılan/g, 'Paylaşılan'],
+  [/Paylaşım/g, 'Paylaşım'],
+  [/\bPaylas\b/g, 'Paylaş'],
+  [/Gönderiliyor/g, 'Gönderiliyor'],
+  [/Gönderimi/g, 'Gönderimi'],
+  [/\bGonder\b/g, 'Gönder'],
+  [/Yükleniyor/g, 'Yükleniyor'],
+  [/Yüklenen/g, 'Yüklenen'],
+  [/Yükleme/g, 'Yükleme'],
+  [/\bYukle\b/g, 'Yükle'],
+  [/Görünüm/g, 'Görünüm'],
+  [/Görünümü/g, 'Görünümü'],
+  [/Görsel/g, 'Görsel'],
+  [/Düzenleme/g, 'Düzenleme'],
+  [/Düzenlemeyi/g, 'Düzenlemeyi'],
+  [/\bDuzenle\b/g, 'Düzenle'],
+  [/\bDuzen\b/g, 'Düzen'],
+  [/İçindekiler/g, 'İçindekiler'],
+  [/Başvurular/g, 'Başvurular'],
+  [/Açıklama/g, 'Açıklama'],
+  [/Önizleme/g, 'Önizleme'],
+  [/\bOnizle\b/g, 'Önizle'],
+  [/Öneriler/g, 'Öneriler'],
+  [/\bOneri\b/g, 'Öneri'],
+  [/Yakınlaştırma/g, 'Yakınlaştırma'],
+  [/\bYakinlastir\b/g, 'Yakınlaştır'],
+  [/\bUzaklastir\b/g, 'Uzaklaştır'],
+  [/\bKucult\b/g, 'Küçült'],
+  [/\bBuyut\b/g, 'Büyüt'],
+  [/Sözcük/g, 'Sözcük'],
+  [/Seçili/g, 'Seçili'],
+  [/Seçim/g, 'Seçim'],
+  [/\bSec\b/g, 'Seç'],
+  [/\bDegistir\b/g, 'Değiştir'],
+  [/Numaralı/g, 'Numaralı'],
+  [/\bAlinti\b/g, 'Alıntı'],
+];
+
+function normalizeTurkishButtonText(input: string): string {
+  return TURKISH_BUTTON_TEXT_RULES.reduce(
+    (value, [pattern, replacement]) => value.replace(pattern, replacement),
+    input,
+  );
+}
+
+function normalizeButtonChildren(node: React.ReactNode): React.ReactNode {
+  if (typeof node === 'string') {
+    return normalizeTurkishButtonText(node);
+  }
+  if (Array.isArray(node)) {
+    return node.map((item) => normalizeButtonChildren(item));
+  }
+  return node;
+}
+
 const variantClasses: Record<ButtonVariant, string> = {
   default:
     'border border-transparent bg-[linear-gradient(140deg,color-mix(in_srgb,var(--primary),white_8%),var(--primary))] text-white shadow-[var(--shadow-elev-1)] hover:-translate-y-px hover:brightness-110 hover:shadow-[var(--shadow-elev-2)] active:translate-y-0 active:brightness-105',
@@ -32,11 +89,18 @@ const sizeClasses: Record<ButtonSize, string> = {
 };
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant = 'default', size = 'default', type = 'button', ...props }, ref) => {
+  ({ className, variant = 'default', size = 'default', type = 'button', children, title, 'aria-label': ariaLabel, ...props }, ref) => {
+    const normalizedTitle = typeof title === 'string' ? normalizeTurkishButtonText(title) : title;
+    const normalizedAriaLabel =
+      typeof ariaLabel === 'string' ? normalizeTurkishButtonText(ariaLabel) : ariaLabel;
+    const normalizedChildren = normalizeButtonChildren(children);
+
     return (
       <button
         ref={ref}
         type={type}
+        title={normalizedTitle}
+        aria-label={normalizedAriaLabel}
         className={cn(
           'inline-flex select-none items-center justify-center gap-2 rounded-[var(--radius-sm)] text-sm font-semibold tracking-[0.01em]',
           'transition-all duration-200',
@@ -47,7 +111,9 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
           className,
         )}
         {...props}
-      />
+      >
+        {normalizedChildren}
+      </button>
     );
   },
 );

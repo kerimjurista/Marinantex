@@ -7,7 +7,7 @@ describe("UDF import limits", () => {
       type: "application/octet-stream",
     });
 
-    await expect(importUdfFile(file)).rejects.toThrow("UDF dosyasi bos.");
+    await expect(importUdfFile(file)).rejects.toThrow("UDF dosyasi boş.");
   });
 
   it("rejects files over size limit", async () => {
@@ -16,6 +16,6 @@ describe("UDF import limits", () => {
       type: "application/octet-stream",
     });
 
-    await expect(importUdfFile(file)).rejects.toThrow("UDF dosyasi cok buyuk");
+    await expect(importUdfFile(file)).rejects.toThrow("UDF dosyasi çok buyuk");
   });
 });

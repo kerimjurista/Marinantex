@@ -1,8 +1,11 @@
 'use client';
+import { BotCheck, needsCheck } from './bot-check';
 
-import { useActionState, useEffect, useRef } from 'react';
+import { useActionState, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import type { Route } from 'next';
+import type { UrlObject } from 'url';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { loginAction } from '@/app/(auth)/actions';
@@ -10,15 +13,13 @@ import type { ActionResult } from '@/types';
 
 interface LoginFormProps {
   nextPath?: string;
-  expectedRole: 'lawyer' | 'assistant' | 'client';
 }
 
 const initialState: ActionResult<{ redirectTo: string }> = {
   success: false,
 };
 
-const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_BASE_URL?.trim() || 'http://localhost:4000';
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL?.trim() || 'http://localhost:4000';
 const API_TENANT_SLUG = process.env.NEXT_PUBLIC_API_TENANT_SLUG?.trim() || '';
 
 async function bridgeApiSession(input: { email: string; password: string }): Promise<void> {
@@ -38,11 +39,18 @@ async function bridgeApiSession(input: { email: string; password: string }): Pro
   });
 }
 
-export function LoginForm({ nextPath, expectedRole }: LoginFormProps) {
+export function LoginForm({ nextPath }: LoginFormProps) {
+  const [proof,setProof] = useState('');
   const router = useRouter();
   const [state, formAction, isPending] = useActionState(loginAction, initialState);
   const submittedCredentialsRef = useRef<{ email: string; password: string } | null>(null);
   const redirectedRef = useRef(false);
+  const [emailValue, setEmailValue] = useState('');
+  const [passwordValue, setPasswordValue] = useState('');
+  const [isPasswordVisible, setIsPasswordVisible] = useState(false);
+  const [capsLockOn, setCapsLockOn] = useState(false);
+
+  const forgotPasswordHref: UrlObject = { pathname: '/forgot-password', query: { next: nextPath } };
 
   useEffect(() => {
     const redirectTo = state.data?.redirectTo;
@@ -82,12 +90,62 @@ export function LoginForm({ nextPath, expectedRole }: LoginFormProps) {
         submittedCredentialsRef.current = email && password ? { email, password } : null;
       }}
     >
-      <Input name="email" type="email" placeholder="E-posta" required />
-      <Input name="password" type="password" placeholder="Şifre" required minLength={8} />
+      <Input
+        name="email"
+        type="email"
+        aria-label="E-posta"
+        autoComplete="username"
+        placeholder="E-posta"
+        value={emailValue}
+        onChange={(event) => setEmailValue(event.target.value)}
+        required
+      />
+      <div className="space-y-2">
+        <div className="relative">
+          <Input
+            name="password"
+            aria-label="Şifre"
+            autoComplete="current-password"
+            type={isPasswordVisible ? 'text' : 'password'}
+            placeholder="Şifre"
+            required
+            minLength={1}
+            className="pr-24"
+            value={passwordValue}
+            onChange={(event) => setPasswordValue(event.target.value)}
+            onKeyUp={(event) => {
+              setCapsLockOn(event.getModifierState('CapsLock'));
+            }}
+            onKeyDown={(event) => {
+              setCapsLockOn(event.getModifierState('CapsLock'));
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => setIsPasswordVisible((prev) => !prev)}
+            className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md px-2 py-1 text-xs font-semibold text-[var(--main-muted,var(--secondary))] transition-colors hover:bg-[color-mix(in_srgb,var(--main-surface-2,var(--surface)),var(--primary)_8%)] hover:text-[var(--main-text,var(--text))]"
+          >
+            {isPasswordVisible ? 'Gizle' : 'Göster'}
+          </button>
+        </div>
+        {capsLockOn ? (
+          <p className="text-xs text-[var(--warning)]">Caps Lock açık olabilir, şifrenizi kontrol edin.</p>
+        ) : null}
+      </div>
+      <div className="flex justify-end">
+        <Link href={forgotPasswordHref} className="text-xs font-medium text-[var(--primary)] hover:underline">
+          Şifremi unuttum
+        </Link>
+      </div>
       <input type="hidden" name="nextPath" value={nextPath ?? ''} />
-      <input type="hidden" name="expectedRole" value={expectedRole} />
-      {state.error ? <p className="text-sm text-[var(--warning)]">{state.error}</p> : null}
-      <Button type="submit" className="w-full" disabled={isPending}>
+
+      {state.error ? (
+        <p role="alert" className="text-sm text-[var(--warning)]">
+          {state.error}
+        </p>
+      ) : null}
+      <BotCheck action="login" cycle={state} onToken={setProof} />
+      <Button type="submit" className="auth-cta w-full" disabled={isPending || (needsCheck && !proof)}>
         {isPending ? 'Giriş yapılıyor...' : 'Giriş Yap'}
       </Button>
     </form>

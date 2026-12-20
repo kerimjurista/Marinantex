@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { createAdminClient } from '@/utils/supabase/admin';
 import { extractRequestIp, writePortalAuditEvent } from '@/lib/portal/audit';
 import { listPortalAccessibleCases, requirePortalClientAccess } from '@/lib/portal/access';
+import { isSupabaseMissingTableError } from '@/lib/portal/supabase-error';
 
 const querySchema = z.object({
   caseId: z.string().uuid().optional(),
@@ -81,12 +82,12 @@ export async function GET(request: Request) {
   }
 
   const result = await query;
-  if (result.error) {
+  if (result.error && !isSupabaseMissingTableError(result.error)) {
     return Response.json({ error: 'Belge listesi alınamadı.' }, { status: 500 });
   }
 
   const caseTitleById = new Map(accessibleCases.map((item) => [item.id, item.title]));
-  const rows = (result.data ?? []) as DocumentRow[];
+  const rows = isSupabaseMissingTableError(result.error) ? [] : ((result.data ?? []) as DocumentRow[]);
 
   await writePortalAuditEvent({
     tenantId: context.bureauId,
@@ -119,4 +120,3 @@ export async function GET(request: Request) {
     })),
   });
 }
-

@@ -10,10 +10,10 @@ import { Button } from '@/components/ui/button';
 export function PortalOtpGate() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const nextPath = searchParams.get('next') ?? '/portal';
+  const safeSearchParams = searchParams ?? new URLSearchParams();
+  const nextPath = safeSearchParams.get('next') ?? '/portal';
   const [sessionId, setSessionId] = useState('');
   const [code, setCode] = useState('');
-  const [demoCode, setDemoCode] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
   async function sendOtp() {
@@ -29,10 +29,9 @@ export function PortalOtpGate() {
       return;
     }
 
-    const data = (await response.json()) as { sessionId: string; demoOtpCode?: string };
+    const data = (await response.json()) as { sessionId: string };
     setSessionId(data.sessionId);
-    setDemoCode(data.demoOtpCode ?? null);
-    setMessage(data.demoOtpCode ? 'OTP gönderildi. Demo kodu ekranda gösteriliyor.' : 'OTP gönderildi.');
+    setMessage('OTP gönderildi.');
   }
 
   async function verifyOtp() {
@@ -69,7 +68,6 @@ export function PortalOtpGate() {
           OTP Doğrula
         </Button>
 
-        {demoCode ? <p className="text-xs text-slate-500">Demo OTP kodu: {demoCode}</p> : null}
         {message ? <p className="text-sm text-slate-700">{message}</p> : null}
       </CardContent>
     </Card>

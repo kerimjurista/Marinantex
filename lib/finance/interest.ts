@@ -1,4 +1,4 @@
-import { addDays, differenceInCalendarDays, isAfter, isBefore, parseISO } from 'date-fns';
+import { format, addDays, differenceInCalendarDays, isAfter, isBefore, parseISO } from 'date-fns';
 import type { InterestPeriod } from '@/types/finance';
 import { addMoney, divMoney, mulMoney, percentToRatio, toFixedMoney } from '@/utils/money';
 
@@ -31,6 +31,10 @@ export function slicePeriodsByRate(input: InterestCalculationInput): InterestSli
 
   const sortedRates = [...input.rateRows].sort((a, b) => a.effective_date.localeCompare(b.effective_date));
 
+  const validDate=(v:string)=>/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(parseISO(v).getTime());
+  if(!validDate(input.startDate)||!validDate(input.endDate)||isAfter(start,end)||!sortedRates.length||
+      sortedRates[0].effective_date>input.startDate||sortedRates.some((r,i)=>!validDate(r.effective_date)||r.effective_date===sortedRates[i-1]?.effective_date)||
+      [input.principal,...sortedRates.map(r=>r.rate_annual)].some(v=>!/^\d+(?:\.\d+)?$/.test(v)||!Number.isFinite(Number(v))))throw new RangeError('Tarih, tutar veya oran geçersiz.');
   const slices: InterestSliceResult[] = [];
 
   for (let index = 0; index < sortedRates.length; index += 1) {
@@ -55,8 +59,8 @@ export function slicePeriodsByRate(input: InterestCalculationInput): InterestSli
 
     slices.push({
       period: {
-        startDate: sliceStart.toISOString().slice(0, 10),
-        endDate: sliceEnd.toISOString().slice(0, 10),
+        startDate: format(sliceStart, 'yyyy-MM-dd'),
+        endDate: format(sliceEnd, 'yyyy-MM-dd'),
         annualRatePercent: currentRate.rate_annual,
       },
       days: dayCount,

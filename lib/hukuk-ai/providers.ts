@@ -1,0 +1,317 @@
+import { system, writingInstructions, type WritingTask } from './context';
+export type Health = {
+  provider: string;
+  enabled: boolean;
+  cooldown: string | null;
+  reason: string | null;
+  remaining?: string | null;
+  last_ok?: string;
+};
+export type Result = {
+  provider?: string;
+  model?: string;
+  tokens_in?: number;
+  tokens_out?: number;
+  first_ms?: number;
+  fallbacks: number;
+  reason?: string;
+  answer: string;
+  state: 'done' | 'partial' | 'failed';
+};
+export const bounded = (x: string | undefined, d: number, max: number) => {
+  const n = Number(x);
+  return Number.isInteger(n) && n > 0 && n <= max ? n : d;
+};
+export function providers() {
+  const e = process.env,
+    verified = (e.AI_FREE_VERIFIED ?? 'gemini').split(',').map((s) => s.trim());
+  const cloud = e.CLOUDFLARE_ACCOUNT_ID?.trim();
+  const workerKey = e.NOBLERAI_WORKER_KEY?.trim();
+  const defs = [
+    {
+      id: 'gemini',
+      key: e.GOOGLE_GENERATIVE_AI_API_KEY || e.GEMINI_API_KEY,
+      model:
+        e.HUKUK_AI_GEMINI_MODEL ||
+        (e.GEMINI_MODEL === 'gemini-3.5-flash-lite' ? e.GEMINI_MODEL : 'gemini-3.5-flash-lite'),
+      expected: 'gemini-3.5-flash-lite',
+      url: '',
+      wait: 4000,
+    },
+    {
+      id: 'cloudflare',
+      key: workerKey || (cloud && /^[a-f0-9]{32}$/i.test(cloud) ? e.CLOUDFLARE_API_TOKEN?.trim() : undefined),
+      model: e.CLOUDFLARE_MODEL || '@cf/openai/gpt-oss-120b',
+      expected: '@cf/openai/gpt-oss-120b',
+      url: workerKey
+        ? 'https://noblerai.lexlieu.workers.dev/v1/chat/completions'
+        : 'https://api.cloudflare.com/client/v4/accounts/' + cloud + '/ai/v1/chat/completions',
+      worker: !!workerKey,
+      wait: 14000,
+    },
+  ];
+  return defs.map((d) => ({
+    ...d,
+    ready:
+      !!d.key?.trim() && d.expected === d.model && verified.includes(d.id) && e.AI_FREE_TIER_ONLY !== 'false',
+    wait: bounded(e['AI_' + d.id.toUpperCase() + '_FIRST_TOKEN_TIMEOUT_MS'], d.wait, 16000),
+  }));
+}
+function delay(value: string | null) {
+  if (!value) return 0;
+  if (/^\d+(\.\d+)?$/.test(value)) return Number(value) * 1000;
+  const duration = Array.from(value.matchAll(/([\d.]+)(ms|s|m|h|d)/g)).reduce(
+    (n, m) => n + Number(m[1]) * ({ ms: 1, s: 1000, m: 60000, h: 3600000, d: 86400000 }[m[2]] || 0),
+    0,
+  );
+  return duration || Math.max(0, Date.parse(value) - Date.now()) || 0;
+}
+async function* events(response: Response, stream: boolean) {
+  if (!stream || response.headers.get('content-type')?.includes('application/json')) {
+    yield await response.json();
+    return;
+  }
+  if (!response.body) throw Error();
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let rest = '';
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      rest += value || '';
+      const lines = rest.split('\n');
+      rest = done ? '' : lines.pop() || '';
+      for (const line of lines) {
+        if (!line.startsWith('data:')) continue;
+        const raw = line.slice(5).trim();
+        if (raw === '[DONE]') return;
+        if (raw) yield JSON.parse(raw);
+      }
+      if (done) return;
+    }
+  } finally {
+    void reader.cancel().catch(() => {});
+  }
+}
+export async function generate(
+  prompt: string,
+  document: boolean,
+  health: Health[],
+  signal: AbortSignal,
+  emit: (s: string) => void,
+  record: (h: Health) => void,
+  task: WritingTask = 'normal',
+  previousWords = 0,
+  backupQuestion?: string | null,
+) {
+  const expansion =
+    task === 'expand' && document
+      ? ` Önceki cevap yaklaşık ${previousWords} kelimeydi. Kaynağın kapsamı elveriyorsa ${Math.min(2100, Math.max(800, Math.ceil(previousWords * 1.8)))} kelimelik ayrıntılı bir inceleme hedefle. Belge özetle modu yerine son genişletme isteğini uygula. Önceki özeti yeniden ifade etmekle yetinme. Belgenin her ana bölümünü ayrı başlıkta işle. Her bölüm için önce metindeki bilgiyi, ardından bunun nasıl uygulanacağını ve varsa istisnayı ayrı paragraflarda açıkla. Sayısal örneklerde ara adımları ve sınır durumlarını göster. Yorumları belgedeki olgulardan ayır. Metinde bulunmayan olay veya kural ekleme. Açık bir biçim veya uzunluk isteği varsa öncelik ondadır.`
+      : '';
+  const instructions =
+    task === 'normal'
+      ? system
+      : system +
+        ' ' +
+        writingInstructions[task] +
+        expansion +
+        ' Kullanıcının istediği uzunluk ve biçim önceliklidir. Kaynak kısaysa zorla uzatma. Bilgi uydurma, tekrar yapma. Belge varsa yalnızca ona dayan. Konu belliyse soru isteme, kapanış daveti ekleme.';
+  const outputLimit = task === 'expand' ? 6500 : task === 'summary' ? 4500 : 3000;
+  const out: Result = { state: 'failed', answer: '', fallbacks: 0, reason: 'unavailable' };
+  const start = Date.now();
+  const list = providers();
+  let attempts = 0;
+  const candidates = (process.env.AI_FALLBACK_ENABLED === 'false' ? list.slice(0, 1) : list).filter((p) => {
+    const h = health.find((v) => v.provider === p.id);
+    return p.ready && h?.enabled && (!(Date.parse(h.cooldown || '') > start) || h.reason === 'timeout');
+  });
+  // UI requests pass null when the user opts out. Never forward attachments or history.
+  const allowBackup = !document && !!backupQuestion?.trim() && process.env.AI_FALLBACK_ENABLED !== 'false';
+  if (!allowBackup) {
+    candidates.splice(0, candidates.length, ...candidates.filter((p) => p.id === 'gemini'));
+  }
+  let retried = false;
+  for (const [index, p] of candidates.entries()) {
+    // A lost SSE tail leaves an unusable half-summary. Validate the complete response before displaying it.
+    const atomic = !!p.worker || (p.id === 'gemini' && (document || task !== 'normal'));
+    const stream = !atomic && process.env.AI_STREAMING_ENABLED !== 'false';
+    if (signal.aborted || Date.now() - start > 47000) break;
+    out.provider = p.id;
+    out.model = p.model;
+    out.fallbacks = attempts++;
+    out.reason = 'network';
+    delete out.tokens_in;
+    delete out.tokens_out;
+    const controller = new AbortController();
+    const stop = () => controller.abort();
+    signal.addEventListener('abort', stop, { once: true });
+    // With no remaining fallback, allow a slow first response instead of cutting off the only provider.
+    const wait = index === candidates.length - 1 ? Math.max(p.wait, 15000) : p.wait === 4000 ? 8500 : p.wait;
+    const first = setTimeout(stop, stream ? wait * (document ? 2 : 1) : atomic ? 47000 : 35000);
+    const total = setTimeout(
+      stop,
+      Math.min(
+        index < candidates.length - 1 && !document ? 23000 : document ? 48000 : 35000,
+        50000 - (Date.now() - start),
+      ),
+    );
+    let terminal = false,
+      finished = false,
+      retryAfter = 0,
+      cool = 20000,
+      remaining: string | null = null;
+    try {
+      const google = p.id === 'gemini';
+      const response = await fetch(
+        google
+          ? 'https://generativelanguage.googleapis.com/v1beta/models/' +
+              p.model +
+              (stream ? ':streamGenerateContent?alt=sse' : ':generateContent')
+          : p.url,
+        {
+          method: 'POST',
+          signal: controller.signal,
+          cache: 'no-store',
+          redirect: 'error',
+          headers: {
+            'content-type': 'application/json',
+            ...(google ? { 'x-goog-api-key': p.key! } : { Authorization: 'Bearer ' + p.key }),
+          },
+          body: JSON.stringify(
+            google
+              ? {
+                  systemInstruction: { parts: [{ text: instructions }] },
+                  contents: [{ role: 'user', parts: [{ text: prompt }] }],
+                  generationConfig: { maxOutputTokens: outputLimit },
+                }
+              : {
+                  model: p.model,
+                  stream,
+                  messages: [
+                    { role: 'system', content: instructions },
+                    { role: 'user', content: backupQuestion || prompt },
+                  ],
+                  max_tokens: outputLimit,
+                },
+          ),
+        },
+      );
+      remaining = response.headers.get('x-ratelimit-remaining-requests');
+      const reset = delay(response.headers.get('x-ratelimit-reset-requests'));
+      if (!response.ok) {
+        const body = (await response.text()).slice(0, 4000);
+        const daily = /per.day|perday|daily|requests_per_day/i.test(body);
+        const blocked = /safety|moderation|policy|prohibited|content.filter|privacy/i.test(body);
+        const quota = response.status === 429;
+        const invalid =
+          [400, 422].includes(response.status) &&
+          !/api.key.invalid|invalid.api.key|model.not.found|model.unavailable/i.test(body);
+        terminal = blocked || invalid || response.status === 451;
+        out.reason = terminal ? 'blocked' : quota ? (daily ? 'daily' : 'rate') : 'http_' + response.status;
+        retryAfter = Math.max(delay(response.headers.get('retry-after')), reset);
+        cool =
+          retryAfter ||
+          (quota ? (daily ? 86400000 : 60000) : [401, 403, 404].includes(response.status) ? 300000 : 20000);
+        throw Error();
+      }
+      out.reason = 'invalid';
+      for await (const chunk of events(response, stream)) {
+        const candidate = chunk.candidates?.[0],
+          choice = chunk.choices?.[0];
+        const reason = candidate?.finishReason || choice?.finish_reason;
+        if (
+          chunk.promptFeedback?.blockReason ||
+          choice?.message?.refusal ||
+          choice?.delta?.refusal ||
+          /SAFETY|BLOCK|PROHIBITED|RECITATION|SPII|content_filter/i.test(reason || '') ||
+          /policy|safety|privacy|moderation/i.test(JSON.stringify(chunk.error || ''))
+        ) {
+          terminal = true;
+          out.reason = 'blocked';
+          throw Error();
+        }
+        if (chunk.error) throw Error();
+        if (atomic && reason && !['STOP', 'stop'].includes(reason)) {
+          out.reason = reason === 'MAX_TOKENS' ? 'length' : 'incomplete';
+          terminal = true;
+          throw Error();
+        }
+        const text = google
+          ? candidate?.content?.parts
+              ?.filter((a: { thought?: boolean }) => !a.thought)
+              .map((a: { text?: string }) => a.text || '')
+              .join('')
+          : (choice?.delta?.content ?? choice?.message?.content);
+        const usage = chunk.usageMetadata || chunk.usage;
+        if (usage) {
+          out.tokens_in = usage.promptTokenCount ?? usage.prompt_tokens;
+          out.tokens_out = usage.candidatesTokenCount ?? usage.completion_tokens;
+        }
+        if (typeof text === 'string' && (out.answer || text.trim())) {
+          if (!out.answer) {
+            clearTimeout(first);
+            out.first_ms = Date.now() - start;
+          }
+          out.answer += text;
+          if (!atomic) emit(text);
+        }
+        if (reason) finished = ['STOP', 'stop'].includes(reason);
+      }
+      if (!out.answer || !finished || signal.aborted) throw Error();
+      if (atomic) emit(out.answer);
+      out.state = 'done';
+      delete out.reason;
+      record({
+        provider: p.id,
+        enabled: true,
+        reason: null,
+        remaining,
+        cooldown: remaining === '0' && reset ? new Date(Date.now() + reset).toISOString() : null,
+        last_ok: new Date().toISOString(),
+      });
+      return out;
+    } catch {
+      if (signal.aborted) out.reason = 'cancelled';
+      else if (controller.signal.aborted) out.reason = 'timeout';
+      if (atomic) {
+        out.answer = '';
+        if (
+          !terminal &&
+          p.id === 'gemini' &&
+          index === candidates.length - 1 &&
+          !retried &&
+          !signal.aborted &&
+          Date.now() - start < 21000 &&
+          retryAfter <= 3000 &&
+          ['network', 'invalid', 'http_502', 'http_503', 'http_504'].includes(out.reason || '')
+        ) {
+          retried = true;
+          if (out.reason?.startsWith('http_'))
+            await new Promise((resolve) => setTimeout(resolve, Math.max(1200, retryAfter)));
+          candidates.splice(index + 1, 0, p);
+          continue;
+        }
+      }
+      if (!terminal && !signal.aborted)
+        record({
+          provider: p.id,
+          enabled: true,
+          reason: out.reason || 'network',
+          remaining,
+          cooldown: ['timeout', 'invalid'].includes(out.reason || '')
+            ? null
+            : new Date(Date.now() + Math.min(cool, 86400000)).toISOString(),
+        });
+      if (out.answer) {
+        out.state = 'partial';
+        return out;
+      }
+      if (terminal || signal.aborted) return out;
+    } finally {
+      clearTimeout(first);
+      clearTimeout(total);
+      signal.removeEventListener('abort', stop);
+      stop();
+    }
+  }
+  return out;
+}

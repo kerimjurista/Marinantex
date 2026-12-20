@@ -27,7 +27,6 @@ import { THEME_KEY } from '@/lib/theme/theme-storage';
 
 const STORAGE_KEY = 'babylexit_ui_appearance_v1';
 const LEGACY_THEME_KEY = 'theme';
-const THEME_LOCKED_VALUE: ThemePresetName = 'reading-mode';
 
 export type DefaultMode = 'chat' | 'review' | 'research';
 
@@ -97,13 +96,19 @@ function readStoredSettings(): UiAppearanceSettings {
   }
 }
 
-function isThemeLockedRoute(pathname: string | null | undefined) {
+function isEditorRoute(pathname: string | null | undefined) {
   if (!pathname) return false;
-  return pathname === '/editor' || pathname.startsWith('/editor/') || pathname === '/social' || pathname.startsWith('/social/');
+  return pathname === '/editor' || pathname.startsWith('/editor/');
+}
+
+function isSocialRoute(pathname: string | null | undefined) {
+  if (!pathname) return false;
+  return pathname === '/social' || pathname.startsWith('/social/');
 }
 
 function resolveThemeForPath(pathname: string | null | undefined, theme: ThemePresetName): ThemePresetName {
-  if (isThemeLockedRoute(pathname)) return THEME_LOCKED_VALUE;
+  if (isEditorRoute(pathname)) return 'light-mode';
+  if (isSocialRoute(pathname)) return 'reading-mode';
   return theme;
 }
 

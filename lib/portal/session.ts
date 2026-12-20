@@ -1,5 +1,6 @@
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createAdminClient } from '@/utils/supabase/admin';
+import { isSupabaseMissingTableError } from '@/lib/portal/supabase-error';
 
 const PORTAL_ACCESS_COOKIE = 'portal_access_token';
 const PORTAL_REFRESH_COOKIE = 'portal_refresh_token';
@@ -7,6 +8,7 @@ const PORTAL_SESSION_COOKIE = 'portal_session_id';
 const PORTAL_DEVICE_COOKIE = 'portal_device_id';
 const DEFAULT_ACCESS_TTL_SECONDS = 15 * 60;
 const DEFAULT_REFRESH_TTL_DAYS = 30;
+let devSessionJwtSecret: string | null = null;
 
 interface JwtHeader {
   alg: 'HS256';
@@ -92,14 +94,29 @@ function resolveRefreshTtlDays() {
 }
 
 function resolveSessionJwtSecret() {
-  return (
-    process.env.PORTAL_SESSION_JWT_SECRET?.trim() ||
+  const configuredSecret = process.env.PORTAL_SESSION_JWT_SECRET?.trim();
+  if (configuredSecret) {
+    return configuredSecret;
+  }
+
+  const privateFallback =
     process.env.PORTAL_SIGNED_URL_SECRET?.trim() ||
     process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
-    process.env.SUPABASE_SERVICE_KEY?.trim() ||
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() ||
-    'portal-session-dev-secret'
-  );
+    process.env.SUPABASE_SERVICE_KEY?.trim();
+
+  if (privateFallback) {
+    return privateFallback;
+  }
+
+  if (isProduction()) {
+    throw new Error('PORTAL_SESSION_JWT_SECRET (veya PORTAL_SIGNED_URL_SECRET) tanimli olmalidir.');
+  }
+
+  if (!devSessionJwtSecret) {
+    devSessionJwtSecret = randomBytes(32).toString('base64url');
+  }
+
+  return devSessionJwtSecret;
 }
 
 function base64UrlEncode(input: string) {
@@ -177,8 +194,7 @@ function safeTokenHashMatch(left: string, right: string) {
 }
 
 function isSessionsTableMissing(error: unknown) {
-  const code = (error as { code?: string } | null | undefined)?.code;
-  return code === '42P01';
+  return isSupabaseMissingTableError(error);
 }
 
 function resolveDeviceName(input: { userAgent: string | null; preferredDeviceName?: string | null }) {
@@ -528,7 +544,32 @@ export async function rotatePortalRefreshSession(input: {
     .maybeSingle();
 
   if (sessionResult.error && isSessionsTableMissing(sessionResult.error)) {
-    return null;
+    const accessTtlSeconds = resolveAccessTtlSeconds();
+    const refreshTtlDays = resolveRefreshTtlDays();
+    const accessTokenPack = createAccessTokenPayload({
+      sessionId: payload.sid,
+      userId: payload.sub,
+      tenantId: payload.tid,
+      deviceId: payload.did,
+      accessTtlSeconds,
+    });
+    const refreshTokenPack = createRefreshTokenPayload({
+      sessionId: payload.sid,
+      userId: payload.sub,
+      tenantId: payload.tid,
+      deviceId: payload.did,
+      refreshTtlDays,
+    });
+
+    return {
+      sessionId: payload.sid,
+      deviceId: payload.did,
+      accessToken: createToken(accessTokenPack.payload),
+      refreshToken: createToken(refreshTokenPack.payload),
+      accessExpiresAt: accessTokenPack.expiresAtIso,
+      refreshExpiresAt: refreshTokenPack.expiresAtIso,
+      persisted: false,
+    };
   }
 
   if (sessionResult.error) {
@@ -711,4 +752,3 @@ export async function revokePortalSessionByRefreshToken(input: {
     reason: input.reason,
   });
 }
-

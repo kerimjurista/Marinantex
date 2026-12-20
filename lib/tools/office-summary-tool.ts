@@ -14,42 +14,49 @@ const demoCalendar = [
 ];
 
 async function loadCalendarItems(userId: string) {
-  const admin = createAdminClient();
-  const dayStart = new Date();
-  dayStart.setHours(0, 0, 0, 0);
-  const dayEnd = new Date(dayStart);
-  dayEnd.setDate(dayEnd.getDate() + 1);
+  try {
+    const admin = createAdminClient();
+    const dayStart = new Date();
+    dayStart.setHours(0, 0, 0, 0);
+    const dayEnd = new Date(dayStart);
+    dayEnd.setDate(dayEnd.getDate() + 1);
 
-  const result = await admin
-    .from('office_tasks')
-    .select('id,title,due_at,priority,status')
-    .eq('assigned_to', userId)
-    .gte('due_at', dayStart.toISOString())
-    .lt('due_at', dayEnd.toISOString())
-    .order('due_at', { ascending: true })
-    .limit(12);
+    const result = await admin
+      .from('office_tasks')
+      .select('id,title,due_at,priority,status')
+      .eq('assigned_to', userId)
+      .gte('due_at', dayStart.toISOString())
+      .lt('due_at', dayEnd.toISOString())
+      .order('due_at', { ascending: true })
+      .limit(12);
 
-  if (result.error || !result.data || result.data.length === 0) {
+    if (result.error || !result.data || result.data.length === 0) {
+      return {
+        source: 'demo' as const,
+        calendar: demoCalendar,
+      };
+    }
+
+    return {
+      source: 'workspace' as const,
+      calendar: result.data.map((item) => ({
+        title:
+          typeof item.due_at === 'string'
+            ? `${new Date(item.due_at).toLocaleTimeString('tr-TR', {
+                hour: '2-digit',
+                minute: '2-digit',
+              })} ${item.title}`
+            : item.title,
+        type: item.priority === 'high' ? 'critical' : 'focus',
+        status: item.status,
+      })),
+    };
+  } catch {
     return {
       source: 'demo' as const,
       calendar: demoCalendar,
     };
   }
-
-  return {
-    source: 'workspace' as const,
-    calendar: result.data.map((item) => ({
-      title:
-        typeof item.due_at === 'string'
-          ? `${new Date(item.due_at).toLocaleTimeString('tr-TR', {
-              hour: '2-digit',
-              minute: '2-digit',
-            })} ${item.title}`
-          : item.title,
-      type: item.priority === 'high' ? 'critical' : 'focus',
-      status: item.status,
-    })),
-  };
 }
 
 export const officeSummaryTool: AssistantTool = {
@@ -77,7 +84,7 @@ export const officeSummaryTool: AssistantTool = {
   async run(input: ToolExecutionInput) {
     const preview = await this.preview(input);
     return {
-      summary: 'Gün özeti hazırlandı.',
+      summary: preview.summary,
       output: preview.preview,
     };
   },

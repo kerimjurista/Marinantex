@@ -7,7 +7,7 @@ interface CardProps extends HTMLAttributes<HTMLDivElement> {
 
 export function Card({ className, glass = false, ...props }: CardProps) {
   return (
-    <div
+    <div data-workspace-card=""
       className={cn(
         'rounded-[var(--radius-md)] border transition-[box-shadow,border-color,background-color] duration-200',
         glass

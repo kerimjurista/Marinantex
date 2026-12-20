@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { buildDashboardNewsPayload } from '@/lib/news/live-stream';
 import type { DashboardCaseLite } from '@/lib/news/types';
 import { createClient } from '@/utils/supabase/server';
+import { requireInternalOfficeUser } from '@/lib/office/team-access';
 
 const querySchema = z.object({
   limit: z.coerce.number().int().min(10).max(200).default(80),
@@ -19,18 +20,8 @@ function normalizeCaseTags(value: unknown): string[] {
     .filter((entry) => entry.length > 0);
 }
 
-async function loadActiveCasesForCurrentUser(): Promise<DashboardCaseLite[]> {
+async function loadActiveCasesForCurrentUser(supabase: Awaited<ReturnType<typeof createClient>>): Promise<DashboardCaseLite[]> {
   try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-      error: userError,
-    } = await supabase.auth.getUser();
-
-    if (userError || !user) {
-      return [];
-    }
-
     const result = await supabase
       .from('cases')
       .select('id, title, file_no, client_display_name, tags, status, updated_at')
@@ -58,6 +49,11 @@ async function loadActiveCasesForCurrentUser(): Promise<DashboardCaseLite[]> {
 }
 
 export async function GET(request: Request) {
+  const access = request.headers.get("x-lexlieu-local") ? null : await requireInternalOfficeUser();
+  if (access && !access.ok) {
+    return Response.json({ error: access.message }, { status: access.status });
+  }
+
   try {
     const url = new URL(request.url);
     const parsed = querySchema.safeParse({
@@ -68,15 +64,18 @@ export async function GET(request: Request) {
       return Response.json({ error: 'Gecersiz sorgu parametresi.' }, { status: 400 });
     }
 
-    const activeCases = await loadActiveCasesForCurrentUser();
+    const activeCases = access ? await loadActiveCasesForCurrentUser(access.supabase) : [];
     const payload = await buildDashboardNewsPayload({
       activeCases,
       limit: parsed.data.limit,
     });
 
-    return Response.json(payload);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'Haber akisi olusturulamadi.';
+    if (!payload.items.length && !payload.sources.some(source => source.success)) {
+      return Response.json({ error: 'Haber kaynaklarına şu anda ulaşılamıyor. Lütfen tekrar deneyin.' }, { status: 503 });
+    }
+    return Response.json(payload, {headers:{'Cache-Control':'private, no-store'}});
+  } catch {
+    const message = 'Haber akışı oluşturulamadı. Lütfen tekrar deneyin.';
     return Response.json({ error: message }, { status: 500 });
   }
 }

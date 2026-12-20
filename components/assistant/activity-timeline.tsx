@@ -1,14 +1,19 @@
 'use client';
 
 import type { AssistantAuditLogItem } from '@/types/assistant';
+import type { AssistantAnalyticsPayload } from '@/types/assistant';
+import { AssistantAnalyticsSummary } from '@/components/assistant/assistant-analytics-summary';
 
 interface ActivityTimelineProps {
   items: AssistantAuditLogItem[];
+  analytics?: AssistantAnalyticsPayload | null;
+  analyticsLoading?: boolean;
 }
 
-export function ActivityTimeline({ items }: ActivityTimelineProps) {
+export function ActivityTimeline({ items, analytics = null, analyticsLoading }: ActivityTimelineProps) {
   return (
     <div className="space-y-2 p-3">
+      <AssistantAnalyticsSummary data={analytics} loading={analyticsLoading} />
       {items.map((item) => (
         <div key={item.id} className="rounded-xl border border-[var(--main-border,var(--border))] p-2">
           <div className="mb-1 flex items-center justify-between gap-2">

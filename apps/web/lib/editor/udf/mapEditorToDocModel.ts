@@ -311,7 +311,7 @@ function mapCellParagraphs(
       warning(
         warnings,
         "UNSUPPORTED_TABLE_NESTING",
-        "Ic ice tablo UDF icin sade metne indirildi.",
+        "Ic ice tablo UDF için sade metne indirildi.",
         childPath,
       );
       const text = collectText(child).trim();
@@ -363,7 +363,7 @@ function mapTableNode(
       warning(
         warnings,
         "UNSUPPORTED_BLOCK",
-        `Table satiri disi node atlandi: ${rowNode.type ?? "unknown"}`,
+        `Table satırı disi node atlandi: ${rowNode.type ?? "unknown"}`,
         rowPath,
       );
       return;
@@ -511,8 +511,8 @@ function mapNodeToBlocks(
   }
 
   if (node.type === "image") {
-    warning(warnings, "UNSUPPORTED_BLOCK", "Gorsel UDF export icin metne indirildi.", path);
-    return [paragraphFromText("[Gorsel]", "image")];
+    warning(warnings, "UNSUPPORTED_BLOCK", "Görsel UDF export için metne indirildi.", path);
+    return [paragraphFromText("[Görsel]", "image")];
   }
 
   if (node.type === "text") {
@@ -533,7 +533,7 @@ function mapNodeToBlocks(
   warning(
     warnings,
     "UNSUPPORTED_BLOCK",
-    `Desteklenmeyen bos block atlandi: ${node.type ?? "unknown"}`,
+    `Desteklenmeyen boş block atlandi: ${node.type ?? "unknown"}`,
     path,
   );
   return [];
@@ -568,7 +568,7 @@ export function mapEditorJsonToDocModel(content: JSONContent): DocModel {
     warning(
       warnings,
       "EMPTY_DOCUMENT",
-      "Belge bos oldugu icin tek bos paragraf eklendi.",
+      "Belge boş oldugu için tek boş paragraf eklendi.",
       "doc",
     );
     blocks.push({

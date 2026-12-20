@@ -9,6 +9,7 @@ import {
   type Prisma,
 } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
+import { createAdminClient } from '@/utils/supabase/admin';
 import type {
   AssistantConversationSummary,
   AssistantMessageItem,
@@ -31,6 +32,331 @@ const memoryFallback = {
 };
 
 const STYLE_PROFILE_MEMORY_KEY = '__assistant_style_profile__';
+
+type UnifiedTaskItem = {
+  id: string;
+  title: string;
+  description: string | null;
+  dueAt: string | null;
+  status: TaskStatus | 'TODO' | 'IN_PROGRESS' | 'DONE' | 'BLOCKED';
+  priority: TaskPriority | 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
+};
+
+type OfficeTaskRow = {
+  id: string;
+  title: string;
+  description: string | null;
+  due_at: string | null;
+  status: 'open' | 'in_progress' | 'done';
+  priority: 'low' | 'normal' | 'high';
+  case_id: string | null;
+  assigned_to: string | null;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+function mapOfficeStatusToAssistant(status: OfficeTaskRow['status']): TaskStatus {
+  if (status === 'done') return TaskStatus.DONE;
+  if (status === 'in_progress') return TaskStatus.IN_PROGRESS;
+  return TaskStatus.TODO;
+}
+
+function mapOfficePriorityToAssistant(priority: OfficeTaskRow['priority']): TaskPriority {
+  if (priority === 'high') return TaskPriority.HIGH;
+  if (priority === 'low') return TaskPriority.LOW;
+  return TaskPriority.MEDIUM;
+}
+
+function mapAssistantStatusToOffice(status: 'TODO' | 'IN_PROGRESS' | 'DONE' | 'BLOCKED'): 'open' | 'in_progress' | 'done' {
+  if (status === 'DONE') return 'done';
+  if (status === 'IN_PROGRESS' || status === 'BLOCKED') return 'in_progress';
+  return 'open';
+}
+
+function mapAssistantPriorityToOffice(priority: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT'): 'low' | 'normal' | 'high' {
+  if (priority === 'LOW') return 'low';
+  if (priority === 'HIGH' || priority === 'URGENT') return 'high';
+  return 'normal';
+}
+
+function mapOfficeTaskRow(row: OfficeTaskRow): UnifiedTaskItem {
+  return {
+    id: row.id,
+    title: row.title,
+    description: row.description,
+    dueAt: row.due_at,
+    status: mapOfficeStatusToAssistant(row.status),
+    priority: mapOfficePriorityToAssistant(row.priority),
+  };
+}
+
+async function listOfficeTasksForUser(user: SessionUser): Promise<UnifiedTaskItem[]> {
+  if (!user.role || (user.role !== 'lawyer' && user.role !== 'assistant')) {
+    return [];
+  }
+
+  try {
+    const admin = createAdminClient();
+    let caseIds: string[] = [];
+
+    if (user.role === 'lawyer') {
+      const caseScope = await admin.from('cases').select('id').eq('lawyer_id', user.id);
+      if (caseScope.error) {
+        return [];
+      }
+      caseIds = (caseScope.data ?? []).map((item) => item.id);
+    } else if (user.bureauId) {
+      const caseScope = await admin.from('cases').select('id').eq('bureau_id', user.bureauId);
+      if (caseScope.error) {
+        return [];
+      }
+      caseIds = (caseScope.data ?? []).map((item) => item.id);
+    }
+
+    const byCasePromise =
+      caseIds.length > 0
+        ? admin
+            .from('office_tasks')
+            .select('id,title,description,due_at,status,priority,case_id,assigned_to,created_by,created_at,updated_at')
+            .in('case_id', caseIds)
+            .order('created_at', { ascending: false })
+            .limit(320)
+        : Promise.resolve({ data: [] as OfficeTaskRow[], error: null as { message?: string } | null });
+
+    const personalPromise = admin
+      .from('office_tasks')
+      .select('id,title,description,due_at,status,priority,case_id,assigned_to,created_by,created_at,updated_at')
+      .or(`assigned_to.eq.${user.id},created_by.eq.${user.id}`)
+      .order('created_at', { ascending: false })
+      .limit(220);
+
+    const [byCaseResult, personalResult] = await Promise.all([byCasePromise, personalPromise]);
+    if (byCaseResult.error && personalResult.error) {
+      return [];
+    }
+
+    const merged = new Map<string, OfficeTaskRow>();
+    for (const row of (byCaseResult.data ?? []) as OfficeTaskRow[]) {
+      merged.set(row.id, row);
+    }
+    for (const row of (personalResult.data ?? []) as OfficeTaskRow[]) {
+      merged.set(row.id, row);
+    }
+
+    return [...merged.values()].map(mapOfficeTaskRow);
+  } catch {
+    return [];
+  }
+}
+
+async function hasOfficeTaskAccess(user: SessionUser, row: { case_id: string | null; assigned_to: string | null; created_by: string | null }) {
+  if (row.assigned_to === user.id || row.created_by === user.id) {
+    return true;
+  }
+  if (!row.case_id) {
+    return false;
+  }
+  if (!user.role || (user.role !== 'lawyer' && user.role !== 'assistant')) {
+    return false;
+  }
+
+  try {
+    const admin = createAdminClient();
+    if (user.role === 'lawyer') {
+      const { data } = await admin
+        .from('cases')
+        .select('id')
+        .eq('id', row.case_id)
+        .eq('lawyer_id', user.id)
+        .maybeSingle();
+      return Boolean(data);
+    }
+
+    if (!user.bureauId) {
+      return false;
+    }
+
+    const { data } = await admin
+      .from('cases')
+      .select('id')
+      .eq('id', row.case_id)
+      .eq('bureau_id', user.bureauId)
+      .maybeSingle();
+    return Boolean(data);
+  } catch {
+    return false;
+  }
+}
+
+async function updateOfficeTaskStatusForUser(
+  user: SessionUser,
+  payload: { taskId: string; status: 'TODO' | 'IN_PROGRESS' | 'DONE' | 'BLOCKED' },
+) {
+  if (!user.role || (user.role !== 'lawyer' && user.role !== 'assistant')) {
+    return null;
+  }
+
+  try {
+    const admin = createAdminClient();
+    const detailResult = await admin
+      .from('office_tasks')
+      .select('id,case_id,assigned_to,created_by')
+      .eq('id', payload.taskId)
+      .maybeSingle<{ id: string; case_id: string | null; assigned_to: string | null; created_by: string | null }>();
+
+    if (detailResult.error || !detailResult.data) {
+      return null;
+    }
+
+    const allowed = await hasOfficeTaskAccess(user, detailResult.data);
+    if (!allowed) {
+      return null;
+    }
+
+    const updateResult = await admin
+      .from('office_tasks')
+      .update({
+        status: mapAssistantStatusToOffice(payload.status),
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', payload.taskId)
+      .select('id,title,description,due_at,status,priority,case_id,assigned_to,created_by,created_at,updated_at')
+      .maybeSingle<OfficeTaskRow>();
+
+    if (updateResult.error || !updateResult.data) {
+      return null;
+    }
+    return mapOfficeTaskRow(updateResult.data);
+  } catch {
+    return null;
+  }
+}
+
+async function updateOfficeTaskDueAtForUser(
+  user: SessionUser,
+  payload: { taskId: string; dueAt: Date | null },
+) {
+  if (!user.role || (user.role !== 'lawyer' && user.role !== 'assistant')) {
+    return null;
+  }
+
+  try {
+    const admin = createAdminClient();
+    const detailResult = await admin
+      .from('office_tasks')
+      .select('id,case_id,assigned_to,created_by')
+      .eq('id', payload.taskId)
+      .maybeSingle<{ id: string; case_id: string | null; assigned_to: string | null; created_by: string | null }>();
+
+    if (detailResult.error || !detailResult.data) {
+      return null;
+    }
+
+    const allowed = await hasOfficeTaskAccess(user, detailResult.data);
+    if (!allowed) {
+      return null;
+    }
+
+    const updateResult = await admin
+      .from('office_tasks')
+      .update({
+        due_at: payload.dueAt ? payload.dueAt.toISOString() : null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', payload.taskId)
+      .select('id,title,description,due_at,status,priority,case_id,assigned_to,created_by,created_at,updated_at')
+      .maybeSingle<OfficeTaskRow>();
+
+    if (updateResult.error || !updateResult.data) {
+      return null;
+    }
+    return mapOfficeTaskRow(updateResult.data);
+  } catch {
+    return null;
+  }
+}
+
+async function deleteOfficeTasksForUser(user: SessionUser, taskIds: string[]) {
+  if (!user.role || (user.role !== 'lawyer' && user.role !== 'assistant')) {
+    return 0;
+  }
+
+  if (taskIds.length === 0) {
+    return 0;
+  }
+
+  try {
+    const admin = createAdminClient();
+    const rowsResult = await admin
+      .from('office_tasks')
+      .select('id,case_id,assigned_to,created_by')
+      .in('id', taskIds);
+
+    if (rowsResult.error || !rowsResult.data || rowsResult.data.length === 0) {
+      return 0;
+    }
+
+    const rows = rowsResult.data as Array<{ id: string; case_id: string | null; assigned_to: string | null; created_by: string | null }>;
+    const allowedIds: string[] = [];
+    for (const row of rows) {
+      const allowed = await hasOfficeTaskAccess(user, row);
+      if (allowed) {
+        allowedIds.push(row.id);
+      }
+    }
+
+    if (allowedIds.length === 0) {
+      return 0;
+    }
+
+    const deleteResult = await admin.from('office_tasks').delete().in('id', allowedIds);
+    if (deleteResult.error) {
+      return 0;
+    }
+    return allowedIds.length;
+  } catch {
+    return 0;
+  }
+}
+
+async function createOfficeTaskForUser(user: SessionUser, payload: {
+  title: string;
+  description?: string;
+  dueAt?: Date | null;
+  priority?: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
+}) {
+  if (!user.role || (user.role !== 'lawyer' && user.role !== 'assistant')) {
+    return null;
+  }
+
+  try {
+    const admin = createAdminClient();
+    const nowIso = new Date().toISOString();
+
+    const insertResult = await admin
+      .from('office_tasks')
+      .insert({
+        title: payload.title,
+        description: payload.description ?? null,
+        priority: mapAssistantPriorityToOffice(payload.priority ?? 'MEDIUM'),
+        assigned_to: user.id,
+        created_by: user.id,
+        due_at: payload.dueAt ? payload.dueAt.toISOString() : null,
+        status: 'open',
+        updated_at: nowIso,
+      })
+      .select('id,title,description,due_at,status,priority,case_id,assigned_to,created_by,created_at,updated_at')
+      .maybeSingle<OfficeTaskRow>();
+
+    if (insertResult.error || !insertResult.data) {
+      return null;
+    }
+    return mapOfficeTaskRow(insertResult.data);
+  } catch {
+    return null;
+  }
+}
 
 function mapToneToDb(tone: AssistantPreferencePayload['tone']) {
   if (tone === 'warm') return AssistantTone.WARM;
@@ -58,6 +384,7 @@ function normalizeStyleProfile(value: unknown): AssistantStyleProfile {
   const candidate = (value ?? {}) as {
     preferredTone?: AssistantStyleProfile['preferredTone'];
     preferredLength?: AssistantStyleProfile['preferredLength'];
+    autonomyMode?: AssistantStyleProfile['autonomyMode'];
     commandCounters?: Record<string, number>;
   };
 
@@ -69,6 +396,7 @@ function normalizeStyleProfile(value: unknown): AssistantStyleProfile {
       : 'professional';
 
   const preferredLength = candidate.preferredLength === 'detailed' ? 'detailed' : 'short';
+  const autonomyMode = candidate.autonomyMode === 'autopilot' ? 'autopilot' : 'assist';
   const sourceCounters = candidate.commandCounters && typeof candidate.commandCounters === 'object' ? candidate.commandCounters : {};
 
   const commandCounters: Record<string, number> = {};
@@ -85,6 +413,7 @@ function normalizeStyleProfile(value: unknown): AssistantStyleProfile {
   return {
     preferredTone,
     preferredLength,
+    autonomyMode,
     commandCounters,
   };
 }
@@ -107,6 +436,24 @@ async function ensureUserExists(user: SessionUser) {
 function isMissingTableError(error: unknown) {
   const code = (error as { code?: string })?.code;
   return code === 'P2021' || code === 'P2022';
+}
+
+function isGenericConversationTitle(title: string) {
+  const normalized = title.trim().toLocaleLowerCase('tr-TR');
+  return (
+    normalized === 'yeni sohbet' ||
+    normalized === 'new chat' ||
+    normalized === 'hızlı komut' ||
+    normalized === 'hizli komut'
+  );
+}
+
+function buildConversationTitleFromMessage(message: string) {
+  const compact = message.replace(/\s+/g, ' ').trim();
+  if (!compact) {
+    return null;
+  }
+  return compact.slice(0, 80);
 }
 
 export async function getAssistantPreference(user: SessionUser): Promise<AssistantPreferencePayload> {
@@ -376,6 +723,52 @@ export async function ensureConversationForUser(
   return createConversation(user, input.fallbackTitle, input.isTemporary);
 }
 
+export async function renameConversationIfGeneric(user: SessionUser, conversationId: string, message: string) {
+  const nextTitle = buildConversationTitleFromMessage(message);
+  if (!nextTitle) {
+    return;
+  }
+
+  try {
+    const row = await prisma.conversation.findFirst({
+      where: {
+        id: conversationId,
+        userId: user.id,
+      },
+      select: {
+        id: true,
+        title: true,
+      },
+    });
+
+    if (!row || !isGenericConversationTitle(row.title)) {
+      return;
+    }
+
+    await prisma.conversation.update({
+      where: { id: row.id },
+      data: {
+        title: nextTitle,
+      },
+    });
+    return;
+  } catch (error) {
+    if (!isMissingTableError(error)) {
+      console.error('conversation rename error', error);
+    }
+  }
+
+  const existing = memoryFallback.conversations.get(conversationId);
+  if (!existing || existing.userId !== user.id || !isGenericConversationTitle(existing.title)) {
+    return;
+  }
+  memoryFallback.conversations.set(conversationId, {
+    ...existing,
+    title: nextTitle,
+    updatedAt: new Date().toISOString(),
+  });
+}
+
 export async function listConversations(user: SessionUser): Promise<AssistantConversationSummary[]> {
   try {
     const rows = await prisma.conversation.findMany({
@@ -528,7 +921,39 @@ export async function listQuickActions() {
         description: 'Yeni görev açar.',
         prompt: 'Yeni görev oluştur.',
         icon: 'Plus',
+        requiresConfirmation: false,
+      },
+      {
+        key: 'priority_tasks',
+        label: 'Öncelikli görevler',
+        description: 'Yüksek öncelikli açık görevleri listeler.',
+        prompt: 'Öncelikli görevlerimi göster.',
+        icon: 'AlertOctagon',
+        requiresConfirmation: false,
+      },
+      {
+        key: 'upcoming_tasks',
+        label: 'Yaklaşan görevler',
+        description: 'Önümüzdeki 3 gündeki görevleri listeler.',
+        prompt: 'Yaklaşan görevlerimi göster.',
+        icon: 'Clock3',
+        requiresConfirmation: false,
+      },
+      {
+        key: 'complete_task',
+        label: 'Görevi tamamla',
+        description: 'Seçili görevi tamamlandı olarak işaretler.',
+        prompt: 'Görevi tamamla "Dilekçe taslağı".',
+        icon: 'CheckCircle2',
         requiresConfirmation: true,
+      },
+      {
+        key: 'handoff_support',
+        label: 'Canlıya devret',
+        description: 'Konuyu kısa özetle canlı destek ekranına aktarır.',
+        prompt: 'Canlı desteğe aktar.',
+        icon: 'LifeBuoy',
+        requiresConfirmation: false,
       },
     ];
   }
@@ -623,6 +1048,11 @@ export async function createTaskForUser(user: SessionUser, payload: {
 }) {
   const priority = payload.priority ?? 'MEDIUM';
 
+  const officeCreated = await createOfficeTaskForUser(user, payload);
+  if (officeCreated) {
+    return officeCreated;
+  }
+
   try {
     await ensureUserExists(user);
 
@@ -666,6 +1096,8 @@ export async function createTaskForUser(user: SessionUser, payload: {
 }
 
 export async function listTasksForUser(user: SessionUser) {
+  const officeTasks = await listOfficeTasksForUser(user);
+
   try {
     const rows = await prisma.task.findMany({
       where: { userId: user.id },
@@ -673,7 +1105,7 @@ export async function listTasksForUser(user: SessionUser) {
       take: 120,
     });
 
-    return rows.map((row) => ({
+    const prismaTasks = rows.map((row) => ({
       id: row.id,
       title: row.title,
       description: row.description,
@@ -681,12 +1113,30 @@ export async function listTasksForUser(user: SessionUser) {
       status: row.status,
       priority: row.priority,
     }));
+
+    const merged = new Map<string, UnifiedTaskItem>();
+    for (const task of officeTasks) {
+      merged.set(task.id, task);
+    }
+    for (const task of prismaTasks) {
+      merged.set(task.id, task);
+    }
+
+    return [...merged.values()];
   } catch (error) {
     if (!isMissingTableError(error)) {
       console.error('list tasks error', error);
     }
 
-    return memoryFallback.tasks.get(user.id) ?? [];
+    const fallback = memoryFallback.tasks.get(user.id) ?? [];
+    const merged = new Map<string, UnifiedTaskItem>();
+    for (const task of officeTasks) {
+      merged.set(task.id, task);
+    }
+    for (const task of fallback) {
+      merged.set(task.id, task as UnifiedTaskItem);
+    }
+    return [...merged.values()];
   }
 }
 
@@ -696,6 +1146,8 @@ export async function deleteTasksForUser(user: SessionUser, taskIds: string[]) {
     return 0;
   }
 
+  const officeDeletedCount = await deleteOfficeTasksForUser(user, uniqueIds);
+
   try {
     const result = await prisma.task.deleteMany({
       where: {
@@ -703,7 +1155,7 @@ export async function deleteTasksForUser(user: SessionUser, taskIds: string[]) {
         id: { in: uniqueIds },
       },
     });
-    return result.count;
+    return result.count + officeDeletedCount;
   } catch (error) {
     if (!isMissingTableError(error)) {
       console.error('delete tasks error', error);
@@ -713,7 +1165,135 @@ export async function deleteTasksForUser(user: SessionUser, taskIds: string[]) {
     const before = list.length;
     const next = list.filter((item) => !uniqueIds.includes(item.id));
     memoryFallback.tasks.set(user.id, next);
-    return before - next.length;
+    return before - next.length + officeDeletedCount;
+  }
+}
+
+export async function updateTaskStatusForUser(
+  user: SessionUser,
+  payload: { taskId: string; status: 'TODO' | 'IN_PROGRESS' | 'DONE' | 'BLOCKED' },
+) {
+  try {
+    await prisma.task.updateMany({
+      where: {
+        userId: user.id,
+        id: payload.taskId,
+      },
+      data: {
+        status: payload.status as TaskStatus,
+      },
+    });
+
+    const row = await prisma.task.findFirst({
+      where: {
+        userId: user.id,
+        id: payload.taskId,
+      },
+    });
+
+    if (!row) {
+      const officeUpdated = await updateOfficeTaskStatusForUser(user, payload);
+      if (officeUpdated) {
+        return officeUpdated;
+      }
+      return null;
+    }
+
+    return {
+      id: row.id,
+      title: row.title,
+      description: row.description,
+      dueAt: row.dueAt?.toISOString() ?? null,
+      status: row.status,
+      priority: row.priority,
+    };
+  } catch (error) {
+    if (!isMissingTableError(error)) {
+      console.error('update task status error', error);
+    }
+
+    const officeUpdated = await updateOfficeTaskStatusForUser(user, payload);
+    if (officeUpdated) {
+      return officeUpdated;
+    }
+
+    const list = memoryFallback.tasks.get(user.id) ?? [];
+    const index = list.findIndex((item) => item.id === payload.taskId);
+    if (index < 0) {
+      return null;
+    }
+
+    const next = [...list];
+    next[index] = {
+      ...next[index],
+      status: payload.status,
+    };
+    memoryFallback.tasks.set(user.id, next);
+    return next[index];
+  }
+}
+
+export async function updateTaskDueAtForUser(
+  user: SessionUser,
+  payload: { taskId: string; dueAt: Date | null },
+) {
+  try {
+    await prisma.task.updateMany({
+      where: {
+        userId: user.id,
+        id: payload.taskId,
+      },
+      data: {
+        dueAt: payload.dueAt,
+      },
+    });
+
+    const row = await prisma.task.findFirst({
+      where: {
+        userId: user.id,
+        id: payload.taskId,
+      },
+    });
+
+    if (!row) {
+      const officeUpdated = await updateOfficeTaskDueAtForUser(user, payload);
+      if (officeUpdated) {
+        return officeUpdated;
+      }
+      return null;
+    }
+
+    return {
+      id: row.id,
+      title: row.title,
+      description: row.description,
+      dueAt: row.dueAt?.toISOString() ?? null,
+      status: row.status,
+      priority: row.priority,
+    };
+  } catch (error) {
+    if (!isMissingTableError(error)) {
+      console.error('update task dueAt error', error);
+    }
+
+    const officeUpdated = await updateOfficeTaskDueAtForUser(user, payload);
+    if (officeUpdated) {
+      return officeUpdated;
+    }
+
+    const list = memoryFallback.tasks.get(user.id) ?? [];
+    const index = list.findIndex((item) => item.id === payload.taskId);
+    if (index < 0) {
+      return null;
+    }
+
+    const next = [...list];
+    next[index] = {
+      ...next[index],
+      dueAt: payload.dueAt?.toISOString() ?? null,
+    };
+    memoryFallback.tasks.set(user.id, next);
+    return next[index];
   }
 }
 

@@ -320,12 +320,12 @@ function toDocModelFromUdfXml(contentXml: string): {
         warnings: [
           {
             code: "EMPTY_DOCUMENT",
-            message: "udfContent bulunamadi, bos belge olusturuldu.",
+            message: "udfContent bulunamadı, boş belge oluşturuldu.",
             path: "udfContent",
           },
         ],
       },
-      parserWarnings: ["udfContent root tag bulunamadi."],
+      parserWarnings: ["udfContent root tag bulunamadı."],
     };
   }
 
@@ -489,7 +489,7 @@ export function importUdfArchive(archive: Uint8Array): ImportedUdfDocument {
   const sourceEntry = entries["content.xml"] ? "content.xml" : "document.xml";
   const sourceBuffer = entries[sourceEntry];
   if (!sourceBuffer) {
-    throw new Error("UDF arsivinde content.xml veya document.xml bulunamadi.");
+    throw new Error("UDF arşivinde content.xml veya document.xml bulunamadı.");
   }
 
   const contentXml = new TextDecoder().decode(sourceBuffer);
@@ -505,10 +505,10 @@ export function importUdfArchive(archive: Uint8Array): ImportedUdfDocument {
 
 export async function importUdfFile(file: File): Promise<ImportedUdfDocument> {
   if (file.size <= 0) {
-    throw new Error("UDF dosyasi bos.");
+    throw new Error("UDF dosyasi boş.");
   }
   if (file.size > MAX_UDF_FILE_BYTES) {
-    throw new Error(`UDF dosyasi cok buyuk (>${MAX_UDF_FILE_BYTES} byte).`);
+    throw new Error(`UDF dosyasi çok buyuk (>${MAX_UDF_FILE_BYTES} byte).`);
   }
   const buffer = new Uint8Array(await file.arrayBuffer());
   return importUdfArchive(buffer);

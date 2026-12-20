@@ -76,15 +76,6 @@ export function AssistantCommandWheel({ open, x, y, bubbleSize, onSelect, onClos
       onPointerDown={onClose}
       role="presentation"
     >
-      <div
-        className="absolute rounded-full border border-[var(--main-border,var(--border))] bg-[var(--main-surface-2,var(--surface))]/95 shadow-[0_18px_40px_-26px_rgba(15,23,42,0.45)] backdrop-blur-sm"
-        style={{
-          left: `${centerX - radius}px`,
-          top: `${centerY - radius}px`,
-          width: `${radius * 2}px`,
-          height: `${radius * 2}px`,
-        }}
-      />
       {WHEEL_ITEMS.map((item) => {
         const radians = (item.angleDeg * Math.PI) / 180;
         const itemX = centerX + Math.cos(radians) * radius - 32;
@@ -119,7 +110,7 @@ export function AssistantCommandWheel({ open, x, y, bubbleSize, onSelect, onClos
         className="pointer-events-none absolute inline-flex items-center gap-1 rounded-full border border-[var(--main-border,var(--border))] bg-[var(--main-surface-2,var(--surface))] px-2 py-1 text-[10px] text-[var(--main-muted,var(--secondary))]"
         style={{
           left: `${centerX - 42}px`,
-          top: `${centerY - 12}px`,
+          top: `${centerY + radius + 8}px`,
         }}
       >
         <Command className="h-3 w-3" />

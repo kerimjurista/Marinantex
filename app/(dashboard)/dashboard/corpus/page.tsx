@@ -494,7 +494,7 @@ export default function CorpusPage() {
             <CardTitle>Corpus Kayitlari</CardTitle>
             <div className="flex items-center gap-2">
               <Input
-                placeholder="Kayit ara..."
+                placeholder="Kayıt ara..."
                 value={listQuery}
                 onChange={(event) => setListQuery(event.target.value)}
                 className="w-56"
@@ -514,11 +514,11 @@ export default function CorpusPage() {
         </CardHeader>
         <CardContent>
           {isLoading ? (
-            <p className="text-sm text-slate-600">Yukleniyor...</p>
+            <p className="text-sm text-slate-600">Yükleniyor...</p>
           ) : isError ? (
             <p className="text-sm text-red-700">{error?.message ?? 'Corpus listesi okunamadi.'}</p>
           ) : items.length === 0 ? (
-            <p className="text-sm text-slate-600">Kayit bulunamadi.</p>
+            <p className="text-sm text-slate-600">Kayıt bulunamadı.</p>
           ) : (
             <ul className="space-y-2">
               {items.map((item) => (
@@ -528,7 +528,7 @@ export default function CorpusPage() {
                     <span className="text-xs text-slate-500">segment: {item.segment_count}</span>
                     {item.case_id && <Badge variant="muted">case: {item.case_id.slice(0, 8)}</Badge>}
                   </div>
-                  <p className="text-sm font-medium text-slate-800">{item.citation ?? item.source_url ?? 'Corpus kaydi'}</p>
+                  <p className="text-sm font-medium text-slate-800">{item.citation ?? item.source_url ?? 'Corpus kaydı'}</p>
                   <p className="mt-1 break-all text-xs text-slate-600">{item.source_url ?? 'n/a'}</p>
                   <p className="mt-1 text-xs text-slate-500">
                     {item.latest_created_at ? `Guncelleme: ${formatDateTR(item.latest_created_at)}` : 'Guncelleme: n/a'}
@@ -576,7 +576,7 @@ export default function CorpusPage() {
           ) : isReviewQueueError ? (
             <p className="text-sm text-red-700">{reviewQueueError?.message ?? 'Review queue okunamadi.'}</p>
           ) : reviewItems.length === 0 ? (
-            <p className="text-sm text-slate-600">Review queue kaydi bulunamadi.</p>
+            <p className="text-sm text-slate-600">Review queue kaydı bulunamadı.</p>
           ) : (
             <ul className="space-y-3">
               {reviewItems.map((ticket) => {
@@ -639,7 +639,7 @@ export default function CorpusPage() {
                           onChange={(event) => updateReviewDraft(ticket.id, { reviewer_feedback: event.target.value })}
                           rows={3}
                           disabled={isBusy}
-                          placeholder="reviewer_feedback (close icin zorunlu)"
+                          placeholder="reviewer_feedback (close için zorunlu)"
                           className="w-full resize-y rounded-md border border-input bg-white px-3 py-2 text-sm text-slate-700"
                         />
                         <div className="flex flex-wrap items-center gap-2">

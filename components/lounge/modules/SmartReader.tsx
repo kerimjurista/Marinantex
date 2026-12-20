@@ -1,8 +1,9 @@
 'use client';
 
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Clock, ChevronRight, RefreshCw } from 'lucide-react';
+import { htmlToSafeText } from '@/lib/security/html-safe-text';
 
 // ✅ DOĞRU IMPORT: data.ts dosyasından veriyi çeker
 // Eğer TypeScript 'Article' bulunamadı derse, data.ts dosyanızda "export interface Article..." olduğundan emin olun.
@@ -39,7 +40,11 @@ export default function SmartReader() {
     if (scrollRef.current) {
       const { scrollTop, scrollHeight, clientHeight } = scrollRef.current;
       const totalScroll = scrollHeight - clientHeight;
-      const currentProgress = (scrollTop / totalScroll) * 100;
+      if (totalScroll <= 0) {
+        setProgress(100);
+        return;
+      }
+      const currentProgress = Math.min(100, Math.max(0, (scrollTop / totalScroll) * 100));
       setProgress(currentProgress);
     }
   };
@@ -74,6 +79,7 @@ export default function SmartReader() {
   }
 
   const article = readingList[activeIndex];
+  const safeContent = useMemo(() => htmlToSafeText(article?.content ?? ''), [article?.content]);
 
   // Hata koruması: Eğer makale yoksa boş dön
   if (!article) return null;
@@ -121,10 +127,9 @@ export default function SmartReader() {
             transition={{ duration: 0.3 }}
             className="prose prose-invert prose-sm max-w-none"
             >
-            <div 
-                className="text-slate-300 leading-relaxed text-sm font-light tracking-wide"
-                dangerouslySetInnerHTML={{ __html: article.content }} 
-            />
+            <div className="text-slate-300 leading-relaxed text-sm font-light tracking-wide whitespace-pre-wrap">
+                {safeContent}
+            </div>
             
             <div className="mt-8 p-4 bg-blue-500/10 rounded-xl border border-blue-500/20 text-center">
                 <p className="text-blue-200 text-xs font-bold">🎉 Okumayı Tamamladınız</p>

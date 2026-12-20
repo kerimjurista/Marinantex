@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { createAdminClient } from '@/utils/supabase/admin';
+import { isSupabaseMissingTableError } from '@/lib/portal/supabase-error';
 
 export interface PortalAuditEventInput {
   tenantId: string;
@@ -47,7 +48,7 @@ export async function writePortalAuditEvent(input: PortalAuditEventInput): Promi
     return;
   }
 
-  if (result.error.code !== '42P01') {
+  if (!isSupabaseMissingTableError(result.error)) {
     throw result.error;
   }
 
@@ -68,4 +69,3 @@ export async function writePortalAuditEvent(input: PortalAuditEventInput): Promi
     },
   });
 }
-

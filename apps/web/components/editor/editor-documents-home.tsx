@@ -52,15 +52,15 @@ interface DocumentListItem {
 const LOCAL_DOCUMENT_INDEX_KEY = "editor-unified:document-index";
 const MAX_LOCAL_INDEX_SIZE = 60;
 const REMOTE_LIST_UNAVAILABLE_WITH_LOCAL =
-  "Uzak belge listesi su an alinamiyor; yerel belgeler gosteriliyor.";
+  "Uzak belge listesi şu an alınamıyor; yerel belgeler gösteriliyor.";
 const REMOTE_LIST_UNAVAILABLE_EMPTY =
-  "Uzak belge listesine erisilemiyor. Oturum acik degilse tekrar giris yapip yeniden deneyin.";
+  "Uzak belge listesine erişilemiyor. Oturum açık değilse tekrar giriş yapıp yeniden deneyin.";
 const STATUS_FILTERS: Array<{ id: StatusFilter; label: string }> = [
-  { id: "ALL", label: "Tum Belgeler" },
+  { id: "ALL", label: "Tüm Belgeler" },
   { id: "DRAFT", label: "Taslaklar" },
-  { id: "REVIEW", label: "Incelemede" },
+  { id: "REVIEW", label: "İncelemede" },
   { id: "FINAL", label: "Final" },
-  { id: "ARCHIVED", label: "Arsiv" },
+  { id: "ARCHIVED", label: "Arşiv" },
 ];
 
 const INITIAL_EDITOR_CONTENT = {
@@ -68,7 +68,7 @@ const INITIAL_EDITOR_CONTENT = {
   content: [
     {
       type: "paragraph",
-      content: [{ type: "text", text: "Belge metnini yazin..." }],
+      content: [{ type: "text", text: "Belge metnini yazın..." }],
     },
   ],
 } as const;
@@ -330,7 +330,7 @@ export function EditorDocumentsHome() {
       });
 
       if (!response.ok) {
-        throw new Error(`Belge listesi alinamadi (${response.status}).`);
+        throw new Error(`Belge listesi alınamadı (${response.status}).`);
       }
 
       const text = await response.text();
@@ -345,7 +345,7 @@ export function EditorDocumentsHome() {
       if (localItems.length > 0) {
         setLoadError(REMOTE_LIST_UNAVAILABLE_WITH_LOCAL);
       } else {
-        const message = error instanceof Error ? error.message : "Belge listesi alinirken beklenmeyen hata olustu.";
+        const message = error instanceof Error ? error.message : "Belge listesi alınırken beklenmeyen hata oluştu.";
         setLoadError(message || REMOTE_LIST_UNAVAILABLE_EMPTY);
       }
     } finally {
@@ -416,7 +416,7 @@ export function EditorDocumentsHome() {
         });
 
         if (!response.ok) {
-          throw new Error(`Belge olusturulamadi (${response.status}).`);
+          throw new Error(`Belge oluşturulamadı (${response.status}).`);
         }
 
         const text = await response.text();
@@ -427,7 +427,7 @@ export function EditorDocumentsHome() {
           readFirstString(asRecord(root?.item) || {}, ["id", "documentId"]);
 
         if (!createdId) {
-          throw new Error("Belge olusturma yaniti gecersiz.");
+          throw new Error("Belge oluşturma yanıtı geçersiz.");
         }
 
         router.push(`/editor/${createdId}`);
@@ -482,7 +482,7 @@ export function EditorDocumentsHome() {
       window.localStorage.setItem(LOCAL_DOCUMENT_INDEX_KEY, JSON.stringify(nextIndex));
       router.push(`/editor/${localId}`);
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Yeni belge olusturulurken beklenmeyen hata olustu.";
+      const message = error instanceof Error ? error.message : "Yeni belge oluşturulurken beklenmeyen hata oluştu.";
       setCreateError(message);
     } finally {
       setIsCreating(false);
@@ -494,22 +494,22 @@ export function EditorDocumentsHome() {
   const quickTemplates = [
     {
       id: "blank",
-      title: "Bos Belge",
-      description: "Sifirdan temiz bir belge ile basla.",
+      title: "Boş Belge",
+      description: "Sıfırdan temiz bir belge ile başla.",
       accent: "from-slate-900 to-slate-700",
       type: "PETITION",
     },
     {
       id: "petition",
-      title: "Dilekce Taslagi",
-      description: "Mahkeme odakli profesyonel giris yapisi.",
+      title: "Dilekçe Taslağı",
+      description: "Mahkeme odaklı profesyonel giriş yapısı.",
       accent: "from-blue-800 to-blue-600",
       type: "PETITION",
     },
     {
       id: "general",
       title: "Genel Taslak",
-      description: "Hizli not, gorus veya rapor metni hazirla.",
+      description: "Hızlı not, görüş veya rapor metni hazırla.",
       accent: "from-emerald-800 to-emerald-600",
       type: "PETITION",
     },
@@ -527,8 +527,8 @@ export function EditorDocumentsHome() {
         </span>
       </div>
       <div className="mt-3 grid grid-cols-2 gap-2 text-xs text-slate-600">
-        <p>Son duzenleme: {formatDate(item.updatedAt)}</p>
-        <p>Olusturma: {formatDate(item.createdAt)}</p>
+        <p>Son düzenleme: {formatDate(item.updatedAt)}</p>
+        <p>Oluşturma: {formatDate(item.createdAt)}</p>
         <p>Tip: {item.type || "-"}</p>
         <p>Kaynak: {item.source}</p>
       </div>
@@ -536,7 +536,7 @@ export function EditorDocumentsHome() {
         href={`/editor/${encodeURIComponent(item.id)}`}
         className="mt-4 inline-flex h-9 w-full items-center justify-center rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-700 transition hover:bg-slate-50"
       >
-        Belgeyi Ac
+        Belgeyi Aç
       </Link>
     </article>
   );
@@ -556,10 +556,10 @@ export function EditorDocumentsHome() {
                 Belgeler Workspace
               </span>
               <h1 className="text-3xl font-semibold tracking-tight text-slate-900 md:text-4xl">
-                Belgelerini yonet, ara ve tek adimda duzenlemeye gec
+                Belgelerini yönet, ara ve tek adımda düzenlemeye geç
               </h1>
               <p className="text-sm leading-6 text-slate-600 md:text-base">
-                Microsoft Word ve Google Docs benzeri bir giris deneyimi ile belgelerine merkezi bir ekrandan eris.
+                Microsoft Word ve Google Docs benzeri bir giriş deneyimi ile belgelerine merkezi bir ekrandan eriş.
               </p>
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 <button
@@ -571,7 +571,7 @@ export function EditorDocumentsHome() {
                   className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-slate-900 px-5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {isCreating ? <Loader2 className="h-4 w-4 animate-spin" /> : <FilePlus2 className="h-4 w-4" />}
-                  Belge Olustur
+                  Belge Oluştur
                 </button>
                 <button
                   type="button"
@@ -606,7 +606,7 @@ export function EditorDocumentsHome() {
                 <div className="mb-2 inline-flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500 text-white">
                   <AlertTriangle className="h-4 w-4" />
                 </div>
-                <p className="text-xs text-amber-700/80">Incelemede</p>
+                <p className="text-xs text-amber-700/80">İncelemede</p>
                 <p className="text-xl font-semibold text-amber-900">{stats.reviewCount}</p>
               </div>
               <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4">
@@ -627,7 +627,7 @@ export function EditorDocumentsHome() {
               <input
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="Belge adi, durum, tip veya ID ara..."
+                placeholder="Belge adı, durum, tip veya ID ara..."
                 className="h-11 w-full rounded-xl border border-slate-300 bg-white pl-10 pr-3 text-sm text-slate-900 outline-none transition focus:border-slate-500"
               />
             </label>
@@ -653,7 +653,7 @@ export function EditorDocumentsHome() {
 
             <div className="inline-flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-medium text-slate-600">
               <SlidersHorizontal className="h-3.5 w-3.5" />
-              Bugun guncellenen: {stats.updatedTodayCount}
+              Bugün güncellenen: {stats.updatedTodayCount}
             </div>
           </div>
 
@@ -698,7 +698,7 @@ export function EditorDocumentsHome() {
                 className="group rounded-2xl border border-slate-200 bg-white p-4 text-left transition hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-[0_10px_24px_rgba(15,23,42,0.08)] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:shadow-none"
               >
                 <div className={`mb-3 inline-flex h-8 items-center rounded-lg bg-gradient-to-r px-2.5 text-[11px] font-semibold text-white ${template.accent}`}>
-                  Hazir Baslangic
+                  Hazır Başlangıç
                 </div>
                 <p className="text-sm font-semibold text-slate-900">{template.title}</p>
                 <p className="mt-1 text-xs leading-5 text-slate-600">{template.description}</p>
@@ -711,7 +711,7 @@ export function EditorDocumentsHome() {
           <section className="rounded-3xl border border-slate-200 bg-white p-8 shadow-[0_12px_32px_rgba(15,23,42,0.06)]">
             <div className="flex items-center gap-2 text-sm text-slate-600">
               <Loader2 className="h-4 w-4 animate-spin" />
-              Belgeler yukleniyor...
+              Belgeler yükleniyor...
             </div>
           </section>
         ) : null}
@@ -722,7 +722,7 @@ export function EditorDocumentsHome() {
               <AlertTriangle className="h-6 w-6" />
             </div>
             <h2 className="mt-4 text-lg font-semibold text-slate-900">Belgeler getirilemedi</h2>
-            <p className="mt-1 text-sm text-slate-600">Lutfen baglantini kontrol et ve tekrar dene.</p>
+            <p className="mt-1 text-sm text-slate-600">Lütfen bağlantını kontrol et ve tekrar dene.</p>
             <button
               type="button"
               onClick={() => {
@@ -740,8 +740,8 @@ export function EditorDocumentsHome() {
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-700">
               <FileText className="h-6 w-6" />
             </div>
-            <h2 className="mt-4 text-lg font-semibold text-slate-900">Henuz belgen yok</h2>
-            <p className="mt-1 text-sm text-slate-600">Ilk belgeni olusturarak duzenlemeye hemen baslayabilirsin.</p>
+            <h2 className="mt-4 text-lg font-semibold text-slate-900">Henüz belgen yok</h2>
+            <p className="mt-1 text-sm text-slate-600">İlk belgeni oluşturarak düzenlemeye hemen başlayabilirsin.</p>
             <button
               type="button"
               onClick={() => {
@@ -751,15 +751,15 @@ export function EditorDocumentsHome() {
               className="mt-5 inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
             >
               <FilePlus2 className="h-4 w-4" />
-              Ilk Belgeni Olustur
+              İlk Belgeni Oluştur
             </button>
           </section>
         ) : null}
 
         {showSearchEmpty ? (
           <section className="rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-[0_12px_32px_rgba(15,23,42,0.06)]">
-            <h2 className="text-lg font-semibold text-slate-900">Aramana uygun belge bulunamadi</h2>
-            <p className="mt-1 text-sm text-slate-600">Arama metnini veya filtre secimini guncelleyebilirsin.</p>
+            <h2 className="text-lg font-semibold text-slate-900">Aramana uygun belge bulunamadı</h2>
+            <p className="mt-1 text-sm text-slate-600">Arama metnini veya filtre seçimini güncelleyebilirsin.</p>
           </section>
         ) : null}
 
@@ -772,12 +772,12 @@ export function EditorDocumentsHome() {
                     <thead className="bg-slate-50/80">
                       <tr>
                         <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">Belge</th>
-                        <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">Son Duzenleme</th>
-                        <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">Olusturma</th>
+                        <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">Son Düzenleme</th>
+                        <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">Oluşturma</th>
                         <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">Durum</th>
                         <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">Tip</th>
                         <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">Kaynak</th>
-                        <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500">Islem</th>
+                        <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500">İşlem</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -801,7 +801,7 @@ export function EditorDocumentsHome() {
                               href={`/editor/${encodeURIComponent(item.id)}`}
                               className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
                             >
-                              Ac
+                              Aç
                             </Link>
                           </td>
                         </tr>
@@ -824,10 +824,10 @@ export function EditorDocumentsHome() {
         {!isLoading && filteredDocuments.length > 0 ? (
           <section className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-xs text-slate-500 shadow-[0_8px_20px_rgba(15,23,42,0.04)]">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-              <span>Toplam gorunen belge: {filteredDocuments.length}</span>
+              <span>Toplam görünen belge: {filteredDocuments.length}</span>
               <span className="inline-flex items-center gap-1">
                 <Archive className="h-3.5 w-3.5" />
-                Arsiv dahil tum kayitlar
+                Arşiv dahil tüm kayıtlar
               </span>
             </div>
           </section>

@@ -130,7 +130,7 @@ function PdfSourceRenderer({ source, href }: { source: SplitViewSource; href: st
 
   return (
     <div className="space-y-2">
-      <p className="text-xs font-medium text-slate-600">PDF Kaynak Gorunumu</p>
+      <p className="text-xs font-medium text-slate-600">PDF Kaynak Görünümü</p>
       {canRenderPdf && (
         <iframe
           src={href ?? undefined}
