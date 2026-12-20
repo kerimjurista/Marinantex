@@ -27,9 +27,6 @@ const bodySchema = z.object({
   expectedRole: z.enum(['lawyer', 'assistant', 'client']).optional(),
   nextPath: z.string().optional(),
   honeypot: z.string().optional(),
-  humanA: z.number().int().min(1).max(20),
-  humanB: z.number().int().min(1).max(20),
-  humanAnswer: z.number().int().min(0).max(40),
   formStartedAt: z.number().int().positive().optional(),
   turnstileToken: z.string().min(10).optional(),
 });
@@ -61,10 +58,6 @@ export async function POST(request: Request) {
 
   if (isLikelyBot) {
     return Response.json(genericSuccess, { status: 200 });
-  }
-
-  if (parsed.data.humanA + parsed.data.humanB !== parsed.data.humanAnswer) {
-    return Response.json({ success: false, error: 'İnsan doğrulaması başarısız oldu.' }, { status: 400 });
   }
 
   const turnstileValid = await botCheck(parsed.data.turnstileToken, 'recovery');
@@ -130,12 +123,13 @@ export async function POST(request: Request) {
     },
   });
 
-  const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail, {
-    redirectTo: redirectUrl.toString(),
-  });
-
-  if (error) {
-    return Response.json({ success: false, error: 'Şifre sıfırlama işlemi şu anda tamamlanamadı. Lütfen tekrar deneyin.' }, { status: 502 });
+  try {
+    const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail, {
+      redirectTo: redirectUrl.toString(),
+    });
+    if (error) console.warn('password_recovery_provider_failed');
+  } catch {
+    console.warn('password_recovery_provider_unavailable');
   }
 
   return Response.json(genericSuccess, { status: 200 });

@@ -75,7 +75,6 @@ export default function ClientsPage() {
   const [inviteModalOpen, setInviteModalOpen] = useState(false);
   const [inviteFullName, setInviteFullName] = useState('');
   const [inviteUsername, setInviteUsername] = useState('');
-  const [inviteTcIdentity, setInviteTcIdentity] = useState('');
   const [inviteContactName, setInviteContactName] = useState('');
   const [invitePhone, setInvitePhone] = useState('');
   const [invitePartyType, setInvitePartyType] = useState<'' | 'plaintiff' | 'defendant' | 'consultant'>('');
@@ -381,7 +380,6 @@ export default function ClientsPage() {
         body: JSON.stringify({
           fullName: inviteFullName.trim(),
           username: normalizedInviteUsername || undefined,
-          tcIdentity: inviteTcIdentity.trim() || undefined,
           contactName: inviteContactName.trim() || undefined,
           phone: invitePhone.trim() || undefined,
           partyType: invitePartyType || undefined,
@@ -401,7 +399,6 @@ export default function ClientsPage() {
       setInviteUrl(payload.inviteUrl ?? null);
       setInviteFullName('');
       setInviteUsername('');
-      setInviteTcIdentity('');
       setInviteContactName('');
       setInvitePhone('');
       setInvitePartyType('');
@@ -420,7 +417,6 @@ export default function ClientsPage() {
     setInviteModalOpen(false);
     setInviteFullName('');
     setInviteUsername('');
-    setInviteTcIdentity('');
     setInviteContactName('');
     setInvitePhone('');
     setInvitePartyType('');
@@ -850,16 +846,7 @@ export default function ClientsPage() {
                     ) : null}
                   </div>
                   <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                    <div>
-                      <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">
-                        TC / VKN (Opsiyonel)
-                      </label>
-                      <Input
-                        value={inviteTcIdentity}
-                        onChange={(event) => setInviteTcIdentity(event.target.value)}
-                        placeholder="12345678901"
-                      />
-                    </div>
+                    
                     <div>
                       <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">
                         İletişim Kişisi (Opsiyonel)

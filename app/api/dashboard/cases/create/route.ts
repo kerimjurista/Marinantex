@@ -17,7 +17,7 @@ const createCaseSchema = z.object({
   clientDetails: z
     .object({
       fullName: z.string().trim().max(120).optional(),
-      tcIdentity: z.string().trim().max(32).optional(),
+      tcIdentity: z.string().max(0, "Kimlik numarası kaydı kapalı.").optional(),
       contactName: z.string().trim().max(120).optional(),
       email: z.string().email().optional(),
       phone: z.string().trim().max(40).optional(),

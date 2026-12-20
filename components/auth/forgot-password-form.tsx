@@ -7,8 +7,6 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 
 interface ForgotPasswordFormProps {
-  humanA: number;
-  humanB: number;
   expectedRole?: 'lawyer' | 'assistant' | 'client';
   nextPath?: string;
   initialEmail?: string;
@@ -22,10 +20,9 @@ function isSafeNext(nextPath: string | undefined): nextPath is string {
   return nextPath.startsWith('/') && !nextPath.startsWith('//') && !nextPath.startsWith('/api');
 }
 
-export function ForgotPasswordForm({ humanA, humanB, expectedRole, nextPath, initialEmail = '' }: ForgotPasswordFormProps) {
+export function ForgotPasswordForm({ expectedRole, nextPath, initialEmail = '' }: ForgotPasswordFormProps) {
   const [proof,setProof]=useState('');
   const [email, setEmail] = useState(initialEmail);
-  const [humanAnswer, setHumanAnswer] = useState('');
   const [isPending, setIsPending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [formStartedAt] = useState(() => Date.now());
@@ -56,14 +53,8 @@ export function ForgotPasswordForm({ humanA, humanB, expectedRole, nextPath, ini
 
     try {
       const normalizedEmail = email.trim().toLowerCase();
-      if (!normalizedEmail) {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
         setMessage('Lütfen geçerli bir e-posta adresi girin.');
-        return;
-      }
-
-      const numericHumanAnswer = Number.parseInt(humanAnswer.trim(), 10);
-      if (!Number.isFinite(numericHumanAnswer)) {
-        setMessage('İnsan doğrulaması için güvenlik sorusunu yanıtlayın.');
         return;
       }
 
@@ -81,9 +72,6 @@ export function ForgotPasswordForm({ humanA, humanB, expectedRole, nextPath, ini
           expectedRole,
           nextPath: safeNext || undefined,
           honeypot: honeypotValue,
-          humanA,
-          humanB,
-          humanAnswer: numericHumanAnswer,
           formStartedAt,
           turnstileToken: turnstileToken || undefined,
         }),
@@ -109,7 +97,7 @@ export function ForgotPasswordForm({ humanA, humanB, expectedRole, nextPath, ini
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-3">
+    <form noValidate onSubmit={handleSubmit} className="space-y-3">
 
       <Input
         name="email"
@@ -119,20 +107,6 @@ export function ForgotPasswordForm({ humanA, humanB, expectedRole, nextPath, ini
         onChange={(event) => setEmail(event.target.value)}
         required
       />
-      <div className="space-y-2">
-        <label className="block text-xs font-medium text-[var(--main-muted,var(--secondary))]">
-          İnsan doğrulaması: {humanA} + {humanB} = ?
-        </label>
-        <Input
-          name="humanAnswer"
-          inputMode="numeric"
-          pattern="[0-9]*"
-          placeholder="Sonucu girin"
-          value={humanAnswer}
-          onChange={(event) => setHumanAnswer(event.target.value)}
-          required
-        />
-      </div>
       <BotCheck action="recovery" cycle={isPending} onToken={setProof} />
       <Input
         name="website"

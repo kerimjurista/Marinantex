@@ -35,8 +35,6 @@ export default async function ForgotPasswordPage({ searchParams }: ForgotPasswor
         expectedRole={expectedRole}
         nextPath={params.next}
         initialEmail={params.email}
-        humanA={Math.floor(Math.random() * 8) + 2}
-        humanB={Math.floor(Math.random() * 8) + 2}
       />
     </AuthCinematicShell>
   );
