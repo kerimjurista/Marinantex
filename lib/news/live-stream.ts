@@ -1,5 +1,5 @@
 import 'server-only';
-import { publishable } from './publication';
+import { publishable, publicationDate } from './publication';
 
 import { createHash } from 'node:crypto';
 import { generateObject } from 'ai';
@@ -419,14 +419,6 @@ function readAtomLink(block: string) {
   return hrefMatch ? decodeXmlEntities(hrefMatch[1]).trim() : '';
 }
 
-function toIsoDate(dateText: string) {
-  const parsed = Date.parse(dateText);
-  if (Number.isNaN(parsed)) {
-    return new Date().toISOString();
-  }
-  return new Date(parsed).toISOString();
-}
-
 function trimSummary(summary: string) {
   if (summary.length <= 280) {
     return summary;
@@ -626,7 +618,7 @@ function parseRssOrAtom(xmlText: string, fallbackSourceName: string, fallbackSou
         const link = decodeXmlEntities(readSingleTag(block, 'link'));
         const descriptionRaw = readSingleTag(block, 'description');
         const contentEncodedRaw = readSingleTag(block, 'content:encoded');
-        const publishedAt = toIsoDate(readSingleTag(block, 'pubDate') || readSingleTag(block, 'dc:date'));
+        const publishedAt = publicationDate(readSingleTag(block, 'pubDate') || readSingleTag(block, 'dc:date'));
         const sourceTagRaw = readSingleTag(block, 'source');
         const sourceTagName = stripHtml(sourceTagRaw);
         const sourceTagUrlMatch = block.match(/<source\b[^>]*url="([^"]+)"/i);
@@ -637,9 +629,9 @@ function parseRssOrAtom(xmlText: string, fallbackSourceName: string, fallbackSou
         const extractedHref = extractFirstHref(descriptionRaw);
         // Prefer feed-level link first (Google News shell URL) so we can decode to the
         // actual article URL later; description href is only a fallback.
-        const bestLink = link || extractedHref || fallbackSourceUrl;
+        const bestLink = link || extractedHref;
 
-        if (!title || !bestLink) {
+        if (!publishedAt || !title || !bestLink) {
           return null;
         }
 
@@ -676,10 +668,10 @@ function parseRssOrAtom(xmlText: string, fallbackSourceName: string, fallbackSou
       const summary = trimSummary(normalizeWhitespace(stripHtml(summaryRaw || contentRaw || title)));
       const detailText = normalizeWhitespace(stripHtml(contentRaw || summaryRaw || summary));
       const highlights = buildHighlights(title, summary, detailText);
-      const link = readAtomLink(block) || fallbackSourceUrl;
-      const publishedAt = toIsoDate(readSingleTag(block, 'updated') || readSingleTag(block, 'published'));
+      const link = readAtomLink(block);
+      const publishedAt = publicationDate(readSingleTag(block, 'published') || readSingleTag(block, 'updated'));
 
-      if (!title || !link) {
+      if (!publishedAt || !title || !link) {
         return null;
       }
 
@@ -2218,7 +2210,7 @@ async function enrichSingleRawItem(item: RawFeedItem, aiSummaryBudget: { remaini
     return {
       ...item,
       link: resolvedLink,
-      sourceUrl: resolvedLink,
+      sourceUrl: item.sourceUrl,
       summary: currentSummary,
       detailText: currentDetailText,
       highlights: item.highlights?.length ? item.highlights : fallbackHighlights,

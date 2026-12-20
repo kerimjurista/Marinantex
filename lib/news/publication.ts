@@ -11,3 +11,9 @@ export function publishable(item: {sourceId: string; sourceUrl:string; link:stri
       /^https?:$/.test(u.protocol) && !/(^|\.)(x\.com|twitter\.com|t\.co|twimg\.com)\.?$/i.test(u.hostname));
   } catch { return false; }
 }
+
+// Missing dates must not turn an archived article into breaking news.
+export function publicationDate(raw: string) {
+  const timestamp = Date.parse(raw);
+  return Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : null;
+}

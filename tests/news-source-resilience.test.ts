@@ -37,3 +37,9 @@ it('accepts news articles but excludes social sources, homepages and stale badge
  expect(isRecentPublication('2026-11-01',now)).toBe(false);
  expect(isRecentPublication('2026-12-22',now)).toBe(false);
 });
+import { publicationDate } from '../lib/news/publication';
+it('does not invent publication times for malformed feeds',()=>{
+ expect(publicationDate('')).toBeNull();
+ expect(publicationDate('tarih yok')).toBeNull();
+ expect(publicationDate('2026-12-20T01:00:00+03:00')).toBe('2026-12-19T22:00:00.000Z');
+});
