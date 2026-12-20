@@ -178,5 +178,5 @@ export const SIDEBAR_DENSITY_OPTIONS: Array<{ value: SidebarDensitySetting; labe
 
 export const CONTRAST_LEVEL_OPTIONS: Array<{ value: ContrastLevelSetting; label: string }> = [
   { value: 'normal', label: 'Normal' },
-  { value: 'high', label: 'High' },
+  { value: 'high', label: 'Yüksek' },
 ];

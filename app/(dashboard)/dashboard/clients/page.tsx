@@ -267,7 +267,7 @@ export default function ClientsPage() {
       }
       setDraftActionMessage(
         status === 'approved'
-          ? 'Taslak avukat onayi ile onaylandi.'
+          ? 'Avukat taslağı onayladı.'
           : status === 'archived'
             ? 'Taslak arsivlendi.'
             : 'Taslak yeniden düzenleme moduna alındı.',
@@ -549,7 +549,7 @@ export default function ClientsPage() {
                                 variant="outline"
                                 onClick={() => openClientCases(item.id, item.fullName)}
                               >
-                                Dosyalari
+                                Dosyaları
                               </Button>
                               <Button
                                 type="button"
@@ -563,13 +563,13 @@ export default function ClientsPage() {
                                   setSendAsEmail(true);
                                 }}
                               >
-                                Mesaj Gönder
+                                {guest ? 'Mesaj gönderme yakında' : 'Mesaj Gönder'}
                               </Button>
                             </div>
                           </td>
                           <td className="px-4 py-3">
                             <div className="space-y-1 text-xs text-slate-600">
-                              <p>Client Ref: {item.publicRefCode ?? '-'}</p>
+                              <p>Müvekkil kodu · {item.publicRefCode ?? '-'}</p>
                               <p>Dosya No: {item.fileNo ?? '-'}</p>
                             </div>
                           </td>
@@ -680,7 +680,7 @@ export default function ClientsPage() {
                       Müvekkil Taslaklari (AI)
                     </p>
                     <p className="text-xs text-blue-700/80">
-                      Müvekkile gitmeden önce avukat onayi zorunludur. (MVP: otomatik gonderim yok)
+                      Gönderim için avukat onayı gerekir.
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
@@ -763,7 +763,7 @@ export default function ClientsPage() {
                         <div className="mt-1 text-[11px] text-slate-500">
                           trace: msg={draft.sourceMessageId ? draft.sourceMessageId.slice(0, 8) : '-'} - out=
                           {draft.sourceSavedOutputId ? draft.sourceSavedOutputId.slice(0, 8) : '-'}
-                          {draft.ownerName ? ` - olusturan: ${draft.ownerName}` : ''}
+                          {draft.ownerName ? ` - oluşturan: ${draft.ownerName}` : ''}
                         </div>
 
                         <div className="mt-2 flex flex-wrap gap-2">
