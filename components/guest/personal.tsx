@@ -4,7 +4,9 @@ import { NobleraiPreferences } from '@/components/settings/noblerai-preferences'
 import { useGuest } from './context';
 import { AppearanceSettingsPanel } from '@/components/settings/appearance-settings-panel';
 
-type Row = { label: string; minutes: number; amount: number };
+const currency = new Intl.NumberFormat('tr-TR', {style:'currency',currency:'TRY'});
+const entryTypes = ['Ücret', 'Tahsilat', 'Masraf'];
+type Row = { caseId?: string; kind?: string; label: string; minutes: number; amount: number };
 export function Personal({ route }: { route: string }) {
   const g = useGuest()!;
   const id = 'lexlieu.tab.' + route + '.' + (g.memberId || 'guest');
@@ -63,9 +65,7 @@ export function Personal({ route }: { route: string }) {
           {billing && (
             <strong>
               {rows.reduce((n, r) => n + r.minutes, 0)} dk ·{' '}
-              {rows
-                .reduce((n, r) => n + r.amount, 0)
-                .toLocaleString('tr-TR', { style: 'currency', currency: 'TRY' })}
+              {entryTypes.map(kind=><span key={kind} className="mr-3">{kind} {currency.format(rows.filter(r=>(r.kind || 'Tahsilat')===kind).reduce((n,r)=>n+Math.round(r.amount*100),0)/100)}</span>)}
             </strong>
           )}
           <form
@@ -76,6 +76,8 @@ export function Personal({ route }: { route: string }) {
                 label: String(f.get('label')).trim(),
                 minutes: Number(f.get('minutes')),
                 amount: Number(f.get('amount')),
+                kind: String(f.get('kind') || 'Tahsilat'),
+                caseId: String(f.get('caseId') || ''),
               };
               if (!row.label) return;
               save(profile ? [row] : [row, ...rows]);
@@ -89,11 +91,21 @@ export function Personal({ route }: { route: string }) {
             {billing && (
               <>
                 <label>
+                  Dosya
+                  <select name="caseId"><option value="">Dosyaya bağlı değil</option>
+                    {g.files().map(file=><option key={file.id} value={file.id}>{file.title}</option>)}
+                  </select>
+                </label>
+                <label>
+                  Kayıt türü
+                  <select name="kind" defaultValue="Tahsilat">{entryTypes.map(kind=><option key={kind}>{kind}</option>)}</select>
+                </label>
+                <label>
                   Süre (dk)
                   <input type="number" min={0} name="minutes" required />
                 </label>
                 <label>
-                  Tahsilat (₺)
+                  Tutar (₺)
                   <input type="number" min={0} step="0.01" name="amount" required />
                 </label>
               </>
@@ -103,7 +115,7 @@ export function Personal({ route }: { route: string }) {
           {rows.map((r, i) => (
             <div className="flex items-center justify-between gap-2" key={i}>
               <span>
-                {r.label} {billing && ' · ' + r.minutes + ' dk · ' + r.amount + ' ₺'}
+                {r.label} {billing && ' · ' + r.minutes + ' dk · ' + (r.kind || 'Tahsilat') + ' · ' + currency.format(r.amount) + (r.caseId ? ' · ' + (g.files().find(file=>file.id===r.caseId)?.title || 'Dosya bulunamadı') : '')}
               </span>
               <button onClick={() => save(rows.filter((_, j) => i !== j))}>Kaldır</button>
             </div>
