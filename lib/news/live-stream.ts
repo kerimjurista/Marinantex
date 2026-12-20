@@ -98,13 +98,13 @@ const GOOGLE_NEWS_SOURCES: DomainSourceConfig[] = [
   { id: 'epdk', name: 'EPDK', domain: 'epdk.gov.tr', websiteUrl: 'https://www.epdk.gov.tr', searchTerms: ['enerji', 'duzenleme', 'duyuru'] },
   { id: 'btk', name: 'BTK', domain: 'btk.gov.tr', websiteUrl: 'https://www.btk.gov.tr', searchTerms: ['elektronik haberlesme', 'duzenleme', 'duyuru'] },
   { id: 'tcmb', name: 'TCMB', domain: 'tcmb.gov.tr', websiteUrl: 'https://www.tcmb.gov.tr', searchTerms: ['duzenleme', 'karar', 'finans'] },
-  { id: 'ticaret', name: 'Ticaret Bakanligi', domain: 'ticaret.gov.tr', websiteUrl: 'https://www.ticaret.gov.tr', searchTerms: ['eticaret', 'duzenleme', 'duyuru'] },
-  { id: 'gib', name: 'Gelir Idaresi Baskanligi', domain: 'gib.gov.tr', websiteUrl: 'https://www.gib.gov.tr', searchTerms: ['teblig', 'vergi', 'duyuru'] },
+  { id: 'ticaret', name: 'Ticaret Bakanlığı', domain: 'ticaret.gov.tr', websiteUrl: 'https://www.ticaret.gov.tr', searchTerms: ['eticaret', 'duzenleme', 'duyuru'] },
+  { id: 'gib', name: 'Gelir İdaresi Başkanlığı', domain: 'gib.gov.tr', websiteUrl: 'https://www.gib.gov.tr', searchTerms: ['teblig', 'vergi', 'duyuru'] },
   { id: 'sgk', name: 'SGK', domain: 'sgk.gov.tr', websiteUrl: 'https://www.sgk.gov.tr', searchTerms: ['genelge', 'duyuru', 'sigorta'] },
   { id: 'barobirlik', name: 'Türkiye Barolar Birliği', domain: 'barobirlik.org.tr', websiteUrl: 'https://www.barobirlik.org.tr', searchTerms: ['duyuru', 'meslek', 'hukuk'] },
-  { id: 'kik', name: 'Kamu Ihale Kurumu', domain: 'kik.gov.tr', websiteUrl: 'https://www.kik.gov.tr', searchTerms: ['ihale', 'teblig', 'duyuru'] },
+  { id: 'kik', name: 'Kamu İhale Kurumu', domain: 'kik.gov.tr', websiteUrl: 'https://www.kik.gov.tr', searchTerms: ['ihale', 'teblig', 'duyuru'] },
   { id: 'sayistay', name: 'Sayıştay', domain: 'sayistay.gov.tr', websiteUrl: 'https://www.sayistay.gov.tr', searchTerms: ['karar', 'rapor', 'duyuru'] },
-  { id: 'enerji-bakanligi', name: 'Enerji Bakanligi', domain: 'enerji.gov.tr', websiteUrl: 'https://www.enerji.gov.tr', searchTerms: ['enerji', 'duzenleme', 'duyuru'] },
+  { id: 'enerji-bakanligi', name: 'Enerji ve Tabii Kaynaklar Bakanlığı', domain: 'enerji.gov.tr', websiteUrl: 'https://www.enerji.gov.tr', searchTerms: ['enerji', 'duzenleme', 'duyuru'] },
 ];
 const GOOGLE_NEWS_QUERY_SOURCES: GoogleQuerySourceConfig[] = [
   {

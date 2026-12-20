@@ -1,5 +1,6 @@
 'use client';
 
+import { displayPortalText } from '@/lib/portal/display-text';
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -69,7 +70,7 @@ export function PortalHearingCalendar() {
                     {item.caseFileNo ? ` • Dosya No: ${item.caseFileNo}` : ''}
                   </p>
                   {item.location ? <p className="mt-1 text-xs text-slate-500">Yer: {item.location}</p> : null}
-                  {item.description ? <p className="mt-1 text-xs text-slate-600">{item.description}</p> : null}
+                  {item.description ? <p className="mt-1 text-xs text-slate-600">{displayPortalText(item.description)}</p> : null}
                   <div className="mt-2">
                     {item.googleCalendarUrl ? (
                       <Button

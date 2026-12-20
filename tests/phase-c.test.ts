@@ -17,3 +17,9 @@ it('keeps the inclusive judicial recess when the holiday service is offline',asy
   expect(items[0].date).toBe('2026-07-20');
   expect(items[42].date).toBe('2026-08-31');
 });
+
+import { displayPortalText } from '../lib/portal/display-text';
+it('only hides the internal prefix, preserving user-entered content',()=>{
+  expect(displayPortalText('[PORTAL_DEMO_V2] Örnek')).toBe('Örnek');
+  expect(displayPortalText('Alıntı [PORTAL_DEMO_V2]')).toBe('Alıntı [PORTAL_DEMO_V2]');
+});

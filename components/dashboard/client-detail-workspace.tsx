@@ -1,5 +1,6 @@
 ﻿'use client';
 
+import { displayPortalText } from '@/lib/portal/display-text';
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import type { Route } from 'next';
@@ -319,7 +320,7 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
                           </Link>
                         ) : null}
                       </div>
-                      <p className="whitespace-pre-wrap text-sm text-slate-800">{message.body}</p>
+                      <p className="whitespace-pre-wrap text-sm text-slate-800">{displayPortalText(message.body)}</p>
                       <div className="mt-2 flex flex-wrap gap-1 text-[11px] text-slate-600">
                         {message.deliveries.map((delivery) => (
                           <span key={delivery.id} className="rounded-full border border-slate-200 bg-white px-2 py-0.5">

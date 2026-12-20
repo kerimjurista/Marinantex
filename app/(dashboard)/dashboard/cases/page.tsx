@@ -1,4 +1,5 @@
 ﻿'use client';
+import { displayPortalText } from '@/lib/portal/display-text';
 import { WorkspaceDialog } from '@/components/ui/workspace-dialog';
 
 import { todayKey } from '@/lib/date';
@@ -1464,7 +1465,7 @@ function CasesPageContent() {
                 <ul className="max-h-40 space-y-2 overflow-y-auto text-xs">
                   {noteHistory.map((note) => (
                     <li key={note.id} className="rounded-md border border-slate-200 bg-slate-50 p-2">
-                      <p className="text-slate-700">{note.message}</p>
+                      <p className="text-slate-700">{displayPortalText(note.message)}</p>
                       <p className="mt-1 text-[11px] text-slate-500" suppressHydrationWarning>
                         {formatDateTR(note.created_at)} · {note.is_public_to_client ? 'Müvekkil görünür' : 'Dahili'}
                       </p>

@@ -1,5 +1,6 @@
 ﻿'use client';
 
+import { displayPortalText } from '@/lib/portal/display-text';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import type { Route } from 'next';
@@ -637,7 +638,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
                         </div>
                       </div>
                       <p className="text-sm font-medium text-slate-900">{item.title}</p>
-                      {item.description ? <p className="text-sm text-slate-700">{item.description}</p> : null}
+                      {item.description ? <p className="text-sm text-slate-700">{displayPortalText(item.description)}</p> : null}
                     </li>
                   ))}
                 </ul>

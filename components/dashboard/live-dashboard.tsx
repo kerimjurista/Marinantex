@@ -653,6 +653,8 @@ export function LiveDashboard() {
                 );
               })}
             </div>
+            {isMiniCalendarLoading ? <div role="status" className="mt-2 h-10 rounded-lg bg-slate-100 motion-safe:animate-pulse">
+              <span className="sr-only">Takvim işaretleri yükleniyor…</span></div> :
             <div className="space-y-1 pt-1 text-[11px] text-slate-500">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-1">
@@ -674,8 +676,7 @@ export function LiveDashboard() {
                   Diğer ({miniCalendarData?.dayCounts.other ?? 0})
                 </span>
               </div>
-              {isMiniCalendarLoading ? <p>Takvim işaretleri yükleniyor...</p> : null}
-            </div>
+            </div>}
 
             <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-3">
               <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Seçili Gün</p>

@@ -664,7 +664,7 @@ function DashboardTasksPageContent() {
             ) : null}
           </div>
 
-          {statusMessage ? <p className="text-xs text-slate-600">{statusMessage}</p> : null}
+          {statusMessage ? <p role="status" className="text-xs text-slate-600">{statusMessage}</p> : null}
 
           {isTasksLoading ? (
             <div className="space-y-2">

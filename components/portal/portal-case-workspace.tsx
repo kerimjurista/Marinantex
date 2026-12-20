@@ -1,5 +1,6 @@
 'use client';
 
+import { displayPortalText } from '@/lib/portal/display-text';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -211,7 +212,7 @@ export function PortalCaseWorkspace({ caseId }: PortalCaseWorkspaceProps) {
                 {timelineItems.map((item) => (
                   <li key={item.id} className="rounded-md border border-border p-3">
                     <p className="font-medium text-slate-900">{item.title}</p>
-                    {item.description ? <p className="mt-1 text-slate-700">{item.description}</p> : null}
+                    {item.description ? <p className="mt-1 text-slate-700">{displayPortalText(item.description)}</p> : null}
                     <p className="mt-1 text-xs text-slate-500" suppressHydrationWarning>
                       {formatDateTR(item.createdAt)}
                     </p>
@@ -274,7 +275,7 @@ export function PortalCaseWorkspace({ caseId }: PortalCaseWorkspaceProps) {
               <ul className="space-y-2 text-sm">
                 {messages.map((item) => (
                   <li key={item.id} className="rounded-md border border-border p-3">
-                    <p className="text-slate-800">{item.body}</p>
+                    <p className="text-slate-800">{displayPortalText(item.body)}</p>
                     {item.attachments?.length ? (
                       <ul className="mt-2 space-y-1 text-xs">
                         {item.attachments.map((attachment) => (

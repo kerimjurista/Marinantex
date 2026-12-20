@@ -136,7 +136,7 @@ export default function InvitesPage() {
             </div>
           ) : null}
 
-          {message ? <p className="mt-3 text-sm text-slate-700">{message}</p> : null}
+          {message ? <p role="status" className="mt-3 text-sm text-slate-700">{message}</p> : null}
         </CardContent>
       </Card>
 

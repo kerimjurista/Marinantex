@@ -1,5 +1,6 @@
 'use client';
 
+import { displayPortalText } from '@/lib/portal/display-text';
 import { useQuery } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -39,7 +40,7 @@ export function PortalAnnouncements() {
         {data.map((item) => (
           <div key={item.id} className="rounded-md border border-border bg-slate-50 p-3">
             <p className="font-medium text-slate-900">{item.title}</p>
-            <p className="mt-1 text-sm text-slate-700">{item.body}</p>
+            <p className="mt-1 text-sm text-slate-700">{displayPortalText(item.body)}</p>
           </div>
         ))}
       </CardContent>

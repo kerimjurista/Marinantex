@@ -116,7 +116,7 @@ export function ForgotPasswordForm({ expectedRole, nextPath, initialEmail = '' }
         aria-hidden="true"
         className="pointer-events-none absolute -left-[9999px] top-auto h-0 w-0 border-0 p-0 opacity-0"
       />
-      {message ? <p className="text-sm text-[var(--main-muted,var(--secondary))]">{message}</p> : null}
+      {message ? <p role="status" className="text-sm text-[var(--main-muted,var(--secondary))]">{message}</p> : null}
       <Button type="submit" className="auth-cta w-full" disabled={isPending || (needsCheck && !proof)}>
         {isPending ? 'Gönderiliyor...' : 'Şifre Sıfırlama Linki Gönder'}
       </Button>

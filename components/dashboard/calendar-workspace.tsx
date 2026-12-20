@@ -1,4 +1,5 @@
 'use client';
+import { displayPortalText } from '@/lib/portal/display-text';
 import { calendarDates,formatDateTR } from '@/lib/date';
 import { todayKey, timeZone, istanbulDate } from '@/lib/date';
 import {useGuest} from '@/components/guest/context';
@@ -455,7 +456,7 @@ function buildGoogleCalendarUrl(item: CalendarListItem) {
   url.searchParams.append('action', 'TEMPLATE');
   url.searchParams.append('text', item.title);
   url.searchParams.append('dates', calendarDates(item.when, item.source === 'holiday'));
-  url.searchParams.append('details', `${item.caseTitle}${item.description ? `\n\n${item.description}` : ''}`);
+  url.searchParams.append('details', `${item.caseTitle}${item.description ? `\n\n${displayPortalText(item.description)}` : ''}`);
 
   return url.toString();
 }
@@ -2258,7 +2259,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                         {selectedCalendarItem.caseTitle}
                         {selectedCalendarItem.caseFileNo ? ` - Dosya No: ${selectedCalendarItem.caseFileNo}` : ''}
                       </p>
-                      {selectedCalendarItem.description ? <p className="text-xs text-slate-700">{selectedCalendarItem.description}</p> : null}
+                      {selectedCalendarItem.description ? <p className="text-xs text-slate-700">{displayPortalText(selectedCalendarItem.description)}</p> : null}
                       {selectedCalendarItem.assigneeName ? <p className="text-xs text-slate-600">Sorumlu: {selectedCalendarItem.assigneeName}</p> : null}
                       {selectedCalendarItem.taskType ? (
                         <p className="text-xs text-slate-600">Görev Tipi: {taskTypeLabel(selectedCalendarItem.taskType)}</p>
@@ -2540,7 +2541,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                             {item.caseTitle}
                             {item.caseFileNo ? ` - Dosya No: ${item.caseFileNo}` : ''}
                           </p>
-                          {item.description ? <p className="text-sm text-slate-700">{item.description}</p> : null}
+                          {item.description ? <p className="text-sm text-slate-700">{displayPortalText(item.description)}</p> : null}
                           <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
                             {item.assigneeName ? <span>Sorumlu: {item.assigneeName}</span> : null}
                             {item.taskType ? <span>Tip: {taskTypeLabel(item.taskType)}</span> : null}
