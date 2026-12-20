@@ -63,7 +63,10 @@ export class DocumentsController {
       query.matterId = requestedMatterId;
     }
 
-    return this.documentsService.list(req.tenantId!, query);
+    return this.documentsService.list(req.tenantId!, query, {
+      actorUserId: req.user!.sub,
+      actorRole: req.user!.role,
+    });
   }
 
   @Post()

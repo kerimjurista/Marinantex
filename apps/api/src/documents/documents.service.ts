@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { createHash } from "crypto";
-import type { DocumentStatus, Prisma } from "@prisma/client";
+import type { DocumentStatus, Prisma, UserRole } from "@prisma/client";
 import { AuditService } from "../audit/audit.service";
 import { PrismaService } from "../prisma/prisma.service";
 import type { AutosaveDocumentDto } from "./dto/autosave-document.dto";
@@ -102,7 +102,11 @@ export class DocumentsService {
     return created;
   }
 
-  async list(tenantId: string, query: ListDocumentsQueryDto) {
+  async list(
+    tenantId: string,
+    query: ListDocumentsQueryDto,
+    actor: { actorUserId: string; actorRole: UserRole },
+  ) {
     const take = Math.min(query.limit ?? 20, 100);
     const matterId = query.matterId?.trim() || undefined;
 
@@ -110,6 +114,7 @@ export class DocumentsService {
       tenantId,
       status: query.status,
       type: query.type,
+      ownerId: actor.actorUserId,
       ...(matterId
         ? {
             OR: [

@@ -1,4 +1,11 @@
-type MarkType = "bold" | "italic" | "underline" | "strike" | "link";
+type MarkType =
+  | "bold"
+  | "italic"
+  | "underline"
+  | "strike"
+  | "link"
+  | "textStyle"
+  | "highlight";
 
 interface MarkNode {
   type?: MarkType | string;
@@ -28,7 +35,18 @@ interface PageMeta {
   headerText: string;
   footerText: string;
   showPageNumbers: boolean;
+  pageOrientation: "portrait" | "landscape";
+  pageMarginPreset: "normal" | "narrow" | "wide";
 }
+
+const PAGE_MARGIN_PRESETS_MM: Record<
+  PageMeta["pageMarginPreset"],
+  { top: number; right: number; bottom: number; left: number }
+> = {
+  normal: { top: 24, right: 20, bottom: 24, left: 20 },
+  narrow: { top: 12, right: 12, bottom: 12, left: 12 },
+  wide: { top: 30, right: 25, bottom: 30, left: 25 },
+};
 
 function escapeHtml(value: string): string {
   return value
@@ -96,7 +114,7 @@ function openTag(type: string, attrs?: Record<string, unknown>): string {
     return "<ul>";
   }
   if (type === "orderedList") {
-    return `<ol${orderedListStyle(attrs)}>`;
+    return `<ol${orderedListAttributes(attrs)}>`;
   }
   if (type === "listItem") {
     return "<li>";
@@ -148,8 +166,11 @@ function alignStyle(attrs?: Record<string, unknown>): string {
   return "";
 }
 
-function orderedListStyle(attrs?: Record<string, unknown>): string {
+function orderedListAttributes(attrs?: Record<string, unknown>): string {
   const listStyleType = attrs?.listStyleType;
+  const legalHierarchy =
+    attrs?.legalHierarchy === true || attrs?.legalHierarchy === "true";
+  const classAttr = legalHierarchy ? ` class="legal-numbering"` : "";
   if (
     listStyleType !== "decimal" &&
     listStyleType !== "lower-alpha" &&
@@ -157,16 +178,38 @@ function orderedListStyle(attrs?: Record<string, unknown>): string {
     listStyleType !== "lower-roman" &&
     listStyleType !== "upper-roman"
   ) {
-    return "";
+    return classAttr;
   }
-  if (listStyleType === "decimal") return "";
-  return ` style="list-style-type:${listStyleType}"`;
+  if (legalHierarchy || listStyleType === "decimal") return classAttr;
+  return `${classAttr} style="list-style-type:${listStyleType}"`;
 }
 
 function applyMarks(text: string, marks?: MarkNode[]): string {
   if (!marks || marks.length === 0) {
     return text;
   }
+
+  const safeCssColor = (value: unknown): string | null => {
+    if (typeof value !== "string") return null;
+    const trimmed = value.trim();
+    if (/^#[0-9a-fA-F]{3,8}$/u.test(trimmed)) return trimmed;
+    return null;
+  };
+
+  const safeCssLength = (value: unknown): string | null => {
+    if (typeof value !== "string") return null;
+    const trimmed = value.trim();
+    if (/^\d+(\.\d+)?(px|pt|rem|em)$/u.test(trimmed)) return trimmed;
+    return null;
+  };
+
+  const safeFontFamily = (value: unknown): string | null => {
+    if (typeof value !== "string") return null;
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+    if (!/^[\w\s,'"-]+$/u.test(trimmed)) return null;
+    return trimmed;
+  };
 
   return marks.reduce((acc, mark) => {
     if (mark.type === "bold") {
@@ -185,8 +228,35 @@ function applyMarks(text: string, marks?: MarkNode[]): string {
       const href = sanitizeLinkHref(mark.attrs?.href);
       return `<a href="${escapeHtml(href)}" rel="noopener noreferrer">${acc}</a>`;
     }
+    if (mark.type === "textStyle") {
+      const styleParts: string[] = [];
+      const color = safeCssColor(mark.attrs?.color);
+      const fontSize = safeCssLength(mark.attrs?.fontSize);
+      const fontFamily = safeFontFamily(mark.attrs?.fontFamily);
+      if (color) styleParts.push(`color:${color}`);
+      if (fontSize) styleParts.push(`font-size:${fontSize}`);
+      if (fontFamily) styleParts.push(`font-family:${fontFamily}`);
+      if (styleParts.length === 0) return acc;
+      return `<span style="${escapeHtml(styleParts.join(";"))}">${acc}</span>`;
+    }
+    if (mark.type === "highlight") {
+      const color = safeCssColor(mark.attrs?.color);
+      if (!color) return acc;
+      return `<span style="${escapeHtml(`background-color:${color}`)}">${acc}</span>`;
+    }
     return acc;
   }, text);
+}
+
+function normalizePageOrientation(value: unknown): PageMeta["pageOrientation"] {
+  return value === "landscape" ? "landscape" : "portrait";
+}
+
+function normalizePageMarginPreset(value: unknown): PageMeta["pageMarginPreset"] {
+  if (value === "narrow" || value === "wide") {
+    return value;
+  }
+  return "normal";
 }
 
 function resolvePageMeta(rootNode: ContentNode): PageMeta | null {
@@ -197,8 +267,18 @@ function resolvePageMeta(rootNode: ContentNode): PageMeta | null {
   const headerText = typeof candidate.headerText === "string" ? candidate.headerText.trim() : "";
   const footerText = typeof candidate.footerText === "string" ? candidate.footerText.trim() : "";
   const showPageNumbers = candidate.showPageNumbers === true;
-  if (!headerText && !footerText && !showPageNumbers) return null;
-  return { headerText, footerText, showPageNumbers };
+  const pageOrientation = normalizePageOrientation(candidate.pageOrientation);
+  const pageMarginPreset = normalizePageMarginPreset(candidate.pageMarginPreset);
+  const hasCustomLayout =
+    pageOrientation !== "portrait" || pageMarginPreset !== "normal";
+  if (!headerText && !footerText && !showPageNumbers && !hasCustomLayout) return null;
+  return {
+    headerText,
+    footerText,
+    showPageNumbers,
+    pageOrientation,
+    pageMarginPreset,
+  };
 }
 
 function renderNode(node: ContentNode, context: RenderContext): string {
@@ -256,6 +336,13 @@ export function renderCanonicalToPrintHtml(input: PrintHtmlInput): string {
   const context: RenderContext = { footnotes: [] };
   const body = renderNode(rootNode, context);
   const pageMeta = resolvePageMeta(rootNode);
+  const pageOrientation = pageMeta?.pageOrientation ?? "portrait";
+  const pageMarginPreset = pageMeta?.pageMarginPreset ?? "normal";
+  const margins = PAGE_MARGIN_PRESETS_MM[pageMarginPreset];
+  const pageSizeCss =
+    pageOrientation === "landscape" ? "A4 landscape" : "A4 portrait";
+  const pageWidthPx = pageOrientation === "landscape" ? 1123 : 794;
+  const pageMinHeightPx = pageOrientation === "landscape" ? 794 : 1123;
   const pageHeaderHtml = pageMeta?.headerText
     ? `<div class="page-meta-header">${escapeHtml(pageMeta.headerText)}</div>`
     : "";
@@ -288,8 +375,8 @@ export function renderCanonicalToPrintHtml(input: PrintHtmlInput): string {
     <title>${escapeHtml(input.documentTitle)}</title>
     <style>
       @page {
-        size: A4;
-        margin: 24mm 20mm 24mm 20mm;
+        size: ${pageSizeCss};
+        margin: ${margins.top}mm ${margins.right}mm ${margins.bottom}mm ${margins.left}mm;
       }
       * {
         box-sizing: border-box;
@@ -304,8 +391,8 @@ export function renderCanonicalToPrintHtml(input: PrintHtmlInput): string {
       }
       .page {
         position: relative;
-        width: 794px;
-        min-height: 1123px;
+        width: ${pageWidthPx}px;
+        min-height: ${pageMinHeightPx}px;
         margin: 24px auto;
         background: #fff;
         border: 1px solid #cbd5e1;
@@ -378,6 +465,28 @@ export function renderCanonicalToPrintHtml(input: PrintHtmlInput): string {
         margin: 0 0 12px;
         padding-left: 24px;
       }
+      ol.legal-numbering {
+        list-style: none;
+        counter-reset: legal-item;
+        margin-left: 0;
+        padding-left: 1.6rem;
+      }
+      ol.legal-numbering > li {
+        position: relative;
+        counter-increment: legal-item;
+      }
+      ol.legal-numbering > li::before {
+        content: counters(legal-item, ".") ". ";
+        position: absolute;
+        left: -1.6rem;
+        top: 0;
+        min-width: 1.25rem;
+        color: #334155;
+        font-weight: 600;
+      }
+      ol.legal-numbering ol.legal-numbering {
+        padding-left: 1.8rem;
+      }
       li {
         margin-bottom: 6px;
       }
@@ -426,7 +535,7 @@ export function renderCanonicalToPrintHtml(input: PrintHtmlInput): string {
     </style>
   </head>
   <body>
-    <section class="page">
+    <section class="page page-${pageOrientation}">
       ${watermark}
       <header class="meta">
         <div class="title">${escapeHtml(input.documentTitle)}</div>

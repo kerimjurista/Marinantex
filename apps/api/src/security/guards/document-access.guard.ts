@@ -100,53 +100,32 @@ export class DocumentAccessGuard implements CanActivate {
     isOwner: boolean;
     status: DocumentStatus;
   }): boolean {
-    const { permission, role, isOwner, status } = input;
+    const { permission, isOwner, status } = input;
 
     if (permission === "view") {
-      return [
-        "OWNER",
-        "ADMIN",
-        "EDITOR",
-        "REVIEWER",
-        "COMMENTER",
-        "VIEWER",
-      ].includes(role);
+      return isOwner;
     }
 
     if (permission === "comment") {
-      return ["OWNER", "ADMIN", "EDITOR", "REVIEWER", "COMMENTER"].includes(
-        role,
-      );
+      return isOwner;
     }
 
     if (permission === "edit") {
       if (["FINAL", "ARCHIVED"].includes(status)) {
         return false;
       }
-      if (["OWNER", "ADMIN", "EDITOR"].includes(role)) {
-        return true;
-      }
-      return role === "REVIEWER" && isOwner;
+      return isOwner;
     }
 
     if (permission === "finalize") {
       if (!["DRAFT", "REVIEW"].includes(status)) {
         return false;
       }
-      if (["OWNER", "ADMIN"].includes(role)) {
-        return true;
-      }
-      return role === "EDITOR" && isOwner;
+      return isOwner;
     }
 
     if (permission === "status") {
-      if (["OWNER", "ADMIN"].includes(role)) {
-        return true;
-      }
-      if (role === "EDITOR") {
-        return !["FINAL", "ARCHIVED"].includes(status);
-      }
-      return false;
+      return isOwner && !["FINAL", "ARCHIVED"].includes(status);
     }
 
     return false;
