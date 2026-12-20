@@ -12,8 +12,15 @@ from fastapi.testclient import TestClient
 from api.routes import rag_v3
 
 
-def _app() -> FastAPI:
+def _app(subject: str | None = None) -> FastAPI:
     app = FastAPI()
+    if subject:
+        # Route tests use the same identity field populated by the JWT middleware.
+        @app.middleware("http")
+        async def authenticated_request(request, call_next):
+            request.state.auth_subject = subject
+            return await call_next(request)
+
     app.include_router(rag_v3.router, prefix="/api/v1/rag-v3")
     return app
 
@@ -1130,7 +1137,7 @@ def test_rag_v3_review_queue_returns_items() -> None:
 
 
 def test_rag_v3_review_assign_returns_404_when_ticket_missing() -> None:
-    app = _app()
+    app = _app("33333333-3333-3333-3333-333333333333")
     client = TestClient(app, raise_server_exceptions=False)
     with patch(
         "api.routes.rag_v3.rag_v3_service.assign_human_review_ticket",
@@ -1167,7 +1174,7 @@ def test_rag_v3_review_assign_requires_authenticated_subject_when_auth_enforced(
 
 
 def test_rag_v3_review_assign_forwards_assigned_by_actor_uuid() -> None:
-    app = _app()
+    app = _app("33333333-3333-3333-3333-333333333333")
     client = TestClient(app, raise_server_exceptions=False)
 
     assign_mock = AsyncMock(
@@ -1194,7 +1201,7 @@ def test_rag_v3_review_assign_forwards_assigned_by_actor_uuid() -> None:
 
 
 def test_rag_v3_review_close_surfaces_validation_errors() -> None:
-    app = _app()
+    app = _app("22222222-2222-2222-2222-222222222222")
     client = TestClient(app, raise_server_exceptions=False)
     with patch(
         "api.routes.rag_v3.rag_v3_service.close_human_review_ticket",
@@ -1214,7 +1221,7 @@ def test_rag_v3_review_close_surfaces_validation_errors() -> None:
 
 
 def test_rag_v3_review_close_rejects_closed_by_subject_mismatch() -> None:
-    app = _app()
+    app = _app("33333333-3333-3333-3333-333333333333")
     client = TestClient(app, raise_server_exceptions=False)
 
     close_mock = AsyncMock(return_value=None)
@@ -1239,7 +1246,7 @@ def test_rag_v3_review_close_rejects_closed_by_subject_mismatch() -> None:
 
 
 def test_rag_v3_review_queue_assignment_and_closure_smoke_flow() -> None:
-    app = _app()
+    app = _app("22222222-2222-2222-2222-222222222222")
     client = TestClient(app, raise_server_exceptions=False)
     ticket: dict[str, object] = {
         "id": "11111111-1111-1111-1111-111111111111",
