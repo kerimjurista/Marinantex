@@ -2,7 +2,7 @@ import { todayKey, istanbulDate } from '@/lib/date';
 import { addBusinessDays, format } from 'date-fns';
 import type { DashboardCaseItem, DashboardCasesQueryParams, DashboardCasesResult } from '@/lib/queries';
 
-type FileRow = DashboardCaseItem & { clientIds: string[]; document: string; note: string };
+type FileRow = DashboardCaseItem & { caseCode?: string; clientIds: string[]; document: string; note: string };
 type Person = { id: string; fullName: string; fileNo: string; updatedAt: string };
 type Entry = {
   id: string;
@@ -104,7 +104,8 @@ export function guestSource(data: Sample, save: () => void) {
       const clients = data.clients
         .filter((c) => f.clientIds.includes(c.id))
         .map((c) => ({ ...c, publicRefCode: c.id, relationRefCode: c.id }));
-      return { ...f, fileNo: f.fileNo === 'Örnek' ? 'D-' + f.id.slice(-6).toUpperCase() : f.fileNo, clients, clientName: clients.map((c) => c.fullName).join(', ') || f.clientName };
+      const caseCode = f.caseCode || (/^D-\d+$/.test(f.id) ? f.id : 'D-' + f.id.slice(-6).toUpperCase());
+      return { ...f, caseCode, fileNo: f.fileNo === 'Örnek' ? '' : f.fileNo, clients, clientName: clients.map((c) => c.fullName).join(', ') || f.clientName };
     });
   async function list(params: DashboardCasesQueryParams = {}): Promise<DashboardCasesResult> {
     const { page = 1, pageSize = 20, quickView, statusFilter, sortBy } = params;
@@ -122,7 +123,7 @@ export function guestSource(data: Sample, save: () => void) {
               : quickView === 'high_risk'
                 ? Date.now() - Date.parse(f.updatedAt) > 864000000
                 : f.status === quickView)) &&
-        lower([f.title, f.fileNo, f.clientName, f.id].join(' ')).includes(lower(params.query?.trim() ?? '')),
+        lower([f.title, f.caseCode, f.fileNo, f.clientName, f.id].join(' ')).includes(lower(params.query?.trim() ?? '')),
     );
     rows.sort((a, b) =>
       sortBy === 'title_asc'
@@ -259,7 +260,8 @@ export function guestSource(data: Sample, save: () => void) {
         title: body.title,
         clientIds: body.clientIds || [],
         clientName: body.clientDetails?.fullName || '',
-        fileNo: body.clientDetails?.fileNo || 'D-' + (1 + Math.max(100, ...data.cases.map(row => /^D-\d+$/.test(row.fileNo || '') ? Number(row.fileNo?.slice(2)) : 0))),
+        fileNo: body.clientDetails?.fileNo || '',
+        caseCode: 'D-' + (1 + Math.max(100, ...files().map(row => /^D-\d+$/.test(row.caseCode) ? Number(row.caseCode.slice(2)) : 0))),
         status: body.status || 'open',
         updatedAt: date(),
         lastTaskAt: null,

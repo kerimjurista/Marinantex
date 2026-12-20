@@ -111,7 +111,8 @@ export function RecordContent({ children }: { children: ReactNode }) {
           <a href={file.clientIds.length ? '/dashboard/clients/' + file.clientIds[0] : '/dashboard/clients'}>
             {file.clientName || 'Müvekkil atanmadı'}
           </a>
-          <p>Dosya kodu · {file.fileNo}</p>
+          <p>Dosya kodu · {file.caseCode}</p>
+          {file.fileNo && <p>Dosya numarası · {file.fileNo}</p>}
           {['open','in_progress'].includes(file.status) && <nav aria-label="Dosya işlemleri" className="flex flex-wrap gap-4">
             <a href={'/dashboard/calendar?openHearing=1&caseId='+encodeURIComponent(file.id)}>Duruşma ekle</a>
             <a href={'/dashboard/tasks?openTask=1&caseId='+encodeURIComponent(file.id)}>Görev ekle</a>

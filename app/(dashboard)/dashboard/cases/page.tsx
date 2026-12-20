@@ -1278,6 +1278,7 @@ function CasesPageContent() {
                               {item.title}
                             </Link>
                             <div className="mt-1 flex flex-wrap gap-1">
+                              {item.caseCode && <span className="text-xs text-[var(--secondary)]">{item.caseCode}</span>}
                               {item.lastNoteAt ? (
                                 <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] text-slate-600" suppressHydrationWarning>
                                   Son Not: {formatDateTR(item.lastNoteAt)}

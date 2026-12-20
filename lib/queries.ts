@@ -58,6 +58,7 @@ export interface PortalAnnouncementItem {
 }
 
 export interface DashboardCaseItem {
+  caseCode?: string | null;
   id: string;
   title: string;
   clientName: string;
