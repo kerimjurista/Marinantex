@@ -1,3 +1,5 @@
+import { knownPage } from '@/lib/page-routes';
+import { personalMember } from '@/lib/security/personal-member';
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import type { Database } from '@/types/database';
@@ -7,20 +9,12 @@ type UserRole = Database['public']['Enums']['user_role'];
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? '';
 
-if (!supabaseUrl) {
-  throw new Error('Missing environment variable: NEXT_PUBLIC_SUPABASE_URL');
-}
-
-if (!supabaseAnonKey) {
-  throw new Error('Missing environment variable: NEXT_PUBLIC_SUPABASE_ANON_KEY');
-}
-
 function isAuthRoute(pathname: string): boolean {
   return pathname.startsWith('/login') || pathname === '/signup';
 }
 
-function isPublicNewsRoute(pathname: string): boolean {
-  return pathname === '/dashboard/news' || pathname.startsWith('/api/dashboard/news/stream');
+function isPasswordRecoveryRoute(pathname: string): boolean {
+  return pathname === '/forgot-password' || pathname === '/reset-password';
 }
 
 function isApiRoute(pathname: string): boolean {
@@ -32,15 +26,20 @@ function isPublicRoute(pathname: string): boolean {
     pathname === '/' ||
     pathname === '/api/health' ||
     isAuthRoute(pathname) ||
+    isPasswordRecoveryRoute(pathname) ||
     pathname.startsWith('/auth') ||
     pathname === '/shared' ||
-    pathname.startsWith('/shared/') ||
-    isPublicNewsRoute(pathname)
+    pathname.startsWith('/shared/')
   );
 }
 
 function isDashboardRoute(pathname: string): boolean {
-  return pathname.startsWith('/dashboard') || pathname.startsWith('/tools') || pathname.startsWith('/cases') || pathname.startsWith('/office');
+  return (
+    pathname.startsWith('/dashboard') ||
+    pathname.startsWith('/tools') ||
+    pathname.startsWith('/cases') ||
+    pathname.startsWith('/office')
+  );
 }
 
 function isPortalRoute(pathname: string): boolean {
@@ -52,17 +51,63 @@ function getHomeRouteByRole(role: UserRole): '/dashboard' | '/portal' {
 }
 
 function withSecurityHeaders(response: NextResponse): NextResponse {
+  response.headers.set('X-Robots-Tag', 'noindex, nofollow');
   response.headers.set('x-frame-options', 'DENY');
   response.headers.set('x-content-type-options', 'nosniff');
   return response;
 }
 
 export async function middleware(request: NextRequest) {
+  request.headers.delete('x-lexlieu-local');
+  request.headers.delete('x-lexlieu-member');
   let response = withSecurityHeaders(
     NextResponse.next({
       request,
     }),
   );
+
+  const { pathname } = request.nextUrl;
+  if (/^\/(tour|fonts|brand|hukuk-ai)\//.test(pathname)) return response;
+  if (['/', '/bilgi', '/robots.txt', '/sitemap.xml'].includes(pathname)) {
+    response.headers.delete('X-Robots-Tag');
+    return response;
+  }
+  if (!/^\/(api|auth|assets|mail-workspace|mail|_next)(\/|$)/.test(pathname) &&
+      !knownPage(pathname.replace(/%20/g, ' '))) {
+    return withSecurityHeaders(NextResponse.rewrite(new URL('/_missing', request.url), { status: 404 }));
+  }
+  if (pathname === '/demo' || pathname === '/visitor')
+    return withSecurityHeaders(NextResponse.redirect(new URL('/', request.url)));
+  // Only audited local pages and isolated visitor endpoints are exposed.
+  const localView =
+    /^\/dashboard(?:\/(?:tasks|calendar|(?:cases|clients)(?:\/[a-zA-Z0-9-]+)?))?$/.test(pathname) ||
+    [
+      '/editor',
+      '/office',
+      '/dashboard/news',
+      '/dashboard/time-billing',
+      '/dashboard/profile',
+      '/dashboard/settings',
+      '/dashboard/invites',
+      '/tools/hukuk-ai',
+      '/tools/dilekce-sihirbazi',
+      '/tools/kaynak-ictihat-arama',
+    ].includes(pathname);
+  const visitorApi =
+    pathname === '/api/visitor/noblerai' ||
+    (request.method === 'GET' && pathname === '/api/dashboard/news/stream');
+  function localResponse(mode: 'anonymous' | 'member') {
+    const headers = new Headers(request.headers);
+    headers.set('x-lexlieu-local', mode);
+    if (mode === 'member' && user) headers.set('x-lexlieu-member', user.id);
+    const result = withSecurityHeaders(NextResponse.next({ request: { headers } }));
+    result.headers.set('Cache-Control', 'private, no-store');
+    for (const cookie of response.cookies.getAll()) result.cookies.set(cookie);
+    return result;
+  }
+  if (!supabaseUrl || !supabaseAnonKey) {
+    return withSecurityHeaders(new NextResponse('Oturum hizmeti kullanılamıyor.', { status: 503 }));
+  }
 
   const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
     cookies: {
@@ -89,7 +134,6 @@ export async function middleware(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const { pathname } = request.nextUrl;
   if (pathname === '/mail' || pathname.startsWith('/mail/')) {
     const redirectUrl = request.nextUrl.clone();
     redirectUrl.pathname = pathname.replace(/^\/mail/, '/dashboard/mail');
@@ -99,16 +143,14 @@ export async function middleware(request: NextRequest) {
   const isSwitchAccountFlow = request.nextUrl.searchParams.get('switch') === '1';
 
   if (!user) {
+    if (localView || visitorApi) return localResponse('anonymous');
     if (isPublicRoute(pathname)) {
       return response;
     }
 
     if (isApiRoute(pathname)) {
       return withSecurityHeaders(
-        NextResponse.json(
-          { error: 'Oturum bulunamadi.', error_code: 'AUTH_REQUIRED' },
-          { status: 401 },
-        ),
+        NextResponse.json({ error: 'Oturum bulunamadı.', error_code: 'AUTH_REQUIRED' }, { status: 401 }),
       );
     }
 
@@ -118,26 +160,41 @@ export async function middleware(request: NextRequest) {
     return withSecurityHeaders(NextResponse.redirect(loginUrl));
   }
 
+  // The callback verifies the OAuth code before reading the new user's profile.
+  if (pathname === '/auth/callback' || (isAuthRoute(pathname) && isSwitchAccountFlow)) return response;
+
   const { data: profile, error: profileError } = await supabase
     .from('profiles')
     .select('role')
     .eq('id', user.id)
-    .single();
+    .maybeSingle();
 
-  if (profileError || !profile) {
+  if (profileError) {
+    return withSecurityHeaders(new NextResponse('Profil şu anda doğrulanamıyor.', { status: 503 }));
+  }
+  if (!profile) {
+    if (pathname === '/api/visitor/noblerai')
+      return NextResponse.json({ error: 'Hesabınızla devam edin.' }, { status: 403 });
+    if (visitorApi && personalMember(user)) return localResponse('member');
+    if (
+      pathname === '/api/hukuk-ai/workspace' &&
+      personalMember(user)
+    )
+      return localResponse('member');
     if (pathname.startsWith('/onboarding')) {
       return response;
     }
 
     if (isApiRoute(pathname)) {
       return withSecurityHeaders(
-        NextResponse.json(
-          { error: 'Profil bulunamadi.', error_code: 'PROFILE_REQUIRED' },
-          { status: 401 },
-        ),
+        NextResponse.json({ error: 'Profil bulunamadi.', error_code: 'PROFILE_REQUIRED' }, { status: 401 }),
       );
     }
 
+    if (personalMember(user)) {
+      if (localView) return localResponse('member');
+      return withSecurityHeaders(NextResponse.redirect(new URL('/dashboard', request.url)));
+    }
     const onboardingUrl = request.nextUrl.clone();
     onboardingUrl.pathname = '/onboarding';
     onboardingUrl.searchParams.set('next', `${pathname}${request.nextUrl.search}`);
@@ -157,7 +214,7 @@ export async function middleware(request: NextRequest) {
     return withSecurityHeaders(NextResponse.redirect(redirectUrl));
   }
 
-  if (isDashboardRoute(pathname) && pathname !== '/dashboard/news' && role === 'client') {
+  if (isDashboardRoute(pathname) && role === 'client') {
     const redirectUrl = request.nextUrl.clone();
     redirectUrl.pathname = getHomeRouteByRole(role);
     redirectUrl.search = '';
@@ -186,7 +243,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: [
-    '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
-  ],
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)'],
 };

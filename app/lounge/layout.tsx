@@ -1,7 +1,7 @@
 import { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'Living Lounge | Babylexit',
+  title: 'Mola alanı | Lexlieu',
   description: 'Yapay zeka analiziniz hazırlanırken bekleyiniz.',
 };
 
