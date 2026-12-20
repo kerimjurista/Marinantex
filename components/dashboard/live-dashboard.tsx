@@ -299,8 +299,8 @@ export function LiveDashboard() {
       nextDeadline,
       rows: [
         {
-          title: 'Kritik süreler',
-          detail: 'Önümüzdeki üç gün içinde dolan süreler.',
+          title: 'Yaklaşan duruşma ve görevler',
+          detail: 'Bugün ve önümüzdeki üç gündeki kayıtlar.',
           value: criticalDeadlineCount,
           tone: criticalDeadlineCount > 0 ? ('critical' as const) : ('success' as const),
         },
@@ -492,7 +492,7 @@ export function LiveDashboard() {
       alerts.push({
         id: 'critical-deadline',
         tone: 'critical',
-        text: `${summary.criticalDeadlineCount} kritik süre 3 gün içinde doluyor.`,
+        text: `${summary.criticalDeadlineCount} duruşma veya görev üç gün içinde.`,
       });
     }
 
@@ -569,7 +569,7 @@ export function LiveDashboard() {
                 <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3">
                   <Badge variant="blue">{summary.activeCaseCount} aktif dosya</Badge>
                   <Badge variant={summary.criticalDeadlineCount > 0 ? 'critical' : 'success'}>
-                    {summary.criticalDeadlineCount} kritik süre
+                    {summary.criticalDeadlineCount} yaklaşan kayıt
                   </Badge>
                   <span className="text-xs text-slate-600">
                     Sonraki tarih:{' '}
