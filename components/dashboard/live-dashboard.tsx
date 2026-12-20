@@ -97,15 +97,15 @@ type HolidayApiResponse = {
 
 function getRowToneClass(tone: RowTone): string {
   if (tone === 'critical') {
-    return 'border-[#e8cfd0] bg-[#fcf5f5] text-[#8f2d31]';
+    return 'border-[var(--error)] bg-[color-mix(in_srgb,var(--error)_8%,var(--surface))] text-[var(--text)]';
   }
 
   if (tone === 'warning') {
-    return 'border-[#e7ddcb] bg-[#fdf9f2] text-[#8c6526]';
+    return 'border-[var(--warning)] bg-[color-mix(in_srgb,var(--warning)_8%,var(--surface))] text-[var(--text)]';
   }
 
   if (tone === 'success') {
-    return 'border-[#d7e8de] bg-[#f3f9f5] text-[#215e42]';
+    return 'border-[var(--success)] bg-[color-mix(in_srgb,var(--success)_8%,var(--surface))] text-[var(--text)]';
   }
 
   return 'border-slate-200 bg-white text-[var(--text)]';
@@ -536,7 +536,7 @@ export function LiveDashboard() {
           </CardHeader>
           <CardContent className="space-y-3">
             {summaryError ? (
-              <div className="rounded-xl border border-[#e8d6c9] bg-[#fff8f2] px-4 py-3 text-sm text-[#8b5e32]">{summaryError}</div>
+              <div className="rounded-xl border border-[var(--warning)] bg-[var(--surface)] px-4 py-3 text-sm text-[var(--text)]">{summaryError}</div>
             ) : isOverviewLoading ? (
               <div className="space-y-3">
                 {Array.from({ length: 3 }).map((_, index) => (
@@ -634,7 +634,7 @@ export function LiveDashboard() {
                       'relative flex h-8 items-center justify-center rounded-lg text-xs transition-colors',
                       isCurrentMonth ? 'text-slate-700' : 'text-slate-600',
                       isSelected
-                        ? 'border border-[#12354f] bg-[#edf4fb] font-semibold text-[var(--text)]'
+                        ? 'border border-[var(--primary)] bg-[color-mix(in_srgb,var(--primary)_12%,var(--surface))] font-semibold text-[var(--text)]'
                         : isToday
                           ? 'border border-slate-300 bg-slate-100 font-semibold'
                           : 'bg-slate-50 hover:bg-slate-100',
@@ -778,8 +778,8 @@ export function LiveDashboard() {
                   className={cn(
                     'rounded-xl border px-4 py-3 text-sm',
                     alert.tone === 'critical'
-                      ? 'border-[#e8cfd0] bg-[#fcf5f5] text-[#8f2d31]'
-                      : 'border-[#e7ddcb] bg-[#fdf9f2] text-[#8c6526]',
+                      ? 'border-[var(--error)] bg-[color-mix(in_srgb,var(--error)_8%,var(--surface))] text-[var(--text)]'
+                      : 'border-[var(--warning)] bg-[color-mix(in_srgb,var(--warning)_8%,var(--surface))] text-[var(--text)]',
                   )}
                 >
                   {alert.text}
@@ -805,7 +805,7 @@ export function LiveDashboard() {
         </div>
 
         {isCasesError ? (
-          <div className="rounded-xl border border-[#e8d6c9] bg-[#fff8f2] px-4 py-3 text-sm text-[#8b5e32]">
+          <div className="rounded-xl border border-[var(--warning)] bg-[var(--surface)] px-4 py-3 text-sm text-[var(--text)]">
             {casesError instanceof Error ? casesError.message : 'Devam eden dosyalar yüklenemedi.'}
           </div>
         ) : isCasesLoading ? (
