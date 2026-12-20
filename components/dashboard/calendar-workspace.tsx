@@ -1002,6 +1002,9 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
       return;
     }
 
+    if (isRemoving || !window.confirm(editingItem.source === 'task_deadline'
+      ? 'Bu görev takvimden kaldırılsın mı?'
+      : 'Bu takvim kaydı silinsin mi? Bu işlem geri alınamaz.')) return;
     setIsRemoving(true);
     setEditMessage(null);
 
@@ -1022,7 +1025,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
         return;
       }
 
-      setEditMessage(editingItem.source === 'task_deadline' ? 'Görev takvimden kaldirildi.' : 'Takvim kaydı silindi.');
+      setEditMessage(editingItem.source === 'task_deadline' ? 'Görev takvimden kaldırıldı.' : 'Takvim kaydı silindi.');
       await refetch();
       cancelEditing();
     } catch {
