@@ -219,8 +219,7 @@ export default function ProfilePage() {
                 <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--secondary)]">
                   Rol
                 </label>
-                <Input
-                  value={
+                <output className="block py-2 font-medium">{
                     role === 'lawyer'
                       ? 'Avukat'
                       : role === 'assistant'
@@ -228,9 +227,7 @@ export default function ProfilePage() {
                         : role === 'client'
                           ? 'Müvekkil'
                           : '-'
-                  }
-                  readOnly
-                />
+                  }</output>
               </div>
 
               {message ? <p className="text-sm text-[var(--secondary)]">{message}</p> : null}

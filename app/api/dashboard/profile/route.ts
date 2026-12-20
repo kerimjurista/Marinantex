@@ -1,3 +1,4 @@
+import { dailyQuota } from '@/lib/hukuk-ai/quota.server';
 import { z } from 'zod';
 import { createClient } from '@/utils/supabase/server';
 
@@ -16,7 +17,7 @@ const updateProfileSchema = z.object({
     .refine((value) => !value || value.length === 0 || usernamePattern.test(value), {
       message: 'Kullanıcı adı sadece a-z, 0-9, . ve _ içerebilir.',
     }),
-});
+}).strict();
 
 export async function GET() {
   try {
@@ -56,6 +57,7 @@ export async function GET() {
     return Response.json({
       profile: {
         id: profile.id,
+        unlimitedDaily: dailyQuota(user.id, 10) === null,
         fullName: profile.full_name,
         username: typeof profileRecord.username === 'string' ? profileRecord.username : null,
         role: profile.role,
