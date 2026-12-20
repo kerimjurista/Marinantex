@@ -73,6 +73,7 @@ const createCalendarEventSchema = z.object({
 });
 
 const updateCalendarItemSchema = z.object({
+  workflowStatus: workflowStatusSchema.optional(),
   source: z.enum(['task_deadline', 'timeline_event']),
   itemId: z.string().min(1),
   caseId: z.string().uuid(),
@@ -1622,6 +1623,7 @@ export async function PATCH(request: Request) {
   }
 
   const nextMetadata = asObject(existingEvent.data.metadata);
+  if (payload.workflowStatus !== undefined) nextMetadata.workflowStatus = payload.workflowStatus;
   if (payload.scheduledAt !== undefined) {
     nextMetadata.scheduledAt = payload.scheduledAt;
   }

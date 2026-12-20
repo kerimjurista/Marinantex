@@ -10,6 +10,7 @@ type Entry = {
   title: string;
   when: string;
   undated?: boolean;
+  workflowStatus?: string;
   description?: string;
   source: 'task_deadline' | 'timeline_event';
   eventKind: 'deadline' | 'hearing' | 'service' | 'delivery' | 'reminder';
@@ -103,7 +104,7 @@ export function guestSource(data: Sample, save: () => void) {
       const clients = data.clients
         .filter((c) => f.clientIds.includes(c.id))
         .map((c) => ({ ...c, publicRefCode: c.id, relationRefCode: c.id }));
-      return { ...f, clients, clientName: clients.map((c) => c.fullName).join(', ') || f.clientName };
+      return { ...f, fileNo: f.fileNo === 'Örnek' ? 'D-' + f.id.slice(-6).toUpperCase() : f.fileNo, clients, clientName: clients.map((c) => c.fullName).join(', ') || f.clientName };
     });
   async function list(params: DashboardCasesQueryParams = {}): Promise<DashboardCasesResult> {
     const { page = 1, pageSize = 20, quickView, statusFilter, sortBy } = params;
@@ -153,7 +154,7 @@ export function guestSource(data: Sample, save: () => void) {
         when: istanbulDate(e.when).toISOString(),
         dueAt: e.undated?null:istanbulDate(e.when).toISOString(),
         taskStatus: e.status,
-        workflowStatus: e.status === 'done' ? 'completed' : 'planned',
+        workflowStatus: e.workflowStatus || (e.status === 'done' ? 'completed' : e.status === 'in_progress' ? 'prepared' : 'planned'),
         assignedName: staff.fullName,
         assigneeName: staff.fullName,
         assigneeId: staff.id,
@@ -258,7 +259,7 @@ export function guestSource(data: Sample, save: () => void) {
         title: body.title,
         clientIds: body.clientIds || [],
         clientName: body.clientDetails?.fullName || '',
-        fileNo: body.clientDetails?.fileNo || 'Örnek',
+        fileNo: body.clientDetails?.fileNo || 'D-' + (1 + Math.max(100, ...data.cases.map(row => /^D-\d+$/.test(row.fileNo || '') ? Number(row.fileNo?.slice(2)) : 0))),
         status: body.status || 'open',
         updatedAt: date(),
         lastTaskAt: null,

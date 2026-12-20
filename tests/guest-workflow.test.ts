@@ -46,3 +46,13 @@ it('keeps the same day on a new file, note, task and calendar at Istanbul midnig
   }
  }finally{vi.useRealTimers();}
 });
+it('gives new files distinct codes and retains the calendar workflow when editing', async()=>{
+ const data=sample(), g=guestSource(data,vi.fn());
+ for(const title of ['Örnek A','Örnek B'])await g.request('/api/dashboard/cases/create',{method:'POST',body:JSON.stringify({title})});
+ const [a,b]=g.files();
+ expect(a.fileNo).toMatch(/^D-\d+$/);
+ expect(a.fileNo).not.toEqual(b.fileNo);
+ const item=data.events.find(e=>e.source==='timeline_event')!;
+ await g.request('/api/dashboard/calendar',{method:'PATCH',body:JSON.stringify({caseId:item.caseId,itemId:item.id,workflowStatus:'prepared',scheduledAt:item.when})});
+ expect(g.events().find(e=>e.id===item.id)?.workflowStatus).toEqual('prepared');
+});

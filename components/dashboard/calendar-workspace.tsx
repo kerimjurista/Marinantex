@@ -519,6 +519,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
   const [editWhen, setEditWhen] = useState('');
   const [editEventKind, setEditEventKind] = useState<CalendarEventKind>('reminder');
   const [editPriority, setEditPriority] = useState<TaskPriority>('normal');
+  const [editWorkflow, setEditWorkflow] = useState<WorkflowStatus>('planned');
   const [editTaskStatus, setEditTaskStatus] = useState<TaskStatus>('open');
   const [editAssignedTo, setEditAssignedTo] = useState('');
   const [editTaskType, setEditTaskType] = useState<TaskType>('follow_up');
@@ -724,7 +725,14 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
     }
 
     if (cases.length > 0) {
-      setNewCaseId(cases[0].id);
+      const params = new URLSearchParams(window.location.search);
+      const linked = cases.find(c => c.id === params.get('caseId'));
+      setNewCaseId(linked?.id ?? cases[0].id);
+      if (linked && params.get('openHearing') === '1') {
+        setAdding(true);
+        setNewEventKind('hearing');
+        requestAnimationFrame(() => document.getElementById('new-hearing-case')?.focus());
+      }
     }
   }, [cases, newCaseId]);
 
@@ -913,6 +921,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
     setEditWhen(toDateTimeLocal(item.when));
     setEditEventKind(item.eventKind);
     setEditPriority(item.priority ?? 'normal');
+    setEditWorkflow(item.workflowStatus);
     setEditTaskStatus(item.taskStatus ?? 'open');
     setEditAssignedTo(item.assigneeId ?? '');
     setEditTaskType(item.taskType ?? 'follow_up');
@@ -958,6 +967,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
 
       if (editingItem.source === 'timeline_event') {
         body.eventKind = editEventKind;
+        body.workflowStatus = editWorkflow;
       }
 
       if (editingItem.source === 'task_deadline') {
@@ -1540,7 +1550,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
             <div>
               <label className="mb-1 block text-xs text-slate-500">Dosya</label>
               <select
-                value={newCaseId}
+                id="new-hearing-case" value={newCaseId}
                 onChange={(event) => setNewCaseId(event.target.value)}
                 className={SELECT_CLASS_NAME}
               >
@@ -1699,6 +1709,14 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
         <Card className="agenda-edit">
           <CardHeader>
             <CardTitle>Kayıt Düzenle</CardTitle>
+            <label className="block text-sm">Dosya
+              <Input readOnly value={editingItem.caseTitle} />
+            </label>
+            {editingItem.source === 'timeline_event' && <label className="block text-sm">Durum
+              <select className={SELECT_CLASS_NAME} value={editWorkflow} onChange={event=>setEditWorkflow(event.target.value as WorkflowStatus)}>
+                {WORKFLOW_STATUS_OPTIONS.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}
+              </select>
+            </label>}
             <CardDescription>
               {editingItem.source === 'task_deadline'
                 ? 'Görev takvim kaydını ve bağlı otomatik hatırlatmaları günceller.'
