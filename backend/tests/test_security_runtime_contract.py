@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime, timezone
 
 import pytest
 
@@ -80,7 +81,7 @@ def test_runtime_contract_passes_with_valid_evidence(monkeypatch: pytest.MonkeyP
     evidence.write_text(
         json.dumps(
             {
-                "rotated_at": "2026-03-01T10:00:00Z",
+                "rotated_at": datetime.now(timezone.utc).isoformat(),
                 "kms_key_id": "kms-key-1",
                 "rotated_by": "security-bot",
             }

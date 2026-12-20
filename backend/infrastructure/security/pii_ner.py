@@ -46,7 +46,7 @@ class PiiNerEngine:
         body = (text or "").strip()
         if not body:
             return []
-        analyzer = self._load_analyzer()
+        analyzer = self._load_analyzer() if settings.kvkk_presidio_enabled else None
         out: list[PiiEntity] = []
         if analyzer is not None:
             try:

@@ -57,6 +57,11 @@ def _make_embedder(
     """Creates a QueryEmbedder with test-safe settings (no real API key needed)."""
     with patch("infrastructure.embeddings.embedder.settings") as mock_settings:
         mock_settings.openai_api_key = "sk-test-key"
+        mock_settings.embedding_force_local_fallback = False
+        mock_settings.embedding_auto_resize_to_target = False
+        mock_settings.embedding_send_dimensions_param = True
+        mock_settings.embedding_base_url = mock_settings.openai_base_url = ""
+        mock_settings.embedding_api_key = ""
         mock_settings.embedding_model = model
         mock_settings.embedding_dimensions = dimensions
         mock_settings.embedding_batch_size = batch_size

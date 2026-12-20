@@ -4,11 +4,11 @@
   "steps": [
     {
       "path": "supabase/rag_v3_step01_documents_chunks.sql",
-      "sha256": "a3c6629c4e1c125ef91cd8c1b807e9f0191d87ee5ef4d6c02c9af0aeb2197506"
+      "sha256": "86cefaed2cc930df0951f0a9eeddc3bb7b5c1ffbfd938da58348d62ef21181d1"
     },
     {
       "path": "supabase/rag_v3_step02_hybrid_lanes.sql",
-      "sha256": "f864e6c143f1e9dcaf53cdc87b69c158b35bc341b45cd86c4697d03f4995e926"
+      "sha256": "7f7202d1c5392f47fbaadbbfc5ce7faf135013058e4a69b3d44da49ec58185bf"
     },
     {
       "path": "supabase/rag_v3_step03_governance_ops.sql",

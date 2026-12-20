@@ -491,6 +491,11 @@ def _match(
         subclause_no=None,
         heading_path="Is Hukuku",
         chunk_text=text,
+        source_url="https://example.org/legislation/1",
+        source_char_start=0,
+        source_char_end=len(text),
+        paragraph_start=1,
+        paragraph_end=1,
         page_range="1",
         effective_from=None,
         effective_to=None,
@@ -606,7 +611,7 @@ def test_enforce_citation_core_fields_requires_article_or_decision_no() -> None:
 @pytest.mark.asyncio
 async def test_query_uses_dense_lane_and_top_k_is_clamped_to_8_12() -> None:
     repo = _FakeRepository(matches=[_match()])
-    router = _FakeRouter(answer="Cevap.\nAtif: source_id=kanun-1; madde=1; fikra=1")
+    router = _FakeRouter(answer="Bu hukum kidem tazminati ile ilgilidir.")
     reranker = _FakeReranker(scores={"chunk-1": 1.0})
     service = RagV3Service(
         repository=repo,
@@ -733,7 +738,7 @@ async def test_query_returns_no_answer_when_overlap_gate_fails() -> None:
 @pytest.mark.asyncio
 async def test_query_uses_event_date_for_temporal_resolution_when_as_of_absent() -> None:
     repo = _FakeRepository(matches=[_match()])
-    router = _FakeRouter(answer="Cevap.\nAtif: source_id=kanun-1; madde=1; fikra=1")
+    router = _FakeRouter(answer="Bu hukum kidem tazminati ile ilgilidir.")
     service = RagV3Service(
         repository=repo,
         embedder=_FakeEmbedder(),
@@ -896,7 +901,7 @@ async def test_query_applies_reranker_scores_to_final_order() -> None:
             ),
         ]
     )
-    router = _FakeRouter(answer="Cevap.\nAtif: source_id=kanun-b; madde=2; fikra=1")
+    router = _FakeRouter(answer="Kidem tazminati alacagi ve hesaplama usulu.")
     reranker = _FakeReranker(scores={"chunk-a": 0.0, "chunk-b": 1.0})
     service = RagV3Service(
         repository=repo,
@@ -992,7 +997,7 @@ async def test_query_applies_doc_shortlist_rpc_before_final_chunk_selection() ->
         ]
 
     repo.match_document_shortlist = _doc_shortlist  # type: ignore[method-assign]
-    router = _FakeRouter(answer="Ikinci belge kaynak alinmalidir. Atif: source_id=source-2; madde=2; fikra=1")
+    router = _FakeRouter(answer="Ikinci belge daha alakali.")
     reranker = _FakeReranker(scores={"chunk-doc1": 0.2, "chunk-doc2": 0.95})
     service = RagV3Service(
         repository=repo,
@@ -1148,6 +1153,8 @@ async def test_query_constrained_synthesis_prunes_unverified_claims(
         guard=_FakeGuard(),
     )
     monkeypatch.setattr(settings, "rag_v3_no_answer_on_claim_verification_fail", False)
+    # Exercise claim pruning separately from the earlier sentence-level rejection.
+    monkeypatch.setattr(settings, "rag_v3_sentence_grounding_required", False)
 
     result = await service.query(
         RagV3QueryCommand(query="Akdi faiz orani nedir?", top_k=8),
@@ -1189,6 +1196,8 @@ async def test_query_constrained_synthesis_returns_no_answer_when_all_claims_uns
     )
 
     monkeypatch.setattr(settings, "rag_v3_no_answer_on_claim_verification_fail", False)
+    # Exercise claim pruning separately from the earlier sentence-level rejection.
+    monkeypatch.setattr(settings, "rag_v3_sentence_grounding_required", False)
 
     result = await service.query(
         RagV3QueryCommand(query="Sozlesme feshi yazili bildirimle mi yapilir?", top_k=8),
@@ -1320,7 +1329,7 @@ async def test_query_enqueues_human_review_for_high_risk_query() -> None:
 @pytest.mark.asyncio
 async def test_query_passes_requested_tier_to_router() -> None:
     repo = _FakeRepository(matches=[_match()])
-    router = _FakeRouter(answer="Cevap.\nAtif: source_id=kanun-1; madde=1; fikra=1")
+    router = _FakeRouter(answer="Bu hukum kidem tazminati ile ilgilidir.")
     service = RagV3Service(
         repository=repo,
         embedder=_FakeEmbedder(),
@@ -1340,7 +1349,7 @@ async def test_query_passes_requested_tier_to_router() -> None:
 @pytest.mark.asyncio
 async def test_query_passes_policy_provider_allowlist_to_router() -> None:
     repo = _FakeRepository(matches=[_match(classification="PUBLIC")])
-    router = _FakeRouter(answer="Cevap.\nAtif: source_id=kanun-1; madde=1; fikra=1")
+    router = _FakeRouter(answer="Bu hukum kidem tazminati ile ilgilidir.")
     service = RagV3Service(
         repository=repo,
         embedder=_FakeEmbedder(),
@@ -1457,7 +1466,7 @@ async def test_query_filters_tombstoned_matches_by_snapshot_state() -> None:
 @pytest.mark.asyncio
 async def test_query_returns_no_answer_when_mid_turn_revoke_detected() -> None:
     repo = _FakeRepository(matches=[_match(chunk_id="chunk-midturn")])
-    router = _FakeRouter(answer="Cevap.\nAtif: source_id=kanun-1; madde=1; fikra=1")
+    router = _FakeRouter(answer="Bu hukum kidem tazminati ile ilgilidir.")
     service = RagV3Service(
         repository=repo,
         embedder=_FakeEmbedder(),
@@ -1757,7 +1766,7 @@ async def test_ingest_fail_closed_on_metadata_validator() -> None:
 @pytest.mark.asyncio
 async def test_query_uses_cache_for_identical_repeat_request() -> None:
     repo = _FakeRepository(matches=[_match()])
-    router = _FakeRouter(answer="Cevap.\nAtif: source_id=kanun-1; madde=1; fikra=1")
+    router = _FakeRouter(answer="Bu hukum kidem tazminati ile ilgilidir.")
     service = RagV3Service(
         repository=repo,
         embedder=_FakeEmbedder(),
@@ -1781,7 +1790,7 @@ async def test_query_uses_cache_for_identical_repeat_request() -> None:
 @pytest.mark.asyncio
 async def test_query_trace_persists_model_mapping_metadata() -> None:
     repo = _FakeRepository(matches=[_match()])
-    router = _FakeRouter(answer="Cevap.\nAtif: source_id=kanun-1; madde=1; fikra=1")
+    router = _FakeRouter(answer="Bu hukum kidem tazminati ile ilgilidir.")
     service = RagV3Service(
         repository=repo,
         embedder=_FakeEmbedder(),

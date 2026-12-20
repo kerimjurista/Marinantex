@@ -596,6 +596,7 @@ class TestRAGServiceStep16Integration:
         req = RAGQueryRequest(
             query="İhbar süresi nedir?",
             strict_grounding=False,
+            as_of_date="2026-01-01",
         )
         resp = await svc.query(req)
         assert isinstance(resp.answer_sentences, list)
@@ -609,6 +610,7 @@ class TestRAGServiceStep16Integration:
         req = RAGQueryRequest(
             query="Kıdem tazminatı nasıl hesaplanır?",
             strict_grounding=False,
+            as_of_date="2026-01-01",
         )
         resp = await svc.query(req)
         assert isinstance(resp.inline_citations, list)
@@ -632,6 +634,7 @@ class TestRAGServiceStep16Integration:
         req = RAGQueryRequest(
             query="Tazminat hesaplama?",
             strict_grounding=False,
+            as_of_date="2026-01-01",
         )
         resp = await svc.query(req)
         assert len(resp.answer_sentences) >= 1

@@ -1782,6 +1782,7 @@ class RagV3Service:
                 confidence=confidence,
                 default_citations=citations,
                 allow_repair=can_attempt_structured_repair,
+                allowed_providers=allowed_providers or None,
             )
 
             warning_items = [
@@ -3608,6 +3609,7 @@ class RagV3Service:
         confidence: float,
         default_citations: list[RagV3Citation],
         allow_repair: bool = False,
+        allowed_providers: Optional[set[str]] = None,
     ) -> RagV3StructuredAnswer:
         fallback = _fallback_structured(raw_answer, status, confidence, default_citations, warnings=[])
         if not settings.rag_v3_structured_output_enabled:
@@ -3630,6 +3632,7 @@ class RagV3Service:
                 query=query,
                 context=context,
                 raw_answer=repaired,
+                allowed_providers=allowed_providers,
                 citations=default_citations,
             )
             if not repaired:
@@ -3650,6 +3653,7 @@ class RagV3Service:
         context: str,
         raw_answer: str,
         citations: list[RagV3Citation],
+        allowed_providers: Optional[set[str]],
     ) -> str:
         citation_hint = "\n".join(
             [
@@ -3670,6 +3674,7 @@ class RagV3Service:
                 context=context,
                 source_count=len(citations),
                 requested_tier=2,
+                allowed_providers=allowed_providers,
             )
             return repaired.strip()
         except Exception as exc:  # noqa: BLE001

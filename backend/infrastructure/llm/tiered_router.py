@@ -34,6 +34,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+import math
 from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from enum import IntEnum
@@ -397,7 +398,7 @@ class LLMTieredRouter:
         until_ts = float(self._provider_cooldown_until_ts.get(token) or 0.0)
         if until_ts <= 0.0:
             return 0
-        remaining = int(max(0.0, until_ts - time.time()))
+        remaining = math.ceil(max(0.0, until_ts - time.time()))
         if remaining <= 0:
             self._provider_cooldown_until_ts.pop(token, None)
             return 0
@@ -583,7 +584,8 @@ class LLMTieredRouter:
 
     @staticmethod
     def _resolve_openai_base_url() -> str:
-        base_url = str(getattr(settings, "openai_base_url", "") or "").strip()
+        configured_url = getattr(settings, "openai_base_url", "")
+        base_url = configured_url.strip() if isinstance(configured_url, str) else ""
         if base_url:
             return base_url
         backend = str(getattr(settings, "qwen_serving_backend", "") or "").strip().lower()

@@ -32,7 +32,7 @@ EXPECTED_STEPS = (
 
 
 def _sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest().lower()
+    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest().lower()
 
 
 def run_check(*, repo_root: Path, manifest_rel: str) -> int:
