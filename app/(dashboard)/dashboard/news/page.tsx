@@ -357,8 +357,6 @@ export default function DashboardNewsPage() {
   const [severityFilter, setSeverityFilter] = useState<NewsSeverity | typeof ALL_FILTER>(ALL_FILTER);
   const [trustedOnly, setTrustedOnly] = useState(false);
   const [keywordFilter, setKeywordFilter] = useState<string | typeof ALL_FILTER>(ALL_FILTER);
-  const [notificationMode, setNotificationMode] = useState<'anlik-kritik' | 'gunluk' | 'haftalik'>('gunluk');
-
   const [readIds, setReadIds] = useState<string[]>([]);
   const [savedIds, setSavedIds] = useState<string[]>([]);
   const [busyItemIds, setBusyItemIds] = useState<string[]>([]);
@@ -841,7 +839,7 @@ export default function DashboardNewsPage() {
         <CardContent className="p-5 sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="space-y-1.5">
-              <h1 className="text-2xl font-semibold tracking-tight text-[var(--text)]">Haber Akışı</h1>
+              <h2 className="text-2xl font-semibold tracking-tight text-[var(--text)]">Haber Akışı</h2>
               <p className="max-w-3xl text-sm leading-6 text-[var(--secondary)]">
                 Hukuki gelişmeler sade bir akış içinde listelenir. Özet, detay ve kaynak bağlantısı her kayıtta birlikte yer alır.
               </p>
@@ -982,7 +980,7 @@ export default function DashboardNewsPage() {
       {isLoading ? (
         <Card className="border-[var(--border)]">
           <CardContent className="pt-6">
-            <p className="text-sm text-[var(--secondary)]">Canlı haber akışı yükleniyor...</p>
+            <div role="status"><span className="sr-only">Haberler yükleniyor…</span>{[1,2,3].map(i=><div key={i} className="mb-3 h-16 rounded-xl bg-slate-100 motion-safe:animate-pulse"/>)}</div>
           </CardContent>
         </Card>
       ) : (
@@ -1148,44 +1146,8 @@ export default function DashboardNewsPage() {
             </summary>
             <div className="mt-3 grid gap-4 lg:grid-cols-2">
               <div className="space-y-2">
-                <p className="text-xs text-[var(--secondary)]">Bildirim modu</p>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setNotificationMode('anlik-kritik')}
-                    className={`rounded-full border px-3 py-1 text-xs ${
-                      notificationMode === 'anlik-kritik'
-                        ? 'border-[var(--primary)] text-[var(--primary)]'
-                        : 'border-[var(--border)] text-[var(--secondary)]'
-                    }`}
-                  >
-                    Anlık kritik
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setNotificationMode('gunluk')}
-                    className={`rounded-full border px-3 py-1 text-xs ${
-                      notificationMode === 'gunluk'
-                        ? 'border-[var(--primary)] text-[var(--primary)]'
-                        : 'border-[var(--border)] text-[var(--secondary)]'
-                    }`}
-                  >
-                    Günlük
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setNotificationMode('haftalik')}
-                    className={`rounded-full border px-3 py-1 text-xs ${
-                      notificationMode === 'haftalik'
-                        ? 'border-[var(--primary)] text-[var(--primary)]'
-                        : 'border-[var(--border)] text-[var(--secondary)]'
-                    }`}
-                  >
-                    Haftalık
-                  </button>
-                </div>
+                <p>Bildirim modu · Yakında</p>
               </div>
-
               <div className="max-h-[220px] space-y-2 overflow-y-auto">
                 {sources.map((source) => (
                   <div key={source.id} className="flex items-center justify-between rounded-lg border border-[var(--border)] px-2.5 py-2">

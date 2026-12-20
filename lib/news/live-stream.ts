@@ -77,9 +77,9 @@ let preparedNewsSnapshotCache: { value: PreparedNewsSnapshot; expiresAt: number 
 let lastNonEmptyPreparedNewsSnapshot: PreparedNewsSnapshot | null = null;
 
 const DEFAULT_KEYWORD_FOLLOWUPS = [
-  'kira artisi',
-  'isten cikarma',
-  'kisisel veri ihlali',
+  'kira artışı',
+  'işten çıkarma',
+  'kişisel veri ihlali',
   'ticari faiz',
   'teminat mektubu',
 ] as const;
@@ -101,9 +101,9 @@ const GOOGLE_NEWS_SOURCES: DomainSourceConfig[] = [
   { id: 'ticaret', name: 'Ticaret Bakanligi', domain: 'ticaret.gov.tr', websiteUrl: 'https://www.ticaret.gov.tr', searchTerms: ['eticaret', 'duzenleme', 'duyuru'] },
   { id: 'gib', name: 'Gelir Idaresi Baskanligi', domain: 'gib.gov.tr', websiteUrl: 'https://www.gib.gov.tr', searchTerms: ['teblig', 'vergi', 'duyuru'] },
   { id: 'sgk', name: 'SGK', domain: 'sgk.gov.tr', websiteUrl: 'https://www.sgk.gov.tr', searchTerms: ['genelge', 'duyuru', 'sigorta'] },
-  { id: 'barobirlik', name: 'Turkiye Barolar Birligi', domain: 'barobirlik.org.tr', websiteUrl: 'https://www.barobirlik.org.tr', searchTerms: ['duyuru', 'meslek', 'hukuk'] },
+  { id: 'barobirlik', name: 'Türkiye Barolar Birliği', domain: 'barobirlik.org.tr', websiteUrl: 'https://www.barobirlik.org.tr', searchTerms: ['duyuru', 'meslek', 'hukuk'] },
   { id: 'kik', name: 'Kamu Ihale Kurumu', domain: 'kik.gov.tr', websiteUrl: 'https://www.kik.gov.tr', searchTerms: ['ihale', 'teblig', 'duyuru'] },
-  { id: 'sayistay', name: 'Sayistay', domain: 'sayistay.gov.tr', websiteUrl: 'https://www.sayistay.gov.tr', searchTerms: ['karar', 'rapor', 'duyuru'] },
+  { id: 'sayistay', name: 'Sayıştay', domain: 'sayistay.gov.tr', websiteUrl: 'https://www.sayistay.gov.tr', searchTerms: ['karar', 'rapor', 'duyuru'] },
   { id: 'enerji-bakanligi', name: 'Enerji Bakanligi', domain: 'enerji.gov.tr', websiteUrl: 'https://www.enerji.gov.tr', searchTerms: ['enerji', 'duzenleme', 'duyuru'] },
 ];
 const GOOGLE_NEWS_QUERY_SOURCES: GoogleQuerySourceConfig[] = [
@@ -2550,6 +2550,18 @@ async function fetchTextWithTimeout(url: string, timeoutMs: number) {
   });
 }
 
+async function fetchFeed(endpoint:string) {
+  const attempt = () => fetchTextWithTimeout(endpoint, NEWS_SOURCE_FETCH_TIMEOUT_MS);
+  try {
+    const response = await attempt();
+    if (response.status < 500) return response;
+    await response.body?.cancel();
+  } catch {
+    // One bounded retry for transport failures. Never retry 4xx responses.
+  }
+  return attempt();
+}
+
 function buildGoogleNewsUrl(source: DomainSourceConfig) {
   const searchQuery = `site:${source.domain} (${source.searchTerms.join(' OR ')}) ${GOOGLE_NEWS_RECENCY_FILTER}`;
   return `https://news.google.com/rss/search?q=${encodeURIComponent(searchQuery)}&hl=tr&gl=TR&ceid=TR:tr`;
@@ -2564,7 +2576,7 @@ async function fetchGoogleNewsSource(source: DomainSourceConfig): Promise<FetchR
   const startedAt = Date.now();
 
   try {
-    const response = await fetchTextWithTimeout(endpoint, NEWS_SOURCE_FETCH_TIMEOUT_MS);
+    const response = await fetchFeed(endpoint);
     const elapsed = Date.now() - startedAt;
     if (!response.ok) {
       return {
@@ -2620,7 +2632,7 @@ async function fetchGoogleNewsQuerySource(source: GoogleQuerySourceConfig): Prom
   const startedAt = Date.now();
 
   try {
-    const response = await fetchTextWithTimeout(endpoint, NEWS_SOURCE_FETCH_TIMEOUT_MS);
+    const response = await fetchFeed(endpoint);
     const elapsed = Date.now() - startedAt;
     if (!response.ok) {
       return {
@@ -2794,6 +2806,8 @@ function buildActionDraft(category: NewsCategory, severity: NewsSeverity, worksp
   return actions.slice(0, 4);
 }
 
+import { newsCopy } from './display';
+
 function mapRawToLiveItem(rawItem: RawFeedItem, activeCases: DashboardCaseLite[]): LiveNewsItem {
   const summaryContext = buildSummaryContextFromDetail(rawItem.detailText ?? '');
   let summary = trimSummary(normalizeSummary(rawItem.summary, rawItem.title, rawItem.sourceName, summaryContext));
@@ -2825,7 +2839,7 @@ function mapRawToLiveItem(rawItem: RawFeedItem, activeCases: DashboardCaseLite[]
 
   const previewItem: LiveNewsItem = {
     id: buildItemId([rawItem.sourceId, rawItem.link, rawItem.title, rawItem.publishedAt]),
-    title: rawItem.title,
+    ...newsCopy(rawItem.title, summary, rawItem.sourceName),
     source: rawItem.sourceName,
     sourceUrl: preferredSourceUrl,
     publishedAt: rawItem.publishedAt,
@@ -2834,7 +2848,6 @@ function mapRawToLiveItem(rawItem: RawFeedItem, activeCases: DashboardCaseLite[]
     severity,
     tags,
     workspaces,
-    summary,
     detailText,
     highlights,
     impactCases: [],
