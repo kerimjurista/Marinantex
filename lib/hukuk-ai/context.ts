@@ -32,11 +32,11 @@ export const warning =
 export function sanitize(s: string) {
   return maskSensitiveText(s.normalize('NFKC').replace(/[\u200B-\u200F\uFEFF]/g, ''))
     .replace(/\b[A-Z]\d{7,9}\b/gi, '[PASAPORT]')
-    .replace(/\b\d{4}\s*\/\s*\d+\s*(?:E\.|K\.)?/gi, '[DOSYA]');
+    .replace(/\b\d{4}\s*\/\s*\d+\b(?!\s*[EK]\.)/gi, '[DOSYA]');
 }
 // Preserve common legal headings while treating other name-like pairs conservatively.
 const heading =
-  /(?<!\p{L})(?:sözleşme örneği|kira sözleşmesi|türk borçlar kanunu|iş kanunu|türk medeni kanunu|icra ve iflas kanunu|hukuk muhakemeleri kanunu|türk ceza kanunu|anayasa mahkemesi|yargıtay kararı|hukuk dairesi|ceza dairesi|bölge adliye mahkemesi|gerekçeli karar|dava dilekçesi|ödeme planı|genel hükümler|özel hükümler|tarafların yükümlülükleri|gizlilik sözleşmesi|kişisel verilerin korunması kanunu)(?!\p{L})/gu;
+  /(?<!\p{L})(?:yargıtay hukuk genel kurulu|hukuk genel kurulu|ceza genel kurulu|yargıtay kararı|yargıtay|danıştay|içtihadı birleştirme|resm[îi] gazete|tbk|hmk|tmk|tck|iik|iık|kvkk|sözleşme örneği|kira sözleşmesi|türk borçlar kanunu|iş kanunu|türk medeni kanunu|icra ve iflas kanunu|hukuk muhakemeleri kanunu|türk ceza kanunu|anayasa mahkemesi|yargıtay kararı|hukuk dairesi|ceza dairesi|bölge adliye mahkemesi|gerekçeli karar|dava dilekçesi|ödeme planı|genel hükümler|özel hükümler|tarafların yükümlülükleri|gizlilik sözleşmesi|kişisel verilerin korunması kanunu)(?!\p{L})/gu;
 const names = /(?:^|[\s(:])\p{Lu}\p{L}{1,}(?:\s+\p{Lu}\p{L}{1,})+(?=\s|[.,:'’)]|$)/gu;
 function withoutHeadings(text: string) {
   return text.toLocaleLowerCase('tr-TR').replace(heading, (match) => ' '.repeat(match.length));
@@ -59,14 +59,14 @@ export function prepareAttachment(text: string) {
   }
   return result + clean.slice(start);
 }
-export function sensitive(s: string) {
+function confidential(s: string) {
   const lower = withoutHeadings(s.replace(/\[(?:IBAN-MASKELI|TCKN-MASKELI|PASAPORT)\]/g, ''));
   return (
     /(?:isim\s*[:=]|ikametg[aâ]h|doğum yeri|tc kimlik|hasta raporu|e-nabız|gsm\s*[:=]|özel nitelikli|sigorta sicil|plaka\s*[:=]|tr\d{2}\s*\d{4}|müvekkil|muvekkil|hasta adı|tanı[: ]|teşhis|sağlık raporu|hastalık|kanser|iban|hesap no|adres[: ]|mahallesi|sokağı|caddesi|pasaport|tckn|kimlik no|dosya no|banka hesabı|kart no|(?:^|\s)adım |soyad|doğum tarihi|e-posta:|gizli|şifre|@|\d(?:[\s.-]*\d){8,})/u.test(
       lower,
     ) ||
     /\b(?:davacı|davalı|şüpheli|avukat|vekil|adı|isim)\s*[:=]\s*\p{L}/iu.test(s) ||
-    protectHeadings(s).search(names) !== -1
+    false
   );
 }
 export function excerpts(text: string, q: string) {
@@ -160,4 +160,23 @@ export function introduction(question: string) {
   return new RegExp('^(?:merhaba |selam )?' + part + '(?: (?:ve )?' + part + ')*$', 'u').test(text)
     ? 'Ben Lexlieu’yum, yapay zekâ destekli hukuk asistanınızım. Hukuki sorularınızı yanıtlayabilir, belgeleri inceleyebilir ve taslak hazırlamanıza yardımcı olabilirim.'
     : null;
+}
+
+export function sensitive(s:string){return confidential(s)||protectHeadings(s).search(names)!==-1;}
+export function privacyRanges(text:string){
+ const hits:{start:number;end:number;high:boolean}[]=[];
+ const pattern=/(?:TR\d{2}(?:\s?\d{4}){5}\s?\d{2}|[\w.+-]+@[\w.-]+\.[a-z]{2,}|\+?\d(?:[\s.-]*\d){8,}|\b\d{4}\s*\/\s*\d+\b(?!\s*[EK]\.)|\b[A-Z]\d{7,9}\b)/gi;
+ for(const m of text.matchAll(pattern))hits.push({start:m.index!,end:m.index!+m[0].length,high:true});
+ if(!hits.length&&(confidential(text)||sanitize(text)!==text)){
+   const m=/gizli|müvekkil|adres|tckn|iban|şifre|pasaport|hastalık|kimlik no/i.exec(text);
+   hits.push({start:m?.index??0,end:m?m.index+m[0].length:text.length,high:true});
+ }
+ if(!hits.length)for(const m of protectHeadings(text).matchAll(names)){
+   const end=m.index!+m[0].length;
+   hits.push({start:end-m[0].trimStart().length,end,high:false});
+ }
+ return hits;
+}
+export function blocked(text:string,confirmed=false){
+ return privacyRanges(text).some(hit=>hit.high||!confirmed);
 }

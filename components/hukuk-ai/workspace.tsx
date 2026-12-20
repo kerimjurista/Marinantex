@@ -34,6 +34,7 @@ import {
 import {
   modes,
   sanitize,
+  privacyRanges,
   sensitive,
   prepareAttachment,
   warning,
@@ -146,6 +147,7 @@ export function Workspace({
     [mode, setMode] = useState(modes[0]),
     [note, setNote] = useState(''),
     [quota, setQuota] = useState('—');
+  const hits=useMemo(()=>privacyRanges(draft),[draft]);
   const [file, setFile] = useState<Attachment>(),
     [docId, setDocId] = useState(''),
     [preview, setPreview] = useState(false);
@@ -443,7 +445,7 @@ export function Workspace({
       error(e);
     }
   }
-  async function send(raw = draft, work = mode) {
+  async function send(raw = draft, work = mode, confirmNames=false) {
     if (locked || active.current || exhausted || joined) return;
     const q = raw.trim() || (file || docId ? work : '');
     if (!q) return;
@@ -456,10 +458,10 @@ export function Workspace({
       setPermissions(true);
       return;
     }
-    const question = sanitize(q);
-    if (question !== q) {
-      setDraft(question);
-      setNote('Tanımlayıcı bilgiler maskelendi. Metni kontrol edip yeniden gönderin.');
+    const question=q;
+    if(privacyRanges(q).some(hit=>hit.high||!confirmNames)){
+      setDraft(q);
+      input.current?.focus();
       return;
     }
     if (file && sanitize(file.content) !== file.content) {
@@ -477,10 +479,6 @@ export function Workspace({
         (page ? page + '. sayfada' : 'Belgede') +
           ' hassas bilgi olabilir. Önizle’den kişisel bilgileri kaldırın.',
       );
-      return;
-    }
-    if (sensitive(q)) {
-      setNote(warning);
       return;
     }
     if (needsCheck && requiresAIChallenge() && !proof) {
@@ -509,7 +507,7 @@ export function Workspace({
         signal: ctrl.signal,
         headers: { 'content-type': 'application/json', 'x-turnstile-token': proof },
         body: JSON.stringify({
-          action: 'ask',
+          action: 'ask',confirmNames,
           prior: visitor
             ? turns
                 .filter((t) => t.state === 'done')
@@ -997,6 +995,13 @@ export function Workspace({
                 ))}
               </select>
             )}
+            {hits.length>0 && <div role="alert" className="max-h-32 overflow-auto rounded-lg border p-2 text-sm">
+              {hits.some(h=>h.high)?'Kişisel veya gizli bilgiyi kaldırın.':'Kişi adı olabilecek ifadeleri kontrol edin.'}
+              {hits.map(h=><button type="button" key={h.start} onClick={()=>{input.current?.focus();input.current?.setSelectionRange(h.start,h.end);}}>
+                <mark>{h.high?'Bölümü seç ('+(h.start+1)+'–'+h.end+')':draft.slice(h.start,h.end)}</mark>
+              </button>)}
+              {!hits.some(h=>h.high)&&<button type="button" onClick={()=>void send(draft,mode,true)}>Yine de gönder</button>}
+            </div>}
             {challenge && !busy && !exhausted && <BotCheck action="noblerai" cycle={0} onToken={setProof} />}
             {challenge && !proof && !busy && !exhausted && <small role="status">Soru göndermek için güvenlik kutusunu işaretleyin.</small>}
             <form

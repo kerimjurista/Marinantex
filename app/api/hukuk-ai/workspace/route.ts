@@ -18,6 +18,7 @@ import {
   context,
   modes,
   sanitize,
+  blocked,
   sensitive,
   warning,
 } from '@/lib/hukuk-ai/context';
@@ -57,6 +58,7 @@ const schema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('feedback'), turn: id, value: z.number().int().min(-1).max(1) }),
   z.object({
     action: z.literal('ask'),
+    confirmNames:z.boolean().default(false),
     thread: id.optional(),
     request: id,
     question: z.string().trim().min(1).max(4000),
@@ -234,7 +236,7 @@ export async function POST(req: Request) {
     const question = sanitize(body.question);
     let doc = sanitize(body.document?.content || '');
     if (
-      sensitive(question) ||
+      blocked(question,body.confirmNames) ||
       sensitive(doc) ||
       question !== body.question ||
       doc !== (body.document?.content || '')

@@ -12,6 +12,7 @@ import {
   introduction,
   modes,
   sanitize,
+  blocked,
   sensitive,
   warning,
   writingTask,
@@ -23,6 +24,7 @@ export const maxDuration = 60;
 const text = z.string().trim().min(1).max(4000);
 const ask = z.object({
   action: z.literal('ask'),
+    confirmNames:z.boolean().default(false),
   question: text,
   anonymous: z.literal(true),
   backup: z.boolean().default(false),
@@ -75,7 +77,7 @@ export async function POST(req: Request) {
       return fail('Güvenlik kontrolü başarısız. Tekrar deneyin.', 403);
     const { question, mode, document, prior } = parsed.data;
     const doc = document?.content || '';
-    if ([question, doc, ...prior.map((t) => t.question)].some((s) => sensitive(s) || sanitize(s) !== s))
+    if (blocked(question,parsed.data.confirmNames) || blocked(doc) || prior.some(t=>blocked(t.question,true)))
       return fail(warning);
     const history = prior.map((t) => ({
       ...t,

@@ -15,3 +15,13 @@ it('preserves complete structured analysis and separates references from dates',
  const parts=readReview(formatReview(JSON.stringify({'Hukuki değerlendirme':text,'İçtihat':['2031/123 E.'],'Riskler':['Gecikme']})));
  expect(parts[0]).toBe(text.trim());expect(parts[1]).toBe('');expect(parts[2]).toBe('- Gecikme');expect(parts[5]).toContain('doğrulanmadı');
 });
+import {blocked,privacyRanges,sanitize} from '../lib/hukuk-ai/context';
+it.each(["Yargıtay Hukuk Genel Kurulu'nun 2031 yılında verdiği karar", '2031/12345 E., 2032/6789 K.', 'Yargıtay 3. Hukuk Dairesi','Resmî Gazete'])('keeps public reference %s',q=>{
+ expect(sanitize(q)).toBe(q);expect(blocked(q)).toBe(false);
+});
+it.each(['12345678901','TR00 0000 0000 0000 0000 0000 00','test@example.org','0532 000 00 00'])('blocks synthetic %s',id=>{
+ const q='bilgi '+id; expect(blocked(q,true)).toBe(true);expect(privacyRanges(q)[0].start).toBe(6);
+});
+it('requires explicit confirmation for uncertain names',()=>{
+ expect(blocked('Deneme Örnek')).toBe(true);expect(blocked('Deneme Örnek',true)).toBe(false);
+});
