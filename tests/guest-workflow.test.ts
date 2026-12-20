@@ -25,3 +25,24 @@ it('links a fictional client, file, note and task and checks active and cleared 
   expect((await g.list()).items.some((c) => c.id === caseId)).toBe(true);
   expect('çğıiöşü'.toLocaleUpperCase('tr-TR')).toBe('ÇĞIİÖŞÜ');
 });
+import {todayKey, formatDateTR} from '../lib/date';
+it('keeps the same day on a new file, note, task and calendar at Istanbul midnight',async()=>{
+ vi.useFakeTimers().setSystemTime(new Date('2026-12-19T21:01:00Z'));
+ try {
+  const data=sample(), g=guestSource(data,vi.fn());
+  const post=(path:string,body:object)=>g.request('/api/dashboard/'+path,{method:'POST',body:JSON.stringify(body)});
+  await post('cases/create',{title:'Tarih denemesi', clientIds:[]});
+  const file=data.cases[0];
+  await post('cases/notes',{caseId:file.id,message:'Tarih kontrolü'});
+  expect(todayKey(file.updatedAt)).toBe('2026-12-20');
+  expect(formatDateTR(data.notes[0].createdAt)).toBe('20.12.2026');
+  for(const day of [20,21,22,23,24]){
+    const key='2026-12-'+day, title='Örnek görev '+day;
+    await post('cases/tasks',{caseId:file.id,title,dueAt:key+'T00:15:00+03:00'});
+    const tasks=await (await g.request('/api/dashboard/tasks')).json();
+    const calendar=await (await g.request('/api/dashboard/calendar?from='+key+'&to='+key)).json();
+    expect(todayKey(tasks.items.find((x:{title:string})=>x.title===title).dueAt)).toBe(key);
+    expect(todayKey(calendar.items.find((x:{title:string})=>x.title===title).when)).toBe(key);
+  }
+ }finally{vi.useRealTimers();}
+});
