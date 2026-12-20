@@ -92,6 +92,7 @@ async function* events(response: Response, stream: boolean) {
     void reader.cancel().catch(() => {});
   }
 }
+import {reviewSchema} from './review';
 export async function generate(
   prompt: string,
   document: boolean,
@@ -181,7 +182,9 @@ export async function generate(
               ? {
                   systemInstruction: { parts: [{ text: instructions }] },
                   contents: [{ role: 'user', parts: [{ text: prompt }] }],
-                  generationConfig: { maxOutputTokens: outputLimit },
+                  generationConfig: { maxOutputTokens: outputLimit,
+                    ...(task==='normal' && !document ? {responseMimeType:'application/json',responseSchema:reviewSchema}:{}),
+                  },
                 }
               : {
                   model: p.model,

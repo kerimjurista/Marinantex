@@ -1,4 +1,5 @@
-import {localAnswer,sanitizeCitations} from '@/lib/hukuk-ai/guard';
+import {formatReview} from '@/lib/hukuk-ai/review';
+import {localAnswer} from '@/lib/hukuk-ai/guard';
 import { admitsQuestion } from '@/lib/hukuk-ai/rate.server';
 import { requiresAIChallenge } from '@/lib/hukuk-ai/challenge';
 import { personalMember } from '@/lib/security/personal-member';
@@ -322,7 +323,7 @@ export async function POST(req: Request) {
                 history.data?.find((t) => t.state === 'done')?.answer.match(/\S+/g)?.length ?? 0,
                 body.backup && access.nobleraiChoice === true && !doc ? question : null,
               );
-          result.answer = sanitizeCitations(result.answer);
+          result.answer = formatReview(result.answer);
           if(result.answer)send({token:result.answer});
           const payload = {
             ...match,

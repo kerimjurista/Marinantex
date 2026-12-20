@@ -1,4 +1,5 @@
 'use client';
+import {Review} from './answer';
 import { useEffect, useRef, useState, useMemo, useCallback, type ReactNode } from 'react';
 import {
   Plus,
@@ -1097,30 +1098,7 @@ export function Workspace({
                   </p>
                 ))}
                 {!docs.length && 'Ek yok.'}
-                {review && (
-                  <>
-                    <h4>Hukuki değerlendirme</h4>
-                    <p>{review.answer.slice(0, 420)}</p>
-                    {Object.entries({
-                      'Önemli tarihler': /\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|\b20\d{2}\b/,
-                      Riskler: /risk|süre|zamanaşımı/i,
-                      'Eksik bilgiler': /eksik|belirsiz|\?/i,
-                      Mevzuat: /kanun|madde|mevzuat/i,
-                      İçtihat: /karar|içtihat|yargıtay/i,
-                    }).map(([k, re]) => (
-                      <div key={k}>
-                        <h4>{k}</h4>
-                        <p>
-                          {review.answer
-                            .split('\n')
-                            .filter((s) => re.test(s))
-                            .slice(0, 3)
-                            .join(' ') || 'Yanıtta belirlenmedi.'}
-                        </p>
-                      </div>
-                    ))}
-                  </>
-                )}
+                {review && <Review text={review.answer}/>}
               </>
             )}
           </aside>

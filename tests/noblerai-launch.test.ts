@@ -9,3 +9,9 @@ it('uses the twelve month basis',()=>{
  expect(a).toContain('oniki aylık');expect(a).not.toContain('on yıllık');
 });
 it.each(['İki haklı ihtar nedeniyle Yargıtay kararlarından örnek ver','Yargıtay’ın 2031 yılında kira artışı hakkında verdiği karar var mı?'])('redirects %s',q=>expect(localAnswer(q)).toContain('UYAP'));
+import {formatReview,readReview} from '../lib/hukuk-ai/review';
+it('preserves complete structured analysis and separates references from dates',()=>{
+ const text='**Açıklama** '.repeat(80);
+ const parts=readReview(formatReview(JSON.stringify({'Hukuki değerlendirme':text,'İçtihat':['2031/123 E.'],'Riskler':['Gecikme']})));
+ expect(parts[0]).toBe(text.trim());expect(parts[1]).toBe('');expect(parts[2]).toBe('- Gecikme');expect(parts[5]).toContain('doğrulanmadı');
+});

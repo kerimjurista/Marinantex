@@ -892,3 +892,8 @@ html[data-reduce-motion='true'] .hai :is(.hai-nib, .hai-stroke) {
 }
 
 .hai.hai-compact { flex: 1; min-height: 0; height: auto; border: 0; border-radius: 0; }
+
+@container (min-width: 640px) {
+  .hai-body:has(.hai-side.right) .hai-shade {display:none}
+  .hai-body .hai-side.right {position:static;width:clamp(245px,34%,360px);overflow-wrap:anywhere}
+}
