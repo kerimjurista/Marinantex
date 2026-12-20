@@ -1,3 +1,4 @@
+import {localAnswer,sanitizeCitations} from '@/lib/hukuk-ai/guard';
 import { admitsQuestion } from '@/lib/hukuk-ai/rate.server';
 import { requiresAIChallenge } from '@/lib/hukuk-ai/challenge';
 import { personalMember } from '@/lib/security/personal-member';
@@ -291,7 +292,7 @@ export async function POST(req: Request) {
         }
         const updates: Health[] = [];
         try {
-          const identity = !doc && body.mode === modes[0] ? introduction(question) : null;
+          const identity = !doc && body.mode === modes[0] ? (localAnswer(question) || introduction(question)) : null;
           const sources =
             !identity && ['İçtihat araştır', 'Mevzuat incele', 'Hukuki soru sor'].includes(body.mode) && !doc
               ? await lookup(question, signal)
@@ -307,7 +308,7 @@ export async function POST(req: Request) {
                 .filter((line: string) => !sensitive(line))
                 .join('\n'),
             }));
-          if (identity) send({ token: identity });
+
           const result = identity
             ? { state: 'done', answer: identity, fallbacks: 0, first_ms: 0, reason: undefined }
             : await generate(
@@ -315,12 +316,14 @@ export async function POST(req: Request) {
                 !!doc,
                 health.data || [],
                 signal,
-                (s) => send({ token: s }),
+                () => {},
                 (h) => updates.push(h),
                 writingTask(question, body.mode, !!doc),
                 history.data?.find((t) => t.state === 'done')?.answer.match(/\S+/g)?.length ?? 0,
                 body.backup && access.nobleraiChoice === true && !doc ? question : null,
               );
+          result.answer = sanitizeCitations(result.answer);
+          if(result.answer)send({token:result.answer});
           const payload = {
             ...match,
             ...result,

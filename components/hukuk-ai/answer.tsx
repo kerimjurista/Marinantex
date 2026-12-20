@@ -1,9 +1,10 @@
+import {caution, sanitizeCitations} from '@/lib/hukuk-ai/guard';
 import { renderAnswer } from '@/lib/hukuk-ai/markdown';
 import { memo, useMemo } from 'react';
 import type { Source } from '@/lib/hukuk-ai/context';
 export const Answer = memo(function Answer({ text }: { text: string }) {
-  const html = useMemo(() => renderAnswer(text), [text]);
-  return <div className="hai-markdown" dangerouslySetInnerHTML={{ __html: html }} />;
+  const html = useMemo(() => renderAnswer(sanitizeCitations(text)), [text]);
+  return <>{/doğrulanmadı|doğrulanmış bilgim yok|\bm\.\s*\d|madde|[0-9]{4}\//i.test(text) && <p role="note" className="mb-3 rounded-lg border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950">{caution}</p>}<div className="hai-markdown" dangerouslySetInnerHTML={{ __html: html }} /></>;
 });
 export function Sources({ items }: { items: Source[] }) {
   return (

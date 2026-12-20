@@ -1,3 +1,4 @@
+import {localAnswer,sanitizeCitations} from '@/lib/hukuk-ai/guard';
 import { admitsQuestion } from '@/lib/hukuk-ai/rate.server';
 import { requiresAIChallenge } from '@/lib/hukuk-ai/challenge';
 import { botCheck } from '@/lib/security/bot-check';
@@ -88,7 +89,7 @@ export async function POST(req: Request) {
     if (typeof n !== 'number' || n < 0)
       return fail('Devam eden bir isteğiniz var veya üç deneme hakkınız doldu.', 429);
     reserved = true;
-    const identity = !doc && introduction(question);
+    const identity = !doc && (localAnswer(question) || introduction(question));
     const result = identity
       ? { state: 'done', answer: identity }
       : await generate(
@@ -106,7 +107,7 @@ export async function POST(req: Request) {
       return fail('Yanıt tamamlanamadı. Deneme hakkınız korunuyor.', 503);
     if ((await slot('done')) !== n + 1) return fail('Kota doğrulanamadı.', 503);
     reserved = false;
-    const frames = [{ token: result.answer }, { thread: ticket, state: 'done', sources: [] }];
+    const frames = [{ token: sanitizeCitations(result.answer) }, { thread: ticket, state: 'done', sources: [] }];
     return new Response(frames.map((v) => 'data: ' + JSON.stringify(v) + '\n\n').join(''), {
       headers: { ...headers, 'Content-Type': 'text/event-stream; charset=utf-8' },
     });
