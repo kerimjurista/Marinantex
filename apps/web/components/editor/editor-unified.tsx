@@ -28,7 +28,7 @@ import {
   type JSONContent,
   useEditor,
 } from "@tiptap/react";
-import { Bold, Italic, Underline as UnderlineIcon, Strikethrough, Loader2, Redo2, Sparkles, Undo2, WandSparkles } from "lucide-react";
+import { ArrowRight as RightIcon, ArrowLeft as LeftIcon, Heading1, Heading2, Bold, Italic, Underline as UnderlineIcon, Strikethrough, Loader2, Redo2, Sparkles, Undo2, WandSparkles } from "lucide-react";
 import StarterKit from "@tiptap/starter-kit";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -5027,14 +5027,14 @@ export default function EditorUnified({
         <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Metin Yönü</p>
         <div className="grid grid-cols-3 gap-2">
           <Button
-            label="LTR"
+            label={<RightIcon size={16} aria-hidden />} ariaLabel="Soldan sağa" title="Soldan sağa"
             onClick={() => setTextDirection("ltr")}
             active={activeTextDirection === "ltr"}
             disabled={editorReadOnly}
             className="h-8 px-2"
           />
           <Button
-            label="RTL"
+            label={<LeftIcon size={16} aria-hidden />} ariaLabel="Sağdan sola" title="Sağdan sola"
             onClick={() => setTextDirection("rtl")}
             active={activeTextDirection === "rtl"}
             disabled={editorReadOnly}
@@ -7294,7 +7294,7 @@ export default function EditorUnified({
       <div className={embeddedContainerClass}>
         {toolbar}
         {editor ? <BubbleMenu editor={editor} tippyOptions={{ duration: 120 }} className="flex gap-1 rounded-lg border border-slate-300 bg-white p-1 shadow-[0_10px_28px_rgba(15,23,42,0.16)]"><Button label={<Bold size={16} aria-hidden />} ariaLabel="Kalın" title="Kalın" onClick={() => editor.chain().focus().toggleBold().run()} active={editor.isActive("bold")} /><Button label={<Italic size={16} aria-hidden />} ariaLabel="İtalik" title="İtalik" onClick={() => editor.chain().focus().toggleItalic().run()} active={editor.isActive("italic")} /></BubbleMenu> : null}
-        {editor ? <FloatingMenu editor={editor} tippyOptions={{ duration: 120 }} className="flex gap-1 rounded-lg border border-slate-300 bg-white p-1 shadow-[0_10px_28px_rgba(15,23,42,0.16)]"><Button label="H1" onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()} active={editor.isActive("heading", { level: 1 })} /><Button label="H2" onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()} active={editor.isActive("heading", { level: 2 })} /></FloatingMenu> : null}
+        {editor ? <FloatingMenu editor={editor} tippyOptions={{ duration: 120 }} className="flex gap-1 rounded-lg border border-slate-300 bg-white p-1 shadow-[0_10px_28px_rgba(15,23,42,0.16)]"><Button label={<Heading1 size={16} aria-hidden />} ariaLabel="Başlık 1" title="Başlık 1" onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()} active={editor.isActive("heading", { level: 1 })} /><Button label={<Heading2 size={16} aria-hidden />} ariaLabel="Başlık 2" title="Başlık 2" onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()} active={editor.isActive("heading", { level: 2 })} /></FloatingMenu> : null}
         {canvas}
         {mention ? (
           <div className="fixed z-[130] w-[340px] rounded-xl border border-slate-300 bg-white p-1 shadow-[0_18px_46px_rgba(15,23,42,0.28)]" style={{ top: mention.top, left: mention.left, zIndex: 130 }}>
