@@ -1,6 +1,10 @@
 'use client';
+import { isRecentPublication } from '@/lib/news/publication';
+import { useGuest } from '@/components/guest/context';
+import { optionalStorage } from '@/lib/browser-preferences';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { Badge } from '@/components/ui/badge';
 import type { BadgeVariant } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -20,6 +24,8 @@ const NEWS_REQUEST_TIMEOUT_MS = 30000;
 const NEWS_INTERACTION_TIMEOUT_MS = 12000;
 const NEWS_READ_STORAGE_KEY = 'dashboard.news.readIds.v1';
 const NEWS_SAVED_STORAGE_KEY = 'dashboard.news.savedIds.v1';
+const NEWS_MUTED_TAGS_STORAGE_KEY = 'dashboard.news.mutedTags.v1';
+const TAG_MUTE_WINDOW_DAYS = 30;
 const ALL_FILTER = 'all';
 const MIN_DETAIL_SENTENCE_COUNT = 5;
 const ACTION_TEMPLATE_SENTENCE_HINTS = [
@@ -103,6 +109,11 @@ type NewsSharePayload = {
   threadId?: string;
   redirectUrl?: string;
   error?: string;
+};
+
+type MutedTagRecord = {
+  tag: string;
+  mutedUntil: string;
 };
 
 function normalize(text: string) {
@@ -259,7 +270,7 @@ function readStoredIds(key: string) {
     return [] as string[];
   }
   try {
-    const raw = window.localStorage.getItem(key);
+    const raw = optionalStorage.getItem(key);
     if (!raw) {
       return [];
     }
@@ -278,13 +289,60 @@ function writeStoredIds(key: string, ids: string[]) {
     return;
   }
   try {
-    window.localStorage.setItem(key, JSON.stringify(ids));
+    optionalStorage.setItem(key, JSON.stringify(ids));
+  } catch {
+    // Ignore storage quota/runtime errors.
+  }
+}
+
+function readStoredMutedTagRecords() {
+  if (typeof window === 'undefined') {
+    return [] as MutedTagRecord[];
+  }
+  try {
+    const raw = optionalStorage.getItem(NEWS_MUTED_TAGS_STORAGE_KEY);
+    if (!raw) {
+      return [];
+    }
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+    const now = Date.now();
+    return parsed
+      .map((entry) => {
+        if (!entry || typeof entry !== 'object') {
+          return null;
+        }
+        const item = entry as Record<string, unknown>;
+        const tag = typeof item.tag === 'string' ? item.tag.trim() : '';
+        const mutedUntil = typeof item.mutedUntil === 'string' ? item.mutedUntil : '';
+        const mutedUntilTs = new Date(mutedUntil).getTime();
+        if (!tag || !Number.isFinite(mutedUntilTs) || mutedUntilTs <= now) {
+          return null;
+        }
+        return { tag, mutedUntil };
+      })
+      .filter((item): item is MutedTagRecord => Boolean(item));
+  } catch {
+    return [];
+  }
+}
+
+function writeStoredMutedTagRecords(items: MutedTagRecord[]) {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  try {
+    optionalStorage.setItem(NEWS_MUTED_TAGS_STORAGE_KEY, JSON.stringify(items));
   } catch {
     // Ignore storage quota/runtime errors.
   }
 }
 
 export default function DashboardNewsPage() {
+  const router = useRouter();
+  const visitor = !!useGuest();
   const [items, setItems] = useState<LiveNewsItem[]>([]);
   const [sources, setSources] = useState<NewsSourceHealth[]>([]);
   const [followupKeywords, setFollowupKeywords] = useState<string[]>(DEFAULT_KEYWORDS);
@@ -305,8 +363,21 @@ export default function DashboardNewsPage() {
   const [savedIds, setSavedIds] = useState<string[]>([]);
   const [busyItemIds, setBusyItemIds] = useState<string[]>([]);
   const [expandedSummaryId, setExpandedSummaryId] = useState<string | null>(null);
-  const [mutedTags, setMutedTags] = useState<string[]>([]);
+  const [mutedTagRecords, setMutedTagRecords] = useState<MutedTagRecord[]>([]);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
+
+  const activeMutedTagRecords = useMemo(() => {
+    const now = Date.now();
+    return mutedTagRecords.filter((item) => {
+      const mutedUntilTs = new Date(item.mutedUntil).getTime();
+      return Number.isFinite(mutedUntilTs) && mutedUntilTs > now;
+    });
+  }, [mutedTagRecords]);
+
+  const mutedTagSet = useMemo(
+    () => new Set(activeMutedTagRecords.map((item) => normalize(item.tag))),
+    [activeMutedTagRecords],
+  );
 
   const setItemBusy = useCallback((id: string, busy: boolean) => {
     setBusyItemIds((prev) => {
@@ -337,6 +408,7 @@ export default function DashboardNewsPage() {
 
   const syncInteraction = useCallback(
     async (newsId: string, action: NewsInteractionAction) => {
+      if(visitor)return;
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), NEWS_INTERACTION_TIMEOUT_MS);
       try {
@@ -358,10 +430,11 @@ export default function DashboardNewsPage() {
         clearTimeout(timeout);
       }
     },
-    [applyInteractionState],
+    [applyInteractionState,visitor],
   );
 
   const loadInteractionStates = useCallback(async (newsItems: LiveNewsItem[]) => {
+    if(visitor)return;
     const ids = [...new Set(newsItems.map((item) => item.id))];
     if (ids.length === 0) {
       setReadIds([]);
@@ -391,7 +464,7 @@ export default function DashboardNewsPage() {
     } finally {
       clearTimeout(timeout);
     }
-  }, []);
+  }, [visitor]);
 
   const loadNews = useCallback(async (silent = false) => {
     if (!silent) {
@@ -424,7 +497,7 @@ export default function DashboardNewsPage() {
       setSources(payload.sources ?? []);
       setFollowupKeywords(payload.followupKeywords?.length ? payload.followupKeywords : DEFAULT_KEYWORDS);
       setLastSyncedAt(payload.generatedAt ?? new Date().toISOString());
-      await loadInteractionStates(payload.items);
+      void loadInteractionStates(payload.items);
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') {
         setLoadError('Haber akışı zaman aşımına uğradı. Lütfen tekrar deneyin.');
@@ -440,6 +513,7 @@ export default function DashboardNewsPage() {
   useEffect(() => {
     setReadIds(readStoredIds(NEWS_READ_STORAGE_KEY));
     setSavedIds(readStoredIds(NEWS_SAVED_STORAGE_KEY));
+    setMutedTagRecords(readStoredMutedTagRecords());
   }, []);
 
   useEffect(() => {
@@ -449,6 +523,17 @@ export default function DashboardNewsPage() {
   useEffect(() => {
     writeStoredIds(NEWS_SAVED_STORAGE_KEY, savedIds);
   }, [savedIds]);
+
+  useEffect(() => {
+    if (activeMutedTagRecords.length === mutedTagRecords.length) {
+      return;
+    }
+    setMutedTagRecords(activeMutedTagRecords);
+  }, [activeMutedTagRecords, mutedTagRecords.length]);
+
+  useEffect(() => {
+    writeStoredMutedTagRecords(activeMutedTagRecords);
+  }, [activeMutedTagRecords]);
 
   useEffect(() => {
     loadNews(false).catch(() => undefined);
@@ -501,7 +586,7 @@ export default function DashboardNewsPage() {
         }
       }
 
-      if (mutedTags.length > 0 && item.tags.some((tag) => mutedTags.includes(tag))) {
+      if (mutedTagSet.size > 0 && item.tags.some((tag) => mutedTagSet.has(normalize(tag)))) {
         return false;
       }
 
@@ -513,7 +598,7 @@ export default function DashboardNewsPage() {
       const haystack = `${item.title} ${item.summary} ${item.detailText} ${item.source} ${item.tags.join(' ')}`;
       return normalize(haystack).includes(q);
     });
-  }, [items, categoryFilter, keywordFilter, mutedTags, search, severityFilter, trustedOnly, workspaceFilter]);
+  }, [items, categoryFilter, keywordFilter, mutedTagSet, search, severityFilter, trustedOnly, workspaceFilter]);
 
   const healthySourceCount = useMemo(() => sources.filter((source) => source.success).length, [sources]);
   const totalSourceCount = sources.length;
@@ -559,6 +644,10 @@ export default function DashboardNewsPage() {
   }
 
   async function shareItem(item: LiveNewsItem) {
+    if(visitor){
+      try{await navigator.clipboard.writeText(item.sourceUrl);setActionMessage('Haber bağlantısı kopyalandı.')}catch{setActionMessage(item.sourceUrl)}
+      return;
+    }
     if (busyItemIds.includes(item.id)) {
       return;
     }
@@ -617,23 +706,130 @@ export default function DashboardNewsPage() {
     }
   }
 
-  function addToCase(item: LiveNewsItem) {
-    setActionMessage(`"${item.title}" seçilen dosyaya eklendi.`);
-  }
+  async function addToCase(item: LiveNewsItem) {
+    if (busyItemIds.includes(item.id)) {
+      return;
+    }
 
-  function openTasksForImpactedCases(item: LiveNewsItem) {
-    const impactedCount = item.impactCases.length;
-    if (impactedCount === 0) {
+    const impactedCases = item.impactCases ?? [];
+    if (impactedCases.length === 0) {
       setActionMessage('Bu haber için etkilenen dosya önerisi bulunmuyor.');
       return;
     }
 
-    setActionMessage(`${impactedCount} dosya için inceleme görevi oluşturuldu.`);
+    setItemBusy(item.id, true);
+    try {
+      const detail = truncateText(buildDetailText(item, 4), 1800);
+      const timelineDescription = [
+        `Haber başlığı: ${item.title}`,
+        `Kaynak: ${item.source}`,
+        `Yayın zamanı: ${formatDateTime(item.publishedAt)}`,
+        '',
+        detail,
+        '',
+        `Kaynak bağlantısı: ${item.sourceUrl}`,
+      ].join('\n');
+
+      const settled = await Promise.allSettled(
+        impactedCases.map(async (impactedCase) => {
+          const response = await fetch('/api/dashboard/cases/timeline', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              caseId: impactedCase.id,
+              eventType: 'note',
+              title: truncateText(`Haber notu: ${item.title}`, 180),
+              description: timelineDescription,
+              metadata: {
+                origin: 'dashboard_news',
+                newsId: item.id,
+                sourceUrl: item.sourceUrl,
+                severity: item.severity,
+                category: item.category,
+              },
+            }),
+          });
+
+          const payload = (await response.json().catch(() => ({}))) as { error?: string };
+          if (!response.ok) {
+            throw new Error(payload.error ?? `${impactedCase.title} dosyasına not eklenemedi.`);
+          }
+        }),
+      );
+
+      const successCount = settled.filter((result) => result.status === 'fulfilled').length;
+      const failedCount = settled.length - successCount;
+
+      if (successCount === 0) {
+        const firstError = settled.find((result) => result.status === 'rejected');
+        const reason =
+          firstError && firstError.status === 'rejected' && firstError.reason instanceof Error
+            ? firstError.reason.message
+            : 'Haber notu dosyalara eklenemedi.';
+        throw new Error(reason);
+      }
+
+      setActionMessage(
+        failedCount === 0
+          ? `Haber notu ${successCount} dosyanın zaman çizelgesine eklendi.`
+          : `Haber notu ${successCount} dosyaya eklendi, ${failedCount} dosyada hata oluştu.`,
+      );
+    } catch (error) {
+      setActionMessage(error instanceof Error ? error.message : 'Dosyaya ekleme sırasında hata oluştu.');
+    } finally {
+      setItemBusy(item.id, false);
+    }
+  }
+
+  async function openTasksForImpactedCases(item: LiveNewsItem) {
+    if (busyItemIds.includes(item.id)) {
+      return;
+    }
+
+    const impactedCaseIds = [...new Set((item.impactCases ?? []).map((entry) => entry.id))];
+    if (impactedCaseIds.length === 0) {
+      setActionMessage('Bu haber için etkilenen dosya önerisi bulunmuyor.');
+      return;
+    }
+
+    setItemBusy(item.id, true);
+    try {
+      const response = await fetch('/api/dashboard/cases/tasks/bulk', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          caseIds: impactedCaseIds,
+          title: truncateText(`Haber inceleme görevi: ${item.title}`, 140),
+          priority: item.severity === 'kritik' ? 'high' : item.severity === 'orta' ? 'normal' : 'low',
+        }),
+      });
+
+      const payload = (await response.json().catch(() => ({}))) as { createdCount?: number; error?: string };
+      if (!response.ok) {
+        throw new Error(payload.error ?? 'Haberden görev oluşturulamadı.');
+      }
+
+      const createdCount = payload.createdCount ?? impactedCaseIds.length;
+      setActionMessage(`${createdCount} dosya için inceleme görevi oluşturuldu.`);
+      router.push('/dashboard/tasks');
+    } catch (error) {
+      setActionMessage(error instanceof Error ? error.message : 'Görev oluşturma sırasında hata oluştu.');
+    } finally {
+      setItemBusy(item.id, false);
+    }
   }
 
   function muteTagForThirtyDays(tag: string) {
-    setMutedTags((prev) => (prev.includes(tag) ? prev : [...prev, tag]));
-    setActionMessage(`"${tag}" etiketi 30 gün sessize alındı.`);
+    const normalizedTag = tag.trim();
+    if (!normalizedTag) {
+      return;
+    }
+    const mutedUntil = new Date(Date.now() + TAG_MUTE_WINDOW_DAYS * 24 * 60 * 60 * 1000).toISOString();
+    setMutedTagRecords((prev) => {
+      const filtered = prev.filter((item) => normalize(item.tag) !== normalize(normalizedTag));
+      return [...filtered, { tag: normalizedTag, mutedUntil }];
+    });
+    setActionMessage(`"${normalizedTag}" etiketi ${formatDateTime(mutedUntil)} tarihine kadar sessize alındı.`);
   }
 
   return (
@@ -753,6 +949,18 @@ export default function DashboardNewsPage() {
                 </button>
               );
             })}
+            {activeMutedTagRecords.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setMutedTagRecords([]);
+                  setActionMessage('Sessize alınan etiketler temizlendi.');
+                }}
+                className="rounded-full border border-[var(--border)] px-3 py-1 text-xs text-[var(--secondary)] transition hover:text-[var(--text)]"
+              >
+                Sessiz etiketleri temizle ({activeMutedTagRecords.length})
+              </button>
+            ) : null}
           </div>
         </CardContent>
       </Card>
@@ -782,7 +990,17 @@ export default function DashboardNewsPage() {
           {filteredItems.length === 0 ? (
             <Card className="border-[var(--border)]">
               <CardContent className="pt-6">
-                <p className="text-sm text-[var(--secondary)]">Bu filtrelerle eşleşen haber bulunamadı.</p>
+                {items.length ? <p className="text-sm text-[var(--secondary)]">Bu filtrelerle eşleşen haber bulunamadı.</p> : (
+                  <nav aria-label="Resmî haber kaynakları">
+                    <p className="mb-3 text-sm">Şu anda listelenecek haber yok. Duyurulara doğrudan ulaşabilirsiniz.</p>
+                    <div className="flex flex-wrap gap-3 text-sm font-medium underline underline-offset-4">
+                      <a href="https://www.resmigazete.gov.tr/" target="_blank" rel="noopener noreferrer">Resmî Gazete</a>
+                      <a href="https://www.anayasa.gov.tr/" target="_blank" rel="noopener noreferrer">Anayasa Mahkemesi</a>
+                      <a href="https://www.kvkk.gov.tr/" target="_blank" rel="noopener noreferrer">KVKK</a>
+                      <a href="https://www.tcmb.gov.tr/wps/wcm/connect/TR/TCMB+TR/Main+Menu/Duyurular/Basin/" target="_blank" rel="noopener noreferrer">TCMB</a>
+                    </div>
+                  </nav>
+                )}
               </CardContent>
             </Card>
           ) : (
@@ -802,7 +1020,7 @@ export default function DashboardNewsPage() {
                       <div className="flex flex-wrap items-center gap-2">
                         <Badge variant={CATEGORY_VARIANTS[item.category]}>{CATEGORY_LABELS[item.category]}</Badge>
                         <Badge variant={SEVERITY_VARIANTS[item.severity]}>{severityLabel(item.severity)}</Badge>
-                        <Badge variant={isRead ? 'outline' : 'success'}>{isRead ? 'Okundu' : 'Yeni'}</Badge>
+                        <Badge variant={isRead || !isRecentPublication(item.publishedAt) ? 'outline' : 'success'}>{isRead ? 'Okundu' : isRecentPublication(item.publishedAt) ? 'Yeni' : 'Okunmadı'}</Badge>
                       </div>
                       <p className="text-[11px] text-[var(--secondary)]">{formatDateTime(item.publishedAt)}</p>
                     </div>
@@ -851,7 +1069,7 @@ export default function DashboardNewsPage() {
                         variant="outline"
                         onClick={() => setExpandedSummaryId((prev) => (prev === item.id ? null : item.id))}
                       >
-                        {isSummaryExpanded ? 'Detayı Kapat' : 'Detay ve Yapay Özet'}
+                        {isSummaryExpanded ? 'Detayı Kapat' : 'Detay'}
                       </Button>
                       <a
                         href={item.sourceUrl}

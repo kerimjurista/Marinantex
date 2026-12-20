@@ -1,4 +1,5 @@
 import 'server-only';
+import { publishable } from './publication';
 
 import { createHash } from 'node:crypto';
 import { generateObject } from 'ai';
@@ -84,11 +85,11 @@ const DEFAULT_KEYWORD_FOLLOWUPS = [
 ] as const;
 
 const GOOGLE_NEWS_SOURCES: DomainSourceConfig[] = [
-  { id: 'resmi-gazete', name: 'Resmi Gazete', domain: 'resmigazete.gov.tr', websiteUrl: 'https://www.resmigazete.gov.tr', searchTerms: ['kanun', 'yonetmelik', 'teblig'] },
+  { id: 'resmi-gazete', name: 'Resmî Gazete', domain: 'resmigazete.gov.tr', websiteUrl: 'https://www.resmigazete.gov.tr', searchTerms: ['kanun', 'yonetmelik', 'teblig'] },
   { id: 'tbmm', name: 'TBMM', domain: 'tbmm.gov.tr', websiteUrl: 'https://www.tbmm.gov.tr', searchTerms: ['kanun', 'komisyon', 'genel kurul'] },
-  { id: 'adalet', name: 'Adalet Bakanligi', domain: 'adalet.gov.tr', websiteUrl: 'https://www.adalet.gov.tr', searchTerms: ['duyuru', 'genelge', 'yargi'] },
-  { id: 'yargitay', name: 'Yargitay', domain: 'yargitay.gov.tr', websiteUrl: 'https://www.yargitay.gov.tr', searchTerms: ['karar', 'ictihat', 'duyuru'] },
-  { id: 'danistay', name: 'Danistay', domain: 'danistay.gov.tr', websiteUrl: 'https://www.danistay.gov.tr', searchTerms: ['karar', 'ictihat', 'duyuru'] },
+  { id: 'adalet', name: 'Adalet Bakanlığı', domain: 'adalet.gov.tr', websiteUrl: 'https://www.adalet.gov.tr', searchTerms: ['duyuru', 'genelge', 'yargi'] },
+  { id: 'yargitay', name: 'Yargıtay', domain: 'yargitay.gov.tr', websiteUrl: 'https://www.yargitay.gov.tr', searchTerms: ['karar', 'ictihat', 'duyuru'] },
+  { id: 'danistay', name: 'Danıştay', domain: 'danistay.gov.tr', websiteUrl: 'https://www.danistay.gov.tr', searchTerms: ['karar', 'ictihat', 'duyuru'] },
   { id: 'aym', name: 'Anayasa Mahkemesi', domain: 'anayasa.gov.tr', websiteUrl: 'https://www.anayasa.gov.tr', searchTerms: ['karar', 'bireysel basvuru', 'duyuru'] },
   { id: 'kvkk', name: 'KVKK', domain: 'kvkk.gov.tr', websiteUrl: 'https://www.kvkk.gov.tr', searchTerms: ['rehber', 'ihlal', 'duyuru'] },
   { id: 'rekabet', name: 'Rekabet Kurumu', domain: 'rekabet.gov.tr', websiteUrl: 'https://www.rekabet.gov.tr', searchTerms: ['karar', 'duyuru', 'teblig'] },
@@ -119,17 +120,9 @@ const GOOGLE_NEWS_QUERY_SOURCES: GoogleQuerySourceConfig[] = [
     websiteUrl: 'https://news.google.com',
   },
 ];
-const DEFAULT_TRUSTED_X_ACCOUNTS = 'ResmiGazete,TBMMresmi,adalet_bakanlik,KVKKKurumu,YargitayBaskanlik';
 const TRUSTED_OFFICIAL_SOURCE_IDS = new Set(GOOGLE_NEWS_SOURCES.map((source) => source.id));
 const SOURCE_DOMAIN_BY_ID = new Map(GOOGLE_NEWS_SOURCES.map((source) => [source.id, source.domain.toLowerCase()] as const));
 const TRUSTED_OFFICIAL_SOURCE_DOMAINS = [...new Set(GOOGLE_NEWS_SOURCES.map((source) => source.domain.toLowerCase()))];
-const TRUSTED_X_ACCOUNTS = new Set(
-  (process.env.NEWS_X_ACCOUNTS ?? DEFAULT_TRUSTED_X_ACCOUNTS)
-    .split(',')
-    .map((entry) => entry.trim().toLowerCase())
-    .filter((entry) => entry.length > 0),
-);
-
 const WORKSPACE_RULES: Array<{ workspace: WorkspaceTag; keywords: string[] }> = [
   { workspace: 'icra', keywords: ['icra', 'haciz', 'takip', 'tebligat', 'iflas'] },
   { workspace: 'is', keywords: ['is hukuku', 'isci', 'isveren', 'kidem', 'fesih', 'ise iade'] },
@@ -154,7 +147,7 @@ const TRACKING_PARAM_PREFIXES = ['utm_', 'fbclid', 'gclid', 'igshid', 'ref', 'oc
 const GOOGLE_NEWS_DECODE_LIMIT = 12;
 const GOOGLE_NEWS_DECODE_CONCURRENCY = 6;
 const GOOGLE_NEWS_RECENCY_FILTER = 'when:14d';
-const NEWS_ENRICH_LIMIT = 70;
+const NEWS_ENRICH_LIMIT = 8;
 const NEWS_ENRICH_CONCURRENCY = 8;
 const NEWS_SUMMARY_BUDGET_PER_RUN = 90;
 const NEWS_SUMMARY_ENFORCE_CONCURRENCY = 5;
@@ -174,9 +167,9 @@ const NEWS_ARTICLE_FETCH_TIMEOUT_MS = 1200;
 const NEWS_SOURCE_FETCH_TIMEOUT_MS = 3200;
 const NEWS_SOURCE_ITEMS_PER_FEED = 6;
 const NEWS_QUERY_ITEMS_PER_FEED = 8;
-const NEWS_X_FALLBACK_ITEMS_PER_FEED = 6;
+
 const NEWS_CANDIDATE_POOL_LIMIT = 70;
-const NEWS_PIPELINE_BUDGET_MS = 12000;
+const NEWS_PIPELINE_BUDGET_MS = 6000;
 const NEWS_MIN_REMAINING_ENRICH_BUDGET_MS = 2200;
 const NEWS_STRICT_FRESH_AGE_HOURS = 24 * 3;
 const NEWS_SOFT_FRESH_AGE_HOURS = 24 * 10;
@@ -478,25 +471,6 @@ function isHostWithinDomain(hostname: string, domain: string) {
   return normalizedHost === normalizedDomain || normalizedHost.endsWith(`.${normalizedDomain}`);
 }
 
-function extractXUsername(urlText: string, sourceName = '') {
-  const sourceMatch = sourceName.match(/@([A-Za-z0-9_]{2,30})/);
-  if (sourceMatch?.[1]) {
-    return sourceMatch[1].toLowerCase();
-  }
-
-  try {
-    const parsed = new URL(urlText);
-    const hostname = parsed.hostname.toLowerCase().replace(/^www\./, '');
-    if (hostname !== 'x.com' && hostname !== 'twitter.com') {
-      return '';
-    }
-    const firstPathSegment = parsed.pathname.split('/').filter(Boolean)[0] ?? '';
-    return firstPathSegment.replace(/^@/, '').toLowerCase();
-  } catch {
-    return '';
-  }
-}
-
 function isTrustedSource(item: Pick<RawFeedItem, 'sourceId' | 'sourceName' | 'sourceUrl' | 'link'>) {
   if (!item.link || !item.sourceUrl) {
     return false;
@@ -505,10 +479,7 @@ function isTrustedSource(item: Pick<RawFeedItem, 'sourceId' | 'sourceName' | 'so
   const linkHost = extractHostname(item.link);
   const sourceHost = extractHostname(item.sourceUrl);
 
-  if (item.sourceId === 'x-twitter') {
-    const username = extractXUsername(item.link || item.sourceUrl, item.sourceName);
-    return username.length > 0 && TRUSTED_X_ACCOUNTS.has(username);
-  }
+  if (!publishable(item)) return false;
 
   if (TRUSTED_OFFICIAL_SOURCE_IDS.has(item.sourceId)) {
     const expectedDomain = SOURCE_DOMAIN_BY_ID.get(item.sourceId);
@@ -2578,21 +2549,13 @@ async function enforceGeminiSummaryForAllItems(items: RawFeedItem[]): Promise<Ra
 }
 
 async function fetchTextWithTimeout(url: string, timeoutMs: number) {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const response = await fetch(url, {
-      signal: controller.signal,
-      redirect: 'follow',
-      headers: {
-        'user-agent': 'Marinantex-NewsBot/1.0 (+https://marinantex.local)',
-      },
-      cache: 'no-store',
-    });
-    return response;
-  } finally {
-    clearTimeout(timeout);
-  }
+  // The signal must cover response.text() as well as response headers.
+  return fetch(url, {
+    signal: AbortSignal.timeout(timeoutMs),
+    redirect: 'follow',
+    headers: { 'user-agent': 'Lexlieu-News/1.0' },
+    cache: 'no-store',
+  });
 }
 
 function buildGoogleNewsUrl(source: DomainSourceConfig) {
@@ -2709,166 +2672,6 @@ async function fetchGoogleNewsQuerySource(source: GoogleQuerySourceConfig): Prom
         success: false,
         itemCount: 0,
         latencyMs: elapsed,
-        error: error instanceof Error ? error.message : 'Bilinmeyen hata',
-      },
-      items: [],
-    };
-  }
-}
-
-type XApiResponse = {
-  data?: Array<{ id: string; text: string; created_at?: string; author_id?: string }>;
-  includes?: { users?: Array<{ id: string; username?: string; name?: string }> };
-};
-
-async function fetchTwitterSource(): Promise<FetchResult> {
-  const endpoint = 'https://api.x.com/2/tweets/search/recent';
-  const startedAt = Date.now();
-  const bearerToken = process.env.X_BEARER_TOKEN?.trim();
-
-  if (!bearerToken) {
-    const fallbackEndpoint =
-      'https://news.google.com/rss/search?q=' +
-      encodeURIComponent('site:x.com (mevzuat OR duyuru OR karar OR kvkk OR yargitay)') +
-      '&hl=tr&gl=TR&ceid=TR:tr';
-
-    try {
-      const response = await fetchTextWithTimeout(fallbackEndpoint, NEWS_SOURCE_FETCH_TIMEOUT_MS);
-      const elapsed = Date.now() - startedAt;
-      if (!response.ok) {
-        return {
-          status: {
-            id: 'x-twitter',
-            name: 'X',
-            endpoint: fallbackEndpoint,
-            transport: 'rss',
-            success: false,
-            itemCount: 0,
-            latencyMs: elapsed,
-            error: `HTTP ${response.status} (fallback)`,
-          },
-          items: [],
-        };
-      }
-
-      const xmlText = await response.text();
-      const items = parseRssOrAtom(xmlText, 'X', 'https://x.com', 'x-twitter').slice(0, NEWS_X_FALLBACK_ITEMS_PER_FEED);
-
-      return {
-        status: {
-          id: 'x-twitter',
-          name: 'X',
-          endpoint: fallbackEndpoint,
-          transport: 'rss',
-          success: true,
-          itemCount: items.length,
-          latencyMs: elapsed,
-        },
-        items,
-      };
-    } catch (error) {
-      return {
-        status: {
-          id: 'x-twitter',
-          name: 'X',
-          endpoint: fallbackEndpoint,
-          transport: 'rss',
-          success: false,
-          itemCount: 0,
-          latencyMs: Date.now() - startedAt,
-          error: error instanceof Error ? error.message : 'X fallback hatasi',
-        },
-        items: [],
-      };
-    }
-  }
-
-  const accounts = (process.env.NEWS_X_ACCOUNTS ?? DEFAULT_TRUSTED_X_ACCOUNTS)
-    .split(',')
-    .map((item) => item.trim())
-    .filter((item) => item.length > 0);
-
-  const accountClause = accounts.length > 0 ? `(${accounts.map((item) => `from:${item}`).join(' OR ')})` : '';
-  const topicClause = '(mevzuat OR duyuru OR karar OR ictihat OR yargi OR kvkk)';
-  const query = `${accountClause} ${topicClause} -is:retweet`.trim();
-
-  const url = `${endpoint}?query=${encodeURIComponent(query)}&max_results=20&tweet.fields=created_at,author_id&expansions=author_id&user.fields=username,name`;
-
-  try {
-    const response = await fetch(url, {
-      method: 'GET',
-      cache: 'no-store',
-      headers: {
-        Authorization: `Bearer ${bearerToken}`,
-      },
-    });
-
-    const elapsed = Date.now() - startedAt;
-    if (!response.ok) {
-      return {
-        status: {
-          id: 'x-twitter',
-          name: 'X',
-          endpoint,
-          transport: 'x-api',
-          success: false,
-          itemCount: 0,
-          latencyMs: elapsed,
-          error: `HTTP ${response.status}`,
-        },
-        items: [],
-      };
-    }
-
-    const payload = (await response.json()) as XApiResponse;
-    const usersById = new Map((payload.includes?.users ?? []).map((user) => [user.id, user]));
-
-    const items: RawFeedItem[] = (payload.data ?? []).map((tweet) => {
-      const user = tweet.author_id ? usersById.get(tweet.author_id) : undefined;
-      const username = user?.username ?? 'x-kaynak';
-      const title = stripHtml(tweet.text).slice(0, 160);
-      const sourceUrl = `https://x.com/${username}`;
-      const link = `https://x.com/${username}/status/${tweet.id}`;
-
-      return {
-        sourceId: 'x-twitter',
-        sourceName: `X / @${username}`,
-        sourceUrl,
-        title: title.length > 0 ? title : 'X paylasimi',
-        link,
-        publishedAt: toIsoDate(tweet.created_at ?? new Date().toISOString()),
-        summary: trimSummary(stripHtml(tweet.text)),
-        isWhitelistedSource: isTrustedSource({
-          sourceId: 'x-twitter',
-          sourceName: `X / @${username}`,
-          sourceUrl,
-          link,
-        }),
-      };
-    });
-
-    return {
-      status: {
-        id: 'x-twitter',
-        name: 'X',
-        endpoint,
-        transport: 'x-api',
-        success: true,
-        itemCount: items.length,
-        latencyMs: elapsed,
-      },
-      items,
-    };
-  } catch (error) {
-    return {
-      status: {
-        id: 'x-twitter',
-        name: 'X',
-        endpoint,
-        transport: 'x-api',
-        success: false,
-        itemCount: 0,
-        latencyMs: Date.now() - startedAt,
         error: error instanceof Error ? error.message : 'Bilinmeyen hata',
       },
       items: [],
@@ -3017,14 +2820,16 @@ function mapRawToLiveItem(rawItem: RawFeedItem, activeCases: DashboardCaseLite[]
   }
   const highlights = rawItem.highlights?.length ? rawItem.highlights : buildHighlights(rawItem.title, summary, detailText);
   const textCorpus = `${rawItem.title} ${summary} ${detailText}`;
-  const category = classifyCategory(textCorpus);
+  const host = extractHostname(isGoogleNewsUrl(rawItem.link) ? rawItem.sourceUrl : rawItem.link);
+  const category: NewsCategory = /(^|\.)resmigazete\.gov\.tr$/.test(host) ? 'Mevzuat'
+    : /(^|\.)(yargitay|danistay|anayasa)\.gov\.tr$/.test(host)
+      ? (/karar|içtihat/i.test(rawItem.title) ? 'Ictihat' : 'Duyuru')
+      : classifyCategory(textCorpus);
   const severity = classifySeverity(textCorpus);
   const workspaces = inferWorkspaces(textCorpus);
   const tags = inferTags(rawItem.title, `${summary} ${detailText}`, workspaces);
 
-  const preferredSourceUrl = isGoogleNewsUrl(rawItem.link)
-    ? rawItem.sourceUrl
-    : rawItem.link || rawItem.sourceUrl;
+  const preferredSourceUrl = rawItem.link;
 
   const previewItem: LiveNewsItem = {
     id: buildItemId([rawItem.sourceId, rawItem.link, rawItem.title, rawItem.publishedAt]),
@@ -3382,16 +3187,19 @@ function setCachedPreparedNewsSnapshot(value: PreparedNewsSnapshot) {
 
 async function buildPreparedNewsSnapshot(): Promise<PreparedNewsSnapshot> {
   const pipelineStartedAt = Date.now();
-  const sourceResults = await Promise.all([
+  const requests = [
     ...GOOGLE_NEWS_SOURCES.map((source) => fetchGoogleNewsSource(source)),
     ...GOOGLE_NEWS_QUERY_SOURCES.map((source) => fetchGoogleNewsQuerySource(source)),
-    fetchTwitterSource(),
-  ]);
+
+  ];
+  const sourceResults = (await Promise.all(requests.map(request =>
+    withSoftTimeout<FetchResult | null>(request.catch(() => null), NEWS_SOURCE_FETCH_TIMEOUT_MS + 250, null)
+  ))).filter((result): result is FetchResult => result !== null);
 
   const sourceHealth = sourceResults.map((result) => result.status);
-  const rawItems = sourceResults.flatMap((result) => result.items);
-  const resolvedRawItems = await resolveGoogleNewsLinks(rawItems);
-  const dedupedRawItems = dedupeItems(resolvedRawItems)
+  const rawItems = sourceResults.flatMap((result) => result.items).filter(publishable);
+  const resolvedRawItems = await withSoftTimeout(resolveGoogleNewsLinks(rawItems).catch(() => rawItems), 900, rawItems);
+  const dedupedRawItems = dedupeItems(resolvedRawItems.filter(publishable))
     .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
     .slice(0, NEWS_CANDIDATE_POOL_LIMIT);
   let enrichedRawItems = dedupedRawItems;
@@ -3410,7 +3218,7 @@ async function buildPreparedNewsSnapshot(): Promise<PreparedNewsSnapshot> {
       enrichedRawItems = dedupedRawItems;
     }
   }
-  const contentDedupedRawItems = dedupeByContentFingerprint(enrichedRawItems);
+  const contentDedupedRawItems = dedupeByContentFingerprint(enrichedRawItems.filter(publishable));
   const sortedContentDedupedRawItems = [...contentDedupedRawItems].sort(
     (a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt),
   );
@@ -3599,15 +3407,14 @@ async function getPreparedNewsSnapshot(forceRefresh = false) {
 export async function buildDashboardNewsPayload(options: { activeCases: DashboardCaseLite[]; limit?: number }): Promise<DashboardNewsPayload> {
   const limit = Math.min(Math.max(options.limit ?? 80, 10), 200);
   let snapshot = await getPreparedNewsSnapshot();
-  if (snapshot.rawItems.length === 0) {
-    snapshot = await getPreparedNewsSnapshot(true);
-  }
-  if (snapshot.rawItems.length === 0 && lastNonEmptyPreparedNewsSnapshot) {
+
+  if (snapshot.rawItems.length === 0 && lastNonEmptyPreparedNewsSnapshot && Date.now()-Date.parse(lastNonEmptyPreparedNewsSnapshot.generatedAt)<3600000) {
     snapshot = lastNonEmptyPreparedNewsSnapshot;
   }
 
-  const displayRawItems = snapshot.rawItems.filter((rawItem) => !isHardNoiseItem(rawItem));
-  const rawItemsForDisplay = displayRawItems.length > 0 ? displayRawItems : snapshot.rawItems;
+  const freshItems = snapshot.rawItems.filter(item => itemAgeHours(item) <= NEWS_HARD_MAX_AGE_HOURS);
+  const displayRawItems = freshItems.filter((rawItem) => !isHardNoiseItem(rawItem));
+  const rawItemsForDisplay = displayRawItems.length > 0 ? displayRawItems : freshItems;
 
   const liveItems = rawItemsForDisplay
     .map((rawItem) => mapRawToLiveItem(rawItem, options.activeCases))
