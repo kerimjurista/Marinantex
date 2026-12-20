@@ -72,9 +72,13 @@ export async function middleware(request: NextRequest) {
     response.headers.delete('X-Robots-Tag');
     return response;
   }
+  if (pathname === '/sayfa-bulunamadi') return response;
   if (!/^\/(api|auth|assets|mail-workspace|mail|_next)(\/|$)/.test(pathname) &&
       !knownPage(pathname.replace(/%20/g, ' '))) {
-    return withSecurityHeaders(NextResponse.rewrite(new URL('/_missing', request.url), { status: 404 }));
+    const target = request.nextUrl.clone();
+    target.pathname = '/sayfa-bulunamadi';
+    target.search = '';
+    return withSecurityHeaders(NextResponse.rewrite(target, { status: 404 }));
   }
   if (pathname === '/demo' || pathname === '/visitor')
     return withSecurityHeaders(NextResponse.redirect(new URL('/', request.url)));

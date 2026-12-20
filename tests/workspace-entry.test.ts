@@ -97,3 +97,7 @@ it('serves public discovery routes and keeps invalid addresses out of login',asy
  }
  for(const path of ['/eksik','/dashboard/eksik']) expect((await get(path)).status).toBe(404);
 });
+it('does not rewrite its own 404 handler', async()=>{
+ const result=await get('/sayfa-bulunamadi');
+ expect(result.headers.has('x-middleware-rewrite')).toBe(false);
+});
