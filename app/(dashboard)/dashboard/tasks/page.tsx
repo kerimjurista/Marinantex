@@ -328,9 +328,11 @@ function DashboardTasksPageContent() {
     handledQuickTaskSearchRef.current = currentSearch;
 
     openCreateModal('quick');
+    if (params.get('caseId')) setTaskCaseId(params.get('caseId')!);
 
     const nextParams = new URLSearchParams(currentSearch);
     nextParams.delete('openTask');
+    nextParams.delete('caseId');
     const nextSearch = nextParams.toString();
     if (!guest)
       router.replace((nextSearch ? `${safePathname}?${nextSearch}` : safePathname) as Route, {

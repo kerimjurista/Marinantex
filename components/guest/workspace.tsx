@@ -109,8 +109,16 @@ export function RecordContent({ children }: { children: ReactNode }) {
           <WorkspaceLink href="/dashboard/cases">← Dosyalar</WorkspaceLink>
           <h2>{file.title}</h2>
           <a href={file.clientIds.length ? '/dashboard/clients/' + file.clientIds[0] : '/dashboard/clients'}>
-            {file.clientName} · {file.fileNo}
+            {file.clientName || 'Müvekkil atanmadı'}
           </a>
+          <p>Dosya kodu · {file.fileNo}</p>
+          {['open','in_progress'].includes(file.status) && <nav aria-label="Dosya işlemleri" className="flex flex-wrap gap-4">
+            <a href={'/dashboard/calendar?openHearing=1&caseId='+encodeURIComponent(file.id)}>Duruşma ekle</a>
+            <a href={'/dashboard/tasks?openTask=1&caseId='+encodeURIComponent(file.id)}>Görev ekle</a>
+            <a href={'/dashboard/cases?openNote=1&caseId='+encodeURIComponent(file.id)}>Not ekle</a>
+          </nav>}
+          {!guest.events().some(e=>e.caseId===file.id) && <p>Henüz duruşma veya görev yok.</p>}
+          {!guest.data.notes.some(n=>n.caseId===file.id) && <p>Henüz not yok.</p>}
           {guest
             .events()
             .filter((e) => e.caseId === file.id)

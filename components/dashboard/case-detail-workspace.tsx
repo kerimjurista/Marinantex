@@ -74,7 +74,7 @@ type TimelineEvent = {
 
 function statusLabel(status: CaseDetailData['case']['status']) {
   if (status === 'open') return 'Açık';
-  if (status === 'in_progress') return 'Ilerliyor';
+  if (status === 'in_progress') return 'İlerliyor';
   if (status === 'closed') return 'Kapalı';
   return 'Arşiv';
 }
@@ -444,7 +444,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
                   ))}
                 </div>
               ) : (
-                <p className="text-sm text-slate-500">Bu dosyaya bağlı müvekkil bulunamadı.</p>
+                <p className="text-sm text-slate-500">Müvekkil atanmadı</p>
               )}
             </CardContent>
           </Card>
@@ -703,6 +703,11 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="break-words text-xl font-semibold text-slate-900">{data.case.title}</h1>
+          {['open','in_progress'].includes(data.case.status) && <nav className="flex flex-wrap gap-4" aria-label="Dosya işlemleri">
+            <Link href={('/dashboard/calendar?openHearing=1&caseId='+encodeURIComponent(caseId)) as Route}>Duruşma ekle</Link>
+            <Link href={('/dashboard/tasks?openTask=1&caseId='+encodeURIComponent(caseId)) as Route}>Görev ekle</Link>
+            <Link href={('/dashboard/cases?openNote=1&caseId='+encodeURIComponent(caseId)) as Route}>Not ekle</Link>
+          </nav>}
           <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-600">
             <Badge variant={statusVariant(data.case.status)}>{statusLabel(data.case.status)}</Badge>
             {data.case.caseCode && <span>Dosya kodu · {data.case.caseCode}</span>}
