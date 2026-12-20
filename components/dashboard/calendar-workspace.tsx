@@ -1,4 +1,5 @@
 'use client';
+import { calendarDates,formatDateTR } from '@/lib/date';
 import { todayKey, timeZone, istanbulDate } from '@/lib/date';
 import {useGuest} from '@/components/guest/context';
 
@@ -451,13 +452,10 @@ function buildGoogleCalendarUrl(item: CalendarListItem) {
     return null;
   }
 
-  const endDate = new Date(startDate.getTime() + 60 * 60 * 1000);
-  const formatDate = (date: Date) => date.toISOString().replace(/-|:|\.\d\d\d/g, '');
-
   const url = new URL('https://www.google.com/calendar/render');
   url.searchParams.append('action', 'TEMPLATE');
   url.searchParams.append('text', item.title);
-  url.searchParams.append('dates', `${formatDate(startDate)}/${formatDate(endDate)}`);
+  url.searchParams.append('dates', calendarDates(item.when, item.source === 'holiday'));
   url.searchParams.append('details', `${item.caseTitle}${item.description ? `\n\n${item.description}` : ''}`);
 
   return url.toString();
@@ -478,7 +476,7 @@ function formatConflictWarningText(conflictWarning: CalendarConflictWarning | nu
   }
 
   const assigneeLabel = conflictWarning.assigneeName ?? 'atanan kullanici';
-  const sample = conflictWarning.conflicts.slice(0, 2).map((item) => `${formatTimeTR(item.when)} ${item.title}`);
+  const sample = conflictWarning.conflicts.slice(0, 2).map((item) => `${item.source === 'holiday' ? 'Tüm gün' : formatTimeTR(item.when)} ${item.title}`);
   return `${assigneeLabel} için +/-${conflictWarning.windowMinutes} dakikada ${conflictWarning.conflictCount} çakışma bulundu${
     sample.length > 0 ? ` (${sample.join(', ')})` : ''
   }.`;
@@ -808,7 +806,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
         return;
       }
 
-      const hour = date.getHours();
+      const hour = item.source === 'holiday' ? -1 : Number(formatTimeTR(item.when).slice(0,2));
       const current = groups.get(hour) ?? [];
       current.push(item);
       groups.set(hour, current);
@@ -840,7 +838,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
   }, [visibleCalendarItems]);
   const upcomingHolidayItems = useMemo(() => {
     const now = new Date().toISOString();
-    return holidayItems.filter((item) => item.when >= now).slice(0, 5);
+    return holidayItems.filter((item) => todayKey(item.when) >= todayKey(now)).slice(0, 5);
   }, [holidayItems]);
 
   function selectDay(dayKey: string, opts?: { anchor?: boolean }) {
@@ -1997,7 +1995,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                       {dayHourGroups.map((group) => (
                         <section key={`calendar-only-day-${group.hour}`} className="rounded-xl border border-slate-200 bg-white">
                           <div className="border-b border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-700">
-                            {String(group.hour).padStart(2, '0')}:00
+                            {group.hour < 0 ? 'Tüm gün' : String(group.hour).padStart(2, '0') + ':00'}
                           </div>
                           <ul className="space-y-2 p-3">
                             {group.items.map((item) => {
@@ -2018,7 +2016,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                                       <Badge variant={eventKindVariant(item.eventKind)}>{eventKindLabel(item.eventKind)}</Badge>
                                       <Badge variant={importanceBadgeVariant(importanceTone)}>{importanceBadgeLabel(importanceTone)}</Badge>
                                       <Badge variant={sourceVariant(item.source)}>{sourceLabel(item.source)}</Badge>
-                                      <span className="text-xs text-slate-500">{formatTimeTR(item.when)}</span>
+                                      <span className="text-xs text-slate-500">{item.source === 'holiday' ? 'Tüm gün' : formatTimeTR(item.when)}</span>
                                     </div>
                                     <p className="mt-1 text-sm font-medium text-slate-900">{item.title}</p>
                                     <p className="text-xs text-slate-600">
@@ -2081,7 +2079,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                                               : `w-full rounded-lg border border-slate-200 px-2 py-2 text-left ${importanceCardClass(importanceTone)}`
                                           }
                                         >
-                                          <p className="text-[11px] font-semibold text-slate-500">{formatTimeTR(item.when)}</p>
+                                          <p className="text-[11px] font-semibold text-slate-500">{item.source === 'holiday' ? 'Tüm gün' : formatTimeTR(item.when)}</p>
                                           <p className="mt-1 break-words text-xs font-medium text-slate-800">{item.title}</p>
                                           <Badge variant={sourceVariant(item.source)} className="mt-1 text-[10px]">
                                             {sourceLabel(item.source)}
@@ -2162,7 +2160,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                                             : `w-full rounded-md border border-slate-200 px-2 py-1 text-left ${importanceCardClass(importanceTone)}`
                                         }
                                       >
-                                        <p className="text-[10px] font-semibold text-slate-500">{formatTimeTR(item.when)}</p>
+                                        <p className="text-[10px] font-semibold text-slate-500">{item.source === 'holiday' ? 'Tüm gün' : formatTimeTR(item.when)}</p>
                                         <p className="truncate text-[11px] font-medium text-slate-800">
                                           <span className={`mr-1 inline-block h-2 w-2 rounded-full ${importanceDotClass(importanceTone)}`} />
                                           {item.title}
@@ -2234,7 +2232,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                       </div>
                       <p className="text-sm font-semibold text-slate-800">{selectedCalendarItem.title}</p>
                       <p className="text-xs text-slate-600" suppressHydrationWarning>
-                        {formatDateTimeTR(selectedCalendarItem.when)}
+                        {selectedCalendarItem.source==='holiday'?formatDateTR(selectedCalendarItem.when)+' · Tüm gün':formatDateTimeTR(selectedCalendarItem.when)}
                       </p>
                       <p className="text-xs text-slate-600">
                         {selectedCalendarItem.caseTitle}
@@ -2260,7 +2258,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                       upcomingHolidayItems.map((item) => (
                         <li key={`holiday-${item.id}`} className="rounded-lg border border-amber-200 bg-white px-2 py-1.5">
                           <p className="text-xs font-semibold text-amber-900">{item.title}</p>
-                          <p className="text-[11px] text-amber-800">{formatDateTimeTR(item.when)}</p>
+                          <p className="text-[11px] text-amber-800">{item.source==='holiday'?formatDateTR(item.when)+' · Tüm gün':formatDateTimeTR(item.when)}</p>
                         </li>
                       ))
                     )}
@@ -2293,7 +2291,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                 {dayHourGroups.map((group) => (
                   <section key={group.hour} className="rounded-xl border border-slate-200 bg-white">
                     <div className="border-b border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-700">
-                      {String(group.hour).padStart(2, '0')}:00
+                      {group.hour < 0 ? 'Tüm gün' : String(group.hour).padStart(2, '0') + ':00'}
                     </div>
                     <ul className="space-y-2 p-3">
                       {group.items.map((item) => {
@@ -2306,7 +2304,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                               <Badge variant={workflowStatusVariant(item.workflowStatus)}>{workflowStatusLabel(item.workflowStatus)}</Badge>
                               <Badge variant={temporalStatusVariant(item.temporalStatus)}>{temporalStatusLabel(item.temporalStatus)}</Badge>
                               <Badge variant={importanceBadgeVariant(importanceTone)}>{importanceBadgeLabel(importanceTone)}</Badge>
-                              <span className="text-xs text-slate-500">{formatTimeTR(item.when)}</span>
+                              <span className="text-xs text-slate-500">{item.source === 'holiday' ? 'Tüm gün' : formatTimeTR(item.when)}</span>
                             </div>
                             <p className="mt-1 text-sm font-medium text-slate-900">{item.title}</p>
                             <p className="text-xs text-slate-600">
@@ -2366,7 +2364,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                               const importanceTone = resolveImportanceTone(item);
                               return (
                                 <li key={item.id} className={`rounded-lg border border-slate-200 px-2 py-2 ${importanceCardClass(importanceTone)}`}>
-                                  <p className="text-[11px] font-semibold text-slate-500">{formatTimeTR(item.when)}</p>
+                                  <p className="text-[11px] font-semibold text-slate-500">{item.source === 'holiday' ? 'Tüm gün' : formatTimeTR(item.when)}</p>
                                   <p className="mt-1 break-words text-xs font-medium text-slate-800">{item.title}</p>
                                   <div className="mt-2 flex flex-wrap items-center gap-1">
                                     <Badge variant={eventKindVariant(item.eventKind)} className="text-[10px]">
@@ -2466,7 +2464,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                                     onClick={() => startEditing(item)}
                                     className={`w-full rounded-md border border-slate-200 px-2 py-1 text-left hover:border-slate-300 ${colorClass}`}
                                   >
-                                    <p className="text-[10px] font-semibold text-slate-500">{formatTimeTR(item.when)}</p>
+                                    <p className="text-[10px] font-semibold text-slate-500">{item.source === 'holiday' ? 'Tüm gün' : formatTimeTR(item.when)}</p>
                                     <p className="truncate text-[11px] font-medium text-slate-800">
                                       <span className={`mr-1 inline-block h-2 w-2 rounded-full ${chipClass}`} />
                                       {item.title}
@@ -2474,7 +2472,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                                   </button>
                                 ) : (
                                   <div className={`w-full rounded-md border border-slate-200 px-2 py-1 text-left ${colorClass}`}>
-                                    <p className="text-[10px] font-semibold text-slate-500">{formatTimeTR(item.when)}</p>
+                                    <p className="text-[10px] font-semibold text-slate-500">{item.source === 'holiday' ? 'Tüm gün' : formatTimeTR(item.when)}</p>
                                     <p className="truncate text-[11px] font-medium text-slate-800">
                                       <span className={`mr-1 inline-block h-2 w-2 rounded-full ${chipClass}`} />
                                       {item.title}
@@ -2514,7 +2512,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                             {item.syncKind === 'task_pre_reminder' ? <Badge variant="warning">Oto Hatırlatma</Badge> : null}
                             {item.source === 'task_deadline' ? <Badge variant="success">Görevle bağlantılı</Badge> : null}
                             <span className="text-xs text-slate-500" suppressHydrationWarning>
-                              {formatDateTimeTR(item.when)}
+                              {item.source==='holiday'?formatDateTR(item.when)+' · Tüm gün':formatDateTimeTR(item.when)}
                             </span>
                           </div>
                           <p className="text-sm font-medium text-slate-900">{item.title}</p>
