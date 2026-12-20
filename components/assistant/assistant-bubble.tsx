@@ -58,7 +58,7 @@ export function AssistantBubble({ x, y, size, state, animationLevel, unreadCount
         onPointerDown={onPointerDown}
         onKeyDown={handleKeyDown}
         title={label}
-        aria-label={label}
+        aria-label={isOpen ? 'Yapay zeka asistanını kapat' : 'Yapay zeka asistanını aç'}
         aria-expanded={isOpen}
         aria-haspopup="dialog"
         className={cn(

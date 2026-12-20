@@ -41,7 +41,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <DashboardSidebar />
       </Suspense>
 
-      <div className="app-main-pane flex min-w-0 flex-1 flex-col">
+      <div className="app-main-pane max-md:pt-14 flex min-w-0 flex-1 flex-col">
         {isImmersiveRoute ? (
           <main className="app-main-content flex min-h-0 flex-1 p-0">
             <div className="h-full min-h-0 w-full">{children}</div>
@@ -49,7 +49,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         ) : (
           <>
             <DashboardHeader />
-            <main className="app-main-content min-w-0 flex-1 space-y-6 p-3 sm:p-4 md:p-6 lg:p-7">
+            <main className="app-main-content min-w-0 flex-1 space-y-6 p-3 sm:p-4 md:p-6 lg:p-7 !pb-28">
               <div className="mx-auto w-full max-w-[1400px]">
                 <RecordContent>{children}</RecordContent>
               </div>

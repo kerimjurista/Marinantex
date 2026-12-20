@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { useGuest, WorkspaceLink as Link } from '@/components/guest/context';
 import { usePathname } from 'next/navigation';
 import type { Route } from 'next';
-import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { NAV_GROUPS } from './workspace-nav';
 import { useUiStore } from '@/store/ui-store';
 import { ThemeToggle } from '@/components/ui/theme-toggle';
@@ -27,14 +27,21 @@ export function DashboardSidebar() {
   }, [setSidebarOpen, safePathname]);
 
   return (
-    <aside
+    <>
+    <button type="button" className="fixed left-2 top-2 z-[25] rounded-lg border bg-white p-2 md:hidden"
+      aria-label="Menüyü aç" aria-expanded={isSidebarOpen} aria-controls="workspace-sidebar" onClick={()=>setSidebarOpen(true)}>
+      <Menu size={20}/>
+    </button>
+    {isSidebarOpen && <button type="button" aria-label="Menüyü kapat" className="fixed inset-0 z-[29] bg-black/35 md:hidden" onClick={()=>setSidebarOpen(false)}/>}
+    <aside id="workspace-sidebar"
+      onKeyDown={event=>{if(event.key==='Escape')setSidebarOpen(false);}}
       className={cn(
         'relative !z-30 self-stretch shrink-0 border-r motion-safe:transition-[width] duration-200',
         'border-[var(--sidebar-border,var(--border))]',
         '[background:linear-gradient(180deg,var(--sidebar-bg-1,var(--surface))_0%,var(--sidebar-bg-2,color-mix(in_srgb,var(--surface),var(--bg)_20%))_100%)]',
         isSidebarOpen
           ? 'max-md:!fixed max-md:inset-y-0 max-md:left-0 max-md:w-[min(85vw,300px)] max-md:shadow-2xl md:w-[var(--sidebar-width)]'
-          : 'w-14 md:w-[var(--sidebar-collapsed-width)]',
+          : 'hidden md:block md:w-[var(--sidebar-collapsed-width)]',
       )}
     >
       <div className="app-glass-sidebar sticky top-0 flex h-[100dvh] max-h-[100dvh] min-h-0 flex-col overflow-hidden">
@@ -58,7 +65,7 @@ export function DashboardSidebar() {
               )}
             >
               <div className={cn('min-w-0', !isSidebarOpen && 'hidden')}>
-                <Link href="/" className="flex items-center gap-2 font-serif text-2xl">
+                <Link href="/" aria-label="Lexlieu" className="flex items-center gap-2 font-serif text-2xl">
                   <Logo alt="" width={40} height={40} />
                   Lexlieu
                 </Link>
@@ -190,7 +197,7 @@ export function DashboardSidebar() {
           {/* Footer / Theme Dock */}
           <div
             className={cn(
-              'shrink-0 border-t border-[var(--sidebar-border,var(--border))]',
+              'max-h-[30dvh] overflow-y-auto shrink-0 border-t border-[var(--sidebar-border,var(--border))]',
               'bg-[color-mix(in_srgb,var(--sidebar-bg-1,var(--surface)),var(--bg)_10%)]/95 backdrop-blur-sm',
               // collapsed modda footer içeriği merkezde
               isSidebarOpen ? 'p-3' : 'p-2 flex items-center justify-center',
@@ -217,6 +224,6 @@ export function DashboardSidebar() {
           </div>
         </div>
       </div>
-    </aside>
+    </aside></>
   );
 }
