@@ -187,7 +187,8 @@ export function guestSource(data: Sample, save: () => void) {
     if (method === 'GET') {
       if (route === '/api/office/team/members') return json({ members: [staff] });
       if (route === '/cases/create') return json({ clients: data.clients, lawyers: [staff] });
-      if (route === '/clients/drafts' || route === '/calendar/holidays') return json({ items: [], drafts: [] });
+      if (route === '/calendar/holidays') return fetch('/api/dashboard/calendar/holidays'+url.search);
+      if (route === '/clients/drafts') return json({ items: [], drafts: [] });
       if (route === '/clients') {
         const clients = data.clients.map((c) => {
           const related = data.cases.filter((f) => f.clientIds.includes(c.id));

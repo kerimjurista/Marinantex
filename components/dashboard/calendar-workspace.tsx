@@ -375,6 +375,9 @@ function workflowStatusVariant(status: WorkflowStatus): 'outline' | 'blue' | 'su
   return 'outline';
 }
 
+const weekdayLabel = new Intl.DateTimeFormat('tr-TR', { weekday:'short', timeZone:'Europe/Istanbul' });
+const weekdays = Array.from({length:7},(_,i)=>weekdayLabel.format(Date.UTC(2024,0,1+i,12)));
+
 function formatWeekDayHeader(date: Date) {
   return date.toLocaleDateString('tr-TR', {
     weekday: 'short',
@@ -384,7 +387,7 @@ function formatWeekDayHeader(date: Date) {
 }
 
 function formatWeekRangeLabel(start: Date, end: Date) {
-  const startLabel = start.toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit' });
+  const startLabel = start.toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric' });
   const endLabel = end.toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric' });
   return `${startLabel} - ${endLabel}`;
 }
@@ -658,9 +661,9 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
             temporalStatus: resolveTemporalStatusFromIso(whenIso),
             when: whenIso,
             title: holiday.name,
-            description: 'Resmi tatil',
+            description: holiday.name === 'Adli tatil' ? 'Adli tatil' : 'Resmî tatil',
             caseId: '',
-            caseTitle: 'Resmi Tatil',
+            caseTitle: holiday.name === 'Adli tatil' ? 'Adli tatil' : 'Resmî tatil',
             caseFileNo: null,
             priority: null,
             taskStatus: null,
@@ -2116,7 +2119,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                 ) : (
                   <div className="space-y-3">
                     <div className="grid grid-cols-7 gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      {['Pzt', 'Sal', 'Car', 'Per', 'Cum', 'Cts', 'Paz'].map((label) => (
+                      {weekdays.map((label) => (
                         <div key={`calendar-only-month-label-${label}`} className="rounded-lg bg-slate-50 px-2 py-1 text-center">
                           {label}
                         </div>
@@ -2432,7 +2435,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
           ) : viewMode === 'month' ? (
             <div className="space-y-3">
               <div className="grid grid-cols-7 gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                {['Pzt', 'Sal', 'Car', 'Per', 'Cum', 'Cts', 'Paz'].map((label) => (
+                {weekdays.map((label) => (
                   <div key={label} className="rounded-lg bg-slate-50 px-2 py-1 text-center">
                     {label}
                   </div>

@@ -41,6 +41,7 @@ function isWithinRange(dateOnly: string, from: string, to: string) {
 
 async function fetchYearHolidays(year: number): Promise<NagerHolidayRow[]> {
   const response = await fetch(`https://date.nager.at/api/v3/PublicHolidays/${year}/TR`, {
+    signal: AbortSignal.timeout(3500),
     method: 'GET',
     headers: {
       Accept: 'application/json',
@@ -87,7 +88,7 @@ export async function GET(request: Request) {
     return Response.json({ items: [] });
   }
 
-  const yearlyResults = await Promise.all(years.map((year) => fetchYearHolidays(year)));
+  const yearlyResults = await Promise.all(years.map((year) => fetchYearHolidays(year).catch(() => [])));
   const merged = yearlyResults.flat();
 
   const items = merged
@@ -120,5 +121,12 @@ export async function GET(request: Request) {
     .filter((item): item is { id: string; date: string; name: string } => Boolean(item))
     .sort((left, right) => left.date.localeCompare(right.date));
 
-  return Response.json({ items });
+  for (const year of years) {
+    // HMK m.102. Informational markers only, never shift a deadline.
+    for (let day=20;day<=62;day++) {
+      const date=toDateOnly(new Date(Date.UTC(year,6,day)));
+      if(isWithinRange(date,from,to))items.push({id:'adli-'+date,date,name:'Adli tatil'});
+    }
+  }
+  return Response.json({items:items.sort((a,b)=>a.date.localeCompare(b.date))});
 }
