@@ -1,4 +1,5 @@
 'use client';
+import { WorkspaceDialog } from '@/components/ui/workspace-dialog';
 
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useGuest, WorkspaceLink as Link } from '@/components/guest/context';
@@ -767,10 +768,9 @@ function DashboardTasksPageContent() {
       </Card>
 
       {modalOpen ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+        <WorkspaceDialog label="Görev ekle" close={() => setModalOpen(false)} busy={isSubmitting}>
           <form
-            role="dialog"
-            aria-modal="true"
+            noValidate
             aria-label="Görev ekle"
             onSubmit={(e) => {
               e.preventDefault();
@@ -779,7 +779,7 @@ function DashboardTasksPageContent() {
             onKeyDown={(e) => {
               if (e.key === 'Escape' && !isSubmitting) setModalOpen(false);
             }}
-            className="flex max-h-[92dvh] w-full max-w-xl flex-col rounded-2xl bg-white p-5 shadow-xl"
+            className="flex max-h-[90dvh] w-full max-w-xl flex-col rounded-2xl bg-white p-5 shadow-xl"
           >
             <h3 className="text-lg font-semibold text-slate-900">Görev ekle</h3>
             <div className="mt-4 min-h-0 space-y-4 overflow-y-auto pr-1">
@@ -1116,7 +1116,7 @@ function DashboardTasksPageContent() {
                 {statusMessage}
               </p>
             )}
-            <div className="mt-4 flex justify-end gap-2">
+            <div className="sticky bottom-0 z-10 mt-4 flex flex-wrap justify-end gap-2 border-t bg-white py-3">
               <Button
                 type="button"
                 variant="outline"
@@ -1133,7 +1133,7 @@ function DashboardTasksPageContent() {
               </Button>
             </div>
           </form>
-        </div>
+        </WorkspaceDialog>
       ) : null}
     </div>
   );

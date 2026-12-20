@@ -1,4 +1,5 @@
 ﻿'use client';
+import { WorkspaceDialog } from '@/components/ui/workspace-dialog';
 
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -576,7 +577,7 @@ export default function ClientsPage() {
                           <td className="px-4 py-3">
                             <div className="flex flex-col gap-1">
                               <Badge variant={item.status === 'invited' ? 'orange' : item.status === 'inactive' ? 'muted' : 'blue'}>
-                                {item.status === 'invited' ? 'Davet Gönderildi' : item.status === 'inactive' ? 'Pasif' : 'Aktif'}
+                                {item.status === 'invited' ? 'Davet Gönderildi' : item.status === 'inactive' ? 'Pasif' : 'Aktif müvekkil'}
                               </Badge>
                               <span className="text-xs text-slate-500">Açık dosya: {item.openCaseCount}</span>
                             </div>
@@ -813,7 +814,7 @@ export default function ClientsPage() {
 
       {inviteModalOpen && portalRoot
         ? createPortal(
-            <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/50 p-4">
+        <WorkspaceDialog label="Müvekkil ekle" close={closeInviteModal} busy={isSubmittingInvite}>
               <div className="max-h-[90dvh] overflow-auto w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl">
                 {guest?<h3>Kurgusal müvekkil ekle</h3>:<><h3 className="text-base font-semibold text-slate-900">Müvekkil Daveti Oluştur</h3>
                 <p className="mt-1 text-sm text-slate-600">
@@ -937,7 +938,7 @@ export default function ClientsPage() {
                   </div>
                 </>}</div>
 
-                {actionMessage ? <p className="mt-3 text-xs text-slate-600">{actionMessage}</p> : null}
+                {actionMessage ? <p role="status" className="mt-3 text-xs text-slate-600">{actionMessage}</p> : null}
                 {inviteUrl ? (
                   <div className="mt-2 rounded-md border border-blue-200 bg-blue-50 p-2 text-xs text-blue-700">
                     Davet bağlantısı:{' '}
@@ -947,7 +948,7 @@ export default function ClientsPage() {
                   </div>
                 ) : null}
 
-                <div className="mt-4 flex justify-end gap-2">
+                <div className="sticky bottom-0 z-10 mt-4 flex flex-wrap justify-end gap-2 border-t bg-white py-3">
                   <Button
                     type="button"
                     variant="outline"
@@ -970,7 +971,7 @@ export default function ClientsPage() {
                   </Button>
                 </div>
               </div>
-            </div>,
+            </WorkspaceDialog>,
             portalRoot,
           )
         : null}
@@ -1064,7 +1065,7 @@ export default function ClientsPage() {
 
             {messageAction ? <p className="mt-2 text-xs text-slate-600">{messageAction}</p> : null}
 
-            <div className="mt-4 flex justify-end gap-2">
+            <div className="sticky bottom-0 z-10 mt-4 flex flex-wrap justify-end gap-2 border-t bg-white py-3">
               <Button
                 type="button"
                 variant="outline"

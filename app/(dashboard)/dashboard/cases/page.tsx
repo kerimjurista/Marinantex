@@ -1,4 +1,5 @@
 ﻿'use client';
+import { WorkspaceDialog } from '@/components/ui/workspace-dialog';
 
 import { todayKey } from '@/lib/date';
 import { Suspense, useEffect, useRef, useState } from 'react';
@@ -1219,7 +1220,7 @@ function CasesPageContent() {
 
           {actionMessage ? (
             <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
-              <span>{actionMessage}</span>
+              <span role="status">{actionMessage}</span>
               {actionLink ? (
                 <a href={actionLink.href} className="font-medium text-blue-600 hover:underline">
                   {actionLink.label}
@@ -1243,7 +1244,7 @@ function CasesPageContent() {
                   <thead className="bg-slate-50 text-left">
                     <tr>
                       <th className="px-4 py-3">
-                        <input type="checkbox" checked={allFilteredSelected} onChange={toggleSelectAllFiltered} />
+                        <input type="checkbox" aria-label="Filtrelenen tüm dosyaları seç" checked={allFilteredSelected} onChange={toggleSelectAllFiltered} />
                       </th>
                       <th className="px-4 py-3">Dosya Adı</th>
                       <th className="px-4 py-3">Müvekkil</th>
@@ -1266,7 +1267,7 @@ function CasesPageContent() {
                           <td className="px-4 py-3">
                             <input
                               type="checkbox"
-                              checked={selectedCaseIds.includes(item.id)}
+                              aria-label={item.title + " dosyasını seç"} checked={selectedCaseIds.includes(item.id)}
                               onChange={() => toggleCaseSelection(item.id)}
                             />
                           </td>
@@ -1319,7 +1320,10 @@ function CasesPageContent() {
                           </td>
                           <td className="px-4 py-3">
                             <div className="flex flex-wrap gap-1">
-                              <Button
+                              {item.status === 'closed' ? (
+                                <Button type="button" size="sm" variant="outline" disabled={isApplyingAction || isFetching}
+                                  onClick={() => applyStatusUpdate([item.id], 'open')}>Yeniden aç</Button>
+                              ) : <><Button
                                 type="button"
                                 size="sm"
                                 variant="outline"
@@ -1336,7 +1340,7 @@ function CasesPageContent() {
                                 onClick={() => applyStatusUpdate([item.id], 'closed')}
                               >
                                 Kapat
-                              </Button>
+                              </Button></>}
                               <Button
                                 type="button"
                                 size="sm"
@@ -1418,7 +1422,7 @@ function CasesPageContent() {
       </Card>
 
       {noteModalCase ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+        <WorkspaceDialog label="Hızlı not" close={() => setNoteModalCase(null)} busy={isApplyingAction}>
           <div className="w-full max-w-lg rounded-xl border border-slate-200 bg-white p-4 shadow-xl">
             <h3 className="text-base font-semibold text-slate-900">Hızlı Not Ekle</h3>
             <p className="mt-1 text-sm text-slate-600">{noteModalCase.title}</p>
@@ -1435,7 +1439,7 @@ function CasesPageContent() {
               Müvekkile görünür not olarak işaretle
             </label>
 
-            <div className="mt-4 flex justify-end gap-2">
+            <div className="sticky bottom-0 z-10 mt-4 flex flex-wrap justify-end gap-2 border-t bg-white py-3">
               <Button
                 type="button"
                 variant="outline"
@@ -1475,12 +1479,12 @@ function CasesPageContent() {
               )}
             </div>
           </div>
-        </div>
+        </WorkspaceDialog>
       ) : null}
 
       {createCaseModalOpen ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-xl border border-slate-200 bg-white p-4 shadow-xl flex flex-col">
+        <WorkspaceDialog label="Gelişmiş dosya ekle" close={() => setCreateCaseModalOpen(false)} busy={isApplyingAction}>
+          <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-xl border border-slate-200 bg-white p-4 shadow-xl">
             <h3 className="text-base font-semibold text-slate-900">Gelişmiş Dosya Ekle</h3>
             <p className="mt-1 text-sm text-slate-600">Başlık, durum, atama ve onay adımlarıyla yeni dosya oluşturun.</p>
 
@@ -1880,7 +1884,7 @@ function CasesPageContent() {
               ) : null}
             </div>
 
-            <div className="mt-4 flex flex-wrap justify-between gap-2">
+            <div className="sticky bottom-0 z-10 mt-4 flex flex-wrap justify-between gap-2 border-t bg-white py-3">
               <div className="flex gap-2">
                 {createCaseStep > 1 ? (
                   <Button type="button" variant="outline" onClick={() => setCreateCaseStep((current) => (current === 3 ? 2 : 1))}>
@@ -1947,11 +1951,11 @@ function CasesPageContent() {
               </div>
             </div>
           </div>
-        </div>
+        </WorkspaceDialog>
       ) : null}
 
       {taskModal ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+        <WorkspaceDialog label="Görev ekle" close={() => setTaskModal(null)} busy={isApplyingAction}>
           <div className="w-full max-w-4xl rounded-xl border border-slate-200 bg-white p-4 shadow-xl">
             <h3 className="text-base font-semibold text-slate-900">
               {taskModal.mode === 'bulk' ? 'Toplu Görev Aç' : taskModal.mode === 'general' ? 'Görev Ekle' : 'Dosya Görevi Oluştur'}
@@ -2266,7 +2270,7 @@ function CasesPageContent() {
               ) : null}
             </div>
 
-            <div className="mt-4 flex justify-end gap-2">
+            <div className="sticky bottom-0 z-10 mt-4 flex flex-wrap justify-end gap-2 border-t bg-white py-3">
               <Button
                 type="button"
                 variant="outline"
@@ -2282,7 +2286,7 @@ function CasesPageContent() {
               </Button>
             </div>
           </div>
-        </div>
+        </WorkspaceDialog>
       ) : null}
     </div>
   );
