@@ -1,3 +1,5 @@
+import { canAccessCase } from '@/lib/dashboard/access';
+import { syncTaskReminderTimelineEvents } from '@/lib/dashboard/calendar-sync';
 import { z } from 'zod';
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
 import { createAdminClient } from '@/utils/supabase/admin';
@@ -210,13 +212,18 @@ export async function PATCH(request: Request) {
   const access = await requireInternalOfficeUser();
   if (!access.ok) return Response.json({ error: access.message }, { status: access.status });
   const body = z
-    .object({ id: z.string().uuid(), done: z.boolean() })
-    .strict()
+    .union([
+      z.object({ id: z.string().uuid(), done: z.boolean() }).strict(),
+      z.object({ id: z.string().uuid(), title: personalTask.shape.title }).strict(),
+    ])
     .safeParse(await request.json().catch(() => null));
   if (!body.success) return Response.json({ error: 'Geçersiz görev.' }, { status: 400 });
   const { data, error } = await createAdminClient()
     .from('office_tasks')
-    .update({ status: body.data.done ? 'done' : 'open', updated_at: new Date().toISOString() })
+    .update({
+      ...('title' in body.data ? { title: body.data.title } : { status: body.data.done ? 'done' : 'open' }),
+      updated_at: new Date().toISOString(),
+    })
     .eq('id', body.data.id)
     .eq('assigned_to', access.userId)
     .eq('created_by', access.userId)
@@ -226,4 +233,32 @@ export async function PATCH(request: Request) {
   if (error || !data)
     return Response.json({ error: 'Kişisel görev güncellenemedi.' }, { status: error ? 500 : 404 });
   return Response.json({ id: data.id });
+}
+
+export async function DELETE(request: Request) {
+  const access = await requireInternalOfficeUser();
+  if (!access.ok) return Response.json({ error: access.message }, { status: access.status });
+  const body = z.object({ id: z.string().uuid(), caseId: z.string().uuid().nullable() })
+    .strict().safeParse(await request.json().catch(() => null));
+  if (!body.success) return Response.json({ error: 'Geçersiz görev.' }, { status: 400 });
+  const { id, caseId } = body.data;
+  const admin = createAdminClient();
+  if (caseId && !(await canAccessCase(admin, { caseId, userId: access.userId, role: access.role })))
+    return Response.json({ error: 'Dosyaya erişilemiyor.' }, { status: 403 });
+  const deletion = admin.from('office_tasks').delete().eq('id', id).eq('created_by', access.userId);
+  const scoped = caseId ? deletion.eq('case_id', caseId) :
+    deletion.is('case_id', null).eq('assigned_to', access.userId);
+  const {data, error} = await scoped.select('id,title,priority,assigned_to,task_type,deadline_type,risk_level,confidentiality_level').maybeSingle();
+  if (error || !data) return Response.json({error:'Yalnız oluşturduğunuz görevleri silebilirsiniz.'}, {status:error?500:404});
+  if (caseId) {
+    try {
+      await syncTaskReminderTimelineEvents(admin, {
+        taskId: id, caseId, taskTitle:data.title, taskDescription:null, dueAt:null,
+        taskType:data.task_type,deadlineType:data.deadline_type,riskLevel:data.risk_level,confidentiality:data.confidentiality_level,priority:data.priority, assignedTo:data.assigned_to, createdBy:access.userId,
+      });
+    } catch {
+      return Response.json({id, warning:'Görev silindi. Takvim hatırlatmalarını kontrol edin.'});
+    }
+  }
+  return Response.json({id});
 }

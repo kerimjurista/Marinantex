@@ -158,6 +158,8 @@ function DashboardTasksPageContent() {
   const [overdueOnly, setOverdueOnly] = useState(false);
   const [entryMode, setEntryMode] = useState<TaskEntryMode>('quick');
   const [modalOpen, setModalOpen] = useState(false);
+  const [change, setChange] = useState<{task: TaskListItem; remove: boolean; title:string} | null>(null);
+  const [changeError,setChangeError] = useState('');
   const [updating, setUpdating] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -431,6 +433,39 @@ function DashboardTasksPageContent() {
     }
   }
 
+  async function changeTask(){
+    if(!change || updating)return;
+    const {task,remove}=change;
+    const title=change.title.trim();
+    if(!remove && title.length<3){setChangeError('En az üç karakter yazın.');return;}
+    setUpdating(task.id);
+    setChangeError('');
+    try{
+      let warning='';
+      if(guest){
+        const entry=guest.data.events.find(e=>e.id===task.id && e.source==='task_deadline');
+        if(!entry)throw Error();
+        if(remove)guest.data.events=guest.data.events.filter(e=>e!==entry);
+        else entry.title=title;
+        guest.save();
+      }else{
+        const calendar=!remove && task.caseId;
+        const response=await request(calendar?'/api/dashboard/calendar':'/api/dashboard/tasks',{
+          method:remove?'DELETE':'PATCH',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify(remove?{id:task.id,caseId:task.caseId}:calendar?
+            {itemId:task.id,caseId:task.caseId,source:'task_deadline',title}:{id:task.id,title})
+        });
+        const payload=await response.json();
+        if(!response.ok){setChangeError(payload.error || 'İşlem tamamlanamadı.');return;}
+        warning=payload.warning;
+      }
+      setChange(null);
+      setStatusMessage(warning || (remove?'Görev silindi.':'Görev güncellendi.'));
+      await refetchTasks();
+    }catch{setChangeError('Görev değiştirilemedi. Tekrar deneyin.');}
+    finally{setUpdating('');}
+  }
+
   async function submitTask() {
     if (taskTitle.trim().length < 3) {
       setStatusMessage('Görev başlığı en az 3 karakter olmalı.');
@@ -651,14 +686,14 @@ function DashboardTasksPageContent() {
                     <th className="px-4 py-3">Durum</th>
                     <th className="px-4 py-3">Öncelik</th>
                     <th className="px-4 py-3">Sorumlu</th>
-                    <th className="px-4 py-3">Yasal Tarih</th>
-                    <th className="px-4 py-3">Son Tarih</th>
+                    <th className="px-4 py-3">Süre türü</th>
+                    <th className="px-4 py-3">Son Tarih</th><th className="px-4 py-3">İşlemler</th>
                   </tr>
                 </thead>
                 <tbody>
                   {filteredTasks.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="px-4 py-8 text-center text-sm text-slate-500">
+                      <td colSpan={8} className="px-4 py-8 text-center text-sm text-slate-500">
                         Filtreye uygun görev bulunamadı.
                       </td>
                     </tr>
@@ -756,6 +791,11 @@ function DashboardTasksPageContent() {
                               '-'
                             )}
                           </td>
+                          <td className="px-4 py-3">
+                            {[false,true].map(remove=><button key={String(remove)} type="button"
+                             className="mr-3 py-1 underline" onClick={()=>{setChangeError('');setChange({task,remove,title:task.title});}}>
+                              {remove?'Sil':'Düzenle'}</button>)}
+                          </td>
                         </tr>
                       );
                     })
@@ -767,6 +807,17 @@ function DashboardTasksPageContent() {
         </CardContent>
       </Card>
 
+      {change && <WorkspaceDialog label={change.remove?'Görevi sil':'Görevi düzenle'} close={()=>setChange(null)} busy={!!updating}>
+        <form noValidate className="w-full max-w-md rounded-xl bg-white p-5" onSubmit={e=>{e.preventDefault();void changeTask();}}>
+          {change.remove?<p>“{change.task.title}” görevi kalıcı olarak silinsin mi?</p>:
+          <label>Görev başlığı<Input maxLength={180} value={change.title} onChange={e=>setChange({...change,title:e.target.value})}/></label>}
+          {changeError && <p role="alert">{changeError}</p>}
+          <div className="mt-4 flex justify-end gap-2">
+            <Button type="button" variant="outline" disabled={!!updating} onClick={()=>setChange(null)}>Vazgeç</Button>
+            <Button type="submit" disabled={!!updating}>{change.remove?'Görevi sil':'Kaydet'}</Button>
+          </div>
+        </form>
+      </WorkspaceDialog>}
       {modalOpen ? (
         <WorkspaceDialog label="Görev ekle" close={() => setModalOpen(false)} busy={isSubmitting}>
           <form
@@ -797,11 +848,13 @@ function DashboardTasksPageContent() {
               </label>
               <label className="block text-sm font-medium text-slate-700">
                 Son tarih (isteğe bağlı)
-                <Input
-                  type="datetime-local"
-                  value={taskDueAt}
-                  onChange={(e) => setTaskDueAt(e.target.value)}
-                />
+                <span className="relative mt-1 flex rounded-lg border px-3 py-2 focus-within:ring-2">
+                  {taskDueAt ? formatDateTR(taskDueAt)+' · '+taskDueAt.slice(11,16) : 'Gün.Ay.Yıl · Saat'}
+                  <input type="datetime-local" lang="tr" aria-label="Son tarih ve saat (İstanbul)"
+                    className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                    onClick={e=>e.currentTarget.showPicker?.()}
+                    value={taskDueAt} onChange={e=>setTaskDueAt(e.target.value)}/>
+                </span>
               </label>
               <div>
                 <label htmlFor="task-file" className="block text-sm font-medium text-slate-700">
