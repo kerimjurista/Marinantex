@@ -424,22 +424,22 @@ html[data-theme='dark-mode'] .hai :is(button[aria-pressed='true'], .is-active, b
 }
 
 /* Fill the actual workspace height, including when the dashboard header wraps. */
-.lex-workspace:has(.hai) {
+.lex-workspace:has(.hai:not(.hai-compact)) {
   height: 100dvh;
   min-height: 0;
   overflow: hidden;
 }
-.lex-workspace .app-main-pane:has(.hai) {
+.lex-workspace .app-main-pane:has(.hai:not(.hai-compact)) {
   min-height: 0;
   overflow: hidden;
 }
-.lex-workspace .app-main-content:has(.hai) {
+.lex-workspace .app-main-content:has(.hai:not(.hai-compact)) {
   min-height: 0;
   display: flex;
   padding: 0;
   overflow: hidden;
 }
-.lex-workspace .app-main-content:has(.hai) > div {
+.lex-workspace .app-main-content:has(.hai:not(.hai-compact)) > div {
   display: flex;
   flex: 1;
   min-height: 0;
@@ -888,5 +888,7 @@ html[data-reduce-motion='true'] .hai :is(.hai-nib, .hai-stroke) {
   .hai .hai-bar details div { right: -38px; }
 }
 @media (max-width:767px) {
-  .lex-workspace:has(.hai) > aside { transition: none !important; }
+  .lex-workspace:has(.hai:not(.hai-compact)) > aside { transition: none !important; }
 }
+
+.hai.hai-compact { flex: 1; min-height: 0; height: auto; border: 0; border-radius: 0; }

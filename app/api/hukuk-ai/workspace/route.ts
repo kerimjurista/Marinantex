@@ -1,3 +1,4 @@
+import { admitsQuestion } from '@/lib/hukuk-ai/rate.server';
 import { requiresAIChallenge } from '@/lib/hukuk-ai/challenge';
 import { personalMember } from '@/lib/security/personal-member';
 import { botCheck } from '@/lib/security/bot-check';
@@ -93,6 +94,8 @@ export async function POST(req: Request) {
     if (!access.ok) return fail(access.message, access.status);
     const parsed = schema.safeParse(await req.json().catch(() => null));
     if (!parsed.success) return fail('Alanları ve anonim içerik onayını kontrol edin.');
+    if (parsed.data.action === 'ask' && !(await admitsQuestion(req)))
+      return fail('Çok sık soru gönderildi. Bir dakika sonra tekrar deneyin.', 429);
     if (parsed.data.action === 'ask' && requiresAIChallenge() && !(await botCheck(req.headers.get('x-turnstile-token'), 'noblerai')))
       return fail('Güvenlik kontrolü başarısız. Tekrar deneyin.', 403);
     const body = parsed.data,

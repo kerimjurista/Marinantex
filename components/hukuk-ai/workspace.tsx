@@ -100,10 +100,12 @@ function Icon({
 }
 export function Workspace({
   visitor,
+  compact = false,
   owner = 'guest',
   initial,
 }: {
   visitor?: 'guest';
+  compact?: boolean;
   owner?: string;
   initial?: Promise<HistoryState | null>;
 }) {
@@ -592,7 +594,7 @@ export function Workspace({
   return (
     <section
       data-large={prefs.large}
-      className={fullscreen ? 'hai hai-full' : 'hai'}
+      className={compact ? 'hai hai-compact' : fullscreen ? 'hai hai-full' : 'hai'}
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
           if (!panel && !preview) setFullscreen(false);
@@ -655,7 +657,7 @@ export function Workspace({
             </div>
           </details>
         )}
-        <Icon
+        {!compact && <Icon
           name={fullscreen ? 'Tam ekrandan çık' : 'Tam ekran'}
           run={() => {
             setFullscreen(!fullscreen);
@@ -663,7 +665,7 @@ export function Workspace({
           }}
         >
           {fullscreen ? <Minimize2 /> : <Maximize2 />}
-        </Icon>
+        </Icon>}
         {admin && (
           <Icon name="Yönetim" run={() => toggle('admin')}>
             <Settings2 />
