@@ -108,25 +108,25 @@ function getRowToneClass(tone: RowTone): string {
     return 'border-[#d7e8de] bg-[#f3f9f5] text-[#215e42]';
   }
 
-  return 'border-slate-200 bg-white text-[#14314a]';
+  return 'border-slate-200 bg-white text-[var(--text)]';
 }
 
 function toDaysUntil(dateValue: string): number {
-  const parsedDate = parseISO(dateValue);
+  const parsedDate = parseISO(istanbulKey(dateValue));
   if (Number.isNaN(parsedDate.getTime())) {
     return Number.POSITIVE_INFINITY;
   }
 
-  return differenceInCalendarDays(parsedDate, new Date());
+  return differenceInCalendarDays(parsedDate, parseISO(istanbulKey()));
 }
 
 function toDaysSince(dateValue: string): number {
-  const parsedDate = parseISO(dateValue);
+  const parsedDate = parseISO(istanbulKey(dateValue));
   if (Number.isNaN(parsedDate.getTime())) {
     return Number.POSITIVE_INFINITY;
   }
 
-  return differenceInCalendarDays(new Date(), parsedDate);
+  return differenceInCalendarDays(parseISO(istanbulKey()), parsedDate);
 }
 
 function getStatusLabel(status: CaseStatus): string {
@@ -463,7 +463,24 @@ export function LiveDashboard() {
     const items = miniCalendarData?.itemsByDay.get(selectedMiniDayKey) ?? [];
     return [...items].sort((left, right) => left.when.localeCompare(right.when));
   }, [miniCalendarData, selectedMiniDayKey]);
-  const todayKey = useMemo(() => istanbulKey(), []);
+  const [todayKey, setTodayKey] = useState(() => istanbulKey());
+  useEffect(() => {
+    function syncDay() {
+      const next = istanbulKey();
+      if (next === todayKey) return;
+      if (selectedMiniDayKey === todayKey) {
+        setSelectedMiniDayKey(next);
+        setMonthAnchor(parseISO(next.slice(0, 7) + '-01'));
+      }
+      setTodayKey(next);
+    }
+    const timer = window.setInterval(syncDay, 30000);
+    window.addEventListener('focus', syncDay);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', syncDay);
+    };
+  }, [selectedMiniDayKey, todayKey]);
   const todayAgendaItems = useMemo(() => {
     const items = miniCalendarData?.itemsByDay.get(todayKey) ?? [];
     return [...items].sort((left, right) => left.when.localeCompare(right.when));
@@ -512,7 +529,7 @@ export function LiveDashboard() {
       <section className={cn('grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px] motion-safe:transition-all motion-safe:duration-200', revealClass)}>
         <Card className="rounded-[22px] border-slate-200 bg-white shadow-[0_10px_28px_-26px_rgba(15,23,42,0.5)]">
           <CardHeader>
-            <CardTitle className="font-serif text-2xl tracking-[-0.01em] text-[#12263e]">Günün Öncelikleri</CardTitle>
+            <CardTitle className="font-serif text-2xl tracking-[-0.01em] text-[var(--text)]">Günün Öncelikleri</CardTitle>
             <CardDescription className="text-slate-600">
               Yaklaşan son tarihler ve işlem bekleyen dosyalar.
             </CardDescription>
@@ -531,7 +548,7 @@ export function LiveDashboard() {
                 <div className="priority-grid">{summary.rows.map((row) => (
                   <div key={row.title} className="flex items-start justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3">
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold text-[#132b44]">{row.title}</p>
+                      <p className="text-sm font-semibold text-[var(--text)]">{row.title}</p>
                       <p className="mt-1 text-xs leading-relaxed text-slate-500">{row.detail}</p>
                     </div>
                     <span
@@ -567,7 +584,7 @@ export function LiveDashboard() {
         <Card className="rounded-[22px] border-slate-200 bg-white shadow-[0_10px_28px_-26px_rgba(15,23,42,0.5)]">
           <CardHeader className="pb-3">
             <div className="flex items-center justify-between">
-              <CardTitle className="font-serif text-xl tracking-[-0.01em] text-[#12263e]">Takvim</CardTitle>
+              <CardTitle className="font-serif text-xl tracking-[-0.01em] text-[var(--text)]">Takvim</CardTitle>
               <div className="flex items-center gap-1">
                 <button
                   type="button"
@@ -617,7 +634,7 @@ export function LiveDashboard() {
                       'relative flex h-8 items-center justify-center rounded-lg text-xs transition-colors',
                       isCurrentMonth ? 'text-slate-700' : 'text-slate-600',
                       isSelected
-                        ? 'border border-[#12354f] bg-[#edf4fb] font-semibold text-[#12354f]'
+                        ? 'border border-[#12354f] bg-[#edf4fb] font-semibold text-[var(--text)]'
                         : isToday
                           ? 'border border-slate-300 bg-slate-100 font-semibold'
                           : 'bg-slate-50 hover:bg-slate-100',
@@ -697,9 +714,9 @@ export function LiveDashboard() {
             className="group rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-[0_8px_22px_-24px_rgba(15,23,42,0.65)] transition-all duration-300 hover:-translate-y-0.5 hover:border-slate-300"
           >
             <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-600">Hızlı işlem</p>
-            <p className="mt-1 text-sm font-semibold text-[#132b44]">{action.title}</p>
+            <p className="mt-1 text-sm font-semibold text-[var(--text)]">{action.title}</p>
             <p className="mt-1 text-xs leading-relaxed text-slate-500">{action.description}</p>
-            <span className="mt-2 inline-flex text-xs font-semibold text-[#12354f] transition-colors group-hover:text-[#0d273c]">
+            <span className="mt-2 inline-flex text-xs font-semibold text-[var(--text)] transition-colors group-hover:text-[var(--text)]">
               {action.cta}
             </span>
           </Link>
@@ -709,7 +726,7 @@ export function LiveDashboard() {
       <section className={cn('grid gap-4 xl:grid-cols-2 motion-safe:transition-all motion-safe:duration-200', revealClass)}>
         <Card className="rounded-[22px] border-slate-200 bg-white shadow-[0_10px_28px_-26px_rgba(15,23,42,0.5)]">
           <CardHeader>
-            <CardTitle className="font-serif text-xl tracking-[-0.01em] text-[#12263e]">Bugünün ajandası</CardTitle>
+            <CardTitle className="font-serif text-xl tracking-[-0.01em] text-[var(--text)]">Bugünün ajandası</CardTitle>
             <CardDescription>{formatDayLabel(todayKey)}</CardDescription>
           </CardHeader>
           <CardContent>
@@ -746,7 +763,7 @@ export function LiveDashboard() {
 
         <Card className="rounded-[22px] border-slate-200 bg-white shadow-[0_10px_28px_-26px_rgba(15,23,42,0.5)]">
           <CardHeader>
-            <CardTitle className="font-serif text-xl tracking-[-0.01em] text-[#12263e]">Dikkat gerektiren işler</CardTitle>
+            <CardTitle className="font-serif text-xl tracking-[-0.01em] text-[var(--text)]">Dikkat gerektiren işler</CardTitle>
             <CardDescription>Takip gerektiren dosyalar ve tarihler.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-2">
@@ -776,12 +793,12 @@ export function LiveDashboard() {
       <section className={cn('space-y-4 motion-safe:transition-all motion-safe:duration-200', revealClass)}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="font-serif text-2xl tracking-[-0.01em] text-[#12263e]">Devam Eden Dosyalar</h2>
+            <h2 className="font-serif text-2xl tracking-[-0.01em] text-[var(--text)]">Devam Eden Dosyalar</h2>
             <p className="mt-1 text-sm text-slate-600">Son güncellenen açık dosyalarınız.</p>
           </div>
           <CaseLink
             href={('/dashboard/cases') as Route}
-            className="rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-semibold tracking-[0.01em] text-[#12354f] transition-colors hover:border-slate-300 hover:text-[#0d273c]"
+            className="rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-semibold tracking-[0.01em] text-[var(--text)] transition-colors hover:border-slate-300 hover:text-[var(--text)]"
           >
             Tüm Dosyaları Gör
           </CaseLink>
@@ -815,7 +832,7 @@ export function LiveDashboard() {
                   style={{ transitionDelay: `${120 + index * 35}ms` }}
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <h3 className="line-clamp-2 text-sm font-semibold leading-snug text-[#132b44]">{item.title}</h3>
+                    <h3 className="line-clamp-2 text-sm font-semibold leading-snug text-[var(--text)]">{item.title}</h3>
                     <Badge variant={getStatusVariant(item.status)} className="shrink-0">
                       {getStatusLabel(item.status)}
                     </Badge>
@@ -830,7 +847,7 @@ export function LiveDashboard() {
                     <span className="text-[11px] font-medium uppercase tracking-[0.09em] text-slate-600">Çalışma kartı</span>
                     <CaseLink
                       href={(`/dashboard/cases/${item.id}`) as Route}
-                      className="text-xs font-semibold tracking-[0.01em] text-[#12354f] transition-colors hover:text-[#0d273c]"
+                      className="text-xs font-semibold tracking-[0.01em] text-[var(--text)] transition-colors hover:text-[var(--text)]"
                     >
                       Detaya Git
                     </CaseLink>
