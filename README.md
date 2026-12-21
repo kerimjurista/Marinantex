@@ -342,6 +342,8 @@ pytest  # (PHASE 4 - tests not implemented yet)
 
 ## 📦 Environment Variables
 
+Self-hosted Supabase + Vercel migration runbook: `docs/setup/self-hosted-supabase-vercel-migration.md`
+
 ### Frontend (.env.local)
 
 ```env

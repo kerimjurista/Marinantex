@@ -5,7 +5,9 @@ import {
   Footer,
   Header,
   HeadingLevel,
+  type ISectionPropertiesOptions,
   Packer,
+  PageOrientation,
   PageNumber,
   Paragraph,
   TextRun,
@@ -15,6 +17,7 @@ import {
 
 interface MarkNode {
   type?: string;
+  attrs?: Record<string, unknown>;
 }
 
 interface ContentNode {
@@ -29,7 +32,29 @@ interface PageMeta {
   headerText: string;
   footerText: string;
   showPageNumbers: boolean;
+  pageOrientation: "portrait" | "landscape";
+  pageMarginPreset: "normal" | "narrow" | "wide";
 }
+
+const PAGE_MARGIN_PRESETS_MM: Record<
+  PageMeta["pageMarginPreset"],
+  { top: number; right: number; bottom: number; left: number }
+> = {
+  normal: { top: 24, right: 20, bottom: 24, left: 20 },
+  narrow: { top: 12, right: 12, bottom: 12, left: 12 },
+  wide: { top: 30, right: 25, bottom: 30, left: 25 },
+};
+
+const A4_PAGE_SIZE_TWIP = {
+  portrait: {
+    width: 11906,
+    height: 16838,
+  },
+  landscape: {
+    width: 16838,
+    height: 11906,
+  },
+} as const;
 
 @Injectable()
 export class DocxRendererService {
@@ -88,13 +113,18 @@ export class DocxRendererService {
       paragraphs.push(new Paragraph({ text: "" }));
     }
 
+    const sectionPage = this.buildSectionPageSettings(pageMeta);
+    const sectionProperties: ISectionPropertiesOptions = sectionPage
+      ? { page: sectionPage }
+      : {};
+
     const section: {
-      properties: Record<string, unknown>;
+      properties: ISectionPropertiesOptions;
       children: Paragraph[];
       headers?: { default: Header };
       footers?: { default: Footer };
     } = {
-      properties: {},
+      properties: sectionProperties,
       children: paragraphs,
     };
 
@@ -186,32 +216,7 @@ export class DocxRendererService {
     }
 
     if (type === "orderedList") {
-      const items = Array.isArray(node.content) ? node.content : [];
-      const startRaw = node.attrs?.start;
-      const start =
-        typeof startRaw === "number" && Number.isFinite(startRaw) && startRaw > 0
-          ? Math.floor(startRaw)
-          : 1;
-      const listStyleType = this.normalizeOrderedListStyle(node.attrs?.listStyleType);
-      return items.flatMap((item, index) => {
-        const itemBlocks = Array.isArray(item.content) ? item.content : [];
-        const prefixText = `${this.formatOrderedListLabel(start + index, listStyleType)}. `;
-        if (itemBlocks.length === 0) {
-          return [
-            new Paragraph({
-              children: [new TextRun({ text: prefixText })],
-            }),
-          ];
-        }
-        return itemBlocks.map((inner, innerIndex) =>
-          this.createParagraph(
-            inner,
-            innerIndex === 0 ? undefined : { indent: { left: 360 } },
-            footnotes,
-            innerIndex === 0 ? [new TextRun({ text: prefixText })] : undefined,
-          ),
-        );
-      });
+      return this.renderOrderedList(node, footnotes);
     }
 
     if (type === "doc") {
@@ -240,6 +245,76 @@ export class DocxRendererService {
     });
   }
 
+  private renderOrderedList(
+    node: ContentNode,
+    footnotes: string[],
+    hierarchyPath: number[] = [],
+  ): Paragraph[] {
+    const items = Array.isArray(node.content) ? node.content : [];
+    const startRaw = node.attrs?.start;
+    const start =
+      typeof startRaw === "number" && Number.isFinite(startRaw) && startRaw > 0
+        ? Math.floor(startRaw)
+        : 1;
+    const listStyleType = this.normalizeOrderedListStyle(node.attrs?.listStyleType);
+    const legalHierarchy = this.normalizeOrderedListLegalHierarchy(
+      node.attrs?.legalHierarchy,
+    );
+
+    return items.flatMap((item, index) => {
+      const itemBlocks = Array.isArray(item.content) ? item.content : [];
+      const itemNumber = start + index;
+      const itemHierarchyPath = legalHierarchy
+        ? [...hierarchyPath, itemNumber]
+        : [];
+      const prefixText = legalHierarchy
+        ? `${itemHierarchyPath.join(".")}. `
+        : `${this.formatOrderedListLabel(itemNumber, listStyleType)}. `;
+
+      if (itemBlocks.length === 0) {
+        return [
+          new Paragraph({
+            children: [new TextRun({ text: prefixText })],
+          }),
+        ];
+      }
+
+      const rendered: Paragraph[] = [];
+      let hasPrefixParagraph = false;
+      for (const inner of itemBlocks) {
+        if (inner.type === "orderedList") {
+          rendered.push(
+            ...this.renderOrderedList(inner, footnotes, itemHierarchyPath),
+          );
+          continue;
+        }
+        if (!hasPrefixParagraph) {
+          rendered.push(
+            this.createParagraph(
+              inner,
+              undefined,
+              footnotes,
+              [new TextRun({ text: prefixText })],
+            ),
+          );
+          hasPrefixParagraph = true;
+          continue;
+        }
+        rendered.push(...this.renderBlock(inner, footnotes));
+      }
+
+      if (!hasPrefixParagraph) {
+        rendered.unshift(
+          new Paragraph({
+            children: [new TextRun({ text: prefixText })],
+          }),
+        );
+      }
+
+      return rendered;
+    });
+  }
+
   private extractRuns(node: ContentNode, footnotes: string[]): TextRun[] {
     const children = Array.isArray(node.content) ? node.content : [];
     const runs: TextRun[] = [];
@@ -254,6 +329,10 @@ export class DocxRendererService {
             italics: this.hasMark(child.marks, "italic"),
             underline: this.hasMark(child.marks, "underline") ? {} : undefined,
             strike: this.hasMark(child.marks, "strike"),
+            color: this.resolveTextColor(child.marks),
+            size: this.resolveFontSizeHalfPoint(child.marks),
+            font: this.resolveFontFamily(child.marks),
+            highlight: this.resolveHighlightColor(child.marks),
           }),
         );
       } else if (child.type === "hardBreak") {
@@ -302,6 +381,72 @@ export class DocxRendererService {
     return Boolean(marks?.some((mark) => mark.type === type));
   }
 
+  private findMark(
+    marks: MarkNode[] | undefined,
+    type: string,
+  ): MarkNode | null {
+    return marks?.find((mark) => mark.type === type) ?? null;
+  }
+
+  private resolveTextColor(marks: MarkNode[] | undefined): string | undefined {
+    const textStyle = this.findMark(marks, "textStyle");
+    const raw = textStyle?.attrs?.color;
+    if (typeof raw !== "string") return undefined;
+    const value = raw.trim().replace(/^#/, "");
+    if (/^[0-9a-fA-F]{6}$/u.test(value)) return value.toUpperCase();
+    if (/^[0-9a-fA-F]{3}$/u.test(value)) {
+      return value
+        .split("")
+        .map((item) => `${item}${item}`)
+        .join("")
+        .toUpperCase();
+    }
+    return undefined;
+  }
+
+  private resolveFontSizeHalfPoint(
+    marks: MarkNode[] | undefined,
+  ): number | undefined {
+    const textStyle = this.findMark(marks, "textStyle");
+    const raw = textStyle?.attrs?.fontSize;
+    if (typeof raw !== "string") return undefined;
+    const trimmed = raw.trim().toLowerCase();
+    const numeric = Number.parseFloat(trimmed.replace(/[^\d.]+/gu, ""));
+    if (!Number.isFinite(numeric) || numeric <= 0) return undefined;
+
+    let halfPoint = numeric;
+    if (trimmed.endsWith("px")) {
+      halfPoint = numeric * 1.5;
+    } else if (trimmed.endsWith("pt")) {
+      halfPoint = numeric * 2;
+    }
+    const rounded = Math.round(halfPoint);
+    return Math.min(144, Math.max(12, rounded));
+  }
+
+  private resolveFontFamily(marks: MarkNode[] | undefined): string | undefined {
+    const textStyle = this.findMark(marks, "textStyle");
+    const raw = textStyle?.attrs?.fontFamily;
+    if (typeof raw !== "string") return undefined;
+    const first = raw.split(",")[0]?.trim().replace(/^['"]|['"]$/gu, "");
+    if (!first) return undefined;
+    return first.slice(0, 64);
+  }
+
+  private resolveHighlightColor(
+    marks: MarkNode[] | undefined,
+  ): "yellow" | "green" | "cyan" | "magenta" | undefined {
+    const highlight = this.findMark(marks, "highlight");
+    const raw = highlight?.attrs?.color;
+    if (typeof raw !== "string") return undefined;
+    const value = raw.trim().toLowerCase();
+    if (value === "#ffff00" || value === "yellow") return "yellow";
+    if (value === "#00ff00" || value === "lime" || value === "green") return "green";
+    if (value === "#00ffff" || value === "cyan") return "cyan";
+    if (value === "#ff00ff" || value === "magenta") return "magenta";
+    return undefined;
+  }
+
   private extractPageMeta(root: ContentNode): PageMeta | null {
     const rootRecord = root as unknown as Record<string, unknown>;
     const raw = rootRecord.pageMeta;
@@ -312,8 +457,66 @@ export class DocxRendererService {
     const footerText =
       typeof candidate.footerText === "string" ? candidate.footerText.trim() : "";
     const showPageNumbers = candidate.showPageNumbers === true;
-    if (!headerText && !footerText && !showPageNumbers) return null;
-    return { headerText, footerText, showPageNumbers };
+    const pageOrientation = this.normalizePageOrientation(
+      candidate.pageOrientation,
+    );
+    const pageMarginPreset = this.normalizePageMarginPreset(
+      candidate.pageMarginPreset,
+    );
+    const hasCustomLayout =
+      pageOrientation !== "portrait" || pageMarginPreset !== "normal";
+    if (!headerText && !footerText && !showPageNumbers && !hasCustomLayout) {
+      return null;
+    }
+    return {
+      headerText,
+      footerText,
+      showPageNumbers,
+      pageOrientation,
+      pageMarginPreset,
+    };
+  }
+
+  private normalizePageOrientation(value: unknown): PageMeta["pageOrientation"] {
+    return value === "landscape" ? "landscape" : "portrait";
+  }
+
+  private normalizePageMarginPreset(value: unknown): PageMeta["pageMarginPreset"] {
+    if (value === "narrow" || value === "wide") {
+      return value;
+    }
+    return "normal";
+  }
+
+  private mmToTwip(valueMm: number): number {
+    return Math.round(valueMm * 56.6929133858);
+  }
+
+  private buildSectionPageSettings(pageMeta: PageMeta | null): NonNullable<
+    ISectionPropertiesOptions["page"]
+  > | null {
+    if (!pageMeta) return null;
+    const pageSize = A4_PAGE_SIZE_TWIP[pageMeta.pageOrientation];
+    const margin = PAGE_MARGIN_PRESETS_MM[pageMeta.pageMarginPreset];
+    const orientation =
+      pageMeta.pageOrientation === "landscape"
+        ? PageOrientation.LANDSCAPE
+        : PageOrientation.PORTRAIT;
+    return {
+      size: {
+        width: pageSize.width,
+        height: pageSize.height,
+        orientation,
+      },
+      margin: {
+        top: this.mmToTwip(margin.top),
+        right: this.mmToTwip(margin.right),
+        bottom: this.mmToTwip(margin.bottom),
+        left: this.mmToTwip(margin.left),
+        header: this.mmToTwip(10),
+        footer: this.mmToTwip(10),
+      },
+    };
   }
 
   private normalizeOrderedListStyle(
@@ -328,6 +531,13 @@ export class DocxRendererService {
       return value;
     }
     return "decimal";
+  }
+
+  private normalizeOrderedListLegalHierarchy(value: unknown): boolean {
+    if (value === true) return true;
+    if (typeof value !== "string") return false;
+    const normalized = value.trim().toLowerCase();
+    return normalized === "true" || normalized === "1" || normalized === "yes";
   }
 
   private formatOrderedListLabel(
