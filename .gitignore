@@ -1,5 +1,7 @@
 # Next.js
 .next
+.next-web
+.next-preview
 out
 .turbo
 
@@ -23,3 +25,13 @@ build
 coverage
 apps/*/.next
 apps/*/dist
+.vercel
+
+# Local runtime and diagnostic output
+.DS_Store
+*.pid
+*.log
+*.tsbuildinfo
+tmp/
+supabase/.temp/
+.codex-artifacts/

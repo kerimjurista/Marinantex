@@ -1,0 +1,7 @@
+.env
+.env.bak
+volumes/db/data/
+volumes/storage/
+caddy_data/
+caddy_config/
+*.dump
