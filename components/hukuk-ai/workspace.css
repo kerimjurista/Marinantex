@@ -585,7 +585,6 @@ html[data-theme='dark-mode'] .hai :is(button[aria-pressed='true'], .is-active, b
   margin-top: 6px;
   gap: 9px;
 }
-.hai .hai-bottom form select,
 .hai .hai-bottom form button[type='button'] {
   background: var(--wash);
   border: 1px solid var(--line);
@@ -634,13 +633,6 @@ html[data-theme='dark-mode'] .hai button.hai-submit {
   .hai .hai-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
-  .hai .hai-grid button {
-    flex-direction: column;
-    align-items: flex-start;
-    justify-content: flex-start;
-    gap: 12px;
-    padding: 17px;
-  }
 }
 @container (max-width: 570px) {
   .hai .hai-submit {
@@ -655,9 +647,6 @@ html[data-theme='dark-mode'] .hai button.hai-submit {
   }
   .hai .hai-grid {
     gap: 8px;
-  }
-  .hai .hai-bottom form select {
-    max-width: 43%;
   }
   .hai .hai-bottom form .hai-row {
     gap: 5px;
@@ -896,4 +885,56 @@ html[data-reduce-motion='true'] .hai :is(.hai-nib, .hai-stroke) {
 @container (min-width: 640px) {
   .hai-body:has(.hai-side.right) .hai-shade {display:none}
   .hai-body .hai-side.right {position:static;width:clamp(245px,34%,360px);overflow-wrap:anywhere}
+}
+
+/* Reserve room only for navigation that is visible on this screen. */
+.lex-workspace .app-main-content:has(.hai:not(.hai-compact)) {
+  padding-bottom: 0 !important;
+}
+.hai .hai-brand { flex: 1; overflow: hidden; }
+.hai .hai-bar > :not(.hai-brand), .hai .hai-brand small { flex: none; white-space: nowrap; }
+.hai .hai-bottom { flex: none; }
+@media (min-width: 768px) {
+  .lex-workspace:has(.hai:not(.hai-compact)) .app-glass-sidebar { padding-bottom: 36px; }
+}
+.hai .hai-bottom form .hai-row { justify-content: flex-start; }
+.hai .hai-bottom form small { margin-inline: auto 4px; }
+.hai .hai-start { padding-block: 16px; }
+.hai .hai-grid button { flex-direction: row; align-items: center; gap: 10px; padding: 12px; }
+.hai .hai-grid small { display: block; }
+.hai .hai-consent button { min-height: 0; padding: 4px; font-size: inherit; }
+@media (max-width: 767px) {
+  .lex-workspace:has(.hai:not(.hai-compact)) > .fixed { position: fixed; z-index: 25; }
+  .lex-workspace:has(.hai:not(.hai-compact)) > nav.fixed {
+    padding-bottom: calc(12px + env(safe-area-inset-bottom));
+  }
+  .lex-workspace .app-main-content:has(.hai:not(.hai-compact)) {
+    padding-bottom: calc(42px + env(safe-area-inset-bottom)) !important;
+  }
+  body:has(.hai:not(.hai-compact)) button.fixed.bottom-14.left-2 {
+    inset: 10px 12px auto auto;
+    z-index: 24;
+  }
+}
+@container (max-width: 540px) {
+  .hai .hai-start { justify-content: flex-start; padding-block: 14px; }
+  .hai .hai-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hai .hai-grid button { padding: 10px 8px; font-size: 13px; gap: 6px; }
+  .hai .hai-grid svg { width: 22px; height: 22px; padding: 2px; }
+  .hai .hai-grid small { display: none; }
+  .hai .hai-intro p { margin-block: 8px 14px; }
+  .hai .hai-upgrade { font-size: 12px; padding: 8px; gap: 5px; }
+  .hai .hai-bottom form textarea { font-size: 16px; }
+}
+@container (max-width: 365px) {
+  .hai .hai-brand small { display: none; }
+  .hai .hai-grid svg { display: none; }
+}
+@media (max-width: 480px) and (max-height: 720px) {
+  .hai .hai-start { padding-block: 8px; }
+  .hai .hai-intro p { display: none; }
+  .hai .hai-grid { margin-top: 12px; }
+  .hai .hai-bottom { max-height: 62%; }
+  .hai .hai-bottom form textarea { field-sizing: fixed; min-height: 36px; }
+  .hai .hai-upgrade { font-size: 11px; line-height: 1.35; }
 }

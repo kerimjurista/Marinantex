@@ -2,7 +2,7 @@
 import {legalContext} from '@/lib/hukuk-ai/laws';
 import {historyLabels} from '@/lib/hukuk-ai/local-tools';
 import {sanitizeCitations,exportText} from '@/lib/hukuk-ai/guard';
-import {ReadAnswer,Compare} from './local-tools';
+import {ReadAnswer} from './local-tools';
 import {redactDocument} from '@/lib/hukuk-ai/local-tools';
 import {caseSearchUrl} from '@/lib/hukuk-ai/review';
 import {Review,AnswerCard} from './answer';
@@ -675,7 +675,7 @@ export function Workspace({
             <PanelLeft />
           </Icon>
         )}
-        <strong className="hai-brand"><PenTool aria-hidden="true" />{current?.title || 'Noblerai'} <small className="rounded border px-1">Beta</small></strong>
+        <strong className="hai-brand"><PenTool aria-hidden="true" /><span className="truncate">{current?.title || (compact || fullscreen ? 'Noblerai' : turns.length ? 'Sohbet' : 'Yeni sohbet')}</span> <small className="rounded border px-1">Beta</small></strong>
         <button
           type="button"
           aria-label="PDF oluştur"
@@ -1026,7 +1026,7 @@ export function Workspace({
                   <button aria-expanded={preview} onClick={() => setPreview(!preview)}>
                     {file.name} · {preview ? 'Gizle' : 'Önizle'}
                   </button>
-                  <Icon name="Belgeyi kaldır" disabled={locked} run={() => setFile(undefined)}>
+                  <Icon name="Belgeyi kaldır" disabled={locked} run={() => {setFile(undefined);setMode(prefs.mode)}}>
                     <X />
                   </Icon>
                 </div>
@@ -1067,9 +1067,6 @@ export function Workspace({
             </div>}
             {challenge && !busy && !exhausted && <BotCheck action="noblerai" cycle={0} onToken={setProof} />}
             {challenge && !proof && !busy && !exhausted && <small role="status">Soru göndermek için güvenlik kutusunu işaretleyin.</small>}
-            <details><summary>Şablonlar ve araçlar</summary><Compare useText={setDraft}/>
-              {['İhtar için anonim olaylara dayalı metin oluştur.','Cevap dilekçesi için savunma ve eksik bilgi listesi çıkar.','Sözleşme kontrol listesi oluştur.'].map(text=><button key={text} onClick={()=>{setDraft(text);input.current?.focus()}}>{text}</button>)}
-            </details>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -1084,7 +1081,7 @@ export function Workspace({
                 maxLength={4000}
                 aria-label="Hukuki soru"
                 placeholder="Sorunuzu yazın veya bir belge ekleyin…"
-                onChange={(e) => setDraft(e.target.value)}
+                onChange={(e) => {setDraft(e.target.value); if (!e.target.value && !file && !docId) setMode(prefs.mode);}}
                 onKeyDown={(e) => {
                   if (
                     e.key === 'Enter' &&
@@ -1111,16 +1108,6 @@ export function Workspace({
                 <Icon name="Belge ekle" disabled={locked} run={() => picker.current?.click()}>
                   <Paperclip />
                 </Icon>
-                <select
-                  aria-label="Çalışma modu"
-                  disabled={locked}
-                  value={mode}
-                  onChange={(e) => setMode(e.target.value)}
-                >
-                  {modes.map((m) => (
-                    <option key={m}>{m}</option>
-                  ))}
-                </select>
                 <small title={visitor ? 'Kalan deneme hakkı' : 'Günlük kalan soru hakkı'}>{quota}</small>
                 {busy ? (
                   <Icon name="Yanıtı durdur" run={() => active.current?.abort()}>
