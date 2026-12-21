@@ -966,9 +966,9 @@ export function Workspace({
                         <RotateCcw />
                       </Icon>
                       {t.answer && <ReadAnswer answer={t.answer}/>}
-                      {t.answer && !compact && <button type="button" onClick={()=>{
-                        try{saveDocument(owner,{id:t.id,title:threadTitle(t.question,t.answer,t.mode),text:t.answer});setNote('Belgeler’e kaydedildi. Bu sekmede kullanılabilir.')}
-                        catch{setNote('Belge kaydedilemedi. Tarayıcı depolamasını kontrol edin.')}
+                      {t.answer && !compact && <button type="button" onClick={async()=>{
+                        try{await saveDocument(owner,{id:t.id,title:threadTitle(t.question,t.answer,t.mode),text:t.answer});setNote(owner!=='guest'?'Hesabınızdaki Belgeler’e kaydedildi.':'Belgeler’e kaydedildi. Bu sekmede kullanılabilir.')}
+                        catch{setNote('Belge kaydedilemedi. Bağlantınızı ve oturumunuzu kontrol edip tekrar deneyin.')}
                       }}>Belgeye kaydet</button>}
                       {t.answer && <button type="button" onClick={()=>transfer(t)}>Dilekçe Sihirbazı’nda aç ↗</button>}
                       {t.answer && /\d+\s*(gün|ay|hafta)|süre/i.test(t.answer) && <a target="_blank" rel="noopener noreferrer" href="/dashboard/tasks?openTask=1&from=noblerai">Görev ve takvim tarihi seç ↗</a>}

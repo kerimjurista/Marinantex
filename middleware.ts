@@ -185,7 +185,7 @@ export async function middleware(request: NextRequest) {
       return NextResponse.json({ error: 'Hesabınızla devam edin.' }, { status: 403 });
     if (visitorApi && personalMember(user)) return localResponse('member');
     if (
-      pathname === '/api/hukuk-ai/workspace' &&
+      (pathname === '/api/hukuk-ai/workspace' || pathname === '/api/hukuk-ai/saved') &&
       personalMember(user)
     )
       return localResponse('member');
@@ -222,6 +222,7 @@ export async function middleware(request: NextRequest) {
     return withSecurityHeaders(NextResponse.redirect(redirectUrl));
   }
 
+  if (pathname === '/api/hukuk-ai/saved' && role === 'client') return withSecurityHeaders(NextResponse.json({}, {status:403}));
   if (isDashboardRoute(pathname) && role === 'client') {
     const redirectUrl = request.nextUrl.clone();
     redirectUrl.pathname = getHomeRouteByRole(role);
