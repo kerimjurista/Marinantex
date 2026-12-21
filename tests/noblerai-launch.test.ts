@@ -66,3 +66,11 @@ it('sends only fixed search terms to the case law tool',()=>{
  expect(decodeURIComponent(caseSearchUrl('Örnek kişi iki haklı ihtar 2031/123 E.'))).toBe('/tools/kaynak-ictihat-arama?tab=ictihat&q=iki haklı ihtar');
  expect(caseSearchUrl('Özel bilgi')).toBe('/tools/kaynak-ictihat-arama?tab=ictihat');
 });
+it('distinguishes facts supplied by the user from missing external legal sources',async()=>{
+ const {context,system}=await import('../lib/hukuk-ai/context');
+ const q='Sözleşmede teslim tarihi 15 Mayıs. Teslim tarihi nedir?';
+ const payload=JSON.parse(context([],q,'Hukuki soru sor','',[]));
+ expect(payload.soru).toBe(q);
+ expect(payload.dayanak).toContain('Metin incelemesinde soru ve belge içeriğini kullan');
+ expect(system).toContain('metindeki tarih ve tutarları koru');
+});
