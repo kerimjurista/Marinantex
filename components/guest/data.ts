@@ -91,9 +91,9 @@ export function sample(): Sample {
       data.events.push({
         id: id + (hearing ? '-h' : '-t'),
         caseId: id,
-        title: hearing ? 'Ön inceleme duruşması' : task,
+        title: hearing ? ['Ön inceleme duruşması','Lisans uyuşmazlığı duruşması','Kira uyuşmazlığı duruşması','İşçilik alacağı duruşması'][i] : task,
         when:
-          format(addBusinessDays(now, i + (hearing ? 0 : 1)), "yyyy-MM-dd'T'") + (hearing ? '10:30:00+03:00' : '15:00:00+03:00'),
+          format(addBusinessDays(now, i + (hearing ? 0 : 1)), "yyyy-MM-dd'T'") + (hearing ? ['10:30','14:00','09:30','11:00'][i]+':00+03:00' : '15:00:00+03:00'),
         eventKind: hearing ? 'hearing' : 'deadline',
         source: hearing ? 'timeline_event' : 'task_deadline',
         status: 'open',

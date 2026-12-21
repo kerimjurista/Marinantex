@@ -1148,7 +1148,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                       : 'rounded-lg px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100'
                   }
                 >
-                  Haftalık
+                  Hafta
                 </button>
                 <button
                   type="button"
@@ -1159,7 +1159,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                       : 'rounded-lg px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100'
                   }
                 >
-                  Aylık
+                  Ay
                 </button>
                 <button
                   type="button"
@@ -1272,7 +1272,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                 </select>
               </div>
             </div>
-
+            <details><summary>Gelişmiş filtreler</summary>
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
               <div>
                 <label className="mb-1 block text-xs text-slate-500">Sorumlu</label>
@@ -1338,7 +1338,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                 </select>
               </div>
             </div>
-
+            </details>
             <div className="flex justify-end">
               <Button
                 type="button"
@@ -1360,7 +1360,8 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
               </Button>
             </div>
 
-</details>            <div className="agenda-counts">
+</details>
+            {isLoading ? <div role="status" className="agenda-counts"><span className="sr-only">Takvim yükleniyor…</span>{[1,2,3,4].map(n=><Skeleton key={n} className="h-16 rounded-xl"/>)}</div>:isError?null:<div className="agenda-counts">
               <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
                 <p className="text-xs text-slate-500">Toplam</p>
                 <p className="text-2xl font-semibold text-slate-900">{summary.total}</p>
@@ -1377,7 +1378,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                 <p className="text-xs text-emerald-700/80">Yaklaşan</p>
                 <p className="text-2xl font-semibold text-emerald-600">{summary.upcoming}</p>
               </div>
-            </div>
+            </div>}
           </CardContent>
         </Card>
       ) : null}
@@ -1426,7 +1427,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                       : 'rounded-lg px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100'
                   }
                 >
-                  Haftalık
+                  Hafta
                 </button>
                 <button
                   type="button"
@@ -1437,7 +1438,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                       : 'rounded-lg px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100'
                   }
                 >
-                  Aylık
+                  Ay
                 </button>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -1519,7 +1520,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
             <CardDescription>Seçili tarih aralığındaki sorumlu bazlı görev dağılımı.</CardDescription>
           </CardHeader>
           <CardContent>
-            {assignees.length === 0 ? (
+            {isLoading ? <Skeleton className="h-14 w-full"/> : isError?null:assignees.length === 0 ? (
               <p className="text-sm text-slate-500">Sorumlu dağılımı için kayıt bulunamadı.</p>
             ) : (
               <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
@@ -2375,11 +2376,11 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                     const dayItems = weekItemsByDay.get(dayKey) ?? [];
                     return (
                       <section key={dayKey} data-today={dayKey===todayKey()} className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-                        <div className="border-b border-slate-200 bg-slate-50 px-3 py-2">
-                          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{formatWeekDayHeader(day)}</p>
-                          <p className="text-xs text-slate-600">{dayItems.length} kayıt</p>
-                        </div>
-                        <ul className="max-h-[360px] space-y-2 overflow-y-auto p-2">
+                        <header className="border-b border-slate-200 px-2 py-2">
+                          <time dateTime={dayKey} className="block text-xs font-semibold uppercase">{formatWeekDayHeader(day)}</time>
+                          <span className="text-xs">{dayKey===todayKey()?'Bugün · ':''}{dayItems.length} kayıt</span>
+                        </header>
+                        <ul className="space-y-2 p-2">
                           {dayItems.length === 0 ? (
                             <li className="rounded-lg border border-dashed border-slate-200 bg-slate-50 px-2 py-2 text-xs text-slate-400">
                               Kayıt yok
@@ -2390,22 +2391,18 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                               const importanceTone = resolveImportanceTone(item);
                               return (
                                 <li key={item.id} className={`rounded-lg border border-slate-200 px-2 py-2 ${importanceCardClass(importanceTone)}`}>
-                                  <p className="text-[11px] font-semibold text-slate-500">{item.source === 'holiday' ? 'Tüm gün' : formatTimeTR(item.when)}</p>
-                                  <p className="mt-1 break-words text-xs font-medium text-slate-800">{item.title}</p>
-                                  <div className="mt-2 flex flex-wrap items-center gap-1">
-                                    <Badge variant={eventKindVariant(item.eventKind)} className="text-[10px]">
-                                      {eventKindLabel(item.eventKind)}
-                                    </Badge>
-                                    <Badge variant={workflowStatusVariant(item.workflowStatus)} className="text-[10px]">
-                                      {workflowStatusLabel(item.workflowStatus)}
-                                    </Badge>
-                                    <Badge variant={temporalStatusVariant(item.temporalStatus)} className="text-[10px]">
-                                      {temporalStatusLabel(item.temporalStatus)}
-                                    </Badge>
-                                    <Badge variant={importanceBadgeVariant(importanceTone)} className="text-[10px]">
-                                      {importanceBadgeLabel(importanceTone)}
-                                    </Badge>
-                                  </div>
+                                  <details>
+                                    <summary className="cursor-pointer list-none text-xs">
+                                      <span className="font-semibold">{item.source==='holiday'?'Tüm gün':formatTimeTR(item.when)}</span>
+                                      {guest&&item.caseId&&<span className="ml-1 text-[10px]">{item.caseId}</span>}
+                                      <span className="my-1 block font-medium">{item.title}</span>
+                                      <span className="text-[11px] text-teal-800">Ayrıntılar ▾</span>
+                                    </summary>
+                                    <div className="border-t pt-2 text-xs">
+                                      <p>{item.caseTitle}</p>
+                                      <p>{eventKindLabel(item.eventKind)} · {workflowStatusLabel(item.workflowStatus)}</p>
+                                      <p>{importanceBadgeLabel(importanceTone)}</p>
+                                    </div>
                                   <div className="mt-2 flex flex-wrap gap-1">
                                     {!isCalendarOnly && item.canEdit ? (
                                       <button
@@ -2416,7 +2413,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                                         Düzenle
                                       </button>
                                     ) : null}
-                                    {googleUrl ? (
+                                    {googleUrl && !guest ? (
                                       <a
                                         href={googleUrl}
                                         target="_blank"
@@ -2426,7 +2423,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                                         Google
                                       </a>
                                     ) : null}
-                                  </div>
+                                  </div></details>
                                 </li>
                               );
                             })

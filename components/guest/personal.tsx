@@ -1,5 +1,6 @@
 'use client';
 import { laws,appealLaw } from '@/lib/hukuk-ai/laws';
+import {todayKey} from '@/lib/date';
 import { useState } from 'react';
 import { NobleraiPreferences } from '@/components/settings/noblerai-preferences';
 import { useGuest } from './context';
@@ -8,10 +9,11 @@ import { AppearanceSettingsPanel } from '@/components/settings/appearance-settin
 
 const currency = new Intl.NumberFormat('tr-TR', {style:'currency',currency:'TRY'});
 const entryTypes = ['Ücret', 'Tahsilat', 'Masraf'];
-type Row = { caseId?: string; kind?: string; label: string; minutes: number; amount: number };
+type Row = { date?:string; caseId?: string; kind?: string; label: string; minutes: number; amount: number };
 export function Personal({ route }: { route: string }) {
   const g = useGuest()!;
   const id = 'lexlieu.tab.' + route + '.' + (g.memberId || 'guest');
+  const [kind,setKind]=useState("Ücret");
   const [rows, setRows] = useState<Row[]>(() => {
     try {
       return JSON.parse(sessionStorage.getItem(id) || '[]');
@@ -26,9 +28,9 @@ export function Personal({ route }: { route: string }) {
     invites = route === 'invites';
   const title = billing ? 'Zaman ve Tahsilat' : profile ? 'Profil' : invites ? 'Davetler' : 'Ofisim';
   function save(next: Row[]) {
-    setRows(next);
+
     try {
-      sessionStorage.setItem(id, JSON.stringify(next));
+      sessionStorage.setItem(id, JSON.stringify(next));setRows(next);setMessage("");return true;
     } catch {
       setMessage('Tarayıcı depolaması kullanılamıyor.');
     }
@@ -74,11 +76,11 @@ export function Personal({ route }: { route: string }) {
           <p>Bu sekmeye özel {billing ? 'çalışma kayıtları' : profile ? 'görünen ad' : 'notlar'}</p>
           {billing && (
             <strong>
-              {rows.reduce((n, r) => n + r.minutes, 0)} dk ·{' '}
+              {rows.reduce((n, r) => n + (r.kind==='Ücret'?r.minutes:0), 0)} dk ·{' '}
               {entryTypes.map(kind=><span key={kind} className="mr-3">{kind} {currency.format(rows.filter(r=>(r.kind || 'Tahsilat')===kind).reduce((n,r)=>n+Math.round(r.amount*100),0)/100)}</span>)}
             </strong>
           )}
-          <form noValidate
+          <form noValidate className={billing?'grid gap-x-4 sm:grid-cols-2':''}
             onSubmit={(e) => {
               e.preventDefault();
               const f = new FormData(e.currentTarget);
@@ -86,14 +88,14 @@ export function Personal({ route }: { route: string }) {
                 label: String(f.get('label')).trim(),
                 minutes: Number(f.get('minutes')),
                 amount: Number(f.get('amount')),
-                kind: String(f.get('kind') || 'Tahsilat'),
+                date:String(f.get('date')||''),kind,
                 caseId: String(f.get('caseId') || ''),
               };
               if (!row.label) {setMessage('Lütfen bir ad veya açıklama girin.');return;}
-              if(billing && (!f.get('minutes') || !f.get('amount') || !e.currentTarget.checkValidity())){
-                setMessage('Geçerli bir süre ve tutar girin.');return;
+              if(billing && (!row.date || (kind==='Ücret'&&(!Number.isInteger(row.minutes)||row.minutes<1)) || !f.get('amount') || !e.currentTarget.checkValidity())){
+                setMessage('Tarihi, tutarı ve ücret için çalışma süresini kontrol edin.');return;
               }
-              save(profile ? [row] : [row, ...rows]);
+              if(!save(profile ? [row] : [row, ...rows]))return;setKind("Ücret");if(billing)setMessage("Kayıt bu sekmeye eklendi.");
               e.currentTarget.reset();
             }}
           >
@@ -111,28 +113,30 @@ export function Personal({ route }: { route: string }) {
                 </label>
                 <label>
                   Kayıt türü
-                  <select name="kind" defaultValue="Tahsilat">{entryTypes.map(kind=><option key={kind}>{kind}</option>)}</select>
+                  <select name="kind" value={kind} onChange={e=>setKind(e.target.value)}>{entryTypes.map(kind=><option key={kind}>{kind}</option>)}</select>
                 </label>
-                <label>
+                <label>İşlem tarihi<input type="date" required name="date" defaultValue={todayKey()}/></label>
+                {kind==='Ücret'&&<label>
                   Süre (dk)
-                  <input type="number" min={0} name="minutes" required />
-                </label>
+                  <input type="number" min={1} name="minutes" required />
+                </label>}
                 <label>
                   Tutar (₺)
                   <input type="number" min={0} step="0.01" name="amount" required />
                 </label>
               </>
             )}
-            <button>Kaydet</button>
+            <button className={billing?"mt-3 sm:col-span-2":""}>Kaydet</button>
           </form>
+          {billing&&<><h3 className="mt-6 font-semibold">İşlem geçmişi · {rows.length}</h3>{!rows.length&&<p>Henüz işlem kaydedilmedi.</p>}</>}
           {rows.map((r, i) => (
-            <div className="flex items-center justify-between gap-2" key={i}>
-              <span>
-                {r.label} {billing && ' · ' + r.minutes + ' dk · ' + (r.kind || 'Tahsilat') + ' · ' + currency.format(r.amount) + (r.caseId ? ' · ' + (g.files().find(file=>file.id===r.caseId)?.title || 'Dosya bulunamadı') : '')}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b py-3" key={i}>
+              <span className="min-w-0 grow basis-48">
+                {billing&&<time className='block text-sm' dateTime={r.date}>{r.date?.split('-').reverse().join('.')||'Tarih belirtilmedi'}</time>}{r.label} {billing && (r.kind==='Ücret'?' · ' + r.minutes + ' dk · ':' · ') + (r.kind || 'Tahsilat') + ' · ' + currency.format(r.amount) + (r.caseId ? ' · ' + (g.files().find(file=>file.id===r.caseId)?.title || 'Dosya bulunamadı') : '')}
               </span>
               {billing&&<button onClick={async()=>{
                 try{await (await import('@/lib/hukuk-ai/files')).download(
-                [r.label,r.kind||'Tahsilat',currency.format(r.amount),r.minutes+' dk','Yalnız hesap bilgilendirmesi. Fatura veya makbuz yerine geçmez.'].join('\n'),'pdf','Hesap özeti')}
+                [r.date?.split('-').reverse().join('.')||'Tarih belirtilmedi',r.label,r.kind||'Tahsilat',currency.format(r.amount),r.kind==='Ücret'?r.minutes+' dk':'','Yalnız hesap bilgilendirmesi. Fatura veya makbuz yerine geçmez.'].join('\n'),'pdf','Hesap özeti')}
                 catch{setMessage('PDF oluşturulamadı.')}
               }}>PDF özet</button>}
               <button onClick={() => save(rows.filter((_, j) => i !== j))}>Kaldır</button>

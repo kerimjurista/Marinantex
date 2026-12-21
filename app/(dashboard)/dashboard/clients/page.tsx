@@ -153,7 +153,7 @@ export default function ClientsPage() {
     },
     Error
   >({
-    queryKey: ['dashboard', 'clients', 'drafts', draftStatusFilter],
+    queryKey: ['dashboard', 'clients', 'drafts', draftStatusFilter],enabled:!guest,
     queryFn: async () => {
       const qs = new URLSearchParams();
       if (draftStatusFilter !== 'all') {
@@ -187,16 +187,13 @@ export default function ClientsPage() {
   const viewerRole = draftsPayload?.viewerRole ?? 'assistant';
 
   const stats = useMemo(() => {
-    const acceptedInvites = invites.filter((item) => Boolean(item.acceptedAt)).length;
-    const pendingInvites = invites.filter((item) => !item.acceptedAt).length;
     const activeCases = clients.reduce((acc, item) => acc + item.openCaseCount, 0);
     return {
       totalClients: clients.length,
       activeCases,
-      pendingInvites,
-      acceptedInvites,
+
     };
-  }, [clients, invites]);
+  }, [clients]);
 
   const filteredClients = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase('tr');
@@ -468,7 +465,7 @@ export default function ClientsPage() {
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2">
             <div className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm">
               <p className="text-xs text-slate-500">Toplam Müvekkil</p>
               <p className="text-xl font-semibold text-slate-900">{isLoading ? '...' : stats.totalClients}</p>
@@ -477,14 +474,7 @@ export default function ClientsPage() {
               <p className="text-xs text-blue-700">Aktif Dosya</p>
               <p className="text-xl font-semibold text-blue-900">{isLoading ? '...' : stats.activeCases}</p>
             </div>
-            <div className="rounded-xl border border-orange-200 bg-orange-50 px-3 py-2 text-sm">
-              <p className="text-xs text-orange-700">Bekleyen Davet</p>
-              <p className="text-xl font-semibold text-orange-900">{isLoading ? '...' : stats.pendingInvites}</p>
-            </div>
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm">
-              <p className="text-xs text-emerald-700">Kabul Edilen Davet</p>
-              <p className="text-xl font-semibold text-emerald-900">{isLoading ? '...' : stats.acceptedInvites}</p>
-            </div>
+
           </div>
 
           <Input
@@ -530,7 +520,7 @@ export default function ClientsPage() {
                             <Link href={`/dashboard/clients/${item.id}` as Route} className="font-medium text-blue-700 hover:underline">
                               {item.fullName}
                             </Link>
-                            <p className="text-xs text-slate-500">{item.email ?? '-'}</p>
+                            {item.email&&item.email!=='-'&&<p className="text-xs text-slate-500">{item.email}</p>}
                           </td>
                           <td className="px-4 py-3">
                             <div className="flex flex-wrap gap-1">
@@ -546,13 +536,13 @@ export default function ClientsPage() {
                                 variant="outline"
                                 onClick={() => openClientCases(item.id, item.fullName)}
                               >
-                                Dosyaları
+                                Dosyaları gör
                               </Button>
-                              <Button
+                              {!guest&&<Button
                                 type="button"
                                 size="sm"
                                 variant="outline"
-                                disabled={!!guest} title={guest?"Misafir modunda mesaj gönderilmez":undefined} onClick={() => {
+                                onClick={() => {
                                   setMessageModalClient({ clientId: item.id, fullName: item.fullName });
                                   setMessageAction(null);
                                   setMessageBody('');
@@ -560,8 +550,8 @@ export default function ClientsPage() {
                                   setSendAsEmail(true);
                                 }}
                               >
-                                {guest ? 'Mesaj gönderme yakında' : 'Mesaj Gönder'}
-                              </Button>
+                                Mesaj gönder
+                              </Button>}
                             </div>
                           </td>
                           <td className="px-4 py-3">
@@ -575,7 +565,7 @@ export default function ClientsPage() {
                               <Badge variant={item.status === 'invited' ? 'orange' : item.status === 'inactive' ? 'muted' : 'blue'}>
                                 {item.status === 'invited' ? 'Davet Gönderildi' : item.status === 'inactive' ? 'Pasif' : 'Aktif müvekkil'}
                               </Badge>
-                              <span className="text-xs text-slate-500">Açık dosya: {item.openCaseCount}</span>
+
                             </div>
                           </td>
                           <td className="px-4 py-3 text-slate-600" suppressHydrationWarning>
@@ -590,7 +580,7 @@ export default function ClientsPage() {
               {filteredClients.length > 0 ? (
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
                   <span>
-                    Gosterilen: {paginatedClients.length} / {filteredClients.length}
+                    Gösterilen: {paginatedClients.length} / {filteredClients.length}
                   </span>
                   <div className="flex items-center gap-2">
                     <Button
@@ -617,7 +607,7 @@ export default function ClientsPage() {
                   </div>
                 </div>
               ) : null}
-              <div className="rounded-md border border-slate-200 bg-slate-50 p-3">
+              {invites.length>0&&<details className="rounded-lg border p-3"><summary className="cursor-pointer font-semibold">Müvekkil davetleri · {invites.length}</summary>
                 <div className="mb-2 flex items-center justify-between">
                   <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Son Müvekkil Davetleri</p>
                   <Button type="button" variant="outline" size="sm" disabled={isFetching} onClick={() => refetch()}>
@@ -658,7 +648,7 @@ export default function ClientsPage() {
                             </p>
                           ) : null}
                           <p className="text-slate-500" suppressHydrationWarning>
-                            Olusturma: {formatDateTR(invite.createdAt)} - Son: {formatDateTR(invite.expiresAt)}
+                            Oluşturma: {formatDateTR(invite.createdAt)} - Son: {formatDateTR(invite.expiresAt)}
                           </p>
                         </div>
                         <Badge variant={invite.acceptedAt ? 'blue' : 'orange'}>
@@ -668,13 +658,13 @@ export default function ClientsPage() {
                     ))}
                   </ul>
                 )}
-              </div>
+              </details>}
 
-              <div className="rounded-md border border-blue-200 bg-blue-50 p-3">
+              {!guest&&(draftSummary.total>0||draftStatusFilter!=='all'||draftsIsError)&&<div className="rounded-md border border-blue-200 bg-blue-50 p-3">
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <p className="text-xs font-medium uppercase tracking-wide text-blue-700">
-                      Müvekkil Taslaklari (AI)
+                      Müvekkil Taslakları (AI)
                     </p>
                     <p className="text-xs text-blue-700/80">
                       Gönderim için avukat onayı gerekir.
@@ -755,7 +745,7 @@ export default function ClientsPage() {
 
                         <p className="mt-1 whitespace-pre-wrap text-slate-700">{draft.contentPreview}</p>
                         <div className="mt-1 text-[11px] text-slate-500" suppressHydrationWarning>
-                          Olusturma: {formatDateTR(draft.createdAt)} - Güncelleme: {formatDateTR(draft.updatedAt)}
+                          Oluşturma: {formatDateTR(draft.createdAt)} - Güncelleme: {formatDateTR(draft.updatedAt)}
                         </div>
                         <div className="mt-1 text-[11px] text-slate-500">
                           trace: msg={draft.sourceMessageId ? draft.sourceMessageId.slice(0, 8) : '-'} - out=
@@ -802,7 +792,7 @@ export default function ClientsPage() {
                     ))}
                   </ul>
                 )}
-              </div>
+              </div>}
             </>
           )}
         </CardContent>
@@ -1046,7 +1036,7 @@ export default function ClientsPage() {
               </div>
               <label className="flex items-center gap-2 text-sm text-slate-700">
                 <input type="checkbox" checked={sendAsEmail} onChange={(event) => setSendAsEmail(event.target.checked)} />
-                E-posta olarak da gonder
+                E-posta olarak da gönder
               </label>
             </div>
 

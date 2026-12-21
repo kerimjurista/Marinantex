@@ -2209,7 +2209,7 @@ html[data-theme=dark-mode] .lex-workspace :is(.text-slate-900,.text-slate-800,.t
 .folio{padding:clamp(18px,4vw,60px);border-radius:18px;background:var(--surface);color:var(--text);overflow-wrap:anywhere}
 .folio h2{font:500 clamp(24px,3vw,40px)/1.2 var(--font-serif);margin:22px 0}
 .folio a,.folio p,.folio label{display:block;padding:16px 0;border-bottom:1px solid var(--border)}
-.folio input,.folio textarea{display:block;background:var(--bg);width:100%;padding:12px;margin-top:8px}
+.folio input,.folio textarea,.folio select{display:block;box-sizing:border-box;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:10px;width:100%;min-width:0;max-width:100%;padding:12px;margin-top:8px}
 .folio button{padding:12px;background:#1a4447;color:white;border-radius:9px}
 @media(max-width:767px){.lex-workspace main{overflow-wrap:anywhere}.lex-workspace table{overflow-wrap:normal}.lex-bubble:not(:has([aria-expanded=true])){left:0!important;top:auto!important;bottom:6px;transform:scale(.78);transform-origin:left bottom}}
 .lex-workspace aside nav a{gap:12px;border-radius:10px;font-weight:550}
@@ -2298,8 +2298,10 @@ html[data-theme=dark-mode] .lex-workspace{--ink-accent:#194943;--soft-accent:#18
 .agenda-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:7px}
 .agenda-week section{min-height:168px;overflow-wrap:anywhere}
 .agenda-week section[data-today=true]{border-color:#38877c}
-.agenda-week section[data-today=true]>div{background:#194943}
-.agenda-week section[data-today=true]>div p{color:white!important}
+.agenda-week section>header{background:var(--surface);color:var(--text)}
+.agenda-week section[data-today=true]>header{background:#194943!important;color:#fff!important}
+.agenda-week section[data-today=true]>header :is(time,span){color:#fff!important}
+.agenda-week li summary::-webkit-details-marker{display:none}
 .agenda-week li button{max-width:100%;white-space:normal;height:auto;padding:7px}
 .agenda-week li:only-child.border-dashed{color:#506362;border:0;background:none}
 @media(max-width:1180px){.agenda-week{grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr))}.agenda-week section{min-height:0}}

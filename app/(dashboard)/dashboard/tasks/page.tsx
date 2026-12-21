@@ -567,78 +567,25 @@ function DashboardTasksPageContent() {
         </CardHeader>
 
         <CardContent className="space-y-4">
-          <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-            <div className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm">
-              <p className="text-xs text-slate-500">Toplam Görev</p>
-              <p className="text-xl font-semibold text-slate-900">{isTasksLoading ? '...' : stats.total}</p>
-            </div>
-            <div className="rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-sm">
-              <p className="text-xs text-blue-700">Açık</p>
-              <p className="text-xl font-semibold text-blue-900">{isTasksLoading ? '...' : stats.open}</p>
-            </div>
-            <div className="rounded-xl border border-orange-200 bg-orange-50 px-3 py-2 text-sm">
-              <p className="text-xs text-orange-700">Devam Ediyor</p>
-              <p className="text-xl font-semibold text-orange-900">
-                {isTasksLoading ? '...' : stats.inProgress}
-              </p>
-            </div>
-            <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
-              <p className="text-xs text-slate-600">Tamamlandı</p>
-              <p className="text-xl font-semibold text-slate-900">{isTasksLoading ? '...' : stats.done}</p>
-            </div>
-          </div>
+          <nav aria-label="Görev durumları" className="flex flex-wrap gap-2">
+            {(['all','open','in_progress','done'] as const).map((value,i)=>{
+              const count=[stats.total,stats.open,stats.inProgress,stats.done][i];
+              const active=statusFilter===value&&!overdueOnly;
+              if(!count&&!active&&value!=='all')return null;
+              return <button key={value} type="button" aria-pressed={active}
+                onClick={()=>{setStatusFilter(value);setOverdueOnly(false);setPriorityFilter('all');setQuery('')}}
+                className={'rounded-lg border px-3 py-2 text-sm font-medium '+(active?'bg-slate-900 text-white':'bg-white text-slate-700')}>
+                {['Tümü','Açık','Devam ediyor','Tamamlandı'][i]} · {isTasksLoading?'…':count}
+              </button>
+            })}
+          </nav>
 
-          <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-            <button
-              type="button"
-              onClick={() => setOverdueOnly((prev) => !prev)}
-              className={`rounded-xl border px-3 py-2 text-left text-sm transition ${
-                overdueOnly
-                  ? 'border-red-400 bg-red-100 ring-2 ring-red-200'
-                  : 'border-red-300 bg-red-50 hover:bg-red-100'
-              }`}
-              aria-pressed={overdueOnly}
-            >
-              <p className="text-xs text-red-700">Geciken</p>
-              <p className="text-xl font-semibold text-red-900">{isTasksLoading ? '...' : stats.overdue}</p>
-            </button>
-            <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm">
-              <p className="text-xs text-red-700">Acil</p>
-              <p className="text-xl font-semibold text-red-900">
-                {isTasksLoading ? '...' : stats.highPriority}
-              </p>
-            </div>
-            <div className="rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-sm">
-              <p className="text-xs text-blue-700">Normal</p>
-              <p className="text-xl font-semibold text-blue-900">
-                {isTasksLoading ? '...' : stats.normalPriority}
-              </p>
-            </div>
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm">
-              <p className="text-xs text-emerald-700">Düşük</p>
-              <p className="text-xl font-semibold text-emerald-900">
-                {isTasksLoading ? '...' : stats.lowPriority}
-              </p>
-            </div>
-          </div>
-
-          <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_170px_170px]">
+          <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_190px]">
             <Input
               placeholder="Görev, dosya veya sorumlu adına göre ara"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />
-
-            <select
-              value={statusFilter}
-              onChange={(event) => setStatusFilter(event.target.value as 'all' | TaskListItem['status'])}
-              className="h-10 rounded-md border border-input bg-white px-3 text-sm"
-            >
-              <option value="all">Tüm durumlar</option>
-              <option value="open">Açık</option>
-              <option value="in_progress">Devam Ediyor</option>
-              <option value="done">Tamamlandı</option>
-            </select>
 
             <select
               value={priorityFilter}
@@ -657,7 +604,7 @@ function DashboardTasksPageContent() {
               type="button"
               size="sm"
               variant={overdueOnly ? 'destructive' : 'outline'}
-              onClick={() => setOverdueOnly((prev) => !prev)}
+              onClick={() => {setStatusFilter('all');setOverdueOnly((prev) => !prev)}}
             >
               {overdueOnly ? 'Geciken Filtresi Açık' : 'Sadece Geciken'}
               {!isTasksLoading ? ` (${stats.overdue})` : ''}
@@ -729,6 +676,7 @@ function DashboardTasksPageContent() {
                             )}
                           </td>
                           <td className="px-4 py-3">
+                            <label className="inline-flex items-center whitespace-nowrap text-xs font-medium">
                             {!guest && !task.caseId && (
                               <input
                                 type="checkbox"
@@ -772,9 +720,8 @@ function DashboardTasksPageContent() {
                                 }}
                               />
                             )}
-                            <Badge variant={getStatusVariant(task.status)}>
-                              {getStatusLabel(task.status)}
-                            </Badge>
+                            {(guest||!task.caseId)?(task.status==='done'?'Tamamlandı':task.status==='in_progress'?'Devam ediyor · Tamamla':'Açık · Tamamla'):<Badge variant={getStatusVariant(task.status)}>{getStatusLabel(task.status)}</Badge>}
+                            </label>
                           </td>
                           <td className="px-4 py-3">
                             <Badge variant={getPriorityVariant(task.priority)}>
@@ -797,9 +744,9 @@ function DashboardTasksPageContent() {
                             )}
                           </td>
                           <td className="px-4 py-3">
-                            {[false,true].map(remove=><button key={String(remove)} type="button"
-                             className="mr-3 py-1 underline" onClick={()=>{setChangeError('');setChange({task,remove,title:task.title});}}>
-                              {remove?'Sil':'Düzenle'}</button>)}
+                            <div className="flex">{[false,true].map(remove=><button key={String(remove)} type="button"
+                             className={'mr-2 rounded-lg border px-3 py-2 text-xs font-semibold '+(remove?'border-red-200 bg-red-50 text-red-800':'border-slate-300 bg-white text-slate-800')} onClick={()=>{setChangeError('');setChange({task,remove,title:task.title});}}>
+                              {remove?'Sil':'Düzenle'}</button>)}</div>
                           </td>
                         </tr>
                       );
