@@ -507,7 +507,7 @@ export function HukukAiTemporaryChat() {
       .split('\n')
       .map((line) => line.trim())
       .find((line) => line.length > 0);
-    if (!firstLine) return 'Senecea Cevabi';
+    if (!firstLine) return 'Sohbet yanıtı';
     return firstLine.slice(0, 80);
   }
 
@@ -559,7 +559,7 @@ export function HukukAiTemporaryChat() {
     const nowIso = new Date().toISOString();
     const localId = `local-${Date.now().toString(36)}`;
     const titleSeed = lastSubmittedQuery.trim() || extractTitleFromText(content);
-    const title = `Senecea - ${titleSeed}`.slice(0, 120);
+    const title = `Sohbet - ${titleSeed}`.slice(0, 120);
     const draftKey = `editor-unified:draft:${localId}`;
 
     const canonicalContent = convertPlainTextToEditorDoc(content);
@@ -1480,13 +1480,13 @@ export function HukukAiTemporaryChat() {
           parsedError.message === 'Bir hata oluştu.'
           && !data
         ) {
-          setError({ message: `senecea istegi basarisiz oldu (HTTP ${res.status}).` });
+          setError({ message: `Sohbet isteği başarısız oldu (HTTP ${res.status}).` });
         } else {
           setError(parsedError);
         }
       } else {
         if (!data || typeof data !== 'object') {
-          setError({ message: 'senecea yanıtı okunamadi. Lütfen tekrar deneyin.' });
+          setError({ message: 'Sohbet yanıtı okunamadı. Lütfen tekrar deneyin.' });
           return;
         }
         const nextResult = data as RagResponse;

@@ -265,11 +265,17 @@ async def global_exception_handler(request: Request, exc: Exception):
 # Step 10 — RAG query (event_date + decision_date + lehe kanun)
 app.include_router(rag_route.router, prefix="/api/v1/rag", tags=["RAG"])
 
+# Senecea namespace — isolated legal chat endpoints (same handlers, dedicated path family)
+# app.include_router(rag_route.router, prefix="/api/v1/senecea", tags=["SENECEA"])
+
 # Step 5/11 — Document ingest (OCR → parse → embed → upsert → async index)
 app.include_router(ingest_route.router, prefix="/api/v1/ingest", tags=["Ingest"])
 
 # RAG v3 - canonical documents/chunks ingest + query
 app.include_router(rag_v3_route.router, prefix="/api/v1/rag-v3", tags=["RAG-V3"])
+
+# Senecea v3 namespace — isolated ingest/query/review paths
+# app.include_router(rag_v3_route.router, prefix="/api/v1/senecea-v3", tags=["SENECEA-V3"])
 # Future steps:
 # app.include_router(chat.router, prefix="/api/v1/chat", tags=["Chat"])
 # app.include_router(search.router, prefix="/api/v1/search", tags=["Search"])

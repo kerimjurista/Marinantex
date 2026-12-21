@@ -12,6 +12,7 @@ from api.routes import rag
 def _app() -> FastAPI:
     app = FastAPI()
     app.include_router(rag.router, prefix="/api/v1/rag")
+    app.include_router(rag.router, prefix="/api/v1/senecea")
     return app
 
 
@@ -24,6 +25,22 @@ def test_legacy_rag_query_returns_410_when_single_pipeline_enforced() -> None:
 
         response = client.post(
             "/api/v1/rag/query",
+            json={"query": "Kıdem tazminatı nedir?"},
+        )
+
+    assert response.status_code == 410
+    assert "rag-v3/query" in response.json().get("detail", "")
+
+
+def test_senecea_query_alias_returns_410_when_single_pipeline_enforced() -> None:
+    app = _app()
+    client = TestClient(app, raise_server_exceptions=False)
+
+    with patch("api.routes.rag.settings") as settings_mock:
+        settings_mock.rag_v3_single_pipeline_enforced = True
+
+        response = client.post(
+            "/api/v1/senecea/query",
             json={"query": "Kıdem tazminatı nedir?"},
         )
 

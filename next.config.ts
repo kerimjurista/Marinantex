@@ -13,7 +13,11 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   compress: true,
   async redirects() {
-    return [{ source: '/tools/noblerai', destination: '/tools/hukuk-ai', permanent: true }];
+    return ['noblerai', 'senecea', 'senecea1', 'hukuk-ai-gecici'].map((slug) => ({
+      source: '/tools/' + slug,
+      destination: '/tools/hukuk-ai',
+      permanent: true,
+    }));
   },
   async headers() {
     return [

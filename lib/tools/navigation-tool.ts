@@ -15,7 +15,7 @@ const DIRECT_ROUTES = new Set<string>([
   '/dashboard/invites',
   '/dashboard/corpus',
   '/tools/hukuk-ai',
-  '/tools/senecea',
+  // '/tools/senecea',
   '/tools/kaynak-ictihat-arama',
   '/tools/dilekce-sihirbazi',
   '/tools/calculator/execution',

@@ -147,7 +147,10 @@ class Settings(BaseSettings):
     auth_enforce_bearer: bool = False
     """When True, protected API paths require Authorization: Bearer <JWT>."""
 
-    auth_required_path_prefixes: str = "/api/v1/rag,/api/v1/rag-v3,/api/v1/ingest"
+    auth_required_path_prefixes: str = (
+        "/api/v1/rag,/api/v1/rag-v3,/api/v1/ingest,"
+        "/api/v1/senecea,/api/v1/senecea-v3"
+    )
     """CSV list of path prefixes protected by Auth middleware."""
 
     auth_jwt_issuer: Optional[str] = None

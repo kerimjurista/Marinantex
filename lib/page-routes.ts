@@ -43,10 +43,10 @@ const pages = new Set([
   '/tools/calculator/smm',
   '/tools/dilekce-sihirbazi',
   '/tools/hukuk-ai',
-  '/tools/hukuk-ai-gecici',
+  // '/tools/hukuk-ai-gecici',
   '/tools/kaynak-ictihat-arama',
-  '/tools/senecea',
-  '/tools/senecea1',
+  // '/tools/senecea',
+  // '/tools/senecea1',
   '/visitor',
 ]);
 export function knownPage(path: string) {

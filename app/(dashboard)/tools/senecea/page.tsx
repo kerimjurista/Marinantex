@@ -1,4 +1,4 @@
-import { SeneceaChat } from '@/components/tools/senecea-chat';
+import { permanentRedirect } from 'next/navigation';
 
 export const metadata = {
   title: 'Sohbet | Lexlieu',
@@ -6,5 +6,5 @@ export const metadata = {
 };
 
 export default function SeneceaPage() {
-  return <SeneceaChat />;
+  permanentRedirect('/tools/hukuk-ai');
 }

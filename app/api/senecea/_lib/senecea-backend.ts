@@ -111,7 +111,7 @@ export async function fetchSeneceaBackend(path: string, init: RequestInit): Prom
   for (let i = 0; i < candidates.length; i += 1) {
     const baseUrl = candidates[i];
     if (init.signal?.aborted) {
-      lastError = init.signal.reason ?? new Error('Senecea backend istegi iptal edildi.');
+      lastError = init.signal.reason ?? new Error('Sunucu isteği iptal edildi.');
       break;
     }
     try {
@@ -146,7 +146,7 @@ export async function fetchSeneceaBackend(path: string, init: RequestInit): Prom
 
   const attempted = candidates.join(', ');
   const reason = lastError instanceof Error ? lastError.message : 'unknown error';
-  throw new Error(`Senecea backend baglantisi kurulamadi. Denenen adresler: ${attempted}. Sebep: ${reason}`);
+  throw new Error(`Sunucu bağlantısı kurulamadı. Denenen adresler: ${attempted}. Sebep: ${reason}`);
 }
 
 export function getSeneceaBackendForLogs(): string[] {

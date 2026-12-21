@@ -31,7 +31,7 @@ import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
-import { SeneceaMemoryPanel } from '@/components/tools/senecea-memory-panel';
+// import { SeneceaMemoryPanel } from '@/components/tools/senecea-memory-panel';
 import { SourceSplitViewer } from '@/components/tools/source-split-viewer';
 import {
   AiTier,
@@ -508,7 +508,7 @@ export function SeneceaChat() {
       .split('\n')
       .map((line) => line.trim())
       .find((line) => line.length > 0);
-    if (!firstLine) return 'Senecea Cevabi';
+    if (!firstLine) return 'Sohbet yanıtı';
     return firstLine.slice(0, 80);
   }
 
@@ -560,7 +560,7 @@ export function SeneceaChat() {
     const nowIso = new Date().toISOString();
     const localId = `local-${Date.now().toString(36)}`;
     const titleSeed = lastSubmittedQuery.trim() || extractTitleFromText(content);
-    const title = `Senecea - ${titleSeed}`.slice(0, 120);
+    const title = `Sohbet - ${titleSeed}`.slice(0, 120);
     const draftKey = `editor-unified:draft:${localId}`;
 
     const canonicalContent = convertPlainTextToEditorDoc(content);
@@ -1481,13 +1481,13 @@ export function SeneceaChat() {
           parsedError.message === 'Bir hata oluştu.'
           && !data
         ) {
-          setError({ message: `senecea istegi basarisiz oldu (HTTP ${res.status}).` });
+          setError({ message: `Sohbet isteği başarısız oldu (HTTP ${res.status}).` });
         } else {
           setError(parsedError);
         }
       } else {
         if (!data || typeof data !== 'object') {
-          setError({ message: 'senecea yanıtı okunamadi. Lütfen tekrar deneyin.' });
+          setError({ message: 'Sohbet yanıtı okunamadı. Lütfen tekrar deneyin.' });
           return;
         }
         const nextResult = data as RagResponse;
@@ -2978,7 +2978,7 @@ export function SeneceaChat() {
           </div>
 
           <div className="mx-auto w-full max-w-[860px] flex-1 space-y-4 overflow-y-auto pb-6">
-            {featureFlags.memory_dashboard_v1 && <SeneceaMemoryPanel />}
+            {/* Bellek paneli FAZ 1.5 kapsamında kapalı. */}
 
             {!hasConversation && (
               <div className="rounded-2xl border border-slate-200 bg-gradient-to-b from-white to-slate-50 p-6 text-center">

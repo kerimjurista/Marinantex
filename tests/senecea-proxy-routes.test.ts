@@ -1,3 +1,4 @@
+// Senecea kapatıldı — FAZ 1.5
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocked = vi.hoisted(() => ({
@@ -53,7 +54,7 @@ function makeSupabaseForFlags(globalRows: Array<{ flag_key: string; is_enabled: 
   };
 }
 
-describe('Senecea proxy routes', () => {
+describe.skip('Senecea proxy routes', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocked.resolveBureauContext.mockResolvedValue({

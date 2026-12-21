@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import pytest
+
+pytest.skip("Senecea kapatıldı — FAZ 1.5", allow_module_level=True)
+
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 

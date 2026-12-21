@@ -22,6 +22,9 @@ import {
 export const runtime = 'nodejs';
 export const maxDuration = 60;
 
+const retired = true;
+const gone = () => Response.json({ error: 'Bu hizmet kapatıldı.' }, { status: 410 });
+
 const JURISDICTIONS = ['TR', 'DE', 'EU', 'US', 'OTHER'] as const;
 const LEGAL_DOMAINS = ['genel', 'ceza', 'is', 'kira', 'aile', 'ticaret', 'tuketici', 'vergi', 'kvkk_gdpr'] as const;
 const USER_PROFILE_MODES = ['vatandas', 'kobi', 'ik_uzmani', 'sozlesme_yoneticisi', 'avukat'] as const;
@@ -525,7 +528,7 @@ function buildModelPrompt(input: {
     : 'Cevabi Turkce ver.';
 
   return [
-    'ROL: Sen senecea adli kaynakli hukuk asistanisin.',
+    'ROL: Sen kaynaklara dayalı yanıt veren bir asistansın.',
     `SECILI_TIER: ${input.tierLabel}`,
     `MOD: ${modeLine}`,
     `DERINLIK: ${depthLine}`,
@@ -749,7 +752,7 @@ function buildRefusalResponse(input: {
     human_handoff_recommended: true,
     human_handoff_reason: 'Politika disi/hukuka aykiri talep',
     handoff_summary: `Talep reddedildi. Gerekce: ${input.reason}`,
-    ai_identity_notice: 'Ben Noblerai, yapay zekâ destekli bir asistanım. Avukat değilim.',
+    ai_identity_notice: 'Ben yapay zekâ destekli bir asistanım. Avukat değilim.',
     jurisdiction: input.jurisdiction,
     legal_domain: input.legalDomain,
     response_language: input.language,
@@ -822,6 +825,7 @@ async function probeGeminiModel(modelId: string): Promise<{
 }
 
 export async function GET() {
+  if (retired) return gone();
   const tierConfigs = TIER_ORDER.map((tier) => resolveTierConfig(tier));
   const primaryModels = uniqueModels(tierConfigs.map((config) => config.primaryModelId));
   const checks = await Promise.all(primaryModels.map((modelId) => probeGeminiModel(modelId)));
@@ -846,6 +850,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  if (retired) return gone();
   try {
     const parsed = requestSchema.safeParse(await req.json());
     if (!parsed.success) {
@@ -1095,7 +1100,7 @@ export async function POST(req: Request) {
       human_handoff_recommended: humanHandoffRecommended,
       human_handoff_reason: humanHandoffReason,
       handoff_summary: handoffSummaryParts.join('\n'),
-      ai_identity_notice: 'Ben Noblerai, yapay zekâ destekli bir asistanım. Avukat değilim.',
+      ai_identity_notice: 'Ben yapay zekâ destekli bir asistanım. Avukat değilim.',
       jurisdiction: parsed.data.jurisdiction,
       legal_domain: parsed.data.legal_domain,
       response_language: parsed.data.response_language,

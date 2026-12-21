@@ -29,7 +29,7 @@ const ROUTE_MAP: Record<string, string> = {
   '/dashboard/corpus': 'Kaynak havuzu',
   '/office': 'Ofisim',
   '/tools/hukuk-ai': 'Noblerai',
-  '/tools/senecea': 'Sohbet',
+  // '/tools/senecea': 'Sohbet',
   '/tools/kaynak-ictihat-arama': 'Kaynak ve içtihat arama',
   '/tools/calculator/interest': 'Faiz Hesaplayıcı',
   '/tools/calculator/smm': 'SMM Aracı',
