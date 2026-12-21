@@ -522,7 +522,7 @@ export function Workspace({
     setNote('');
     select('');
     setDraft('');
-    setTurns((old) => [...old, item]);
+    setTurns((old) => [...(old.at(-1)?.state==='failed' && old.at(-1)?.question===q ? old.slice(0,-1) : old), item]);
     try {
       setProof('');
       const r = await fetch(endpoint, {
@@ -583,8 +583,7 @@ export function Workspace({
     } catch (e) {
       if (partial) patch({ state: 'unsaved' });
       else {
-        setTurns((old) => old.filter((t) => t.id !== id));
-        setDraft(q);
+        patch({state:'failed'});
       }
       if (ctrl.signal.aborted) setNote('Yanıt durduruldu.');
       else error(e);
@@ -913,6 +912,7 @@ export function Workspace({
                     {legalContext(t.answer).map(l=><a className="underline" key={l.url} href={l.url} title={l.snippet} rel="noreferrer" target="_blank">{l.title} · Maddeyi aç ↗</a>)}
                     {t.mode==='İçtihat araştır'&&<a className="underline" href={caseSearchUrl(t.question)}>Kaynak / İçtihat Arama →</a>}
                   </>}
+                  {t.state==='failed' && <p role="status">Yanıt alınamadı. Sorunuzu düzenleyebilir veya tekrar deneyebilirsiniz.</p>}
                   {['partial', 'unsaved'].includes(t.state) && (
                     <p>
                       {t.state === 'partial'
@@ -927,7 +927,7 @@ export function Workspace({
                           <Copy />
                         </Icon>
                       )}
-                      <Icon disabled={locked} name="Yeniden oluştur" run={() => send(t.question, t.mode)}>
+                      <Icon disabled={locked} name={t.state==='failed'?'Tekrar dene':'Yeniden oluştur'} run={() => send(t.question, t.mode)}>
                         <RotateCcw />
                       </Icon>
                       {t.answer && <ReadAnswer answer={t.answer}/>}

@@ -1,6 +1,6 @@
 import {caution, sanitizeCitations} from '@/lib/hukuk-ai/guard';
 import { renderAnswer } from '@/lib/hukuk-ai/markdown';
-import {laws} from '@/lib/hukuk-ai/laws';
+import {appealLaw,laws} from '@/lib/hukuk-ai/laws';
 import { memo, useMemo, useState } from 'react';
 import type { Source } from '@/lib/hukuk-ai/context';
 export const Answer = memo(function Answer({ text }: { text: string }) {
@@ -13,7 +13,7 @@ export function Sources({ items }: { items: Source[] }) {
       {items.length ? (
         items.map((s) => (
           <div key={s.url}>
-            {laws.filter(l=>l.url===s.url && l.snippet===s.snippet).map(l=><a key={l.title} href={l.url} target="_blank" rel="noreferrer">{l.title} · Doğrulandı · Kesit ↗</a>)}
+            {[...laws,appealLaw].filter(l=>l.url===s.url && l.snippet===s.snippet).map(l=><a key={l.title} href={l.url} target="_blank" rel="noreferrer">{l.title} · Doğrulandı · Kesit ↗</a>)}
             {s.url.startsWith('https://jurisupra.vercel.app/laws/') && (
               <a rel="noreferrer" target="_blank" href={s.url}>
                 {s.title} · Arama sonucu · Doğrulanmadı ↗

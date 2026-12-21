@@ -1,4 +1,4 @@
-import {legalContext} from '@/lib/hukuk-ai/laws';
+import {appealLaw,appealDeadline,legalContext} from '@/lib/hukuk-ai/laws';
 import {formatReview} from '@/lib/hukuk-ai/review';
 import {injection,refusal,localAnswer} from '@/lib/hukuk-ai/guard';
 import { admitsQuestion } from '@/lib/hukuk-ai/rate.server';
@@ -102,8 +102,9 @@ async function handle(req:Request,f:string){
     const gate=await meter(db,req,f);
     if(gate==='rate')return fail('Dakikalık veya günlük güvenlik sınırına ulaştınız. Daha sonra tekrar deneyin.',429);
     if(gate==='budget')return fail('Noblerai şu an yoğun, lütfen daha sonra deneyin.',503);
-    const sources=doc?[]:legalContext(question);
-    const identity = !doc && (mode==='İçtihat araştır'?'Bu sohbette doğrulanmış bir karar metni yok. Kaynak / İçtihat Arama bağlantısını açarak arama yapın ve sonuçları resmî kaynaktan kontrol edin.':localAnswer(question) || introduction(question));
+    const deadline=!doc && mode!==modes[3] && appealDeadline(question,history.at(-1));
+    const sources=deadline?[appealLaw]:doc?[]:legalContext(question);
+    const identity = deadline || !doc && (mode==='İçtihat araştır'?'Bu sohbette doğrulanmış bir karar metni yok. Kaynak / İçtihat Arama bağlantısını açarak arama yapın ve sonuçları resmî kaynaktan kontrol edin.':mode===modes[0] ? localAnswer(question) || introduction(question) : null);
     const result = identity
       ? { state: 'done', answer: identity }
       : await generate(
@@ -118,7 +119,9 @@ async function handle(req:Request,f:string){
           parsed.data.backup && !doc ? question : null,
         );
     if (result.state !== 'done' || !result.answer)
-      return fail('Yanıt tamamlanamadı. Deneme hakkınız korunuyor.', 503);
+      return fail(('reason' in result && result.reason==='timeout' ? 'Yanıt süresi doldu.' :
+        'reason' in result && ['daily','rate'].includes(result.reason || '') ? 'Hizmet kotası doldu.' :
+        'Yanıt tamamlanamadı.')+' Deneme hakkınız korunuyor. Tekrar deneyin.',503);
     if ((await slot('done')) !== n + 1) return fail('Kota doğrulanamadı.', 503);
     reserved = false;
     const frames = [{ token: formatReview(result.answer) }, { thread: ticket, state: 'done', sources }];

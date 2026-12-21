@@ -1,4 +1,4 @@
-import {legalContext} from '@/lib/hukuk-ai/laws';
+import {appealLaw,appealDeadline,legalContext} from '@/lib/hukuk-ai/laws';
 import {formatReview} from '@/lib/hukuk-ai/review';
 import {injection,refusal,localAnswer,threadTitle} from '@/lib/hukuk-ai/guard';
 import { admitsQuestion } from '@/lib/hukuk-ai/rate.server';
@@ -301,8 +301,9 @@ export async function POST(req: Request) {
         }
         const updates: Health[] = [];
         try {
-          const identity = body.mode==='İçtihat araştır' && !doc ? 'Bu sohbette doğrulanmış bir karar metni yok. Kaynak / İçtihat Arama bağlantısını açarak arama yapın ve sonuçları resmî kaynaktan kontrol edin.' : !doc && body.mode === modes[0] ? (localAnswer(question) || introduction(question)) : null;
-          const sources = !doc && legalContext(question).length ? legalContext(question) :
+          const deadline=!doc && body.mode!==modes[3] && appealDeadline(question,history.data?.find(t=>t.state==='done'));
+          const identity = deadline || (body.mode==='İçtihat araştır' && !doc ? 'Bu sohbette doğrulanmış bir karar metni yok. Kaynak / İçtihat Arama bağlantısını açarak arama yapın ve sonuçları resmî kaynaktan kontrol edin.' : !doc && body.mode === modes[0] ? (localAnswer(question) || introduction(question)) : null);
+          const sources = deadline ? [appealLaw] : !doc && legalContext(question).length ? legalContext(question) :
             !identity && ['İçtihat araştır', 'Mevzuat incele', 'Hukuki soru sor'].includes(body.mode) && !doc
               ? await lookup(question, signal)
               : [];

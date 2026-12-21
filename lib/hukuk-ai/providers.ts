@@ -116,7 +116,7 @@ export async function generate(
         writingInstructions[task] +
         expansion +
         ' Kullanıcının istediği uzunluk ve biçim önceliklidir. Kaynak kısaysa zorla uzatma. Bilgi uydurma, tekrar yapma. Belge varsa yalnızca ona dayan. Konu belliyse soru isteme, kapanış daveti ekleme.';
-  const outputLimit = task === 'expand' ? 6500 : task === 'summary' ? 4500 : 3000;
+  const outputLimit = task === 'expand' ? 6500 : task === 'summary' || task === 'petition' ? 4500 : 3000;
   const out: Result = { state: 'failed', answer: '', fallbacks: 0, reason: 'unavailable' };
   const start = Date.now();
   const list = providers();
@@ -275,7 +275,7 @@ export async function generate(
     } catch {
       if (signal.aborted) out.reason = 'cancelled';
       else if (controller.signal.aborted) out.reason = 'timeout';
-      if (atomic) {
+      if (atomic || !out.answer) {
         out.answer = '';
         if (
           !terminal &&

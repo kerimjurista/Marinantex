@@ -307,7 +307,8 @@ it('does not contact unverified services when Google is unreachable', async () =
   vi.stubEnv('AI_FREE_VERIFIED', 'gemini');
   api.mockRejectedValue(new TypeError('offline'));
   expect((await run()).state).toBe('failed');
-  expect(api).toHaveBeenCalledTimes(1);
+  expect(api).toHaveBeenCalledTimes(2);
+  for (const [url] of api.mock.calls) expect(new URL(url).hostname).toBe('generativelanguage.googleapis.com');
 });
 
 it('calls only the private Worker with the final question during a Google outage', async () => {
@@ -326,4 +327,27 @@ it('calls only the private Worker with the final question during a Google outage
   expect(options.body).not.toContain('ortak bağlam');
   expect(options.body).toContain('son soru');
   expect(token.mock.calls).toEqual([['Yanıt']]);
+});
+it('writes a petition without the analysis schema and keeps the backup isolated',async()=>{
+ const q='İdari para cezasına karşı sulh ceza hâkimliğine itiraz dilekçesi taslağı hazırla';
+ const task=writingTask(q,'Dilekçe hazırla',false);
+ expect(task).toBe('petition');
+ api.mockResolvedValueOnce(Response.json({candidates:[{finishReason:'STOP',content:{parts:[{text:'SONUÇ VE TALEP'}]}}]}));
+ const result=await generate(context([],q,'Dilekçe hazırla','',[]),false,health,new AbortController().signal,token,record,task);
+ const body=JSON.parse(api.mock.calls[0][1].body);
+ expect(body.generationConfig.responseSchema).toBeUndefined();
+ expect(body.systemInstruction.parts[0].text).toContain('sonuç ve talep');
+ expect(result.answer).toContain('SONUÇ VE TALEP');
+});
+it('retries a transient network error before any visible answer',async()=>{
+ api.mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce(sse({candidates:[{finishReason:'STOP',content:{parts:[{text:'Yanıt'}]}}]}));
+ const result=await generate('soru',false,health,new AbortController().signal,token,record);
+ expect(result.answer).toBe('Yanıt');expect(api).toHaveBeenCalledTimes(2);
+});
+it('binds a deadline follow-up to the preceding administrative fine only',async()=>{
+ const {appealDeadline}=await import('../lib/hukuk-ai/laws');
+ const q='Başvuru süresi ne kadar?';
+ expect(appealDeadline(q,{question:'İdari para cezası',answer:'5326 sayılı Kanun'})).toContain('15 gün');
+ expect(appealDeadline(q,{question:'İş hukuku',answer:'Başka konu'})).toBeNull();
+ expect(appealDeadline('Ödeme süresi ne kadar?',{question:'İdari para cezası',answer:'5326'})).toBeNull();
 });
