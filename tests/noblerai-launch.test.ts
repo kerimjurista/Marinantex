@@ -13,7 +13,7 @@ import {formatReview,readReview} from '../lib/hukuk-ai/review';
 it('preserves complete structured analysis and separates references from dates',()=>{
  const text='**Açıklama** '.repeat(80);
  const parts=readReview(formatReview(JSON.stringify({'Hukuki değerlendirme':text,'İçtihat':['2031/123 E.'],'Riskler':['Gecikme']})));
- expect(parts[0]).toBe(text.trim());expect(parts[1]).toBe('');expect(parts[2]).toBe('- Gecikme');expect(parts[5]).toBe('');expect(formatReview(JSON.stringify({'Hukuki değerlendirme':text,'İçtihat':['2031/123 E.']}))).toContain('[doğrulanmadı]');
+ expect(parts[0]).toBe(text.trim());expect(parts[1]).toBe('');expect(parts[2]).toBe('- Gecikme');expect(parts[5]).toBe('- 2031/123 E. [doğrulanmadı]');expect(formatReview(JSON.stringify({'Hukuki değerlendirme':text,'İçtihat':['2031/123 E.']}))).toContain('[doğrulanmadı]');
 });
 import {blocked,privacyRanges,sanitize} from '../lib/hukuk-ai/context';
 it.each(["Yargıtay Hukuk Genel Kurulu'nun 2031 yılında verdiği karar", '2031/12345 E., 2032/6789 K.', 'Yargıtay 3. Hukuk Dairesi','Resmî Gazete'])('keeps public reference %s',q=>{

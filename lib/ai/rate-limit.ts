@@ -16,31 +16,49 @@ function estimateTokenUsage(text: string): number {
 const upstashUrl = process.env.UPSTASH_REDIS_REST_URL;
 const upstashToken = process.env.UPSTASH_REDIS_REST_TOKEN;
 
-const redis = upstashUrl && upstashToken ? new Redis({ url: upstashUrl, token: upstashToken }) : null;
+const TOKENS_PER_MINUTE = 60_000;
+const WINDOW_MS = 60_000;
+const redis = upstashUrl && upstashToken ? new Redis({ url: upstashUrl, token: upstashToken, retry: false }) : null;
 
 const ratelimit = redis
   ? new Ratelimit({
       redis,
-      limiter: Ratelimit.slidingWindow(60_000, '1 m'),
-      analytics: true,
+      limiter: Ratelimit.slidingWindow(TOKENS_PER_MINUTE, '1 m'),
+      analytics: false,
+      timeout: 1_000,
       prefix: 'babylexit:ai:token',
     })
   : null;
 
-export async function enforceTokenRateLimit(identifier: string, textPayload: string): Promise<RateLimitResult> {
-  if (!ratelimit) {
-    return {
-      success: true,
-      remaining: 0,
-      limit: 0,
-      reset: Date.now() + 60_000,
-    };
-  }
+// Upstash yoksa veya yanıt vermezse bellek içi token sınırı uygulanır.
+const UPSTASH_COOLDOWN_MS = 30_000;
+let upstashDownUntil = 0;
+const localBuckets = new Map<string, { used: number; resetAt: number }>();
+function localTokenLimit(identifier: string, cost: number): RateLimitResult {
+  const now = Date.now();
+  const bucket = localBuckets.get(identifier);
+  const current = bucket && now < bucket.resetAt ? bucket : { used: 0, resetAt: now + WINDOW_MS };
+  const success = current.used + cost <= TOKENS_PER_MINUTE;
+  if (success) current.used += cost;
+  localBuckets.set(identifier, current);
+  return { success, remaining: Math.max(TOKENS_PER_MINUTE - current.used, 0), limit: TOKENS_PER_MINUTE, reset: current.resetAt };
+}
 
+export async function enforceTokenRateLimit(identifier: string, textPayload: string): Promise<RateLimitResult> {
   const tokenCost = estimateTokenUsage(textPayload);
-  const result = await ratelimit.limit(identifier, {
-    rate: tokenCost,
-  });
+  if (!ratelimit || Date.now() < upstashDownUntil) return localTokenLimit(identifier, tokenCost);
+
+  let result: Awaited<ReturnType<Ratelimit['limit']>>;
+  try {
+    result = await ratelimit.limit(identifier, { rate: tokenCost });
+  } catch {
+    upstashDownUntil = Date.now() + UPSTASH_COOLDOWN_MS;
+    return localTokenLimit(identifier, tokenCost);
+  }
+  if (result.reason === 'timeout') {
+    upstashDownUntil = Date.now() + UPSTASH_COOLDOWN_MS;
+    return localTokenLimit(identifier, tokenCost);
+  }
 
   return {
     success: result.success,

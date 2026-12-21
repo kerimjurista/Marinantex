@@ -28,12 +28,12 @@ export function readReview(text:string){
    if(index>=0 && line.startsWith('#')) current=index;
    else {
      const clean=line.replaceAll(directions,'').replace(/Bu konuda doğrulanmış bilgim yok\.?/giu,'').trimEnd();
-     if(current>=4 && (!clean.replace(/[-*\s]/g,'') || clean.includes('[doğrulanmadı]')))continue;
+     // Doğrulanmamış atıf satırı atılmaz; arayüzde etiketle gösterilir.
+     if(current>=4 && !clean.replace(/[-*\s]/g,''))continue;
      if(current===0 && !clean.trim() && line.trim() && !values[0].length)continue;
      values[current].push(clean);
    }
  }
- if(!values[0].join('').trim())values[0]=['Bu konuda doğrulanmış bilgim yok.'];
  return values.map(lines=>lines.join('\n').trim());
 }
 

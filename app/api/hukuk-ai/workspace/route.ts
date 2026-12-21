@@ -12,7 +12,7 @@ import { createClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
 import { serverEnv } from '@/lib/config/env.server';
-import { generate, providers, bounded, type Health } from '@/lib/hukuk-ai/providers';
+import { generate, withRetries, providers, bounded, type Health } from '@/lib/hukuk-ai/providers';
 import {
   introduction,
   writingTask,
@@ -302,7 +302,7 @@ export async function POST(req: Request) {
         const updates: Health[] = [];
         try {
           const deadline=!doc && body.mode!==modes[3] && appealDeadline(question,history.data?.find(t=>t.state==='done'));
-          const identity = deadline || (body.mode==='İçtihat araştır' && !doc ? 'Bu sohbette doğrulanmış bir karar metni yok. Kaynak / İçtihat Arama bağlantısını açarak arama yapın ve sonuçları resmî kaynaktan kontrol edin.' : !doc && body.mode === modes[0] ? (localAnswer(question) || introduction(question)) : null);
+          const identity = deadline || (!doc && body.mode === modes[0] ? (localAnswer(question) || introduction(question)) : null);
           const sources = deadline ? [appealLaw] : !doc && legalContext(question).length ? legalContext(question) :
             !identity && ['İçtihat araştır', 'Mevzuat incele', 'Hukuki soru sor'].includes(body.mode) && !doc
               ? await lookup(question, signal)
@@ -321,17 +321,17 @@ export async function POST(req: Request) {
 
           const result = identity
             ? { state: 'done', answer: identity, fallbacks: 0, first_ms: 0, reason: undefined }
-            : await generate(
+            : await withRetries((retrySignal) => generate(
                 context(prior, question, body.mode, doc, sources),
                 !!doc,
                 health.data || [],
-                signal,
+                retrySignal,
                 () => {},
                 (h) => updates.push(h),
                 writingTask(question, body.mode, !!doc),
                 history.data?.find((t) => t.state === 'done')?.answer.match(/\S+/g)?.length ?? 0,
                 body.backup && access.nobleraiChoice === true && !doc ? question : null,
-              );
+              ), signal);
           result.answer = formatReview(result.answer);
           if(result.answer)send({token:result.answer});
           const payload = {

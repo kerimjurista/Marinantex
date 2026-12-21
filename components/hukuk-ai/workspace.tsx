@@ -909,13 +909,14 @@ export function Workspace({
                     </p>
                   </div>
                   <div className="hai-grid">
-                    {choices.map(([Glyph, desc], i) => (
+                    {choices.map(([Glyph, desc, example], i) => (
                       <button
                         key={desc} disabled={unavailable}
                         aria-pressed={mode === modes[i]}
                         onClick={() => {
                           setMode(modes[i]);
-
+                          // Kullanıcının yazdığı metin korunur; örnek yalnız boş alana yazılır.
+                          setDraft((old) => (old.trim() ? old : example));
                           input.current?.focus();
                         }}
                       >
@@ -958,7 +959,10 @@ export function Workspace({
                     {legalContext(t.answer).map(l=><a className="underline" key={l.url} href={l.url} title={l.snippet} rel="noreferrer" target="_blank">{l.title} · Maddeyi aç ↗</a>)}
                     {t.mode==='İçtihat araştır'&&<a className="underline" href={caseSearchUrl(t.question)}>Kaynak / İçtihat Arama →</a>}
                   </>}
-                  {t.state==='failed' && <p role="status">Yanıt alınamadı. Sorunuzu düzenleyebilir veya tekrar deneyebilirsiniz.</p>}
+                  {t.state==='failed' && <div role="status" className="hai-failed">
+                    <p>Yanıt alınamadı. Sorunuz korunuyor; düzenleyebilir veya tekrar deneyebilirsiniz.</p>
+                    <button type="button" disabled={locked} onClick={() => send(t.question, t.mode)}>Tekrar dene</button>
+                  </div>}
                   {['partial', 'unsaved'].includes(t.state) && (
                     <p>
                       {t.state === 'partial'
@@ -1130,7 +1134,7 @@ export function Workspace({
                 maxLength={4000}
                 aria-label="Hukuki soru"
                 placeholder="Sorunuzu yazın veya bir belge ekleyin…"
-                onChange={(e) => {setDraft(e.target.value); if (!e.target.value && !file && !docId) setMode(prefs.mode);}}
+                onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={(e) => {
                   if (
                     e.key === 'Enter' &&

@@ -318,3 +318,28 @@ export async function generate(
   }
   return out;
 }
+
+// Geçici hatalarda veya yarım kalan yanıtta en fazla iki kez daha dener. Toplam süre fonksiyon sınırının (60 sn) altında tutulur.
+const final = ['blocked', 'daily', 'rate', 'length', 'cancelled'];
+export async function withRetries(
+  run: (signal: AbortSignal) => Promise<Result>,
+  signal: AbortSignal,
+  budgetMs = 52000,
+  tries = 3,
+): Promise<Result> {
+  const start = Date.now();
+  const budget = AbortSignal.timeout(budgetMs);
+  const stop = AbortSignal.any([signal, budget]);
+  let last: Result = { state: 'failed', answer: '', fallbacks: 0, reason: 'unavailable' };
+  for (let i = 0; i < tries; i++) {
+    // Yeni deneme için en az 15 sn kalmalı; kalmadıysa kullanıcıya hata dönülür.
+    if (i && (stop.aborted || Date.now() - start > budgetMs - 15000)) break;
+    if (i) await new Promise((resolve) => setTimeout(resolve, 600 * i));
+    last = await run(stop);
+    if (budget.aborted && !signal.aborted) last = { ...last, reason: 'timeout' };
+    // Yarım kalan akış da (partial) yeniden denenir; route'lar yalnız tamamlanmış yanıtı gösterir.
+    if (last.state === 'done' || final.includes(last.reason || '') || signal.aborted) return last;
+    console.warn('[noblerai] deneme başarısız, yeniden deneniyor', { attempt: i + 1, provider: last.provider, reason: last.reason });
+  }
+  return last;
+}

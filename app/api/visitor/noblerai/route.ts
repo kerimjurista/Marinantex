@@ -19,7 +19,7 @@ import {
   warning,
   writingTask,
 } from '@/lib/hukuk-ai/context';
-import { generate } from '@/lib/hukuk-ai/providers';
+import { generate, withRetries } from '@/lib/hukuk-ai/providers';
 import { z } from 'zod';
 
 export const maxDuration = 60;
@@ -104,24 +104,27 @@ async function handle(req:Request,f:string){
     if(gate==='budget')return fail('Noblerai şu an yoğun, lütfen daha sonra deneyin.',503);
     const deadline=!doc && mode!==modes[3] && appealDeadline(question,history.at(-1));
     const sources=deadline?[appealLaw]:doc?[]:legalContext(question);
-    const identity = deadline || !doc && (mode==='İçtihat araştır'?'Bu sohbette doğrulanmış bir karar metni yok. Kaynak / İçtihat Arama bağlantısını açarak arama yapın ve sonuçları resmî kaynaktan kontrol edin.':mode===modes[0] ? localAnswer(question) || introduction(question) : null);
+    const identity = deadline || !doc && (mode===modes[0] ? localAnswer(question) || introduction(question) : null);
     const result = identity
       ? { state: 'done', answer: identity }
-      : await generate(
+      : await withRetries((retrySignal) => generate(
           context(history, question, mode, doc, sources),
           !!doc,
           health.data || [],
-          req.signal,
+          retrySignal,
           () => {},
           () => {},
           writingTask(question, mode, !!doc),
           history.at(-1)?.answer.split(/\s+/).length || 0,
           parsed.data.backup && !doc ? question : null,
-        );
-    if (result.state !== 'done' || !result.answer)
+        ), req.signal);
+    if (result.state !== 'done' || !result.answer) {
+      // Yalnız teknik ayrıntı yazılır; soru ve yanıt metni loglanmaz.
+      if ('provider' in result) console.warn('[noblerai] yanıt alınamadı', { provider: result.provider, reason: result.reason, fallbacks: result.fallbacks, mode });
       return fail(('reason' in result && result.reason==='timeout' ? 'Yanıt süresi doldu.' :
         'reason' in result && ['daily','rate'].includes(result.reason || '') ? 'Hizmet kotası doldu.' :
         'Yanıt tamamlanamadı.')+' Deneme hakkınız korunuyor. Tekrar deneyin.',503);
+    }
     if ((await slot('done')) !== n + 1) return fail('Kota doğrulanamadı.', 503);
     reserved = false;
     const frames = [{ token: formatReview(result.answer) }, { thread: ticket, state: 'done', sources }];

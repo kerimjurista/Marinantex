@@ -1,11 +1,26 @@
-import {caution, sanitizeCitations} from '@/lib/hukuk-ai/guard';
-import { renderAnswer } from '@/lib/hukuk-ai/markdown';
+import {caution, sanitizeCitations, stripNotices, unverified} from '@/lib/hukuk-ai/guard';
+import { renderAnswer, citations } from '@/lib/hukuk-ai/markdown';
 import {appealLaw,laws} from '@/lib/hukuk-ai/laws';
 import { memo, useMemo, useState } from 'react';
 import type { Source } from '@/lib/hukuk-ai/context';
-export const Answer = memo(function Answer({ text }: { text: string }) {
-  const html = useMemo(() => renderAnswer(sanitizeCitations(text)), [text]);
-  return <>{/doğrulanmadı|doğrulanmış bilgim yok|\bm\.\s*\d|madde|[0-9]{4}\//i.test(text) && <p role="note" className="mb-3 rounded-lg border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950">{caution}</p>}<div className="hai-markdown" dangerouslySetInnerHTML={{ __html: html }} /></>;
+const verify = [
+  ['Mevzuat Bilgi Sistemi', 'https://www.mevzuat.gov.tr/'],
+  ['Yargıtay Karar Arama', 'https://karararama.yargitay.gov.tr/'],
+  ['UYAP Emsal', 'https://emsal.uyap.gov.tr/'],
+  ['Resmî Gazete', 'https://www.resmigazete.gov.tr/'],
+];
+// Sistem notları yanıt metnine gömülmez; bu ayrı bilgi kutusunda gösterilir.
+export function Notice({ missing = false }: { missing?: boolean }) {
+  return <aside role="note" className="hai-notice mb-3 rounded-lg border border-sky-300 bg-sky-50 p-3 text-sm text-sky-950">
+    <p>ⓘ {missing ? 'Bu konuda sistemde doğrulanmış bir kaynak yok. ' : ''}{caution}</p>
+    <p className="mt-1 flex flex-wrap gap-x-3">{verify.map(([label, url]) => <a key={url} className="underline" href={url} target="_blank" rel="noopener noreferrer">{label} ↗</a>)}</p>
+  </aside>;
+}
+const cited = (text: string) => text.includes(unverified) || /(?:\bm\.|\bmd\.|madde)\s*\d|\d+\.\s*madde|yargıtay|danıştay|dairesi/iu.test(text);
+export const Answer = memo(function Answer({ text, bare = false }: { text: string; bare?: boolean }) {
+  const { body, found } = useMemo(() => stripNotices(sanitizeCitations(text)), [text]);
+  const html = useMemo(() => renderAnswer(body), [body]);
+  return <>{!bare && (found || cited(body)) && <Notice missing={found && !body} />}{body && <div className="hai-markdown" dangerouslySetInnerHTML={{ __html: html }} />}</>;
 });
 export function Sources({ items }: { items: Source[] }) {
   return (
@@ -46,22 +61,19 @@ export function Sources({ items }: { items: Source[] }) {
 }
 
 import { readReview, sections } from '@/lib/hukuk-ai/review';
-import { tbk, localAnswer } from '@/lib/hukuk-ai/guard';
 export function Review({text,items,documents}:{text:string;items:Source[];documents:string[]}){
  const [tab,setTab]=useState(0);
  const values=readReview(text);
- const citations=Array.from(new Set(text.match(/(?:TBK|HMK|TMK|TCK|İİK|KVKK)\s*(?:madde|m\.?)?\s*\d+(?:\/\d+)?/giu)||[]));
+ const found=citations(text);
  return <>
  <nav className="flex flex-wrap gap-2" aria-label="İnceleme bölümleri">{['Kaynaklar','Riskler','Tarihler','Eksikler'].map((name,i)=><button aria-pressed={tab===i} key={name} onClick={()=>setTab(i)}>{name}</button>)}</nav>
  {tab===0&&<>{documents.length>0&&<p>İncelenen belgeler · {documents.join(', ')}</p>}</>}
- {tab===0&&citations.map(c=>{
-   const trusted=text===localAnswer('TBK 344') && c==='TBK m. 344';
-   const law=laws.find(l=>l.title===c);
-   const url=law?law.url:trusted?tbk+'#:~:text=MADDE%20344':'https://www.google.com/search?q='+encodeURIComponent('site:mevzuat.gov.tr '+c);
-   return <p key={c}><a target="_blank" rel="noreferrer" title={law?.snippet} href={url}>{c} ↗</a> <b>{trusted?'Doğrulandı':'Doğrulanmadı'}</b></p>;
+ {tab===0&&found.map(c=>{
+   const law=laws.find(l=>c.label.replace(/\s+/g,' ').startsWith(l.title));
+   return <p key={c.url}><a target="_blank" rel="noreferrer" title={law?.snippet} href={c.url}>{c.label} ↗</a> <b>{c.verified?'✓ Doğrulandı':'⚠ Doğrulanmadı'}</b></p>;
  })}
  {text.includes('[doğrulanmadı]') && <p>Karar veya alıntı · Doğrulanmadı</p>}
- {sections.map((name,i)=>i>0 && [0,2,1,3,0,0][i]===tab && (i<4||values[i])&&<section key={name}><h4>{name}</h4><Answer text={values[i]||'Bu yanıtta belirtilmedi.'}/></section>)}
+ {sections.map((name,i)=>i>0 && [0,2,1,3,0,0][i]===tab && (i<4||values[i])&&<section key={name}><h4>{name}</h4><Answer bare text={values[i]||'Bu yanıtta belirtilmedi.'}/></section>)}
  {tab===0&&<Sources items={items}/>}
  </>;
 }
@@ -71,11 +83,12 @@ export function AnswerCard({text}:{text:string}){
  const structured=text.startsWith('### Hukuki değerlendirme');
  const [summary,...detail]=analysis.split(/\n\s*\n/);
  if(!structured)return <Answer text={text}/>;
+ const notes=stripNotices(text).found||cited(sanitizeCitations(text));
  return <div className="space-y-3">
-   {text.includes("[doğrulanmadı]")&&<p role="note">{caution}</p>}
-   <section><h4>Kısa cevap</h4><Answer text={summary}/>{detail.length>0&&<Answer text={detail.join('\n\n')}/>}</section>
-   {(law||rulings)&&<section><h4>Dayanak</h4><Answer text={[law,rulings].filter(Boolean).join('\n')}/></section>}
-   <section><h4>Riskler</h4><Answer text={risks||'Bu yanıtta belirtilmedi.'}/></section>
-   <section><h4>Sonraki adım</h4><Answer text={[missing&&'Eksik bilgileri tamamlayın.\n'+missing,dates&&'Tarihleri kontrol edin.\n'+dates].filter(Boolean).join('\n\n')||'Atıfları resmî kaynaklardan kontrol edin.'}/></section>
+   {notes&&<Notice missing={!summary.trim()}/>}
+   {summary.trim()&&<section><h4>Kısa cevap</h4><Answer bare text={summary}/>{detail.length>0&&<Answer bare text={detail.join('\n\n')}/>}</section>}
+   {(law||rulings)&&<section><h4>Dayanak</h4><Answer bare text={[law,rulings].filter(Boolean).join('\n')}/></section>}
+   <section><h4>Riskler</h4><Answer bare text={risks||'Bu yanıtta belirtilmedi.'}/></section>
+   <section><h4>Sonraki adım</h4><Answer bare text={[missing&&'Eksik bilgileri tamamlayın.\n'+missing,dates&&'Tarihleri kontrol edin.\n'+dates].filter(Boolean).join('\n\n')||'Atıfları resmî kaynaklardan kontrol edin.'}/></section>
  </div>;
 }

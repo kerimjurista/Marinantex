@@ -328,6 +328,28 @@
   padding: 7px;
   border: 1px solid var(--line);
 }
+/* Atıf güven etiketleri */
+.hai-markdown .hai-cite {
+  display: inline-block;
+  margin-left: 2px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 0.78em;
+  line-height: 1.6;
+  white-space: nowrap;
+  text-decoration: none;
+  vertical-align: 0.05em;
+}
+.hai-markdown .hai-cite-ok {
+  background: #e7f6ec;
+  color: #14532d;
+  border: 1px solid #9fd8b2;
+}
+.hai-markdown .hai-cite-warn {
+  background: #fff6e0;
+  color: #7a4b00;
+  border: 1px solid #f0c66b;
+}
 .hai-markdown blockquote,
 .hai-markdown pre {
   background: var(--wash);
@@ -949,3 +971,23 @@ body:has(.noblerai-dialog[open]) section[aria-label="Çerez tercihleri"] {displa
 .hai .hai-markdown ul {list-style:disc;padding-inline-start:1.35em}
 .hai .hai-markdown ol {list-style:decimal;padding-inline-start:1.35em}
 .hai .hai-side.right nav {position:sticky;top:0;background:var(--surface);padding-block:8px;z-index:1}
+/* Başarısız yanıt: soru korunur, tekrar deneme düğmesi gösterilir */
+.hai-failed {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px solid #f0c66b;
+  border-radius: 10px;
+  background: #fff6e0;
+  color: #7a4b00;
+  font-size: 14px;
+}
+.hai-failed button {
+  margin-top: 6px;
+  padding: 4px 12px;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  font-weight: 600;
+}
+.hai-failed button:disabled {
+  opacity: 0.5;
+}

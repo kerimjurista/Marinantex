@@ -336,7 +336,7 @@ it('writes a petition without the analysis schema and keeps the backup isolated'
  const result=await generate(context([],q,'Dilekçe hazırla','',[]),false,health,new AbortController().signal,token,record,task);
  const body=JSON.parse(api.mock.calls[0][1].body);
  expect(body.generationConfig.responseSchema).toBeUndefined();
- expect(body.systemInstruction.parts[0].text).toContain('sonuç ve talep');
+ expect(body.systemInstruction.parts[0].text).toContain('SONUÇ VE TALEP');
  expect(result.answer).toContain('SONUÇ VE TALEP');
 });
 it('retries a transient network error before any visible answer',async()=>{

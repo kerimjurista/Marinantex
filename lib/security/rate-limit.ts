@@ -11,8 +11,14 @@ interface DistributedRateLimitInput {
 
 const UPSTASH_URL = process.env.UPSTASH_REDIS_REST_URL?.trim();
 const UPSTASH_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
-const redis = UPSTASH_URL && UPSTASH_TOKEN ? new Redis({ url: UPSTASH_URL, token: UPSTASH_TOKEN }) : null;
+// Upstash yanıt vermezse istek bekletilmez ve geçirilmez: bellek içi yedek sınıra düşülür.
+const UPSTASH_TIMEOUT_MS = 1_000;
+const redis =
+  UPSTASH_URL && UPSTASH_TOKEN ? new Redis({ url: UPSTASH_URL, token: UPSTASH_TOKEN, retry: false }) : null;
 const limiterCache = new Map<string, Ratelimit>();
+// Upstash bir kez yanıt vermezse bir süre doğrudan yedek sınır kullanılır.
+const UPSTASH_COOLDOWN_MS = 30_000;
+let upstashDownUntil = 0;
 
 function resolveLimiter(limit: number, windowMs: number, prefix: string): Ratelimit | null {
   if (!redis) return null;
@@ -26,7 +32,8 @@ function resolveLimiter(limit: number, windowMs: number, prefix: string): Rateli
     redis,
     limiter: Ratelimit.slidingWindow(limit, `${seconds} s`),
     prefix,
-    analytics: true,
+    analytics: false,
+    timeout: UPSTASH_TIMEOUT_MS,
   });
   limiterCache.set(cacheKey, created);
   return created;
@@ -37,12 +44,17 @@ export async function checkDistributedRateLimit(input: DistributedRateLimitInput
   const fallback = () => checkSimpleRateLimit(input.key, input.limit, input.windowMs);
   const limiter = resolveLimiter(input.limit, input.windowMs, prefix);
 
-  if (!limiter) {
+  if (!limiter || Date.now() < upstashDownUntil) {
     return fallback();
   }
 
   try {
     const result = await limiter.limit(input.key);
+    // Süre aşımında kütüphane isteği geçirir; bunun yerine yedek sınır uygulanır.
+    if (result.reason === 'timeout') {
+      upstashDownUntil = Date.now() + UPSTASH_COOLDOWN_MS;
+      return fallback();
+    }
     return {
       allowed: result.success,
       limit: result.limit,
@@ -50,6 +62,7 @@ export async function checkDistributedRateLimit(input: DistributedRateLimitInput
       resetAt: result.reset,
     };
   } catch {
+    upstashDownUntil = Date.now() + UPSTASH_COOLDOWN_MS;
     return fallback();
   }
 }
