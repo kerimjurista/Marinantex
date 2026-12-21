@@ -101,3 +101,15 @@ it('does not rewrite its own 404 handler', async()=>{
  const result=await get('/sayfa-bulunamadi');
  expect(result.headers.has('x-middleware-rewrite')).toBe(false);
 });
+it('serves the manifest and read-only challenge status without opening private APIs',async()=>{
+ expect((await get('/manifest.webmanifest')).status).toBe(200);
+ const status=await get('/api/noblerai/challenge');
+ expect(status.status).toBe(200);
+ expect(status.headers.get('cache-control')).toContain('no-store');
+ const post=(path:string)=>middleware(new NextRequest('https://fixture.invalid'+path,{method:'POST'}));
+ expect((await post('/api/noblerai/challenge')).status).toBe(401);
+ expect((await post('/api/issue-report')).status).toBe(401);
+ expect((await post('/api/hukuk-ai/workspace')).status).toBe(401);
+ state.signed=true;
+ expect((await post('/api/issue-report')).status).toBe(200);
+});

@@ -72,7 +72,11 @@ export async function middleware(request: NextRequest) {
     response.headers.delete('X-Robots-Tag');
     return response;
   }
-  if (pathname === '/sayfa-bulunamadi') return response;
+  if (pathname === '/sayfa-bulunamadi' || pathname === '/manifest.webmanifest') return response;
+  if (pathname === '/api/noblerai/challenge' && request.method === 'GET') {
+    response.headers.set('Cache-Control', 'private, no-store');
+    return response;
+  }
   if (!/^\/(api|auth|assets|mail-workspace|mail|_next)(\/|$)/.test(pathname) &&
       !knownPage(pathname.replace(/%20/g, ' '))) {
     const target = request.nextUrl.clone();
@@ -165,7 +169,7 @@ export async function middleware(request: NextRequest) {
   }
 
   // The callback verifies the OAuth code before reading the new user's profile.
-  if (pathname === '/auth/callback' || (isAuthRoute(pathname) && isSwitchAccountFlow)) return response;
+  if ((pathname === '/api/issue-report' && request.method === 'POST') || pathname === '/auth/callback' || (isAuthRoute(pathname) && isSwitchAccountFlow)) return response;
 
   const { data: profile, error: profileError } = await supabase
     .from('profiles')
