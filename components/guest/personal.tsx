@@ -105,7 +105,7 @@ export function Personal({ route }: { route: string }) {
               <>
                 <label>
                   Dosya
-                  <select name="caseId"><option value="">Dosyaya bağlı değil</option>
+                  <select name="caseId" defaultValue={new URLSearchParams(location.search).get("caseId")||""}><option value="">Dosyaya bağlı değil</option>
                     {g.files().map(file=><option key={file.id} value={file.id}>{file.title}</option>)}
                   </select>
                 </label>

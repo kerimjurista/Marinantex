@@ -1,5 +1,5 @@
 'use client';
-import { formatDateTR } from '@/lib/date';
+import {CaseFile,FocusedRecord} from './case-file';
 import { useState, useReducer, useEffect, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 import { QueryClientProvider, QueryClient } from '@tanstack/react-query';
@@ -39,7 +39,7 @@ function Records({ path, memberId, children }: { path: string; memberId: string 
       try {
         sessionStorage.setItem(key, JSON.stringify(data));
       } catch {
-        notify('Tarayıcı depolaması kapalı. Değişiklikler yenilemede silinir.');
+        notify('Tarayıcı depolaması kapalı. Değişiklikler yenilemede silinir.');return false;
       }
       refresh();
     });
@@ -60,12 +60,13 @@ export function RecordContent({ children }: { children: ReactNode }) {
   const [search,setSearch] = useState('');
   if (!guest) return children;
   const route = guest.path.replace(/^\/dashboard\/|^\//, '');
+  if(['calendar','tasks'].includes(route)&&new URLSearchParams(location.search).has('record'))return <FocusedRecord route={route}/>;
   if (route==='tools/kaynak-ictihat-arama')return <PublicSearch/>;
   if (['office','time-billing','settings','invites','profile'].includes(route)) return <Personal key={route} route={route}/>;
   if (!route.startsWith('cases/') && !route.startsWith('clients/') && route !== 'editor') return children;
   const files = guest.files();
   const person = guest.data.clients.find((c) => route === 'clients/' + c.id);
-  const file = files.find((f) => route === 'cases/' + f.id);
+  const file = files.find((f) => route === 'cases/' + f.id || route === 'cases/' + f.caseCode);
   return (
     <div key={route}>
       {notice && <p role="status">{notice}</p>}
@@ -93,7 +94,7 @@ export function RecordContent({ children }: { children: ReactNode }) {
           {files
             .filter((f) => f.clientIds.includes(person.id))
             .map((f) => (
-              <a key={f.id} href={'/dashboard/cases/' + f.id}>
+              <a key={f.id} href={'/dashboard/cases/' + f.caseCode}>
                 {f.title}
               </a>
             ))}
@@ -105,64 +106,14 @@ export function RecordContent({ children }: { children: ReactNode }) {
           <SavedAnswers owner={guest.memberId||'guest'}/>
           <p>Belge adına tıklayarak metni düzenleyin. PDF, DOCX ve TXT dosyalarından yalnızca metin alınır. Bu alandaki değişiklikler sekmede tutulur. Gerçek müvekkil verisi kullanmayın.</p>
           <label>Belge ara<input type="search" value={search} onChange={e=>setSearch(e.target.value)}/></label>
-          {files.map(f=><div key={f.id} hidden={![f.title,f.document,f.note].join(' ').toLocaleLowerCase('tr-TR').includes(search.trim().toLocaleLowerCase('tr-TR'))}>
+          {files.map(f=><div key={f.id} hidden={![f.title,f.document,f.note,...(f.documents||[]).flatMap(d=>[d.document,d.note])].join(' ').toLocaleLowerCase('tr-TR').includes(search.trim().toLocaleLowerCase('tr-TR'))}>
             <DocumentEditor file={f}/>
+            {f.documents?.map(d=><DocumentEditor key={d.id} file={{...f,document:d.document,note:d.note}} docId={d.id}/>)}
           </div>)}
           {!files.length && <a href="/dashboard/cases">Belge eklemek için bir dosya oluşturun</a>}
         </section>
       ) : file ? (
-        <section className="folio">
-          <WorkspaceLink href="/dashboard/cases">← Dosyalar</WorkspaceLink>
-          <h2>{file.title}</h2>
-          <a href={file.clientIds.length ? '/dashboard/clients/' + file.clientIds[0] : '/dashboard/clients'}>
-            {file.clientName || 'Müvekkil atanmadı'}
-          </a>
-          <p>Dosya kodu · {file.caseCode}</p>
-          {file.fileNo && <p>Dosya numarası · {file.fileNo}</p>}
-          {['open','in_progress'].includes(file.status) && <nav aria-label="Dosya işlemleri" className="flex flex-wrap gap-4">
-            <a href={'/dashboard/calendar?openHearing=1&caseId='+encodeURIComponent(file.id)}>Duruşma ekle</a>
-            <a href={'/dashboard/tasks?openTask=1&caseId='+encodeURIComponent(file.id)}>Görev ekle</a>
-            <a href={'/dashboard/cases?openNote=1&caseId='+encodeURIComponent(file.id)}>Not ekle</a>
-          </nav>}
-          {!guest.events().some(e=>e.caseId===file.id) && <p>Henüz duruşma veya görev yok.</p>}
-          {!guest.data.notes.some(n=>n.caseId===file.id) && <p>Henüz not yok.</p>}
-          {guest
-            .events()
-            .filter((e) => e.caseId === file.id)
-            .map((e) => (
-              <a href={e.source === 'task_deadline' ? '/dashboard/tasks' : '/dashboard/calendar'} key={e.id}>
-                {e.title} · {e.undated ? 'Tarih belirtilmedi' : formatDateTR(e.when)}{' '}
-                {e.status === 'done' ? '✓' : ''}
-              </a>
-            ))}
-          {guest.data.notes
-            .filter((n) => n.caseId === file.id)
-            .map((n) => (
-              <p key={n.id}>{n.message}</p>
-            ))}
-          <form noValidate
-            onSubmit={(e) => {
-              e.preventDefault();
-              const fields = new FormData(e.currentTarget);
-              if(!String(fields.get('name')||'').trim()){notify('Belge adı gerekli.');return;}
-              const record = guest.data.cases.find((f) => f.id === file.id)!;
-              record.document = String(fields.get('name')).trim();
-              record.note = String(fields.get('body'));
-              guest.save();
-              notify('Belge kaydedildi.');
-            }}
-          >
-            <label>
-              Belge adı
-              <input required pattern=".*\S.*" name="name" defaultValue={file.document} />
-            </label>
-            <label>
-              Belge metni
-              <textarea name="body" required defaultValue={file.note} />
-            </label>
-            <button>Belgeyi kaydet</button>
-          </form>
-        </section>
+        <CaseFile key={file.id} file={file}/>
       ) : (
         <section className="folio">
           <h2>Kayıt bulunamadı</h2>

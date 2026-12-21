@@ -57,3 +57,11 @@ it('gives new files distinct codes and retains the calendar workflow when editin
  await g.request('/api/dashboard/calendar',{method:'PATCH',body:JSON.stringify({caseId:item.caseId,itemId:item.id,workflowStatus:'prepared',scheduledAt:item.when})});
  expect(g.events().find(e=>e.id===item.id)?.workflowStatus).toEqual('prepared');
 });
+
+it('keeps case codes stable, preserves wizard fields, and resolves timestamp ties',async()=>{
+ const data=sample(),g=guestSource(data,()=>{});
+ expect((await g.list({})).items.map(f=>f.caseCode)).toEqual(['D-101','D-102','D-103','D-104']);
+ const details={fullName:'Örnek',partyType:'defendant',fileNo:'ABC',phone:'123',email:'test@example.invalid'};
+ await g.request('/api/dashboard/cases/create',{method:'POST',body:JSON.stringify({title:'Deneme',lawyerId:'staff',tags:['kira'],clientDetails:details})});
+ expect(data.cases[0]).toMatchObject({id:'D-105',caseCode:'D-105',details,lawyer:'Deniz Örnek',tags:['kira'],fileNo:'ABC'});
+});

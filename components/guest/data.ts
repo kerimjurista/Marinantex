@@ -2,7 +2,10 @@ import { todayKey, istanbulDate } from '@/lib/date';
 import { addBusinessDays, format } from 'date-fns';
 import type { DashboardCaseItem, DashboardCasesQueryParams, DashboardCasesResult } from '@/lib/queries';
 
-type FileRow = DashboardCaseItem & { caseCode?: string; clientIds: string[]; document: string; note: string };
+type FileRow = DashboardCaseItem & {
+ documents?:Array<{id:string;document:string;note:string}>;
+ lawyer?:string;tags?:string[];details?:{partyType?:'plaintiff'|'defendant'|'consultant';email?:string;phone?:string;contactName?:string;fullName?:string};
+ caseCode?: string; clientIds: string[]; document: string; note: string };
 type Person = { id: string; fullName: string; fileNo: string; updatedAt: string };
 type Entry = {
   id: string;
@@ -22,6 +25,7 @@ type Entry = {
   confidentiality?: string;
 };
 export type Sample = {
+  sequence?: number;
   cases: FileRow[];
   clients: Person[];
   events: Entry[];
@@ -34,6 +38,7 @@ const uid = () => crypto.randomUUID();
 
 export function sample(): Sample {
   const now = new Date(todayKey()+'T12:00:00');
+  const seedTime=date();
   const data: Sample = { cases: [], clients: [], events: [], notes: [] };
   [
     [
@@ -78,8 +83,8 @@ export function sample(): Sample {
       note,
       status: i % 2 ? 'open' : 'in_progress',
       fileNo,
-      updatedAt: date(),
-      lastTaskAt: date(),
+      updatedAt: seedTime,
+      lastTaskAt: null,
       lastNoteAt: null,
     });
     for (const hearing of [true, false])
@@ -98,7 +103,7 @@ export function sample(): Sample {
   return data;
 }
 
-export function guestSource(data: Sample, save: () => void) {
+export function guestSource(data: Sample, save: () => void | boolean) {
   const files = () =>
     data.cases.map((f) => {
       const clients = data.clients
@@ -128,7 +133,7 @@ export function guestSource(data: Sample, save: () => void) {
     rows.sort((a, b) =>
       sortBy === 'title_asc'
         ? a.title.localeCompare(b.title, 'tr')
-        : (sortBy === 'updated_asc' ? 1 : -1) * a.updatedAt.localeCompare(b.updatedAt),
+        : (sortBy === 'updated_asc' ? 1 : -1) * a.updatedAt.localeCompare(b.updatedAt) || a.caseCode.localeCompare(b.caseCode,'tr',{numeric:true}),
     );
     return {
       items: rows.slice((page - 1) * pageSize, page * pageSize),
@@ -256,13 +261,14 @@ export function guestSource(data: Sample, save: () => void) {
       return changed();
     }
     if (route === '/cases/create' && method === 'POST') {
+      data.sequence=1+Math.max(100,data.sequence||0,...files().map(row=>Number(row.caseCode.slice(2))||0));
+      const code='D-'+data.sequence;
       const f: FileRow = {
-        id: uid(),
+        id:code,caseCode:code,lawyer:body.lawyerId===staff.id?staff.fullName:undefined,tags:body.tags,details:body.clientDetails,
         title: body.title,
         clientIds: body.clientIds || [],
         clientName: body.clientDetails?.fullName || '',
         fileNo: body.clientDetails?.fileNo || '',
-        caseCode: 'D-' + (1 + Math.max(100, ...files().map(row => /^D-\d+$/.test(row.caseCode) ? Number(row.caseCode.slice(2)) : 0))),
         status: body.status || 'open',
         updatedAt: date(),
         lastTaskAt: null,

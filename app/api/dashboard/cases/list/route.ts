@@ -139,7 +139,7 @@ export async function GET(request: Request) {
         casesQuery = casesQuery.order('updated_at', { ascending: false });
       }
 
-      return casesQuery;
+      return casesQuery.order('id',{ascending:true});
     }
     const casesQuery = buildQuery(false);
     const from = (page - 1) * pageSize;

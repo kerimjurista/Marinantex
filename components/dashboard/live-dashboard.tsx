@@ -1,5 +1,7 @@
 'use client';
 
+import {OfficeCaseActions} from './office-case-actions';
+import {LocalNote} from '@/components/guest/case-file';
 import { todayKey as istanbulKey, calendarLabel, timeZone } from '@/lib/date';
 import {useGuest,WorkspaceLink as Link} from '@/components/guest/context';
 import type { Route } from 'next';
@@ -708,7 +710,7 @@ export function LiveDashboard() {
       </section>
 
       <section className={cn('grid gap-3 lg:grid-cols-3 motion-safe:transition-all motion-safe:duration-200', revealClass)}>
-        {QUICK_ACTIONS.map((action) => (
+        {QUICK_ACTIONS.map((action) => action.href.includes('openNote') ? (guest?<LocalNote key={action.title}/>:<OfficeCaseActions key={action.title} files={ongoingCases}/>) : (
           <Link
             key={action.title}
             href={action.href as never}

@@ -2,7 +2,7 @@
 import { displayPortalText } from '@/lib/portal/display-text';
 import { WorkspaceDialog } from '@/components/ui/workspace-dialog';
 
-import { todayKey } from '@/lib/date';
+
 import { Suspense, useEffect, useRef, useState } from 'react';
 import {useGuest, WorkspaceLink as Link} from '@/components/guest/context';
 import type { Route } from 'next';
@@ -137,28 +137,6 @@ function getStatusVariant(status: CaseStatus): 'blue' | 'orange' | 'muted' {
   if (status === 'open') return 'blue';
   if (status === 'in_progress') return 'orange';
   return 'muted';
-}
-
-function getActivityRisk(updatedAt: string): { label: string; variant: 'blue' | 'orange' | 'muted' } {
-  const key = todayKey(updatedAt);
-  if (!key) return {label:'Tarih yok',variant:'muted'};
-  const days = (Date.parse(todayKey()) - Date.parse(key)) / 86400000;
-  if (days < 0) return {label:'İleri tarih', variant:'muted'};
-
-  if (days <= 3) {
-    return { label: days <= 0 ? 'Bugün güncellendi' : `${days} gün önce`, variant: 'blue' };
-  }
-
-  if (days <= 10) {
-    return { label: `Takip · ${days} gün önce`, variant: 'orange' };
-  }
-
-  return { label: `${days} gündür güncellenmedi`, variant: 'muted' };
-}
-
-function ActivityBadge({updatedAt}: {updatedAt: string}) {
-  const activity = getActivityRisk(updatedAt);
-  return <Badge variant={activity.variant}>{activity.label}</Badge>;
 }
 
 function CasesPageContent() {
@@ -1019,7 +997,7 @@ function CasesPageContent() {
                 type="button"
                 variant="outline"
                 onClick={openGeneralTaskModal}
-                className="h-11 rounded-xl border-blue-200 bg-blue-50 px-4 text-sm font-semibold text-blue-700 hover:bg-blue-100"
+                className="h-11 rounded-xl border-blue-800 bg-blue-800 px-4 text-sm font-semibold text-white hover:bg-blue-900"
               >
                 + Görev Ekle
               </Button>
@@ -1076,7 +1054,7 @@ function CasesPageContent() {
             </div>
           </div>
 
-          <div className="grid gap-3 md:grid-cols-[1fr_220px]">
+          <div className="grid gap-3 md:grid-cols-[1fr_15rem]">
             <Input
               placeholder="Dosya veya müvekkil adına göre ara"
               value={query}
@@ -1085,87 +1063,34 @@ function CasesPageContent() {
                 setPage(1);
               }}
             />
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid min-w-0">
               <select
-                value={statusFilter}
-                onChange={(event) => {
-                  setStatusFilter(event.target.value as 'all' | CaseStatus);
-                  setPage(1);
-                }}
-                className="h-10 rounded-md border border-input bg-white px-3 text-sm"
-              >
-                <option value="all">Tüm durumlar</option>
-                <option value="open">Açık</option>
-                <option value="in_progress">İlerliyor</option>
-                <option value="closed">Kapalı</option>
-                <option value="archived">Arşiv</option>
-              </select>
-              <select
-                value={sortBy}
+                aria-label="Sıralama" value={sortBy}
                 onChange={(event) => {
                   setSortBy(event.target.value as 'updated_desc' | 'updated_asc' | 'title_asc');
                   setPage(1);
                 }}
                 className="h-10 rounded-md border border-input bg-white px-3 text-sm"
               >
-                <option value="updated_desc">Yeni güncelleme</option>
-                <option value="updated_asc">Eski güncelleme</option>
+                <option value="updated_desc">En son güncellenen</option>
+                <option value="updated_asc">En eski güncelleme</option>
                 <option value="title_asc">Ada göre</option>
               </select>
             </div>
           </div>
 
           <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setQuickView('all');
-                setPage(1);
-              }}
-              className={quickView === 'all' ? 'rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white' : 'rounded-md border border-border bg-white px-3 py-1.5 text-xs font-medium text-slate-700'}
-            >
-              Tüm Dosyalar
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setQuickView('open');
-                setPage(1);
-              }}
-              className={quickView === 'open' ? 'rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white' : 'rounded-md border border-border bg-white px-3 py-1.5 text-xs font-medium text-slate-700'}
-            >
-              Açıklar
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setQuickView('active');
-                setPage(1);
-              }}
-              className={quickView === 'active' ? 'rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white' : 'rounded-md border border-border bg-white px-3 py-1.5 text-xs font-medium text-slate-700'}
-            >
-              Açık ve devam eden
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setQuickView('updated_this_week');
-                setPage(1);
-              }}
-              className={quickView === 'updated_this_week' ? 'rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white' : 'rounded-md border border-border bg-white px-3 py-1.5 text-xs font-medium text-slate-700'}
-            >
-              Son 7 günde güncellenen
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setQuickView('high_risk');
-                setPage(1);
-              }}
-              className={quickView === 'high_risk' ? 'rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white' : 'rounded-md border border-border bg-white px-3 py-1.5 text-xs font-medium text-slate-700'}
-            >
-              10 günden uzun süredir güncellenmeyen
-            </button>
+            {(['all','open','in_progress','active','closed','archived','updated_this_week','high_risk'] as const).map((filter,i)=>{
+              const selected=(statusFilter==='all'?quickView:statusFilter)===filter;
+              return <button key={filter} type="button" aria-pressed={selected}
+                onClick={()=>{
+                  if(filter==='active'||filter==='updated_this_week'||filter==='high_risk'){setStatusFilter('all');setQuickView(filter)}
+                  else{setQuickView('all');setStatusFilter(filter)}
+                  setPage(1)
+                }} className={'rounded-md border px-3 py-2 text-xs font-medium '+(selected?'bg-slate-900 text-white':'bg-white text-slate-700')}>
+                {['Tüm Dosyalar','Açık dosyalar','İlerliyor','Açık ve devam eden','Kapalı','Arşiv','Son 7 günde güncellenen','10 günden uzun süredir güncellenmeyen'][i]}
+              </button>
+            })}
           </div>
 
           {selectedCaseIds.length > 0 ? (
@@ -1245,7 +1170,7 @@ function CasesPageContent() {
                       <th className="px-4 py-3">Dosya Adı</th>
                       <th className="px-4 py-3">Müvekkil</th>
                       <th className="px-4 py-3">Durum</th>
-                      <th className="px-4 py-3">Güncellik</th>
+
                       <th className="px-4 py-3">Son Güncelleme</th>
                       <th className="px-4 py-3">Hızlı Aksiyon</th>
                     </tr>
@@ -1269,7 +1194,7 @@ function CasesPageContent() {
                           </td>
                           <td className="px-4 py-3">
                             <Link
-                              href={`/dashboard/cases/${item.id}` as Route}
+                              href={`/dashboard/cases/${guest && item.caseCode || item.id}` as Route}
                               className="font-medium text-blue-600 hover:underline"
                             >
                               {item.title}
@@ -1279,11 +1204,6 @@ function CasesPageContent() {
                               {item.lastNoteAt ? (
                                 <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] text-slate-600" suppressHydrationWarning>
                                   Son Not: {formatDateTR(item.lastNoteAt)}
-                                </span>
-                              ) : null}
-                              {item.lastTaskAt ? (
-                                <span className="rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10px] text-blue-700" suppressHydrationWarning>
-                                  Son Görev: {formatDateTR(item.lastTaskAt)}
                                 </span>
                               ) : null}
                             </div>
@@ -1309,9 +1229,6 @@ function CasesPageContent() {
                             <Badge variant={getStatusVariant(item.status)}>{getStatusLabel(item.status)}</Badge>
                           </td>
                           <td className="px-4 py-3">
-                            <ActivityBadge updatedAt={item.updatedAt} />
-                          </td>
-                          <td className="px-4 py-3" suppressHydrationWarning>
                             {formatDateTR(item.updatedAt)}
                           </td>
                           <td className="px-4 py-3">
@@ -1375,7 +1292,7 @@ function CasesPageContent() {
                 </table>
               </div>
 
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+              {pagination.total>20 && <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
                 <div>
                   Sayfa {pagination.page} / {pagination.totalPages} · Toplam {pagination.total} kayıt
                 </div>
@@ -1411,7 +1328,7 @@ function CasesPageContent() {
                     Sonraki
                   </Button>
                 </div>
-              </div>
+              </div>}
             </>
           )}
         </CardContent>

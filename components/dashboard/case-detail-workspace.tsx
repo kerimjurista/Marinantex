@@ -1,5 +1,6 @@
 ﻿'use client';
 
+import {OfficeCaseActions} from './office-case-actions';
 import { displayPortalText } from '@/lib/portal/display-text';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -707,7 +708,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
           {['open','in_progress'].includes(data.case.status) && <nav className="flex flex-wrap gap-4" aria-label="Dosya işlemleri">
             <Link href={('/dashboard/calendar?openHearing=1&caseId='+encodeURIComponent(caseId)) as Route}>Duruşma ekle</Link>
             <Link href={('/dashboard/tasks?openTask=1&caseId='+encodeURIComponent(caseId)) as Route}>Görev ekle</Link>
-            <Link href={('/dashboard/cases?openNote=1&caseId='+encodeURIComponent(caseId)) as Route}>Not ekle</Link>
+            <Link href={('/dashboard/time-billing?caseId='+encodeURIComponent(caseId)) as Route}>Zaman ve Tahsilat</Link>
           </nav>}
           <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-600">
             <Badge variant={statusVariant(data.case.status)}>{statusLabel(data.case.status)}</Badge>
@@ -728,6 +729,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
           </Button>
         </div>
       </div>
+      <OfficeCaseActions files={[{id:caseId,title:data.case.title}]} status={data.case.status} refresh={()=>{void refetch();void refetchTimeline()}}/>
       <Tabs items={tabItems} />
     </section>
   );

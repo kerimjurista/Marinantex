@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useGuest } from './context';
 import type { Sample } from './data';
 
-export function DocumentEditor({ file }: { file: Sample['cases'][number] }) {
+export function DocumentEditor({ file,docId }: { docId?:string;file: Sample['cases'][number] }) {
   const guest = useGuest();
   const [name, setName] = useState(file.document || file.title);
   const [text, setText] = useState(file.note);
@@ -25,7 +25,8 @@ export function DocumentEditor({ file }: { file: Sample['cases'][number] }) {
     } finally { setReading(false); }
   }
   function save() {
-    const record = guest?.data.cases.find(row => row.id === file.id);
+    const parent = guest?.data.cases.find(row => row.id === file.id);
+    const record=docId?parent?.documents?.find(d=>d.id===docId):parent;
     if (!guest || !record || !name.trim() || !text.trim()) return;
     record.document = name.trim();
     record.note = text;
