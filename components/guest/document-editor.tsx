@@ -4,13 +4,13 @@ import { useState } from 'react';
 import { useGuest } from './context';
 import type { Sample } from './data';
 
-export function DocumentEditor({ file,docId }: { docId?:string;file: Sample['cases'][number] }) {
+export function DocumentEditor({ file,docId,create }: { create?:()=>void; docId?:string;file: Sample['cases'][number] }) {
   const guest = useGuest();
-  const [name, setName] = useState(file.document || file.title);
+  const [name, setName] = useState(create?'':file.document || file.title);
   const [text, setText] = useState(file.note);
   const [reading, setReading] = useState(false);
   const [message, setMessage] = useState('');
-  const dirty = text !== file.note || name !== (file.document || file.title);
+  const dirty = create?Boolean(name||text):text !== file.note || name !== (file.document || file.title);
 
   async function read(input: HTMLInputElement) {
     const upload = input.files?.[0];
@@ -26,18 +26,25 @@ export function DocumentEditor({ file,docId }: { docId?:string;file: Sample['cas
   }
   function save() {
     const parent = guest?.data.cases.find(row => row.id === file.id);
+    if(create&&parent&&guest&&name.trim()&&text.trim()){
+      parent.documents??=[];
+      parent.documents.unshift({id:crypto.randomUUID(),document:name.trim(),note:text});
+      if(guest.save()===false){parent.documents.shift();setMessage('Belge kaydedilemedi. Depolamayı kontrol edin.');return}
+      create();return;
+    }
     const record=docId?parent?.documents?.find(d=>d.id===docId):parent;
     if (!guest || !record || !name.trim() || !text.trim()) return;
+    const before={document:record.document,note:record.note};
     record.document = name.trim();
     record.note = text;
     setName(record.document);
-    guest.save();
+    if(guest.save()===false){Object.assign(record,before);setMessage('Belge kaydedilemedi.');return}
     setMessage('Çalışma alanı güncellendi. Kalıcı kopya için belgeyi indirin.');
   }
   return (
     <div className="border-b py-4">
-      <details>
-        <summary className="cursor-pointer font-semibold">{file.document || 'Belge ekle'} · {file.title}</summary>
+      <details open={create?true:undefined}>
+        <summary className="cursor-pointer font-semibold">{create?'Yeni belge':file.document || 'Belge ekle'} · {file.title}</summary>
         <fieldset disabled={reading} className="mt-3 min-w-0">
           <label>Belge adı<input maxLength={160} value={name} onChange={e=>{setName(e.target.value);setMessage('')}}/></label>
           <label>Dosyadan metin al<input type="file" accept=".pdf,.docx,.txt" onChange={e=>void read(e.currentTarget)}/></label>
@@ -46,7 +53,7 @@ export function DocumentEditor({ file,docId }: { docId?:string;file: Sample['cas
           <div className="flex flex-wrap items-center gap-3 py-3">
             <button type="button" disabled={!text.trim() || !name.trim()} onClick={save}>Kaydet</button>
             <span>{text.trim() ? text.trim().split(/\s+/).length : 0} kelime {dirty && '· Kaydedilmedi'}</span>
-            <a href={'/dashboard/cases/'+encodeURIComponent(file.id)}>İlgili dosyayı aç</a>
+            <a href={'/dashboard/cases/'+encodeURIComponent(file.caseCode||file.id)}>İlgili dosyayı aç</a>
           </div>
         </fieldset>
       </details>

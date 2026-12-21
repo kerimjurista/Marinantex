@@ -58,6 +58,7 @@ export function RecordContent({ children }: { children: ReactNode }) {
   const guest = useGuest();
   const [notice, notify] = useState('');
   const [search,setSearch] = useState('');
+  const [draft,setDraft]=useState('');
   if (!guest) return children;
   const route = guest.path.replace(/^\/dashboard\/|^\//, '');
   if(['calendar','tasks'].includes(route)&&new URLSearchParams(location.search).has('record'))return <FocusedRecord route={route}/>;
@@ -105,6 +106,15 @@ export function RecordContent({ children }: { children: ReactNode }) {
           <h2>Belge düzenleyici</h2>
           <SavedAnswers owner={guest.memberId||'guest'}/>
           <p>Belge adına tıklayarak metni düzenleyin. PDF, DOCX ve TXT dosyalarından yalnızca metin alınır. Bu alandaki değişiklikler sekmede tutulur. Gerçek müvekkil verisi kullanmayın.</p>
+          {files.length>0&&<div className="rounded-xl border p-4">
+            {!draft?<form className="flex flex-wrap items-end gap-2" onSubmit={e=>{e.preventDefault();setDraft(String(new FormData(e.currentTarget).get('file')));notify('')}}>
+              <label className="grow">Belgenin ekleneceği dosya<select name="file">{files.map(f=><option key={f.id} value={f.id}>{f.caseCode} · {f.title}</option>)}</select></label>
+              <button>Yeni belge oluştur</button>
+            </form>:files.filter(f=>f.id===draft).map(f=><div key={f.id}>
+              <DocumentEditor file={{...f,note:'',document:''}} create={()=>{setDraft('');setSearch('');notify('Belge bu sekmeye kaydedildi.')}}/>
+              <button type="button" onClick={()=>{if(confirm('Kaydedilmemiş belge kapatılsın mı?'))setDraft('')}}>Vazgeç</button>
+            </div>)}
+          </div>}
           <label>Belge ara<input type="search" value={search} onChange={e=>setSearch(e.target.value)}/></label>
           {files.map(f=><div key={f.id} hidden={![f.title,f.document,f.note,...(f.documents||[]).flatMap(d=>[d.document,d.note])].join(' ').toLocaleLowerCase('tr-TR').includes(search.trim().toLocaleLowerCase('tr-TR'))}>
             <DocumentEditor file={f}/>

@@ -1,6 +1,8 @@
 'use client';
 import { laws,appealLaw } from '@/lib/hukuk-ai/laws';
 import {todayKey} from '@/lib/date';
+import {Referrals} from './referrals';
+import {useSearchParams} from 'next/navigation';
 import { useState } from 'react';
 import { NobleraiPreferences } from '@/components/settings/noblerai-preferences';
 import { useGuest } from './context';
@@ -22,7 +24,9 @@ export function Personal({ route }: { route: string }) {
     }
   });
   const [message, setMessage] = useState('');
-  const [officeTab, setOfficeTab]=useState('Notlar');
+  const params=useSearchParams();
+ const tabs=[['notes','Notlar'],['tasks','Görevler'],['team','Ekip'],['notifications','Bildirimler']];
+ const officeTab=tabs.find(([key])=>key===params?.get('tab'))?.[1]||'Notlar';
   const billing = route === 'time-billing',
     profile = route === 'profile',
     invites = route === 'invites';
@@ -48,29 +52,16 @@ export function Personal({ route }: { route: string }) {
         </p>
       )}
       {route==='office' && <nav aria-label="Ofis bölümleri" className="flex flex-wrap gap-2">
-        {['Notlar','Görevler','Ekip','Bildirimler'].map(tab=><button key={tab} type="button" aria-pressed={officeTab===tab} onClick={()=>setOfficeTab(tab)}>{tab}</button>)}
+        {tabs.map(([key,tab])=><button key={key} type="button" aria-pressed={officeTab===tab} onClick={()=>{
+ const url=new URL(location.href);url.searchParams.set('tab',key);window.history.pushState(null,'',url)
+ }}>{officeTab===tab&&<span aria-hidden="true">✓ </span>}{tab}</button>)}
       </nav>}
       {route==='office' && officeTab!=='Notlar' ? (
         officeTab==='Görevler'?<a href="/dashboard/tasks">Görevlerimi aç →</a>:
         officeTab==='Ekip'?<p>Bu kişisel alanda ekip üyesi yok. Büro üyeliği için yönetici daveti gerekir.</p>:
         <p>Bu çalışma alanında yeni büro bildirimi yok.</p>
       ) : invites ? (
-        <>
-          <p>Bu bağlantı kişisel üyelik içindir. Büro erişimi için yetkili yöneticinin davet göndermesi gerekir.</p>
-          <input readOnly aria-label="Kişisel kayıt bağlantısı" value={location.origin + '/signup'} />
-          <button
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(location.origin + '/signup');
-                setMessage('Bağlantı kopyalandı.');
-              } catch {
-                setMessage('Bağlantıyı seçip kopyalayın.');
-              }
-            }}
-          >
-            Bağlantıyı kopyala
-          </button>
-        </>
+        <Referrals owner={g.memberId||'guest'}/>
       ) : (
         <>
           <p>Bu sekmeye özel {billing ? 'çalışma kayıtları' : profile ? 'görünen ad' : 'notlar'}</p>
@@ -178,9 +169,10 @@ export function PublicSearch() {
           <button disabled={!term} type="submit">Ara ↗</button>
         </div>
       </form>
+      {!term&&<div className="flex flex-wrap gap-2 py-3">{excerpts.map(item=><button key={item.url} onClick={()=>setQuery(item.title)}>{item.title}</button>)}</div>}
       {term && <>
-        <h3 className="font-semibold">Yerel mevzuat kesitleri</h3>
-        {!matches.length && <p>Üç yerel kesitte eşleşme bulunamadı. Kurum aramasını deneyin.</p>}
+        <h3 className="font-semibold">Yerel mevzuat kesitleri · {matches.length} sonuç</h3>
+        {!matches.length && <p>Yerel kesitlerde eşleşme bulunamadı. Kurum aramasını deneyin.</p>}
         {matches.map(item=><a key={item.url} target="_blank" rel="noreferrer" href={item.url}>{item.title} · {item.snippet}</a>)}
         <h3 className="mt-6 font-semibold">Kurum sitelerinde ara</h3>
         {portals.map(([name,site])=><a key={site} target="_blank" rel="noopener noreferrer" href={link(site)}>{name} · “{term}” ↗</a>)}

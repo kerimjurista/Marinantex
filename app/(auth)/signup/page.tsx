@@ -7,7 +7,7 @@ import { createAdminClient } from '@/utils/supabase/admin';
 import { AuthCinematicShell } from '@/components/auth/auth-cinematic-shell';
 
 interface SignupPageProps {
-  searchParams: Promise<{ invite?: string; next?: string }>;
+  searchParams: Promise<{ invite?: string; next?: string; intro?:string;ref?:string }>;
 }
 
 interface SignupShellProps {
@@ -40,9 +40,10 @@ export default async function SignupPage({ searchParams }: SignupPageProps) {
 
   if(signupMode()==='closed'||(!inviteToken&&signupMode()==='invite'))return <SignupShell title="Kayıt bilgisi" description={signupMode()==='closed'?'Yeni kayıtlar geçici olarak kapalı.':'Lütfen size gönderilen davet bağlantısını kullanın.'}><a href="/login">Giriş yap</a></SignupShell>;
   if (!inviteToken) {
+    const topic=['Noblerai','Takvim','Belgeler'].find(x=>x===params.intro&&typeof params.ref==='string'&&/^[a-f0-9-]{36}$/.test(params.ref));
     return (
       <SignupShell
-        title="Ücretsiz üye ol"
+        title={topic?topic+' için ücretsiz üye ol':'Ücretsiz üye ol'}
         description="Kişisel hesabınızı Google ile veya e-postanıza gelen bağlantıyla açın. Davet kodu gerekmez."
         highlights={['Kişisel sohbet geçmişi', 'Günde 10 Noblerai sorusu', 'Büro erişimi ayrı davetle']}
       >

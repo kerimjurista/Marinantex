@@ -60,6 +60,7 @@ export function OfficeDashboard({ activeRole, initialTab, initialTeamThreadId }:
                 <button
                   key={tab.id}
                   type="button"
+                  aria-pressed={selected}
                   onClick={() => handleTabChange(tab.id)}
                   className={cn(
                     'inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors',

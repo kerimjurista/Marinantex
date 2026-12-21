@@ -1,4 +1,5 @@
 'use client';
+import {AccountIdentity} from './account-identity';
 import {useState} from 'react';
 import {createClient} from '@/utils/supabase/client';
 import {useGuest} from '@/components/guest/context';
@@ -51,6 +52,7 @@ export function AccountTools(){
  }
  return <section className="space-y-4 rounded-xl border p-5">
  <h2 className="font-semibold">Hesap ve çalışma alanı</h2>
+ <AccountIdentity member={!guest||guest.signedIn}/>
  {(!guest||guest.signedIn)&&<details><summary>Oturum güvenliği</summary>
  <div className="flex flex-wrap gap-4 py-3"><button onClick={()=>security('check')}>İki adımlı doğrulamayı kontrol et</button>
  <button onClick={()=>security('signout')}>Diğer oturumları kapat</button></div>

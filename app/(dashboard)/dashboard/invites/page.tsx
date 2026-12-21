@@ -74,9 +74,9 @@ export default function InvitesPage() {
       }
 
       setInviteUrl(payload.inviteUrl ?? null);
-      setMessage('Davet başarıyla oluşturuldu.');
+      setMessage('Davet oluşturuldu. Bağlantıyı alıcıyla güvenli bir kanaldan paylaşın.');
       setEmail('');
-      await loadInvites();
+      await loadInvites().catch(()=>{setIsLoading(false);setMessage('Davet oluşturuldu ancak liste yenilenemedi.')});
     } catch {
       setMessage('Beklenmeyen hata oluştu.');
     } finally {
@@ -86,8 +86,8 @@ export default function InvitesPage() {
 
   async function copyInviteUrl() {
     if (!inviteUrl) return;
-    await navigator.clipboard.writeText(inviteUrl);
-    setMessage('Davet linki panoya kopyalandı.');
+    try{await navigator.clipboard.writeText(inviteUrl);setMessage('Davet bağlantısı panoya kopyalandı.')}
+    catch{setMessage('Bağlantıyı seçip elle kopyalayın.')}
   }
 
   return (
@@ -165,7 +165,7 @@ export default function InvitesPage() {
                     {new Date(invite.expires_at).toLocaleString('tr-TR')}
                   </p>
                   <p className="text-xs text-slate-500">
-                    Durum: {invite.accepted_at ? 'Kullanıldı' : 'Bekliyor'}
+                    Durum: {invite.accepted_at ? 'Kullanıldı' : Date.parse(invite.expires_at)<=Date.now()?'Süresi doldu':'Bekliyor'}
                   </p>
                 </li>
               ))}
