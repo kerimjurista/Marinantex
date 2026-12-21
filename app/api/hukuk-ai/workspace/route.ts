@@ -301,7 +301,7 @@ export async function POST(req: Request) {
         }
         const updates: Health[] = [];
         try {
-          const identity = body.mode==='İçtihat araştır' && !doc ? 'Doğrulanmış karar bulunamadı. Kaynak / İçtihat Arama aracında arama yapabilirsiniz.' : !doc && body.mode === modes[0] ? (localAnswer(question) || introduction(question)) : null;
+          const identity = body.mode==='İçtihat araştır' && !doc ? 'Bu sohbette doğrulanmış bir karar metni yok. Kaynak / İçtihat Arama bağlantısını açarak arama yapın ve sonuçları resmî kaynaktan kontrol edin.' : !doc && body.mode === modes[0] ? (localAnswer(question) || introduction(question)) : null;
           const sources = !doc && legalContext(question).length ? legalContext(question) :
             !identity && ['İçtihat araştır', 'Mevzuat incele', 'Hukuki soru sor'].includes(body.mode) && !doc
               ? await lookup(question, signal)

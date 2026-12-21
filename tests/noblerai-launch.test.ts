@@ -61,3 +61,8 @@ import {historyLabels} from '../lib/hukuk-ai/local-tools';
 it('filters exact anonymous case codes and Turkish tags',()=>{
  expect(historyLabels('Süre #İhtar +Dosya-7 +90 düz#metin')).toEqual(['#ihtar','+dosya-7']);
 });
+import {caseSearchUrl} from '../lib/hukuk-ai/review';
+it('sends only fixed search terms to the case law tool',()=>{
+ expect(decodeURIComponent(caseSearchUrl('Örnek kişi iki haklı ihtar 2031/123 E.'))).toBe('/tools/kaynak-ictihat-arama?tab=ictihat&q=iki haklı ihtar');
+ expect(caseSearchUrl('Özel bilgi')).toBe('/tools/kaynak-ictihat-arama?tab=ictihat');
+});

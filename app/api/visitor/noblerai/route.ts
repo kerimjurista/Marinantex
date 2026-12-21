@@ -99,7 +99,7 @@ export async function POST(req: Request) {
     if(gate==='rate')return fail('Dakikalık veya günlük güvenlik sınırına ulaştınız. Daha sonra tekrar deneyin.',429);
     if(gate==='budget')return fail('Noblerai şu an yoğun, lütfen daha sonra deneyin.',503);
     const sources=doc?[]:legalContext(question);
-    const identity = !doc && (mode==='İçtihat araştır'?'Doğrulanmış karar bulunamadı. Kaynak / İçtihat Arama aracında arama yapabilirsiniz.':localAnswer(question) || introduction(question));
+    const identity = !doc && (mode==='İçtihat araştır'?'Bu sohbette doğrulanmış bir karar metni yok. Kaynak / İçtihat Arama bağlantısını açarak arama yapın ve sonuçları resmî kaynaktan kontrol edin.':localAnswer(question) || introduction(question));
     const result = identity
       ? { state: 'done', answer: identity }
       : await generate(

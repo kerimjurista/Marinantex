@@ -27,3 +27,10 @@ export function readReview(text:string){
  }
  return values.map(lines=>lines.join('\n').trim());
 }
+
+// Never put a raw question or a document fragment into a URL.
+export function caseSearchUrl(question:string){
+ const q=question.toLocaleLowerCase('tr-TR');
+ const topic=['iki haklı ihtar','kira artışı','kira tespiti','işe iade','kıdem tazminatı','kira','tahliye','boşanma','nafaka','zamanaşımı','tazminat','miras','sözleşme'].find(t=>q.includes(t));
+ return '/tools/kaynak-ictihat-arama?tab=ictihat'+(topic?'&q='+encodeURIComponent(topic):'');
+}

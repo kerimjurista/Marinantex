@@ -4,7 +4,8 @@ import {historyLabels} from '@/lib/hukuk-ai/local-tools';
 import {sanitizeCitations,exportText} from '@/lib/hukuk-ai/guard';
 import {ReadAnswer,Compare} from './local-tools';
 import {redactDocument} from '@/lib/hukuk-ai/local-tools';
-import {Review} from './answer';
+import {caseSearchUrl} from '@/lib/hukuk-ai/review';
+import {Review,AnswerCard} from './answer';
 import { useEffect, useRef, useState, useMemo, useCallback, type ReactNode } from 'react';
 import {
   Plus,
@@ -46,7 +47,7 @@ import {
   type Thread,
   type Attachment,
 } from '@/lib/hukuk-ai/context';
-import { Answer, Sources } from './answer';
+import { Sources } from './answer';
 import { Permission, PdfEditor } from './dialogs';
 import { Admin } from './admin';
 import { requiresAIChallenge } from '@/lib/hukuk-ai/challenge';
@@ -908,9 +909,9 @@ export function Workspace({
                     {t.state === 'pending' ? <WritingPen /> : <PenLine aria-hidden="true" />}
                     Noblerai{t.state === 'pending' && !t.answer ? ' yanıt hazırlıyor…' : ''}
                   </div>
-                  {t.answer && <><Answer text={t.answer} />
+                  {t.answer && <><AnswerCard text={t.answer} />
                     {legalContext(t.answer).map(l=><a className="underline" key={l.url} href={l.url} title={l.snippet} rel="noreferrer" target="_blank">{l.title} · Maddeyi aç ↗</a>)}
-                    {t.mode==='İçtihat araştır'&&<a className="underline" href="/tools/kaynak-ictihat-arama">Kaynak / İçtihat Arama →</a>}
+                    {t.mode==='İçtihat araştır'&&<a className="underline" href={caseSearchUrl(t.question)}>Kaynak / İçtihat Arama →</a>}
                   </>}
                   {['partial', 'unsaved'].includes(t.state) && (
                     <p>

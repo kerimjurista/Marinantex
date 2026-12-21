@@ -63,3 +63,16 @@ export function Review({text}:{text:string}){
  {sections.map((name,i)=>[0,2,1,3,0,0][i]===tab&&<section key={name}><h4>{name}</h4><Answer text={values[i]||'Bu yanıtta belirtilmedi.'}/></section>)}
  </>;
 }
+
+export function AnswerCard({text}:{text:string}){
+ const [analysis,dates,risks,missing,law,rulings]=readReview(text);
+ const structured=text.startsWith('### Hukuki değerlendirme');
+ const [summary,...detail]=analysis.split(/\n\s*\n/);
+ if(!structured)return <Answer text={text}/>;
+ return <div className="space-y-3">
+   <section><h4>Kısa cevap</h4><Answer text={summary}/>{detail.length>0&&<Answer text={detail.join('\n\n')}/>}</section>
+   <section><h4>Dayanak</h4><Answer text={[law,rulings].filter(Boolean).join('\n')||'Doğrulanmış bir dayanak belirtilmedi.'}/></section>
+   <section><h4>Riskler</h4><Answer text={risks||'Bu yanıtta belirtilmedi.'}/></section>
+   <section><h4>Sonraki adım</h4><Answer text={[missing&&'Eksik bilgileri tamamlayın.\n'+missing,dates&&'Tarihleri kontrol edin.\n'+dates].filter(Boolean).join('\n\n')||'Atıfları resmî kaynaklardan kontrol edin.'}/></section>
+ </div>;
+}
