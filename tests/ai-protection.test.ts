@@ -72,3 +72,13 @@ it('denies another bureau client with no shared file',async()=>{
  });
  expect(await canAccessClient({from:query} as never,{userId:'A',clientId:'C'})).toBe(false);
 });
+it('separates guest browsers on one network and keeps the same counter after an IP change',async()=>{
+ const {guestId}=await import('../lib/hukuk-ai/guest-id.server');
+ const a=guestId(ask(),'fixture'), b=guestId(ask(),'fixture');
+ expect(a.fingerprint).not.toBe(b.fingerprint);
+ expect(a.cookie).toContain('HttpOnly');
+ const next=(cookie:string)=>guestId(new Request('https://example.org/',{headers:{cookie,'x-vercel-forwarded-for':'192.0.2.22'}}),'fixture');
+ const cookie=a.cookie!.split(';')[0];
+ expect(next(cookie).fingerprint).toBe(a.fingerprint);
+ expect(next(cookie+'x').fingerprint).not.toBe(a.fingerprint);
+});

@@ -4,7 +4,8 @@ import {injection,refusal,localAnswer} from '@/lib/hukuk-ai/guard';
 import { admitsQuestion } from '@/lib/hukuk-ai/rate.server';
 
 import {challenge,meter} from '@/lib/hukuk-ai/meter.server';
-import { createHmac, randomUUID } from 'node:crypto';
+import {guestId} from '@/lib/hukuk-ai/guest-id.server';
+import { randomUUID } from 'node:crypto';
 import { isIP } from 'node:net';
 import { createClient } from '@supabase/supabase-js';
 import { serverEnv } from '@/lib/config/env.server';
@@ -49,10 +50,13 @@ export async function POST(req: Request) {
     .split(',')[0]
     .trim();
   if (!isIP(address) || !serverEnv.SUPABASE_SERVICE_KEY) return fail('Kota doğrulanamadı.', 503);
-  const f = createHmac('sha256', serverEnv.SUPABASE_SERVICE_KEY)
-    .update('noblerai-visitor:' + address)
-    .digest('hex');
-  const db = createClient(serverEnv.NEXT_PUBLIC_SUPABASE_URL!, serverEnv.SUPABASE_SERVICE_KEY, {
+  const {fingerprint:f,cookie}=guestId(req,serverEnv.SUPABASE_SERVICE_KEY);
+  const result=await handle(req,f);
+  if(cookie)result.headers.append('Set-Cookie',cookie);
+  return result;
+}
+async function handle(req:Request,f:string){
+  const db = createClient(serverEnv.NEXT_PUBLIC_SUPABASE_URL!, serverEnv.SUPABASE_SERVICE_KEY!, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
   const ticket = randomUUID();

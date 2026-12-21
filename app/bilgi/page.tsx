@@ -9,14 +9,20 @@ export default function Info() {
       <Link href="/">← Lexlieu</Link>
       <h1 className="my-6 font-serif text-4xl">Gizlilik ve kişisel veriler</h1>
       <p>
-        20 Aralık 2026 · Taslak. Bu portföy uygulamasına gerçek müvekkil bilgisi, özel nitelikli veri veya
-        meslek sırrı girmeyin. Veri sorumlusunun resmî kimliği, adresi, saklama takvimi ve aktarım
-        düzenlemeleri henüz kesinleşmedi.
+        21 Aralık 2026 · Bu uygulamada yalnız anonim örnekler kullanın. Gerçek müvekkil bilgisi,
+        özel nitelikli veri veya meslek sırrı girmeyin.
       </p>
       {/* TODO(sahibi) Veri sorumlusu unvanı, adresi ve resmî başvuru kanalını doğrula. */}
       {/* TODO(sahibi) Alıcı ve ülke bazında aktarım dayanağını, kayıt türüne göre süreleri ve silme yöntemini belirle. */}
       <PrivacyLinks />
-      <h2 id="kvkk">KVKK Aydınlatma Metni</h2>
+      <h2 id="kvkk">Kişisel verilerin işlenmesi hakkında ön bilgilendirme</h2>
+      <aside className="mb-6 rounded-xl border p-4">
+        <strong>Henüz tamamlanmayan bilgiler</strong>
+        <p>Veri sorumlusunun resmî kimliği ve adresi, başvuru kanalı, sunucu ve yedek kayıtlarının
+        saklama ve silme süreleri ile yurt dışı aktarım düzenlemeleri kesinleşmedi.
+        Bu sayfa tam bir KVKK aydınlatma metni yerine geçmez.</p>
+        <a href="https://www.kvkk.gov.tr/Icerik/2033/Aydinlatma-Yukumlulugu-">KVKK aydınlatma yükümlülüğü</a>
+      </aside>
       <p>
         Hesap açtığınızda e-posta, Google ile girişte paylaşılan profil bilgileri ve oturum bilgileri, giriş
         ve erişim yönetimi için elektronik olarak alınır. Formlarla ilettiğiniz dosya, görev, belge ve taraf
@@ -39,13 +45,15 @@ export default function Info() {
         Noblerai kullanım onayı ve yedek model tercihi üyeler için hesapta, misafirler için bu tarayıcıda
         tutulur. Seçiminizi Noblerai’de “Veri tercihleri” üzerinden değiştirebilirsiniz. Üyelerin sohbetleri
         ve ek metinleri hesaplarına kaydedilir. Misafirlerin soruları ve yanıtları Lexlieu’da kalıcı olarak
-        saklanmaz. Üyelikten sonra açık sohbetinizi kaydetmeyi seçebilirsiniz. Üç deneme hakkı aynı ağ
-        adresini kullananlar arasında paylaşılır. Sayaçta ağ adresinden türetilen bir kod tutulur. Soru,
+        saklanmaz. Üyelikten sonra açık sohbetinizi kaydetmeyi seçebilirsiniz. Üç deneme hakkı tarayıcı profiline bağlıdır.
+        Aynı tarayıcı profilini kullananlar bu hakkı paylaşır. Deneme sayacı için bir yıl geçerli,
+        rastgele kimlik taşıyan bir çerez kullanılır. Ağ adresinden türetilen kod ile ayrıca ortak
+        güvenlik sınırı uygulanır. Soru,
         sohbet bağlamı ve seçilen belge metni Google Gemini’ye iletilebilir. Yedek kullanımına izin
         verdiğinizde ana hizmet yanıt veremezse yalnızca son anonim metin sorusu etkinleştirilmiş Cloudflare Workers AI hizmetine gönderilebilir. Yedeğe belge ve sohbet geçmişi
         gönderilmez. Ücretsiz hizmette içerik ürün geliştirmede kullanılabilir ve insanlar tarafından
         incelenebilir. Kişisel, gizli veya müvekkile ait bilgi girmeyin. Yeni sohbet açmak üyelerin önceki
-        kayıtlarını silmez. Sohbeti geçmiş menüsünden silebilir, diğer kayıtlar için aşağıdaki başvuru bölümüne bakabilirsiniz. Yedeklerin silinme süresi henüz belirlenmedi.
+        kayıtlarını silmez. Sohbeti geçmiş menüsünden silebilir, diğer kayıtlar için aşağıdaki başvuru bölümüne bakabilirsiniz.
         <a href="https://ai.google.dev/gemini-api/terms" className="underline">
           {' '}
           Google Gemini koşulları
@@ -74,7 +82,7 @@ export default function Info() {
       <h2 id="gizlilik">Gizlilik Politikası</h2>
       <p>
         İşlemlerinizde yalnızca gerekli bilgileri paylaşın. Hesap verileri ile tarayıcı kayıtları ayrıdır.
-        Sunucu kayıtlarının silme süreleri henüz kesinleşmemiştir. Üçüncü taraf sitelerine geçtiğinizde ilgili
+        Üçüncü taraf sitelerine geçtiğinizde ilgili
         sitenin politikaları uygulanır.
       </p>
       <h2 id="basvuru">İlgili Kişi Başvurusu</h2>
