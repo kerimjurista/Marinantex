@@ -71,6 +71,7 @@ it('distinguishes facts supplied by the user from missing external legal sources
  const q='Sözleşmede teslim tarihi 15 Mayıs. Teslim tarihi nedir?';
  const payload=JSON.parse(context([],q,'Hukuki soru sor','',[]));
  expect(payload.soru).toBe(q);
+ expect(payload).not.toHaveProperty("belgeKesitleri");
  expect(payload.dayanak).toContain('Metin incelemesinde soru ve belge içeriğini kullan');
  expect(system).toContain('metindeki tarih ve tutarları koru');
 });
