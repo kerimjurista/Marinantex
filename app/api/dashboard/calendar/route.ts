@@ -902,6 +902,10 @@ export async function GET(request: Request) {
     casesQuery = casesQuery.eq('lawyer_id', access.userId);
   }
 
+  if(requestedCaseId){
+    if(access.role!=='lawyer'&&!await canAccessCase(admin,{caseId:requestedCaseId,userId:access.userId,role:access.role}))return Response.json({}, {status:403});
+    casesQuery=casesQuery.eq('id',requestedCaseId)
+  }
   const casesResult = await casesQuery;
   if (casesResult.error) {
     return Response.json({ error: 'Takvim dosyalari alinamadi.' }, { status: 500 });

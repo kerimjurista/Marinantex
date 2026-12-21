@@ -1,5 +1,6 @@
 ﻿'use client';
 
+import {OfficeFile,NewCaseDocument,type OfficeFields} from './office-file';
 import {OfficeCaseActions} from './office-case-actions';
 import { displayPortalText } from '@/lib/portal/display-text';
 import { useEffect, useState } from 'react';
@@ -21,7 +22,7 @@ interface CaseDetailWorkspaceProps {
 }
 
 type CaseDetailData = {
-  case: {
+  case: OfficeFields & {
     id: string;
     title: string;
     status: 'open' | 'in_progress' | 'closed' | 'archived';
@@ -262,13 +263,13 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
       const payload = (await response.json()) as { error?: string };
       if (!response.ok) {
         setUploadAction(payload.error ?? 'Belge yükleme başarısız oldu.');
-        return;
+        return false;
       }
 
-      setUploadAction('Belge yuklendi.');
-      await Promise.all([refetchDocuments(), refetchTimeline()]);
+      setUploadAction('Belge kaydedildi.');
+      await Promise.all([refetchDocuments(), refetchTimeline()]);return true;
     } catch {
-      setUploadAction('Belge yükleme sırasında ag hatasi oluştu.');
+      setUploadAction('Belge yükleme sırasında ağ hatası oluştu.');return false;
     } finally {
       setIsUploading(false);
     }
@@ -463,6 +464,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
               <CardTitle>Belge Yükleme</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
+              <NewCaseDocument upload={uploadDocument} busy={isUploading}/>
               <input
                 type="file"
                 accept=".pdf,.docx,.xlsx,.jpg,.jpeg,.png,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,image/jpeg,image/png"
@@ -729,7 +731,8 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
           </Button>
         </div>
       </div>
-      <OfficeCaseActions files={[{id:caseId,title:data.case.title}]} status={data.case.status} refresh={()=>{void refetch();void refetchTimeline()}}/>
+      <OfficeFile file={data.case} refresh={()=>{void refetch();void refetchTimeline()}}/>
+      {!data.case.tags.includes('__lex_trash__')&&<OfficeCaseActions files={[{id:caseId,title:data.case.title}]} status={data.case.status} refresh={()=>{void refetch();void refetchTimeline()}}/>}
       <Tabs items={tabItems} />
     </section>
   );

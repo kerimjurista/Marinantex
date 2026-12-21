@@ -18,7 +18,7 @@ vi.mock('@/lib/dashboard/access', () => ({
   canAccessCase: mocked.canAccessCase,
 }));
 
-import { GET } from '@/app/api/dashboard/cases/detail/route';
+import { GET, PATCH } from '@/app/api/dashboard/cases/detail/route';
 
 function buildCaseQueryChain(result: unknown) {
   const chain = {
@@ -71,7 +71,9 @@ describe('GET /api/dashboard/cases/detail', () => {
     const admin = { from: vi.fn() };
     mocked.createAdminClient.mockReturnValue(admin);
 
-    const response = await GET(new Request('http://localhost/api/dashboard/cases/detail?caseId=11111111-1111-4111-8111-111111111111'));
+    const response = await GET(
+      new Request('http://localhost/api/dashboard/cases/detail?caseId=11111111-1111-4111-8111-111111111111'),
+    );
     const payload = (await response.json()) as { error?: string };
 
     expect(response.status).toBe(403);
@@ -90,6 +92,7 @@ describe('GET /api/dashboard/cases/detail', () => {
     const caseLookup = buildCaseQueryChain({
       data: {
         id: '11111111-1111-4111-8111-111111111111',
+        lawyer_id: 'lawyer-user',
         title: 'Örnek Dosya',
         status: 'open',
         file_no: '2026/100',
@@ -142,13 +145,17 @@ describe('GET /api/dashboard/cases/detail', () => {
       from: vi
         .fn()
         .mockReturnValueOnce(caseLookup)
+        .mockReturnValueOnce(buildCaseQueryChain({ data: { full_name: 'Örnek Avukat' } }))
+        .mockReturnValueOnce({ select: () => ({ eq: () => ({ order: () => ({ limit: () => ({ data: [] }) }) }) }) })
         .mockReturnValueOnce(caseClientsLookup)
         .mockReturnValueOnce(aiSummaryLookup)
         .mockReturnValueOnce(clientsLookup),
     };
     mocked.createAdminClient.mockReturnValue(admin);
 
-    const response = await GET(new Request('http://localhost/api/dashboard/cases/detail?caseId=11111111-1111-4111-8111-111111111111'));
+    const response = await GET(
+      new Request('http://localhost/api/dashboard/cases/detail?caseId=11111111-1111-4111-8111-111111111111'),
+    );
     const payload = (await response.json()) as {
       case?: { id?: string; linkedClients?: Array<{ id: string }> };
       aiSummary?: { id?: string } | null;
@@ -156,7 +163,53 @@ describe('GET /api/dashboard/cases/detail', () => {
 
     expect(response.status).toBe(200);
     expect(payload.case?.id).toBe('11111111-1111-4111-8111-111111111111');
+    expect(payload.case).toMatchObject({ lawyer: 'Örnek Avukat', canEdit: true, notes: [] });
     expect(payload.case?.linkedClients?.length).toBe(1);
     expect(payload.aiSummary?.id).toBe('sum-1');
   });
+});
+
+const change = (action: string) =>
+  PATCH(
+    new Request('https://example.invalid/api/dashboard/cases/detail', {
+      method: 'PATCH',
+      body: JSON.stringify({
+        action,
+        caseId: '11111111-1111-4111-8111-111111111111',
+        updatedAt: '2026-03-26T11:00:00.000Z',
+        title: 'Yeni başlık',
+        fileNo: 'ABC',
+        tags: ['icra'],
+      }),
+    }),
+  );
+it('rejects assistant edits and non-owner changes', async () => {
+  mocked.requireInternalOfficeUser.mockResolvedValue({ ok: true, userId: 'other', role: 'assistant' });
+  expect((await change('edit')).status).toBe(403);
+  mocked.requireInternalOfficeUser.mockResolvedValue({ ok: true, userId: 'other', role: 'lawyer' });
+  const q = buildCaseQueryChain({ data: null });
+  mocked.createAdminClient.mockReturnValue({ from: () => q });
+  expect((await change('trash')).status).toBe(403);
+  expect(q.eq).toHaveBeenCalledWith('lawyer_id', 'other');
+});
+it.each(['edit', 'trash', 'restore'])('scopes %s to the owner and version', async (action) => {
+  mocked.requireInternalOfficeUser.mockResolvedValue({ ok: true, userId: 'owner', role: 'lawyer' });
+  const read = buildCaseQueryChain({ data: { tags: action === 'restore' ? ['__lex_trash__'] : [] } });
+  const write = buildCaseQueryChain({ data: { id: 'one' } });
+  const update = vi.fn(() => write);
+  mocked.createAdminClient.mockReturnValue({
+    from: vi.fn().mockReturnValueOnce(read).mockReturnValueOnce({ update }).mockReturnValueOnce({ insert: vi.fn() }),
+  });
+  expect((await change(action)).status).toBe(200);
+  expect(write.eq).toHaveBeenCalledWith('lawyer_id', 'owner');
+  expect(write.eq).toHaveBeenCalledWith('updated_at', '2026-03-26T11:00:00.000Z');
+  expect(update).toHaveBeenCalledWith(
+    expect.objectContaining(
+      action === 'edit'
+        ? { file_no: 'ABC' }
+        : action === 'trash'
+          ? { status: 'archived', tags: ['__lex_trash__'] }
+          : { status: 'open', tags: [] },
+    ),
+  );
 });

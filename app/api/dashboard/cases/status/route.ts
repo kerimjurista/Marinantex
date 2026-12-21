@@ -47,6 +47,7 @@ export async function POST(request: Request) {
       updated_at: new Date().toISOString(),
     })
     .in('id', uniqueCaseIds)
+    .or('tags.is.null,tags.not.cs.{__lex_trash__}')
     .select('id');
 
   if (error) {

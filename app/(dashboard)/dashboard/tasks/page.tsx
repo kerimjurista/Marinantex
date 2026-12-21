@@ -1,4 +1,5 @@
 'use client';
+import {OfficeRecord} from '@/components/dashboard/office-file';
 import { WorkspaceDialog } from '@/components/ui/workspace-dialog';
 
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
@@ -1199,7 +1200,7 @@ function DashboardTasksPageContent() {
 export default function DashboardTasksPage() {
   return (
     <Suspense fallback={<div className="p-4 text-sm text-slate-500">Görevler yükleniyor...</div>}>
-      <DashboardTasksPageContent />
+      <OfficeRecord task><DashboardTasksPageContent /></OfficeRecord>
     </Suspense>
   );
 }

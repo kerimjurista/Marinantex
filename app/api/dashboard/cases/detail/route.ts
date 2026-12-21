@@ -36,7 +36,9 @@ export async function GET(request: Request) {
 
   const caseResult = await admin
     .from('cases')
-    .select('id, title, status, file_no, case_code, tags, overview_notes, overview_notes_updated_at, updated_at, created_at')
+    .select(
+      'id, lawyer_id, client_display_name, title, status, file_no, case_code, tags, overview_notes, overview_notes_updated_at, updated_at, created_at',
+    )
     .eq('id', caseId)
     .maybeSingle();
 
@@ -44,6 +46,15 @@ export async function GET(request: Request) {
     return Response.json({ error: 'Dosya bulunamadi.' }, { status: 404 });
   }
 
+  const [lawyer, notes] = await Promise.all([
+    admin.from('profiles').select('full_name').eq('id', caseResult.data.lawyer_id).maybeSingle(),
+    admin
+      .from('case_updates')
+      .select('id,message,created_at')
+      .eq('case_id', caseId)
+      .order('created_at', { ascending: false })
+      .limit(100),
+  ]);
   const [caseClientsResult, aiSummaryResult] = await Promise.all([
     admin
       .from('case_clients')
@@ -63,22 +74,34 @@ export async function GET(request: Request) {
   const clientsResult = clientIds.length
     ? await admin
         .from('clients')
-        .select('id, full_name, email, file_no, public_ref_code')
+        .select('id, full_name, email, phone, party_type, file_no, public_ref_code')
         .in('id', clientIds)
         .is('deleted_at', null)
     : { data: [], error: null };
 
   const clientsById = new Map(
-    ((clientsResult.data ?? []) as Array<{ id: string; full_name: string; email: string | null; file_no: string | null; public_ref_code: string }>).map((item) => [
+    (
+      (clientsResult.data ?? []) as Array<{
+        id: string;
+        full_name: string;
+        email: string | null;
+        phone: string | null;
+        party_type: string | null;
+        file_no: string | null;
+        public_ref_code: string;
+      }>
+    ).map((item) => [
       item.id,
       {
         id: item.id,
         fullName: item.full_name,
         email: item.email,
+        phone: item.phone,
+        party: item.party_type,
         fileNo: item.file_no,
         publicRefCode: item.public_ref_code,
       },
-    ])
+    ]),
   );
 
   const linkedClients = clientLinks
@@ -102,6 +125,10 @@ export async function GET(request: Request) {
     case: {
       id: caseResult.data.id,
       title: caseResult.data.title,
+      lawyer: lawyer.data?.full_name,
+      canEdit: caseResult.data.lawyer_id === access.userId,
+      clientName: caseResult.data.client_display_name,
+      notes: notes.data ?? null,
       status: caseResult.data.status,
       fileNo: caseResult.data.file_no,
       caseCode: caseResult.data.case_code,
@@ -126,3 +153,69 @@ export async function GET(request: Request) {
   });
 }
 
+const change = z.object({ caseId: z.string().uuid(), updatedAt: z.string().datetime({ offset: true }) }).and(
+  z.discriminatedUnion('action', [
+    z.object({
+      action: z.literal('edit'),
+      title: z.string().trim().min(3).max(180),
+      fileNo: z.string().trim().max(64),
+      tags: z
+        .array(
+          z
+            .string()
+            .trim()
+            .min(1)
+            .max(30)
+            .refine((t) => t !== '__lex_trash__'),
+        )
+        .max(8),
+    }),
+    z.object({ action: z.literal('trash') }),
+    z.object({ action: z.literal('restore') }),
+  ]),
+);
+export async function PATCH(request: Request) {
+  const access = await requireInternalOfficeUser();
+  if (!access.ok || access.role !== 'lawyer') return Response.json({}, { status: 403 });
+  const parsed = change.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return Response.json({}, { status: 400 });
+  const input = parsed.data,
+    admin = createAdminClient();
+  const own = await admin
+    .from('cases')
+    .select('tags,status')
+    .eq('id', input.caseId)
+    .eq('lawyer_id', access.userId)
+    .maybeSingle();
+  if (!own.data) return Response.json({}, { status: 403 });
+  const tags: string[] = own.data.tags || [];
+  if (tags.includes('__lex_trash__') !== (input.action === 'restore')) return Response.json({}, { status: 409 });
+  const patch =
+    input.action === 'edit'
+      ? { title: input.title, file_no: input.fileNo || null, tags: input.tags }
+      : input.action === 'trash'
+        ? { status: 'archived', tags: [...tags, '__lex_trash__'] }
+        : { status: 'open', tags: tags.filter((t) => t !== '__lex_trash__') };
+  const result = await admin
+    .from('cases')
+    .update({ ...patch, updated_at: new Date().toISOString() })
+    .eq('id', input.caseId)
+    .eq('lawyer_id', access.userId)
+    .eq('updated_at', input.updatedAt)
+    .select('id')
+    .maybeSingle();
+  if (!result.data) return Response.json({}, { status: result.error ? 500 : 409 });
+  await admin
+    .from('case_timeline_events')
+    .insert({
+      case_id: input.caseId,
+      event_type: 'user_action',
+      created_by: access.userId,
+      title: {
+        trash: 'Dosya çöp kutusuna taşındı',
+        edit: 'Dosya bilgileri düzenlendi',
+        restore: 'Dosya geri yüklendi',
+      }[input.action],
+    });
+  return Response.json({ ok: true });
+}

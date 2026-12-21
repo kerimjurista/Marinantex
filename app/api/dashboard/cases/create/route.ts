@@ -13,7 +13,7 @@ const createCaseSchema = z.object({
   autoCode: z.boolean().default(false),
   caseCode: z.string().trim().max(50).nullable().optional(),
   fileNo: z.string().trim().max(64).optional(),
-  tags: z.array(z.string().trim().min(1).max(30)).max(8).default([]),
+  tags: z.array(z.string().trim().min(1).max(30).refine(t=>t.toLowerCase()!=='__lex_trash__')).max(8).default([]),
   clientDetails: z
     .object({
       fullName: z.string().trim().max(120).optional(),

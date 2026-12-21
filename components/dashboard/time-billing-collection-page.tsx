@@ -630,7 +630,7 @@ export function TimeBillingCollectionPage() {
         setBootstrap(scope);
 
         const initialFilters: FiltersState = {
-          caseId: '',
+          caseId: scope.cases.find(c=>c.id===new URLSearchParams(window.location.search).get('caseId'))?.id||'',
           clientId: '',
           dateFrom: firstDayOfMonth(),
           dateTo: today(),

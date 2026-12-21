@@ -27,12 +27,12 @@ import { POST } from '@/app/api/dashboard/cases/status/route';
 
 function buildCaseUpdateChain(result: unknown) {
   const chain = {
-    update: vi.fn(),
+    or:vi.fn(),update: vi.fn(),
     in: vi.fn(),
     select: vi.fn(),
   };
 
-  chain.update.mockReturnValue(chain);
+  chain.or.mockReturnValue(chain);chain.update.mockReturnValue(chain);
   chain.in.mockReturnValue(chain);
   chain.select.mockResolvedValue(result);
 

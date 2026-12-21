@@ -85,7 +85,7 @@ export async function GET(request: Request) {
 
     const { role, userId: actorId } = access;
     const itemsOnly = url.searchParams.get('itemsOnly') === '1';
-    const fields = 'id, title, status, updated_at, file_no, client_display_name';
+    const fields = 'id, case_code, tags, title, status, updated_at, file_no, client_display_name';
     function buildQuery(expand: boolean) {
       let casesQuery = supabase
         .from('cases')
@@ -96,6 +96,7 @@ export async function GET(request: Request) {
             : fields,
           itemsOnly ? {} : { count: 'exact' },
         );
+      if(status!=='archived')casesQuery=casesQuery.or('tags.is.null,tags.not.cs.{__lex_trash__}');
       if (expand) {
         casesQuery = casesQuery.is('case_clients.deleted_at', null).is('case_clients.clients.deleted_at', null);
         for (const referencedTable of ['case_updates', 'office_tasks']) {
@@ -147,6 +148,7 @@ export async function GET(request: Request) {
     const shouldUseWideRange = Boolean(q && q.trim().length > 0);
     type CaseListRow = {
       id: string;
+      case_code:string|null;tags:string[]|null;
       title: string;
       status: 'open' | 'in_progress' | 'closed' | 'archived';
       updated_at: string;
@@ -216,7 +218,7 @@ export async function GET(request: Request) {
               );
               return {
                 id: row.id,
-                title: row.title,
+                title: row.title,caseCode:row.case_code,inTrash:row.tags?.includes('__lex_trash__')??false,
                 status: row.status,
                 fileNo: row.file_no,
                 updatedAt: row.updated_at,
@@ -384,7 +386,7 @@ export async function GET(request: Request) {
 
       return {
         id: item.id,
-        title: item.title,
+        title: item.title,caseCode:item.case_code,inTrash:item.tags?.includes('__lex_trash__')??false,
         clientName: displayName,
         clients: linkedClients,
         fileNo: item.file_no,
@@ -397,7 +399,7 @@ export async function GET(request: Request) {
 
     const searchedItems = preFilteredItems.filter((item) => {
       const searchSource = [
-        item.title,
+        item.title,item.caseCode,
         item.clientName,
         item.fileNo ?? '',
         ...item.clients.map((client) => client.publicRefCode),

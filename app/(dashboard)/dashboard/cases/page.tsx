@@ -319,7 +319,7 @@ function CasesPageContent() {
   const stats = data?.stats ?? { total: 0, open: 0, inProgress: 0, closed: 0, archived: 0 };
   const pagination = data?.pagination ?? { page: 1, pageSize, total: 0, totalPages: 1 };
 
-  const allFilteredSelected = filteredCases.length > 0 && filteredCases.every((item) => selectedCaseIds.includes(item.id));
+  const allFilteredSelected = filteredCases.some(item=>!item.inTrash) && filteredCases.every((item) => item.inTrash||selectedCaseIds.includes(item.id));
   const taskCaseOptions = filteredCases.map((item) => ({ id: item.id, title: item.title }));
   const resolvedTaskCaseId = taskModal?.mode === 'single' ? taskModal.caseId ?? '' : taskCaseId;
   const canSubmitTask =
@@ -444,7 +444,7 @@ function CasesPageContent() {
 
     setSelectedCaseIds((previous) => {
       const set = new Set(previous);
-      filteredCases.forEach((item) => set.add(item.id));
+      filteredCases.filter(item=>!item.inTrash).forEach((item) => set.add(item.id));
       return [...set];
     });
   }
@@ -686,7 +686,7 @@ function CasesPageContent() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          title: computedTitle,
+          title: computedTitle,fileNo:clientDetailFileNo.trim()||undefined,
           status: newCaseStatus,
           clientId: newCaseClientIds[0] || undefined,
           clientIds: newCaseClientIds.length > 0 ? newCaseClientIds : undefined,
@@ -750,7 +750,7 @@ function CasesPageContent() {
 
       setActionMessage(successMessage);
       if (payload.case?.id) {
-        setActionLink({ href: `/dashboard/cases/${payload.case.id}`, label: 'Yeni dosyaya git' });
+        setActionLink({ href: `/dashboard/cases/${payload.case.id}${payload.case.caseCode?'?kod='+encodeURIComponent(payload.case.caseCode):''}`, label: 'Yeni dosyaya git' });
       }
       setCreateCaseModalOpen(false);
       setCreateCaseStep(1);
@@ -1188,13 +1188,13 @@ function CasesPageContent() {
                           <td className="px-4 py-3">
                             <input
                               type="checkbox"
-                              aria-label={item.title + " dosyasını seç"} checked={selectedCaseIds.includes(item.id)}
+                              disabled={item.inTrash} aria-label={item.title + " dosyasını seç"} checked={selectedCaseIds.includes(item.id)}
                               onChange={() => toggleCaseSelection(item.id)}
                             />
                           </td>
                           <td className="px-4 py-3">
                             <Link
-                              href={`/dashboard/cases/${guest && item.caseCode || item.id}` as Route}
+                              href={`/dashboard/cases/${guest ? item.caseCode || item.id : item.id+(item.caseCode?'?kod='+encodeURIComponent(item.caseCode):'')}` as Route}
                               className="font-medium text-blue-600 hover:underline"
                             >
                               {item.title}
@@ -1233,7 +1233,7 @@ function CasesPageContent() {
                           </td>
                           <td className="px-4 py-3">
                             <div className="flex flex-wrap gap-1">
-                              {item.status === 'closed' ? (
+                              {item.inTrash?<Link href={('/dashboard/cases/'+item.id) as Route}>Çöp kutusunda · Ayrıntılar</Link>:<>{item.status === 'closed' ? (
                                 <Button type="button" size="sm" variant="outline" disabled={isApplyingAction || isFetching}
                                   onClick={() => applyStatusUpdate([item.id], 'open')}>Yeniden aç</Button>
                               ) : <><Button
@@ -1282,7 +1282,7 @@ function CasesPageContent() {
                               </Button>
                               {!guest&&<Link href={'/office' as Route} className="inline-flex h-9 items-center justify-center rounded-md border border-border bg-white px-3 text-xs font-medium text-slate-700 hover:bg-muted">
                                 Mesaj
-                              </Link>}
+                              </Link>}</>}
                             </div>
                           </td>
                         </tr>
