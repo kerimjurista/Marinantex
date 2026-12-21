@@ -225,6 +225,13 @@ export default async function HomePage({ searchParams }: HomePageProps) {
           </p>
         </div>
       </section>
+      <section className="spread split reveal">
+        <div><h2>Verileriniz nasıl korunur?</h2>
+        <p>Misafir sohbeti sayfadan ayrıldığınızda temizlenir. Deneme sayacı ayrıca tutulur. Üye sohbetleri ve çıkarılan belge metinleri hesabınızda saklanır. Saklama süreleri henüz kesinleşmedi.</p>
+        <p>Noblerai, soruyu ve ilgili bağlamı dış yapay zekâ hizmetine iletir. İçerik incelenebilir ve model geliştirmek için saklanabilir. Gerçek müvekkil bilgisi veya büro sırrı paylaşmayın.</p>
+        <a href="/bilgi#kvkk">Veri işleme bilgileri →</a></div>
+        <div><h3>Uygulama turu</h3><p>Tanıtım videosu ve ekran görüntüleri yakında burada.</p></div>
+      </section>
       <section className="spread split reveal" id="proje">
         <div>
           <small>04 / Kişisel LegalTech projesi</small>

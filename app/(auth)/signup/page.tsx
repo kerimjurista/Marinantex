@@ -33,10 +33,12 @@ function SignupShell({ title, description, children, scene, roleLabel, highlight
   );
 }
 
+import {signupMode} from '@/lib/launch';
 export default async function SignupPage({ searchParams }: SignupPageProps) {
   const params = await searchParams;
   const inviteToken = params.invite ?? '';
 
+  if(signupMode()==='closed'||(!inviteToken&&signupMode()==='invite'))return <SignupShell title="Kayıt bilgisi" description={signupMode()==='closed'?'Yeni kayıtlar geçici olarak kapalı.':'Lütfen size gönderilen davet bağlantısını kullanın.'}><a href="/login">Giriş yap</a></SignupShell>;
   if (!inviteToken) {
     return (
       <SignupShell

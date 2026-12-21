@@ -185,7 +185,7 @@ export function DashboardSidebar() {
                           )}
                         />
 
-                        {isSidebarOpen ? <span className="relative z-[1] truncate text-sm">{item.label}</span> : null}
+                        {isSidebarOpen ? <span className="relative z-[1] truncate text-sm">{item.label}{item.label==='Noblerai'&&<small className="ml-2 rounded border px-1">Beta</small>}</span> : null}
                       </Link>
                     );
                   })}

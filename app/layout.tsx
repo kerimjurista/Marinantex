@@ -1,3 +1,4 @@
+import {IssueReport} from '@/components/issue-report';
 import {PrivacyControls} from '@/components/privacy-controls';
 import type { Metadata } from 'next';
 import Script from 'next/script';
@@ -157,7 +158,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <Providers>
           {children}
 
-        <PrivacyControls/>
+        <PrivacyControls/><IssueReport/>
 </Providers>
       </body>
     </html>

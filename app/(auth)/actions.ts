@@ -1,4 +1,5 @@
 'use server';
+import {signupMode} from '@/lib/launch';
 
 import { personalMember } from '@/lib/security/personal-member';
 import { botCheck } from '@/lib/security/bot-check';
@@ -177,6 +178,7 @@ export async function signupAction(
   formData: FormData
 ): Promise<ActionResult<{ redirectTo: string }>> {
   try {
+    if(signupMode()==='closed')return {success:false,error:'Yeni kayıtlar geçici olarak kapalı.'};
     const payload = signupSchema.safeParse({
       fullName: formData.get('fullName'),
       phone: formData.get('phone'),
@@ -624,6 +626,7 @@ export async function requestLoginLink(email: string, next: string, proof: strin
 }
 
 export async function joinPersonal(method: 'google' | 'email', email: string, proof: string, next: string) {
+  if(signupMode()!=='open')return {kind:'blocked',message:'Açık kayıt şu anda kullanılamıyor.'} as const;
   if (method !== 'google' && (method !== 'email' || !z.string().email().max(254).safeParse(email).success))
     return { kind: 'error', message: 'Geçerli bir e-posta adresi girin.' } as const;
   if (!(await botCheck(proof, 'signup')))

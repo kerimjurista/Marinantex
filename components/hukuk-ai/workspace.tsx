@@ -668,7 +668,7 @@ export function Workspace({
             <PanelLeft />
           </Icon>
         )}
-        <strong className="hai-brand"><PenTool aria-hidden="true" />{current?.title || 'Noblerai'}</strong>
+        <strong className="hai-brand"><PenTool aria-hidden="true" />{current?.title || 'Noblerai'} <small className="rounded border px-1">Beta</small></strong>
         <button
           type="button"
           aria-label="PDF oluştur"
@@ -1115,7 +1115,7 @@ export function Workspace({
               <button type="button" className="underline" onClick={() => {setChoiceError("");setNextBackup(backup);setPrivacy(true);}}>
                 Veri tercihleri
               </button>{' '}
-              Yanıtları doğrulayın. Nihai hukuki sorumluluk size aittir.
+              Noblerai hukuki danışmanlık vermez. Yapay zekâ hata yapabilir. Mevzuat ve karar atıflarını resmî kaynaktan doğrulayın.
             </div>
           </div>
         </div>
