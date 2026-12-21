@@ -1,4 +1,5 @@
 'use client';
+import {exportText} from '@/lib/hukuk-ai/guard';
 import {Review} from './answer';
 import { useEffect, useRef, useState, useMemo, useCallback, type ReactNode } from 'react';
 import {
@@ -229,7 +230,17 @@ export function Workspace({
     if (hidden) input.current?.focus();
     else feed.current?.scrollTo(0, 0);
   }
-  const locked = busy || reading || loading;
+  const [pendingChange,setPendingChange]=useState<{t:Thread;op:string}|null>(null);
+  const [negative,setNegative]=useState('');
+  const locked = busy || reading || loading || !!pendingChange;
+  useEffect(()=>{
+    if(!pendingChange)return;
+    const timer=setTimeout(()=>{
+      setPendingChange(null);
+      void change(pendingChange.t,pendingChange.op,true);
+    },6500);
+    return ()=>clearTimeout(timer);
+  },[pendingChange]);
   useEffect(() => {
     if (!visitor) return;
     function discard() {
@@ -368,8 +379,12 @@ export function Workspace({
       setLoading(false);
     }
   }
-  async function change(t: Thread, op: string) {
-    if (locked) return;
+  async function change(t: Thread, op: string, confirmed=false) {
+    if (locked&&!confirmed) return;
+    if(!confirmed && ['archive','delete'].includes(op)){
+      if(confirm(op==='delete'?'Sohbet ve ekleri kalıcı olarak silinsin mi?':t.archived?'Arşivden çıkarılsın mı?':'Sohbet arşivlensin mi?'))setPendingChange({t,op});
+      return;
+    }
     const changes: Record<string, unknown> = {};
     if (op === 'rename') {
       const title = prompt('Sohbet adı', t.title)?.trim();
@@ -378,8 +393,6 @@ export function Workspace({
     }
     if (op === 'pin') changes.pinned = !t.pinned;
     if (op === 'archive') changes.archived = !t.archived;
-    if (op === 'delete' && !confirm('Sohbet ve bu sohbete ait ek metinler kalıcı olarak silinsin mi?'))
-      return;
     try {
       await request(
         op === 'delete' ? { action: 'delete', thread: t.id } : { action: 'update', thread: t.id, changes },
@@ -437,10 +450,11 @@ export function Workspace({
       setNote('Kopyalama izni verilmedi.');
     }
   }
-  async function feedback(t: Turn, value: number) {
+  async function feedback(t: Turn, value: number,reason?:string) {
     const v = t.feedback === value ? 0 : value;
     try {
-      await request({ action: 'feedback', turn: t.id, value: v });
+      await request({ action: 'feedback', turn: t.id, value: v, reason });
+      setNegative('');
       setTurns((old) => old.map((a) => (a.id === t.id ? { ...a, feedback: v } : a)));
     } catch (e) {
       error(e);
@@ -586,7 +600,7 @@ export function Workspace({
     return result;
   }, [archive, search, threads, today]);
   const toggle = (s: string) => setPanel((p) => (p === s ? '' : s));
-  const all = turns.map((t) => 'Siz\n' + t.question + '\n\nLexlieu\n' + t.answer).join('\n\n');
+  const all = turns.map((t) => 'Siz\n' + t.question + '\n\nNoblerai\n' + exportText(t.answer)).join('\n\n');
   const actions = (text: string) => (
     <>
       {['pdf', 'docx'].map((f) => (
@@ -647,6 +661,7 @@ export function Workspace({
         />
       )}
       {pdfText !== null && <PdfEditor initial={pdfText} close={() => setPdfText(null)} />}
+      {pendingChange && <div role="status" className="flex justify-between p-3">İşlem 6 saniye sonra uygulanacak.<button type="button" onClick={()=>setPendingChange(null)}>Geri al</button></div>}
       <header className="hai-bar">
         {!visitor && (
           <Icon name="Sohbet geçmişi" run={() => toggle('history')}>
@@ -893,7 +908,7 @@ export function Workspace({
                       <Icon disabled={locked} name="Yeniden oluştur" run={() => send(t.question, t.mode)}>
                         <RotateCcw />
                       </Icon>
-                      {t.answer && actions(t.answer)}
+                      {t.answer && actions(exportText(t.answer))}
                       {!visitor && t.state === 'done' && (
                         <>
                           <button
@@ -906,10 +921,13 @@ export function Workspace({
                           <button
                             aria-label="Faydalı değil"
                             aria-pressed={t.feedback === -1}
-                            onClick={() => feedback(t, -1)}
+                            onClick={() => t.feedback===-1?void feedback(t,-1):setNegative(negative===t.id?"":t.id)}
                           >
                             <ThumbsDown />
                           </button>
+                          {negative===t.id&&<div role="group" aria-label="Geri bildirim nedeni">
+                            {['Yanlış bilgi','Kaynak yok','Yazım','Yanlış karar numarası','Diğer'].map(reason=><button key={reason} type="button" onClick={()=>void feedback(t,-1,reason)}>{reason}</button>)}
+                          </div>}
                         </>
                       )}
                       <button

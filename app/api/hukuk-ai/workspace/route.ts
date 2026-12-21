@@ -1,5 +1,5 @@
 import {formatReview} from '@/lib/hukuk-ai/review';
-import {localAnswer,threadTitle} from '@/lib/hukuk-ai/guard';
+import {injection,refusal,localAnswer,threadTitle} from '@/lib/hukuk-ai/guard';
 import { admitsQuestion } from '@/lib/hukuk-ai/rate.server';
 
 import { personalMember } from '@/lib/security/personal-member';
@@ -55,7 +55,7 @@ const schema = z.discriminatedUnion('action', [
       })
       .strict(),
   }),
-  z.object({ action: z.literal('feedback'), turn: id, value: z.number().int().min(-1).max(1) }),
+  z.object({ action: z.literal('feedback'), turn: id, value: z.number().int().min(-1).max(1),reason:z.enum(['Yanlış bilgi','Kaynak yok','Yazım','Diğer','Yanlış karar numarası']).optional() }),
   z.object({
     action: z.literal('ask'),
     confirmNames:z.boolean().default(false),
@@ -185,7 +185,7 @@ export async function POST(req: Request) {
     if (body.action === 'feedback') {
       await db
         .from(personal ? 'hai_personal_turns' : 'hai_turns')
-        .update({ feedback: body.value })
+        .update({ feedback: body.value, feedback_reason:body.value===-1?body.reason||'Diğer':null, feedback_at:new Date().toISOString() })
         .match({ ...scope, id: body.turn })
         .select('id')
         .single()
@@ -253,6 +253,7 @@ export async function POST(req: Request) {
         return fail('Belge kullanılamıyor.');
       doc = saved.data.content;
     }
+    if(injection(question+'\n'+doc))return fail(refusal);
     const [config, health, history] = await Promise.all([
       limits(),
       db.from('hai_health').select('*').throwOnError(),
@@ -306,7 +307,7 @@ export async function POST(req: Request) {
               : [];
           const prior = [...(history.data ?? [])]
             .reverse()
-            .filter((t) => !sensitive(t.question))
+            .filter((t) => !sensitive(t.question) && !injection(t.question+'\n'+t.answer))
             .map((t) => ({
               ...t,
               question: sanitize(t.question),

@@ -1,5 +1,5 @@
 import {formatReview} from '@/lib/hukuk-ai/review';
-import {localAnswer} from '@/lib/hukuk-ai/guard';
+import {injection,refusal,localAnswer} from '@/lib/hukuk-ai/guard';
 import { admitsQuestion } from '@/lib/hukuk-ai/rate.server';
 
 import {challenge,meter} from '@/lib/hukuk-ai/meter.server';
@@ -88,6 +88,7 @@ export async function POST(req: Request) {
         .filter((l) => !sensitive(l))
         .join('\n'),
     }));
+    if(injection(question+'\n'+doc+JSON.stringify(prior)))return fail(refusal);
     const health = await db.from('hai_health').select('*').throwOnError();
     const n = await slot('take');
     if (typeof n !== 'number' || n < 0)
