@@ -8,7 +8,14 @@ vi.mock('@/utils/supabase/server',()=>({createClient:async()=>({auth:{signInWith
 vi.mock('@/lib/portal/session',()=>({}));
 import {joinPersonal} from '@/app/(auth)/actions';
 beforeEach(()=>{vi.clearAllMocks();s.bot.mockResolvedValue(true)});
-it.each(['google','email'] as const)('rejects invalid Turnstile before %s',async method=>{
+it('starts Google OAuth without an email or a Turnstile token',async()=>{
+ s.bot.mockResolvedValue(false);
+ s.oauth.mockResolvedValue({data:{url:'https://example.org/auth'},error:null});
+ expect((await joinPersonal('google','','','/')).kind).toBe('oauth');
+ expect(s.bot).not.toHaveBeenCalled();
+ expect(s.otp).not.toHaveBeenCalled();
+});
+it.each(['email'] as const)('rejects invalid Turnstile before %s',async method=>{
  s.bot.mockResolvedValue(false);
  expect((await joinPersonal(method,'test@example.org','invalid','/')).kind).toBe('blocked');
  expect(s.bot).toHaveBeenCalledWith('invalid','signup');

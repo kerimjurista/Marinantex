@@ -629,7 +629,7 @@ export async function joinPersonal(method: 'google' | 'email', email: string, pr
   if(signupMode()!=='open')return {kind:'blocked',message:'Açık kayıt şu anda kullanılamıyor.'} as const;
   if (method !== 'google' && (method !== 'email' || !z.string().email().max(254).safeParse(email).success))
     return { kind: 'error', message: 'Geçerli bir e-posta adresi girin.' } as const;
-  if (!(await botCheck(proof, 'signup')))
+  if (method === 'email' && !(await botCheck(proof, 'signup')))
     return { kind: 'blocked', message: 'Güvenlik kontrolü başarısız. Tekrar deneyin.' } as const;
   const limit = await checkDistributedRateLimit({
     key: await buildRateLimitKey('personal-signup'),

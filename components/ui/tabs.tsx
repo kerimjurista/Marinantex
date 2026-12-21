@@ -11,9 +11,10 @@ interface TabItem {
 
 interface TabsProps {
   items: TabItem[];
+  animate?: boolean;
 }
 
-export function Tabs({ items }: TabsProps) {
+export function Tabs({ items, animate = true }: TabsProps) {
   const [active, setActive] = useState(items[0]?.value ?? '');
 
   return (
@@ -35,7 +36,7 @@ export function Tabs({ items }: TabsProps) {
           </button>
         ))}
       </div>
-      <div className="animate-fade-in">{items.find((item) => item.value === active)?.content}</div>
+      <div className={animate ? 'animate-fade-in' : undefined}>{items.find((item) => item.value === active)?.content}</div>
     </div>
   );
 }

@@ -16,7 +16,7 @@ export function PersonalSignup({ next }: { next: string }) {
   const [sent, setSent] = useState(false);
   const disabled = busy || (needsCheck && !proof);
   async function join(method: 'email' | 'google') {
-    if (disabled) return;
+    if (busy || (method === 'email' && disabled)) return;
     setBusy(true);
     setMessage('');
     try {
@@ -77,6 +77,7 @@ export function PersonalSignup({ next }: { next: string }) {
       <div className="flex flex-wrap items-center gap-3">
         {needsCheck && (
           <div className="min-w-0 flex-[1_1_300px]">
+            {!proof && <p className="mb-2 text-sm" role="status">E-postayla devam etmek için doğrulamayı tamamlayın.</p>}
             <BotCheck action="signup" onToken={setProof} cycle={cycle} />
           </div>
         )}
@@ -94,7 +95,7 @@ export function PersonalSignup({ next }: { next: string }) {
         type="button"
         variant="outline"
         className="auth-alt-cta w-full"
-        disabled={disabled}
+        disabled={busy}
         onClick={() => void join('google')}
       >
         <Image src="/brand/google-g-logo.png" alt="" width={20} height={20} />

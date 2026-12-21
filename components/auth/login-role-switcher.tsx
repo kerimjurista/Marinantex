@@ -49,7 +49,7 @@ export function LoginRoleSwitcher({ nextPath, errorMessage }: LoginRoleSwitcherP
           <span className="h-px flex-1 bg-[var(--main-border,var(--border))]" />
         </div>
 
-        <Tabs
+        <Tabs animate={false}
           items={[
             {
               value: 'password',

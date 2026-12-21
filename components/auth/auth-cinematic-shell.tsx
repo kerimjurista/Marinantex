@@ -140,11 +140,13 @@ export function AuthCinematicShell({
           ) : null}
 
           {showHighlights && highlights.length > 0 ? (
-            <div className="auth-highlight-list">
-              {highlights.slice(0, 3).map((item) => (
-                <p key={item}>{item}</p>
+            <ul className="space-y-1.5 text-sm">
+              {highlights.slice(0, 3).map(item => (
+                <li key={item} className="flex items-center gap-2">
+                  <span aria-hidden="true" className="font-semibold text-[var(--primary)]">✓</span>{item}
+                </li>
               ))}
-            </div>
+            </ul>
           ) : null}
 
           <div className="space-y-4">{children}</div>
