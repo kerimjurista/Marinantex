@@ -114,6 +114,8 @@ export function Workspace({
   const [prefs, setPrefs] = useState(defaults);
   const [historyStatus, setHistoryStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const revision = useRef(0);
+  const [privacy,setPrivacy]=useState(false);
+  const [nextBackup,setNextBackup]=useState(false);
   const [permissions, setPermissions] = useState(false);
   const [savingChoice, setSavingChoice] = useState(false);
   const [choiceError, setChoiceError] = useState('');
@@ -210,6 +212,7 @@ export function Workspace({
       }
       initialized.current = true;
       setBackup(allow);
+      setPrivacy(false);
       check(true);
       setPermissions(false);
     } catch {
@@ -593,6 +596,24 @@ export function Workspace({
       ))}
     </>
   );
+  if(privacy)return <section className="mx-auto h-full max-w-2xl space-y-5 overflow-auto p-5">
+    <h2 className="text-xl font-semibold">Gizlilik ve veri</h2>
+    <h3 className="font-semibold">Saklama</h3>
+    <ul className="list-disc pl-5">
+      <li>{visitor?'Misafir sohbeti sayfadan ayrıldığınızda temizlenir. Deneme sayacı ayrıca tutulur.':'Sorular, yanıtlar ve çıkarılan belge metinleri hesabınıza kaydedilir. Geçmişten silebilirsiniz. Saklama süresi kesinleşmedi.'}</li>
+      <li>{visitor?'Yedek tercihleri bu tarayıcıda saklanır.':'Yedek tercihi hesabınızda saklanır.'}</li>
+    </ul>
+    <h3 className="font-semibold">Dış hizmette inceleme</h3>
+    <ul className="list-disc pl-5"><li>Soru, sohbet bağlamı ve seçilen belge kesitleri dış yapay zekâ hizmetine iletilir.</li>
+      <li><strong>İçerik incelenebilir ve model geliştirmek için saklanabilir.</strong> Bunu kapatan bir hesap seçeneği yoktur. Yalnız anonim içerik paylaşın.</li></ul>
+    <h3 className="font-semibold">Yedek model</h3>
+    <label className="flex gap-2"><input type="checkbox" checked={nextBackup} onChange={e=>setNextBackup(e.target.checked)}/>
+    Ana hizmet yanıt vermezse son anonim metin sorumu yedek modele gönder. Belge ve geçmiş gönderilmez.</label>
+    <a href="/bilgi#kvkk" target="_blank" rel="noreferrer" className="underline">Veri işleme bilgileri</a>
+    {choiceError&&<p role="alert">{choiceError}</p>}
+    <div className="flex gap-4"><button disabled={savingChoice} onClick={()=>setPrivacy(false)}>Geri dön</button>
+    <button className="rounded-lg border p-2" disabled={savingChoice} onClick={()=>void acceptChoice(nextBackup)}>Tercihi kaydet</button></div>
+  </section>;
   return (
     <section
       data-large={prefs.large}
@@ -1075,7 +1096,7 @@ export function Workspace({
               </div>
             </form>
             <div className="hai-consent">
-              <button type="button" className="underline" onClick={() => setPermissions(true)}>
+              <button type="button" className="underline" onClick={() => {setChoiceError("");setNextBackup(backup);setPrivacy(true);}}>
                 Veri tercihleri
               </button>{' '}
               Yanıtları doğrulayın. Nihai hukuki sorumluluk size aittir.
