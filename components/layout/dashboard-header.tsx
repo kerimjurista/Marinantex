@@ -78,11 +78,6 @@ export function DashboardHeader() {
         </div>
 
         <div className="flex flex-shrink-0 items-center gap-2">
-          {guest && (
-            <span className="record-label" title="Gerçek veri girmeyin. Bu kayıtlar yalnızca sekmede tutulur.">
-              Kurgusal kayıtlar
-            </span>
-          )}
           <div className="hidden sm:block">
             <CommandPaletteTrigger />
           </div>

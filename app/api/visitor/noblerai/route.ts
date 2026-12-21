@@ -77,8 +77,8 @@ async function handle(req:Request,f:string){
     const parsed = ask.safeParse(data);
     if (!parsed.success) return fail('Mesajınızı ve anonim içerik onayını kontrol edin.');
     if(parsed.data.action==='ask'&&process.env.NOBLERAI_ENABLED==='false')return fail('Noblerai şu an yoğun, lütfen daha sonra deneyin.',503);
-    if (parsed.data.action === 'ask' && !(await admitsQuestion(req)))
-      return fail('Çok sık soru gönderildi. Bir dakika sonra tekrar deneyin.', 429);
+    if (parsed.data.action === 'ask' && !(await admitsQuestion(req, true)))
+      return fail('Çok sık soru gönderildi. Bu ağ için saatlik sınır doldu. Daha sonra tekrar deneyin.', 429);
     if (parsed.data.action === 'ask' && !(await challenge(req,f)))
       return fail('Güvenlik kontrolü başarısız. Tekrar deneyin.', 403);
     const { question, mode, document, prior } = parsed.data;

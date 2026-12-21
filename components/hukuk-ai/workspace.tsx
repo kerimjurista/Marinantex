@@ -316,6 +316,7 @@ export function Workspace({
   function error(e: unknown) {
     setNote(e instanceof Error ? e.message : 'İşlem tamamlanamadı.');
   }
+  const guestMeterKey = 'noblerai:guest:used';
   const refresh = useCallback(
     async (preload?: Promise<HistoryState | null>) => {
       if (visitor) {
@@ -331,6 +332,11 @@ export function Workspace({
         if (!state.ok) {setQuotaError(true);throw Error('Deneme hakkı kontrol edilemedi.');}
         setQuotaError(false);
         const data = await state.json();
+        try {
+          localStorage.setItem(guestMeterKey, String(data.used));
+        } catch {
+          // Yerel depolama kapalıysa sunucu sayacı geçerlidir.
+        }
         setQuota(Math.max(0, data.limit - data.used) + ' / ' + data.limit);
         return;
       }
@@ -368,13 +374,18 @@ export function Workspace({
       schedule();
     }
     schedule();
+    function syncGuestMeter(event: StorageEvent) {
+      if (event.key === guestMeterKey) reloadQuota();
+    }
+    if (visitor) window.addEventListener('storage', syncGuestMeter);
     document.addEventListener('visibilitychange', reloadQuota);
     return () => {
       clearTimeout(timer);
+      window.removeEventListener('storage', syncGuestMeter);
       document.removeEventListener('visibilitychange', reloadQuota);
       active.current?.abort();
     };
-  }, [refresh, initial]);
+  }, [refresh, initial, visitor]);
   useEffect(() => {
     const el = input.current;
     if (el) {

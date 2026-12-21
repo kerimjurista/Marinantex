@@ -12,6 +12,9 @@ const nextConfig: NextConfig = {
   typedRoutes: true,
   poweredByHeader: false,
   compress: true,
+  async redirects() {
+    return [{ source: '/tools/noblerai', destination: '/tools/hukuk-ai', permanent: true }];
+  },
   async headers() {
     return [
       {

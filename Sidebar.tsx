@@ -5,7 +5,7 @@ const Sidebar: React.FC = () => {
   return (
     <aside className="sidebar">
       <div className="sidebar__header">
-        <div className="sidebar__logo">Hukuk Asistanı</div>
+        <div className="sidebar__logo">Noblerai</div>
       </div>
       <nav className="sidebar__nav">
         <a href="#" className="sidebar__nav-item active">

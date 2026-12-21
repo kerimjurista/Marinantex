@@ -589,7 +589,7 @@ function adaptRagV3ToLegacy(
     handoff_summary: handoffRecommended
       ? `Risk seviyesi: ${mappedRiskLevel}. Gerekce: ${handoffReason || 'otomatik_escalation'}.`
       : '',
-    ai_identity_notice: 'Ben bir yapay zeka hukuk asistaniyim; avukat degilim.',
+    ai_identity_notice: 'Ben Noblerai, yapay zekâ destekli bir asistanım. Avukat değilim.',
     jurisdiction: options.context.jurisdiction,
     legal_domain: options.context.legal_domain,
     response_language: options.context.response_language,

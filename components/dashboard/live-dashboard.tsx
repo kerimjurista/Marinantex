@@ -526,8 +526,11 @@ export function LiveDashboard() {
     : null;
   return (
     <div className="space-y-6">
-
-
+      {guest && !guest.signedIn && (
+        <p className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-sm">
+          Örnek verilerle geziyorsunuz. Değişiklikler kaydedilmez.
+        </p>
+      )}
       <section className={cn('grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px] motion-safe:transition-all motion-safe:duration-200', revealClass)}>
         <Card className="rounded-[22px] border-slate-200 bg-white shadow-[0_10px_28px_-26px_rgba(15,23,42,0.5)]">
           <CardHeader>

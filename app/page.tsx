@@ -35,7 +35,7 @@ function Explore() {
 }
 function Brand() {
   return (
-    <a className="word" href="#platform">
+    <a className="word" href="/">
       <Logo alt="" width={54} height={54} priority />
       Lexlieu
     </a>
@@ -147,7 +147,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
             />
             <Image
               src="/tour/home.webp"
-              alt="Lexlieu çalışma paneli, örnek dosyalar ve duruşma takvimi. Çalışma alanını açın."
+              alt="Lexlieu’nun önceki sürümünde dosyalar ve duruşma takvimi. Güncel çalışma alanını açın."
               width={1440}
               height={900}
               loading="eager"
@@ -220,17 +220,16 @@ export default async function HomePage({ searchParams }: HomePageProps) {
           </p>
           <h3>Geliştirme aşamasında</h3>
           <p>
-            Hukuk asistanı, dilekçe sihirbazı ve kaynak arama üzerinde çalışıyorum. Bu özelliklerin kullanılabilirliği
+            Noblerai, dilekçe sihirbazı ve kaynak arama üzerinde çalışıyorum. Bu özelliklerin kullanılabilirliği
             hesap yetkilerine ve servis durumuna bağlıdır.
           </p>
         </div>
       </section>
-      <section className="spread split reveal">
+      <section className="spread reveal">
         <div><h2>Verileriniz nasıl korunur?</h2>
         <p>Misafir sohbeti sayfadan ayrıldığınızda temizlenir. Deneme sayacı ayrıca tutulur. Üye sohbetleri ve çıkarılan belge metinleri hesabınızda saklanır. Saklama süreleri henüz kesinleşmedi.</p>
         <p>Noblerai, soruyu ve ilgili bağlamı dış yapay zekâ hizmetine iletir. İçerik incelenebilir ve model geliştirmek için saklanabilir. Gerçek müvekkil bilgisi veya büro sırrı paylaşmayın.</p>
         <a href="/bilgi#kvkk">Veri işleme bilgileri →</a></div>
-        <div><h3>Uygulama turu</h3><p>Tanıtım videosu ve ekran görüntüleri yakında burada.</p></div>
       </section>
       <section className="spread split reveal" id="proje">
         <div>
@@ -269,7 +268,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
         <Explore />
         <p>Giriş yapmadan aynı çalışma alanını kurgusal kayıtlarla inceleyebilirsiniz.</p>
         <div className="contact" id="iletisim">
-          <h3>Bize ulaşın</h3>
+          <h3>Bana ulaşın</h3>
           {process.env.PUBLIC_LINKEDIN_URL && <a href={process.env.PUBLIC_LINKEDIN_URL}
             target="_blank"
             rel="noopener noreferrer"

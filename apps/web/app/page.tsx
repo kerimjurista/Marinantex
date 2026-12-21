@@ -8,7 +8,7 @@ export default function HomePage() {
           Step 1 Scaffold
         </p>
         <h1 className="text-3xl font-bold tracking-tight text-slate-900">
-          Marinantex Hukuk Asistani Belge Editoru
+          Noblerai Belge Editörü
         </h1>
         <p className="mt-4 text-slate-600">
           Next.js App Router frontend ayaga kalkti. Sonraki adimlarda editor
