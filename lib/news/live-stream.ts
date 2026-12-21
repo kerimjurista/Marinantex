@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { resolveLegalModelWithFallback } from '@/lib/ai/model-provider';
 import { serverEnv } from '@/lib/config/env.server';
 import type { DashboardCaseLite, DashboardNewsPayload, LiveNewsItem, NewsCategory, NewsSeverity, NewsSourceHealth, WorkspaceTag } from '@/lib/news/types';
-import type { DecodeResult as GoogleDecodeResult, GoogleDecoder as GoogleDecoderClient } from 'google-news-url-decoder';
+import type { GoogleDecoder as GoogleDecoderClient } from 'google-news-url-decoder';
 
 type DomainSourceConfig = {
   id: string;
@@ -527,51 +527,15 @@ async function resolveGoogleNewsLinks(items: RawFeedItem[]) {
     return items;
   }
 
-  let decodeResults: GoogleDecodeResult[] = [];
-  try {
-    decodeResults = await decoder.decodeBatch(candidates);
-  } catch {
-    decodeResults = [];
+  const decodedMap = new Map<string,string>();
+  // Resolve bounded groups independently so one slow publisher cannot discard every successful URL.
+  for(let i=0;i<candidates.length;i+=GOOGLE_NEWS_DECODE_CONCURRENCY){
+    await Promise.all(candidates.slice(i,i+GOOGLE_NEWS_DECODE_CONCURRENCY).map(async link=>{
+      const result=await withSoftTimeout(decoder.decode(link).catch(()=>null),650,null);
+      const url=result?.decoded_url?.trim();
+      if(result?.status&&url&&isHttpUrl(url)&&!isGoogleNewsUrl(url))decodedMap.set(link,canonicalizeUrl(url));
+    }));
   }
-
-  const decodedMap = new Map<string, string>();
-  for (const result of decodeResults) {
-    const sourceUrl = result.source_url?.trim();
-    const decodedUrl = result.decoded_url?.trim();
-    if (!result.status || !sourceUrl || !decodedUrl || !isHttpUrl(decodedUrl) || isGoogleNewsUrl(decodedUrl)) {
-      continue;
-    }
-    decodedMap.set(sourceUrl, canonicalizeUrl(decodedUrl));
-  }
-
-  const unresolvedLinks = candidates.filter((url) => !decodedMap.has(url));
-  if (unresolvedLinks.length > 0) {
-    for (let index = 0; index < unresolvedLinks.length; index += GOOGLE_NEWS_DECODE_CONCURRENCY) {
-      const batch = unresolvedLinks.slice(index, index + GOOGLE_NEWS_DECODE_CONCURRENCY);
-      const decodedBatch = await Promise.all(
-        batch.map(async (googleUrl) => {
-          try {
-            const result = await decoder.decode(googleUrl);
-            const decodedUrl = result.decoded_url?.trim();
-            if (!result.status || !decodedUrl || !isHttpUrl(decodedUrl) || isGoogleNewsUrl(decodedUrl)) {
-              return null;
-            }
-            return { sourceUrl: googleUrl, decodedUrl: canonicalizeUrl(decodedUrl) };
-          } catch {
-            return null;
-          }
-        }),
-      );
-
-      for (const entry of decodedBatch) {
-        if (!entry) {
-          continue;
-        }
-        decodedMap.set(entry.sourceUrl, entry.decodedUrl);
-      }
-    }
-  }
-
   return items.map((item) => {
     const decodedLink = decodedMap.get(item.link);
     if (!decodedLink) {
@@ -2806,6 +2770,7 @@ function buildActionDraft(category: NewsCategory, severity: NewsSeverity, worksp
   return actions.slice(0, 4);
 }
 
+import {suitable,directArticle,classifyHeadline,distinctDetail} from './editorial';
 import { newsCopy } from './display';
 
 function mapRawToLiveItem(rawItem: RawFeedItem, activeCases: DashboardCaseLite[]): LiveNewsItem {
@@ -2824,14 +2789,16 @@ function mapRawToLiveItem(rawItem: RawFeedItem, activeCases: DashboardCaseLite[]
       detailText = normalizeDetail(detailText, summary, rawItem.title);
     }
   }
-  const highlights = rawItem.highlights?.length ? rawItem.highlights : buildHighlights(rawItem.title, summary, detailText);
+  const highlights:string[]=[];
   const textCorpus = `${rawItem.title} ${summary} ${detailText}`;
   const host = extractHostname(isGoogleNewsUrl(rawItem.link) ? rawItem.sourceUrl : rawItem.link);
-  const category: NewsCategory = /(^|\.)resmigazete\.gov\.tr$/.test(host) ? 'Mevzuat'
+  const inferred: NewsCategory = /(^|\.)resmigazete\.gov\.tr$/.test(host) ? 'Mevzuat'
     : /(^|\.)(yargitay|danistay|anayasa)\.gov\.tr$/.test(host)
       ? (/karar|içtihat/i.test(rawItem.title) ? 'Ictihat' : 'Duyuru')
       : classifyCategory(textCorpus);
-  const severity = classifySeverity(textCorpus);
+  const {category,severity}=classifyHeadline(rawItem.title,inferred,classifySeverity(rawItem.title));
+  const copy=newsCopy(rawItem.title,isFallbackSummary(summary)?'':summary,rawItem.sourceName);
+  detailText=isFallbackDetail(detailText)?'':distinctDetail(copy.title,copy.summary,detailText);
   const workspaces = inferWorkspaces(textCorpus);
   const tags = inferTags(rawItem.title, `${summary} ${detailText}`, workspaces);
 
@@ -2839,7 +2806,7 @@ function mapRawToLiveItem(rawItem: RawFeedItem, activeCases: DashboardCaseLite[]
 
   const previewItem: LiveNewsItem = {
     id: buildItemId([rawItem.sourceId, rawItem.link, rawItem.title, rawItem.publishedAt]),
-    ...newsCopy(rawItem.title, summary, rawItem.sourceName),
+    ...copy,
     source: rawItem.sourceName,
     sourceUrl: preferredSourceUrl,
     publishedAt: rawItem.publishedAt,
@@ -3202,9 +3169,9 @@ async function buildPreparedNewsSnapshot(): Promise<PreparedNewsSnapshot> {
   ))).filter((result): result is FetchResult => result !== null);
 
   const sourceHealth = sourceResults.map((result) => result.status);
-  const rawItems = sourceResults.flatMap((result) => result.items).filter(publishable);
-  const resolvedRawItems = await withSoftTimeout(resolveGoogleNewsLinks(rawItems).catch(() => rawItems), 900, rawItems);
-  const dedupedRawItems = dedupeItems(resolvedRawItems.filter(publishable))
+  const rawItems = sourceResults.flatMap((result) => result.items).filter(publishable).filter(suitable);
+  const resolvedRawItems = await withSoftTimeout(resolveGoogleNewsLinks(rawItems).catch(() => rawItems), 1550, rawItems);
+  const dedupedRawItems = dedupeItems(resolvedRawItems.filter(publishable).filter(directArticle))
     .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
     .slice(0, NEWS_CANDIDATE_POOL_LIMIT);
   let enrichedRawItems = dedupedRawItems;
@@ -3223,7 +3190,7 @@ async function buildPreparedNewsSnapshot(): Promise<PreparedNewsSnapshot> {
       enrichedRawItems = dedupedRawItems;
     }
   }
-  const contentDedupedRawItems = dedupeByContentFingerprint(enrichedRawItems.filter(publishable));
+  const contentDedupedRawItems = dedupeByContentFingerprint(enrichedRawItems.filter(publishable).filter(suitable).filter(directArticle));
   const sortedContentDedupedRawItems = [...contentDedupedRawItems].sort(
     (a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt),
   );
@@ -3374,7 +3341,7 @@ async function buildPreparedNewsSnapshot(): Promise<PreparedNewsSnapshot> {
       : cleanedSortedFallback.length > 0
         ? cleanedSortedFallback.slice(0, Math.min(NEWS_CANDIDATE_POOL_LIMIT, 20))
         : emergencyNonEmptyFallback.slice(0, Math.min(NEWS_CANDIDATE_POOL_LIMIT, 20));
-  const aiSummarizedRawItems = await withSoftTimeout(
+  const aiSummarizedRawItems = NEWS_DISABLE_GEMINI_SUMMARY?safeRawItems:await withSoftTimeout(
     enforceGeminiSummaryForAllItems(safeRawItems),
     NEWS_SUMMARY_ENFORCE_TIMEOUT_MS + 600,
     safeRawItems,
@@ -3419,7 +3386,7 @@ export async function buildDashboardNewsPayload(options: { activeCases: Dashboar
 
   const freshItems = snapshot.rawItems.filter(item => itemAgeHours(item) <= NEWS_HARD_MAX_AGE_HOURS);
   const displayRawItems = freshItems.filter((rawItem) => !isHardNoiseItem(rawItem));
-  const rawItemsForDisplay = displayRawItems.length > 0 ? displayRawItems : freshItems;
+  const rawItemsForDisplay = displayRawItems.filter(suitable).filter(directArticle);
 
   const liveItems = rawItemsForDisplay
     .map((rawItem) => mapRawToLiveItem(rawItem, options.activeCases))

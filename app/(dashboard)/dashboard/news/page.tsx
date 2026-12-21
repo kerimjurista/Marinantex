@@ -1,5 +1,5 @@
 'use client';
-import { isRecentPublication } from '@/lib/news/publication';
+
 import { useGuest } from '@/components/guest/context';
 import { optionalStorage } from '@/lib/browser-preferences';
 
@@ -27,7 +27,7 @@ const NEWS_SAVED_STORAGE_KEY = 'dashboard.news.savedIds.v1';
 const NEWS_MUTED_TAGS_STORAGE_KEY = 'dashboard.news.mutedTags.v1';
 const TAG_MUTE_WINDOW_DAYS = 30;
 const ALL_FILTER = 'all';
-const MIN_DETAIL_SENTENCE_COUNT = 5;
+
 const ACTION_TEMPLATE_SENTENCE_HINTS = [
   'kaynakmetniacvedegisikliginkapsaminidogrula',
   'etkilenendosyalardagorevacipsorumlukisiyeata',
@@ -160,13 +160,6 @@ function splitSentences(text: string) {
     .filter((sentence) => sentence.length > 0);
 }
 
-function normalizeSentence(sentence: string) {
-  const trimmed = sentence.trim();
-  if (!trimmed) return '';
-  if (/[.!?]$/.test(trimmed)) return trimmed;
-  return `${trimmed}.`;
-}
-
 function compactTextForCompare(text: string) {
   return normalize(text).replace(/[^a-z0-9]+/gi, '');
 }
@@ -177,57 +170,6 @@ function isTemplateActionSentence(sentence: string) {
     return false;
   }
   return ACTION_TEMPLATE_SENTENCE_HINTS.some((hint) => compact.includes(hint));
-}
-
-function buildDetailText(item: LiveNewsItem, minSentences = MIN_DETAIL_SENTENCE_COUNT) {
-  const candidates = [
-    ...splitSentences(item.detailText),
-    ...splitSentences(item.summary),
-    ...item.highlights.map((point) => normalizeSentence(point)),
-  ];
-  const seen = new Set<string>();
-  const selected: string[] = [];
-
-  for (const candidate of candidates) {
-    const sentence = normalizeSentence(candidate);
-    if (!sentence || isTemplateActionSentence(sentence)) continue;
-    const key = compactTextForCompare(sentence);
-    if (!key || seen.has(key)) continue;
-    seen.add(key);
-    selected.push(sentence);
-  }
-
-  const fallbackSentences = [
-    `Bu kayıt ${CATEGORY_LABELS[item.category]} kategorisinde sınıflandırıldı.`,
-    `Önem seviyesi ${severityLabel(item.severity)} olarak kaydedildi.`,
-    `Kaynak ${item.source} olarak belirtiliyor.`,
-    item.workspaces.length > 0
-      ? `İlgili çalışma alanları: ${item.workspaces.map((workspace) => WORKSPACE_LABELS[workspace]).join(', ')}.`
-      : '',
-    item.tags.length > 0 ? `Öne çıkan etiketler: ${item.tags.slice(0, 6).join(', ')}.` : '',
-  ];
-
-  for (const fallback of fallbackSentences) {
-    if (selected.length >= minSentences) break;
-    const sentence = normalizeSentence(fallback);
-    if (!sentence || isTemplateActionSentence(sentence)) continue;
-    const key = compactTextForCompare(sentence);
-    if (!key || seen.has(key)) continue;
-    seen.add(key);
-    selected.push(sentence);
-  }
-
-  if (selected.length === 0) {
-    return normalizeSentence(item.detailText || item.summary);
-  }
-
-  return selected.join(' ');
-}
-
-function firstSentences(text: string, count: number) {
-  const sentences = splitSentences(text);
-  if (sentences.length <= count) return text.trim();
-  return sentences.slice(0, count).join(' ');
 }
 
 function buildAiPanelSummary(item: LiveNewsItem) {
@@ -717,7 +659,7 @@ export default function DashboardNewsPage() {
 
     setItemBusy(item.id, true);
     try {
-      const detail = truncateText(buildDetailText(item, 4), 1800);
+      const detail = truncateText(item.detailText||item.summary, 1800);
       const timelineDescription = [
         `Haber başlığı: ${item.title}`,
         `Kaynak: ${item.source}`,
@@ -849,7 +791,7 @@ export default function DashboardNewsPage() {
             </Button>
           </div>
 
-          <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          {isLoading?<div role="status" className="mt-4 rounded-xl bg-[var(--surface)] p-4 text-sm"><span className="inline-block mr-2 h-4 w-4 rounded-full border-2 border-current border-t-transparent motion-safe:animate-spin"/>Kaynaklar taranıyor, haberler hazırlanıyor…</div>:          <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)]/70 px-3 py-2">
               <p className="text-[11px] uppercase tracking-[0.08em] text-[var(--secondary)]">Kaynak</p>
               <p className="text-sm font-medium text-[var(--text)]">
@@ -865,10 +807,10 @@ export default function DashboardNewsPage() {
               <p className="text-sm font-medium text-[var(--text)]">{unreadCount}</p>
             </div>
             <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)]/70 px-3 py-2">
-              <p className="text-[11px] uppercase tracking-[0.08em] text-[var(--secondary)]">Son Senkron</p>
+              <p className="text-[11px] uppercase tracking-[0.08em] text-[var(--secondary)]">Son güncelleme</p>
               <p className="text-sm font-medium text-[var(--text)]">{formatDateTime(lastSyncedAt)}</p>
             </div>
-          </div>
+          </div>}
         </CardContent>
       </Card>
 
@@ -1008,8 +950,7 @@ export default function DashboardNewsPage() {
               const isBusy = busyItemIds.includes(item.id);
               const isSummaryExpanded = expandedSummaryId === item.id;
               const aiPanelSummary = buildAiPanelSummary(item);
-              const detailText = buildDetailText(item);
-              const detailPreview = firstSentences(detailText, MIN_DETAIL_SENTENCE_COUNT);
+              const detailText = item.detailText;
 
               return (
                 <Card key={item.id} className="border-[var(--border)] bg-[var(--surface)] shadow-sm">
@@ -1018,7 +959,7 @@ export default function DashboardNewsPage() {
                       <div className="flex flex-wrap items-center gap-2">
                         <Badge variant={CATEGORY_VARIANTS[item.category]}>{CATEGORY_LABELS[item.category]}</Badge>
                         <Badge variant={SEVERITY_VARIANTS[item.severity]}>{severityLabel(item.severity)}</Badge>
-                        <Badge variant={isRead || !isRecentPublication(item.publishedAt) ? 'outline' : 'success'}>{isRead ? 'Okundu' : isRecentPublication(item.publishedAt) ? 'Yeni' : 'Okunmadı'}</Badge>
+                        {isRead&&<Badge variant="outline">Okundu</Badge>}
                       </div>
                       <p className="text-[11px] text-[var(--secondary)]">{formatDateTime(item.publishedAt)}</p>
                     </div>
@@ -1032,28 +973,7 @@ export default function DashboardNewsPage() {
                       <p className="mt-1 text-sm leading-6 text-[var(--text)]">{item.summary}</p>
                     </div>
 
-                    <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
-                      <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[var(--secondary)]">Detay</p>
-                      <p className="mt-1 text-sm leading-6 text-[var(--secondary)]">
-                        {isSummaryExpanded ? detailText : detailPreview}
-                      </p>
-                    </div>
-
-                    {item.highlights.length > 0 ? (
-                      <ul className="flex flex-wrap gap-1.5">
-                        {Array.from(new Set(item.highlights))
-                          .slice(0, 3)
-                          .map((point, index) => (
-                            <li
-                              key={`${item.id}-highlight-${index}`}
-                              className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-xs text-[var(--secondary)]"
-                            >
-                              {truncateText(point, 90)}
-                            </li>
-                          ))}
-                      </ul>
-                    ) : null}
-
+                    {isSummaryExpanded&&detailText&&<p className="rounded-xl border p-3 text-sm leading-6">{detailText}</p>}
                     <div className="flex flex-wrap gap-2">
                       <Button type="button" size="sm" variant="outline" onClick={() => toggleRead(item.id)} disabled={isBusy}>
                         {isRead ? 'Okunmamış Yap' : 'Okundu'}
@@ -1061,21 +981,21 @@ export default function DashboardNewsPage() {
                       <Button type="button" size="sm" variant="outline" onClick={() => toggleSave(item.id)} disabled={isBusy}>
                         {isSaved ? 'Kaydı Kaldır' : 'Kaydet'}
                       </Button>
-                      <Button
+                      {detailText&&<Button
                         type="button"
                         size="sm"
                         variant="outline"
                         onClick={() => setExpandedSummaryId((prev) => (prev === item.id ? null : item.id))}
                       >
                         {isSummaryExpanded ? 'Detayı Kapat' : 'Detay'}
-                      </Button>
+                      </Button>}
                       <a
                         href={item.sourceUrl}
                         target="_blank"
                         rel="noreferrer"
                         className="inline-flex min-h-[36px] items-center rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-medium text-[var(--text)] hover:bg-[color-mix(in_srgb,var(--surface),var(--primary)_8%)]"
                       >
-                        Kaynağa Git
+                        Kaynağı aç ↗
                       </a>
                     </div>
 
