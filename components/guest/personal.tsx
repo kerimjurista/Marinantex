@@ -30,7 +30,6 @@ export function Personal({ route }: { route: string }) {
   const billing = route === 'time-billing',
     profile = route === 'profile',
     invites = route === 'invites';
-  const title = billing ? 'Zaman ve Tahsilat' : profile ? 'Profil' : invites ? 'Davetler' : 'Ofisim';
   function save(next: Row[]) {
 
     try {
@@ -43,7 +42,6 @@ export function Personal({ route }: { route: string }) {
   return (
     <div className="space-y-4">
     <section className="folio">
-      <h2>{title}</h2>
       {profile && (
         <p>
           {g.signedIn
@@ -136,7 +134,7 @@ export function Personal({ route }: { route: string }) {
         </>
       )}
       {!profile && !billing && !invites && <a href="/dashboard/tasks">Görevlerimi aç →</a>}
-      {!g.signedIn && <a href="/signup?switch=1">Ücretsiz üye ol →</a>}
+      {profile && !g.signedIn && <a href="/signup?switch=1">Ücretsiz üye ol →</a>}
       <p role="status">{message}</p>
     </section>
     {profile && <><NobleraiPreferences owner={g.memberId || 'guest'}/><AppearanceSettingsPanel /></>}
@@ -158,7 +156,6 @@ export function PublicSearch() {
   const matches=excerpts.filter(item=>term && (item.title+' '+item.snippet).toLocaleLowerCase('tr-TR').includes(term.toLocaleLowerCase('tr-TR')));
   return (
     <section className="folio">
-      <h2>Kaynak / İçtihat Arama</h2>
       <p>Seçtiğiniz kurumun Google tarafından dizine eklenen sayfalarında arama yapılır. Arama ifadesi Google’a iletilir. Kişisel bilgi girmeyin.</p>
       <form onSubmit={e=>{e.preventDefault(); if(term) window.open(link(host),'_blank','noopener,noreferrer')}}>
         <label>Aranacak ifade<input type="search" placeholder="Örn. kira bedelinin tespiti" required maxLength={180} value={query} onChange={e=>setQuery(e.target.value)}/></label>

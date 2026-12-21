@@ -18,12 +18,12 @@ export function DashboardSidebar() {
   const safePathname = guest?.path ?? pathname ?? '';
   useEffect(() => {
     const mobile = window.matchMedia('(max-width: 767px)');
-    const collapse = () => {
-      if (mobile.matches) setSidebarOpen(false);
-    };
-    collapse();
-    mobile.addEventListener('change', collapse);
-    return () => mobile.removeEventListener('change', collapse);
+    // Mobilde menü kapalı başlar; masaüstünde kayıtlı daraltma tercihi uygulanır.
+    const apply = () => setSidebarOpen(mobile.matches ? false : !useUiStore.getState().sidebarCollapsed);
+    if (useUiStore.persist.hasHydrated()) apply();
+    else void Promise.resolve(useUiStore.persist.rehydrate()).then(apply);
+    mobile.addEventListener('change', apply);
+    return () => mobile.removeEventListener('change', apply);
   }, [setSidebarOpen, safePathname]);
 
   return (

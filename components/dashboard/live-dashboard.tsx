@@ -531,7 +531,7 @@ export function LiveDashboard() {
           Örnek verilerle geziyorsunuz. Değişiklikler kaydedilmez.
         </p>
       )}
-      <section className={cn('grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px] motion-safe:transition-all motion-safe:duration-200', revealClass)}>
+      <section className={cn('grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px] motion-safe:transition-all motion-safe:duration-200', revealClass)}>
         <Card className="rounded-[22px] border-slate-200 bg-white shadow-[0_10px_28px_-26px_rgba(15,23,42,0.5)]">
           <CardHeader>
             <CardTitle className="font-serif text-2xl tracking-[-0.01em] text-[var(--text)]">Günün Öncelikleri</CardTitle>
@@ -729,7 +729,7 @@ export function LiveDashboard() {
         ))}
       </section>
 
-      <section className={cn('grid gap-4 xl:grid-cols-2 motion-safe:transition-all motion-safe:duration-200', revealClass)}>
+      <section className={cn('grid gap-4 lg:grid-cols-2 motion-safe:transition-all motion-safe:duration-200', revealClass)}>
         <Card className="rounded-[22px] border-slate-200 bg-white shadow-[0_10px_28px_-26px_rgba(15,23,42,0.5)]">
           <CardHeader>
             <CardTitle className="font-serif text-xl tracking-[-0.01em] text-[var(--text)]">Bugünün ajandası</CardTitle>

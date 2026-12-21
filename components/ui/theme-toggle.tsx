@@ -1,5 +1,7 @@
 'use client';
 
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Palette } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { THEME_OPTIONS } from '@/lib/theme/theme-presets';
@@ -11,20 +13,57 @@ interface ThemeToggleProps {
 }
 
 export function ThemeToggle({ compact = false, className }: ThemeToggleProps) {
-  const { settings, setTheme, setContrastLevel } = useThemeSettings();
+  if (compact) return <CompactThemeToggle className={className} />;
+  return <ThemeControls className={className} />;
+}
 
-  if (compact) {
-    const currentIndex = THEME_OPTIONS.findIndex((item) => item.value === settings.theme);
-    const safeIndex = currentIndex >= 0 ? currentIndex : 0;
-    const nextIndex = (safeIndex + 1) % THEME_OPTIONS.length;
-    const nextTheme = THEME_OPTIONS[nextIndex];
+/** Daraltılmış kenar çubuğu: açıkkenki tema listesini açılır panelde gösterir. */
+function CompactThemeToggle({ className }: { className?: string }) {
+  const { settings } = useThemeSettings();
+  const [place, setPlace] = useState<{ left: number; bottom: number } | null>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const current = THEME_OPTIONS.find((item) => item.value === settings.theme) ?? THEME_OPTIONS[0];
 
-    return (
+  useEffect(() => {
+    if (!place) return;
+    const close = (event: Event) => {
+      const target = event.target as Node | null;
+      if (event instanceof KeyboardEvent) {
+        if (event.key !== 'Escape') return;
+        setPlace(null);
+        button.current?.focus();
+        return;
+      }
+      if (target && (panel.current?.contains(target) || button.current?.contains(target))) return;
+      setPlace(null);
+    };
+    const reset = () => setPlace(null);
+    document.addEventListener('pointerdown', close);
+    document.addEventListener('keydown', close);
+    window.addEventListener('resize', reset);
+    panel.current?.querySelector<HTMLElement>('select')?.focus();
+    return () => {
+      document.removeEventListener('pointerdown', close);
+      document.removeEventListener('keydown', close);
+      window.removeEventListener('resize', reset);
+    };
+  }, [place]);
+
+  return (
+    <>
       <button
+        ref={button}
         type="button"
-        onClick={() => setTheme(nextTheme.value)}
-        title={`Temayı değiştir (${settings.theme} → ${nextTheme.label})`}
-        aria-label={`Temayı değiştir. Sıradaki tema: ${nextTheme.label}`}
+        onClick={() => {
+          if (place) return setPlace(null);
+          const rect = button.current!.getBoundingClientRect();
+          setPlace({ left: rect.right + 12, bottom: Math.max(8, window.innerHeight - rect.bottom) });
+        }}
+        title={`Görünüm (${current.label})`}
+        aria-label={`Görünüm ayarlarını aç. Geçerli tema: ${current.label}`}
+        aria-haspopup="dialog"
+        aria-expanded={Boolean(place)}
         className={cn(
           'group relative grid h-10 w-10 min-h-[40px] min-w-[40px] shrink-0 place-items-center rounded-[var(--radius-sm)] border p-0 leading-none',
           'transition-all duration-200',
@@ -49,9 +88,26 @@ export function ThemeToggle({ compact = false, className }: ThemeToggleProps) {
 
         <Palette className="relative z-[1] h-4 w-4 text-[var(--primary)] transition-transform duration-200 group-hover:rotate-6" />
       </button>
-    );
-  }
+      {place &&
+        createPortal(
+          <div
+            ref={panel}
+            role="dialog"
+            aria-label="Görünüm"
+            style={{ left: place.left, bottom: place.bottom }}
+            className="fixed z-[60] grid gap-2 rounded-2xl border border-[var(--main-border,var(--border))] bg-[var(--main-surface-1,var(--surface))] p-3 text-[var(--main-text,var(--text))] shadow-xl"
+          >
+            <p className="text-sm font-semibold">Görünüm</p>
+            <ThemeControls />
+          </div>,
+          document.body,
+        )}
+    </>
+  );
+}
 
+function ThemeControls({ className }: { className?: string }) {
+  const { settings, setTheme, setContrastLevel } = useThemeSettings();
   const nextContrastLevel = settings.contrastLevel === 'high' ? 'normal' : 'high';
 
   return (

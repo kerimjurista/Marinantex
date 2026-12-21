@@ -1207,7 +1207,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
             </div>
 
             {viewMode === 'list' ? (
-              <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-2">
+              <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-xs text-slate-500">Başlangıç</label>
                   <Input type="date" value={fromDate} onChange={(event) => setFromDate(event.target.value)} className="h-11" />
@@ -1220,7 +1220,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
             ) : null}
 
 <details className="agenda-filters"><summary>Arama ve filtreler {[searchText,selectedCaseId,filterWorkflowStatus,filterEventType,filterAssigneeId,filterTaskType,filterDeadlineType,filterRiskLevel,filterConfidentiality].filter(Boolean).length || ''}</summary>
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <div>
                 <label className="mb-1 block text-xs text-slate-500">Arama</label>
                 <Input
@@ -1273,7 +1273,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
               </div>
             </div>
             <details><summary>Gelişmiş filtreler</summary>
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
               <div>
                 <label className="mb-1 block text-xs text-slate-500">Sorumlu</label>
                 <select value={filterAssigneeId} onChange={(event) => setFilterAssigneeId(event.target.value)} className={SELECT_CLASS_NAME}>
@@ -1523,7 +1523,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
             {isLoading ? <Skeleton className="h-14 w-full"/> : isError?null:assignees.length === 0 ? (
               <p className="text-sm text-slate-500">Sorumlu dağılımı için kayıt bulunamadı.</p>
             ) : (
-              <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+              <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
                 {assignees.map((item) => {
                   const isSelected = filterAssigneeId === item.id;
                   return (
@@ -1905,7 +1905,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
           ) : isError ? (
             <p className="text-sm text-orange-600">{error instanceof Error ? error.message : 'Takvim verisi alınamadı.'}</p>
           ) : isCalendarOnly ? (
-            <div className="grid gap-4 xl:grid-cols-[260px_320px]">
+            <div className="grid gap-4 lg:grid-cols-[260px_320px]">
               <aside className="space-y-3">
                 <section className="rounded-2xl border border-slate-200 bg-white p-3">
                   <div className="mb-3 flex items-center justify-between">

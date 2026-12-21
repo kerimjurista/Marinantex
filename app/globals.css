@@ -2207,8 +2207,10 @@ html[data-theme='reading-mode'] body :where(p, li) {
 html[data-theme=dark-mode] .lex-workspace :is(.bg-white,.bg-slate-50,.bg-slate-100){background:var(--surface);color:var(--text)}
 html[data-theme=dark-mode] .lex-workspace :is(.text-slate-900,.text-slate-800,.text-slate-700,.text-slate-600,.text-slate-500){color:var(--text)}
 .folio{padding:clamp(18px,4vw,60px);border-radius:18px;background:var(--surface);color:var(--text);overflow-wrap:anywhere}
-.folio h2{font:500 clamp(24px,3vw,40px)/1.2 var(--font-serif);margin:22px 0}
+.folio h1,.folio h2{font:500 clamp(24px,3vw,40px)/1.2 var(--font-serif);margin:22px 0}
 .folio a,.folio p,.folio label{display:block;padding:16px 0;border-bottom:1px solid var(--border)}
+/* İçeriği olmayan durum bildirimleri canlı bölge olarak kalır ama boş ayraç çizmez */
+.folio [role=status]:empty{padding:0;border-bottom:0}
 .folio input,.folio textarea,.folio select{display:block;box-sizing:border-box;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:10px;width:100%;min-width:0;max-width:100%;padding:12px;margin-top:8px}
 .folio button{padding:12px;background:#1a4447;color:white;border-radius:9px}
 .folio nav[aria-label="Ofis bölümleri"] button{border:1px solid var(--border);background:var(--surface);color:var(--text)}

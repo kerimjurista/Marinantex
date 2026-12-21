@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { formatDateTR } from '@/lib/date';
 import type { guestSource } from './data';
 import { useGuest } from './context';
@@ -83,6 +83,17 @@ export function CaseFile({ file: f }: { file: FileItem }) {
     d = f.details;
   const [error, fail] = useState(''),
     [msg, set] = useState('');
+  useEffect(() => {
+    // Rota metadata'sı ("Dosya ayrıntıları") hidrasyondan sonra yazılır; dosya açıkken dosya adı korunur.
+    const want = f.title + ' | Dosyalar | Lexlieu';
+    const apply = () => {
+      if (document.title !== want) document.title = want;
+    };
+    apply();
+    const watch = new MutationObserver(apply);
+    watch.observe(document.head, { subtree: true, childList: true, characterData: true });
+    return () => watch.disconnect();
+  }, [f.title]);
   function save() {
     r.updatedAt = new Date().toISOString();
     return g.save() !== false;
@@ -97,7 +108,7 @@ export function CaseFile({ file: f }: { file: FileItem }) {
         <span>Dosya kodu · {f.caseCode}</span>
         <strong className="rounded-full bg-blue-50 px-3 py-1 text-blue-900">{labels[f.status]}</strong>
       </div>
-      <h2>{f.title}</h2>
+      <h1>{f.title}</h1>
       <a href={f.clientIds.length ? '/dashboard/clients/' + f.clientIds[0] : '/dashboard/clients'}>
         {f.clientName || 'Müvekkil atanmadı'}
       </a>
@@ -197,6 +208,9 @@ export function CaseFile({ file: f }: { file: FileItem }) {
           <button>Değişiklikleri kaydet</button>
         </form>
       </details>
+      {/* lg ve üstünde iki kolon: sol kayıtlar ve notlar, sağ belgeler */}
+      <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-10">
+      <div className="min-w-0">
       {(['timeline_event', 'task_deadline'] as const).map((source) => {
         const task = source === 'task_deadline',
           items = events.filter((e) => e.source === source),
@@ -221,6 +235,8 @@ export function CaseFile({ file: f }: { file: FileItem }) {
       <h3 className="border-t pt-4 font-semibold">Notlar</h3>
       {notes.length ? notes.map((n) => <p key={n.id}>{n.message}</p>) : <p>Henüz not yok.</p>}
       <LocalNote caseId={f.id} />
+      </div>
+      <div className="min-w-0">
       <h3 className="border-t pt-4 font-semibold">Belgeler</h3>
       {[...(f.document ? [{ id: 'main', document: f.document, note: f.note }] : []), ...(f.documents || [])].map(
         (doc) => (
@@ -277,6 +293,8 @@ export function CaseFile({ file: f }: { file: FileItem }) {
         <button>Belgeyi kaydet</button>
         <p role="status">{msg}</p>
       </form>
+      </div>
+      </div>
     </section>
   );
 }

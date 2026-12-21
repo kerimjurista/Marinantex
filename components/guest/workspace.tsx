@@ -103,7 +103,6 @@ export function RecordContent({ children }: { children: ReactNode }) {
         </section>
       ) : route === 'editor' ? (
         <section className="folio">
-          <h2>Belge düzenleyici</h2>
           <SavedAnswers owner={guest.memberId||'guest'}/>
           <p>Belge adına tıklayarak metni düzenleyin. PDF, DOCX ve TXT dosyalarından yalnızca metin alınır. Bu alandaki değişiklikler sekmede tutulur. Gerçek müvekkil verisi kullanmayın.</p>
           {files.length>0&&<div className="rounded-xl border p-4">
