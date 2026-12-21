@@ -27,6 +27,7 @@ const COMMAND_ITEMS: CommandItem[] = NAV_GROUPS.flatMap((group) =>
     keywords: [item.href, ...(item.href === '/dashboard' ? ['panel', 'özet'] : [])],
   })),
 );
+COMMAND_ITEMS.push({id:'ask',label:"Noblerai’ye sor",icon:Search,group:'Araçlar',keywords:['hukuk','soru'],href:'/tools/hukuk-ai'});
 function normalizeSearch(value: string) {
   return value
     .toLocaleLowerCase('tr')

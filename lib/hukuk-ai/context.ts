@@ -143,6 +143,7 @@ export function context(
           : [t.question.slice(-1000), t.answer.slice(0, 1100)],
       ),
     kaynaklar: sources,
+    dayanak: sources.length?'Yalnız verilen kesitleri kullan. Kapsam dışı ise doğrulanmış bilgi yok de.':'Doğrulanmış metin sağlanmadı.',
     belgeKesitleri: task !== 'normal' || /özet|ozet/iu.test(q) ? doc : excerpts(doc, q),
     mod: mode,
     soru: q,

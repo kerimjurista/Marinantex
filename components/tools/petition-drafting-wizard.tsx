@@ -260,6 +260,16 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
   const [stepErrors, setStepErrors] = useState<string[]>([]);
   const [result, setResult] = useState<PetitionGenerateOutput | null>(null);
   const [editableDraftText, setEditableDraftText] = useState<string | null>(null);
+  useEffect(()=>{
+    if(new URLSearchParams(location.search).get('from')!=='noblerai')return;
+    try{
+      const key='lex.transfer.wizard';
+      const item=JSON.parse(sessionStorage.getItem(key)||'null');
+      sessionStorage.removeItem(key);
+      if(typeof item?.text==='string'&&Date.now()-item.at<60000 && confirm('Noblerai yanıtı olay özeti taslağına aktarılsın mı? Metni kullanmadan önce doğrulayın.'))
+        setForm(previous=>previous.event_summary?previous:{...previous,event_summary:item.text.slice(0,3000)});
+    }catch{ /* optional transient draft */ }
+  },[]);
   const [draftInput, setDraftInput] = useState<string | null>(null);
   const [draftDoc, setDraftDoc] = useState<JSONContent | null>(null);
   const [previousText, setPreviousText] = useState<string | null>(null);

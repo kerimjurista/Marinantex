@@ -1,4 +1,5 @@
 'use client';
+import {legalContext} from '@/lib/hukuk-ai/laws';
 import {exportText} from '@/lib/hukuk-ai/guard';
 import {Review} from './answer';
 import { useEffect, useRef, useState, useMemo, useCallback, type ReactNode } from 'react';
@@ -890,7 +891,10 @@ export function Workspace({
                     {t.state === 'pending' ? <WritingPen /> : <PenLine aria-hidden="true" />}
                     Noblerai{t.state === 'pending' && !t.answer ? ' yanıt hazırlıyor…' : ''}
                   </div>
-                  {t.answer && <Answer text={t.answer} />}
+                  {t.answer && <><Answer text={t.answer} />
+                    {legalContext(t.answer).map(l=><a className="underline" key={l.url} href={l.url} title={l.snippet} rel="noreferrer" target="_blank">{l.title} · Maddeyi aç ↗</a>)}
+                    {t.mode==='İçtihat araştır'&&<a className="underline" href="/tools/kaynak-ictihat-arama">Kaynak / İçtihat Arama →</a>}
+                  </>}
                   {['partial', 'unsaved'].includes(t.state) && (
                     <p>
                       {t.state === 'partial'
@@ -909,6 +913,9 @@ export function Workspace({
                         <RotateCcw />
                       </Icon>
                       {t.answer && actions(exportText(t.answer))}
+                      {t.answer && <button onClick={()=>void save(exportText(t.answer),'docx')}>Belgeye kaydet</button>}
+                      {t.answer && <button onClick={()=>{sessionStorage.setItem('lex.transfer.wizard',JSON.stringify({text:t.answer.slice(0,3000),at:Date.now()}));location.assign('/tools/dilekce-sihirbazi?from=noblerai')}}>Dilekçe Sihirbazı’nda aç</button>}
+                      {t.answer && /\d+\s*(gün|ay|hafta)|süre/i.test(t.answer) && <a href="/dashboard/tasks?openTask=1&from=noblerai">Görev ve takvim tarihi seç</a>}
                       {!visitor && t.state === 'done' && (
                         <>
                           <button
@@ -1041,6 +1048,9 @@ export function Workspace({
             </div>}
             {challenge && !busy && !exhausted && <BotCheck action="noblerai" cycle={0} onToken={setProof} />}
             {challenge && !proof && !busy && !exhausted && <small role="status">Soru göndermek için güvenlik kutusunu işaretleyin.</small>}
+            <details><summary>İstem şablonları</summary>
+              {['İhtar için anonim olaylara dayalı metin oluştur.','Cevap dilekçesi için savunma ve eksik bilgi listesi çıkar.','Sözleşme kontrol listesi oluştur.'].map(text=><button key={text} onClick={()=>{setDraft(text);input.current?.focus()}}>{text}</button>)}
+            </details>
             <form
               onSubmit={(e) => {
                 e.preventDefault();

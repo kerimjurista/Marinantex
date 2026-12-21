@@ -331,6 +331,10 @@ function DashboardTasksPageContent() {
     handledQuickTaskSearchRef.current = currentSearch;
 
     openCreateModal('quick');
+    if(params.get('from')==='noblerai'){
+      setTaskTitle('Noblerai · Süreyi resmî kaynaktan kontrol et');
+      setStatusMessage('Başlangıç gününü ve süreyi doğrulayın. Takvim için dosya ve tarih seçin.');
+    }
     if (params.get('caseId')) setTaskCaseId(params.get('caseId')!);
 
     const nextParams = new URLSearchParams(currentSearch);

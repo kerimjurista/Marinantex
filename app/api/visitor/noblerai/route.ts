@@ -1,3 +1,4 @@
+import {legalContext} from '@/lib/hukuk-ai/laws';
 import {formatReview} from '@/lib/hukuk-ai/review';
 import {injection,refusal,localAnswer} from '@/lib/hukuk-ai/guard';
 import { admitsQuestion } from '@/lib/hukuk-ai/rate.server';
@@ -97,11 +98,12 @@ export async function POST(req: Request) {
     const gate=await meter(db,req,f);
     if(gate==='rate')return fail('Dakikalık veya günlük güvenlik sınırına ulaştınız. Daha sonra tekrar deneyin.',429);
     if(gate==='budget')return fail('Noblerai şu an yoğun, lütfen daha sonra deneyin.',503);
-    const identity = !doc && (localAnswer(question) || introduction(question));
+    const sources=doc?[]:legalContext(question);
+    const identity = !doc && (mode==='İçtihat araştır'?'Doğrulanmış karar bulunamadı. Kaynak / İçtihat Arama aracında arama yapabilirsiniz.':localAnswer(question) || introduction(question));
     const result = identity
       ? { state: 'done', answer: identity }
       : await generate(
-          context(history, question, mode, doc, []),
+          context(history, question, mode, doc, sources),
           !!doc,
           health.data || [],
           req.signal,
@@ -115,7 +117,7 @@ export async function POST(req: Request) {
       return fail('Yanıt tamamlanamadı. Deneme hakkınız korunuyor.', 503);
     if ((await slot('done')) !== n + 1) return fail('Kota doğrulanamadı.', 503);
     reserved = false;
-    const frames = [{ token: formatReview(result.answer) }, { thread: ticket, state: 'done', sources: [] }];
+    const frames = [{ token: formatReview(result.answer) }, { thread: ticket, state: 'done', sources }];
     return new Response(frames.map((v) => 'data: ' + JSON.stringify(v) + '\n\n').join(''), {
       headers: { ...headers, 'Content-Type': 'text/event-stream; charset=utf-8' },
     });

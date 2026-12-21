@@ -1,3 +1,4 @@
+import {legalContext} from './laws';
 export const official = {
   'Mevzuat Bilgi Sistemi':'https://www.mevzuat.gov.tr/',
   'Yargıtay':'https://karararama.yargitay.gov.tr/',
@@ -25,7 +26,8 @@ export function localAnswer(question:string){
  if(/^(?:selam|merhaba|özetle)[.! ]*$/u.test(q))return null;
  if(/hava durumu|yemek tarifi|futbol maçı|şarkı (?:yaz|söyle)|bana (?:bir )?fıkra|bugün hava|kek tarifi/u.test(q)&&!/hukuk|sözleşme|dava|kanun/u.test(q))return "Ben Noblerai, Lexlieu'nun hukuk asistanıyım. Bu konu uzmanlık alanımın dışında. Hukuki bir soruyu açıklayabilir veya anonim bir belgeyi inceleyebilirim.";
  if(/yargıtay|danıştay|içtihat/.test(q)&&(/karar|esas|örnek|numara/.test(q)||/20\d\d/.test(q)))return directions;
- if(/kira.{0,35}(artış|zamm|zam sınır)|tbk\s*(?:m\.?)?\s*344/.test(q))
+ if(legalContext(q)[0]?.title==='HMK m. 317' && !/ek süre|uzat/.test(q))return 'Basit yargılamada HMK m. 317 uyarınca genel cevap süresi tebliğden itibaren iki haftadır. Ek süre ve istisnalar için güncel metni kontrol edin.';
+ if(legalContext(q)[0]?.title==='TBK m. 344')
  return 'TBK m. 344 uyarınca konut ve çatılı işyeri kiralarında yenileme artışı için genel ölçüt, önceki kira yılındaki TÜFE’nin oniki aylık ortalamalara göre değişim oranıdır.\n\nBeş yıldan uzun veya beş yıldan sonra yenilenen sözleşmelerde hâkim, bu oranla birlikte taşınmazın durumunu ve emsal kiraları hakkaniyet çerçevesinde değerlendirir. Yabancı para, özel dönemler ve istisnalar için güncel hükmü ayrıca kontrol edin.\n\nKaynak: TBK m. 344';
  return null;
 }
