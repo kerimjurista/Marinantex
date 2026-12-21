@@ -1,9 +1,9 @@
 import {formatReview} from '@/lib/hukuk-ai/review';
 import {localAnswer,threadTitle} from '@/lib/hukuk-ai/guard';
 import { admitsQuestion } from '@/lib/hukuk-ai/rate.server';
-import { requiresAIChallenge } from '@/lib/hukuk-ai/challenge';
+
 import { personalMember } from '@/lib/security/personal-member';
-import { botCheck } from '@/lib/security/bot-check';
+import {challenge,meter} from '@/lib/hukuk-ai/meter.server';
 import { createClient as sessionClient } from '@/utils/supabase/server';
 import { historyState } from '@/lib/hukuk-ai/history.server';
 import { dailyQuota } from '@/lib/hukuk-ai/quota.server';
@@ -98,9 +98,10 @@ export async function POST(req: Request) {
     if (!access.ok) return fail(access.message, access.status);
     const parsed = schema.safeParse(await req.json().catch(() => null));
     if (!parsed.success) return fail('Alanları ve anonim içerik onayını kontrol edin.');
+    if(parsed.data.action==='ask'&&process.env.NOBLERAI_ENABLED==='false')return fail('Noblerai şu an yoğun, lütfen daha sonra deneyin.',503);
     if (parsed.data.action === 'ask' && !(await admitsQuestion(req)))
       return fail('Çok sık soru gönderildi. Bir dakika sonra tekrar deneyin.', 429);
-    if (parsed.data.action === 'ask' && requiresAIChallenge() && !(await botCheck(req.headers.get('x-turnstile-token'), 'noblerai')))
+    if (parsed.data.action === 'ask' && !(await challenge(req,access.userId)))
       return fail('Güvenlik kontrolü başarısız. Tekrar deneyin.', 403);
     const body = parsed.data,
       owner = access.userId,
@@ -263,6 +264,9 @@ export async function POST(req: Request) {
         .limit(24)
         .throwOnError(),
     ]);
+    const gate=await meter(db,req,owner);
+    if(gate==='rate')return fail('Dakikalık veya günlük güvenlik sınırına ulaştınız. Daha sonra tekrar deneyin.',429);
+    if(gate==='budget')return fail('Noblerai şu an yoğun, lütfen daha sonra deneyin.',503);
     const { data: slot, error } = await db.rpc('hai_reserve', {
       who: owner,
       rid: body.request,

@@ -45,7 +45,7 @@ import {
 import { Answer, Sources } from './answer';
 import { Permission, PdfEditor } from './dialogs';
 import { Admin } from './admin';
-import { requiresAIChallenge, resumeChallengeAt } from '@/lib/hukuk-ai/challenge';
+import { requiresAIChallenge } from '@/lib/hukuk-ai/challenge';
 import { BotCheck, needsCheck } from '@/components/auth/bot-check';
 import { defaults, preferences, savePreferences } from '@/lib/hukuk-ai/preferences';
 import type { HistoryState } from '@/lib/hukuk-ai/history.server';
@@ -132,9 +132,7 @@ export function Workspace({
   const [challenge, setChallenge] = useState(false);
   useEffect(() => {
     if (!needsCheck) return;
-    if (requiresAIChallenge()) { setChallenge(true); return; }
-    const timer = setTimeout(() => setChallenge(true), resumeChallengeAt - Date.now());
-    return () => clearTimeout(timer);
+    void fetch('/api/noblerai/challenge',{cache:'no-store'}).then(r=>r.json()).then(data=>setChallenge(data.required===true)).catch(()=>setChallenge(requiresAIChallenge()));
   }, []);
   const [proof, setProof] = useState('');
   const endpoint = visitor ? '/api/visitor/noblerai' : url;
@@ -304,7 +302,7 @@ export function Workspace({
       restoreChoice(data.consent);
       setThreads(data.threads);
       setAdmin(data.admin);
-      setQuota(data.limit === null ? 'Sınırsız' : Math.max(0, data.limit - data.used) + ' / ' + data.limit);
+      setQuota(data.limit === null ? '—' : Math.max(0, data.limit - data.used) + ' / ' + data.limit);
     },
     [endpoint, visitor, restoreChoice],
   );
@@ -487,7 +485,7 @@ export function Workspace({
       );
       return;
     }
-    if (needsCheck && requiresAIChallenge() && !proof) {
+    if (needsCheck && challenge && !proof) {
       setNote('Soru göndermek için güvenlik kutusunu işaretleyin.');
       return;
     }
@@ -530,6 +528,8 @@ export function Workspace({
           docId: (!file && docId) || undefined,
         }),
       });
+      if(r.status===403 && needsCheck)setChallenge(true);
+      if(r.ok)setChallenge(false);
       if (!r.ok || !r.body || !r.headers.get('content-type')?.includes('text/event-stream'))
         throw Error((await r.json().catch(() => null))?.error || 'Oturumunuzu kontrol edin.');
       const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -795,9 +795,7 @@ export function Workspace({
               ) : null;
             })}
             <small>
-              {quota === 'Sınırsız'
-                ? 'Günlük soru hakkı sınırsız'
-                : (visitor ? 'Kalan deneme hakkı ' : 'Bugün kalan ') + quota}
+              {(visitor ? 'Kalan deneme hakkı ' : 'Bugün kalan ') + quota}
             </small>
           </aside>
         )}

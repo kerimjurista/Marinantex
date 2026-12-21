@@ -33,8 +33,7 @@ export function Permission({
       <h2 id="permission-title">Noblerai’ye hoş geldiniz</h2>
       <p>Yalnızca anonim içerik paylaşın. Ad, T.C. kimlik numarası, dosya numarası, adres veya büro sırrı girmeyin.</p>
       <p>
-        Sorunuz, sohbet bağlamı ve seçtiğiniz belge metni dış yapay zekâ hizmetinde işlenir. İçerik
-        incelenebilir ve model geliştirmek için saklanabilir.
+        Sorunuz, sohbet bağlamı ve seçtiğiniz belge metni dış yapay zekâ hizmetinde işlenir. <strong>İçerik incelenebilir ve model geliştirmek için saklanabilir.</strong>
       </p>
       <p>
         {visitor

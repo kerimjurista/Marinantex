@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { windows } from './meter.server';
 import { dailyQuota } from './quota.server';
 import { bounded } from './providers';
 import type { Thread } from './context';
@@ -36,7 +37,7 @@ export async function historyState(
   return {
     threads: threads.data,
     used: count.count ?? 0,
-    limit: dailyQuota(owner, config.data.daily ?? bounded(process.env.AI_DAILY_USER_LIMIT, 10, 1000)),
+    limit: Math.min(windows().day, dailyQuota(owner, config.data.daily ?? bounded(process.env.AI_DAILY_USER_LIMIT, 10, 1000)) ?? windows().day),
     consent: typeof consent === 'boolean' ? consent : null,
     admin: (process.env.HUKUK_AI_ADMIN_IDS || '')
       .split(',')

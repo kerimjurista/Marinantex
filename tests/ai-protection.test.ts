@@ -36,3 +36,16 @@ it('keeps exhausted visitors blocked during the pause',async()=>{
  expect(mock.rpc).toHaveBeenCalledWith('noblerai_slot',expect.objectContaining({op:'take'}));
  expect(mock.verify).not.toHaveBeenCalled();
 });
+it('prevents cross-account chat reads before reading any messages', async()=>{
+ const chain={select:vi.fn().mockReturnThis(),match:vi.fn().mockReturnThis(),maybeSingle:vi.fn().mockResolvedValue({data:null})};
+ const from=vi.fn(()=>chain);
+ const original=await import('@/lib/office/team-access');
+ const restore=vi.spyOn(original,'requireInternalOfficeUser').mockResolvedValue({ok:true,userId:'A',bureauId:'team-A'} as never);
+ const create=vi.spyOn(await import('@supabase/supabase-js'),'createClient').mockReturnValue({from} as never);
+ try{
+  const other=crypto.randomUUID();
+  const r=await member(new Request('https://example.org',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'open',thread:other})}));
+  expect(r.status).toBe(404);expect(chain.match).toHaveBeenCalledWith({owner:'A',bureau:'team-A',id:other});
+  expect(from).toHaveBeenCalledTimes(1);
+ }finally{restore.mockRestore();create.mockRestore();}
+});

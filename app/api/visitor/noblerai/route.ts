@@ -1,8 +1,8 @@
 import {formatReview} from '@/lib/hukuk-ai/review';
 import {localAnswer} from '@/lib/hukuk-ai/guard';
 import { admitsQuestion } from '@/lib/hukuk-ai/rate.server';
-import { requiresAIChallenge } from '@/lib/hukuk-ai/challenge';
-import { botCheck } from '@/lib/security/bot-check';
+
+import {challenge,meter} from '@/lib/hukuk-ai/meter.server';
 import { createHmac, randomUUID } from 'node:crypto';
 import { isIP } from 'node:net';
 import { createClient } from '@supabase/supabase-js';
@@ -71,9 +71,10 @@ export async function POST(req: Request) {
     }
     const parsed = ask.safeParse(data);
     if (!parsed.success) return fail('Mesajınızı ve anonim içerik onayını kontrol edin.');
+    if(parsed.data.action==='ask'&&process.env.NOBLERAI_ENABLED==='false')return fail('Noblerai şu an yoğun, lütfen daha sonra deneyin.',503);
     if (parsed.data.action === 'ask' && !(await admitsQuestion(req)))
       return fail('Çok sık soru gönderildi. Bir dakika sonra tekrar deneyin.', 429);
-    if (parsed.data.action === 'ask' && requiresAIChallenge() && !(await botCheck(req.headers.get('x-turnstile-token'), 'noblerai')))
+    if (parsed.data.action === 'ask' && !(await challenge(req,f)))
       return fail('Güvenlik kontrolü başarısız. Tekrar deneyin.', 403);
     const { question, mode, document, prior } = parsed.data;
     const doc = document?.content || '';
@@ -92,6 +93,9 @@ export async function POST(req: Request) {
     if (typeof n !== 'number' || n < 0)
       return fail('Devam eden bir isteğiniz var veya üç deneme hakkınız doldu.', 429);
     reserved = true;
+    const gate=await meter(db,req,f);
+    if(gate==='rate')return fail('Dakikalık veya günlük güvenlik sınırına ulaştınız. Daha sonra tekrar deneyin.',429);
+    if(gate==='budget')return fail('Noblerai şu an yoğun, lütfen daha sonra deneyin.',503);
     const identity = !doc && (localAnswer(question) || introduction(question));
     const result = identity
       ? { state: 'done', answer: identity }
