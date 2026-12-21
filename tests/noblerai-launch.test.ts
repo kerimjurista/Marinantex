@@ -13,7 +13,7 @@ import {formatReview,readReview} from '../lib/hukuk-ai/review';
 it('preserves complete structured analysis and separates references from dates',()=>{
  const text='**Açıklama** '.repeat(80);
  const parts=readReview(formatReview(JSON.stringify({'Hukuki değerlendirme':text,'İçtihat':['2031/123 E.'],'Riskler':['Gecikme']})));
- expect(parts[0]).toBe(text.trim());expect(parts[1]).toBe('');expect(parts[2]).toBe('- Gecikme');expect(parts[5]).toContain('doğrulanmadı');
+ expect(parts[0]).toBe(text.trim());expect(parts[1]).toBe('');expect(parts[2]).toBe('- Gecikme');expect(parts[5]).toBe('');expect(formatReview(JSON.stringify({'Hukuki değerlendirme':text,'İçtihat':['2031/123 E.']}))).toContain('[doğrulanmadı]');
 });
 import {blocked,privacyRanges,sanitize} from '../lib/hukuk-ai/context';
 it.each(["Yargıtay Hukuk Genel Kurulu'nun 2031 yılında verdiği karar", '2031/12345 E., 2032/6789 K.', 'Yargıtay 3. Hukuk Dairesi','Resmî Gazete'])('keeps public reference %s',q=>{
@@ -74,4 +74,9 @@ it('distinguishes facts supplied by the user from missing external legal sources
  expect(payload).not.toHaveProperty("belgeKesitleri");
  expect(payload.dayanak).toContain('Metin incelemesinde soru ve belge içeriğini kullan');
  expect(system).toContain('metindeki tarih ve tutarları koru');
+});
+it('keeps redirection out of sources and corrects the reported inflection',()=>{
+ const parts=readReview('### Hukuki değerlendirme\nbildirim süre mi uyarak\n### Mevzuat\n- Bu konuda doğrulanmış bilgim yok.');
+ expect(parts[0]).toBe('bildirim süresine uyarak');expect(parts[4]).toBe('');
+ expect(renderAnswer('Türk Borçlar Kanunu 347. madde')).toContain('1.5.6098.htm#:~:text=MADDE%20347');
 });

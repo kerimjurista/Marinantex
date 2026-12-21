@@ -3,35 +3,37 @@ import {useState,useEffect} from 'react';
 import {useGuest} from '@/components/guest/context';
 import {WorkspaceDialog} from '@/components/ui/workspace-dialog';
 import {differences,redactDocument} from '@/lib/hukuk-ai/local-tools';
-import {exportText} from '@/lib/hukuk-ai/guard';
+import {AnswerCard} from './answer';
 
 export function ReadAnswer({answer}:{answer:string}){
  const [show,setShow]=useState(false),[message,say]=useState('');
  useEffect(()=>()=>{if(show && 'speechSynthesis' in window)window.speechSynthesis.cancel();},[show]);
- const text=exportText(answer);
+ const [playing,play]=useState(false);
  return <>
  <button type="button" onClick={()=>setShow(true)}>Okuma görünümü</button>
- {show&&<WorkspaceDialog label="Okuma görünümü" close={()=>setShow(false)}>
+ {show&&<WorkspaceDialog label="Okuma görünümü" close={()=>{play(false);setShow(false)}}>
  <section className="w-full max-w-3xl bg-white p-6 text-slate-900">
- <div className="flex flex-wrap gap-4">
- <button onClick={()=>setShow(false)}>Kapat</button>
+ <div className="hai-reading-tools flex flex-wrap gap-3">
+ <button onClick={()=>{play(false);setShow(false)}}>Kapat</button>
  <button onClick={()=>{
  if(!('speechSynthesis' in window))return say('Sesli okuma desteklenmiyor.');
  const voice=speechSynthesis.getVoices().find(v=>v.lang.startsWith('tr')&&v.localService);
  if(!voice)return say('Cihazda Türkçe yerel ses bulunamadı.');
  speechSynthesis.cancel();
- const utterance=new SpeechSynthesisUtterance(text);utterance.voice=voice;utterance.lang='tr-TR';
+ const utterance=new SpeechSynthesisUtterance(document.getElementById('hai-reading-text')?.innerText||'');utterance.voice=voice;utterance.lang='tr-TR';
+ utterance.onstart=()=>play(true);
+ utterance.onend=utterance.onerror=()=>play(false);
  speechSynthesis.speak(utterance);
  }}>Sesli oku</button>
- <button onClick={()=>window.speechSynthesis?.cancel()}>Durdur</button>
+ {playing && <button onClick={()=>{window.speechSynthesis?.cancel();play(false)}}>Durdur</button>}
  <button onClick={()=>{
  const page=window.open('','_blank');
  if(!page){say('Yazdırma penceresine izin verin.');return}
  page.opener=null;page.document.title='Noblerai';
  const p=page.document.createElement('article');p.style.cssText='font:12pt/1.7 Georgia,serif;white-space:pre-wrap;overflow-wrap:anywhere;margin:2cm';
- p.textContent=text;page.document.body.appendChild(p);page.print();
+ const body=document.getElementById('hai-reading-text');if(body)p.appendChild(body.cloneNode(true));page.document.body.appendChild(p);page.print();
  }}>Yazdır</button></div><p role="status">{message}</p>
- <div className="mt-5 whitespace-pre-wrap break-words font-serif text-lg leading-loose">{text.replace(/^#{1,6}\s+/gm,'')}</div>
+ <div id="hai-reading-text" className="mt-5 break-words font-serif text-lg leading-loose"><AnswerCard text={answer}/></div>
  </section></WorkspaceDialog>}
  </>;
 }

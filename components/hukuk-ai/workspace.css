@@ -938,3 +938,14 @@ html[data-reduce-motion='true'] .hai :is(.hai-nib, .hai-stroke) {
   .hai .hai-bottom form textarea { field-sizing: fixed; min-height: 36px; }
   .hai .hai-upgrade { font-size: 11px; line-height: 1.35; }
 }
+body:has(.noblerai-dialog[open]) section[aria-label="Çerez tercihleri"] {display:none}
+.hai .hai-tools :is(button,a),.hai .hai-reading-tools button {
+ display:inline-flex;align-items:center;justify-content:center;min-height:36px;
+ font:500 13px/1.35 var(--font-sans,system-ui);padding:7px 10px;
+ border:1px solid var(--line);border-radius:10px;text-decoration:none;background:var(--surface);color:var(--text);
+}
+.hai .hai-tools :is(button,a):hover,.hai .hai-reading-tools button:hover {background:var(--wash);border-color:var(--primary)}
+.hai .hai-bottom form .hai-formats {margin:0;white-space:normal;line-height:1.25;font-size:11px}
+.hai .hai-markdown ul {list-style:disc;padding-inline-start:1.35em}
+.hai .hai-markdown ol {list-style:decimal;padding-inline-start:1.35em}
+.hai .hai-side.right nav {position:sticky;top:0;background:var(--surface);padding-block:8px;z-index:1}

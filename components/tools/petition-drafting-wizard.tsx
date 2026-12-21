@@ -260,16 +260,7 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
   const [stepErrors, setStepErrors] = useState<string[]>([]);
   const [result, setResult] = useState<PetitionGenerateOutput | null>(null);
   const [editableDraftText, setEditableDraftText] = useState<string | null>(null);
-  useEffect(()=>{
-    if(new URLSearchParams(location.search).get('from')!=='noblerai')return;
-    try{
-      const key='lex.transfer.wizard';
-      const item=JSON.parse(sessionStorage.getItem(key)||'null');
-      sessionStorage.removeItem(key);
-      if(typeof item?.text==='string'&&Date.now()-item.at<60000 && confirm('Noblerai yanıtı olay özeti taslağına aktarılsın mı? Metni kullanmadan önce doğrulayın.'))
-        setForm(previous=>previous.event_summary?previous:{...previous,event_summary:item.text.slice(0,3000)});
-    }catch{ /* optional transient draft */ }
-  },[]);
+  const [imported,setImported]=useState('');
   const [draftInput, setDraftInput] = useState<string | null>(null);
   const [draftDoc, setDraftDoc] = useState<JSONContent | null>(null);
   const [previousText, setPreviousText] = useState<string | null>(null);
@@ -911,6 +902,17 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
   useEffect(() => {
     if (typeof window === 'undefined' || restoreDone) return;
     try {
+      const transfer=new URLSearchParams(location.search).get('from');
+      if(transfer==='noblerai'){
+        const item=JSON.parse(sessionStorage.getItem('lex.transfer.wizard')||'null');
+        sessionStorage.removeItem('lex.transfer.wizard');
+        if(typeof item?.text==='string' && Date.now()-item.at<120000){
+          setImported(item.text);
+          setForm(previous=>({...previous,event_summary:item.text.slice(0,3000),subject:item.title.slice(0,150)}));
+          changeStep(2);
+          return;
+        }
+      }
       const raw = (owner === 'visitor' ? window.sessionStorage : window.localStorage).getItem(WIZARD_LOCAL_SAVE_KEY);
       if (!raw) return;
       const parsed = JSON.parse(raw) as {
@@ -993,6 +995,7 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
 
   return (
     <section className="min-w-0 space-y-4 [overflow-wrap:anywhere] [&_button]:whitespace-nowrap">
+      {imported && <details className="rounded-xl border p-3"><summary>Noblerai’den aktarılan metin · Tamamını göster</summary><p className="whitespace-pre-wrap">{imported}</p></details>}
       <dialog ref={replaceDialog} aria-labelledby="draft-replace-heading" className="m-auto w-[min(92vw,26rem)] rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 text-[var(--text)] backdrop:bg-black/50">
         <h2 id="draft-replace-heading" className="text-lg font-semibold">Taslağı yenilemek istiyor musunuz?</h2>
         <p className="my-4">Yeni taslak, düzenlediğiniz metnin yerine geçecek.</p>
@@ -1349,6 +1352,7 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
                 <div className="space-y-3">
                   <label className="space-y-1 text-sm">
                     <span>Olay Özeti (zorunlu)</span>
+                    {imported && <span className="block">Noblerai metni aktarıldı. {imported.length>3000?'İlk 3000 karakter kullanıldı. ':''}Bilgileri ve önceki adımları kontrol edin.</span>}
                     <Textarea
                       className="min-h-[180px]"
                       value={form.event_summary}

@@ -6,7 +6,10 @@ export const reviewSchema={
 };
 export function formatReview(raw:string){
   const clean=raw.trim().replace(/^```(?:json)?\s*|\s*```$/gi,'');
-  if(!clean.startsWith('{'))return sanitizeCitations(raw);
+  if(!clean.startsWith('{')){
+    const text=sanitizeCitations(raw);
+    return text.trim()===directions ? text : text.replaceAll(directions,'').trim()||directions;
+  }
   try{
     const obj=JSON.parse(clean);
     if(typeof obj[sections[0]]!=='string'||!obj[sections[0]].trim())return directions;
@@ -23,8 +26,14 @@ export function readReview(text:string){
  for(const line of sanitizeCitations(text).split('\n')){
    const index=sections.indexOf(line.replace(/^#{2,4}\s+/,'').trim());
    if(index>=0 && line.startsWith('#')) current=index;
-   else values[current].push(line);
+   else {
+     const clean=line.replaceAll(directions,'').replace(/Bu konuda doğrulanmış bilgim yok\.?/giu,'').trimEnd();
+     if(current>=4 && (!clean.replace(/[-*\s]/g,'') || clean.includes('[doğrulanmadı]')))continue;
+     if(current===0 && !clean.trim() && line.trim() && !values[0].length)continue;
+     values[current].push(clean);
+   }
  }
+ if(!values[0].join('').trim())values[0]=['Bu konuda doğrulanmış bilgim yok.'];
  return values.map(lines=>lines.join('\n').trim());
 }
 

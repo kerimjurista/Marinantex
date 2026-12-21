@@ -1,4 +1,7 @@
 'use client';
+import {WorkspaceDialog} from '@/components/ui/workspace-dialog';
+import {saveDocument} from './saved';
+import {threadTitle} from '@/lib/hukuk-ai/guard';
 import {legalContext} from '@/lib/hukuk-ai/laws';
 import {historyLabels} from '@/lib/hukuk-ai/local-tools';
 import {sanitizeCitations,exportText} from '@/lib/hukuk-ai/guard';
@@ -47,7 +50,7 @@ import {
   type Thread,
   type Attachment,
 } from '@/lib/hukuk-ai/context';
-import { Sources } from './answer';
+
 import { Permission, PdfEditor } from './dialogs';
 import { Admin } from './admin';
 import { requiresAIChallenge } from '@/lib/hukuk-ai/challenge';
@@ -237,6 +240,30 @@ export function Workspace({
   }
   const [pendingChange,setPendingChange]=useState<{t:Thread;op:string}|null>(null);
   const [negative,setNegative]=useState('');
+  const [leaving,leave]=useState('');
+  const [quotaError,setQuotaError]=useState(false);
+  const hasGuestWork=!!visitor && !!(turns.length||draft.trim()||file);
+  useEffect(()=>{
+    if(!hasGuestWork)return;
+    const click=(e:MouseEvent)=>{
+      const a=e.target instanceof Element?e.target.closest('a'):null;
+      if(!a||a.target==='_blank'||e.ctrlKey||e.metaKey||e.shiftKey||a.hasAttribute('download')||!a.href)return;
+      e.preventDefault();e.stopPropagation();leave(a.href);
+    };
+    const unload=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=true};
+    document.addEventListener('click',click,true);
+    window.addEventListener('beforeunload',unload);
+    return ()=>{document.removeEventListener('click',click,true);window.removeEventListener('beforeunload',unload)};
+  },[hasGuestWork]);
+  function transfer(t:Turn){
+    try{
+      sessionStorage.setItem('lex.transfer.wizard',JSON.stringify({text:t.answer,title:t.question,at:Date.now()}));
+      const tab=window.open('/tools/dilekce-sihirbazi?from=noblerai','_blank');
+      sessionStorage.removeItem('lex.transfer.wizard');
+      if(tab)tab.opener=null;
+      else setNote('Sihirbazı açmak için yeni sekmelere izin verin.');
+    }catch{setNote('Metin aktarılamadı. Tarayıcı depolamasını kontrol edin.')}
+  }
   const locked = busy || reading || loading || !!pendingChange;
   useEffect(()=>{
     if(!pendingChange)return;
@@ -284,6 +311,8 @@ export function Workspace({
     }
   }
   const exhausted = quota.startsWith('0 /');
+  const unavailable=exhausted || (!!visitor && (quota==='—'||quotaError));
+
   function error(e: unknown) {
     setNote(e instanceof Error ? e.message : 'İşlem tamamlanamadı.');
   }
@@ -299,7 +328,8 @@ export function Workspace({
           setJoined(true);
           return;
         }
-        if (!state.ok) throw Error('Deneme hakkı kontrol edilemedi.');
+        if (!state.ok) {setQuotaError(true);throw Error('Deneme hakkı kontrol edilemedi.');}
+        setQuotaError(false);
         const data = await state.json();
         setQuota(Math.max(0, data.limit - data.used) + ' / ' + data.limit);
         return;
@@ -323,7 +353,7 @@ export function Workspace({
     [endpoint, visitor, restoreChoice],
   );
   useEffect(() => {
-    refresh(initial).catch(error);
+    refresh(initial).catch(e=>{setQuotaError(true);error(e)});
     let timer: ReturnType<typeof setTimeout>;
     function schedule() {
       clearTimeout(timer);
@@ -409,7 +439,7 @@ export function Workspace({
     }
   }
   async function attach(f?: File) {
-    if (!f || locked) return;
+    if (!f || locked || unavailable) return;
     setReading(true);
     setNote('Metin bu cihazda okunuyor…');
     setFile(undefined);
@@ -466,7 +496,7 @@ export function Workspace({
     }
   }
   async function send(raw = draft, work = mode, confirmNames=false) {
-    if (locked || active.current || exhausted || joined) return;
+    if (locked || active.current || unavailable || joined) return;
     const q = raw.trim() || (file || docId ? work : '');
     if (!q) return;
     if(!thread && !file && !docId && !turns.length && /^(selam|merhaba|özetle)[.! ]*$/iu.test(q)){
@@ -549,6 +579,7 @@ export function Workspace({
       });
       if(r.status===403 && needsCheck)setChallenge(true);
       if(r.ok)setChallenge(false);
+      if(visitor && r.status===429)void refresh().catch(error);
       if (!r.ok || !r.body || !r.headers.get('content-type')?.includes('text/event-stream'))
         throw Error((await r.json().catch(() => null))?.error || 'Oturumunuzu kontrol edin.');
       const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -606,7 +637,7 @@ export function Workspace({
   }, [archive, search, threads, today,tag,caseCode]);
   const labels=useMemo(()=>Array.from(new Set(threads.flatMap(t=>historyLabels(t.title)))).sort(),[threads]);
   const toggle = (s: string) => setPanel((p) => (p === s ? '' : s));
-  const all = turns.map((t) => 'Siz\n' + t.question + '\n\nNoblerai\n' + exportText(t.answer)).join('\n\n');
+  const all = turns.filter(t=>t.answer).map((t) => 'Siz\n' + t.question + '\n\nNoblerai\n' + exportText(t.answer)).join('\n\n');
   const actions = (text: string) => (
     <>
       {['pdf', 'docx'].map((f) => (
@@ -651,6 +682,18 @@ export function Workspace({
         void attach(e.dataTransfer.files[0]);
       }}
     >
+      {leaving && <WorkspaceDialog label="Misafir sohbeti" close={()=>leave('')}>
+        <div className="rounded-xl bg-[var(--surface)] p-5">
+          <h3>Misafir sohbetiniz silinecek</h3>
+          <p className="my-4">Bu sohbeti daha sonra geri getiremezsiniz.</p>
+          <button onClick={()=>leave('')}>Vazgeç</button>
+          <button className="hai-main" onClick={()=>{
+            const target=leaving;leave('');
+            if(target==='new')void open();
+            else {setTurns([]);setFile(undefined);setDraft('');setTimeout(()=>location.assign(target),50)}
+          }}>{leaving==='new'?'Yeni sohbet başlat':'Sayfadan ayrıl'}</button>
+        </div>
+      </WorkspaceDialog>}
       {permissions && (
         <Permission
           visitor={!!visitor}
@@ -674,19 +717,11 @@ export function Workspace({
             <PanelLeft />
           </Icon>
         )}
-        <strong className="hai-brand"><PenTool aria-hidden="true" /><span className="truncate">{current?.title || (compact || fullscreen ? 'Noblerai' : turns.length ? 'Sohbet' : 'Yeni sohbet')}</span> <small className="rounded border px-1">Beta</small></strong>
-        <button
-          type="button"
-          aria-label="PDF oluştur"
-          title="PDF oluştur"
-          onClick={() => setPdfText(draft.trim() || turns.at(-1)?.answer || '')}
-        >
-          PDF
-        </button>
-        <Icon name="Yeni sohbet" disabled={locked} run={() => open()}>
+        <strong className="hai-brand"><PenTool aria-hidden="true" /><span className="truncate">{current?.title || (turns.length ? threadTitle(turns[0].question,turns[0].answer,turns[0].mode) : '') || (compact || fullscreen ? 'Noblerai' : turns.length ? 'Sohbet' : 'Yeni sohbet')}</span> <small className="rounded border px-1">Beta</small></strong>
+        <Icon name="Yeni sohbet" disabled={locked} run={() => hasGuestWork?leave('new'):open()}>
           <Plus />
         </Icon>
-        {!!turns.length && (
+        {turns.some(t=>t.answer) && (
           <details>
             <summary aria-label="Sohbeti indir">
               <Download />
@@ -712,7 +747,7 @@ export function Workspace({
           </Icon>
         )}
         <Icon
-          name="İnceleme paneli"
+          name={panel==='review'?'İncelemeyi kapat':'İnceleme'}
           run={() => {
             select('');
             toggle('review');
@@ -731,7 +766,7 @@ export function Workspace({
                 <X />
               </Icon>
             </div>
-            <button className="hai-main" disabled={locked} onClick={() => open()}>
+            <button className="hai-main" disabled={locked} onClick={() => hasGuestWork?leave('new'):open()}>
               <Plus />
               Yeni sohbet
             </button>
@@ -863,13 +898,13 @@ export function Workspace({
                     </p>
                   </div>
                   <div className="hai-grid">
-                    {choices.map(([Glyph, desc, example], i) => (
+                    {choices.map(([Glyph, desc], i) => (
                       <button
-                        key={desc}
+                        key={desc} disabled={unavailable}
                         aria-pressed={mode === modes[i]}
                         onClick={() => {
                           setMode(modes[i]);
-                          setDraft(example);
+
                           input.current?.focus();
                         }}
                       >
@@ -931,10 +966,12 @@ export function Workspace({
                         <RotateCcw />
                       </Icon>
                       {t.answer && <ReadAnswer answer={t.answer}/>}
-                      {t.answer && actions(exportText(t.answer))}
-                      {t.answer && <button onClick={()=>void save(exportText(t.answer),'docx')}>Belgeye kaydet</button>}
-                      {t.answer && <button onClick={()=>{sessionStorage.setItem('lex.transfer.wizard',JSON.stringify({text:t.answer.slice(0,3000),at:Date.now()}));location.assign('/tools/dilekce-sihirbazi?from=noblerai')}}>Dilekçe Sihirbazı’nda aç</button>}
-                      {t.answer && /\d+\s*(gün|ay|hafta)|süre/i.test(t.answer) && <a href="/dashboard/tasks?openTask=1&from=noblerai">Görev ve takvim tarihi seç</a>}
+                      {t.answer && !compact && <button type="button" onClick={()=>{
+                        try{saveDocument(owner,{id:t.id,title:threadTitle(t.question,t.answer,t.mode),text:t.answer});setNote('Belgeler’e kaydedildi. Bu sekmede kullanılabilir.')}
+                        catch{setNote('Belge kaydedilemedi. Tarayıcı depolamasını kontrol edin.')}
+                      }}>Belgeye kaydet</button>}
+                      {t.answer && <button type="button" onClick={()=>transfer(t)}>Dilekçe Sihirbazı’nda aç ↗</button>}
+                      {t.answer && /\d+\s*(gün|ay|hafta)|süre/i.test(t.answer) && <a target="_blank" rel="noopener noreferrer" href="/dashboard/tasks?openTask=1&from=noblerai">Görev ve takvim tarihi seç ↗</a>}
                       {!visitor && t.state === 'done' && (
                         <>
                           <button
@@ -959,10 +996,10 @@ export function Workspace({
                       <button
                         onClick={() => {
                           select(t.id);
-                          setPanel('review');
+                          setPanel(panel==='review' && review?.id===t.id ? '' : 'review');
                         }}
                       >
-                        Kaynaklar
+                        İnceleme
                       </button>
                     </div>
                   )}
@@ -985,7 +1022,8 @@ export function Workspace({
             {visitor && (
               <div className="hai-upgrade">
                 <span>
-                  {exhausted ? 'Üç deneme hakkınız bitti.' : 'Üyeliksiz 3 soru hakkınız var.'} Sohbet sayfadan
+                  {quotaError?'Deneme hakkınız kontrol edilemedi.':quota==='—'?'Deneme hakkınız kontrol ediliyor…':exhausted?'Deneme hakkınız bitti. Devam etmek için ücretsiz üye olun.':quota.split(' /')[0]+' deneme hakkınız kaldı.'}
+                  {quotaError && <button onClick={()=>void refresh().catch(error)}>Tekrar dene</button>} Sohbet sayfadan
                   ayrıldığınızda silinir.
                 </span>
                 {joined ? (
@@ -1077,7 +1115,7 @@ export function Workspace({
                 rows={1}
                 value={draft}
                 ref={input}
-                disabled={locked}
+                disabled={locked||unavailable}
                 maxLength={4000}
                 aria-label="Hukuki soru"
                 placeholder="Sorunuzu yazın veya bir belge ekleyin…"
@@ -1105,10 +1143,11 @@ export function Workspace({
                     e.target.value = '';
                   }}
                 />
-                <Icon name="Belge ekle" disabled={locked} run={() => picker.current?.click()}>
+                <Icon name="Belge ekle" disabled={locked||unavailable} run={() => picker.current?.click()}>
                   <Paperclip />
                 </Icon>
-                <small title={visitor ? 'Kalan deneme hakkı' : 'Günlük kalan soru hakkı'}>{quota}</small>
+                <small className="hai-formats">PDF, DOCX, TXT, JPG, PNG · 10 MB</small>
+                <small title={visitor ? 'Kalan deneme hakkı' : 'Günlük kalan soru hakkı'}>{quota==='—'?'…':quota}</small>
                 {busy ? (
                   <Icon name="Yanıtı durdur" run={() => active.current?.abort()}>
                     <Square />
@@ -1119,7 +1158,7 @@ export function Workspace({
                     className="hai-submit"
                     title="Mesajı gönder"
                     aria-label="Gönder"
-                    disabled={(challenge && !proof) || locked || joined || exhausted || (!draft.trim() && !file && !docId)}
+                    disabled={(challenge && !proof) || locked || joined || unavailable || (!draft.trim() && !file && !docId)}
                   >
                     <PenTool aria-hidden="true" />
                     <span>Gönder</span>
@@ -1147,16 +1186,7 @@ export function Workspace({
               <Admin request={request} />
             ) : (
               <>
-                <h4>Kaynaklar</h4>
-                <Sources items={review?.sources || []} />
-                <h4>İncelenen belgeler</h4>
-                {docs.map((d, i) => (
-                  <p key={d.id}>
-                    {docs.length - i}. {d.name}
-                  </p>
-                ))}
-                {!docs.length && 'Ek yok.'}
-                {review && <Review text={review.answer}/>}
+                {review ? <Review key={review.id} text={review.answer} items={review.sources||[]} documents={docs.map(d=>d.name)}/> : <p>İncelemek için önce bir yanıt oluşturun.</p>}
               </>
             )}
           </aside>

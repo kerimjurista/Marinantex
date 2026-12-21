@@ -4,6 +4,7 @@ import { useState, useReducer, useEffect, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 import { QueryClientProvider, QueryClient } from '@tanstack/react-query';
 import { GuestContext, useGuest, WorkspaceLink } from './context';
+import {SavedAnswers} from '@/components/hukuk-ai/saved';
 import {DocumentEditor} from './document-editor';
 import { Personal, PublicSearch } from './personal';
 import { guestSource, sample } from './data';
@@ -101,6 +102,7 @@ export function RecordContent({ children }: { children: ReactNode }) {
       ) : route === 'editor' ? (
         <section className="folio">
           <h2>Belge düzenleyici</h2>
+          <SavedAnswers owner={guest.memberId||'guest'}/>
           <p>Belge adına tıklayarak metni düzenleyin. PDF, DOCX ve TXT dosyalarından yalnızca metin alınır. Bu alandaki değişiklikler sekmede tutulur. Gerçek müvekkil verisi kullanmayın.</p>
           <label>Belge ara<input type="search" value={search} onChange={e=>setSearch(e.target.value)}/></label>
           {files.map(f=><div key={f.id} hidden={![f.title,f.document,f.note].join(' ').toLocaleLowerCase('tr-TR').includes(search.trim().toLocaleLowerCase('tr-TR'))}>
