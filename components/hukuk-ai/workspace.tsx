@@ -1,6 +1,8 @@
 'use client';
 import {legalContext} from '@/lib/hukuk-ai/laws';
 import {exportText} from '@/lib/hukuk-ai/guard';
+import {ReadAnswer,Compare} from './local-tools';
+import {redactDocument} from '@/lib/hukuk-ai/local-tools';
 import {Review} from './answer';
 import { useEffect, useRef, useState, useMemo, useCallback, type ReactNode } from 'react';
 import {
@@ -38,7 +40,6 @@ import {
   sanitize,
   privacyRanges,
   sensitive,
-  prepareAttachment,
   warning,
   type Turn,
   type Thread,
@@ -412,9 +413,9 @@ export function Workspace({
     setDocId('');
     try {
       const extracted = await (await import('@/lib/hukuk-ai/files')).extract(f);
-      const content = prepareAttachment(extracted);
+      const content = redactDocument(extracted);
       setFile({ name: f.name, content });
-      setPreview(false);
+      setPreview(content!==extracted);
       setNote(
         sensitive(content)
           ? 'Belgede hassas bilgi olabilir. Önizle’den kontrol edip düzenleyin.'
@@ -912,6 +913,7 @@ export function Workspace({
                       <Icon disabled={locked} name="Yeniden oluştur" run={() => send(t.question, t.mode)}>
                         <RotateCcw />
                       </Icon>
+                      {t.answer && <ReadAnswer answer={t.answer}/>}
                       {t.answer && actions(exportText(t.answer))}
                       {t.answer && <button onClick={()=>void save(exportText(t.answer),'docx')}>Belgeye kaydet</button>}
                       {t.answer && <button onClick={()=>{sessionStorage.setItem('lex.transfer.wizard',JSON.stringify({text:t.answer.slice(0,3000),at:Date.now()}));location.assign('/tools/dilekce-sihirbazi?from=noblerai')}}>Dilekçe Sihirbazı’nda aç</button>}
@@ -1048,7 +1050,7 @@ export function Workspace({
             </div>}
             {challenge && !busy && !exhausted && <BotCheck action="noblerai" cycle={0} onToken={setProof} />}
             {challenge && !proof && !busy && !exhausted && <small role="status">Soru göndermek için güvenlik kutusunu işaretleyin.</small>}
-            <details><summary>İstem şablonları</summary>
+            <details><summary>Şablonlar ve araçlar</summary><Compare useText={setDraft}/>
               {['İhtar için anonim olaylara dayalı metin oluştur.','Cevap dilekçesi için savunma ve eksik bilgi listesi çıkar.','Sözleşme kontrol listesi oluştur.'].map(text=><button key={text} onClick={()=>{setDraft(text);input.current?.focus()}}>{text}</button>)}
             </details>
             <form

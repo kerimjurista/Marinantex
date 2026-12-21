@@ -446,6 +446,11 @@ function confidentialityLabel(value: Confidentiality | null) {
   return CONFIDENTIALITY_OPTIONS.find((item) => item.value === value)?.label ?? value;
 }
 
+import {calendarFile} from '@/lib/hukuk-ai/local-tools';
+function CalendarTransfer({item}:{item:CalendarListItem}){
+ if(item.source==='holiday')return null;
+ return <a className="underline" download="Lexlieu.ics" href={'data:text/calendar;charset=utf-8,'+encodeURIComponent(calendarFile(item.when,item.id))}>Takvim dosyası (.ics)</a>
+}
 function buildGoogleCalendarUrl(item: CalendarListItem) {
   const startDate = new Date(item.when);
   if (Number.isNaN(startDate.getTime())) {
@@ -2567,7 +2572,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                                 className="inline-flex min-h-[36px] items-center justify-center rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:border-slate-300"
                               >
                                 Google Takvime Ekle
-                              </a>
+                              </a><CalendarTransfer item={item}/>
                             ) : null}
                           </div>
                         </li>

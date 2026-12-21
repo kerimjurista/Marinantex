@@ -129,6 +129,11 @@ export function Personal({ route }: { route: string }) {
               <span>
                 {r.label} {billing && ' · ' + r.minutes + ' dk · ' + (r.kind || 'Tahsilat') + ' · ' + currency.format(r.amount) + (r.caseId ? ' · ' + (g.files().find(file=>file.id===r.caseId)?.title || 'Dosya bulunamadı') : '')}
               </span>
+              {billing&&<button onClick={async()=>{
+                try{await (await import('@/lib/hukuk-ai/files')).download(
+                [r.label,r.kind||'Tahsilat',currency.format(r.amount),r.minutes+' dk','Yalnız hesap bilgilendirmesi. Fatura veya makbuz yerine geçmez.'].join('\n'),'pdf','Hesap özeti')}
+                catch{setMessage('PDF oluşturulamadı.')}
+              }}>PDF özet</button>}
               <button onClick={() => save(rows.filter((_, j) => i !== j))}>Kaldır</button>
             </div>
           ))}

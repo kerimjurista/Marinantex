@@ -48,3 +48,12 @@ it('limits statutory matches to reviewed excerpts',()=>{
  expect(legalContext('TBK 344')[0]?.snippet).toContain('oniki aylık');
  expect(legalContext('TBK 3440')).toEqual([]);
 });
+import {differences,redactDocument,calendarFile} from '../lib/hukuk-ai/local-tools';
+it('preserves duplicate clauses and identifies changed obligations',()=>{
+ const result=differences('Bedel 10\nBedel 10','Bedel 10\nSüre 3');
+ expect(result.removed).toEqual(['Bedel 10']);expect(result.check).toContain('süre');
+});
+it('redacts labelled address and protects calendar details',()=>{
+ expect(redactDocument('Adres: Örnek il')).not.toContain('Örnek');
+ expect(calendarFile('2026-12-20T13:00:00+03:00','test')).toContain('20261220T100000Z');
+});
