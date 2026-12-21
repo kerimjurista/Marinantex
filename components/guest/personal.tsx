@@ -1,4 +1,5 @@
 'use client';
+import { laws,appealLaw } from '@/lib/hukuk-ai/laws';
 import { useState } from 'react';
 import { NobleraiPreferences } from '@/components/settings/noblerai-preferences';
 import { useGuest } from './context';
@@ -147,41 +148,39 @@ export function Personal({ route }: { route: string }) {
     </div>
   );
 }
+const portals = [
+  ['Yargıtay','karararama.yargitay.gov.tr'],
+  ['Anayasa Mahkemesi','kararlarbilgibankasi.anayasa.gov.tr'],
+  ['Mevzuat','mevzuat.gov.tr'],
+  ['Danıştay','karararama.danistay.gov.tr'],
+];
+const excerpts = [...laws,appealLaw];
 export function PublicSearch() {
-  const [query, setQuery] = useState('');
+  const [query,setQuery] = useState(()=>new URLSearchParams(location.search).get('q')?.slice(0,180) || '');
+  const [host,setHost] = useState(portals[0][1]);
+  const term=query.trim();
+  const link=(site:string)=>'https://www.google.com/search?q='+encodeURIComponent('site:'+site+' '+term);
+  const matches=excerpts.filter(item=>term && (item.title+' '+item.snippet).toLocaleLowerCase('tr-TR').includes(term.toLocaleLowerCase('tr-TR')));
   return (
     <section className="folio">
       <h2>Kaynak / İçtihat Arama</h2>
-      <p>Arama teriminizi yazıp bir resmî kaynak seçin. Sonuçlar yeni sekmede açılır.</p>
-      <label>
-        Aranacak ifade
-        <input
-          type="search"
-          placeholder="Örn. kira bedelinin tespiti"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-      </label>
-      {[
-        'karararama.yargitay.gov.tr',
-        'kararlarbilgibankasi.anayasa.gov.tr',
-        'mevzuat.gov.tr',
-        'karararama.danistay.gov.tr',
-      ].map((host, i) => (
-        <a
-          key={host}
-          rel="noopener noreferrer"
-          target="_blank"
-          href={
-            query.trim()
-              ? 'https://www.google.com/search?q=' + encodeURIComponent('site:' + host + ' ' + query.trim())
-              : 'https://' + host
-          }
-        >
-          {['Yargıtay', 'Anayasa Mahkemesi', 'Mevzuat', 'Danıştay'][i]}{' '}
-          {query.trim() ? "· Google'da bu sitede ara" : ''} ↗
-        </a>
-      ))}
+      <p>Seçtiğiniz kurumun Google tarafından dizine eklenen sayfalarında arama yapılır. Arama ifadesi Google’a iletilir. Kişisel bilgi girmeyin.</p>
+      <form onSubmit={e=>{e.preventDefault(); if(term) window.open(link(host),'_blank','noopener,noreferrer')}}>
+        <label>Aranacak ifade<input type="search" placeholder="Örn. kira bedelinin tespiti" required maxLength={180} value={query} onChange={e=>setQuery(e.target.value)}/></label>
+        <div className="flex flex-wrap items-center gap-3 py-4">
+          <select className="rounded-lg border bg-[var(--surface)] p-3" value={host} aria-label="Kurum" onChange={e=>setHost(e.target.value)}>
+            {portals.map(([name,site])=><option key={site} value={site}>{name}</option>)}
+          </select>
+          <button disabled={!term} type="submit">Ara ↗</button>
+        </div>
+      </form>
+      {term && <>
+        <h3 className="font-semibold">Yerel mevzuat kesitleri</h3>
+        {!matches.length && <p>Üç yerel kesitte eşleşme bulunamadı. Kurum aramasını deneyin.</p>}
+        {matches.map(item=><a key={item.url} target="_blank" rel="noreferrer" href={item.url}>{item.title} · {item.snippet}</a>)}
+        <h3 className="mt-6 font-semibold">Kurum sitelerinde ara</h3>
+        {portals.map(([name,site])=><a key={site} target="_blank" rel="noopener noreferrer" href={link(site)}>{name} · “{term}” ↗</a>)}
+      </>}
     </section>
   );
 }

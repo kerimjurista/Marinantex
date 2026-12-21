@@ -4,6 +4,7 @@ import { useState, useReducer, useEffect, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 import { QueryClientProvider, QueryClient } from '@tanstack/react-query';
 import { GuestContext, useGuest, WorkspaceLink } from './context';
+import {DocumentEditor} from './document-editor';
 import { Personal, PublicSearch } from './personal';
 import { guestSource, sample } from './data';
 export function LocalRecords({ children, memberId }: { children: ReactNode; memberId: string | null }) {
@@ -99,18 +100,13 @@ export function RecordContent({ children }: { children: ReactNode }) {
         </section>
       ) : route === 'editor' ? (
         <section className="folio">
-          <h2>Dosya belgeleri</h2>
-          <p>Örnek belgeleri düzenlemek için dosyayı açın. Yükleme kapalıdır.</p>
+          <h2>Belge düzenleyici</h2>
+          <p>Belge adına tıklayarak metni düzenleyin. PDF, DOCX ve TXT dosyalarından yalnızca metin alınır. Bu alandaki değişiklikler sekmede tutulur. Gerçek müvekkil verisi kullanmayın.</p>
           <label>Belge ara<input type="search" value={search} onChange={e=>setSearch(e.target.value)}/></label>
-          {files.filter(f=>[f.title,f.document,f.note].join(' ').toLocaleLowerCase('tr-TR').includes(search.trim().toLocaleLowerCase('tr-TR'))).map(f=>(
-            <div key={f.id} className="flex flex-wrap items-center gap-2">
-              <a href={'/dashboard/cases/'+f.id}>{f.document || 'Belge ekle'} · {f.title}</a>
-              {f.note && ['pdf','docx'].map(format=><button type="button" key={format} onClick={async()=>{
-                try {await (await import('@/lib/hukuk-ai/files')).download(f.note,format,f.document || f.title);}
-                catch {notify('Belge indirilemedi. Tekrar deneyin.');}
-              }}>{format.toUpperCase()} indir</button>)}
-            </div>
-          ))}
+          {files.map(f=><div key={f.id} hidden={![f.title,f.document,f.note].join(' ').toLocaleLowerCase('tr-TR').includes(search.trim().toLocaleLowerCase('tr-TR'))}>
+            <DocumentEditor file={f}/>
+          </div>)}
+          {!files.length && <a href="/dashboard/cases">Belge eklemek için bir dosya oluşturun</a>}
         </section>
       ) : file ? (
         <section className="folio">

@@ -1,0 +1,61 @@
+'use client';
+
+import { useState } from 'react';
+import { useGuest } from './context';
+import type { Sample } from './data';
+
+export function DocumentEditor({ file }: { file: Sample['cases'][number] }) {
+  const guest = useGuest();
+  const [name, setName] = useState(file.document || file.title);
+  const [text, setText] = useState(file.note);
+  const [reading, setReading] = useState(false);
+  const [message, setMessage] = useState('');
+  const dirty = text !== file.note || name !== (file.document || file.title);
+
+  async function read(input: HTMLInputElement) {
+    const upload = input.files?.[0];
+    input.value = '';
+    if (!upload || (text && !confirm('Düzenleme alanındaki metin değiştirilsin mi? Kaydetmeden kayıtlı belge değişmez.'))) return;
+    setReading(true);
+    try {
+      setText(await (await import('@/lib/hukuk-ai/files')).extract(upload));
+      setMessage('Metin alındı. Biçim ve olası maskelemeleri kontrol edip kaydedin.');
+    } catch {
+      setMessage('Dosya okunamadı. Parolasız PDF, DOCX veya TXT seçin (en fazla 10 MB).');
+    } finally { setReading(false); }
+  }
+  function save() {
+    const record = guest?.data.cases.find(row => row.id === file.id);
+    if (!guest || !record || !name.trim() || !text.trim()) return;
+    record.document = name.trim();
+    record.note = text;
+    setName(record.document);
+    guest.save();
+    setMessage('Çalışma alanı güncellendi. Kalıcı kopya için belgeyi indirin.');
+  }
+  return (
+    <div className="border-b py-4">
+      <details>
+        <summary className="cursor-pointer font-semibold">{file.document || 'Belge ekle'} · {file.title}</summary>
+        <fieldset disabled={reading} className="mt-3 min-w-0">
+          <label>Belge adı<input maxLength={160} value={name} onChange={e=>{setName(e.target.value);setMessage('')}}/></label>
+          <label>Dosyadan metin al<input type="file" accept=".pdf,.docx,.txt" onChange={e=>void read(e.currentTarget)}/></label>
+          <label>Belge metni<textarea rows={13} maxLength={100000} className="resize-y font-serif leading-7"
+            value={text} onChange={e=>{setText(e.target.value);setMessage('')}}/></label>
+          <div className="flex flex-wrap items-center gap-3 py-3">
+            <button type="button" disabled={!text.trim() || !name.trim()} onClick={save}>Kaydet</button>
+            <span>{text.trim() ? text.trim().split(/\s+/).length : 0} kelime {dirty && '· Kaydedilmedi'}</span>
+            <a href={'/dashboard/cases/'+encodeURIComponent(file.id)}>İlgili dosyayı aç</a>
+          </div>
+        </fieldset>
+      </details>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {['pdf','docx'].map(format=><button type="button" key={format} disabled={reading || !text.trim()} onClick={async()=>{
+          try { await (await import('@/lib/hukuk-ai/files')).download(text,format,name.trim() || file.title); }
+          catch { setMessage('Belge indirilemedi. Tekrar deneyin.'); }
+        }}>{format.toUpperCase()} indir</button>)}
+      </div>
+      <div role="status">{reading ? 'Metin cihazınızda okunuyor…' : message}</div>
+    </div>
+  );
+}
