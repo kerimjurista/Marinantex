@@ -182,7 +182,7 @@ export async function generate(
               ? {
                   systemInstruction: { parts: [{ text: instructions }] },
                   contents: [{ role: 'user', parts: [{ text: prompt }] }],
-                  generationConfig: { maxOutputTokens: outputLimit,
+                  generationConfig: { temperature:0.15, maxOutputTokens: outputLimit,
                     ...(task==='normal' && !document ? {responseMimeType:'application/json',responseSchema:reviewSchema}:{}),
                   },
                 }

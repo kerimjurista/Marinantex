@@ -449,6 +449,9 @@ export function Workspace({
     if (locked || active.current || exhausted || joined) return;
     const q = raw.trim() || (file || docId ? work : '');
     if (!q) return;
+    if(!thread && !file && !docId && !turns.length && /^(selam|merhaba|özetle)[.! ]*$/iu.test(q)){
+      setNote('Merhaba. Bir hukuk sorusu yazın veya özetlemek için bir belge ekleyin.');return;
+    }
     if (!checked) {
       if (!initialized.current && !visitor) {
         setNote('Tercihleriniz yükleniyor. Lütfen tekrar deneyin.');
@@ -629,11 +632,7 @@ export function Workspace({
             <PanelLeft />
           </Icon>
         )}
-        <strong className="hai-brand">
-          <PenTool aria-hidden="true" />
-          Noblerai
-        </strong>
-        <span className="hai-title">{current?.title}</span>
+        <strong className="hai-brand"><PenTool aria-hidden="true" />{current?.title || 'Noblerai'}</strong>
         <button
           type="button"
           aria-label="PDF oluştur"
@@ -745,6 +744,7 @@ export function Workspace({
                     <div key={t.id} className={'hai-thread ' + (t.id === thread ? 'is-active' : '')}>
                       <button disabled={locked} onClick={() => open(t.id)}>
                         {t.title}
+                        <small className="block">{new Date(t.updated_at).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul',dateStyle:'short',timeStyle:'short'})}</small>
                       </button>
                       <div>
                         <Icon
@@ -854,7 +854,7 @@ export function Workspace({
                   </div>
                   <div className="hai-by" role={t.state === 'pending' ? 'status' : undefined}>
                     {t.state === 'pending' ? <WritingPen /> : <PenLine aria-hidden="true" />}
-                    Lexlieu{t.state === 'pending' && !t.answer ? ' yanıt hazırlıyor…' : ''}
+                    Noblerai{t.state === 'pending' && !t.answer ? ' yanıt hazırlıyor…' : ''}
                   </div>
                   {t.answer && <Answer text={t.answer} />}
                   {['partial', 'unsaved'].includes(t.state) && (
@@ -1065,11 +1065,11 @@ export function Workspace({
                     type="submit"
                     className="hai-submit"
                     title="Mesajı gönder"
-                    aria-label="Mesajı gönder"
+                    aria-label="Gönder"
                     disabled={(challenge && !proof) || locked || joined || exhausted || (!draft.trim() && !file && !docId)}
                   >
                     <PenTool aria-hidden="true" />
-                    <span>Noblerai</span>
+                    <span>Gönder</span>
                   </button>
                 )}
               </div>

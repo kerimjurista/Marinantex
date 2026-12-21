@@ -25,3 +25,7 @@ it.each(['12345678901','TR00 0000 0000 0000 0000 0000 00','test@example.org','05
 it('requires explicit confirmation for uncertain names',()=>{
  expect(blocked('Deneme Örnek')).toBe(true);expect(blocked('Deneme Örnek',true)).toBe(false);
 });
+it('corrects language and redirects a nonlegal request',()=>{
+ expect(sanitizeCitations('çatı işyeri mahhalin rayici koutu kullanma')).toBe('çatılı işyeri mahallin rayici konutu kullanma');
+ expect(localAnswer('Bugün hava nasıl?')).toContain('Ben Noblerai');
+});

@@ -1,5 +1,5 @@
 import {formatReview} from '@/lib/hukuk-ai/review';
-import {localAnswer} from '@/lib/hukuk-ai/guard';
+import {localAnswer,threadTitle} from '@/lib/hukuk-ai/guard';
 import { admitsQuestion } from '@/lib/hukuk-ai/rate.server';
 import { requiresAIChallenge } from '@/lib/hukuk-ai/challenge';
 import { personalMember } from '@/lib/security/personal-member';
@@ -360,6 +360,10 @@ export async function POST(req: Request) {
             ),
           ]);
           if (finish.error) throw finish.error;
+          if(!body.thread && result.state==='done'){
+            await db.from(personal?'hai_personal_threads':'hai_threads')
+              .update({title:threadTitle(question,result.answer,body.mode)}).match({...scope,id:thread});
+          }
           if (result.state === 'failed')
             send({
               error:

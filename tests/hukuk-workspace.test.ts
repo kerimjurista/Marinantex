@@ -184,7 +184,7 @@ it('does not skip a real quota cooldown', async () => {
 it('introduces the Lexlieu assistant without replacing substantive questions', async () => {
   const { introduction } = await import('../lib/hukuk-ai/context');
   for (const q of ['Sen kimsin?', 'Hangi yapay zekasın?', 'Sen kimsin, hangi yapay zekâsın?', 'Adın ne?'])
-    expect(introduction(q)).toContain('Ben Lexlieu’yum');
+    expect(introduction(q)).toContain('Ben Noblerai');
   expect(introduction('Sen kimsin ve kira nasıl ödenir?')).toBeNull();
 });
 it('preserves common PDF headings and masks likely names locally', () => {
