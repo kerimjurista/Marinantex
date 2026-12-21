@@ -2349,7 +2349,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                               ) : null}
                               {googleUrl ? (
                                 <a
-                                  href={guest?undefined:googleUrl} hidden={!!guest}
+                                  href={googleUrl}
                                   target="_blank"
                                   rel="noreferrer"
                                   className="inline-flex min-h-[36px] items-center justify-center rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:border-slate-300"
@@ -2418,7 +2418,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                                     ) : null}
                                     {googleUrl ? (
                                       <a
-                                        href={guest?undefined:googleUrl} hidden={!!guest}
+                                        href={googleUrl}
                                         target="_blank"
                                         rel="noreferrer"
                                         className="rounded border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-medium text-slate-600 hover:border-slate-300"
@@ -2564,16 +2564,17 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                                 <Badge variant="muted">Senkron Kayıt</Badge>
                               )
                             ) : null}
-                            {googleUrl ? (
+                            {googleUrl && !guest ? (
                               <a
-                                href={guest?undefined:googleUrl} hidden={!!guest}
+                                href={googleUrl}
                                 target="_blank"
                                 rel="noreferrer"
                                 className="inline-flex min-h-[36px] items-center justify-center rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:border-slate-300"
                               >
                                 Google Takvime Ekle
-                              </a><CalendarTransfer item={item}/>
+                              </a>
                             ) : null}
+                            <CalendarTransfer item={item}/>
                           </div>
                         </li>
                       );
