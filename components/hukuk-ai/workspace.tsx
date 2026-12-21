@@ -1,6 +1,5 @@
 'use client';
 import {WorkspaceDialog} from '@/components/ui/workspace-dialog';
-import {saveDocument} from './saved';
 import {threadTitle} from '@/lib/hukuk-ai/guard';
 import {legalContext} from '@/lib/hukuk-ai/laws';
 import {historyLabels} from '@/lib/hukuk-ai/local-tools';
@@ -241,6 +240,7 @@ export function Workspace({
   const [pendingChange,setPendingChange]=useState<{t:Thread;op:string}|null>(null);
   const [negative,setNegative]=useState('');
   const [leaving,leave]=useState('');
+  const [leaveNote,setLeaveNote]=useState('');
   const [quotaError,setQuotaError]=useState(false);
   const hasGuestWork=!!visitor && !!(turns.length||draft.trim()||file);
   useEffect(()=>{
@@ -693,16 +693,24 @@ export function Workspace({
         void attach(e.dataTransfer.files[0]);
       }}
     >
-      {leaving && <WorkspaceDialog label="Misafir sohbeti" close={()=>leave('')}>
-        <div className="rounded-xl bg-[var(--surface)] p-5">
-          <h3>Misafir sohbetiniz silinecek</h3>
-          <p className="my-4">Bu sohbeti daha sonra geri getiremezsiniz.</p>
-          <button onClick={()=>leave('')}>Vazgeç</button>
-          <button className="hai-main" onClick={()=>{
-            const target=leaving;leave('');
-            if(target==='new')void open();
-            else {setTurns([]);setFile(undefined);setDraft('');setTimeout(()=>location.assign(target),50)}
-          }}>{leaving==='new'?'Yeni sohbet başlat':'Sayfadan ayrıl'}</button>
+      {leaving && <WorkspaceDialog label="Sohbetiniz silinecek" close={()=>{leave('');setLeaveNote('')}}>
+        <div className="hai-leave rounded-xl bg-[var(--surface)] p-5">
+          <h3>Sohbetiniz silinecek. Devam edilsin mi?</h3>
+          <p className="my-4">Misafir sohbetleri kaydedilmez; bu sohbeti daha sonra geri getiremezsiniz.</p>
+          {leaveNote && <p role="status" className="mb-4">{leaveNote}</p>}
+          <div className="hai-leave-actions">
+            <button type="button" onClick={()=>{leave('');setLeaveNote('')}}>İptal</button>
+            {all && <button type="button" onClick={async()=>{
+              setLeaveNote('PDF hazırlanıyor…');
+              try{await (await import('@/lib/hukuk-ai/files')).download(all,'pdf');setLeaveNote('PDF indirildi. Şimdi devam edebilirsiniz.')}
+              catch{setLeaveNote('PDF hazırlanamadı. Sohbetiniz korunuyor.')}
+            }}>Önce PDF olarak indir</button>}
+            <button type="button" className="hai-main" onClick={()=>{
+              const target=leaving;leave('');setLeaveNote('');
+              if(target==='new')void open();
+              else {setTurns([]);setFile(undefined);setDraft('');setTimeout(()=>location.assign(target),50)}
+            }}>Devam et</button>
+          </div>
         </div>
       </WorkspaceDialog>}
       {permissions && (
@@ -981,10 +989,6 @@ export function Workspace({
                         <RotateCcw />
                       </Icon>
                       {t.answer && <ReadAnswer answer={t.answer}/>}
-                      {t.answer && !compact && <button type="button" onClick={async()=>{
-                        try{await saveDocument(owner,{id:t.id,title:threadTitle(t.question,t.answer,t.mode),text:t.answer});setNote(owner!=='guest'?'Hesabınızdaki Belgeler’e kaydedildi.':'Belgeler’e kaydedildi. Bu sekmede kullanılabilir.')}
-                        catch{setNote('Belge kaydedilemedi. Bağlantınızı ve oturumunuzu kontrol edip tekrar deneyin.')}
-                      }}>Belgeye kaydet</button>}
                       {t.answer && <button type="button" onClick={()=>transfer(t)}>Dilekçe Sihirbazı’nda aç ↗</button>}
                       {t.answer && /\d+\s*(gün|ay|hafta)|süre/i.test(t.answer) && <a target="_blank" rel="noopener noreferrer" href="/dashboard/tasks?openTask=1&from=noblerai">Görev ve takvim tarihi seç ↗</a>}
                       {!visitor && t.state === 'done' && (
@@ -1034,7 +1038,16 @@ export function Workspace({
             </button>
           )}
           <div className="hai-bottom">
-            {visitor && (
+            {visitor && exhausted && !joined && (
+              <div className="hai-limit" role="status">
+                <h3>Üç deneme hakkınızı kullandınız.</h3>
+                <p>Ücretsiz üye olun, günde 10 soru sorun.</p>
+                <a className="hai-limit-cta" href="/signup?switch=1&next=/tools/hukuk-ai" target="_blank" rel="noopener noreferrer">
+                  Ücretsiz üye ol<span className="sr-only"> (yeni sekmede açılır; bu sohbet korunur)</span>
+                </a>
+              </div>
+            )}
+            {visitor && (!exhausted || joined) && (
               <div className="hai-upgrade">
                 <span>
                   {quotaError?'Deneme hakkınız kontrol edilemedi.':quota==='—'?'Deneme hakkınız kontrol ediliyor…':exhausted?'Deneme hakkınız bitti. Devam etmek için ücretsiz üye olun.':quota.split(' /')[0]+' deneme hakkınız kaldı.'}
