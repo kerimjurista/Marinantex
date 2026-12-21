@@ -65,8 +65,7 @@ function confidential(s: string) {
     /(?:isim\s*[:=]|ikametg[aâ]h|doğum yeri|tc kimlik|hasta raporu|e-nabız|gsm\s*[:=]|özel nitelikli|sigorta sicil|plaka\s*[:=]|tr\d{2}\s*\d{4}|müvekkil|muvekkil|hasta adı|tanı[: ]|teşhis|sağlık raporu|hastalık|kanser|iban|hesap no|adres[: ]|mahallesi|sokağı|caddesi|pasaport|tckn|kimlik no|dosya no|banka hesabı|kart no|(?:^|\s)adım |soyad|doğum tarihi|e-posta:|gizli|şifre|@|\d(?:[\s.-]*\d){8,})/u.test(
       lower,
     ) ||
-    /\b(?:davacı|davalı|şüpheli|avukat|vekil|adı|isim)\s*[:=]\s*\p{L}/iu.test(s) ||
-    false
+    /\b(?:davacı|davalı|şüpheli|avukat|vekil|adı|isim)\s*[:=]\s*\p{L}/iu.test(s)
   );
 }
 export function excerpts(text: string, q: string) {

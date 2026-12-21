@@ -130,9 +130,9 @@ export default function ProfilePage() {
       >
         {isLoading ? <div role="status" aria-label="Plan bilgisi yükleniyor" className="h-16 animate-pulse rounded-xl bg-[var(--border)]" /> : dailyLimit === undefined ? <p>Plan bilgisi alınamadı.</p> : dailyLimit === null ? (
           <div>
-            <h2 className="text-xl font-semibold">Noblerai · Sınırsız</h2>
+            <h2 className="text-xl font-semibold">Noblerai · Özel erişim</h2>
             <p className="mt-1 text-sm">
-              Günlük soru sınırınız yok. Dakikalık ve hizmet sağlayıcı sınırları geçerlidir.
+              Standart plan kotasından muafsınız. Günlük ve dakikalık güvenlik sınırları ile sağlayıcı kotaları geçerlidir. Kalan hakkınızı Noblerai’de görebilirsiniz.
             </p>
           </div>
         ) : (

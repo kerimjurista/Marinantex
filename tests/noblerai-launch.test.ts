@@ -57,3 +57,7 @@ it('redacts labelled address and protects calendar details',()=>{
  expect(redactDocument('Adres: Örnek il')).not.toContain('Örnek');
  expect(calendarFile('2026-12-20T13:00:00+03:00','test')).toContain('20261220T100000Z');
 });
+import {historyLabels} from '../lib/hukuk-ai/local-tools';
+it('filters exact anonymous case codes and Turkish tags',()=>{
+ expect(historyLabels('Süre #İhtar +Dosya-7 +90 düz#metin')).toEqual(['#ihtar','+dosya-7']);
+});

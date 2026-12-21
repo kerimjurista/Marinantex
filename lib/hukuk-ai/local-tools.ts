@@ -25,3 +25,6 @@ export function calendarFile(iso:string,id:string){
  'UID:'+id.replace(/[^a-z0-9-]/gi,'')+'@lexlieu','DTSTAMP:'+stamp(new Date()),'DTSTART:'+stamp(start),
  'DTEND:'+stamp(new Date(start.getTime()+3600000)),'SUMMARY:Takvim kaydı','END:VEVENT','END:VCALENDAR',''].join('\r\n');
 }
+export function historyLabels(title:string):string[]{
+ return title.toLocaleLowerCase('tr-TR').split(/\s+/u).filter(s=>/^[#+]\p{L}[\p{L}\d_-]{0,29}$/u.test(s));
+}

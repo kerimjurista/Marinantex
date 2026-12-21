@@ -1,6 +1,7 @@
 'use client';
 import {legalContext} from '@/lib/hukuk-ai/laws';
-import {exportText} from '@/lib/hukuk-ai/guard';
+import {historyLabels} from '@/lib/hukuk-ai/local-tools';
+import {sanitizeCitations,exportText} from '@/lib/hukuk-ai/guard';
 import {ReadAnswer,Compare} from './local-tools';
 import {redactDocument} from '@/lib/hukuk-ai/local-tools';
 import {Review} from './answer';
@@ -145,6 +146,7 @@ export function Workspace({
     [docs, setDocs] = useState<Doc[]>([]);
   const [thread, setThread] = useState(''),
     [search, setSearch] = useState(''),
+    [tag,setTag]=useState(''), [caseCode,setCaseCode]=useState(''),
     [archive, setArchive] = useState(false);
   const [draft, setDraft] = useState(''),
     [mode, setMode] = useState(modes[0]),
@@ -371,7 +373,7 @@ export function Workspace({
       const data = id ? await request({ action: 'open', thread: id }) : { turns: [], docs: [] };
       clear();
       setThread(id);
-      setTurns(data.turns);
+      setTurns(data.turns.map((t:Turn)=>({...t,answer:sanitizeCitations(t.answer)})));
       setDocs(data.docs);
       setDocId(data.docs[0]?.id || '');
       if (!id) input.current?.focus();
@@ -389,7 +391,7 @@ export function Workspace({
     }
     const changes: Record<string, unknown> = {};
     if (op === 'rename') {
-      const title = prompt('Sohbet adı', t.title)?.trim();
+      const title = prompt('Sohbet adı · İsterseniz #etiket ve +dosyakodu ekleyin. Yalnız anonim kod kullanın.', t.title)?.trim();
       if (!title) return;
       changes.title = title;
     }
@@ -415,7 +417,7 @@ export function Workspace({
       const extracted = await (await import('@/lib/hukuk-ai/files')).extract(f);
       const content = redactDocument(extracted);
       setFile({ name: f.name, content });
-      setPreview(content!==extracted);
+      setPreview(content!==extracted || /\[[^\]]*(?:MASKEL|DOSYA|PASAPORT)/i.test(content));
       setNote(
         sensitive(content)
           ? 'Belgede hassas bilgi olabilir. Önizle’den kontrol edip düzenleyin.'
@@ -596,11 +598,13 @@ export function Workspace({
     const result = groups.map(() => [] as Thread[]);
     const needle = search.trim().toLocaleLowerCase('tr');
     for (const t of threads) {
-      if (t.archived === archive && t.title.toLocaleLowerCase('tr').includes(needle))
+      const labels=historyLabels(t.title);
+      if ((!tag || labels.includes(tag)) && (!caseCode || labels.includes(caseCode)) && t.archived === archive && t.title.toLocaleLowerCase('tr').includes(needle))
         result[group(t, today)].push(t);
     }
     return result;
-  }, [archive, search, threads, today]);
+  }, [archive, search, threads, today,tag,caseCode]);
+  const labels=useMemo(()=>Array.from(new Set(threads.flatMap(t=>historyLabels(t.title)))).sort(),[threads]);
   const toggle = (s: string) => setPanel((p) => (p === s ? '' : s));
   const all = turns.map((t) => 'Siz\n' + t.question + '\n\nNoblerai\n' + exportText(t.answer)).join('\n\n');
   const actions = (text: string) => (
@@ -741,6 +745,18 @@ export function Workspace({
                 onChange={(e) => setSearch(e.target.value)}
               />
             </label>
+            <details>
+              <summary>Etiket ve dosya {tag} {caseCode}</summary>
+              <small>Adını değiştir ile #etiket ve +dosyakodu ekleyin. Yalnız anonim kod kullanın.</small>
+              <select aria-label="Etiket" value={tag} onChange={e=>setTag(e.target.value)}>
+                <option value="">Tüm etiketler</option>
+                {labels.filter(s=>s.startsWith('#')).map(s=><option key={s}>{s}</option>)}
+              </select>
+              <select aria-label="Dosya kodu" value={caseCode} onChange={e=>setCaseCode(e.target.value)}>
+                <option value="">Tüm dosya kodları</option>
+                {labels.filter(s=>s.startsWith('+')).map(s=><option key={s}>{s}</option>)}
+              </select>
+            </details>
             <button onClick={() => setArchive(!archive)}>
               <Archive />
               {archive ? 'Tüm sohbetlere dön' : 'Arşiv'}
