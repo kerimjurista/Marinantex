@@ -698,7 +698,7 @@ function DashboardTasksPageContent() {
                   {filteredTasks.length === 0 ? (
                     <tr>
                       <td colSpan={8} className="px-4 py-8 text-center text-sm text-slate-500">
-                        Filtreye uygun görev bulunamadı.
+                        Filtreye uygun görev bulunamadı. <button type="button" className="underline" onClick={()=>openCreateModal('quick')}>Görev ekle</button>
                       </td>
                     </tr>
                   ) : (

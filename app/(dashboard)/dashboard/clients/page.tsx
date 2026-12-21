@@ -520,7 +520,7 @@ export default function ClientsPage() {
                     {filteredClients.length === 0 ? (
                       <tr>
                         <td colSpan={5} className="px-4 py-8 text-center text-sm text-slate-500">
-                          Müvekkil bulunamadı.
+                          Müvekkil bulunamadı. <button type="button" className="underline" onClick={()=>setInviteModalOpen(true)}>Müvekkil ekle</button>
                         </td>
                       </tr>
                     ) : (

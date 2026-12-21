@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { NobleraiPreferences } from '@/components/settings/noblerai-preferences';
 import { useGuest } from './context';
+import {AccountTools} from '@/components/settings/account-tools';
 import { AppearanceSettingsPanel } from '@/components/settings/appearance-settings-panel';
 
 const currency = new Intl.NumberFormat('tr-TR', {style:'currency',currency:'TRY'});
@@ -31,7 +32,7 @@ export function Personal({ route }: { route: string }) {
       setMessage('Tarayıcı depolaması kullanılamıyor.');
     }
   }
-  if (route === 'settings') return <AppearanceSettingsPanel />;
+  if (route === 'settings') return <><AccountTools/><AppearanceSettingsPanel /></>;
   return (
     <div className="space-y-4">
     <section className="folio">

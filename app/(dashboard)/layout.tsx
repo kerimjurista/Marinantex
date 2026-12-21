@@ -57,6 +57,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </>
         )}
       </div>
+      {!isImmersiveRoute&&<nav aria-label="Hızlı gezinme" className="fixed inset-x-0 bottom-0 z-20 flex justify-around border-t bg-[var(--surface)] py-3 text-xs md:hidden print:hidden">
+        <a href="/dashboard">Özet</a><a href="/dashboard/calendar">Takvim</a><a href="/dashboard/tasks">Görevler</a><a href="/tools/hukuk-ai">Noblerai</a>
+      </nav>}
     </div>
   );
 }

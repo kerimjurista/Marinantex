@@ -213,7 +213,7 @@ export function DashboardSidebar() {
               )}
             >
               {isSidebarOpen ? (
-                <ThemeToggle />
+                <details><summary className="cursor-pointer text-sm">Görünüm</summary><ThemeToggle /></details>
               ) : (
                 <ThemeToggle
                   compact

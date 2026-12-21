@@ -1254,7 +1254,7 @@ function CasesPageContent() {
                     {filteredCases.length === 0 ? (
                       <tr>
                         <td colSpan={7} className="px-4 py-8 text-center text-sm text-slate-500">
-                          Filtreye uygun dosya bulunamadı.
+                          Filtreye uygun dosya bulunamadı. <button type="button" className="underline" onClick={()=>setCreateCaseModalOpen(true)}>Dosya ekle</button>
                         </td>
                       </tr>
                     ) : (

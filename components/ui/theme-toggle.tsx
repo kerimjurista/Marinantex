@@ -80,6 +80,7 @@ export function ThemeToggle({ compact = false, className }: ThemeToggleProps) {
           'hover:bg-[color-mix(in_srgb,var(--main-surface-2,var(--surface)),var(--accent)_10%)]',
           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring,var(--primary))]',
         )}
+        aria-label={settings.contrastLevel==='high'?'Yüksek kontrastı kapat ve normal görünüme dön':'Okunabilirlik için yüksek kontrastı aç'}
         title="Kontrast seviyesini değiştir"
       >
         Kontrast: {settings.contrastLevel === 'high' ? 'Yüksek' : 'Normal'}

@@ -18,7 +18,7 @@ async function image(file:File){
 export function IssueReport(){
  const [show,set]=useState(false),[busy,wait]=useState(false),[message,say]=useState('');
  return <>
- <button type="button" className="fixed bottom-2 left-2 z-30 rounded-md border bg-white px-2 py-1 text-xs text-slate-800 shadow-sm print:hidden" onClick={()=>{say('');set(true)}}>Hata bildir</button>
+ <button type="button" className="fixed bottom-14 md:bottom-2 left-2 z-30 rounded-md border bg-white px-2 py-1 text-xs text-slate-800 shadow-sm print:hidden" onClick={()=>{say('');set(true)}}>Hata bildir</button>
  {show&&<WorkspaceDialog label="Hata bildir" busy={busy} close={()=>set(false)}>
  <form className="grid w-full max-w-md gap-4 rounded-xl bg-white p-6 text-slate-900" onSubmit={async e=>{
  e.preventDefault();if(busy)return;const form=e.currentTarget,data=new FormData(form);
