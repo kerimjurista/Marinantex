@@ -12,7 +12,7 @@ const CATEGORY_LABELS: Record<'Mevzuat' | 'Duyuru' | 'Ictihat' | 'Sektorel', str
   Mevzuat: 'Mevzuat',
   Duyuru: 'Duyuru',
   Ictihat: 'İçtihat',
-  Sektorel: 'Sektörel',
+  Sektorel: 'Genel',
 };
 
 const SEVERITY_LABELS: Record<'kritik' | 'orta' | 'bilgi', string> = {

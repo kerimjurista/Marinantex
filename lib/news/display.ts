@@ -1,5 +1,15 @@
 const key = (s:string) => s.trim().toLocaleLowerCase('tr-TR').replace(/[.!?…]+$/u, '').replace(/\s+/gu,' ');
 
+// Özet yerine sayfa menüsünden veya ek dosya adından gelen metinler.
+const PAGE_CHROME = /^ek dosya:|^merkezler ve komisyonlar/u;
+
+// Başlık ve kurum adı çıkarıldığında geriye bilgi kalmayan cümle, kullanıcıya yeni bir şey söylemez.
+export function repeatsHeadline(sentence:string, title:string, source:string){
+  const text=key(sentence);
+  return PAGE_CHROME.test(text) || (text.includes(key(title)) &&
+    text.replaceAll(key(title),' ').replaceAll(key(source),' ').trim().length<25);
+}
+
 export function newsCopy(headline:string, text:string, source:string){
   const parts=headline.split(/\s+[–—-]\s+/u);
   while(parts.length>1 && key(parts[parts.length-1])===key(source))parts.pop();
@@ -8,7 +18,7 @@ export function newsCopy(headline:string, text:string, source:string){
   const seen = new Set([key(title),key(headline),key(source),key('Kaynak kurum: '+source)]);
   const sentences = text.split(/(?<=[.!?…])\s+/u).filter(sentence=>{
     const id=key(sentence);
-    if(!id || seen.has(id))return false;
+    if(!id || seen.has(id) || repeatsHeadline(sentence,title,source))return false;
     seen.add(id);
     return true;
   });
