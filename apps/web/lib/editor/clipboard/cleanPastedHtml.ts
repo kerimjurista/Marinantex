@@ -4,6 +4,7 @@ import { cssColorToHex, cssLengthToPx, parseLineHeight } from "../udf/units";
 const FONT_TAG_SIZES_PT = [8, 10, 12, 14, 18, 24, 36];
 
 const ALIGNMENTS = new Set(["left", "center", "right", "justify"]);
+const BLOCK_ELEMENTS = "p,h1,h2,h3,h4,h5,h6,div,ul,ol,li,table,blockquote,pre,hr";
 const REMOVED_ELEMENTS = "style,script,meta,link,title,xml,iframe,object";
 
 /** Bir öğenin yalnızca editörün taşıyabildiği biçimlerini bırakır. */
@@ -56,6 +57,15 @@ function writeStyle(element: HTMLElement, style: Record<string, string>) {
 
 function unwrap(element: Element) {
   element.replaceWith(...Array.from(element.childNodes));
+}
+
+/** Paragrafın kendisine yazılmış kalın, eğik, yazı tipi gibi biçimleri içindeki metne taşır. */
+function moveTextStyleInside(block: HTMLElement, style: Record<string, string>, doc: Document) {
+  if (!Object.keys(style).length || !block.textContent?.trim() || block.querySelector(BLOCK_ELEMENTS)) return;
+  const span = doc.createElement("span");
+  writeStyle(span, style);
+  span.append(...Array.from(block.childNodes));
+  block.append(span);
 }
 
 function convertFontTag(element: Element, doc: Document) {
@@ -121,6 +131,7 @@ export function cleanPastedHtml(html: string): string {
     const style = readStyle(element);
     const align = element.getAttribute("align")?.toLowerCase();
     if (/^(p|h[1-6]|div|li)$/.test(tag)) {
+      moveTextStyleInside(element, cleanInlineStyle(style), doc);
       writeStyle(element, cleanBlockStyle({ ...(align ? { "text-align": align } : {}), ...style }));
     } else if (tag !== "img") {
       writeStyle(element, cleanInlineStyle(style));

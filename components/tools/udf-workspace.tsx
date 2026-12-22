@@ -41,9 +41,9 @@ const NEW_NAME = 'Yeni belge';
 const TIME = new Intl.DateTimeFormat('tr-TR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Istanbul' });
 
 /** Editör yalnızca gövdeyi döndürür; sayfa ayarları ve açılan dosyanın anteti geri eklenir. */
-function withPageData(content: JSONContent, pageMeta: DocumentPageMeta | null, opened?: JSONContent): JSONContent {
+function withPageData(content: JSONContent, pageMeta: DocumentPageMeta | null | undefined, opened?: JSONContent): JSONContent {
   const udfSource = (opened as { udfSource?: UdfSource } | undefined)?.udfSource;
-  return { ...content, pageMeta, ...(udfSource ? { udfSource } : {}) } as JSONContent;
+  return { ...content, pageMeta: pageMeta ?? null, ...(udfSource ? { udfSource } : {}) } as JSONContent;
 }
 
 const DATE_TIME = new Intl.DateTimeFormat('tr-TR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Istanbul' });
@@ -85,7 +85,8 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
   const [caseId, setCaseId] = useState('');
   const editorRef = useRef<Editor | null>(null);
   const contentRef = useRef<JSONContent>(EMPTY_CONTENT);
-  const pageMetaRef = useRef<DocumentPageMeta | null>(null);
+  /** Editör ilk ayarları bildirene kadar undefined; varsayılan ayarlar null olarak gelir. */
+  const pageMetaRef = useRef<DocumentPageMeta | null | undefined>(undefined);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const draftTimer = useRef<number | null>(null);
   const nameRef = useRef(name);
@@ -96,7 +97,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     if (draftTimer.current) window.clearTimeout(draftTimer.current);
     editorRef.current = null;
     contentRef.current = next.content;
-    pageMetaRef.current = null;
+    pageMetaRef.current = undefined;
     changedRef.current = false;
     setName(next.name);
     setStatus('');
@@ -186,7 +187,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     (meta: DocumentPageMeta | null) => {
       const previous = pageMetaRef.current;
       pageMetaRef.current = meta;
-      if (!previous || JSON.stringify(previous) === JSON.stringify(meta)) return;
+      if (previous === undefined || JSON.stringify(previous) === JSON.stringify(meta)) return;
       changedRef.current = true;
       saveDraft();
     },
