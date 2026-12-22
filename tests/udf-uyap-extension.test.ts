@@ -7,6 +7,7 @@ type Evrak = {
   readList: (data: unknown) => Item[];
   pageTotal: (data: unknown) => number;
   nameAll: (items: Item[]) => Array<Item & { unique: boolean }>;
+  listPages: (pages: Map<number, Item[]>) => Item[];
   isPresent: (item: Item, names: string[]) => boolean;
   refusal: (usage: { count: number; locked: boolean; last: number; dosyaId?: string }, dosyaId: string, now: number) => string;
   isSignedOut: (status: number, redirected: boolean, code: string | null) => boolean;
@@ -37,6 +38,13 @@ describe("UYAP eklentisi evrak listesi", () => {
     ]);
     expect(items.map((item) => item.name)).toEqual(["Karar", "Ek", "Ek (2)"]);
     expect(items.map((item) => evrak.isPresent(item, ["Karar.udf", "Ek.udf", "Ek (2).pdf"]))).toEqual([true, false, false]);
+  });
+
+  it("sonradan okunan sayfa önceki evrakın adını değiştirmez", () => {
+    const pages = new Map([[2, [{ id: "eski", date: "", name: "Karar" }]]]);
+    expect(evrak.listPages(pages).map((item) => item.name)).toEqual(["Karar"]);
+    pages.set(1, [{ id: "yeni", date: "", name: "Karar" }]);
+    expect(evrak.listPages(pages).map((item) => [item.id, item.name])).toEqual([["yeni", "Karar (2)"], ["eski", "Karar"]]);
   });
 
   it("dosya türünü addan, yoksa içerikten bulur", () => {

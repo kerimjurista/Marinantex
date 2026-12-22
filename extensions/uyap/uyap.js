@@ -1,7 +1,7 @@
 // UYAP Avukat Portal sekmesinde çalışır. Kullanıcının kendi oturumunu kullanır; şifre, e-imza veya çerez okumaz.
 // Yalnızca kullanıcı düğmeye basınca, açık olan dosyada seçtiği evrak için ve sırayla istek gönderir.
 
-const { readList, pageTotal, nameAll, isPresent, extension, refusal, isSignedOut } = globalThis.LexlieuEvrak;
+const { readList, pageTotal, listPages, isPresent, extension, refusal, isSignedOut } = globalThis.LexlieuEvrak;
 
 /** UYAP'a yük bindirmemek içindir, gevşetmeyin. Sayılar bizim seçimimizdir, UYAP'ın yayımladığı bir sınır yoktur. */
 const WAIT_MS = 4000;
@@ -74,10 +74,7 @@ async function loadMissingPages(file) {
   }
 }
 
-const listed = (file) => {
-  const byId = new Map([...file.pages].sort(([a], [b]) => a - b).flatMap(([, items]) => items).map((item) => [item.id, item]));
-  return nameAll([...byId.values()]);
-};
+const listed = (file) => listPages(file.pages);
 
 /** Belgeyi indirir. UYAP'ta yüklü olmayan evrak için null döner. */
 async function download(file, item) {

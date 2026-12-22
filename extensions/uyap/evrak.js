@@ -46,6 +46,20 @@
     });
   }
 
+  /** Adlar sayfaların okunma sırasına göre verilir; sonradan okunan sayfa önceki adları değiştirmez. Liste sayfa sırasındadır. */
+  function listPages(pages) {
+    const pageOf = new Map();
+    const items = [];
+    for (const [page, rows] of pages) {
+      for (const row of rows) {
+        if (pageOf.has(row.id)) continue;
+        pageOf.set(row.id, page);
+        items.push(row);
+      }
+    }
+    return nameAll(items).sort((a, b) => pageOf.get(a.id) - pageOf.get(b.id));
+  }
+
   /** Davada bu adla belge varsa yeniden indirmeye gerek yoktur. */
   const isPresent = (item, fileNames) => item.unique && fileNames.some((name) => name.replace(/\.[^.]*$/, '') === item.name);
 
@@ -77,5 +91,5 @@
   /** Oturumun kapanması bir ret değildir, günlük kilit koymaz. */
   const isSignedOut = (status, redirected, code) => redirected || status === 401 || ['PRTL_GNL_10000-2', 'PRTL_GNL_10002'].includes(code);
 
-  globalThis.LexlieuEvrak = { readList, pageTotal, nameAll, isPresent, extension, refusal, isSignedOut };
+  globalThis.LexlieuEvrak = { readList, pageTotal, nameAll, listPages, isPresent, extension, refusal, isSignedOut };
 })();
