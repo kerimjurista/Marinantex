@@ -62,7 +62,14 @@ function findRanges(text: string, { kinds, words }: MaskOptions): Range[] {
     add("word", new RegExp(`(?<![\\p{L}\\d])${escapeRegExp(term).replaceAll(/\s+/g, "\\s+")}(?![\\p{L}\\d])`, "gu"), lower);
   }
   ranges.sort((a, b) => a.start - b.start || b.end - a.end);
-  return ranges.filter((range, index) => !ranges.slice(0, index).some((other) => other.end > range.start));
+  // Örtüşen eşleşmeler birleşir; biri atılırsa ötekinin taşan kısmı açıkta kalır.
+  const merged: Range[] = [];
+  for (const range of ranges) {
+    const previous = merged[merged.length - 1];
+    if (previous && range.start < previous.end) previous.end = Math.max(previous.end, range.end);
+    else merged.push(range);
+  }
+  return merged;
 }
 
 /** Biçimi farklı parçalara bölünmüş metinde de çalışır: eşleşme birden çok parçaya yayılabilir. */
@@ -87,11 +94,11 @@ function maskSegments(segments: string[], options: MaskOptions, counts?: MaskRes
   return output;
 }
 
-export function maskText(text: string, options: MaskOptions): string {
-  return maskSegments([text], options)[0] ?? "";
+export function maskText(text: string, options: MaskOptions, counts?: MaskResult["counts"]): string {
+  return maskSegments([text], options, counts)[0] ?? "";
 }
 
-function maskBlocks(blocks: BlockNode[], options: MaskOptions, counts: MaskResult["counts"]) {
+function maskBlocks(blocks: BlockNode[], options: MaskOptions, counts?: MaskResult["counts"]) {
   for (const paragraph of blockParagraphs(blocks)) {
     const segments = paragraph.inlines.map((inline) => (inline.kind === "text" ? inline.text : inline.kind === "tab" ? "\t" : "\n"));
     const masked = maskSegments(segments, options, counts);
@@ -130,15 +137,20 @@ export function maskPersonalData(source: JSONContent, options: MaskOptions): Mas
   visit(content);
 
   const root = content as { udfSource?: UdfSource; pageMeta?: Record<string, unknown> | null };
-  for (const part of [root.udfSource?.header, root.udfSource?.footer].filter((item): item is UdfPagePart => Boolean(item))) {
-    maskBlocks(part.blocks, options, counts);
-    hasImages ||= part.blocks.some((block) => block.kind === "image");
-  }
-  // Antetin düz metin karşılığı iki yerde durur; ikisi aynı kalmazsa antetin biçimi kaybolur.
-  for (const page of [root.udfSource?.page as Record<string, unknown> | undefined, root.pageMeta]) {
-    for (const key of ["headerText", "footerText"]) {
-      if (page && typeof page[key] === "string") page[key] = maskText(page[key], options);
+  for (const name of ["header", "footer"] as const) {
+    const key = `${name}Text` as const;
+    const part: UdfPagePart | undefined = root.udfSource?.[name];
+    const page = root.udfSource?.page;
+    const live = root.pageMeta?.[key];
+    // Menüden değiştirilen antet dosyadakinin yerine geçer; sayım belgede görünene göredir.
+    const replaced = typeof live === "string" && (!part || live !== page?.[key]);
+    if (part) {
+      maskBlocks(part.blocks, options, replaced ? undefined : counts);
+      hasImages ||= part.blocks.some((block) => block.kind === "image");
     }
+    // Düz metin karşılığı iki yerde durur; ikisi aynı kalmazsa antetin biçimi kaybolur.
+    if (page?.[key]) page[key] = maskText(page[key], options);
+    if (root.pageMeta && typeof live === "string") root.pageMeta[key] = maskText(live, options, replaced ? counts : undefined);
   }
   return { content, counts, hasImages };
 }

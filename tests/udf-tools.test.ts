@@ -3,7 +3,7 @@ import { applyLetterhead, buildLetterhead, exportUdfFromEditorJson, importUdfArc
 import { checkDocument } from "@/apps/web/lib/editor/review/checkDocument";
 import { compareDocuments } from "@/apps/web/lib/editor/review/compareDocuments";
 import { isValidIban, isValidTcNumber } from "@/apps/web/lib/editor/review/identifiers";
-import { maskPersonalData } from "@/apps/web/lib/editor/review/maskPersonalData";
+import { maskPersonalData, maskText } from "@/apps/web/lib/editor/review/maskPersonalData";
 import { DOCUMENT_TEMPLATES, fillTemplate } from "@/lib/udf/templates";
 
 const doc = (...lines: string[]) => ({
@@ -83,6 +83,24 @@ describe("kişisel veri gizleme", () => {
     const { contentXml } = exportUdfFromEditorJson(content);
     expect(contentXml).toContain("***** HUKUK\n*****\n");
     expect(contentXml).toContain('bold="true"');
+  });
+
+  it("örtüşen ifadelerin tamamını gizler", () => {
+    expect(maskText("Ali Veli Can geldi", { kinds: [], words: ["Ali Veli", "Veli Can"] })).toBe("***** geldi");
+  });
+
+  it("menüden yazılan antetteki bilgiyi bir kez sayar", () => {
+    const options = { kinds: ["email" as const], words: [] };
+    const typed = { ...doc("metin"), pageMeta: { headerText: "a.b@ornek.com", footerText: "" } };
+    const result = maskPersonalData(typed, options);
+    expect(result.counts.email).toBe(1);
+    expect(JSON.stringify(result.content)).not.toContain("a.b@");
+    const letterhead = buildLetterhead({ officeName: "a.b@ornek.com", details: "", alignment: "left", logo: null, firstPageOnly: false, footerText: "", numbering: "none" });
+    const applied = applyLetterhead(doc("metin"), letterhead) as { pageMeta: Record<string, unknown> };
+    expect(maskPersonalData(applied, options).counts.email).toBe(1);
+    const replaced = maskPersonalData({ ...applied, pageMeta: { ...applied.pageMeta, headerText: "c.d@ornek.com e.f@ornek.com" } } as never, options);
+    expect(replaced.counts.email).toBe(2);
+    expect(JSON.stringify(replaced.content)).not.toContain("@");
   });
 });
 
