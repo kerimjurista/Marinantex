@@ -655,8 +655,9 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
       )}
 
       {document && (
-        // Gömülü editör tablo çizgisini ve liste numarasını kendisi göstermez. Araç çubuğu sayfa başlığının altında sabit kalır.
-        <div className="[&_[data-simple-toolbar]]:top-[76px] [&_.ProseMirror_td]:border [&_.ProseMirror_td]:border-slate-300 [&_.ProseMirror_td]:px-2 [&_.ProseMirror_td]:py-1 [&_.ProseMirror_td]:align-top [&_.ProseMirror_th]:border [&_.ProseMirror_th]:border-slate-300 [&_.ProseMirror_th]:px-2 [&_.ProseMirror_th]:py-1 [&_.ProseMirror_ol]:list-decimal [&_.ProseMirror_ol]:pl-7 [&_.ProseMirror_ul:not([data-type=taskList])]:list-disc [&_.ProseMirror_ul]:pl-7">
+        // Gömülü editör tablo çizgisini ve liste numarasını kendisi göstermez. Araç çubuğu sayfa başlığının altında sabit kalır;
+        // tek satır olduğu için telefonda da kalır (globals.css orada yapışan çubukları kapatır, !sticky bunu geri açar).
+        <div className="[&_[data-simple-toolbar]]:!sticky [&_[data-simple-toolbar]]:top-[76px] [&_.ProseMirror_td]:border [&_.ProseMirror_td]:border-slate-300 [&_.ProseMirror_td]:px-2 [&_.ProseMirror_td]:py-1 [&_.ProseMirror_td]:align-top [&_.ProseMirror_th]:border [&_.ProseMirror_th]:border-slate-300 [&_.ProseMirror_th]:px-2 [&_.ProseMirror_th]:py-1 [&_.ProseMirror_ol]:list-decimal [&_.ProseMirror_ol]:pl-7 [&_.ProseMirror_ul:not([data-type=taskList])]:list-disc [&_.ProseMirror_ul]:pl-7">
           <style>{EDITOR_STYLE}</style>
           <EditorUnified
             key={document.key}

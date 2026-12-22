@@ -89,7 +89,9 @@ export function AuthCinematicShell({
           <div className="flex justify-center">
             <div className="inline-flex flex-col items-center gap-1.5 px-1 py-1">
               <Logo width={44} height={44} className="h-9 w-9" priority />
+              {/* Ad, logonun alt metninde okunur; harfler yalnız görseldir. */}
               <span
+                aria-hidden="true"
                 className="inline-flex items-center text-[1.02rem] font-semibold leading-none tracking-[0.04em] [text-shadow:0_1px_0_rgba(255,255,255,0.2)]"
                 style={{ fontFamily: 'var(--font-sans)' }}
               >

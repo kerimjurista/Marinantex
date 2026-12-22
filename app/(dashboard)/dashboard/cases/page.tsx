@@ -151,7 +151,9 @@ function CasesPageContent() {
 
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | CaseStatus>('all');
-  const [quickView, setQuickView] = useState<'all' | 'open' | 'active' | 'updated_this_week' | 'high_risk'>('all');
+  const [quickView, setQuickView] = useState<'all' | 'open' | 'active' | 'updated_this_week' | 'high_risk'>(
+    () => (searchParams?.get('view') === 'high_risk' ? 'high_risk' : 'all'),
+  );
   const [sortBy, setSortBy] = useState<'updated_desc' | 'updated_asc' | 'title_asc'>('updated_desc');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);

@@ -1,3 +1,4 @@
+import { legalSources } from '@/lib/legal-sources';
 import Markdown from 'markdown-it';
 import { unverified } from './guard';
 const md = new Markdown({ html: false, linkify: false, breaks: true });
@@ -39,9 +40,9 @@ export function statuteUrl(no: string, n: string) {
     : 'https://www.mevzuat.gov.tr/mevzuat?MevzuatNo=' + no + '&MevzuatTur=1&MevzuatTertip=5';
 }
 export function courtUrl(label: string) {
-  if (/^Danıştay/u.test(label)) return 'https://karararama.danistay.gov.tr/';
-  if (/^Anayasa/u.test(label)) return 'https://kararlarbilgibankasi.anayasa.gov.tr/';
-  return 'https://karararama.yargitay.gov.tr/';
+  if (/^Danıştay/u.test(label)) return legalSources.danistay.url;
+  if (/^Anayasa/u.test(label)) return legalSources.anayasa.url;
+  return legalSources.yargitay.url;
 }
 export type Citation = { label: string; url: string; verified: boolean };
 export function citations(text: string): Citation[] {
@@ -103,6 +104,6 @@ md.renderer.rules.text = (tokens, index, _options, env: Env) => {
       courtSeen = courtUrl(label);
       return link(courtSeen, label);
     })
-    .replaceAll(unverified, () => badge(env, 'karar', false, courtSeen || 'https://karararama.yargitay.gov.tr/'));
+    .replaceAll(unverified, () => badge(env, 'karar', false, courtSeen || legalSources.yargitay.url));
 };
 export const renderAnswer = (text: string, labels = false) => md.render(text, { seen: new Set<string>(), labels } satisfies Env);

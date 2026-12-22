@@ -149,16 +149,10 @@ export function SignupForm({ inviteToken, prefilledEmail, prefilledFullName, pre
       {localError ? <p className="text-sm text-[var(--warning)]">{localError}</p> : null}
       {state.error ? <p className="text-sm text-[var(--warning)]">{state.error}</p> : null}
 
-      <div className="flex flex-wrap items-center gap-3">
-        {needsCheck && (
-          <div className="min-w-0 flex-[1_1_300px]">
-            <BotCheck action="signup" cycle={state} onToken={setProof} />
-          </div>
-        )}
-        <Button type="submit" className="auth-cta flex-[1_0_6rem]" disabled={isPending || (needsCheck && !proof)}>
-          {isPending ? 'Kaydediliyor…' : 'Kayıt Ol'}
-        </Button>
-      </div>
+      <BotCheck action="signup" cycle={state} onToken={setProof} />
+      <Button type="submit" className="auth-cta w-full" disabled={isPending || (needsCheck && !proof)}>
+        {isPending ? 'Kaydediliyor…' : 'Kayıt Ol'}
+      </Button>
     </form>
   );
 }

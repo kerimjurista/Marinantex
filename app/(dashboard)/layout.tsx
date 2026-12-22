@@ -7,6 +7,7 @@ import { DashboardHeader } from '@/components/layout/dashboard-header';
 import { DashboardSidebar } from '@/components/layout/dashboard-sidebar';
 
 import { CommandPalette } from '@/components/ui/command-palette';
+import { cn } from '@/lib/utils';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -41,7 +42,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <DashboardSidebar />
       </Suspense>
 
-      <div className={`app-main-pane flex min-w-0 flex-1 flex-col ${isImmersiveRoute ? 'max-md:pt-14' : ''}`}>
+      <div className={cn('app-main-pane flex min-w-0 flex-1 flex-col', isImmersiveRoute && 'max-md:pt-14')}>
         {isImmersiveRoute ? (
           <main className="app-main-content flex min-h-0 flex-1 p-0">
             <div className="h-full min-h-0 w-full">{children}</div>
@@ -57,7 +58,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </>
         )}
       </div>
-      {!isImmersiveRoute&&<nav aria-label="Hızlı gezinme" className="fixed inset-x-0 bottom-0 z-20 flex justify-around border-t bg-[var(--surface)] py-3 text-xs md:hidden print:hidden">
+      {!isImmersiveRoute&&<nav aria-label="Hızlı gezinme" className="quick-nav fixed inset-x-0 bottom-0 z-20 flex justify-around border-t bg-[var(--surface)] py-3 pr-24 text-xs md:hidden print:hidden">
         <a href="/dashboard">Özet</a><a href="/dashboard/calendar">Takvim</a><a href="/dashboard/tasks">Görevler</a><a href="/tools/hukuk-ai">Noblerai</a>
       </nav>}
     </div>

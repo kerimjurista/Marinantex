@@ -5970,7 +5970,7 @@ export default function EditorUnified({
           ) : null}
         </div>
 
-        <div className="flex w-full items-center gap-2 md:ml-auto md:w-auto">
+        <div className="flex w-full flex-wrap items-center gap-2 md:ml-auto md:w-auto md:flex-nowrap">
           <div className="inline-flex h-9 shrink-0 overflow-hidden rounded-lg border border-slate-300 bg-white md:h-8">
             <button
               type="button"

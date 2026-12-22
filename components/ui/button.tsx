@@ -102,10 +102,10 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         title={normalizedTitle}
         aria-label={normalizedAriaLabel}
         className={cn(
-          'inline-flex select-none items-center justify-center gap-2 rounded-[var(--radius-sm)] text-sm font-semibold tracking-[0.01em]',
+          'ui-button inline-flex select-none items-center justify-center gap-2 rounded-[var(--radius-sm)] text-sm font-semibold tracking-[0.01em]',
           'transition-all duration-200',
           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring,var(--primary))] focus-visible:ring-offset-2 focus-visible:ring-offset-transparent',
-          'disabled:pointer-events-none disabled:opacity-50',
+          'disabled:pointer-events-none',
           variantClasses[variant],
           sizeClasses[size],
           className,

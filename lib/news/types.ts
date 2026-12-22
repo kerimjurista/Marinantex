@@ -14,6 +14,8 @@ export type LiveNewsItem = {
   source: string;
   sourceUrl: string;
   publishedAt: string;
+  // Yalnız kaynağın kendi sayfasında veya adresinde yazan tarih doğrulanmış sayılır; arama servisinin tarihi sayılmaz.
+  dateVerified: boolean;
   updatedAt?: string;
   category: NewsCategory;
   severity: NewsSeverity;
