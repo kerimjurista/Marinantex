@@ -7,6 +7,7 @@ import type {
   ImageData,
   InlineNode,
   InlineStyle,
+  PageMarginsPt,
   ParagraphNode,
   TableNode,
   UdfPagePart,
@@ -80,6 +81,7 @@ function paragraphAttrs(paragraph: ParagraphNode, isFirst: boolean, isLast: bool
     const { kind, attrs: listAttrs } = paragraph.list;
     attrs.push(
       ...Object.entries({ ...defaultListAttrs(kind), ...listAttrs }).map(([name, value]) => `${name}="${escAttr(value)}"`),
+      ...(paragraph.indentRight ? [`RightIndent="${formatNumber(pxToPt(paragraph.indentRight))}"`] : []),
       `${kind === "bullet" ? "Bulleted" : "Numbered"}="true" ListLevel="1" ListId="${listId}"`,
       ...spacingAttrs(paragraph, isFirst, isLast),
     );
@@ -256,13 +258,25 @@ function rawAttrs(attrs: Record<string, string>): string {
     .join("");
 }
 
-/** Açılan dosyanın tam kenar boşlukları, yoksa editördeki hazır ayar (pt). */
-export function pageMarginsPt({ page, source }: DocModel) {
+export const MARGIN_LIMITS_PT = { min: 10, max: 250 };
+
+/** Kayıtlı sayfa ayarındaki elle verilmiş kenar boşlukları; bozuk veya eksikse yok sayılır. */
+export function readPageMargins(raw: unknown): PageMarginsPt | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const { top, right, bottom, left } = raw as Record<string, unknown>;
+  const valid = (value: unknown): value is number =>
+    typeof value === "number" && value >= MARGIN_LIMITS_PT.min && value <= MARGIN_LIMITS_PT.max;
+  return valid(top) && valid(right) && valid(bottom) && valid(left) ? { top, right, bottom, left } : undefined;
+}
+
+/** Elle verilen kenar boşlukları, yoksa açılan dosyanınkiler, o da yoksa hazır ayar (pt). */
+export function pageMarginsPt({ page, source }: Pick<DocModel, "page" | "source">): PageMarginsPt {
+  if (page?.margins) return page.margins;
   const preset = PAGE_MARGINS_PT[page?.marginPreset ?? "normal"];
   const unchanged = source && (!page || page.marginPreset === source.page.marginPreset);
   const read = (name: string) => {
     const value = Number(unchanged ? source.pageFormat[name] : undefined);
-    return value >= 10 && value <= 250 ? value : preset;
+    return value >= MARGIN_LIMITS_PT.min && value <= MARGIN_LIMITS_PT.max ? value : preset;
   };
   return {
     top: read("topMargin"),
@@ -281,14 +295,15 @@ function pageXml(page: DocPage | undefined, source: UdfSource | undefined): stri
   if (
     source &&
     Object.keys(source.pageFormat).length &&
-    (!page || (page.marginPreset === source.page.marginPreset && page.orientation === source.page.orientation))
+    (!page || (!page.margins && page.marginPreset === source.page.marginPreset && page.orientation === source.page.orientation))
   ) {
     return `<pageFormat ${rawAttrs(source.pageFormat)}/>`;
   }
-  const margin = PAGE_MARGINS_PT[page?.marginPreset ?? "normal"];
+  const preset = PAGE_MARGINS_PT[page?.marginPreset ?? "normal"];
+  const { top, right, bottom, left } = page?.margins ?? { top: preset, right: preset, bottom: preset, left: preset };
   // Java'nın PageFormat sabitleri: 1 dikey, 0 yatay.
   const orientation = page?.orientation === "landscape" ? 0 : 1;
-  return `<pageFormat mediaSizeName="1" leftMargin="${margin}" rightMargin="${margin}" topMargin="${margin}" bottomMargin="${margin}" paperOrientation="${orientation}" headerFOffset="20.0" footerFOffset="20.0" />`;
+  return `<pageFormat mediaSizeName="1" leftMargin="${formatNumber(left)}" rightMargin="${formatNumber(right)}" topMargin="${formatNumber(top)}" bottomMargin="${formatNumber(bottom)}" paperOrientation="${orientation}" headerFOffset="20.0" footerFOffset="20.0" />`;
 }
 
 const PAGE_NUMBER_ATTRS: Record<string, string> = {

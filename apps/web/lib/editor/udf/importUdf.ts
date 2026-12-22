@@ -336,6 +336,7 @@ function paragraphToTiptapNode(paragraph: ParagraphNode): JSONContent {
   const layout = {
     textAlign: paragraph.alignment !== "left" ? paragraph.alignment : undefined,
     marginLeft: px(paragraph.indentLeft),
+    marginRight: px(paragraph.indentRight),
     textIndent: px(paragraph.firstLineIndent),
     tabStops: paragraph.tabStops,
     marginTop: px(paragraph.spaceBefore),
@@ -469,6 +470,7 @@ export function docModelToEditorJson(docModel: DocModel): JSONContent {
     showPageNumbers: page.showPageNumbers,
     pageOrientation: page.orientation,
     pageMarginPreset: page.marginPreset,
+    ...(page.margins ? { pageMargins: page.margins } : {}),
   };
   return {
     type: "doc",

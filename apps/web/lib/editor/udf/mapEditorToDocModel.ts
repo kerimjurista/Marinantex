@@ -5,6 +5,7 @@ import {
 } from "./font-normalization";
 import { defaultListAttrs, hasParenthesis, listLayout, numberTypeStyle, parseListAttrs } from "./listFormat";
 import { cssColorToHex, cssLengthToPx, isTabStops, parseLineHeight } from "./units";
+import { readPageMargins } from "./xmlBuilder";
 import type {
   BlockNode,
   DocAlignment,
@@ -300,6 +301,7 @@ function applyHeadingStyle(inlines: InlineNode[], level: unknown) {
 function paragraphLayout(attrs: Record<string, unknown>): Partial<ParagraphNode> {
   const layout = {
     indentLeft: toNumber(attrs.marginLeft),
+    indentRight: toNumber(attrs.marginRight),
     firstLineIndent: toNumber(attrs.textIndent),
     spaceBefore: toNumber(attrs.marginTop),
     spaceAfter: toNumber(attrs.marginBottom),
@@ -739,7 +741,9 @@ function readPageMeta(content: JSONContent): DocPage | undefined {
   if (raw === null) return { orientation: "portrait", marginPreset: "normal", headerText: "", footerText: "", showPageNumbers: false };
   if (!raw || typeof raw !== "object") return undefined;
   const meta = raw as Record<string, unknown>;
+  const margins = readPageMargins(meta.pageMargins);
   return {
+    ...(margins ? { margins } : {}),
     orientation: meta.pageOrientation === "landscape" ? "landscape" : "portrait",
     marginPreset:
       meta.pageMarginPreset === "narrow" || meta.pageMarginPreset === "wide"

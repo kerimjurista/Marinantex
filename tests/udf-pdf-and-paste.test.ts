@@ -6,7 +6,7 @@ import { isUdfFileName, sanitizeBaseName, stripUdfExtension } from "@/apps/web/l
 import { importUdfArchive } from "@/apps/web/lib/editor/udf/importUdf";
 import { applyLetterhead, buildLetterhead } from "@/apps/web/lib/editor/udf/letterhead";
 import { mapEditorJsonToDocModel } from "@/apps/web/lib/editor/udf/mapEditorToDocModel";
-import { createUdfPdfDocument, estimateBlocksHeightPt, formatPageNumber, keepLeadingSpaces, layoutTable, loadHeaderFonts } from "@/apps/web/lib/editor/udf/renderPdf";
+import { createUdfPdfDocument, estimateBlocksHeightPt, formatPageNumber, keepLeadingSpaces, layoutTable, loadPdfFonts } from "@/apps/web/lib/editor/udf/renderPdf";
 import { uyapContentXml, zipLikeUyap } from "./fixtures/uyap-udf";
 
 describe("UDF'den PDF'e çevirme", () => {
@@ -47,11 +47,45 @@ describe("UDF'den PDF'e çevirme", () => {
     expect(pdf).not.toContain("Helvetica");
   }, 30_000);
 
+  it("ilk satır ve sağ girintiyi uygular, yazı tiplerinin karşılığını gömer", async () => {
+    const fonts = ["Calibri", "Cambria", "Courier New"];
+    const model = mapEditorJsonToDocModel({
+      type: "doc",
+      content: [
+        { type: "paragraph", attrs: { textIndent: "48px", marginRight: "200px" }, content: [{ type: "text", text: "sözcük ".repeat(40) }] },
+        ...fonts.map((fontFamily) => ({ type: "paragraph", content: [{ type: "text", text: "Ğüşıöç", marks: [{ type: "textStyle", attrs: { fontFamily } }] }] })),
+      ],
+    });
+    const folder = path.resolve("public/fonts");
+    await loadPdfFonts(model, folder);
+    const buffer = await renderToBuffer(createUdfPdfDocument(model, "Örnek", folder));
+    for (const name of ["LexlieuHumanist", "LexlieuBook", "LexlieuMono"]) expect(buffer.toString("latin1")).toContain(name);
+    const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+    const page = await (await getDocument({ data: new Uint8Array(buffer), verbosity: 0 }).promise).getPage(1);
+    const lines = (await page.getTextContent()).items.flatMap((item) => ("str" in item && item.str.includes("sözcük") ? [{ x: item.transform[4] as number, end: (item.transform[4] as number) + item.width }] : []));
+    expect(lines[0]!.x - lines[1]!.x).toBeCloseTo(36, 0);
+    expect(Math.max(...lines.map((line) => line.end))).toBeLessThan(595.28 - 70.875 - 150 + 5);
+  }, 30_000);
+
+  it("önceki PDF'te yalnız ş ve ü geçtiyse sonrakinde s ve u kopyalanabilir kalır", async () => {
+    const folder = path.resolve("public/fonts");
+    const read = async (text: string) => {
+      const model = mapEditorJsonToDocModel({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text, marks: [{ type: "bold" }, { type: "italic" }] }] }] });
+      await loadPdfFonts(model, folder);
+      const data = new Uint8Array(await renderToBuffer(createUdfPdfDocument(model, "Örnek", folder)));
+      const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+      const page = await (await getDocument({ data, verbosity: 0 }).promise).getPage(1);
+      return (await page.getTextContent()).items.map((item) => ("str" in item ? item.str : "")).join("");
+    };
+    expect(await read("şü")).toBe("şü");
+    expect(await read("su esas")).toBe("su esas");
+  }, 30_000);
+
   it("kalın yazı yalnızca antetteyse de Türkçe harfli yazı tipini gömer", async () => {
     const letterhead = buildLetterhead({ officeName: "İĞŞ", details: "", alignment: "center", logo: null, firstPageOnly: false, footerText: "", numbering: "none" });
     const model = mapEditorJsonToDocModel(applyLetterhead({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "metin" }] }] }, letterhead));
     const fonts = path.resolve("public/fonts");
-    await loadHeaderFonts(model, fonts);
+    await loadPdfFonts(model, fonts);
     const pdf = (await renderToBuffer(createUdfPdfDocument(model, "Örnek", fonts))).toString("latin1");
     expect(pdf).toContain("LiberationSerif-Bold");
     expect(pdf).not.toContain("Helvetica");

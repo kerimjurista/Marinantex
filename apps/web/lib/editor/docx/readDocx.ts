@@ -291,6 +291,7 @@ class DocxReader {
 
     let alignment: DocAlignment = "left";
     let left = 0;
+    let right = 0;
     let first = 0;
     const layout: Partial<ParagraphNode> = {};
     let pageBreakBefore = false;
@@ -301,6 +302,7 @@ class DocxReader {
       const indent = firstChild(layer, "w:ind")?.attrs;
       if (indent) {
         left = twips(indent["w:left"] ?? indent["w:start"]) ?? left;
+        right = twips(indent["w:right"] ?? indent["w:end"]) ?? right;
         if (indent["w:hanging"] !== undefined) first = -(twips(indent["w:hanging"]) ?? 0);
         else if (indent["w:firstLine"] !== undefined) first = twips(indent["w:firstLine"]) ?? 0;
       }
@@ -321,6 +323,7 @@ class DocxReader {
       pageBreakBefore = flag(layer, "w:pageBreakBefore") ?? pageBreakBefore;
     }
     layout.indentLeft = left > 0 ? left : undefined;
+    layout.indentRight = right > 0 ? right : undefined;
     layout.firstLineIndent = first || undefined;
     if (list?.list) Object.assign(layout, listLayout(list.list.attrs), { tabStops: undefined });
 

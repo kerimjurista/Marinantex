@@ -1,12 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { EditorContent, type Editor } from "@tiptap/react";
 import { Minus, Plus } from "lucide-react";
 import { renderUyapCompatibleHtml } from "../../lib/editor/clipboard";
+import { textStats } from "../../lib/editor/word-tools";
 import type { BlockNode, ParagraphNode } from "../../lib/editor/udf/types";
 import { PAGE_GAP_PX, applyFills, createPageBoxes, measureLayout, type PageLayout } from "../../lib/editor/pagination";
 import { formatPageNumber, hasContent, pageMarginsPt, ptToPx, resolvePagePart, type DocPage, type UdfPagePart, type UdfSource } from "../../lib/editor/udf";
+import { DocumentOutline } from "./document-outline";
+import { RulerIndents } from "./ruler-indents";
 
 const A4_PX = { short: 794, long: 1123 };
 const PX_PER_CM = 96 / 2.54;
@@ -73,6 +76,80 @@ function Ruler({ length, start, end, zoom, vertical = false }: { length: number;
   );
 }
 
+const NUMBER = new Intl.NumberFormat("tr-TR");
+
+/** Durum çubuğundaki sözcük sayısı; tıklanınca karakter ve paragraf sayıları açılır. */
+function WordCount({ editor, pages }: { editor: Editor; pages: number | null }) {
+  const [open, setOpen] = useState(false);
+  const boxRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const closeOutside = (event: PointerEvent) => {
+      if (!boxRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOutside);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [open]);
+  const { doc, selection } = editor.state;
+  const selected = selection.empty ? null : textStats(doc, selection.from, selection.to);
+  const total = useMemo(() => textStats(doc), [doc]);
+  const all = open ? total : null;
+  const rows = all
+    ? ([
+        ["Sözcük", "words"],
+        ["Karakter", "characters"],
+        ["Karakter (boşluksuz)", "charactersWithoutSpaces"],
+        ["Paragraf", "paragraphs"],
+      ] as const)
+    : [];
+  return (
+    <div ref={boxRef} className="relative">
+      <button
+        type="button"
+        aria-expanded={open}
+        title="Sözcük ve karakter sayısı"
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => setOpen((value) => !value)}
+        className="!h-6 !min-h-0 !rounded !px-1.5 !py-0 tabular-nums hover:bg-[color-mix(in_srgb,var(--text)_9%,transparent)]"
+      >
+        {selected?.words ? `${NUMBER.format(selected.words)} / ` : ""}
+        {NUMBER.format(total.words)} sözcük
+      </button>
+      {all ? (
+        <dl className="absolute bottom-8 left-0 z-10 grid w-72 grid-cols-[1fr_auto_auto] gap-x-5 gap-y-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-sm text-[var(--text)] shadow-lg [&_dd]:text-right [&_dd]:tabular-nums">
+          {selected ? (
+            <>
+              <dt />
+              <dd className="text-xs text-[var(--secondary)]">Seçim</dd>
+              <dd className="text-xs text-[var(--secondary)]">Belge</dd>
+            </>
+          ) : null}
+          {pages ? (
+            <>
+              <dt>Sayfa</dt>
+              <dd className="col-span-2">{pages}</dd>
+            </>
+          ) : null}
+          {rows.map(([label, key]) => (
+            <Fragment key={key}>
+              <dt>{label}</dt>
+              {selected ? <dd>{NUMBER.format(selected[key])}</dd> : null}
+              <dd className={selected ? "" : "col-span-2"}>{NUMBER.format(all[key])}</dd>
+            </Fragment>
+          ))}
+        </dl>
+      ) : null}
+    </div>
+  );
+}
+
 /** Metin alanı ayrı A4 sayfalar, cetvel ve durum çubuğuyla. Dar ekranda sayfasız, akan görünüme geçer. */
 export function DocumentCanvas({
   editor,
@@ -81,7 +158,9 @@ export function DocumentCanvas({
   zoom,
   onZoom,
   showRuler,
-  wordCount,
+  outline,
+  readOnly,
+  onCloseOutline,
   onEmptyClick,
 }: {
   editor: Editor | null;
@@ -91,7 +170,10 @@ export function DocumentCanvas({
   zoom: Zoom;
   onZoom: (zoom: Zoom) => void;
   showRuler: boolean;
-  wordCount: number;
+  /** Solda başlık listesi açık. */
+  outline: boolean;
+  readOnly: boolean;
+  onCloseOutline: () => void;
   /** Metnin altındaki boşluğa tıklandı. */
   onEmptyClick: () => void;
 }) {
@@ -256,7 +338,9 @@ export function DocumentCanvas({
 
   return (
     <>
-      <div ref={scrollRef} data-document-scroll onScroll={trackPage} className="relative min-h-0 flex-1 overflow-auto [background:color-mix(in_srgb,var(--text)_5%,var(--bg))]">
+      <div className="relative flex min-h-0 flex-1">
+      {outline && editor ? <DocumentOutline editor={editor} close={onCloseOutline} /> : null}
+      <div ref={scrollRef} data-document-scroll onScroll={trackPage} className="relative min-w-0 flex-1 overflow-auto [background:color-mix(in_srgb,var(--text)_5%,var(--bg))]">
         {/* Antet ve altbilginin yüksekliği burada ölçülür; sayfadaki yerleri buna göre ayrılır. */}
         <div aria-hidden className="invisible absolute left-0 top-0 h-0 overflow-hidden" style={{ width: width - margins.left - margins.right }}>
           <div ref={headerRef} className="flow-root [&_p]:my-0" dangerouslySetInnerHTML={{ __html: parts.header }} />
@@ -266,7 +350,10 @@ export function DocumentCanvas({
           <div className="flex w-fit min-w-full flex-col items-center" style={{ paddingInline: RULER_PX + 12 }}>
             {showRuler && (
               <div className="sticky top-0 z-[6] flex justify-center self-stretch border-b border-[var(--border)] [background:color-mix(in_srgb,var(--text)_5%,var(--bg))]" style={{ marginInline: -(RULER_PX + 12) }}>
-                <Ruler length={width} start={margins.left} end={margins.right} zoom={scale} />
+                <div className="relative">
+                  <Ruler length={width} start={margins.left} end={margins.right} zoom={scale} />
+                  {editor && !readOnly ? <RulerIndents editor={editor} width={width} start={margins.left} end={margins.right} zoom={scale} /> : null}
+                </div>
               </div>
             )}
             {showRuler && (
@@ -318,13 +405,14 @@ export function DocumentCanvas({
           </div>
         )}
       </div>
+      </div>
       <div data-document-status className="flex h-8 shrink-0 items-center gap-4 border-t border-[var(--border)] bg-[var(--surface)] pl-3 pr-28 text-xs text-[var(--secondary)]">
         {paged ? (
           <span>
             Sayfa {Math.min(current, pages)} / {pages}
           </span>
         ) : null}
-        <span>{wordCount} sözcük</span>
+        {editor ? <WordCount editor={editor} pages={paged ? pages : null} /> : null}
         {paged ? (
           <div className="ml-auto flex items-center gap-1">
             <button type="button" aria-label="Uzaklaştır" title="Uzaklaştır" className={zoomButton} onClick={() => stepZoom(-1)}>

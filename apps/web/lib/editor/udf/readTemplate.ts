@@ -130,8 +130,6 @@ class TemplateReader {
     return { marker };
   }
 
-  private inPagePart = false;
-
   /** Yalnız görsel olan paragraf görsel bölümü olur; yazının yanındaki ve hücredeki görsel satırda kalır. */
   paragraph(node: XmlNode, inCell = false): Array<ParagraphNode | ImageNode> {
     const { attrs } = node;
@@ -161,7 +159,7 @@ class TemplateReader {
         const left = (positivePx(attrs.LeftIndent) ?? 0) + hanging;
         const layout = {
           indentLeft: left || undefined,
-          indentRight: this.inPagePart ? positivePx(attrs.RightIndent) : undefined,
+          indentRight: positivePx(attrs.RightIndent),
           firstLineIndent: Math.round(first * 100) / 100 || undefined,
           ...(marker ? listLayout(pickListAttrs(attrs)) : {}),
           tabStops: isTabStops(attrs.TabSet) ? attrs.TabSet : undefined,
@@ -183,9 +181,6 @@ class TemplateReader {
       inlines = [];
     };
 
-    if (!this.inPagePart && (toNumber(attrs.RightIndent) ?? 0) > 5) {
-      this.warnings.add("Sağ girinti gösterilemiyor.");
-    }
     if (marker) {
       addText(marker, this.inlineStyle(node, node.children[0] ?? node));
     }
@@ -295,9 +290,7 @@ class TemplateReader {
   pagePart(elements: XmlNode, name: "header" | "footer"): UdfPagePart | undefined {
     const node = firstChild(elements, name);
     if (!node) return undefined;
-    this.inPagePart = true;
     const blocks = this.blocks(node);
-    this.inPagePart = false;
     return { attrs: node.attrs, blocks };
   }
 

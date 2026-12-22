@@ -65,7 +65,6 @@ export interface ParagraphNode {
   sourceNodeType: string;
   /** Ölçüler piksel cinsindendir. */
   indentLeft?: number;
-  /** Yalnızca antet ve altbilgide korunur; editör gövdede sağ girinti göstermez. */
   indentRight?: number;
   /** Eksi değer asılı girintidir: ilk satır diğerlerinden solda başlar. */
   firstLineIndent?: number;
@@ -110,9 +109,18 @@ export interface PageBreakNode {
 
 export type BlockNode = ParagraphNode | TableNode | ImageNode | PageBreakNode;
 
+export interface PageMarginsPt {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
 export interface DocPage {
   orientation: "portrait" | "landscape";
   marginPreset: "normal" | "narrow" | "wide";
+  /** Elle verilen kenar boşlukları; varsa hazır ayarın yerine geçer. */
+  margins?: PageMarginsPt;
   headerText: string;
   footerText: string;
   showPageNumbers: boolean;

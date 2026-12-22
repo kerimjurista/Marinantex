@@ -46,7 +46,7 @@ function renderParagraph(
   profile: ClipboardRenderProfile,
 ): string {
   const paragraphStyle = [
-    `margin:${paragraph.spaceBefore ?? 0}px 0 ${paragraph.spaceAfter ?? 8}px ${paragraph.indentLeft ?? 0}px`.replaceAll(/\b0px/g, "0"),
+    `margin:${paragraph.spaceBefore ?? 0}px ${paragraph.indentRight ?? 0}px ${paragraph.spaceAfter ?? 8}px ${paragraph.indentLeft ?? 0}px`.replaceAll(/\b0px/g, "0"),
     `line-height:${paragraph.lineHeight ?? 1.5}`,
     `text-align:${paragraph.alignment}`,
     ...(paragraph.firstLineIndent ? [`text-indent:${paragraph.firstLineIndent}px`] : []),

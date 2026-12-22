@@ -20,6 +20,10 @@ import { DEFAULT_FONT_SIZE_PT, contentWidthPt, pageMarginsPt, resolvePagePart } 
 const FOOTER_BOTTOM_PT = 20;
 const SERIF = "UdfSerif";
 const SANS = "UdfSans";
+/** Calibri, Cambria ve Courier New ile harf genişlikleri aynı olan açık yazı tipleri. */
+const CALIBRI = "UdfCalibri";
+const CAMBRIA = "UdfCambria";
+const MONO = "UdfMono";
 /** Liberation yazı tiplerinde olmayan ₺, ☐, ✓ gibi işaretler. */
 const SYMBOLS = "UdfSymbols";
 /** Sekme durakları PDF'te yoktur; sekme sabit genişlikte boşlukla gösterilir. */
@@ -31,7 +35,13 @@ const registered = new Set<string>();
 
 function registerFonts(fontBase: string) {
   if (registered.has(fontBase)) return;
-  for (const [family, file] of [[SERIF, "LiberationSerif"], [SANS, "LiberationSans"]] as const) {
+  for (const [family, file] of [
+    [SERIF, "LiberationSerif"],
+    [SANS, "LiberationSans"],
+    [CALIBRI, "LexlieuHumanist"],
+    [CAMBRIA, "LexlieuBook"],
+    [MONO, "LexlieuMono"],
+  ] as const) {
     Font.register({
       family,
       fonts: [
@@ -63,8 +73,13 @@ const styles = StyleSheet.create({
   numberBeside: { position: "absolute", left: 0, right: 0, bottom: 0 },
 });
 
-function isSans(fontFamily: string | undefined): boolean {
-  return /sans-serif|arial|helvetica|calibri|verdana|tahoma/i.test(fontFamily ?? "");
+/** Yazı tipinin PDF'teki karşılığı; listede olmayanlar tırnaklı veya tırnaksız benzerine düşer. */
+function pdfFamily(fontFamily = ""): string {
+  const name = fontFamily.split(",")[0]?.replaceAll(/["']/g, "").trim().toLowerCase();
+  if (name === "calibri") return CALIBRI;
+  if (name === "cambria") return CAMBRIA;
+  if (/monospace|courier|consolas/i.test(fontFamily)) return MONO;
+  return /sans-serif|arial|helvetica|verdana|tahoma/i.test(fontFamily) ? SANS : SERIF;
 }
 
 function runStyle(style: InlineStyle) {
@@ -72,7 +87,7 @@ function runStyle(style: InlineStyle) {
   const size = style.fontSize ? pxToPt(style.fontSize) : DEFAULT_FONT_SIZE_PT;
   const shifted = style.superscript || style.subscript;
   return {
-    fontFamily: [isSans(style.fontFamily) ? SANS : SERIF, SYMBOLS],
+    fontFamily: [pdfFamily(style.fontFamily), SYMBOLS],
     fontSize: shifted ? size * 0.65 : size,
     ...(style.bold ? { fontWeight: "bold" as const } : {}),
     ...(style.italic ? { fontStyle: "italic" as const } : {}),
@@ -170,6 +185,8 @@ function Paragraph({ node }: { node: ParagraphNode }) {
     ...(node.inlines.some((inline) => inline.kind === "image") ? {} : { lineHeight: (node.lineHeight ?? 1) * 1.15 }),
     textAlign: node.alignment,
   };
+  // Kütüphane ilk satır girintisini paragraftan değil ilk yazı parçasından okur.
+  const indent = columns ? undefined : { textIndent: pxToPt(node.firstLineIndent ?? 0) };
   const runs = (inlines: InlineNode[]) =>
     inlines.length
       ? keepLeadingSpaces(inlines).map((inline, index) =>
@@ -183,7 +200,7 @@ function Paragraph({ node }: { node: ParagraphNode }) {
               <Text style={{ fontSize: 0.1 }}> </Text>
             </Fragment>
           ) : (
-            <Text key={index} style={runStyle(inline.style)}>
+            <Text key={index} style={{ ...runStyle(inline.style), ...(index ? {} : indent) }}>
               {inline.kind === "tab" ? TAB_SPACES : inline.text}
             </Text>
           ),
@@ -192,7 +209,7 @@ function Paragraph({ node }: { node: ParagraphNode }) {
 
   if (columns) {
     return (
-      <View style={{ flexDirection: "row", marginLeft: pxToPt(node.indentLeft ?? 0) - hanging, ...spacing }}>
+      <View style={{ flexDirection: "row", marginLeft: pxToPt(node.indentLeft ?? 0) - hanging, marginRight: pxToPt(node.indentRight ?? 0), ...spacing }}>
         <Text {...NEVER_BREAK_WORDS} style={{ ...text, textAlign: "left", width: columns.width }}>{runs(columns.label)}</Text>
         <Text {...NEVER_BREAK_WORDS} style={{ ...text, flex: 1 }}>{runs(columns.rest)}</Text>
       </View>
@@ -365,32 +382,51 @@ export function createUdfPdfDocument(docModel: DocModel, title: string, fontBase
   );
 }
 
+const BASE_LETTERS = Array.from("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZı\u0302\u0306\u0307\u0308\u0327¨¸˘˙ˆ.,", (char) => char.codePointAt(0)!);
+
+/**
+ * "ş" gibi harfler dosyada "s" çiziminden yararlanır. Kütüphane o çizimi harf bilgisi
+ * olmadan saklarsa sonraki PDF'lerde "s" harfi kopyalanamaz ve aranamaz; harfler bu
+ * yüzden önceden tanıtılır.
+ */
+function introduceLetters(font: { data?: unknown } | null | undefined) {
+  const data = font?.data as { glyphForCodePoint?: (codePoint: number) => { codePoints: number[] } | null } | null | undefined;
+  for (const codePoint of BASE_LETTERS) {
+    const glyph = data?.glyphForCodePoint?.(codePoint);
+    if (glyph && !glyph.codePoints.length) glyph.codePoints = [codePoint];
+  }
+}
+
 /**
  * Kütüphane, sayfaya göre çizilen antetin yazı tiplerini kendisi yüklemez. Kalın
  * yazı yalnızca antette geçiyorsa Türkçe harfleri olmayan bir yazı tipine düşer.
  */
-export async function loadHeaderFonts(docModel: DocModel, fontBase: string): Promise<void> {
+export async function loadPdfFonts(docModel: DocModel, fontBase: string): Promise<void> {
   registerFonts(fontBase);
-  const paragraphs = (resolvePagePart(docModel, "header")?.blocks ?? []).flatMap((block) => {
+  const blocks = [...(resolvePagePart(docModel, "header")?.blocks ?? []), ...docModel.blocks, ...(resolvePagePart(docModel, "footer")?.blocks ?? [])];
+  const paragraphs = blocks.flatMap((block) => {
     if (block.kind === "paragraph") return [block];
     return block.kind === "table" ? block.rows.flatMap((row) => row.cells.flatMap((cell) => cell.paragraphs)) : [];
   });
   const runs = paragraphs.flatMap((paragraph) => paragraph.inlines.flatMap((inline) => (inline.kind === "text" || inline.kind === "tab" ? [inline.style] : [])));
-  await Promise.all(
+  const faces = new Map(
     [{}, ...runs].flatMap((style: InlineStyle) =>
-      [isSans(style.fontFamily) ? SANS : SERIF, SYMBOLS].map((fontFamily) =>
-        Font.load({
-          fontFamily,
-          fontWeight: style.bold ? 700 : 400,
-          fontStyle: style.italic ? "italic" : "normal",
-        }),
-      ),
+      [pdfFamily(style.fontFamily), SYMBOLS].map((fontFamily) => {
+        const face = { fontFamily, fontWeight: style.bold ? 700 : 400, fontStyle: style.italic ? ("italic" as const) : ("normal" as const) };
+        return [JSON.stringify(face), face] as const;
+      }),
     ),
+  );
+  await Promise.all(
+    [...faces.values()].map(async (face) => {
+      await Font.load(face);
+      introduceLetters(Font.getFont(face));
+    }),
   );
 }
 
 export async function createUdfPdf(docModel: DocModel, title: string): Promise<Blob> {
   const fontBase = `${window.location.origin}/fonts`;
-  await loadHeaderFonts(docModel, fontBase);
+  await loadPdfFonts(docModel, fontBase);
   return pdf(createUdfPdfDocument(docModel, title, fontBase)).toBlob();
 }

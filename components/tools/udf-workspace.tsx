@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
 import type { Editor, JSONContent } from '@tiptap/react';
 import {
+  CalendarDays,
+  CaseSensitive,
   Copy,
   Download,
   EyeOff,
@@ -17,15 +19,21 @@ import {
   History,
   ImagePlus,
   Info,
+  Keyboard,
   LayoutTemplate,
   ListChecks,
   PanelTop,
   PenTool,
+  Pilcrow,
   Printer,
   Redo2,
+  RemoveFormatting,
+  Ruler,
   Save,
   Search,
   SeparatorHorizontal,
+  Subscript,
+  Superscript,
   Table2,
   TextSelect,
   Undo2,
@@ -49,6 +57,8 @@ import {
   type UdfSignature,
   type UdfSource,
 } from '@/apps/web/lib/editor/udf';
+import { TEXT_CASES } from '@/apps/web/lib/editor/text-case';
+import { TEXT_STYLES, activeTextStyle, applyTextStyle, changeSelectedCase, clearFormatting, insertPlainText } from '@/apps/web/lib/editor/word-tools';
 import { checkDocument } from '@/apps/web/lib/editor/review/checkDocument';
 import { useGuest } from '@/components/guest/context';
 import { Button } from '@/components/ui/button';
@@ -63,8 +73,11 @@ import { DraftsDialog } from '@/components/tools/udf/drafts-dialog';
 import { OPENABLE_FILES, createPdf, createWord, fetchCaseDocument, isOpenableFile, openDocumentFile, printPdf } from '@/components/tools/udf/files';
 import { FillDialog } from '@/components/tools/udf/fill-dialog';
 import { LetterheadDialog } from '@/components/tools/udf/letterhead-dialog';
+import { MarginsDialog } from '@/components/tools/udf/margins-dialog';
 import { MaskDialog } from '@/components/tools/udf/mask-dialog';
+import { ParagraphDialog } from '@/components/tools/udf/paragraph-dialog';
 import { SCAN_FILES, isScanFile } from '@/components/tools/udf/scan';
+import { ShortcutsDialog } from '@/components/tools/udf/shortcuts-dialog';
 import { SignatureList } from '@/components/tools/udf/signature-list';
 import { answerText } from '@/lib/hukuk-ai/export';
 import { dropOldest, isBlank, keepRecent, readDocuments, recentKey, removeDocument, saveTemplate, templatesKey, uniqueName } from '@/lib/udf/browser-documents';
@@ -89,7 +102,7 @@ type OpenDocument = {
   edited?: boolean;
 };
 
-type Tool = 'drafts' | 'recent' | 'templates' | 'letterhead' | 'fill' | 'mask' | 'compare' | 'batch' | 'bulk';
+type Tool = 'drafts' | 'recent' | 'templates' | 'letterhead' | 'fill' | 'mask' | 'compare' | 'batch' | 'bulk' | 'paragraph' | 'margins' | 'shortcuts';
 
 /** `account` varsa taslağın hesaptaki karşılığıdır; `synced` son hâlinin oraya yazıldığını gösterir. */
 type Draft = { id?: string; name: string; content: JSONContent; savedAt: string; account?: DraftIdentity & { synced: boolean } };
@@ -98,8 +111,32 @@ const EMPTY_CONTENT: JSONContent = {
   type: 'doc',
   content: [{ type: 'paragraph', attrs: { textAlign: 'justify' } }],
 };
+/**
+ * Bilgisayarda bu yazı tipleri yoksa (telefon, Mac, Linux) harf genişlikleri aynı olan
+ * açık karşılıkları kullanılır; satırlar ve sayfalar her yerde aynı yerden bölünür.
+ */
+const FONT_FACES = [
+  ['Times New Roman', 'LiberationSerif'],
+  ['Arial', 'LiberationSans'],
+  ['Calibri', 'LexlieuHumanist'],
+  ['Cambria', 'LexlieuBook'],
+  ['Courier New', 'LexlieuMono'],
+]
+  .flatMap(([family, file]) =>
+    [
+      ['', 'Regular', 'normal', 400],
+      [' Bold', 'Bold', 'normal', 700],
+      [' Italic', 'Italic', 'italic', 400],
+      [' Bold Italic', 'BoldItalic', 'italic', 700],
+    ].map(
+      ([suffix, face, style, weight]) =>
+        `@font-face { font-family: "${family}"; src: local("${family}${suffix}"), url("/fonts/${file}-${face}.ttf") format("truetype"); font-style: ${style}; font-weight: ${weight}; font-display: swap; }`,
+    ),
+  )
+  .join('\n');
 /** "1)", "a)" ve "i)" biçimli listeler, sayfa sonu çizgisi ve boş belge ipucu; Tailwind @counter-style yazamaz. */
-const EDITOR_STYLE = `${['decimal', 'lower-alpha', 'upper-alpha', 'lower-roman', 'upper-roman']
+const EDITOR_STYLE = `${FONT_FACES}
+${['decimal', 'lower-alpha', 'upper-alpha', 'lower-roman', 'upper-roman']
   .map(
     (style) => `@counter-style udf-parenthesis-${style} { system: extends ${style}; suffix: ") "; }
 .ProseMirror ol[data-list-parenthesis="${style}"] { list-style-type: udf-parenthesis-${style} !important; }`,
@@ -129,6 +166,8 @@ const EDITOR_CLASS =
   'min-h-0 flex-1 [&_.ProseMirror_td]:border [&_.ProseMirror_td]:border-slate-300 [&_.ProseMirror_td]:px-2 [&_.ProseMirror_td]:py-1 [&_.ProseMirror_td]:align-top [&_.ProseMirror_th]:border [&_.ProseMirror_th]:border-slate-300 [&_.ProseMirror_th]:px-2 [&_.ProseMirror_th]:py-1 [&_.ProseMirror_ol]:list-decimal [&_.ProseMirror_ol]:pl-7 [&_.ProseMirror_ul:not([data-type=taskList])]:list-disc [&_.ProseMirror_ul]:pl-7';
 const NEW_NAME = 'Yeni belge';
 const MOD = typeof navigator !== 'undefined' && /Mac|iP(hone|ad)/.test(navigator.platform) ? '⌘' : 'Ctrl+';
+const SHORT_DATE = new Intl.DateTimeFormat('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Istanbul' });
+const LONG_DATE = new Intl.DateTimeFormat('tr-TR', { dateStyle: 'long', timeZone: 'Europe/Istanbul' });
 const TIME = new Intl.DateTimeFormat('tr-TR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Istanbul' });
 
 /** Editör yalnızca gövdeyi döndürür; sayfa ayarları ve açılan dosyanın anteti geri eklenir. */
@@ -663,6 +702,8 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
   function buildMenus(tools: SimpleEditorTools): Menu[] {
     const { editor, readOnly } = tools;
     const run = () => editor?.chain().focus();
+    const today = new Date();
+    const textStyle = editor ? activeTextStyle(editor.state).id : null;
     return [
       {
         label: 'Dosya',
@@ -696,6 +737,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
       {
         label: 'Görünüm',
         items: [
+          { label: 'Ana hattı göster', checked: tools.showOutline, onSelect: () => tools.setShowOutline(!tools.showOutline) },
           { label: 'Cetveli göster', checked: tools.showRuler, onSelect: () => tools.setShowRuler(!tools.showRuler) },
           'divider',
           { label: 'Ekrana sığdır', checked: tools.zoom === null, onSelect: () => tools.setZoom(null) },
@@ -705,11 +747,31 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
       {
         label: 'Ekle',
         items: [
-          { label: 'Tablo', icon: Table2, disabled: readOnly, onSelect: tools.insertTable },
+          { label: 'Tablo (3 × 3)', icon: Table2, disabled: readOnly, onSelect: tools.insertTable },
           { label: 'Görsel', icon: ImagePlus, disabled: readOnly, onSelect: tools.insertImage },
-          { label: 'Yeni sayfa', icon: SeparatorHorizontal, disabled: readOnly, onSelect: tools.insertPageBreak },
+          { label: 'Yeni sayfa', icon: SeparatorHorizontal, disabled: readOnly, shortcut: `${MOD}Enter`, onSelect: tools.insertPageBreak },
+          'divider',
+          ...[SHORT_DATE, LONG_DATE].map((format) => ({
+            label: `Bugünün tarihi: ${format.format(today)}`,
+            icon: CalendarDays,
+            disabled: readOnly,
+            onSelect: () => editor && insertPlainText(editor, format.format(today)),
+          })),
           'divider',
           { label: 'Antet, altbilgi ve sayfa numarası', icon: PanelTop, disabled: locked || signed, onSelect: () => setTool('letterhead') },
+        ],
+      },
+      {
+        label: 'Biçim',
+        items: [
+          { label: 'Paragraf ayarları...', icon: Pilcrow, disabled: readOnly, onSelect: () => setTool('paragraph') },
+          { label: 'Üst simge', icon: Superscript, shortcut: `${MOD}.`, disabled: readOnly, onSelect: () => run()?.unsetSubscript().toggleSuperscript().run() },
+          { label: 'Alt simge', icon: Subscript, shortcut: `${MOD},`, disabled: readOnly, onSelect: () => run()?.unsetSuperscript().toggleSubscript().run() },
+          { label: 'Biçimi temizle', icon: RemoveFormatting, shortcut: MOD === '⌘' ? '⌘\\' : 'Ctrl+Boşluk', disabled: readOnly, onSelect: () => editor && clearFormatting(editor) },
+          'divider',
+          ...TEXT_CASES.map((item) => ({ label: item.label, icon: CaseSensitive, disabled: readOnly, onSelect: () => editor && changeSelectedCase(editor, item.id) })),
+          'divider',
+          ...TEXT_STYLES.map((style) => ({ label: style.label, checked: style.id === textStyle, disabled: readOnly, onSelect: () => editor && applyTextStyle(editor, style.id) })),
         ],
       },
       {
@@ -718,9 +780,10 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
           { label: 'Dikey', checked: tools.orientation === 'portrait', disabled: readOnly, onSelect: () => tools.setOrientation('portrait') },
           { label: 'Yatay', checked: tools.orientation === 'landscape', disabled: readOnly, onSelect: () => tools.setOrientation('landscape') },
           'divider',
-          { label: 'Normal kenar boşluğu', checked: tools.margin === 'normal', disabled: readOnly, onSelect: () => tools.setMargin('normal') },
-          { label: 'Dar kenar boşluğu', checked: tools.margin === 'narrow', disabled: readOnly, onSelect: () => tools.setMargin('narrow') },
-          { label: 'Geniş kenar boşluğu', checked: tools.margin === 'wide', disabled: readOnly, onSelect: () => tools.setMargin('wide') },
+          { label: 'Normal kenar boşluğu', checked: !tools.customMargins && tools.margin === 'normal', disabled: readOnly, onSelect: () => tools.setMargin('normal') },
+          { label: 'Dar kenar boşluğu', checked: !tools.customMargins && tools.margin === 'narrow', disabled: readOnly, onSelect: () => tools.setMargin('narrow') },
+          { label: 'Geniş kenar boşluğu', checked: !tools.customMargins && tools.margin === 'wide', disabled: readOnly, onSelect: () => tools.setMargin('wide') },
+          { label: 'Kenar boşluklarını ayarla...', icon: Ruler, disabled: readOnly, onSelect: () => setTool('margins') },
         ],
       },
       {
@@ -743,6 +806,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
           { label: 'Bilgi gizle', icon: EyeOff, disabled: locked, onSelect: () => setTool('mask') },
           { label: 'Karşılaştır', icon: GitCompare, disabled: locked, onSelect: () => setTool('compare') },
           'divider',
+          { label: 'Klavye kısayolları', icon: Keyboard, onSelect: () => setTool('shortcuts') },
           {
             label: 'Gizlilik ve PDF hakkında',
             icon: Info,
@@ -862,7 +926,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
             Durdur
           </Button>
         )}
-        <Button variant="outline" disabled={locked} title="Belgeyi Noblerai sohbetine ekle" className="hidden !rounded-full xl:inline-flex" onClick={askNoblerai}>
+        <Button variant="outline" disabled={locked} title="Belgeyi Noblerai sohbetine ekle" className="hidden !rounded-full min-[1360px]:inline-flex" onClick={askNoblerai}>
           <PenTool className="h-4 w-4" />
           Noblerai’ye sor
         </Button>
@@ -929,6 +993,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
             onReady={handleReady}
             onChange={handleChange}
             onPageMetaChange={handlePageMeta}
+            onParagraphSettings={() => setTool('paragraph')}
             pageSource={(document.content as { udfSource?: UdfSource }).udfSource}
             renderSimpleHeader={(tools) => {
               toolsRef.current = tools;
@@ -1054,6 +1119,18 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
           }}
         />
       )}
+      {tool === 'paragraph' && editorRef.current && <ParagraphDialog editor={editorRef.current} close={() => setTool(null)} />}
+      {tool === 'margins' && toolsRef.current && (
+        <MarginsDialog
+          margins={toolsRef.current.margins}
+          close={() => setTool(null)}
+          onApply={(margins) => {
+            toolsRef.current?.setMargins(margins);
+            setTool(null);
+          }}
+        />
+      )}
+      {tool === 'shortcuts' && <ShortcutsDialog mod={MOD} close={() => setTool(null)} />}
       {tool === 'compare' && <CompareDialog name={name} content={currentContent()} close={() => setTool(null)} />}
       {tool === 'batch' && <BatchPdfDialog canUseCases={canSaveToCase} initialCaseId={caseId} close={() => setTool(null)} />}
       {tool === 'bulk' && <BulkUploadWithCase initialCaseId={caseId} close={() => setTool(null)} onUploaded={setCaseId} />}

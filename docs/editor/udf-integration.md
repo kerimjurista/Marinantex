@@ -81,7 +81,7 @@ The existing toolbar and export/menu behavior remain in place. New actions are a
 
 - `EditorUnified` takes `simple`. It replaces the full toolbar and the workflow, version, share and export panels with `simple-toolbar.tsx`, which only holds tools that survive a UDF export. The petition wizard and `/editor` keep the full view.
 - In this view the `/` and `@` menus and the AI right-click menu are off, and `Tab` inserts a tab character (next cell inside a table).
-- The page fills the screen like Google Docs: name and menus (`menu-bar.tsx`), one toolbar row, notices, the document, and a status bar with page, word count and zoom. `/tools/udf` therefore has no dashboard header or phone navigation (`isDocumentRoute` in `app/(dashboard)/layout.tsx`). The menus are built in `components/tools/udf-workspace.tsx` and passed in with `renderSimpleHeader`.
+- The page fills the screen like Google Docs: name and menus (`menu-bar.tsx`), the toolbar (every row open on wide screens, one row on phones), notices, the document, and a status bar with page, word count and zoom. `/tools/udf` therefore has no dashboard header or phone navigation (`isDocumentRoute` in `app/(dashboard)/layout.tsx`). The menus are built in `components/tools/udf-workspace.tsx` and passed in with `renderSimpleHeader`.
 - `document-canvas.tsx` draws the sheets, rulers, letterhead, footer and page numbers behind the text. They come from `pageSource` and are not editable there. Under 560 px of width the text flows without pages.
 - `apps/web/lib/editor/pagination.ts` splits the text into pages on screen only. The document stays one ProseMirror document: floating boxes push lines to the next page, page breaks get a measured height, and tables are split between rows with a spacer row. Nothing of this is saved or exported. Page counts can differ from the PDF when lines are close to the page edge, because the browser and the PDF measure fonts separately.
 - Typed text is converted only for lists (`- `, `1. `) and quotes. `---`, `# ` and `*a*` stay as typed, because a silent page break or heading changes the document. Shortcuts of tools that have no button here are off too.
@@ -89,8 +89,24 @@ The existing toolbar and export/menu behavior remain in place. New actions are a
 
 - `Yazdır` and `Ctrl/Cmd + P` print the PDF from a hidden frame. Phones and browsers without a PDF viewer download it instead.
 
+### Word-like tools
+
+- `apps/web/lib/editor/word-tools.ts`: paragraph format, format painter, clear formatting, ready-made text types, outline and counts. `text-case.ts` changes case with Turkish rules and never changes the text length, because marks are placed by position.
+- `toolbar-panels.tsx` holds the panels of `simple-toolbar.tsx`; `ruler-indents.tsx` holds the draggable indents. The dialogs are `paragraph-dialog.tsx`, `margins-dialog.tsx` and `shortcuts-dialog.tsx` in `components/tools/udf/`.
+- UDF has no named styles. A text type is only a set of paragraph and text formats, so a heading comes back from a UDF as bold, larger text. The outline therefore also lists short lines that are entirely bold.
+- Margins typed in cm are stored in `pageMeta.pageMargins` (pt) and win over the preset and the opened file's own margins. Picking a preset removes them.
+- UDF stores whole points, so the size box rounds.
+- Not offered, because no UDF attribute for them was seen in real files: hyperlinks, footnotes, columns, cell colours, watermarks.
+
+### Fonts
+
+- `LexlieuHumanist`, `LexlieuBook` and `LexlieuMono` in `public/fonts` are renamed subsets of Carlito, Caladea and Liberation Mono. Their letter widths equal Calibri, Cambria and Courier New. `₺` and boxes come from `LexlieuSymbols`.
+- `/tools/udf` declares `@font-face` rules that use the installed font first and these files when it is missing, so lines break at the same place on phones and Macs.
+- A new font needs an entry in `KNOWN_FONT_MAP`, in `toolbar-panels.tsx` and, if it has its own file, in `renderPdf.tsx` and `FONT_FACES`.
+
 ### PDF pitfalls (`renderPdf.tsx`)
 
+- The library reads the first-line indent from the first text run, not from the paragraph.
 - The PDF library drops spaces at the start of a line, which moves headings that were centred with spaces. `keepLeadingSpaces` keeps them.
 - It treats a run of spaces, or a word whose style changes in the middle, as a hyphenation point and adds a `-` to the text. The hyphenation callback and `NEVER_BREAK_WORDS` prevent this.
 - A fixed `lineHeight` makes an inline image overlap the next line, so paragraphs with an image have none.
@@ -157,6 +173,7 @@ This mode is intentionally best-effort, not strict round-trip fidelity.
 
 - `Ctrl/Cmd + Alt + C`: `UDF iç kopyala`
 - `Ctrl/Cmd + Alt + U`: `UYAP uyumlu kopyala`
+- On `/tools/udf` only: `Shift + F3` case, `Ctrl + Space` or `Ctrl/Cmd + \` clear formatting, `Ctrl/Cmd + Enter` new page
 
 ## Why two copy modes exist
 
@@ -170,7 +187,9 @@ This mode is intentionally best-effort, not strict round-trip fidelity.
 - Tab character
 - Basic alignment
 - Basic font family + size
-- Bold / Italic / Underline
+- Bold / Italic / Underline / Strikethrough / Superscript / Subscript
+- Left, right, first-line and hanging indent, space before and after, line spacing
+- Page margins and orientation
 - Tables / rows / cells
 - Basic table borders
 - Empty paragraph protection

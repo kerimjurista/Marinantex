@@ -146,7 +146,7 @@ class WordWriter {
         lineRule: 'auto',
       },
       ...(node.list
-        ? { numbering: this.listReference(node.list, node) }
+        ? { numbering: this.listReference(node.list, node), ...(node.indentRight ? { indent: { right: pxTwips(node.indentRight), left: pxTwips(node.indentLeft), hanging: pxTwips(Math.max(0, -(node.firstLineIndent ?? 0))) } } : {}) }
         : { indent: { left: pxTwips(node.indentLeft), right: pxTwips(node.indentRight), ...(first < 0 ? { hanging: -first } : { firstLine: first }) } }),
       tabStops: tabStops(node.tabStops),
       children: inlines.map((inline) => inlineRun(inline, maxWidth)),

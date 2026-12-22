@@ -33,7 +33,7 @@ export function cleanBlockStyle(style: Record<string, string>): Record<string, s
   if (align && ALIGNMENTS.has(align)) output["text-align"] = align;
   const lineHeight = parseLineHeight(style["line-height"]);
   if (lineHeight) output["line-height"] = String(lineHeight);
-  for (const name of ["margin-left", "margin-top", "margin-bottom", "text-indent"]) {
+  for (const name of ["margin-left", "margin-right", "margin-top", "margin-bottom", "text-indent"]) {
     const px = cssLengthToPx(style[name]);
     if (px && px > 0) output[name] = `${px}px`;
   }

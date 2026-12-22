@@ -29,7 +29,7 @@ import {
   type JSONContent,
   useEditor,
 } from "@tiptap/react";
-import { ArrowRight as RightIcon, ArrowLeft as LeftIcon, Heading1, Heading2, Bold, Italic, Underline as UnderlineIcon, Strikethrough, Loader2, Redo2, Sparkles, Undo2, WandSparkles } from "lucide-react";
+import { ArrowRight as RightIcon, ArrowLeft as LeftIcon, Heading1, Heading2, Bold, Italic, Underline as UnderlineIcon, Strikethrough, Loader2, Redo2, RemoveFormatting, Sparkles, Undo2, WandSparkles } from "lucide-react";
 import StarterKit from "@tiptap/starter-kit";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -38,6 +38,7 @@ import { InlineImage } from "./extensions/inline-image-extension";
 import { DocumentCanvas, type Zoom } from "./document-canvas";
 import { SimpleToolbar } from "./simple-toolbar";
 import { Pagination } from "../../lib/editor/pagination";
+import { changeSelectedCase, clearFormatting, formatBlocks } from "../../lib/editor/word-tools";
 import {
   cleanPastedHtml,
   copyInternalUdfFragment,
@@ -97,7 +98,10 @@ import {
   mapEditorJsonToDocModel,
   ptToPx,
   uniqueWarningMessages,
+  pageMarginsPt,
+  readPageMargins,
   type DocPage,
+  type PageMarginsPt,
   type UdfSource,
 } from "../../lib/editor/udf";
 
@@ -215,6 +219,8 @@ export interface DocumentPageMeta {
   showPageNumbers: boolean;
   pageOrientation: PageOrientationValue;
   pageMarginPreset: PageMarginPresetValue;
+  /** Elle verilen kenar boşlukları (pt); yalnız sade görünümde ayarlanır. */
+  pageMargins?: PageMarginsPt;
 }
 
 interface HorizontalScrollHint {
@@ -345,6 +351,8 @@ export interface EditorUnifiedProps {
   pageSource?: UdfSource;
   /** Sade görünümde araç çubuğunun üstü: belge adı, menüler ve düğmeler. */
   renderSimpleHeader?: (tools: SimpleEditorTools) => ReactNode;
+  /** Sade görünümde araç çubuğundaki "Paragraf ayarları" seçilince çağrılır. */
+  onParagraphSettings?: () => void;
   /** Sade görünümde araç çubuğu ile sayfa arasındaki uyarılar. */
   notices?: ReactNode;
 }
@@ -360,13 +368,20 @@ export interface SimpleEditorTools {
   orientation: PageOrientationValue;
   setOrientation: (value: PageOrientationValue) => void;
   margin: PageMarginPresetValue;
+  /** Hazır ayar; elle verilen boşlukları kaldırır. */
   setMargin: (value: PageMarginPresetValue) => void;
+  /** Sayfada geçerli kenar boşlukları (pt). */
+  margins: PageMarginsPt;
+  customMargins: boolean;
+  setMargins: (value: PageMarginsPt) => void;
   /** Editörü yeniden kurmadan antet ayarını değiştirir; geri alma geçmişi korunur. */
   setLetterhead: (value: Pick<DocumentPageMeta, "headerText" | "footerText" | "showPageNumbers">) => void;
   zoom: Zoom;
   setZoom: (value: Zoom) => void;
   showRuler: boolean;
   setShowRuler: (value: boolean) => void;
+  showOutline: boolean;
+  setShowOutline: (value: boolean) => void;
 }
 
 const DEFAULT_DOC_ID = "local-draft-document";
@@ -512,14 +527,16 @@ function normalizePageMeta(input: {
   showPageNumbers?: unknown;
   pageOrientation?: unknown;
   pageMarginPreset?: unknown;
+  pageMargins?: unknown;
 }): DocumentPageMeta | null {
   const headerText = typeof input.headerText === "string" ? input.headerText.trim() : "";
   const footerText = typeof input.footerText === "string" ? input.footerText.trim() : "";
   const showPageNumbers = input.showPageNumbers === true;
   const pageOrientation = normalizePageOrientation(input.pageOrientation);
   const pageMarginPreset = normalizePageMarginPreset(input.pageMarginPreset);
+  const pageMargins = readPageMargins(input.pageMargins);
   const hasCustomLayout =
-    pageOrientation !== "portrait" || pageMarginPreset !== "normal";
+    pageOrientation !== "portrait" || pageMarginPreset !== "normal" || Boolean(pageMargins);
   if (!headerText && !footerText && !showPageNumbers && !hasCustomLayout) return null;
   return {
     headerText,
@@ -527,6 +544,7 @@ function normalizePageMeta(input: {
     showPageNumbers,
     pageOrientation,
     pageMarginPreset,
+    ...(pageMargins ? { pageMargins } : {}),
   };
 }
 
@@ -1155,6 +1173,12 @@ const BlockLayout = Extension.create({
             renderHTML: (attrs: { marginTop?: string | null }) =>
               attrs.marginTop ? { style: `margin-top:${attrs.marginTop}` } : {},
           },
+          marginRight: {
+            default: null,
+            parseHTML: (el: HTMLElement) => el.style.marginRight || null,
+            renderHTML: (attrs: { marginRight?: string | null }) =>
+              attrs.marginRight ? { style: `margin-right:${attrs.marginRight}` } : {},
+          },
           marginBottom: {
             default: null,
             parseHTML: (el: HTMLElement) => el.style.marginBottom || null,
@@ -1589,6 +1613,7 @@ export default function EditorUnified({
   simple = false,
   pageSource,
   renderSimpleHeader,
+  onParagraphSettings,
   notices,
 }: EditorUnifiedProps) {
   const initialPageMeta = extractPageMetaFromContent(initialContent);
@@ -1617,6 +1642,7 @@ export default function EditorUnified({
   const [isFocusMode, setIsFocusMode] = useState(false);
   const [simpleZoom, setSimpleZoom] = useState<Zoom>(null);
   const [showRuler, setShowRuler] = useState(true);
+  const [showOutline, setShowOutline] = useState(false);
   const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
   const [isFindBarOpen, setIsFindBarOpen] = useState(false);
   const [openToolbarMenu, setOpenToolbarMenu] = useState<ToolbarMenu>(null);
@@ -1642,6 +1668,7 @@ export default function EditorUnified({
   const [showPageNumbers, setShowPageNumbers] = useState(initialPageMeta?.showPageNumbers ?? false);
   const [pageOrientation, setPageOrientation] = useState<PageOrientationValue>(initialPageMeta?.pageOrientation ?? "portrait");
   const [pageMarginPreset, setPageMarginPreset] = useState<PageMarginPresetValue>(initialPageMeta?.pageMarginPreset ?? "normal");
+  const [pageMargins, setPageMargins] = useState<PageMarginsPt | undefined>(initialPageMeta?.pageMargins);
   const [outlineItems, setOutlineItems] = useState<OutlineItem[]>([]);
   const [findQuery, setFindQuery] = useState("");
   const [replaceQuery, setReplaceQuery] = useState("");
@@ -1725,12 +1752,13 @@ export default function EditorUnified({
         showPageNumbers,
         pageOrientation,
         pageMarginPreset,
+        pageMargins,
       }),
-    [footerText, headerText, pageMarginPreset, pageOrientation, showPageNumbers],
+    [footerText, headerText, pageMarginPreset, pageMargins, pageOrientation, showPageNumbers],
   );
   const simplePage = useMemo<DocPage>(
-    () => ({ headerText, footerText, showPageNumbers, orientation: pageOrientation, marginPreset: pageMarginPreset }),
-    [footerText, headerText, pageMarginPreset, pageOrientation, showPageNumbers],
+    () => ({ headerText, footerText, showPageNumbers, orientation: pageOrientation, marginPreset: pageMarginPreset, ...(pageMargins ? { margins: pageMargins } : {}) }),
+    [footerText, headerText, pageMarginPreset, pageMargins, pageOrientation, showPageNumbers],
   );
   useEffect(() => {
     onPageMetaChange?.(canonicalPageMeta);
@@ -2166,15 +2194,36 @@ export default function EditorUnified({
     // Sade görünümde yalnızca liste ve tırnak kısaltmaları çalışır: "---" yeni sayfa, "# " başlık, "*a*" italik olmasın.
     enableInputRules: simple ? ["bulletList", "orderedList", "typography"] : true,
     editorProps: {
-      attributes: { class: "focus:outline-none max-w-none text-slate-900", style: "font-family:'Times New Roman',serif;" },
+      attributes: {
+        class: "focus:outline-none max-w-none text-slate-900",
+        style: "font-family:'Times New Roman',serif;",
+        // Tarayıcının yazım denetimi Türkçe sözlüğünü kullansın.
+        ...(simple ? { lang: "tr", spellcheck: "true" } : {}),
+      },
       handleKeyDown: (_view, event) => {
         // Kod ve alıntı biçiminin sade görünümde düğmesi yoktur; kısayolu metni fark ettirmeden değiştirmesin.
         if (simple && (event.ctrlKey || event.metaKey)) {
           const key = event.key.toLowerCase();
-          if ((key === "e" && !event.altKey) || (key === "c" && event.altKey) || (key === "b" && event.shiftKey)) {
+          if (key === "enter" && !event.altKey && editor?.isEditable) {
+            event.preventDefault();
+            if (editor.isActive("table")) setMessage("Tablonun içinden yeni sayfaya geçilemez. İmleci tablonun dışına alın.");
+            else editor.chain().focus().setHorizontalRule().insertContent("<p></p>").run();
+            return true;
+          }
+          if ((key === " " || key === "\\") && !event.altKey && !event.shiftKey && editor?.isEditable) {
+            event.preventDefault();
+            clearFormatting(editor);
+            return true;
+          }
+          if ((key === "e" && !event.altKey && !event.shiftKey) || (key === "c" && event.altKey) || (key === "b" && event.shiftKey)) {
             event.preventDefault();
             return true;
           }
+        }
+        if (simple && event.shiftKey && event.key === "F3" && editor?.isEditable) {
+          event.preventDefault();
+          changeSelectedCase(editor);
+          return true;
         }
         const current = mentionRef.current;
         if (current) {
@@ -2422,6 +2471,7 @@ export default function EditorUnified({
       setShowPageNumbers(pageMeta.showPageNumbers);
       setPageOrientation(pageMeta.pageOrientation);
       setPageMarginPreset(pageMeta.pageMarginPreset);
+      setPageMargins(pageMeta.pageMargins);
     } else {
       setHeaderText("");
       setFooterText("");
@@ -7505,7 +7555,13 @@ export default function EditorUnified({
           orientation: pageOrientation,
           setOrientation: setPageOrientation,
           margin: pageMarginPreset,
-          setMargin: setPageMarginPreset,
+          setMargin: (value) => {
+            setPageMarginPreset(value);
+            setPageMargins(undefined);
+          },
+          margins: pageMarginsPt({ page: simplePage, source: pageSource }),
+          customMargins: Boolean(pageMargins),
+          setMargins: setPageMargins,
           setLetterhead: (value) => {
             setHeaderText(value.headerText);
             setFooterText(value.footerText);
@@ -7515,22 +7571,27 @@ export default function EditorUnified({
           setZoom: setSimpleZoom,
           showRuler,
           setShowRuler,
+          showOutline,
+          setShowOutline,
         })}
         <SimpleToolbar
           editor={editor}
           readOnly={editorReadOnly}
           colors={QUICK_COLORS}
-          lineHeight={String(activeBlockAttrs.lineHeight || "1")}
+          blockAttrs={activeBlockAttrs}
           listStyle={activeOrderedListStyle}
           findOpen={isFindBarOpen}
-          tableMenu={tableMenuContent}
           findBar={findBar}
-          // Tek aralık UDF'de varsayılandır, ayrıca yazılmaz.
-          onLineHeight={(value) => updateActiveBlockAttributes({ lineHeight: value === "1" ? null : value })}
+          onParagraph={onParagraphSettings}
           onListStyle={(value) => setOrderedListStyle(value as OrderedListStyleValue)}
           onIndent={(direction) => {
-            if (!editor?.isActive("listItem")) adjustParagraphIndent(direction * 24);
-            else if (direction > 0) indentListItem();
+            if (!editor?.isActive("listItem")) {
+              const left = parseCssPixel(activeBlockAttrs.marginLeft, 0);
+              // İlk satırı dışarıda duran paragraf sayfanın solundan taşmaz.
+              const least = Math.max(0, -parseCssPixel(activeBlockAttrs.textIndent, 0));
+              const next = clampNumber(left + direction * 24, least, 480);
+              if (editor) formatBlocks(editor, { marginLeft: next ? `${next}px` : null });
+            } else if (direction > 0) indentListItem();
             else outdentListItem();
           }}
           onImage={addImage}
@@ -7550,7 +7611,7 @@ export default function EditorUnified({
           }}
         />
         {notices}
-        {editor ? <BubbleMenu editor={editor} tippyOptions={{ duration: 120 }} className="flex gap-1 rounded-lg border border-slate-300 bg-white p-1 shadow-[0_10px_28px_rgba(15,23,42,0.16)]"><Button label={<Bold size={16} aria-hidden />} ariaLabel="Seçimi kalın yap" title="Kalın" onClick={() => editor.chain().focus().toggleBold().run()} active={editor.isActive("bold")} /><Button label={<Italic size={16} aria-hidden />} ariaLabel="Seçimi italik yap" title="İtalik" onClick={() => editor.chain().focus().toggleItalic().run()} active={editor.isActive("italic")} /></BubbleMenu> : null}
+        {editor ? <BubbleMenu editor={editor} tippyOptions={{ duration: 120 }} className="flex gap-1 rounded-lg border border-slate-300 bg-white p-1 shadow-[0_10px_28px_rgba(15,23,42,0.16)]"><Button label={<Bold size={16} aria-hidden />} ariaLabel="Seçimi kalın yap" title="Kalın" onClick={() => editor.chain().focus().toggleBold().run()} active={editor.isActive("bold")} /><Button label={<Italic size={16} aria-hidden />} ariaLabel="Seçimi italik yap" title="İtalik" onClick={() => editor.chain().focus().toggleItalic().run()} active={editor.isActive("italic")} /><Button label={<UnderlineIcon size={16} aria-hidden />} ariaLabel="Seçimin altını çiz" title="Altı çizili" onClick={() => editor.chain().focus().toggleUnderline().run()} active={editor.isActive("underline")} /><Button label={<RemoveFormatting size={16} aria-hidden />} ariaLabel="Seçimin biçimini temizle" title="Biçimi temizle" onClick={() => clearFormatting(editor)} /></BubbleMenu> : null}
         <DocumentCanvas
           editor={editor}
           page={simplePage}
@@ -7558,7 +7619,9 @@ export default function EditorUnified({
           zoom={simpleZoom}
           onZoom={setSimpleZoom}
           showRuler={showRuler}
-          wordCount={wordCount}
+          outline={showOutline}
+          onCloseOutline={() => setShowOutline(false)}
+          readOnly={editorReadOnly}
           onEmptyClick={() => {
             if (editorReadOnly || !editor) return;
             // Belge tablo veya görselle bitiyorsa altına yazacak satır açılır.
