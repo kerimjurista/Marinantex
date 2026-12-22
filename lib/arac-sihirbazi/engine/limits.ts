@@ -8,6 +8,10 @@ export const LIMITS = {
   maxPages: 1000,
   /** Bölünen parçaların toplamı. Ortak görseller her parçaya kopyalandığı için girdiden büyük olabilir. */
   maxArchiveBytes: 400 * 1024 * 1024,
+  /** PDF → Görsel çıktısının toplamı. Kullanıcı 500 MB'ta uyarılır; bunun üstünde işlem durur. */
+  maxImageOutputBytes: 1024 * 1024 * 1024,
+  /** Tek tuvalin piksel sayısı (kabaca 4 bayt/piksel bellek). Hem çizilen sayfa hem yüklenen görsel için. */
+  maxCanvasPixels: 100_000_000,
 } as const;
 
 export type Limits = { readonly [K in keyof typeof LIMITS]: number };

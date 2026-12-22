@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 import { cn } from '@/lib/utils';
+import { pdfAssetOptions } from '../pdfjs-assets';
 import { loadPdfJs } from '../pdfjs-loader';
 
 // Tıklanabilir/sıralanabilir ızgaraların sayfa resmi. Yalnızca görünür sayfalar çizilir,
@@ -45,7 +46,7 @@ export function usePdfPreview(file: File | undefined): { doc: PDFDocumentProxy |
       // pdf.js verdiği belleğin sahipliğini alır; dosyadan yeni kopya okunur.
       const data = new Uint8Array(await file.arrayBuffer());
       if (cancelled) return;
-      const task = pdfjs.getDocument({ data, isEvalSupported: false });
+      const task = pdfjs.getDocument({ data, isEvalSupported: false, ...pdfAssetOptions() });
       destroy = () => task.destroy();
       const loaded = await task.promise;
       if (!cancelled) setDoc(loaded);

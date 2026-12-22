@@ -58,7 +58,7 @@ export function ResultStep({ result, onNew }: { result: WizardResult; onNew: () 
             <th scope="row" className={cn('py-1 pr-4 font-normal', mutedText)}>
               {t.pageCount}
             </th>
-            <td className="py-1 pr-4">{pages(result.before.pageCount)}</td>
+            <td className="py-1 pr-4">{result.before.pageCount !== null ? pages(result.before.pageCount) : '—'}</td>
             <td className="py-1">{result.pageCount !== null ? pages(result.pageCount) : '—'}</td>
           </tr>
         </tbody>

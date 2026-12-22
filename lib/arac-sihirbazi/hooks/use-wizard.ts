@@ -1,8 +1,11 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
+import { IMAGE_HEADER_BYTES, sniffImage } from '../engine/image-type';
+import type { PdfInspection } from '../engine/inspect';
 import { assertInputLimits, LIMITS } from '../engine/limits';
 import { findPdfHeader, HEADER_SEARCH_BYTES } from '../engine/signature';
+import { PdfEngineError } from '../engine/types';
 import type { ToolDefinition } from '../registry';
 import type { ReadyFile, ToolModule } from '../tools/types';
 import { getEngineClient } from '../worker/client';
@@ -17,6 +20,23 @@ export function readyFiles(files: readonly WizardFile[]): ReadyFile[] {
   return files.flatMap((file) =>
     file.status === 'ready' && file.info ? [{ id: file.id, name: file.name, size: file.size, info: file.info, file: file.file }] : [],
   );
+}
+
+/** PDF'i ya da görseli açılabildiği kadarıyla kontrol eder; sorun varsa hata fırlatır. null: dosya bu arada kaldırıldı. */
+async function inspectFile(file: File, accepts: ToolDefinition['accepts'], removed: () => boolean): Promise<PdfInspection | null> {
+  // Uzantıya güvenilmez: önce yalnızca ilk baytlar okunur, tür yanlışsa dosyanın tamamı hiç okunmaz.
+  const head = new Uint8Array(await file.slice(0, accepts === 'image' ? IMAGE_HEADER_BYTES : HEADER_SEARCH_BYTES + 8).arrayBuffer());
+  if (accepts === 'image') {
+    const type = sniffImage(head);
+    if (type === 'heic') throw new PdfEngineError('UNSUPPORTED_IMAGE', { reason: 'heic' });
+    if (!type) throw new PdfEngineError('UNSUPPORTED_IMAGE');
+  } else if (findPdfHeader(head) < 0) throw new PdfEngineError('NOT_A_PDF');
+  // Kullanıcı dosyayı bu arada kaldırdıysa tamamı okunmaz.
+  if (removed()) return null;
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (accepts === 'pdf') return getEngineClient().call('inspect', bytes, {});
+  const image = await getEngineClient().call('inspectImage', bytes, {});
+  return { pageCount: null, encrypted: false, hasSignature: false, hasTextLayer: false, pageSizes: [], pdfVersion: null, fileSize: file.size, image };
 }
 
 class WizardAbort extends Error {
@@ -65,21 +85,13 @@ export function useWizard<O>(definition: ToolDefinition, tool: ToolModule<O>) {
 
   const checkFile = useCallback(async (entry: WizardFile) => {
     try {
-      // Uzantıya güvenilmez: önce yalnızca ilk baytlar okunur, PDF değilse dosyanın tamamı hiç okunmaz.
-      const head = new Uint8Array(await entry.file.slice(0, HEADER_SEARCH_BYTES + 8).arrayBuffer());
-      if (findPdfHeader(head) < 0) {
-        dispatch({ type: 'FILE_FAILED', id: entry.id, error: { code: 'NOT_A_PDF' } });
-        return;
-      }
-      // Kullanıcı dosyayı bu arada kaldırdıysa tamamı okunmaz.
-      if (removedRef.current.has(entry.id)) return;
-      const bytes = new Uint8Array(await entry.file.arrayBuffer());
-      const info = await getEngineClient().call('inspect', bytes, {});
+      const info = await inspectFile(entry.file, definition.accepts, () => removedRef.current.has(entry.id));
+      if (!info) return;
       dispatch({ type: 'FILE_CHECKED', id: entry.id, info });
     } catch (error) {
       dispatch({ type: 'FILE_FAILED', id: entry.id, error: toWizardError(error) });
     }
-  }, []);
+  }, [definition.accepts]);
 
   const addFiles = useCallback(
     async (list: FileList | readonly File[]) => {
@@ -158,7 +170,7 @@ export function useWizard<O>(definition: ToolDefinition, tool: ToolModule<O>) {
           before: {
             files: files.length,
             size: files.reduce((sum, file) => sum + file.size, 0),
-            pageCount: files.reduce((sum, file) => sum + (file.info.pageCount ?? 0), 0),
+            pageCount: definition.accepts === 'image' ? null : files.reduce((sum, file) => sum + (file.info.pageCount ?? 0), 0),
           },
         },
       });
@@ -168,7 +180,7 @@ export function useWizard<O>(definition: ToolDefinition, tool: ToolModule<O>) {
       busyRef.current = false;
       if (controllerRef.current === controller) controllerRef.current = null;
     }
-  }, [tool]);
+  }, [definition.accepts, tool]);
 
   const cancel = useCallback(() => controllerRef.current?.abort(), []);
 

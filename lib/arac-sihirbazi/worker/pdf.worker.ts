@@ -1,6 +1,9 @@
 // Araç Sihirbazı motor worker'ı. Ağır pdf-lib / pdf.js işleri ana thread'de değil burada çalışır.
 import '../polyfills';
+import { provideFonts } from '../engine/fonts';
 import { providePdfJs } from '../engine/pdfjs';
+import { provideRaster } from '../engine/raster';
+import { createBrowserRaster } from './browser-raster';
 import { createWorkerHandler, type WorkerResponse } from './protocol';
 
 type WorkerScope = {
@@ -17,6 +20,14 @@ providePdfJs(async () => {
   const pdfjsWorker = await import('pdfjs-dist/build/pdf.worker.min.mjs');
   (globalThis as { pdfjsWorker?: unknown }).pdfjsWorker = pdfjsWorker;
   return import('pdfjs-dist');
+});
+
+provideRaster(createBrowserRaster);
+
+provideFonts(async (path) => {
+  const response = await fetch(new URL(path, self.location.origin));
+  if (!response.ok) throw new Error('font');
+  return new Uint8Array(await response.arrayBuffer());
 });
 
 const handler = createWorkerHandler((message, transfer) => scope.postMessage(message, transfer));

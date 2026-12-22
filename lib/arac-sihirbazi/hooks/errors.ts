@@ -19,10 +19,14 @@ export function describeError(error: WizardError | null | undefined, context: { 
   switch (error.code) {
     case 'TOO_LARGE': {
       const limit = details.limit;
-      if (limit === 'fileCount' || limit === 'fileSize' || limit === 'totalSize' || limit === 'archiveSize') {
+      if (limit === 'fileCount' || limit === 'fileSize' || limit === 'totalSize' || limit === 'archiveSize' || limit === 'imageOutput' || limit === 'imagePixels') {
         return t.TOO_LARGE[limit](num(details.max), num(details.actual));
       }
-      return t.TOO_LARGE.fallback;
+      return limit === 'pagePixels' ? t.TOO_LARGE.pagePixels : t.TOO_LARGE.fallback;
+    }
+    case 'UNSUPPORTED_IMAGE': {
+      const reason = details.reason;
+      return reason === 'heic' || reason === 'broken' ? t.UNSUPPORTED_IMAGE[reason] : t.UNSUPPORTED_IMAGE.fallback;
     }
     case 'TOO_MANY_PAGES':
       return t.TOO_MANY_PAGES(num(details.max), details.actual === undefined ? null : num(details.actual));

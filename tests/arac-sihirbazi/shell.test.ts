@@ -10,7 +10,7 @@ import { toolModules } from '@/lib/arac-sihirbazi/tools';
 import { knownPage } from '@/lib/page-routes';
 
 describe('araç kaydı (registry)', () => {
-  it('katalogdaki 15 araç, benzersiz slug, geçerli kategori; yalnızca sayfa işlemleri aktif', () => {
+  it('katalogdaki 15 araç, benzersiz slug, geçerli kategori; aktif olanların modülü var', () => {
     expect(TOOLS).toHaveLength(15);
     expect(new Set(TOOLS.map((tool) => tool.slug)).size).toBe(15);
     for (const tool of TOOLS) {
@@ -26,13 +26,19 @@ describe('araç kaydı (registry)', () => {
       'sayfa-cikar',
       'sayfa-sil',
       'sayfa-duzenle',
+      'gorsel-pdf',
+      'pdf-gorsel',
+      'filigran',
+      'sayfa-numarasi',
+      'metin-ekle',
+      'imza-ekle',
     ]);
     expect(getTool('pdf-birlestir')).toMatchObject({ multiple: true, minFiles: 2, maxFiles: 20 });
     expect(getTool('sayfa-cikar')).toMatchObject({ multiple: false, minFiles: 1, maxFiles: 1 });
   });
 
   it('yakında olan ve bilinmeyen araç açılamaz', () => {
-    expect(getActiveTool('filigran')).toBeUndefined();
+    expect(getActiveTool('sikistir')).toBeUndefined();
     expect(getActiveTool('olmayan-arac')).toBeUndefined();
     expect(getActiveTool('sayfa-cikar')?.slug).toBe('sayfa-cikar');
   });
@@ -91,7 +97,10 @@ describe('rota kuralı', () => {
 describe('katman kuralı (K3)', () => {
   const root = path.resolve(__dirname, '../../lib/arac-sihirbazi');
   // Arayüz tarafı yalnızca saf yardımcılara dokunabilir; PDF işi worker üzerinden gider.
-  const allowedEngine = new Set(['range', 'limits', 'signature', 'types', 'split-plan']);
+  const allowedEngine = new Set([
+    'range', 'limits', 'signature', 'types', 'split-plan',
+    'geometry', 'stamp-layout', 'charset', 'font-paths', 'image-type', 'image-layout', 'raster-plan',
+  ]);
 
   // Aşama 1'in duman testi artık hiçbir sayfada kullanılmıyor; dosya silinmediği için listeden çıkarılır.
   const retired = new Set(['smoke-test.tsx', 'smoke-loader.tsx']);
@@ -110,7 +119,7 @@ describe('katman kuralı (K3)', () => {
   it('arayüzün dokunabildiği motor dosyaları pdf-lib ve jszip içermez', async () => {
     for (const name of allowedEngine) {
       const text = await readFile(path.join(root, 'engine', `${name}.ts`), 'utf8');
-      expect(text, name).not.toMatch(/from '(pdf-lib|jszip|pdfjs-dist)'/);
+      expect(text, name).not.toMatch(/from '(pdf-lib|@pdf-lib\/fontkit|jszip|pdfjs-dist)'/);
       for (const match of text.matchAll(/^import (?!type )[^;]*from '\.\/([\w-]+)'/gm)) expect(allowedEngine.has(match[1]), `${name} -> ${match[1]}`).toBe(true);
     }
   });

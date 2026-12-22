@@ -1,6 +1,9 @@
+import { imagesToPdf, inspectImage } from '../engine/images';
 import { inspect } from '../engine/inspect';
 import { clearMetadata, readMetadata, writeMetadata } from '../engine/optimize';
 import { extractPages, mergePdfs, organizePages, removePages, rotatePages, splitPdf, splitPdfForDownload } from '../engine/pages';
+import { renderPages } from '../engine/render';
+import { addPageNumbers, addSignatureImage, addTexts, addWatermark } from '../engine/stamp';
 import { extractText } from '../engine/text';
 import { PdfEngineError, type EngineContext } from '../engine/types';
 
@@ -18,6 +21,7 @@ function inputOnly<R>(read: (input: Uint8Array) => Promise<R>) {
 // Worker'ın çalıştırabildiği motor işlemleri. Yeni araç = buraya bir satır.
 export const engineOps = {
   inspect: inputOnly(inspect),
+  inspectImage: inputOnly(inspectImage),
   mergePdfs,
   splitPdf,
   splitPdfForDownload,
@@ -25,6 +29,12 @@ export const engineOps = {
   removePages,
   rotatePages,
   organizePages,
+  imagesToPdf,
+  renderPages,
+  addWatermark,
+  addPageNumbers,
+  addTexts,
+  addSignatureImage,
   extractText,
   readMetadata: inputOnly(readMetadata),
   writeMetadata,

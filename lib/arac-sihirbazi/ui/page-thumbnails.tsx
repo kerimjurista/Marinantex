@@ -5,6 +5,7 @@ import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 import { cn } from '@/lib/utils';
 import type { PageSize } from '../engine/types';
 import { messages } from '../messages';
+import { pdfAssetOptions } from '../pdfjs-assets';
 import { loadPdfJs } from '../pdfjs-loader';
 import { mutedText } from './styles';
 
@@ -147,7 +148,7 @@ export function PageThumbnails({
       // pdf.js verdiği belleğin sahipliğini alır; dosyadan her seferinde yeni kopya okunur.
       const data = new Uint8Array(await file.arrayBuffer());
       if (cancelled) return;
-      const task = pdfjs.getDocument({ data, isEvalSupported: false });
+      const task = pdfjs.getDocument({ data, isEvalSupported: false, ...pdfAssetOptions() });
       destroy = () => task.destroy();
       const loaded = await task.promise;
       if (!cancelled) setDoc(loaded);

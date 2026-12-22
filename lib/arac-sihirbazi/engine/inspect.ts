@@ -1,5 +1,6 @@
 import { PDFArray, PDFDict, PDFName, PDFNumber, PDFRef, type PDFDocument, type PDFObject } from 'pdf-lib';
 import { assertPdfSignature, loadPdf, normalizeRotation, readPdfVersion } from './load';
+import type { ImageInfo } from './images';
 import { PdfEngineError, type PageSize } from './types';
 
 export interface PdfInspection {
@@ -11,6 +12,8 @@ export interface PdfInspection {
   pageSizes: PageSize[];
   pdfVersion: string | null;
   fileSize: number;
+  /** Yalnızca görsel kabul eden araçta dolu; PDF alanları o zaman boş değerlerdedir. */
+  image?: ImageInfo;
 }
 
 // İmza sözlüğündeki /ByteRange, imzalı her PDF'te bulunur. Ayrıştırılamayan (ör. parolalı)

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState, type DragEvent } from 'react';
-import { ArrowDown, ArrowUp, FileText, GripVertical, Upload, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, FileText, GripVertical, ImageIcon, Upload, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -117,6 +117,7 @@ function FileRow({ file, index, count, reorderable, onRemove, onMove, onDragStar
   onDropAt: (index: number) => void;
 }) {
   const info = file.info;
+  const Icon = info?.image ? ImageIcon : FileText;
   return (
     <li
       data-file-id={file.id}
@@ -142,7 +143,7 @@ function FileRow({ file, index, count, reorderable, onRemove, onMove, onDragStar
           <GripVertical className="h-4 w-4" />
         </span>
       ) : null}
-      <FileText className="mt-1 h-4 w-4 shrink-0 text-[var(--primary)]" aria-hidden />
+      <Icon className="mt-1 h-4 w-4 shrink-0 text-[var(--primary)]" aria-hidden />
       <div className="min-w-0 flex-1 space-y-1.5">
         <p className="break-all text-sm font-medium">
           {reorderable ? <span className={cn('mr-1', mutedText)}>{index + 1}.</span> : null}
@@ -152,8 +153,9 @@ function FileRow({ file, index, count, reorderable, onRemove, onMove, onDragStar
           <Badge variant="outline">{formatBytes(file.size)}</Badge>
           {file.status === 'checking' ? <span className={cn('text-xs', mutedText)}>{t.checking}</span> : null}
           {info?.pageCount ? <Badge variant="outline">{b.pages(info.pageCount)}</Badge> : null}
-          {info ? <Badge variant={info.encrypted ? 'warning' : 'muted'}>{info.encrypted ? b.encrypted : b.notEncrypted}</Badge> : null}
-          {info ? <Badge variant={info.hasSignature ? 'warning' : 'muted'}>{info.hasSignature ? b.signed : b.notSigned}</Badge> : null}
+          {info?.image ? <Badge variant="outline">{b.pixels(info.image.width, info.image.height)}</Badge> : null}
+          {info && !info.image ? <Badge variant={info.encrypted ? 'warning' : 'muted'}>{info.encrypted ? b.encrypted : b.notEncrypted}</Badge> : null}
+          {info && !info.image ? <Badge variant={info.hasSignature ? 'warning' : 'muted'}>{info.hasSignature ? b.signed : b.notSigned}</Badge> : null}
           {file.status === 'invalid' ? <Badge variant="critical">{b.invalid}</Badge> : null}
         </div>
         {file.status === 'invalid' ? (
@@ -271,7 +273,7 @@ export function SelectStep({ definition, files, selectionError, blocker, signed,
       ) : null}
       {files.length > 0 ? (
         <>
-          {reorderable ? <p className={cn('text-sm', mutedText)}>{t.orderHint}</p> : null}
+          {reorderable ? <p className={cn('text-sm', mutedText)}>{definition.accepts === 'image' ? t.orderHintImage : t.orderHint}</p> : null}
           <FileList files={files} reorderable={reorderable} onRemove={onRemove} onMove={onMove} />
         </>
       ) : null}

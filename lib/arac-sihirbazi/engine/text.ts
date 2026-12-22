@@ -14,7 +14,7 @@ export interface ExtractTextResult {
   pageTexts: string[];
 }
 
-function mapPdfJsError(error: unknown): PdfEngineError {
+export function mapPdfJsError(error: unknown): PdfEngineError {
   const name = error instanceof Error ? error.name : '';
   if (name === 'PasswordException') {
     const code = (error as { code?: number }).code;

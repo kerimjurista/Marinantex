@@ -15,8 +15,11 @@ export const ENGINE_ERROR_CODES = [
   'SIGNED_DOCUMENT',
   'OUT_OF_MEMORY',
   'ABORTED',
-  // Sözlüğe eklenenler: geçersiz seçenek ve sınıflandırılamayan iç hata.
+  // Sözlüğe eklenenler: geçersiz seçenek, eksik tarayıcı yeteneği, indirilemeyen yardımcı dosya ve
+  // sınıflandırılamayan iç hata.
   'INVALID_OPTIONS',
+  'UNSUPPORTED_BROWSER',
+  'RESOURCE_UNAVAILABLE',
   'INTERNAL',
 ] as const;
 

@@ -11,4 +11,10 @@ export const toolModules: Partial<Record<ToolSlug, () => Promise<{ default: Tool
   'sayfa-cikar': () => import('./sayfa-cikar'),
   'sayfa-sil': () => import('./sayfa-sil'),
   'sayfa-duzenle': () => import('./sayfa-duzenle'),
+  'gorsel-pdf': () => import('./gorsel-pdf'),
+  'pdf-gorsel': () => import('./pdf-gorsel'),
+  filigran: () => import('./filigran'),
+  'sayfa-numarasi': () => import('./sayfa-numarasi'),
+  'metin-ekle': () => import('./metin-ekle'),
+  'imza-ekle': () => import('./imza-ekle'),
 };

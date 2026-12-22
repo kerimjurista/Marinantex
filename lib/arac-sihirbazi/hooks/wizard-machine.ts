@@ -24,7 +24,8 @@ export interface WizardResult {
   url: string;
   size: number;
   pageCount: number | null;
-  before: { files: number; size: number; pageCount: number };
+  /** Görsel girdide sayfa sayısı yoktur (null). */
+  before: { files: number; size: number; pageCount: number | null };
 }
 
 export interface WizardState<O> {
