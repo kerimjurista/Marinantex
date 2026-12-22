@@ -17,4 +17,8 @@ export const toolModules: Partial<Record<ToolSlug, () => Promise<{ default: Tool
   'sayfa-numarasi': () => import('./sayfa-numarasi'),
   'metin-ekle': () => import('./metin-ekle'),
   'imza-ekle': () => import('./imza-ekle'),
+  sikistir: () => import('./sikistir'),
+  'belge-bilgileri': () => import('./belge-bilgileri'),
+  'metin-cikar': () => import('./metin-cikar'),
+  'parola-kaldir': () => import('./parola-kaldir'),
 };

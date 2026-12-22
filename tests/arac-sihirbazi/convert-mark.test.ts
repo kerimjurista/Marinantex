@@ -50,9 +50,9 @@ const nodeRaster: RasterHost = {
     peak = Math.max(peak, live.size);
     return canvas;
   },
-  encode: async (canvas, format) => {
+  encode: async (canvas, format, quality = 0.92) => {
     const native = canvas as unknown as Canvas;
-    return new Uint8Array(format === 'png' ? await native.encode('png') : await native.encode('jpeg', 92));
+    return new Uint8Array(format === 'png' ? await native.encode('png') : await native.encode('jpeg', quality * 100));
   },
   decode: async (bytes, type) => {
     // @napi-rs/canvas yarım JPEG'de Node sürecini düşürür; tarayıcı ise hata döner. Burada taklit edilir.

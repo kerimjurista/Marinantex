@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { createFontCache } from '@/lib/arac-sihirbazi/engine/fonts';
-import { clearMetadata, readMetadata, writeMetadata } from '@/lib/arac-sihirbazi/engine/optimize';
+import { clearMetadata, readMetadata, writeMetadata } from '@/lib/arac-sihirbazi/engine/metadata';
 import { extractText } from '@/lib/arac-sihirbazi/engine/text';
 import { ctx, FONT_PATH, makeA4, makeEncrypted, makePdf, makeScanned, makeTurkish, TURKISH, useNodePdfJs } from './fixtures';
 

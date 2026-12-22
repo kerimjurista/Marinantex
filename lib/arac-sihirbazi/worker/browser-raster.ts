@@ -116,9 +116,9 @@ export function createBrowserRaster(): RasterHost | null {
   const { fonts } = self as unknown as { fonts?: FontFaceSet };
   return {
     createCanvas: (width, height) => new OffscreenCanvas(width, height) as unknown as RasterCanvas,
-    async encode(canvas, format) {
+    async encode(canvas, format, quality = JPEG_QUALITY) {
       const blob = await (canvas as unknown as OffscreenCanvas).convertToBlob(
-        format === 'png' ? { type: 'image/png' } : { type: 'image/jpeg', quality: JPEG_QUALITY },
+        format === 'png' ? { type: 'image/png' } : { type: 'image/jpeg', quality },
       );
       return new Uint8Array(await blob.arrayBuffer());
     },

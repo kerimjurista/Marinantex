@@ -26,11 +26,12 @@ const info = (overrides: Partial<PdfInspection> = {}): PdfInspection => ({
   pageSizes: [],
   pdfVersion: '1.7',
   fileSize: 10,
+  metadata: {},
   ...overrides,
 });
 
 const file = (id: string): WizardFile => ({ id, file: {} as File, name: `${id}.pdf`, size: 10, status: 'checking' });
-const result: WizardResult = { fileName: 'a.pdf', url: 'blob:x', size: 5, pageCount: 2, before: { files: 2, size: 20, pageCount: 6 } };
+const result: WizardResult = { fileName: 'a.pdf', url: 'blob:x', size: 5, pageCount: 2, notes: [], text: null, original: null, before: { files: 2, size: 20, pageCount: 6 } };
 
 function run(config: MachineConfig, actions: WizardAction<Options>[], from?: WizardState<Options>) {
   const reducer = createWizardReducer<Options>(config, { value: 0 });

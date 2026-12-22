@@ -1,8 +1,10 @@
 // Araç Sihirbazı motor worker'ı. Ağır pdf-lib / pdf.js işleri ana thread'de değil burada çalışır.
 import '../polyfills';
 import { provideFonts } from '../engine/fonts';
+import { provideOcr } from '../engine/ocr';
 import { providePdfJs } from '../engine/pdfjs';
 import { provideRaster } from '../engine/raster';
+import { openBrowserOcr } from './browser-ocr';
 import { createBrowserRaster } from './browser-raster';
 import { createWorkerHandler, type WorkerResponse } from './protocol';
 
@@ -23,6 +25,8 @@ providePdfJs(async () => {
 });
 
 provideRaster(createBrowserRaster);
+
+provideOcr(openBrowserOcr);
 
 provideFonts(async (path) => {
   const response = await fetch(new URL(path, self.location.origin));

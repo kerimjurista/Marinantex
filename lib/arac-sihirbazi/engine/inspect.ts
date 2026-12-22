@@ -1,6 +1,8 @@
 import { PDFArray, PDFDict, PDFName, PDFNumber, PDFRef, type PDFDocument, type PDFObject } from 'pdf-lib';
 import { assertPdfSignature, loadPdf, normalizeRotation, readPdfVersion } from './load';
 import type { ImageInfo } from './images';
+import { metadataOf } from './metadata';
+import type { PdfMetadata } from './metadata-fields';
 import { PdfEngineError, type PageSize } from './types';
 
 export interface PdfInspection {
@@ -12,6 +14,8 @@ export interface PdfInspection {
   pageSizes: PageSize[];
   pdfVersion: string | null;
   fileSize: number;
+  /** Parolalı belgede ve görselde boştur. */
+  metadata: PdfMetadata;
   /** Yalnızca görsel kabul eden araçta dolu; PDF alanları o zaman boş değerlerdedir. */
   image?: ImageInfo;
 }
@@ -94,6 +98,7 @@ export async function inspect(bytes: Uint8Array): Promise<PdfInspection> {
         hasSignature: containsBytes(bytes, BYTE_RANGE),
         hasTextLayer: false,
         pageSizes: [],
+        metadata: {},
       };
     }
     throw error;
@@ -109,5 +114,6 @@ export async function inspect(bytes: Uint8Array): Promise<PdfInspection> {
     hasSignature: detectSignature(doc) || containsBytes(bytes, BYTE_RANGE),
     hasTextLayer: detectTextLayer(doc),
     pageSizes,
+    metadata: metadataOf(doc),
   };
 }

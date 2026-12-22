@@ -17,7 +17,7 @@ import { PrivacyNote } from './privacy-note';
 import { ProcessStep } from './process-step';
 import { ResultStep } from './result-step';
 import { SelectStep } from './select-step';
-import { errorBox, focusRing, mutedText, panel } from './styles';
+import { errorBox, focusRing, infoBox, mutedText, panel } from './styles';
 
 const t = messages.wizard;
 
@@ -109,6 +109,7 @@ export function WizardShell<O>({ definition, tool }: { definition: ToolDefinitio
   const issue = state.step === 'configuring' ? tool.validate(state.options, ready) : null;
   const highlight = state.step === 'configuring' && tool.highlightPages ? tool.highlightPages(state.options, ready) : null;
   const firstPageCount = ready[0]?.info.pageCount ?? null;
+  const recovered = tool.recovery && state.error?.code === tool.recovery.code ? tool.recovery.apply(state.options) : null;
   const heading = state.step === 'error' ? t.error.heading : t.stepStatus(current + 1, t.steps.length, t.steps[current]);
 
   return (
@@ -184,8 +185,23 @@ export function WizardShell<O>({ definition, tool }: { definition: ToolDefinitio
             <p role="alert" className={errorBox}>
               {describeError(state.error, { pageCount: firstPageCount })}
             </p>
+            {tool.recovery && recovered ? (
+              <div className={cn(infoBox, 'space-y-3')}>
+                <p>{tool.recovery.hint}</p>
+                <Button
+                  onClick={() => {
+                    wizard.back();
+                    wizard.setOptions(recovered);
+                  }}
+                >
+                  {tool.recovery.label}
+                </Button>
+              </div>
+            ) : null}
             <div className="flex flex-col gap-2 sm:flex-row">
-              <Button onClick={wizard.back}>{t.error.retry}</Button>
+              <Button variant={recovered ? 'outline' : 'default'} onClick={wizard.back}>
+                {t.error.retry}
+              </Button>
               <Button variant="outline" onClick={wizard.reset}>
                 {t.error.restart}
               </Button>

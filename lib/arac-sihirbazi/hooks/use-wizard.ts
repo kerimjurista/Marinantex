@@ -36,7 +36,7 @@ async function inspectFile(file: File, accepts: ToolDefinition['accepts'], remov
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (accepts === 'pdf') return getEngineClient().call('inspect', bytes, {});
   const image = await getEngineClient().call('inspectImage', bytes, {});
-  return { pageCount: null, encrypted: false, hasSignature: false, hasTextLayer: false, pageSizes: [], pdfVersion: null, fileSize: file.size, image };
+  return { pageCount: null, encrypted: false, hasSignature: false, hasTextLayer: false, pageSizes: [], pdfVersion: null, fileSize: file.size, metadata: {}, image };
 }
 
 class WizardAbort extends Error {
@@ -53,7 +53,7 @@ export function useWizard<O>(definition: ToolDefinition, tool: ToolModule<O>) {
 
   const stateRef = useRef<WizardState<O>>(state);
   const controllerRef = useRef<AbortController | null>(null);
-  const urlRef = useRef<string | null>(null);
+  const urlsRef = useRef<string[]>([]);
   const busyRef = useRef(false);
   const runCounter = useRef(0);
   const idCounter = useRef(0);
@@ -63,14 +63,19 @@ export function useWizard<O>(definition: ToolDefinition, tool: ToolModule<O>) {
     stateRef.current = state;
   }, [state]);
 
-  // Sayfadan çıkılırsa süren işlem durdurulur, oluşturulan object URL serbest bırakılır.
+  const releaseUrls = useCallback(() => {
+    for (const url of urlsRef.current) URL.revokeObjectURL(url);
+    urlsRef.current = [];
+  }, []);
+
+  // Sayfadan çıkılırsa süren işlem durdurulur, oluşturulan object URL'ler serbest bırakılır.
   useEffect(
     () => () => {
       controllerRef.current?.abort();
-      if (urlRef.current) URL.revokeObjectURL(urlRef.current);
-      urlRef.current = null;
+      tool.forget?.();
+      releaseUrls();
     },
-    [],
+    [releaseUrls, tool],
   );
 
   // İşlem sürerken sekmeyi kapatmaya kalkışırsa tarayıcı onay ister.
@@ -157,40 +162,47 @@ export function useWizard<O>(definition: ToolDefinition, tool: ToolModule<O>) {
       if (controller.signal.aborted) throw new WizardAbort();
       // Çıktı Blob'a kopyalanır; büyük bayt dizisi bu fonksiyon bitince referanssız kalır.
       const blob = new Blob([output.bytes as Uint8Array<ArrayBuffer>], { type: output.mimeType });
-      if (urlRef.current) URL.revokeObjectURL(urlRef.current);
-      urlRef.current = URL.createObjectURL(blob);
+      releaseUrls();
+      const url = URL.createObjectURL(blob);
+      const original = output.compareSize ? { fileName: files[0].name, url: URL.createObjectURL(files[0].file) } : null;
+      urlsRef.current = original ? [url, original.url] : [url];
+      const pageCounts = files.map((file) => file.info.pageCount);
       dispatch({
         type: 'SUCCEED',
         runId,
         result: {
           fileName: outputFileName(output.operation, output.extension),
-          url: urlRef.current,
+          url,
           size: blob.size,
           pageCount: output.pageCount,
+          notes: output.notes ?? [],
+          text: output.text ?? null,
+          original,
           before: {
             files: files.length,
             size: files.reduce((sum, file) => sum + file.size, 0),
-            pageCount: definition.accepts === 'image' ? null : files.reduce((sum, file) => sum + (file.info.pageCount ?? 0), 0),
+            pageCount: pageCounts.reduce<number | null>((sum, count) => (sum === null || count === null ? null : sum + count), 0),
           },
         },
       });
     } catch (error) {
       dispatch({ type: 'FAIL', runId, error: toWizardError(error) });
     } finally {
+      tool.forget?.();
       busyRef.current = false;
       if (controllerRef.current === controller) controllerRef.current = null;
     }
-  }, [definition.accepts, tool]);
+  }, [releaseUrls, tool]);
 
   const cancel = useCallback(() => controllerRef.current?.abort(), []);
 
   const reset = useCallback(() => {
     controllerRef.current?.abort();
-    if (urlRef.current) URL.revokeObjectURL(urlRef.current);
-    urlRef.current = null;
+    tool.forget?.();
+    releaseUrls();
     for (const file of stateRef.current.files) removedRef.current.add(file.id);
     dispatch({ type: 'RESET' });
-  }, []);
+  }, [releaseUrls, tool]);
 
   return {
     state,
@@ -204,7 +216,10 @@ export function useWizard<O>(definition: ToolDefinition, tool: ToolModule<O>) {
     moveFile: useCallback((id: string, to: number) => dispatch({ type: 'MOVE_FILE', id, to }), []),
     clearSelectionError: useCallback(() => dispatch({ type: 'SELECTION_ERROR', error: null }), []),
     configure: useCallback(() => dispatch({ type: 'CONFIGURE' }), []),
-    back: useCallback(() => dispatch({ type: 'BACK' }), []),
+    back: useCallback(() => {
+      tool.forget?.();
+      dispatch({ type: 'BACK' });
+    }, [tool]),
     setOptions: useCallback((options: O) => dispatch({ type: 'SET_OPTIONS', options }), []),
     setConsent: useCallback((value: boolean) => dispatch({ type: 'SET_CONSENT', value }), []),
     start,

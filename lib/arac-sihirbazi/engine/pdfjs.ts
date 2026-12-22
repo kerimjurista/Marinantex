@@ -1,3 +1,5 @@
+import { PdfEngineError } from './types';
+
 // pdf.js bu katmana dışarıdan verilir: worker tarayıcı derlemesini (kendi içinde, ek worker
 // açmadan) sağlar, Node testleri legacy derlemeyi. Böylece motor window'a bağımlı olmaz.
 export type PdfJsModule = typeof import('pdfjs-dist');
@@ -19,4 +21,14 @@ export function getPdfJs(): Promise<PdfJsModule> {
     });
   }
   return loaded;
+}
+
+/** pdf.js hatalarını koda çevirir. */
+export function mapPdfJsError(error: unknown): PdfEngineError {
+  const name = error instanceof Error ? error.name : '';
+  if (name === 'PasswordException') {
+    const code = (error as { code?: number }).code;
+    return new PdfEngineError(code === 2 ? 'WRONG_PASSWORD' : 'ENCRYPTED');
+  }
+  return new PdfEngineError('CORRUPT');
 }

@@ -61,14 +61,14 @@ const rows: Row[] = [
   { slug: 'sayfa-duzenle', icon: LayoutGrid, category: 'duzenle', accepts: 'pdf', status: 'active', warnings: ['pageOps'] },
   { slug: 'gorsel-pdf', icon: ImagePlus, category: 'donustur', accepts: 'image', status: 'active', minFiles: 1, maxFiles: MAX_FILES },
   { slug: 'pdf-gorsel', icon: FileImage, category: 'donustur', accepts: 'pdf', status: 'active' },
-  { slug: 'metin-cikar', icon: ScanText, category: 'donustur', accepts: 'pdf', status: 'soon' },
+  { slug: 'metin-cikar', icon: ScanText, category: 'donustur', accepts: 'pdf', status: 'active' },
   { slug: 'filigran', icon: Stamp, category: 'isaretle', accepts: 'pdf', status: 'active' },
   { slug: 'sayfa-numarasi', icon: Hash, category: 'isaretle', accepts: 'pdf', status: 'active' },
   { slug: 'metin-ekle', icon: Type, category: 'isaretle', accepts: 'pdf', status: 'active' },
   { slug: 'imza-ekle', icon: PenLine, category: 'isaretle', accepts: 'pdf', status: 'active' },
-  { slug: 'sikistir', icon: Minimize2, category: 'optimize', accepts: 'pdf', status: 'soon' },
-  { slug: 'belge-bilgileri', icon: Info, category: 'optimize', accepts: 'pdf', status: 'soon' },
-  { slug: 'parola-kaldir', icon: KeyRound, category: 'optimize', accepts: 'pdf', status: 'soon', allowEncrypted: true },
+  { slug: 'sikistir', icon: Minimize2, category: 'optimize', accepts: 'pdf', status: 'active' },
+  { slug: 'belge-bilgileri', icon: Info, category: 'optimize', accepts: 'pdf', status: 'active' },
+  { slug: 'parola-kaldir', icon: KeyRound, category: 'optimize', accepts: 'pdf', status: 'active', allowEncrypted: true },
 ];
 
 export const TOOLS: readonly ToolDefinition[] = rows.map((row) => {

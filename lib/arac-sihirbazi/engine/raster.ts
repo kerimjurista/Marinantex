@@ -30,7 +30,8 @@ export interface DecodedImage {
 
 export interface RasterHost {
   createCanvas(width: number, height: number): RasterCanvas;
-  encode(canvas: RasterCanvas, format: RasterFormat): Promise<Uint8Array>;
+  /** quality yalnızca JPEG içindir (0–1). */
+  encode(canvas: RasterCanvas, format: RasterFormat, quality?: number): Promise<Uint8Array>;
   /** Çözülemeyen görselde hata fırlatır. */
   decode(bytes: Uint8Array, type: ImageType): Promise<DecodedImage>;
   /**

@@ -4,17 +4,35 @@ import { Download } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { sizeChange } from '../hooks/size-change';
 import type { WizardResult } from '../hooks/wizard-machine';
 import { formatBytes, messages } from '../messages';
-import { mutedText, primaryLinkButton } from './styles';
+import { infoBox, mutedText, outlineLinkButton, primaryLinkButton, warningBox } from './styles';
+import { TextResult } from './text-result';
 
 const t = messages.wizard.result;
 const pages = messages.wizard.badges.pages;
 
 export function ResultStep({ result, onNew }: { result: WizardResult; onNew: () => void }) {
+  const { original } = result;
+  const change = original ? sizeChange(result.before.size, result.size) : null;
+  const keepOriginal = change !== null && !change.smaller;
   return (
     <div className="space-y-5">
       <p className="font-medium">{t.ready}</p>
+      {change?.smaller && change.percent ? <p className="text-lg font-semibold">{t.smaller(change.percent)}</p> : null}
+      {keepOriginal ? (
+        <div role="status" className={warningBox}>
+          <p className="font-semibold">{t.notSmaller}</p>
+          <p>{t.notSmallerDetail(change.percent)}</p>
+        </div>
+      ) : null}
+      {result.notes.map((note) => (
+        <p key={note} className={infoBox}>
+          {note}
+        </p>
+      ))}
+      {result.text !== null ? <TextResult text={result.text} /> : null}
       <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[max-content_1fr]">
         <dt className={mutedText}>{t.fileName}</dt>
         <dd className="break-all font-medium">{result.fileName}</dd>
@@ -67,9 +85,15 @@ export function ResultStep({ result, onNew }: { result: WizardResult; onNew: () 
       <p className={cn('text-sm', mutedText)}>{t.original}</p>
 
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-        <a href={result.url} download={result.fileName} className={primaryLinkButton}>
+        {original && keepOriginal ? (
+          <a href={original.url} download={original.fileName} className={primaryLinkButton}>
+            <Download className="h-4 w-4" aria-hidden />
+            {t.downloadOriginal}
+          </a>
+        ) : null}
+        <a href={result.url} download={result.fileName} className={keepOriginal ? outlineLinkButton : primaryLinkButton}>
           <Download className="h-4 w-4" aria-hidden />
-          {t.download}
+          {keepOriginal ? t.downloadAnyway : t.download}
         </a>
         <Button variant="outline" onClick={onNew}>
           {t.newRun}

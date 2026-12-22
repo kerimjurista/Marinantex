@@ -8,14 +8,15 @@ export interface TextFieldProps {
   value: string;
   placeholder?: string;
   inputMode?: 'numeric' | 'text';
-  invalid: boolean;
+  invalid?: boolean;
+  disabled?: boolean;
   /** Kabuğun doğrulama mesajının id'si. */
   describedBy: string;
   onChange: (value: string) => void;
 }
 
 /** Araç seçeneklerinde kullanılan etiketli metin kutusu. */
-export function TextField({ id, label, hint, value, placeholder, inputMode, invalid, describedBy, onChange }: TextFieldProps) {
+export function TextField({ id, label, hint, value, placeholder, inputMode, invalid = false, disabled, describedBy, onChange }: TextFieldProps) {
   return (
     <>
       <label htmlFor={id} className="text-sm font-medium">
@@ -28,6 +29,7 @@ export function TextField({ id, label, hint, value, placeholder, inputMode, inva
         autoComplete="off"
         spellCheck={false}
         value={value}
+        disabled={disabled}
         placeholder={placeholder}
         aria-invalid={invalid}
         aria-describedby={`${id}-ipucu ${describedBy}`}
@@ -35,6 +37,7 @@ export function TextField({ id, label, hint, value, placeholder, inputMode, inva
         className={cn(
           'min-h-[44px] w-full rounded-[var(--radius-sm)] border bg-[var(--main-surface-3,var(--surface))] px-3 py-2 text-sm',
           invalid ? 'border-[var(--error)]' : 'border-[var(--main-border,var(--border))]',
+          'disabled:cursor-not-allowed disabled:opacity-60',
           focusRing,
         )}
       />

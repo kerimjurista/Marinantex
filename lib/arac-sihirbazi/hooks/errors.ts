@@ -8,6 +8,9 @@ export interface WizardError {
 
 const t = messages.errors;
 
+/** Bu kadar yanlış denemeden sonra kullanıcıdan parolayı doğrulaması istenir. */
+const PASSWORD_ATTEMPTS = 3;
+
 function num(value: unknown): number {
   return typeof value === 'number' ? value : Number(value) || 0;
 }
@@ -28,6 +31,11 @@ export function describeError(error: WizardError | null | undefined, context: { 
       const reason = details.reason;
       return reason === 'heic' || reason === 'broken' ? t.UNSUPPORTED_IMAGE[reason] : t.UNSUPPORTED_IMAGE.fallback;
     }
+    case 'WRONG_PASSWORD':
+      if (details.restrictedOnly) return t.WRONG_PASSWORD.restrictedOnly;
+      return num(details.attempts) >= PASSWORD_ATTEMPTS ? t.WRONG_PASSWORD.repeated(num(details.attempts)) : t.WRONG_PASSWORD.wrong;
+    case 'NO_TEXT_LAYER':
+      return details.ocr ? t.NO_TEXT_LAYER.ocr : t.NO_TEXT_LAYER.scanned;
     case 'TOO_MANY_PAGES':
       return t.TOO_MANY_PAGES(num(details.max), details.actual === undefined ? null : num(details.actual));
     case 'INVALID_RANGE': {

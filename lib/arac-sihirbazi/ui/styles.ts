@@ -8,6 +8,10 @@ export const primaryLinkButton =
   'inline-flex min-h-[44px] select-none items-center justify-center gap-2 rounded-[var(--radius-sm)] border border-transparent bg-[linear-gradient(140deg,color-mix(in_srgb,var(--primary),white_8%),var(--primary))] px-5 py-2.5 text-sm font-semibold tracking-[0.01em] text-white shadow-[var(--shadow-elev-1)] transition-all duration-200 hover:brightness-110 ' +
   focusRing;
 
+export const outlineLinkButton =
+  'inline-flex min-h-[44px] select-none items-center justify-center gap-2 rounded-[var(--radius-sm)] border border-[var(--main-border,var(--border))] px-5 py-2.5 text-sm font-semibold tracking-[0.01em] transition-colors duration-200 hover:border-[var(--primary)] ' +
+  focusRing;
+
 export const mutedText = 'text-[var(--main-muted,var(--secondary))]';
 
 export const panel =

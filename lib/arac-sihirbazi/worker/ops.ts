@@ -1,11 +1,13 @@
 import { imagesToPdf, inspectImage } from '../engine/images';
 import { inspect } from '../engine/inspect';
-import { clearMetadata, readMetadata, writeMetadata } from '../engine/optimize';
+import { clearMetadata, readMetadata, writeMetadata } from '../engine/metadata';
+import { compressPdf } from '../engine/optimize';
 import { extractPages, mergePdfs, organizePages, removePages, rotatePages, splitPdf, splitPdfForDownload } from '../engine/pages';
 import { renderPages } from '../engine/render';
 import { addPageNumbers, addSignatureImage, addTexts, addWatermark } from '../engine/stamp';
 import { extractText } from '../engine/text';
 import { PdfEngineError, type EngineContext } from '../engine/types';
+import { unlockPdf } from '../engine/unlock';
 
 type NoOptions = Record<string, never>;
 
@@ -39,6 +41,8 @@ export const engineOps = {
   readMetadata: inputOnly(readMetadata),
   writeMetadata,
   clearMetadata,
+  compressPdf,
+  unlockPdf,
 } satisfies Record<string, (input: never, options: never, ctx: EngineContext) => Promise<unknown>>;
 
 export type EngineOps = typeof engineOps;

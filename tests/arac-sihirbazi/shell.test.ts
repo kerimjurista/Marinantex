@@ -28,17 +28,23 @@ describe('araç kaydı (registry)', () => {
       'sayfa-duzenle',
       'gorsel-pdf',
       'pdf-gorsel',
+      'metin-cikar',
       'filigran',
       'sayfa-numarasi',
       'metin-ekle',
       'imza-ekle',
+      'sikistir',
+      'belge-bilgileri',
+      'parola-kaldir',
     ]);
+    // Parolalı dosyayı yalnızca parola kaldırma aracı kabul eder.
+    expect(TOOLS.filter((tool) => tool.allowEncrypted).map((tool) => tool.slug)).toEqual(['parola-kaldir']);
     expect(getTool('pdf-birlestir')).toMatchObject({ multiple: true, minFiles: 2, maxFiles: 20 });
     expect(getTool('sayfa-cikar')).toMatchObject({ multiple: false, minFiles: 1, maxFiles: 1 });
   });
 
   it('yakında olan ve bilinmeyen araç açılamaz', () => {
-    expect(getActiveTool('sikistir')).toBeUndefined();
+    for (const tool of TOOLS) expect(Boolean(getActiveTool(tool.slug)), tool.slug).toBe(tool.status === 'active');
     expect(getActiveTool('olmayan-arac')).toBeUndefined();
     expect(getActiveTool('sayfa-cikar')?.slug).toBe('sayfa-cikar');
   });
@@ -100,6 +106,7 @@ describe('katman kuralı (K3)', () => {
   const allowedEngine = new Set([
     'range', 'limits', 'signature', 'types', 'split-plan',
     'geometry', 'stamp-layout', 'charset', 'font-paths', 'image-type', 'image-layout', 'raster-plan',
+    'metadata-fields', 'compress-levels',
   ]);
 
   // Aşama 1'in duman testi artık hiçbir sayfada kullanılmıyor; dosya silinmediği için listeden çıkarılır.

@@ -41,6 +41,21 @@ export interface ToolOutput {
   operation: string;
   extension: 'pdf' | 'zip' | 'txt' | 'png' | 'jpg';
   mimeType: string;
+  /** Sonuç ekranında gösterilecek açıklamalar. */
+  notes?: string[];
+  /** Metin çıktısı: sonuç ekranında gösterilir ve panoya kopyalanabilir. */
+  text?: string;
+  /** Amaç dosyayı küçültmek: boyut farkı yüzdeyle gösterilir; küçülmediyse orijinal önerilir. */
+  compareSize?: boolean;
+}
+
+/** Belirli bir hatadan sonra önerilen, isteğe bağlı ikinci yol (ör. taranmış belgede OCR). */
+export interface ToolRecovery<O> {
+  code: string;
+  hint: string;
+  label: string;
+  /** Önerinin ayarları; ayar ekranı bunlarla açılır, işlemi yine kullanıcı başlatır. null: önerilmez. */
+  apply: (options: O) => O | null;
 }
 
 export interface ToolModule<O> {
@@ -53,4 +68,7 @@ export interface ToolModule<O> {
   /** Araç kendi (tıklanabilir) önizlemesini çiziyorsa kabuk salt-okunur önizlemeyi göstermez. */
   ownPreview?: boolean;
   run: (args: ToolRunArgs<O>) => Promise<ToolOutput>;
+  recovery?: ToolRecovery<O>;
+  /** Aracın durum makinesi DIŞINDA tuttuğu gizli veriyi (parola) siler: işlem bitince, geri dönünce, çıkışta. */
+  forget?: () => void;
 }

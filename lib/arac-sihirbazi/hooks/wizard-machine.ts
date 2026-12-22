@@ -24,7 +24,11 @@ export interface WizardResult {
   url: string;
   size: number;
   pageCount: number | null;
-  /** Görsel girdide sayfa sayısı yoktur (null). */
+  notes: readonly string[];
+  text: string | null;
+  /** Boyut küçültme işleminde orijinal dosyanın indirme bağlantısı; diğer araçlarda null. */
+  original: { fileName: string; url: string } | null;
+  /** Görselde ve parolalı PDF'te sayfa sayısı bilinmez (null). */
   before: { files: number; size: number; pageCount: number | null };
 }
 
