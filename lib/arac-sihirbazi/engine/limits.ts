@@ -1,0 +1,33 @@
+import { PdfEngineError } from './types';
+
+// K11: Tüm sayısal sınırlar tek yerde. Aşılınca motor TOO_LARGE / TOO_MANY_PAGES fırlatır.
+export const LIMITS = {
+  maxFileBytes: 100 * 1024 * 1024,
+  maxFiles: 20,
+  maxTotalBytes: 200 * 1024 * 1024,
+  maxPages: 1000,
+} as const;
+
+export type Limits = { readonly [K in keyof typeof LIMITS]: number };
+
+export function assertInputLimits(inputs: readonly Uint8Array[], limits: Limits = LIMITS): void {
+  if (inputs.length > limits.maxFiles) {
+    throw new PdfEngineError('TOO_LARGE', { limit: 'fileCount', max: limits.maxFiles, actual: inputs.length });
+  }
+  let total = 0;
+  for (const input of inputs) {
+    if (input.byteLength > limits.maxFileBytes) {
+      throw new PdfEngineError('TOO_LARGE', { limit: 'fileSize', max: limits.maxFileBytes, actual: input.byteLength });
+    }
+    total += input.byteLength;
+  }
+  if (total > limits.maxTotalBytes) {
+    throw new PdfEngineError('TOO_LARGE', { limit: 'totalSize', max: limits.maxTotalBytes, actual: total });
+  }
+}
+
+export function assertPageLimit(pageCount: number, limits: Limits = LIMITS): void {
+  if (pageCount > limits.maxPages) {
+    throw new PdfEngineError('TOO_MANY_PAGES', { max: limits.maxPages, actual: pageCount });
+  }
+}

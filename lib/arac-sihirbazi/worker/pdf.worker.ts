@@ -1,0 +1,32 @@
+// Araç Sihirbazı motor worker'ı. Ağır pdf-lib / pdf.js işleri ana thread'de değil burada çalışır.
+import '../polyfills';
+import { providePdfJs } from '../engine/pdfjs';
+import { createWorkerHandler, type WorkerResponse } from './protocol';
+
+type WorkerScope = {
+  postMessage(message: WorkerResponse, transfer: Transferable[]): void;
+  addEventListener(type: 'message', listener: (event: MessageEvent) => void): void;
+  addEventListener(type: 'error' | 'unhandledrejection', listener: (event: Event) => void): void;
+};
+
+const scope = self as unknown as WorkerScope;
+
+// pdf.js bu worker'ın İÇİNDE çalışır: worker modülü globalThis.pdfjsWorker olarak verilince
+// pdf.js ikinci bir worker açmaz. Yalnızca metin çıkarma gibi pdf.js gereken işlerde yüklenir.
+providePdfJs(async () => {
+  const pdfjsWorker = await import('pdfjs-dist/build/pdf.worker.min.mjs');
+  (globalThis as { pdfjsWorker?: unknown }).pdfjsWorker = pdfjsWorker;
+  return import('pdfjs-dist');
+});
+
+const handler = createWorkerHandler((message, transfer) => scope.postMessage(message, transfer));
+
+scope.addEventListener('message', (event: MessageEvent) => handler.onMessage(event.data));
+scope.addEventListener('error', (event: Event) => {
+  event.preventDefault();
+  handler.onFatal();
+});
+scope.addEventListener('unhandledrejection', (event: Event) => {
+  event.preventDefault();
+  handler.onFatal();
+});

@@ -1,0 +1,41 @@
+import { inspect } from '../engine/inspect';
+import { clearMetadata, readMetadata, writeMetadata } from '../engine/optimize';
+import { extractPages, mergePdfs, organizePages, removePages, rotatePages, splitPdf } from '../engine/pages';
+import { extractText } from '../engine/text';
+import { PdfEngineError, type EngineContext } from '../engine/types';
+
+type NoOptions = Record<string, never>;
+
+/** Seçenek ve ilerleme gerektirmeyen tek adımlık okuma işlemlerini ortak imzaya uydurur. */
+function inputOnly<R>(read: (input: Uint8Array) => Promise<R>) {
+  return (input: Uint8Array, options: NoOptions, ctx: EngineContext): Promise<R> => {
+    if (ctx.signal.aborted) return Promise.reject(new PdfEngineError('ABORTED'));
+    void options;
+    return read(input);
+  };
+}
+
+// Worker'ın çalıştırabildiği motor işlemleri. Yeni araç = buraya bir satır.
+export const engineOps = {
+  inspect: inputOnly(inspect),
+  mergePdfs,
+  splitPdf,
+  extractPages,
+  removePages,
+  rotatePages,
+  organizePages,
+  extractText,
+  readMetadata: inputOnly(readMetadata),
+  writeMetadata,
+  clearMetadata,
+} satisfies Record<string, (input: never, options: never, ctx: EngineContext) => Promise<unknown>>;
+
+export type EngineOps = typeof engineOps;
+export type OpName = keyof EngineOps;
+export type OpInput<K extends OpName> = Parameters<EngineOps[K]>[0];
+export type OpOptions<K extends OpName> = Parameters<EngineOps[K]>[1];
+export type OpResult<K extends OpName> = Awaited<ReturnType<EngineOps[K]>>;
+
+export function isOpName(value: unknown): value is OpName {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(engineOps, value);
+}
