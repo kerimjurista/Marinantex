@@ -18,6 +18,7 @@ import {
   type UdfSource,
 } from '@/apps/web/lib/editor/udf';
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import { SaveUdfToCase } from '@/components/tools/save-udf-to-case';
 
@@ -79,6 +80,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [pendingReplace, setPendingReplace] = useState<(() => void) | null>(null);
   const [savingToCase, setSavingToCase] = useState(false);
   const [caseId, setCaseId] = useState('');
   const editorRef = useRef<Editor | null>(null);
@@ -195,11 +197,10 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     contentRef.current = editor.getJSON();
   }, []);
 
-  function confirmReplace(): boolean {
-    return (
-      !changedRef.current ||
-      window.confirm('Açık belgedeki değişiklikler kapanacak. İndirmediyseniz kaybolur. Devam edilsin mi?')
-    );
+  /** Kaydedilmemiş değişiklik varsa işlemi onaydan sonra yapar. */
+  function replaceDocument(action: () => void) {
+    if (changedRef.current) setPendingReplace(() => action);
+    else action();
   }
 
   function buildUdfFile(): { file: File; warnings: string[] } {
@@ -257,7 +258,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     if (!file) return;
     event.preventDefault();
     event.stopPropagation();
-    if (confirmReplace()) void openFile(file);
+    replaceDocument(() => void openFile(file));
   }
 
   const signed = Boolean(document?.signedOriginal);
@@ -301,12 +302,13 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
           <Button
             variant="outline"
             disabled={busy}
-            onClick={() => {
-              if (!confirmReplace()) return;
-              setNotices([]);
-              setError('');
-              show({ name: NEW_NAME, content: EMPTY_CONTENT, signedOriginal: null });
-            }}
+            onClick={() =>
+              replaceDocument(() => {
+                setNotices([]);
+                setError('');
+                show({ name: NEW_NAME, content: EMPTY_CONTENT, signedOriginal: null });
+              })
+            }
           >
             <FilePlus2 className="h-4 w-4" />
             Yeni belge
@@ -324,7 +326,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
             onChange={(event) => {
               const file = event.target.files?.[0];
               event.target.value = '';
-              if (file && confirmReplace()) void openFile(file);
+              if (file) replaceDocument(() => void openFile(file));
             }}
           />
         </div>
@@ -424,6 +426,19 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
         <div className="pointer-events-none absolute inset-0 z-40 grid place-items-start justify-center rounded-2xl border-2 border-dashed border-[var(--primary)] bg-white/80 pt-24 text-lg font-medium text-slate-800">
           UDF dosyasını buraya bırakın
         </div>
+      )}
+      {pendingReplace && (
+        <ConfirmDialog
+          title="Açık belgeyi kapat"
+          action="Belgeyi kapat"
+          cancel={() => setPendingReplace(null)}
+          confirm={() => {
+            setPendingReplace(null);
+            pendingReplace();
+          }}
+        >
+          <p>Açık belgedeki değişiklikler kapanacak. İndirmediyseniz kaybolur.</p>
+        </ConfirmDialog>
       )}
       {savingToCase && (
         <SaveUdfToCase
