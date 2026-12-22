@@ -1,6 +1,7 @@
 ﻿'use client';
 
 import { BulkUploadDialog } from '@/components/tools/udf/bulk-upload-dialog';
+import { UyapImportDialog } from '@/components/tools/udf/uyap-import-dialog';
 import {OfficeFile,NewCaseDocument,type OfficeFields} from './office-file';
 import {OfficeCaseActions} from './office-case-actions';
 import { displayPortalText } from '@/lib/portal/display-text';
@@ -97,6 +98,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
   const [uploadAction, setUploadAction] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [bulkUpload, setBulkUpload] = useState(false);
+  const [uyapImport, setUyapImport] = useState(false);
 
   const [timelineType, setTimelineType] = useState<TimelineEvent['eventType']>('note');
   const [timelineTitle, setTimelineTitle] = useState('');
@@ -487,7 +489,18 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
               <p className="text-xs text-slate-500">Desteklenen formatlar: PDF, DOCX, UDF, XLSX, JPG, PNG.</p>
               <Button type="button" size="sm" variant="outline" onClick={() => setBulkUpload(true)}>
                 Birden çok belge ekle
+              </Button>{' '}
+              <Button type="button" size="sm" variant="outline" disabled={!data} onClick={() => setUyapImport(true)}>
+                UYAP’tan evrak al
               </Button>
+              {uyapImport && data && (
+                <UyapImportDialog
+                  caseId={caseId}
+                  caseTitle={data.case.title}
+                  close={() => setUyapImport(false)}
+                  onUploaded={() => void Promise.all([refetchDocuments(), refetchTimeline()])}
+                />
+              )}
               {bulkUpload && (
                 <BulkUploadDialog
                   caseId={caseId}
