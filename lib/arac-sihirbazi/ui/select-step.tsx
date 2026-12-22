@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useId, useRef, useState, type DragEvent } from 'react';
+import Link from 'next/link';
+import type { Route } from 'next';
 import { ArrowDown, ArrowUp, FileText, GripVertical, ImageIcon, Upload, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -8,6 +10,7 @@ import { cn } from '@/lib/utils';
 import { activeLimits } from '../engine/limits';
 import type { DeviceClass } from '../hooks/device';
 import { describeError } from '../hooks/errors';
+import { useDocumentLink } from '../hooks/use-document-source';
 import { totalPages, type SelectionBlocker, type WizardFile } from '../hooks/wizard-machine';
 import { formatBytes, messages } from '../messages';
 import { ACCEPT_ATTRIBUTE, type ToolDefinition } from '../registry';
@@ -162,6 +165,7 @@ function FileRow({ file, index, count, reorderable, onRemove, onMove, onDragStar
         {file.status === 'invalid' ? (
           <p className="text-sm text-[var(--error)]">{describeError(file.error, { pageCount: info?.pageCount })}</p>
         ) : null}
+        {file.error?.code === 'ENCRYPTED' ? <UnlockLink /> : null}
       </div>
       <div className="flex shrink-0 items-center gap-1">
         {reorderable ? (
@@ -193,6 +197,16 @@ function FileRow({ file, index, count, reorderable, onRemove, onMove, onDragStar
         </Button>
       </div>
     </li>
+  );
+}
+
+/** Parolalı dosyanın çözümü başka araçtadır. Belgeler'den açılan belge oraya da taşınır; diskten seçilen dosya yeniden seçilir. */
+function UnlockLink() {
+  const { query } = useDocumentLink();
+  return (
+    <Link href={`/tools/arac-sihirbazi/parola-kaldir${query}` as Route} className={cn('inline-flex min-h-[24px] items-center text-sm font-medium underline underline-offset-2', focusRing)}>
+      {t.unlock}
+    </Link>
   );
 }
 

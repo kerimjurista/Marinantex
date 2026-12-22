@@ -135,6 +135,7 @@ export const messages = {
         mobile: 'Bu cihazda sınırlar yarıya indirildi. Büyük dosyalar için bilgisayarınızı kullanmanızı öneririz.',
         lowMemory: 'Bu bilgisayarın belleği az olduğu için sınırlar yarıya indirildi. Büyük dosyalar için belleği daha yüksek bir bilgisayar kullanmanızı öneririz.',
       },
+      unlock: 'Parola Kaldır aracını aç',
       checking: 'Kontrol ediliyor…',
       remove: (name: string) => `${name} dosyasını kaldır`,
       moveUp: (name: string) => `${name} dosyasını yukarı taşı`,
