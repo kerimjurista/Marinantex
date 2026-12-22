@@ -10,6 +10,7 @@ import { EditorState, TextSelection, type Plugin, type PluginKey, type Transacti
 import JSZip from "jszip";
 import { describe, expect, it } from "vitest";
 import { findExhibits, missingExhibits, writeExhibits } from "@/apps/web/lib/editor/exhibits";
+import { findInDocument, replaceMatches } from "@/apps/web/lib/editor/find-in-document";
 import { applyPassage, copyBlocks, insertBlocks, markPassage, textAround } from "@/apps/web/lib/editor/passage";
 import { addTotalRow, applyFormat, changeSelectedCase, clearFormatting, parseTurkishNumber, selectionStats, sortTable } from "@/apps/web/lib/editor/word-tools";
 import { cleanAnswer, hideDetails, passageWarnings, restoreDetails, revealsDetails } from "@/lib/udf/ai-edit";
@@ -70,6 +71,29 @@ function openCells(first: string, last: string) {
   editor.view.dispatch(editor.state.tr.setSelection(CellSelection.create(editor.state.doc, cell(first), cell(last)) as never));
   return opened;
 }
+
+describe("belgede bul ve değiştir", () => {
+  it("bir bölümü kalın yazılmış söz bulunur ve biçimiyle değişir", () => {
+    const { editor, lines } = open([p("Ahmet ", text("Yılmaz", "bold"), " geldi, ahmet YILMAZ gitti")]);
+    const found = findInDocument(editor.state.doc, "ahmet yılmaz");
+    expect(found.map(({ from, to }) => editor.state.doc.textBetween(from, to))).toEqual(["Ahmet Yılmaz", "ahmet YILMAZ"]);
+    replaceMatches(editor, found, "<b>A & B</b>");
+    expect(lines()).toEqual(["<b>A & B</b> geldi, <b>A & B</b> gitti"]);
+  });
+
+  it("boş karşılık sözü siler, seçim aralığı metinle birlikte kayar", () => {
+    const { editor, lines } = open([p("bir iki bir")]);
+    const end = replaceMatches(editor, findInDocument(editor.state.doc, "bir"), "", { from: 1, to: 12 });
+    expect(lines()).toEqual([" iki "]);
+    expect(end).toEqual({ from: 1, to: 6 });
+  });
+
+  it("satır sonu ve paragraf aşılmaz", () => {
+    const { editor } = open([p("bir", { type: "hardBreak" }, "iki"), p("üç")]);
+    expect(findInDocument(editor.state.doc, "biriki")).toEqual([]);
+    expect(findInDocument(editor.state.doc, "iki")[0]).toMatchObject({ from: 5, to: 8 });
+  });
+});
 
 describe("tabloda seçilen hücreler", () => {
   const bold = (editor: Editor) => {

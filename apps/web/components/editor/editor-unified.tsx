@@ -52,11 +52,7 @@ import {
   findTableOfContentsRange,
   listLegalBlockDefinitions,
 } from "../../lib/editor/legal-blocks";
-import {
-  findTextMatchRanges,
-  isRangeInsideWindow,
-  toSafeReplaceRanges,
-} from "../../lib/editor/find-replace";
+import { findInDocument, highlightMatches, replaceMatches, revealMatch, type FindMatch } from "../../lib/editor/find-in-document";
 import {
   filterDocumentComments,
   normalizeDocumentComments,
@@ -200,12 +196,6 @@ interface OutlineItem {
   level: number;
   text: string;
   pos: number;
-}
-
-interface FindMatch {
-  from: number;
-  to: number;
-  preview: string;
 }
 
 interface FindSelectionWindow {
@@ -1888,44 +1878,6 @@ export default function EditorUnified({
     return next;
   }, []);
 
-  const collectFindMatches = useCallback((
-    instance: Editor,
-    query: string,
-    options?: {
-      caseSensitive?: boolean;
-      wholeWord?: boolean;
-      selectionWindow?: FindSelectionWindow | null;
-    },
-  ): FindMatch[] => {
-    const needle = query.trim();
-    if (!needle) return [];
-    const next: FindMatch[] = [];
-    instance.state.doc.descendants((node, pos) => {
-      const text = node.text;
-      if (!node.isText || !text) return;
-      const ranges = findTextMatchRanges(text, needle, {
-        caseSensitive: options?.caseSensitive,
-        wholeWord: options?.wholeWord,
-        locale: "tr",
-      });
-      ranges.forEach((range) => {
-        const from = pos + range.from;
-        const to = pos + range.to;
-        if (options?.selectionWindow && !isRangeInsideWindow({ from, to }, options.selectionWindow)) {
-          return;
-        }
-        const previewStart = Math.max(0, range.from - 20);
-        const previewEnd = Math.min(text.length, range.to + 20);
-        next.push({
-          from,
-          to,
-          preview: text.slice(previewStart, previewEnd),
-        });
-      });
-    });
-    return next;
-  }, []);
-
   useEffect(() => {
     if (layout !== "full" || typeof window === "undefined") return;
     const goalKey = `editor:word-goal:${docId}`;
@@ -2557,7 +2509,7 @@ export default function EditorUnified({
       setOutlineItems(collectOutlineItems(editor));
       const liveFindQuery = findQueryRef.current;
       if (liveFindQuery.trim()) {
-        const nextMatches = collectFindMatches(editor, liveFindQuery, {
+        const nextMatches = findInDocument(editor.state.doc, liveFindQuery, {
           caseSensitive: findCaseSensitiveRef.current,
           wholeWord: findWholeWordRef.current,
           selectionWindow: findInSelectionRef.current ? findSelectionWindowRef.current : null,
@@ -2651,7 +2603,7 @@ export default function EditorUnified({
       editor.off("update", handleUpdate);
       editor.off("selectionUpdate", handleSelectionUpdate);
     };
-  }, [apiAvailable, buildCanonicalTree, collectFindMatches, collectOutlineItems, docId, draftKey, editor, mentionSource, mode, onChange, parentManaged, readOnly, simple, status, syncLocalDocument, updateMention, updateSlashMenu]);
+  }, [apiAvailable, buildCanonicalTree, collectOutlineItems, docId, draftKey, editor, mentionSource, mode, onChange, parentManaged, readOnly, simple, status, syncLocalDocument, updateMention, updateSlashMenu]);
 
   useEffect(() => {
     if (!editor) return;
@@ -2660,7 +2612,7 @@ export default function EditorUnified({
       setActiveFindMatch(-1);
       return;
     }
-    const nextMatches = collectFindMatches(editor, findQuery, {
+    const nextMatches = findInDocument(editor.state.doc, findQuery, {
       caseSensitive: findCaseSensitive,
       wholeWord: findWholeWord,
       selectionWindow: findInSelection ? findSelectionWindow : null,
@@ -2671,7 +2623,13 @@ export default function EditorUnified({
       if (prev < 0) return 0;
       return Math.min(prev, nextMatches.length - 1);
     });
-  }, [collectFindMatches, editor, findCaseSensitive, findInSelection, findQuery, findSelectionWindow, findWholeWord]);
+    const [first] = nextMatches;
+    if (first && isFindBarOpen && !findSelectionWindow) revealMatch(editor, first);
+  }, [editor, findCaseSensitive, findInSelection, findQuery, findSelectionWindow, findWholeWord, isFindBarOpen]);
+
+  useEffect(() => {
+    if (editor) highlightMatches(editor, isFindBarOpen ? findMatches : [], activeFindMatch);
+  }, [activeFindMatch, editor, findMatches, isFindBarOpen]);
 
   useEffect(() => {
     return () => {
@@ -4881,7 +4839,8 @@ export default function EditorUnified({
     const match = findMatches[safeIndex];
     if (!match) return;
     setActiveFindMatch(safeIndex);
-    editor.chain().focus().setTextSelection({ from: match.from, to: match.to }).scrollIntoView().run();
+    // Odak arama kutusunda kalır; Enter sonraki sonuca geçer, belgeye yazılmaz.
+    revealMatch(editor, match);
   }, [editor, findMatches]);
 
   const goToFindDelta = useCallback((delta: number) => {
@@ -4928,14 +4887,16 @@ export default function EditorUnified({
     const match = findMatches[safeIndex] || findMatches[0];
     if (!match) return;
 
-    editor
-      .chain()
-      .focus()
-      .setTextSelection({ from: match.from, to: match.to })
-      .insertContent(replaceQuery)
-      .run();
+    const nextWindow = replaceMatches(editor, [match], replaceQuery, findSelectionWindow);
+    setFindSelectionWindow(nextWindow);
+    // Yazılan metin aranan sözü içerse de sıra, ondan sonraki sonuçtadır.
+    const rest = findInDocument(editor.state.doc, query, { caseSensitive: findCaseSensitive, wholeWord: findWholeWord, selectionWindow: findInSelection ? nextWindow : null });
+    const nextIndex = Math.max(0, rest.findIndex((item) => item.from >= match.from + replaceQuery.length));
+    setFindMatches(rest);
+    setActiveFindMatch(rest.length ? nextIndex : -1);
+    if (rest[nextIndex]) revealMatch(editor, rest[nextIndex]);
     setMessage("Seçili eşleşme değiştirildi.");
-  }, [activeFindMatch, editor, findMatches, findQuery, replaceQuery]);
+  }, [activeFindMatch, editor, findCaseSensitive, findInSelection, findMatches, findQuery, findSelectionWindow, findWholeWord, replaceQuery]);
 
   const replaceAllFindMatches = useCallback(() => {
     if (!editor || !editor.isEditable) return;
@@ -4944,20 +4905,14 @@ export default function EditorUnified({
       setMessage("Tümünü değiştir için önce bir arama metni girin.");
       return;
     }
-    const ranges = toSafeReplaceRanges(findMatches);
-    if (!ranges.length) {
+    if (!findMatches.length) {
       setMessage("Değiştirilecek eşleşme bulunamadı.");
       return;
     }
-
-    let chain = editor.chain().focus();
-    ranges.forEach((range) => {
-      chain = chain.insertContentAt({ from: range.from, to: range.to }, replaceQuery);
-    });
-    chain.run();
+    setFindSelectionWindow(replaceMatches(editor, findMatches, replaceQuery, findSelectionWindow));
     setActiveFindMatch(-1);
-    setMessage(`${ranges.length} eşleşme değiştirildi.`);
-  }, [editor, findMatches, findQuery, replaceQuery]);
+    setMessage(`${findMatches.length} eşleşme değiştirildi.`);
+  }, [editor, findMatches, findQuery, findSelectionWindow, replaceQuery]);
 
   const editorReadOnly =
     readOnly ||
@@ -5538,8 +5493,27 @@ export default function EditorUnified({
     </div>
   );
 
+  const closeFindBar = () => {
+    setFindQuery("");
+    setFindMatches([]);
+    setActiveFindMatch(-1);
+    setFindInSelection(false);
+    setFindSelectionWindow(null);
+    setFindIncludeNotes(false);
+    setIsFindBarOpen(false);
+    // Bulunan söz seçili kalır, yazmaya oradan devam edilir.
+    editor?.view.focus();
+  };
+
   const findBar = isFindBarOpen ? (
-          <div className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50/90 p-2">
+          <div
+            className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50/90 p-2"
+            onKeyDown={(event) => {
+              if (event.key !== "Escape") return;
+              event.stopPropagation();
+              closeFindBar();
+            }}
+          >
             <div className="flex flex-wrap items-center gap-2">
               <input
                 ref={findInputRef}
@@ -5660,15 +5634,7 @@ export default function EditorUnified({
               <button
                 type="button"
                 className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                onClick={() => {
-                  setFindQuery("");
-                  setFindMatches([]);
-                  setActiveFindMatch(-1);
-                  setFindInSelection(false);
-                  setFindSelectionWindow(null);
-                  setFindIncludeNotes(false);
-                  setIsFindBarOpen(false);
-                }}
+                onClick={closeFindBar}
               >
                 Kapat
               </button>
@@ -7605,7 +7571,7 @@ export default function EditorUnified({
           }}
           onImage={addImage}
           onPageBreak={addPageBreak}
-          onFind={() => (isFindBarOpen ? setIsFindBarOpen(false) : openFind())}
+          onFind={() => (isFindBarOpen ? closeFindBar() : openFind())}
         />
         <input
           ref={imageInputRef}
