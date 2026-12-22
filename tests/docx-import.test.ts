@@ -78,6 +78,27 @@ describe("Word belgesi açma", () => {
     expect(logo.docModel.source?.header?.blocks.some((block) => block.kind === "image")).toBe(true);
   });
 
+  it("önceki bölümden devralınan anteti ve altbilgiyi alır", async () => {
+    const page = (children: (string | typeof PageNumber.CURRENT)[]) => [new Paragraph({ children: [new TextRun({ children })] })];
+    const doc = new Document({
+      sections: [
+        { headers: { default: new Header({ children: page(["ÖRNEK BÜRO"]) }) }, footers: { default: new Footer({ children: page(["Sayfa ", PageNumber.CURRENT]) }) }, children: [new Paragraph("Bir")] },
+        { children: [new Paragraph("İki")] },
+      ],
+    });
+    const { docModel } = await importDocxArchive(new Uint8Array(await Packer.toBuffer(doc)));
+    expect(docModel.page).toMatchObject({ headerText: "ÖRNEK BÜRO", footerText: "", showPageNumbers: true });
+  });
+
+  it("metnin içindeki sayfa alanını üstbilgi numarası saymaz", async () => {
+    const doc = new Document({
+      sections: [{ children: [new Paragraph({ children: [new TextRun({ children: ["Bkz. ", PageNumber.CURRENT] })] })] }],
+    });
+    const { docModel, warnings } = await importDocxArchive(new Uint8Array(await Packer.toBuffer(doc)));
+    expect(docModel.page?.showPageNumbers).toBe(false);
+    expect(warnings).toEqual([]);
+  });
+
   it("eski veya parolalı dosyada ne yapılacağını söyler", async () => {
     await expect(importDocxArchive(new Uint8Array([0xd0, 0xcf, 0x11, 0xe0]))).rejects.toThrow(".docx olarak kaydedip");
     await expect(importDocxArchive(new Uint8Array(40))).rejects.toThrow("geçerli bir Word");

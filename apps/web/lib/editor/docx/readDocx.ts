@@ -566,16 +566,21 @@ class DocxReader {
     });
   }
 
-  async pagePart(kind: "header" | "footer", section: XmlNode | null, relations: Relations): Promise<UdfPagePart | undefined> {
-    const references = section ? childrenByName(section, `w:${kind}Reference`) : [];
-    const reference = references.find((node) => node.attrs["w:type"] === "default") ?? references[0];
+  /** Bölümler belgedeki sırayla verilir; antetini yazmayan bölüm onu önceki bölümden devralır. */
+  async pagePart(kind: "header" | "footer", sections: XmlNode[], relations: Relations): Promise<UdfPagePart | undefined> {
+    this.hasPageNumber = false;
+    const byType = new Map<string, XmlNode>();
+    for (const node of sections.flatMap((section) => childrenByName(section, `w:${kind}Reference`))) {
+      byType.set(node.attrs["w:type"] ?? "default", node);
+    }
+    const references = [...byType.values()];
+    const reference = byType.get("default") ?? references[0];
     if (references.length > 1) {
       this.warnings.add("İlk sayfaya veya çift sayfalara özel antet ve altbilgi alınmadı, genel olan kullanıldı.");
     }
     const path = relations.get(reference?.attrs["r:id"] ?? "");
     const root = path ? await this.xml(path) : null;
     if (!path || !root) return undefined;
-    this.hasPageNumber = false;
     const blocks = this.blocks(root, await this.relations(path));
     const filled = blocks.some((block) => block.kind !== "paragraph" || block.inlines.some((inline) => inline.kind === "text" && inline.text.trim()));
     return filled ? { attrs: {}, blocks } : undefined;
@@ -633,10 +638,14 @@ export async function importDocxArchive(archive: Uint8Array): Promise<ImportedDo
 
   const blocks = reader.blocks(body, relations);
   const section = firstChild(body, "w:sectPr");
-  const header = await reader.pagePart("header", section, relations);
+  const sections = childrenByName(body, "w:p").flatMap((paragraph) => {
+    const own = firstChild(paragraph, "w:pPr");
+    return (own && firstChild(own, "w:sectPr")) ?? [];
+  });
+  if (section) sections.push(section);
+  const header = await reader.pagePart("header", sections, relations);
   const numberInHeader = reader.hasPageNumber;
-  reader.hasPageNumber = false;
-  const footer = await reader.pagePart("footer", section, relations);
+  const footer = await reader.pagePart("footer", sections, relations);
   const numberInFooter = reader.hasPageNumber;
   const showPageNumbers = numberInHeader || numberInFooter;
   if (numberInHeader && !numberInFooter) {
