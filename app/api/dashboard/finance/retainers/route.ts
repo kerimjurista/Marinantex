@@ -56,7 +56,7 @@ const updateSchema = z
     allocation: allocationSchema.optional(),
   })
   .refine((payload) => Object.keys(payload).length > 1, {
-    message: 'Guncellenecek en az bir alan gereklidir.',
+    message: 'Güncellenecek en az bir alan gereklidir.',
   });
 
 const deleteSchema = z.object({
@@ -88,7 +88,7 @@ async function ensureTablesAvailable(admin: ReturnType<typeof createAdminClient>
   ]);
 
   if (retainerProbe.error?.code === '42P01' || allocationProbe.error?.code === '42P01') {
-    throw new Error('Finance tablolari hazir degil. rag_v2_step33_finance_ops_core.sql migrationini calistirin.');
+    throw new Error('Finance tabloları hazır değil. rag_v2_step33_finance_ops_core.sql migrationını çalıştırın.');
   }
 }
 
@@ -111,7 +111,7 @@ export async function GET(request: Request) {
     });
 
     if (!parsed.success) {
-      return Response.json({ error: 'Gecersiz filtre parametreleri.' }, { status: 400 });
+      return Response.json({ error: 'Geçersiz filtre parametreleri.' }, { status: 400 });
     }
 
     const scope = buildAccessContext({ userId: access.userId, role: access.role, bureauId: access.bureauId });
@@ -143,14 +143,14 @@ export async function GET(request: Request) {
 
     const result = await query;
     if (result.error) {
-      return Response.json({ error: 'Avans listesi alinamadi.' }, { status: 500 });
+      return Response.json({ error: 'Avans listesi alınamadı.' }, { status: 500 });
     }
 
     const items: FinanceRetainer[] = ((result.data ?? []) as Array<Record<string, unknown>>).map((row) => mapRetainerRow(row));
     const payload: FinanceListResponse<FinanceRetainer> = { items };
     return Response.json(payload);
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Avans servis hatasi.';
+    const message = error instanceof Error ? error.message : 'Avans servis hatası.';
     return Response.json({ error: message }, { status: 500 });
   }
 }
@@ -164,7 +164,7 @@ export async function POST(request: Request) {
   try {
     const payload = createSchema.safeParse(await request.json());
     if (!payload.success) {
-      return Response.json({ error: 'Gecersiz avans verisi.' }, { status: 400 });
+      return Response.json({ error: 'Geçersiz avans verisi.' }, { status: 400 });
     }
 
     const admin = createAdminClient();
@@ -203,14 +203,14 @@ export async function POST(request: Request) {
 
     if (insertResult.error || !insertResult.data) {
       if (insertResult.error?.code === '23505') {
-        return Response.json({ error: 'Avans numarasi cakisti. Tekrar deneyin.' }, { status: 409 });
+        return Response.json({ error: 'Avans numarası çakıştı. Tekrar deneyin.' }, { status: 409 });
       }
-      return Response.json({ error: 'Avans olusturulamadi.' }, { status: 500 });
+      return Response.json({ error: 'Avans oluşturulamadı.' }, { status: 500 });
     }
 
     return Response.json({ item: mapRetainerRow(insertResult.data as Record<string, unknown>) }, { status: 201 });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Avans servis hatasi.';
+    const message = error instanceof Error ? error.message : 'Avans servis hatası.';
     return Response.json({ error: message }, { status: 500 });
   }
 }
@@ -224,7 +224,7 @@ export async function PATCH(request: Request) {
   try {
     const payload = updateSchema.safeParse(await request.json());
     if (!payload.success) {
-      return Response.json({ error: 'Gecersiz avans guncelleme verisi.' }, { status: 400 });
+      return Response.json({ error: 'Geçersiz avans güncelleme verisi.' }, { status: 400 });
     }
 
     const admin = createAdminClient();
@@ -241,7 +241,7 @@ export async function PATCH(request: Request) {
       .maybeSingle();
 
     if (currentResult.error || !currentResult.data) {
-      return Response.json({ error: 'Avans bulunamadi.' }, { status: 404 });
+      return Response.json({ error: 'Avans bulunamadı.' }, { status: 404 });
     }
 
     const scope = buildAccessContext({ userId: access.userId, role: access.role, bureauId: access.bureauId });
@@ -254,10 +254,10 @@ export async function PATCH(request: Request) {
     if (payload.data.allocation) {
       const allocationAmount = new Decimal(payload.data.allocation.amount).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
       if (allocationAmount.lte(0)) {
-        return Response.json({ error: 'Mahsup tutari sifirdan buyuk olmali.' }, { status: 400 });
+        return Response.json({ error: 'Mahsup tutarı sıfırdan büyük olmalı.' }, { status: 400 });
       }
       if (allocationAmount.gt(remainingAmount)) {
-        return Response.json({ error: 'Mahsup tutari kalan avansi asamaz.' }, { status: 400 });
+        return Response.json({ error: 'Mahsup tutarı kalan avansı aşamaz.' }, { status: 400 });
       }
 
       usedAmount = usedAmount.add(allocationAmount).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
@@ -283,7 +283,7 @@ export async function PATCH(request: Request) {
       });
 
       if (allocationInsert.error) {
-        return Response.json({ error: 'Avans mahsup kaydi olusturulamadi.' }, { status: 500 });
+        return Response.json({ error: 'Avans mahsup kaydı oluşturulamadı.' }, { status: 500 });
       }
     }
 
@@ -314,12 +314,12 @@ export async function PATCH(request: Request) {
       .single();
 
     if (updateResult.error || !updateResult.data) {
-      return Response.json({ error: 'Avans guncellenemedi.' }, { status: 500 });
+      return Response.json({ error: 'Avans güncellenemedi.' }, { status: 500 });
     }
 
     return Response.json({ item: mapRetainerRow(updateResult.data as Record<string, unknown>) });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Avans guncellenemedi.';
+    const message = error instanceof Error ? error.message : 'Avans güncellenemedi.';
     return Response.json({ error: message }, { status: 500 });
   }
 }
@@ -333,7 +333,7 @@ export async function DELETE(request: Request) {
   try {
     const payload = deleteSchema.safeParse(await request.json());
     if (!payload.success) {
-      return Response.json({ error: 'Gecersiz silme istegi.' }, { status: 400 });
+      return Response.json({ error: 'Geçersiz silme isteği.' }, { status: 400 });
     }
 
     const admin = createAdminClient();

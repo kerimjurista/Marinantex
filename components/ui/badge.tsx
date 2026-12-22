@@ -18,26 +18,29 @@ interface BadgeProps extends React.HTMLAttributes<HTMLDivElement> {
   variant?: BadgeVariant;
 }
 
+// Zemin ve yazı aynı temanın --surface ve --text renkleriyle karışır; dört temada da kontrast en az 4,5:1 kalır.
 const variantClasses: Record<BadgeVariant, string> = {
-  blue: 'border border-[color-mix(in_srgb,var(--primary),white_55%)] bg-[color-mix(in_srgb,var(--primary),white_88%)] text-[var(--primary)]',
+  blue:
+    'border border-[color-mix(in_srgb,var(--primary)_45%,var(--surface))] bg-[color-mix(in_srgb,var(--primary)_12%,var(--surface))] text-[color-mix(in_srgb,var(--primary)_50%,var(--text))]',
   orange:
-    'border border-[color-mix(in_srgb,var(--warning),white_52%)] bg-[color-mix(in_srgb,var(--warning),white_88%)] text-[var(--warning)]',
-  muted: 'border border-[var(--main-border,var(--border))] bg-[color-mix(in_srgb,var(--main-surface-2,var(--surface)),var(--border)_28%)] text-[var(--main-muted,var(--secondary))]',
-  outline: 'border border-[var(--main-border,var(--border))] bg-[color-mix(in_srgb,var(--main-surface-3,var(--surface)),transparent_4%)] text-[var(--main-text,var(--text))]',
+    'border border-[color-mix(in_srgb,var(--warning)_45%,var(--surface))] bg-[color-mix(in_srgb,var(--warning)_12%,var(--surface))] text-[color-mix(in_srgb,var(--warning)_50%,var(--text))]',
+  muted:
+    'border border-[var(--main-border,var(--border))] bg-[color-mix(in_srgb,var(--border)_35%,var(--surface))] text-[color-mix(in_srgb,var(--secondary)_60%,var(--text))]',
+  outline: 'border border-[var(--main-border,var(--border))] bg-[var(--surface)] text-[var(--text)]',
   success:
-    'border border-[color-mix(in_srgb,var(--success),white_52%)] bg-[color-mix(in_srgb,var(--success),white_88%)] text-[var(--success)]',
+    'border border-[color-mix(in_srgb,var(--success)_45%,var(--surface))] bg-[color-mix(in_srgb,var(--success)_12%,var(--surface))] text-[color-mix(in_srgb,var(--success)_50%,var(--text))]',
   warning:
-    'border border-[color-mix(in_srgb,var(--warning),white_52%)] bg-[color-mix(in_srgb,var(--warning),white_88%)] text-[var(--warning)]',
+    'border border-[color-mix(in_srgb,var(--warning)_45%,var(--surface))] bg-[color-mix(in_srgb,var(--warning)_12%,var(--surface))] text-[color-mix(in_srgb,var(--warning)_50%,var(--text))]',
   critical:
-    'border border-[color-mix(in_srgb,var(--error),white_52%)] bg-[color-mix(in_srgb,var(--error),white_89%)] text-[var(--error)]',
+    'border border-[color-mix(in_srgb,var(--error)_45%,var(--surface))] bg-[color-mix(in_srgb,var(--error)_12%,var(--surface))] text-[color-mix(in_srgb,var(--error)_50%,var(--text))]',
   'tier-1':
-    'border border-[color-mix(in_srgb,var(--success),white_52%)] bg-[color-mix(in_srgb,var(--success),white_88%)] text-[var(--success)]',
+    'border border-[color-mix(in_srgb,var(--success)_45%,var(--surface))] bg-[color-mix(in_srgb,var(--success)_12%,var(--surface))] text-[color-mix(in_srgb,var(--success)_50%,var(--text))]',
   'tier-2':
-    'border border-[color-mix(in_srgb,var(--primary),white_55%)] bg-[color-mix(in_srgb,var(--primary),white_88%)] text-[var(--primary)]',
+    'border border-[color-mix(in_srgb,var(--primary)_45%,var(--surface))] bg-[color-mix(in_srgb,var(--primary)_12%,var(--surface))] text-[color-mix(in_srgb,var(--primary)_50%,var(--text))]',
   'tier-3':
-    'border border-[color-mix(in_srgb,var(--accent),white_52%)] bg-[color-mix(in_srgb,var(--accent),white_88%)] text-[var(--accent)]',
+    'border border-[color-mix(in_srgb,var(--accent)_45%,var(--surface))] bg-[color-mix(in_srgb,var(--accent)_12%,var(--surface))] text-[color-mix(in_srgb,var(--accent)_50%,var(--text))]',
   'tier-4':
-    'border border-[color-mix(in_srgb,var(--warning),white_52%)] bg-[color-mix(in_srgb,var(--warning),white_88%)] text-[var(--warning)]',
+    'border border-[color-mix(in_srgb,var(--warning)_45%,var(--surface))] bg-[color-mix(in_srgb,var(--warning)_12%,var(--surface))] text-[color-mix(in_srgb,var(--warning)_50%,var(--text))]',
 };
 
 export function Badge({ className, variant = 'muted', ...props }: BadgeProps) {

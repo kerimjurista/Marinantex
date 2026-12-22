@@ -15,7 +15,7 @@ const createBroadcastSchema = z.object({
 function getBroadcastScopeLabel(scope: 'all' | 'lawyer' | 'assistant') {
   if (scope === 'lawyer') return 'Avukatlar';
   if (scope === 'assistant') return 'Asistanlar';
-  return 'Tum Ofis';
+  return 'Tüm Ofis';
 }
 
 function getBroadcastThreadTitle(scope: 'all' | 'lawyer' | 'assistant') {
@@ -37,12 +37,12 @@ async function resolveRecipientIds(input: {
     .in('role', roleFilter);
 
   if (recipientsResult.error) {
-    return { ok: false as const, error: 'Duyuru alicilari alinamadi.' };
+    return { ok: false as const, error: 'Duyuru alıcıları alınamadı.' };
   }
 
   const recipientIds = (recipientsResult.data ?? []).map((item) => item.id);
   if (recipientIds.length === 0) {
-    return { ok: false as const, error: 'Bu hedef kapsamda alici bulunamadi.' };
+    return { ok: false as const, error: 'Bu hedef kapsamda alıcı bulunamadı.' };
   }
 
   return { ok: true as const, recipientIds };
@@ -68,7 +68,7 @@ async function ensureBroadcastThread(input: {
     .maybeSingle();
 
   if (existingResult.error) {
-    return { ok: false as const, error: 'Duyuru sohbeti okunamadi.' };
+    return { ok: false as const, error: 'Duyuru sohbeti okunamadı.' };
   }
 
   let threadId = existingResult.data?.id ?? null;
@@ -88,7 +88,7 @@ async function ensureBroadcastThread(input: {
       .single();
 
     if (createResult.error || !createResult.data?.id) {
-      return { ok: false as const, error: 'Duyuru sohbeti olusturulamadi.' };
+      return { ok: false as const, error: 'Duyuru sohbeti oluşturulamadı.' };
     }
 
     threadId = createResult.data.id;
@@ -102,7 +102,7 @@ async function ensureBroadcastThread(input: {
     .upsert(memberRows, { onConflict: 'thread_id,user_id', ignoreDuplicates: true });
 
   if (upsertResult.error) {
-    return { ok: false as const, error: 'Duyuru sohbet uyeleri eklenemedi.' };
+    return { ok: false as const, error: 'Duyuru sohbet üyeleri eklenemedi.' };
   }
 
   return { ok: true as const, threadId };
@@ -115,12 +115,12 @@ export async function POST(request: Request) {
   }
 
   if (access.role !== 'lawyer') {
-    return Response.json({ error: 'Tum ofis duyurusu icin avukat yetkisi gerekir.' }, { status: 403 });
+    return Response.json({ error: 'Tüm ofis duyurusu için avukat yetkisi gerekir.' }, { status: 403 });
   }
 
   const parsed = createBroadcastSchema.safeParse(await request.json());
   if (!parsed.success) {
-    return Response.json({ error: 'Gecersiz duyuru verisi.' }, { status: 400 });
+    return Response.json({ error: 'Geçersiz duyuru verisi.' }, { status: 400 });
   }
 
   const payload = parsed.data;
@@ -188,7 +188,7 @@ export async function POST(request: Request) {
       },
     });
 
-    return Response.json({ error: 'Duyuru olusturulamadi.' }, { status: 500 });
+    return Response.json({ error: 'Duyuru oluşturulamadı.' }, { status: 500 });
   }
 
   const threadResult = await ensureBroadcastThread({
@@ -209,7 +209,7 @@ export async function POST(request: Request) {
 
   const messageBody = [
     '[Ofis Duyurusu]',
-    `Baslik: ${payload.title}`,
+    `Başlık: ${payload.title}`,
     `Kapsam: ${getBroadcastScopeLabel(payload.targetScope)}`,
     '',
     payload.body,
@@ -227,7 +227,7 @@ export async function POST(request: Request) {
   });
 
   if (messageResult.error) {
-    return Response.json({ error: 'Duyuru kaydedildi ancak ekip kanalina aktarilamadi.' }, { status: 500 });
+    return Response.json({ error: 'Duyuru kaydedildi ancak ekip kanalına aktarılamadı.' }, { status: 500 });
   }
 
   await admin.from('office_threads').update({ last_message_at: now }).eq('id', threadId);
@@ -238,7 +238,7 @@ export async function POST(request: Request) {
     title: `Ekip duyurusu: ${payload.title}`,
     detail: payload.body.length > 120 ? `${payload.body.slice(0, 117)}...` : payload.body,
     actionUrl: `/office?tab=team&threadId=${threadId}`,
-    actionLabel: 'Duyuruyu Gor',
+    actionLabel: 'Duyuruyu Gör',
     bureauId: access.bureauId,
     recipientUserIds: recipientsResult.recipientIds,
   });

@@ -30,7 +30,8 @@ it('corrects language and redirects a nonlegal request',()=>{
  expect(localAnswer('Bugün hava nasıl?')).toContain('Ben Noblerai');
 });
 import {modes,context} from '../lib/hukuk-ai/context';
-import {exportText,injection} from '../lib/hukuk-ai/guard';
+import {injection} from '../lib/hukuk-ai/guard';
+import {exportText} from '../lib/hukuk-ai/export';
 import {renderAnswer} from '../lib/hukuk-ai/markdown';
 it.each(modes)('retains mode and synthetic document context for %s',mode=>{
  const v=JSON.parse(context([],'özetle',mode,'Örnek kira sözleşmesi. Dilekçe konusu teslim.',[]));

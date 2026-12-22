@@ -37,7 +37,7 @@ export async function GET(request: Request) {
   });
 
   if (!allowed) {
-    return Response.json({ error: 'Bu dosyanin not alanina erisim yetkiniz yok.' }, { status: 403 });
+    return Response.json({ error: 'Bu dosyanın not alanına erişim yetkiniz yok.' }, { status: 403 });
   }
 
   const caseResult = await admin
@@ -47,7 +47,7 @@ export async function GET(request: Request) {
     .maybeSingle();
 
   if (caseResult.error || !caseResult.data) {
-    return Response.json({ error: 'Dosya bulunamadi.' }, { status: 404 });
+    return Response.json({ error: 'Dosya bulunamadı.' }, { status: 404 });
   }
 
   return Response.json({
@@ -65,7 +65,7 @@ export async function PATCH(request: Request) {
 
   const parsed = updateSchema.safeParse(await request.json());
   if (!parsed.success) {
-    return Response.json({ error: 'Geçersiz genel bakis notu verisi.' }, { status: 400 });
+    return Response.json({ error: 'Geçersiz genel bakış notu verisi.' }, { status: 400 });
   }
 
   const payload = parsed.data;
@@ -96,7 +96,7 @@ export async function PATCH(request: Request) {
     .single();
 
   if (updateResult.error || !updateResult.data) {
-    return Response.json({ error: 'Genel bakis notu kaydedilemedi.' }, { status: 500 });
+    return Response.json({ error: 'Genel bakış notu kaydedilemedi.' }, { status: 500 });
   }
 
   await logDashboardAudit(admin, {

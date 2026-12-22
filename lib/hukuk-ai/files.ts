@@ -1,13 +1,18 @@
 import { sanitize } from './context';
-async function ocr(image: File | HTMLCanvasElement) {
+import { sourceLink } from './export';
+/** Türkçe yazı tanıma; dosyaları bu siteden yükler ve cihazda çalışır. */
+export async function createTurkishOcr() {
   const { createWorker } = await import('tesseract.js');
   const root = location.origin + '/hukuk-ai';
-  const worker = await createWorker('tur', 1, {
+  return createWorker('tur', 1, {
     workerPath: root + '/worker.min.js',
     langPath: root,
     corePath: root + '/tesseract-core-lstm.wasm.js',
     cacheMethod: 'none',
   });
+}
+async function ocr(image: File | HTMLCanvasElement) {
+  const worker = await createTurkishOcr();
   try {
     const { data } = await worker.recognize(image);
     if (data.confidence < 45) throw Error();
@@ -20,7 +25,10 @@ export async function extract(file: File) {
   if (!file.size || file.size > 10 * 1024 * 1024) throw Error();
   const ext = file.name.split('.').pop()?.toLowerCase();
   let text = '';
-  if (ext === 'txt') text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
+  if (/\.udf(\.zip)?$/i.test(file.name)) {
+    const { docModelToPlainText, importUdfFile } = await import('@/apps/web/lib/editor/udf');
+    text = docModelToPlainText((await importUdfFile(file)).docModel);
+  } else if (ext === 'txt') text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
   else if (ext === 'docx') {
     const zip = await (await import('jszip')).default.loadAsync(file);
     const entry = zip.file('word/document.xml');
@@ -104,9 +112,12 @@ export async function download(text: string, format: string, title = 'Noblerai')
   if (format === 'pdf')
     blob = await (await import('../petition-wizard/export')).createPetitionPdf(title, text, true);
   else if (format === 'docx') {
-    const { Packer, Document, Paragraph } = await import('docx');
+    const { Packer, Document, Paragraph, ExternalHyperlink, TextRun } = await import('docx');
     blob = await Packer.toBlob(
-      new Document({ sections: [{ children: text.split('\n').map((t) => new Paragraph(t)) }] }),
+      new Document({ sections: [{ children: text.split('\n').map((t) => {
+        const link = sourceLink(t);
+        return new Paragraph(link ? { children: [new ExternalHyperlink({ link: link.url, children: [new TextRun({ text: link.label, style: 'Hyperlink' })] })] } : t);
+      }) }] }),
     );
   } else blob = new Blob(['\uFEFF', text], { type: 'text/plain;charset=utf-8' });
   const link = document.createElement('a');

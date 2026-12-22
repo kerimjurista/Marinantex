@@ -19,6 +19,12 @@ This note covers only the new UDF export and clipboard compatibility integration
 |---|---|---|---|
 | `vitest` | `3.2.4` | `MIT` | Test harness only (`npm run test:udf:compat`) |
 
+## Bundled fonts
+
+| Files | License | Usage scope |
+|---|---|---|
+| `public/fonts/LiberationSerif-*.ttf`, `public/fonts/LiberationSans-*.ttf` | `OFL-1.1` (`public/fonts/LICENSE-Liberation.txt`) | Embedded in PDFs created from UDF documents |
+
 ## License posture
 
 - Implementation is clean-room and original.

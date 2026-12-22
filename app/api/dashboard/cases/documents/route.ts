@@ -3,6 +3,7 @@ import { requireInternalOfficeUser } from '@/lib/office/team-access';
 import { createAdminClient } from '@/utils/supabase/admin';
 import { canAccessCase } from '@/lib/dashboard/access';
 import { logDashboardAudit } from '@/lib/dashboard/audit';
+import { validateUdfArchive } from '@/apps/web/lib/editor/udf/validateUdf';
 
 const listQuerySchema = z.object({
   caseId: z.string().uuid(),
@@ -21,7 +22,7 @@ const ALLOWED_MIME_TYPES = new Set([
   'image/png',
 ]);
 
-const ALLOWED_EXTENSIONS = new Set(['pdf', 'docx', 'xlsx', 'jpg', 'jpeg', 'png']);
+const ALLOWED_EXTENSIONS = new Set(['pdf', 'docx', 'udf', 'xlsx', 'jpg', 'jpeg', 'png']);
 
 function toFileExtension(fileName: string): string {
   const parts = fileName.split('.');
@@ -59,7 +60,7 @@ export async function GET(request: Request) {
   });
 
   if (!allowed) {
-    return Response.json({ error: 'Bu dosyadaki belgelere erisim yetkiniz yok.' }, { status: 403 });
+    return Response.json({ error: 'Bu dosyadaki belgelere erişim yetkiniz yok.' }, { status: 403 });
   }
 
   const documentsResult = await admin
@@ -70,7 +71,7 @@ export async function GET(request: Request) {
     .order('created_at', { ascending: false });
 
   if (documentsResult.error) {
-    return Response.json({ error: 'Belge listesi alinamadi.' }, { status: 500 });
+    return Response.json({ error: 'Belge listesi alınamadı.' }, { status: 500 });
   }
 
   return Response.json({
@@ -101,7 +102,7 @@ export async function POST(request: Request) {
   }
 
   if (!(fileEntry instanceof File)) {
-    return Response.json({ error: 'Yüklenecek dosya bulunamadi.' }, { status: 400 });
+    return Response.json({ error: 'Yüklenecek dosya bulunamadı.' }, { status: 400 });
   }
 
   const admin = createAdminClient();
@@ -118,23 +119,30 @@ export async function POST(request: Request) {
 
   const extension = toFileExtension(fileEntry.name);
   const mimeType = (fileEntry.type || '').toLowerCase();
-  const hasAllowedMimeType = ALLOWED_MIME_TYPES.has(mimeType);
+  // UDF'nin tanımlı bir MIME türü yok; tarayıcılar farklı değerler gönderir. İçeriği aşağıda doğrulanır.
+  const hasAllowedMimeType = extension === 'udf' || ALLOWED_MIME_TYPES.has(mimeType);
   const hasAllowedExtension = ALLOWED_EXTENSIONS.has(extension);
 
   if (!hasAllowedExtension || (mimeType.length > 0 && !hasAllowedMimeType)) {
     return Response.json({
-      error: 'Desteklenmeyen dosya formati. Desteklenenler: PDF, DOCX, XLSX, JPG, PNG.',
+      error: 'Desteklenmeyen dosya formatı. Desteklenenler: PDF, DOCX, UDF, XLSX, JPG, PNG.',
     }, { status: 400 });
   }
 
   const fileBuffer = Buffer.from(await fileEntry.arrayBuffer());
 
   if (fileBuffer.length === 0) {
-    return Response.json({ error: 'Bos dosya yüklenemez.' }, { status: 400 });
+    return Response.json({ error: 'Boş dosya yüklenemez.' }, { status: 400 });
   }
 
   if (fileBuffer.length > 20 * 1024 * 1024) {
-    return Response.json({ error: 'Dosya boyutu 20MB sinirini asiyor.' }, { status: 400 });
+    return Response.json({ error: 'Dosya boyutu 20MB sınırını aşıyor.' }, { status: 400 });
+  }
+
+  if (extension === 'udf' && !(await validateUdfArchive(fileBuffer)).ok) {
+    return Response.json({
+      error: 'Bu UDF dosyası bozuk veya UYAP yapısında değil. UDF Editörü’nde açıp yeniden indirin.',
+    }, { status: 400 });
   }
 
   const fileName = normalizeFileName(fileEntry.name || 'document');
@@ -145,7 +153,7 @@ export async function POST(request: Request) {
     .insert({
       case_id: caseId,
       file_name: fileName,
-      mime_type: mimeType || 'application/octet-stream',
+      mime_type: extension === 'udf' ? 'application/octet-stream' : mimeType || 'application/octet-stream',
       file_size: fileBuffer.length,
       content_base64: contentBase64,
       uploaded_by: access.userId,
@@ -157,7 +165,7 @@ export async function POST(request: Request) {
     .single();
 
   if (insertResult.error || !insertResult.data) {
-    return Response.json({ error: 'Belge yükleme basarisiz oldu.' }, { status: 500 });
+    return Response.json({ error: 'Belge yükleme başarısız oldu.' }, { status: 500 });
   }
 
   await admin.from('case_timeline_events').insert({
@@ -206,7 +214,7 @@ export async function DELETE(request: Request) {
   }
 
   if (access.role !== 'lawyer') {
-    return Response.json({ error: 'Belge silme islemi için avukat yetkisi gerekir.' }, { status: 403 });
+    return Response.json({ error: 'Belge silme işlemi için avukat yetkisi gerekir.' }, { status: 403 });
   }
 
   const parsed = deleteSchema.safeParse(await request.json());
@@ -236,7 +244,7 @@ export async function DELETE(request: Request) {
     .maybeSingle();
 
   if (existingResult.error || !existingResult.data) {
-    return Response.json({ error: 'Belge bulunamadi.' }, { status: 404 });
+    return Response.json({ error: 'Belge bulunamadı.' }, { status: 404 });
   }
 
   const deleteResult = await admin

@@ -29,7 +29,7 @@ export async function GET() {
       : documentsTodayResult;
 
   if (pendingTasksResult.error || dueTodayTasksResult.error || fallbackDocumentsTodayResult.error || membershipsResult.error) {
-    return Response.json({ error: 'Office ozet verileri alinamadi.' }, { status: 500 });
+    return Response.json({ error: 'Office özet verileri alınamadı.' }, { status: 500 });
   }
 
   const memberships = membershipsResult.data ?? [];

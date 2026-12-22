@@ -23,7 +23,7 @@ export async function POST(request: Request) {
 
   const parsed = linkSchema.safeParse(await request.json());
   if (!parsed.success) {
-    return Response.json({ error: 'Geçersiz iliski verisi.' }, { status: 400 });
+    return Response.json({ error: 'Geçersiz ilişki verisi.' }, { status: 400 });
   }
 
   const payload = parsed.data;
@@ -36,7 +36,7 @@ export async function POST(request: Request) {
   });
 
   if (!allowed) {
-    return Response.json({ error: 'Bu dosyada müvekkil esleme yetkiniz yok.' }, { status: 403 });
+    return Response.json({ error: 'Bu dosyada müvekkil eşleme yetkiniz yok.' }, { status: 403 });
   }
 
   const clientsResult = await admin
@@ -46,7 +46,7 @@ export async function POST(request: Request) {
     .is('deleted_at', null);
 
   if (clientsResult.error || (clientsResult.data ?? []).length !== payload.clientIds.length) {
-    return Response.json({ error: 'Seçilen müvekkillerden bazilari bulunamadi.' }, { status: 400 });
+    return Response.json({ error: 'Seçilen müvekkillerden bazıları bulunamadı.' }, { status: 400 });
   }
 
   const insertRows = payload.clientIds.map((clientId) => ({
@@ -63,14 +63,14 @@ export async function POST(request: Request) {
   });
 
   if (upsertResult.error) {
-    return Response.json({ error: 'Müvekkil eslesmesi kaydedilemedi.' }, { status: 500 });
+    return Response.json({ error: 'Müvekkil eşleşmesi kaydedilemedi.' }, { status: 500 });
   }
 
   await admin.from('case_timeline_events').insert({
     case_id: payload.caseId,
     event_type: 'user_action',
-    title: 'Müvekkil eslestirmesi güncellendi',
-    description: `${payload.clientIds.length} müvekkil dosyaya baglandi.`,
+    title: 'Müvekkil eşleştirmesi güncellendi',
+    description: `${payload.clientIds.length} müvekkil dosyaya bağlandı.`,
     metadata: {
       clientIds: payload.clientIds,
       relationNote: payload.relationNote ?? null,
@@ -99,7 +99,7 @@ export async function DELETE(request: Request) {
 
   const parsed = unlinkSchema.safeParse(await request.json());
   if (!parsed.success) {
-    return Response.json({ error: 'Geçersiz iliski kaldirma verisi.' }, { status: 400 });
+    return Response.json({ error: 'Geçersiz ilişki kaldırma verisi.' }, { status: 400 });
   }
 
   const payload = parsed.data;
@@ -112,7 +112,7 @@ export async function DELETE(request: Request) {
   });
 
   if (!allowed) {
-    return Response.json({ error: 'Bu dosyada müvekkil esleme yetkiniz yok.' }, { status: 403 });
+    return Response.json({ error: 'Bu dosyada müvekkil eşleme yetkiniz yok.' }, { status: 403 });
   }
 
   const updateResult = await admin
@@ -123,14 +123,14 @@ export async function DELETE(request: Request) {
     .is('deleted_at', null);
 
   if (updateResult.error) {
-    return Response.json({ error: 'Müvekkil eslesmesi kaldirilamadi.' }, { status: 500 });
+    return Response.json({ error: 'Müvekkil eşleşmesi kaldırılamadı.' }, { status: 500 });
   }
 
   await admin.from('case_timeline_events').insert({
     case_id: payload.caseId,
     event_type: 'user_action',
-    title: 'Müvekkil eslesmesi kaldirildi',
-    description: 'Dosya ile müvekkil baglantisi kaldirildi.',
+    title: 'Müvekkil eşleşmesi kaldırıldı',
+    description: 'Dosya ile müvekkil bağlantısı kaldırıldı.',
     metadata: {
       clientId: payload.clientId,
     },

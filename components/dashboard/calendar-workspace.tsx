@@ -1,10 +1,12 @@
 'use client';
 import { displayPortalText } from '@/lib/portal/display-text';
-import { calendarDates,formatDateTR } from '@/lib/date';
+import { calendarDates,dateTimeInputTR as toDateTimeLocal,formatDateTR } from '@/lib/date';
 import { todayKey, timeZone, istanbulDate } from '@/lib/date';
-import {useGuest} from '@/components/guest/context';
+import {useGuest,WorkspaceLink} from '@/components/guest/context';
+import { WorkspaceDialog } from '@/components/ui/workspace-dialog';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { Route } from 'next';
 import { useQuery } from '@tanstack/react-query';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -225,10 +227,6 @@ function toLocalDateKey(date: Date) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 function toLocalDateKeyFromIso(value:string){return todayKey(value)}
-function toDateTimeLocal(value:string){
-  const d=istanbulDate(value);
-  return todayKey(d)?todayKey(d)+'T'+formatTimeTR(value):'';
-}
 
 function formatDateTimeTR(isoString: string) {
   const date = new Date(isoString);
@@ -353,6 +351,19 @@ function importanceDotClass(tone: ImportanceTone) {
   if (tone === 'low') return 'bg-emerald-500';
   if (tone === 'holiday') return 'bg-amber-500';
   return 'bg-slate-400';
+}
+
+// Normal önem varsayılan olduğundan ayrıca yazılmaz; tatilin zaten kendi rozeti vardır.
+function showsImportance(tone: ImportanceTone) {
+  return tone === 'high' || tone === 'low';
+}
+
+function CalendarCaseLink({ item }: { item: CalendarListItem }) {
+  return (
+    <WorkspaceLink className="block underline underline-offset-2" href={('/dashboard/cases/' + item.caseId) as Route}>
+      {item.caseTitle}
+    </WorkspaceLink>
+  );
 }
 
 function sourceVariant(source: CalendarSource): 'blue' | 'orange' | 'success' | 'warning' {
@@ -480,7 +491,7 @@ function formatConflictWarningText(conflictWarning: CalendarConflictWarning | nu
     return null;
   }
 
-  const assigneeLabel = conflictWarning.assigneeName ?? 'atanan kullanici';
+  const assigneeLabel = conflictWarning.assigneeName ?? 'atanan kullanıcı';
   const sample = conflictWarning.conflicts.slice(0, 2).map((item) => `${formatTimeTR(item.when)} ${item.title}`);
   return `${assigneeLabel} için +/-${conflictWarning.windowMinutes} dakikada ${conflictWarning.conflictCount} çakışma bulundu${
     sample.length > 0 ? ` (${sample.join(', ')})` : ''
@@ -538,6 +549,8 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
   const [editMessage, setEditMessage] = useState<string | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [isRemoving, setIsRemoving] = useState(false);
+  const [confirmingRemoval, setConfirmingRemoval] = useState(false);
+  const removeButton = useRef<HTMLButtonElement>(null);
   const [calendarSourceVisibility, setCalendarSourceVisibility] = useState<Record<CalendarSource, boolean>>({
     task_deadline: true,
     timeline_event: true,
@@ -1012,14 +1025,16 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
     }
   }
 
+  function keepCalendarItem() {
+    setConfirmingRemoval(false);
+    requestAnimationFrame(() => removeButton.current?.focus());
+  }
+
   async function removeCalendarItem() {
-    if (!editingItem) {
+    if (!editingItem || isRemoving) {
       return;
     }
-
-    if (isRemoving || !window.confirm(editingItem.source === 'task_deadline'
-      ? 'Bu görev takvimden kaldırılsın mı?'
-      : 'Bu takvim kaydı silinsin mi? Bu işlem geri alınamaz.')) return;
+    setConfirmingRemoval(false);
     setIsRemoving(true);
     setEditMessage(null);
 
@@ -1119,6 +1134,25 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
 
   return (
     <div className={isCalendarOnly?"space-y-4":"agenda-board"}>
+      {confirmingRemoval && editingItem ? (
+        <WorkspaceDialog label={editingItem.source === 'task_deadline' ? 'Takvimden kaldır' : 'Takvim kaydını sil'} close={keepCalendarItem}>
+          <div className="w-full max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 text-[var(--text)]">
+            <h2 className="text-lg font-semibold">{editingItem.source === 'task_deadline' ? 'Takvimden kaldır' : 'Takvim kaydını sil'}</h2>
+            <p className="mt-3 text-sm font-medium">{editingItem.title}</p>
+            <p className="my-4 text-sm">
+              {editingItem.source === 'task_deadline'
+                ? 'Görev silinmez, ancak son tarihi ve takvim kaydı kaldırılır.'
+                : 'Bu takvim kaydı silinsin mi? Bu işlem geri alınamaz.'}
+            </p>
+            <div className="flex flex-wrap justify-end gap-3">
+              <Button autoFocus variant="outline" onClick={keepCalendarItem}>Vazgeç</Button>
+              <Button variant="destructive" onClick={removeCalendarItem}>
+                {editingItem.source === 'task_deadline' ? 'Takvimden Kaldır' : 'Sil'}
+              </Button>
+            </div>
+          </div>
+        </WorkspaceDialog>
+      ) : null}
       {!isCalendarOnly ? (
         <Card>
           <CardHeader className="space-y-3">
@@ -1209,21 +1243,21 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
             {viewMode === 'list' ? (
               <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-xs text-slate-500">Başlangıç</label>
-                  <Input type="date" value={fromDate} onChange={(event) => setFromDate(event.target.value)} className="h-11" />
+                  <label htmlFor="takvim-from-date" className="mb-1 block text-xs text-slate-500">Başlangıç</label>
+                  <Input id="takvim-from-date" type="date" value={fromDate} onChange={(event) => setFromDate(event.target.value)} className="h-11" />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs text-slate-500">Bitiş</label>
-                  <Input type="date" value={toDate} onChange={(event) => setToDate(event.target.value)} className="h-11" />
+                  <label htmlFor="takvim-to-date" className="mb-1 block text-xs text-slate-500">Bitiş</label>
+                  <Input id="takvim-to-date" type="date" value={toDate} onChange={(event) => setToDate(event.target.value)} className="h-11" />
                 </div>
               </div>
             ) : null}
 
 <details className="agenda-filters"><summary>Arama ve filtreler {[searchText,selectedCaseId,filterWorkflowStatus,filterEventType,filterAssigneeId,filterTaskType,filterDeadlineType,filterRiskLevel,filterConfidentiality].filter(Boolean).length || ''}</summary>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
               <div>
-                <label className="mb-1 block text-xs text-slate-500">Arama</label>
-                <Input
+                <label htmlFor="takvim-search-text" className="mb-1 block text-xs text-slate-500">Arama</label>
+                <Input id="takvim-search-text"
                   value={searchText}
                   onChange={(event) => setSearchText(event.target.value)}
                   placeholder="Başlık, dosya, sorumlu..."
@@ -1231,8 +1265,8 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs text-slate-500">Dosya Filtresi</label>
-                <select
+                <label htmlFor="takvim-selected-case-id" className="mb-1 block text-xs text-slate-500">Dosya Filtresi</label>
+                <select id="takvim-selected-case-id"
                   value={selectedCaseId}
                   onChange={(event) => setSelectedCaseId(event.target.value)}
                   className={SELECT_CLASS_NAME}
@@ -1246,8 +1280,8 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-xs text-slate-500">Durum</label>
-                <select
+                <label htmlFor="takvim-filter-workflow-status" className="mb-1 block text-xs text-slate-500">Durum</label>
+                <select id="takvim-filter-workflow-status"
                   value={filterWorkflowStatus}
                   onChange={(event) => setFilterWorkflowStatus(event.target.value)}
                   className={SELECT_CLASS_NAME}
@@ -1261,8 +1295,8 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-xs text-slate-500">Etkinlik Türü</label>
-                <select value={filterEventType} onChange={(event) => setFilterEventType(event.target.value)} className={SELECT_CLASS_NAME}>
+                <label htmlFor="takvim-filter-event-type" className="mb-1 block text-xs text-slate-500">Etkinlik Türü</label>
+                <select id="takvim-filter-event-type" value={filterEventType} onChange={(event) => setFilterEventType(event.target.value)} className={SELECT_CLASS_NAME}>
                   <option value="">Tüm etkinlik türleri</option>
                   {EVENT_KIND_OPTIONS.map((option) => (
                     <option key={option.value} value={option.value}>
@@ -1271,12 +1305,9 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                   ))}
                 </select>
               </div>
-            </div>
-            <details><summary>Gelişmiş filtreler</summary>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
               <div>
-                <label className="mb-1 block text-xs text-slate-500">Sorumlu</label>
-                <select value={filterAssigneeId} onChange={(event) => setFilterAssigneeId(event.target.value)} className={SELECT_CLASS_NAME}>
+                <label htmlFor="takvim-filter-assignee-id" className="mb-1 block text-xs text-slate-500">Sorumlu</label>
+                <select id="takvim-filter-assignee-id" value={filterAssigneeId} onChange={(event) => setFilterAssigneeId(event.target.value)} className={SELECT_CLASS_NAME}>
                   <option value="">Tüm sorumlular</option>
                   {assignees.map((item) => (
                     <option key={item.id} value={item.id}>
@@ -1285,9 +1316,12 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                   ))}
                 </select>
               </div>
+            </div>
+            <details><summary>Gelişmiş filtreler</summary>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <div>
-                <label className="mb-1 block text-xs text-slate-500">Görev Tipi</label>
-                <select value={filterTaskType} onChange={(event) => setFilterTaskType(event.target.value)} className={SELECT_CLASS_NAME}>
+                <label htmlFor="takvim-filter-task-type" className="mb-1 block text-xs text-slate-500">Görev Tipi</label>
+                <select id="takvim-filter-task-type" value={filterTaskType} onChange={(event) => setFilterTaskType(event.target.value)} className={SELECT_CLASS_NAME}>
                   <option value="">Tüm görev tipleri</option>
                   {TASK_TYPE_OPTIONS.map((option) => (
                     <option key={option.value} value={option.value}>
@@ -1297,8 +1331,8 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-xs text-slate-500">Süre Tipi</label>
-                <select
+                <label htmlFor="takvim-filter-deadline-type" className="mb-1 block text-xs text-slate-500">Süre Tipi</label>
+                <select id="takvim-filter-deadline-type"
                   value={filterDeadlineType}
                   onChange={(event) => setFilterDeadlineType(event.target.value)}
                   className={SELECT_CLASS_NAME}
@@ -1312,8 +1346,8 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-xs text-slate-500">Risk</label>
-                <select value={filterRiskLevel} onChange={(event) => setFilterRiskLevel(event.target.value)} className={SELECT_CLASS_NAME}>
+                <label htmlFor="takvim-filter-risk-level" className="mb-1 block text-xs text-slate-500">Risk</label>
+                <select id="takvim-filter-risk-level" value={filterRiskLevel} onChange={(event) => setFilterRiskLevel(event.target.value)} className={SELECT_CLASS_NAME}>
                   <option value="">Tüm risk seviyeleri</option>
                   {RISK_OPTIONS.map((option) => (
                     <option key={option.value} value={option.value}>
@@ -1323,8 +1357,8 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-xs text-slate-500">Gizlilik</label>
-                <select
+                <label htmlFor="takvim-filter-confidentiality" className="mb-1 block text-xs text-slate-500">Gizlilik</label>
+                <select id="takvim-filter-confidentiality"
                   value={filterConfidentiality}
                   onChange={(event) => setFilterConfidentiality(event.target.value)}
                   className={SELECT_CLASS_NAME}
@@ -1347,6 +1381,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                 className="rounded-lg"
                 onClick={() => {
                   setSearchText('');
+                  setSelectedCaseId('');
                   setFilterWorkflowStatus('');
                   setFilterEventType('');
                   setFilterAssigneeId('');
@@ -1472,8 +1507,8 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
 
             <div className="grid gap-3 md:grid-cols-3">
               <div>
-                <label className="mb-1 block text-xs text-slate-500">Arama</label>
-                <Input
+                <label htmlFor="takvim-search-text" className="mb-1 block text-xs text-slate-500">Arama</label>
+                <Input id="takvim-search-text"
                   value={searchText}
                   onChange={(event) => setSearchText(event.target.value)}
                   placeholder="Başlık, dosya, sorumlu..."
@@ -1481,8 +1516,8 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs text-slate-500">Dosya</label>
-                <select value={selectedCaseId} onChange={(event) => setSelectedCaseId(event.target.value)} className={SELECT_CLASS_NAME}>
+                <label htmlFor="takvim-selected-case-id" className="mb-1 block text-xs text-slate-500">Dosya</label>
+                <select id="takvim-selected-case-id" value={selectedCaseId} onChange={(event) => setSelectedCaseId(event.target.value)} className={SELECT_CLASS_NAME}>
                   <option value="">Tüm dosyalar</option>
                   {cases.map((item) => (
                     <option key={item.id} value={item.id}>
@@ -1492,8 +1527,8 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-xs text-slate-500">Sorumlu</label>
-                <select value={filterAssigneeId} onChange={(event) => setFilterAssigneeId(event.target.value)} className={SELECT_CLASS_NAME}>
+                <label htmlFor="takvim-filter-assignee-id" className="mb-1 block text-xs text-slate-500">Sorumlu</label>
+                <select id="takvim-filter-assignee-id" value={filterAssigneeId} onChange={(event) => setFilterAssigneeId(event.target.value)} className={SELECT_CLASS_NAME}>
                   <option value="">Tüm sorumlular</option>
                   {assignees.map((item) => (
                     <option key={item.id} value={item.id}>
@@ -1558,7 +1593,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
           <CardContent className="space-y-3">
           <div className="grid gap-3 md:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs text-slate-500">Dosya</label>
+              <label htmlFor="new-hearing-case" className="mb-1 block text-xs text-slate-500">Dosya</label>
               <select
                 id="new-hearing-case" value={newCaseId}
                 onChange={(event) => setNewCaseId(event.target.value)}
@@ -1574,8 +1609,8 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
             </div>
 
             <div>
-              <label className="mb-1 block text-xs text-slate-500">Etkinlik Türü</label>
-              <select
+              <label htmlFor="takvim-new-event-kind" className="mb-1 block text-xs text-slate-500">Etkinlik Türü</label>
+              <select id="takvim-new-event-kind"
                 value={newEventKind}
                 onChange={(event) => setNewEventKind(event.target.value as CalendarEventKind)}
                 className={SELECT_CLASS_NAME}
@@ -1591,8 +1626,8 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
 
           <div className="grid gap-3 md:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs text-slate-500">Tarih-Saat</label>
-              <Input
+              <label htmlFor="takvim-new-scheduled-at" className="mb-1 block text-xs text-slate-500">Tarih-Saat</label>
+              <Input id="takvim-new-scheduled-at"
                 type="datetime-local"
                 value={newScheduledAt}
                 onChange={(event) => setNewScheduledAt(event.target.value)}
@@ -1600,8 +1635,8 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs text-slate-500">Başlık</label>
-              <Input
+              <label htmlFor="takvim-new-title" className="mb-1 block text-xs text-slate-500">Başlık</label>
+              <Input id="takvim-new-title"
                 value={newTitle}
                 onChange={(event) => setNewTitle(event.target.value)}
                 placeholder="Örn. Duruşma hazırlığı"
@@ -1611,8 +1646,8 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
           </div>
 
           <div>
-            <label className="mb-1 block text-xs text-slate-500">Not</label>
-            <Textarea
+            <label htmlFor="takvim-new-description" className="mb-1 block text-xs text-slate-500">Not</label>
+            <Textarea id="takvim-new-description"
               value={newDescription}
               onChange={(event) => setNewDescription(event.target.value)}
               placeholder="Opsiyonel açıklama"
@@ -1633,8 +1668,8 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
           {createTask ? (
             <div className="grid gap-3 md:grid-cols-3">
               <div>
-                <label className="mb-1 block text-xs text-slate-500">Öncelik</label>
-                <select value={newPriority} onChange={(event) => setNewPriority(event.target.value as TaskPriority)} className={SELECT_CLASS_NAME}>
+                <label htmlFor="takvim-new-priority" className="mb-1 block text-xs text-slate-500">Öncelik</label>
+                <select id="takvim-new-priority" value={newPriority} onChange={(event) => setNewPriority(event.target.value as TaskPriority)} className={SELECT_CLASS_NAME}>
                   {PRIORITY_OPTIONS.map((option) => (
                     <option key={option.value} value={option.value}>
                       {option.label}
@@ -1643,8 +1678,8 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-xs text-slate-500">Sorumlu</label>
-                <select value={newAssignedTo} onChange={(event) => setNewAssignedTo(event.target.value)} className={SELECT_CLASS_NAME}>
+                <label htmlFor="takvim-new-assigned-to" className="mb-1 block text-xs text-slate-500">Sorumlu</label>
+                <select id="takvim-new-assigned-to" value={newAssignedTo} onChange={(event) => setNewAssignedTo(event.target.value)} className={SELECT_CLASS_NAME}>
                   <option value="">Ben / Varsayılan</option>
                   {assignees.map((item) => (
                     <option key={item.id} value={item.id}>
@@ -1654,8 +1689,8 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-xs text-slate-500">Görev Tipi</label>
-                <select value={newTaskType} onChange={(event) => setNewTaskType(event.target.value as TaskType)} className={SELECT_CLASS_NAME}>
+                <label htmlFor="takvim-new-task-type" className="mb-1 block text-xs text-slate-500">Görev Tipi</label>
+                <select id="takvim-new-task-type" value={newTaskType} onChange={(event) => setNewTaskType(event.target.value as TaskType)} className={SELECT_CLASS_NAME}>
                   {TASK_TYPE_OPTIONS.map((option) => (
                     <option key={option.value} value={option.value}>
                       {option.label}
@@ -1664,8 +1699,8 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-xs text-slate-500">Süre Tipi</label>
-                <select
+                <label htmlFor="takvim-new-deadline-type" className="mb-1 block text-xs text-slate-500">Süre Tipi</label>
+                <select id="takvim-new-deadline-type"
                   value={newDeadlineType}
                   onChange={(event) => setNewDeadlineType(event.target.value as DeadlineType)}
                   className={SELECT_CLASS_NAME}
@@ -1678,8 +1713,8 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-xs text-slate-500">Risk</label>
-                <select value={newRiskLevel} onChange={(event) => setNewRiskLevel(event.target.value as RiskLevel)} className={SELECT_CLASS_NAME}>
+                <label htmlFor="takvim-new-risk-level" className="mb-1 block text-xs text-slate-500">Risk</label>
+                <select id="takvim-new-risk-level" value={newRiskLevel} onChange={(event) => setNewRiskLevel(event.target.value as RiskLevel)} className={SELECT_CLASS_NAME}>
                   {RISK_OPTIONS.map((option) => (
                     <option key={option.value} value={option.value}>
                       {option.label}
@@ -1688,8 +1723,8 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-xs text-slate-500">Gizlilik</label>
-                <select
+                <label htmlFor="takvim-new-confidentiality" className="mb-1 block text-xs text-slate-500">Gizlilik</label>
+                <select id="takvim-new-confidentiality"
                   value={newConfidentiality}
                   onChange={(event) => setNewConfidentiality(event.target.value as Confidentiality)}
                   className={SELECT_CLASS_NAME}
@@ -1736,24 +1771,24 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
           <CardContent className="space-y-3">
             <div className="grid gap-3 md:grid-cols-2">
               <div>
-                <label className="mb-1 block text-xs text-slate-500">Başlık</label>
-                <Input value={editTitle} onChange={(event) => setEditTitle(event.target.value)} className="h-11" />
+                <label htmlFor="takvim-edit-title" className="mb-1 block text-xs text-slate-500">Başlık</label>
+                <Input id="takvim-edit-title" value={editTitle} onChange={(event) => setEditTitle(event.target.value)} className="h-11" />
               </div>
               <div>
-                <label className="mb-1 block text-xs text-slate-500">Tarih-Saat</label>
-                <Input type="datetime-local" value={editWhen} onChange={(event) => setEditWhen(event.target.value)} className="h-11" />
+                <label htmlFor="takvim-edit-when" className="mb-1 block text-xs text-slate-500">Tarih-Saat</label>
+                <Input id="takvim-edit-when" type="datetime-local" value={editWhen} onChange={(event) => setEditWhen(event.target.value)} className="h-11" />
               </div>
             </div>
 
             <div>
-              <label className="mb-1 block text-xs text-slate-500">Açıklama</label>
-              <Textarea value={editDescription} onChange={(event) => setEditDescription(event.target.value)} className="min-h-[84px]" />
+              <label htmlFor="takvim-edit-description" className="mb-1 block text-xs text-slate-500">Açıklama</label>
+              <Textarea id="takvim-edit-description" value={editDescription} onChange={(event) => setEditDescription(event.target.value)} className="min-h-[84px]" />
             </div>
 
             {editingItem.source === 'timeline_event' ? (
               <div>
-                <label className="mb-1 block text-xs text-slate-500">Etkinlik Türü</label>
-                <select
+                <label htmlFor="takvim-edit-event-kind" className="mb-1 block text-xs text-slate-500">Etkinlik Türü</label>
+                <select id="takvim-edit-event-kind"
                   value={editEventKind}
                   onChange={(event) => setEditEventKind(event.target.value as CalendarEventKind)}
                   className={SELECT_CLASS_NAME}
@@ -1770,8 +1805,8 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
             {editingItem.source === 'task_deadline' ? (
               <div className="grid gap-3 md:grid-cols-3">
                 <div>
-                  <label className="mb-1 block text-xs text-slate-500">Öncelik</label>
-                  <select
+                  <label htmlFor="takvim-edit-priority" className="mb-1 block text-xs text-slate-500">Öncelik</label>
+                  <select id="takvim-edit-priority"
                     value={editPriority}
                     onChange={(event) => setEditPriority(event.target.value as TaskPriority)}
                     className={SELECT_CLASS_NAME}
@@ -1784,8 +1819,8 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs text-slate-500">Durum</label>
-                  <select
+                  <label htmlFor="takvim-edit-task-status" className="mb-1 block text-xs text-slate-500">Durum</label>
+                  <select id="takvim-edit-task-status"
                     value={editTaskStatus}
                     onChange={(event) => setEditTaskStatus(event.target.value as TaskStatus)}
                     className={SELECT_CLASS_NAME}
@@ -1798,8 +1833,8 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs text-slate-500">Sorumlu</label>
-                  <select value={editAssignedTo} onChange={(event) => setEditAssignedTo(event.target.value)} className={SELECT_CLASS_NAME}>
+                  <label htmlFor="takvim-edit-assigned-to" className="mb-1 block text-xs text-slate-500">Sorumlu</label>
+                  <select id="takvim-edit-assigned-to" value={editAssignedTo} onChange={(event) => setEditAssignedTo(event.target.value)} className={SELECT_CLASS_NAME}>
                     <option value="">Boş / Atanmamış</option>
                     {assignees.map((item) => (
                       <option key={item.id} value={item.id}>
@@ -1809,8 +1844,8 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs text-slate-500">Görev Tipi</label>
-                  <select value={editTaskType} onChange={(event) => setEditTaskType(event.target.value as TaskType)} className={SELECT_CLASS_NAME}>
+                  <label htmlFor="takvim-edit-task-type" className="mb-1 block text-xs text-slate-500">Görev Tipi</label>
+                  <select id="takvim-edit-task-type" value={editTaskType} onChange={(event) => setEditTaskType(event.target.value as TaskType)} className={SELECT_CLASS_NAME}>
                     {TASK_TYPE_OPTIONS.map((option) => (
                       <option key={option.value} value={option.value}>
                         {option.label}
@@ -1819,8 +1854,8 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs text-slate-500">Süre Tipi</label>
-                  <select
+                  <label htmlFor="takvim-edit-deadline-type" className="mb-1 block text-xs text-slate-500">Süre Tipi</label>
+                  <select id="takvim-edit-deadline-type"
                     value={editDeadlineType}
                     onChange={(event) => setEditDeadlineType(event.target.value as DeadlineType)}
                     className={SELECT_CLASS_NAME}
@@ -1833,8 +1868,8 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs text-slate-500">Risk</label>
-                  <select value={editRiskLevel} onChange={(event) => setEditRiskLevel(event.target.value as RiskLevel)} className={SELECT_CLASS_NAME}>
+                  <label htmlFor="takvim-edit-risk-level" className="mb-1 block text-xs text-slate-500">Risk</label>
+                  <select id="takvim-edit-risk-level" value={editRiskLevel} onChange={(event) => setEditRiskLevel(event.target.value as RiskLevel)} className={SELECT_CLASS_NAME}>
                     {RISK_OPTIONS.map((option) => (
                       <option key={option.value} value={option.value}>
                         {option.label}
@@ -1843,8 +1878,8 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs text-slate-500">Gizlilik</label>
-                  <select
+                  <label htmlFor="takvim-edit-confidentiality" className="mb-1 block text-xs text-slate-500">Gizlilik</label>
+                  <select id="takvim-edit-confidentiality"
                     value={editConfidentiality}
                     onChange={(event) => setEditConfidentiality(event.target.value as Confidentiality)}
                     className={SELECT_CLASS_NAME}
@@ -1869,7 +1904,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                 {isEditing ? 'Kaydediliyor...' : 'Kaydı Güncelle'}
               </Button>
               {editingItem.canDelete ? (
-                <Button type="button" variant="destructive" onClick={removeCalendarItem} disabled={isRemoving} size="sm" className="rounded-lg">
+                <Button ref={removeButton} type="button" variant="destructive" aria-haspopup="dialog" onClick={() => setConfirmingRemoval(true)} disabled={isRemoving} size="sm" className="rounded-lg">
                   {isRemoving
                     ? 'İşleniyor...'
                     : editingItem.source === 'task_deadline'
@@ -2328,16 +2363,15 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                           <li key={item.id} className={`rounded-lg border border-slate-200 px-3 py-2 ${importanceCardClass(importanceTone)}`}>
                             <div className="flex flex-wrap items-center gap-2">
                               <Badge variant={eventKindVariant(item.eventKind)}>{eventKindLabel(item.eventKind)}</Badge>
-                              <Badge variant={workflowStatusVariant(item.workflowStatus)}>{workflowStatusLabel(item.workflowStatus)}</Badge>
-                              <Badge variant={temporalStatusVariant(item.temporalStatus)}>{temporalStatusLabel(item.temporalStatus)}</Badge>
-                              <Badge variant={importanceBadgeVariant(importanceTone)}>{importanceBadgeLabel(importanceTone)}</Badge>
+                              {item.source !== 'holiday' ? <Badge variant={workflowStatusVariant(item.workflowStatus)}>{workflowStatusLabel(item.workflowStatus)}</Badge> : null}
+                              {importanceTone === 'holiday' || showsImportance(importanceTone) ? <Badge variant={importanceBadgeVariant(importanceTone)}>{importanceBadgeLabel(importanceTone)}</Badge> : null}
                               <span className="text-xs text-slate-500">{item.source === 'holiday' ? 'Tüm gün' : formatTimeTR(item.when)}</span>
                             </div>
                             <p className="mt-1 text-sm font-medium text-slate-900">{item.title}</p>
-                            <p className="text-xs text-slate-600">
-                              {item.caseTitle}
-                              {item.caseFileNo ? ` - Dosya No: ${item.caseFileNo}` : ''}
-                            </p>
+                            <div className="text-xs text-slate-600">
+                              {item.caseId ? <CalendarCaseLink item={item} /> : item.caseTitle}
+                              {item.caseFileNo ? `Dosya No: ${item.caseFileNo}` : ''}
+                            </div>
                             <div className="mt-2 flex flex-wrap gap-2">
                               {!isCalendarOnly ? (
                                 item.canEdit ? (
@@ -2396,12 +2430,15 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                                       <span className="font-semibold">{item.source==='holiday'?'Tüm gün':formatTimeTR(item.when)}</span>
                                       {guest&&item.caseId&&<span className="ml-1 text-[10px]">{item.caseId}</span>}
                                       <span className="my-1 block font-medium">{item.title}</span>
-                                      <span className="text-[11px] text-teal-800">Ayrıntılar ▾</span>
+                                      {item.caseId ? <span className="mb-1 block truncate text-[11px]" title={item.caseTitle}>{item.caseTitle}</span> : null}
+                                      <span className="text-[11px] text-[var(--primary)]">Ayrıntılar ▾</span>
                                     </summary>
-                                    <div className="border-t pt-2 text-xs">
-                                      <p>{item.caseTitle}</p>
-                                      <p>{eventKindLabel(item.eventKind)} · {workflowStatusLabel(item.workflowStatus)}</p>
-                                      <p>{importanceBadgeLabel(importanceTone)}</p>
+                                    <div className="space-y-1 border-t pt-2 text-xs">
+                                      {item.caseId ? <CalendarCaseLink item={item} /> : <p>{item.caseTitle}</p>}
+                                      {item.source !== 'holiday' ? (
+                                        <p>{eventKindLabel(item.eventKind)} <Badge variant={workflowStatusVariant(item.workflowStatus)}>{workflowStatusLabel(item.workflowStatus)}</Badge></p>
+                                      ) : null}
+                                      {showsImportance(importanceTone) ? <p>{importanceBadgeLabel(importanceTone)}</p> : null}
                                     </div>
                                   <div className="mt-2 flex flex-wrap gap-1">
                                     {!isCalendarOnly && item.canEdit ? (
@@ -2528,9 +2565,8 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                         <li key={item.id} className={`space-y-2 px-3 py-3 ${importanceCardClass(importanceTone)}`}>
                           <div className="flex flex-wrap items-center gap-2">
                             <Badge variant={eventKindVariant(item.eventKind)}>{eventKindLabel(item.eventKind)}</Badge>
-                            <Badge variant={workflowStatusVariant(item.workflowStatus)}>{workflowStatusLabel(item.workflowStatus)}</Badge>
-                            <Badge variant={temporalStatusVariant(item.temporalStatus)}>{temporalStatusLabel(item.temporalStatus)}</Badge>
-                            <Badge variant={importanceBadgeVariant(importanceTone)}>{importanceBadgeLabel(importanceTone)}</Badge>
+                            {item.source !== 'holiday' ? <Badge variant={workflowStatusVariant(item.workflowStatus)}>{workflowStatusLabel(item.workflowStatus)}</Badge> : null}
+                            {importanceTone === 'holiday' || showsImportance(importanceTone) ? <Badge variant={importanceBadgeVariant(importanceTone)}>{importanceBadgeLabel(importanceTone)}</Badge> : null}
                             <Badge variant="outline">{sourceLabel(item.source)}</Badge>
                             {item.syncKind === 'task_pre_reminder' ? <Badge variant="warning">Oto Hatırlatma</Badge> : null}
                             {item.source === 'task_deadline' ? <Badge variant="success">Görevle bağlantılı</Badge> : null}
@@ -2539,10 +2575,10 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                             </span>
                           </div>
                           <p className="text-sm font-medium text-slate-900">{item.title}</p>
-                          <p className="text-xs text-slate-600">
-                            {item.caseTitle}
-                            {item.caseFileNo ? ` - Dosya No: ${item.caseFileNo}` : ''}
-                          </p>
+                          <div className="text-xs text-slate-600">
+                            {item.caseId ? <CalendarCaseLink item={item} /> : item.caseTitle}
+                            {item.caseFileNo ? `Dosya No: ${item.caseFileNo}` : ''}
+                          </div>
                           {item.description ? <p className="text-sm text-slate-700">{displayPortalText(item.description)}</p> : null}
                           <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
                             {item.assigneeName ? <span>Sorumlu: {item.assigneeName}</span> : null}

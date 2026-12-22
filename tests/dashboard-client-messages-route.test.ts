@@ -86,7 +86,7 @@ describe('POST /api/dashboard/clients/[id]/messages', () => {
     const payload = (await response.json()) as { error?: string };
 
     expect(response.status).toBe(400);
-    expect(payload.error).toBe('Secilen dosya bu müvekkil ile iliskili degil.');
+    expect(payload.error).toBe('Seçilen dosya bu müvekkil ile ilişkili değil.');
     expect(admin.from).toHaveBeenCalledTimes(1);
     expect(mocked.logDashboardAudit).not.toHaveBeenCalled();
   });

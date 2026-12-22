@@ -33,7 +33,7 @@ export async function POST(request: Request) {
     .maybeSingle();
 
   if (caseCheck.error || !caseCheck.data) {
-    return Response.json({ error: 'Dosya ofis kapsaminda bulunamadi.' }, { status: 404 });
+    return Response.json({ error: 'Dosya ofis kapsamında bulunamadı.' }, { status: 404 });
   }
 
   const { error } = await access.supabase.from('limitation_acceptances').insert({

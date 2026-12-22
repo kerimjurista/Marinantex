@@ -21,7 +21,7 @@ export async function GET(request: Request) {
   });
 
   if (!parsed.success) {
-    return new Response('Gecersiz indirme parametreleri.', { status: 400 });
+    return new Response('Geçersiz indirme parametreleri.', { status: 400 });
   }
 
   const payload = parsed.data;
@@ -46,11 +46,11 @@ export async function GET(request: Request) {
     .maybeSingle();
 
   if (documentResult.error || !documentResult.data) {
-    return new Response('Belge bulunamadi.', { status: 404 });
+    return new Response('Belge bulunamadı.', { status: 404 });
   }
 
   if (!documentResult.data.content_base64) {
-    return new Response('Belge icerigi mevcut degil.', { status: 410 });
+    return new Response('Belge içeriği mevcut değil.', { status: 410 });
   }
 
   await logDashboardAudit(admin, {

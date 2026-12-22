@@ -109,7 +109,7 @@ export async function fetchRagBackend(path: string, init: RequestInit): Promise<
   for (let i = 0; i < candidates.length; i += 1) {
     const baseUrl = candidates[i];
     if (init.signal?.aborted) {
-      lastError = init.signal.reason ?? new Error('RAG backend istegi iptal edildi.');
+      lastError = init.signal.reason ?? new Error('RAG backend isteği iptal edildi.');
       break;
     }
     try {
@@ -144,7 +144,7 @@ export async function fetchRagBackend(path: string, init: RequestInit): Promise<
 
   const attempted = candidates.join(', ');
   const reason = lastError instanceof Error ? lastError.message : 'unknown error';
-  throw new Error(`RAG backend baglantisi kurulamadi. Denenen adresler: ${attempted}. Sebep: ${reason}`);
+  throw new Error(`RAG backend bağlantısı kurulamadı. Denenen adresler: ${attempted}. Sebep: ${reason}`);
 }
 
 export function getRagBackendForLogs(): string[] {

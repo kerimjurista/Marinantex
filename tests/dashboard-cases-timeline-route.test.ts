@@ -72,7 +72,7 @@ describe('/api/dashboard/cases/timeline authorization', () => {
     const payload = (await response.json()) as { error?: string };
 
     expect(response.status).toBe(403);
-    expect(payload.error).toBe('Bu dosyanin zaman çizelgesine erisim yetkiniz yok.');
+    expect(payload.error).toBe('Bu dosyanın zaman çizelgesine erişim yetkiniz yok.');
     expect(admin.from).not.toHaveBeenCalled();
   });
 

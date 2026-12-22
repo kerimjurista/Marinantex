@@ -61,7 +61,7 @@ export async function GET(request: Request) {
     });
 
     if (!parsed.success) {
-      return Response.json({ error: 'Gecersiz sorgu parametresi.' }, { status: 400 });
+      return Response.json({ error: 'Geçersiz sorgu parametresi.' }, { status: 400 });
     }
 
     const activeCases = access ? await loadActiveCasesForCurrentUser(access.supabase) : [];

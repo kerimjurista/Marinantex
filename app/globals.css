@@ -2212,9 +2212,12 @@ html[data-theme=dark-mode] .lex-workspace :is(.text-slate-900,.text-slate-800,.t
 /* İçeriği olmayan durum bildirimleri canlı bölge olarak kalır ama boş ayraç çizmez */
 .folio [role=status]:empty{padding:0;border-bottom:0}
 .folio input,.folio textarea,.folio select{display:block;box-sizing:border-box;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:10px;width:100%;min-width:0;max-width:100%;padding:12px;margin-top:8px}
-.folio button{padding:12px;background:#1a4447;color:white;border-radius:9px}
+.folio button{padding:12px;background:var(--ink-accent,#1a4447);color:white;border-radius:9px}
+.folio nav[aria-label="Dosya işlemleri"] a{display:inline-block;padding:12px;background:var(--ink-accent,#1a4447);color:white;border:0;border-radius:9px;text-decoration:none}
+.folio nav[aria-label="Dosya işlemleri"] a:hover{filter:brightness(.94)}
+.folio nav[aria-label="Dosya işlemleri"] .file-delete{margin-left:auto;background:transparent;color:var(--error);box-shadow:inset 0 0 0 1px var(--error)}
 .folio nav[aria-label="Ofis bölümleri"] button{border:1px solid var(--border);background:var(--surface);color:var(--text)}
-.folio nav[aria-label="Ofis bölümleri"] button[aria-pressed=true]{background:#174e49;color:white;border-color:#174e49;font-weight:700;box-shadow:inset 0 -3px #5cc5b0}
+.folio nav[aria-label="Ofis bölümleri"] button[aria-pressed=true]{background:var(--ink-accent);color:white;border-color:var(--ink-accent);font-weight:700;box-shadow:inset 0 -3px color-mix(in srgb,var(--ink-accent) 45%,white)}
 @media(max-width:767px){.lex-workspace main{overflow-wrap:anywhere}.lex-workspace table{overflow-wrap:normal}.lex-bubble:not(:has([aria-expanded=true])){left:0!important;top:auto!important;bottom:6px;transform:scale(.78);transform-origin:left bottom}}
 .lex-workspace aside nav a{gap:12px;border-radius:10px;font-weight:550}
 .lex-workspace aside nav a[aria-current=page]{background:#1a4447;color:white;border-color:#1a4447;box-shadow:none}
@@ -2301,11 +2304,16 @@ html[data-theme=dark-mode] .lex-workspace{--ink-accent:#194943;--soft-accent:#18
 .agenda-counts>div p:last-child{font-weight:550}
 .agenda-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:7px}
 .agenda-week section{min-height:168px;overflow-wrap:anywhere}
-.agenda-week section[data-today=true]{border-color:#38877c}
+.agenda-week section[data-today=true]{border-color:var(--ink-accent)}
 .agenda-week section>header{background:var(--surface);color:var(--text)}
-.agenda-week section[data-today=true]>header{background:#194943!important;color:#fff!important}
+.agenda-week section[data-today=true]>header{background:var(--ink-accent)!important;color:#fff!important}
 .agenda-week section[data-today=true]>header :is(time,span){color:#fff!important}
 .agenda-week li summary::-webkit-details-marker{display:none}
+/* Yarı saydam açık zeminler koyu temada griye dönüyor ve yazıyı okunmaz yapıyordu. */
+html[data-theme=dark-mode] .agenda-board .bg-blue-50\/40{background-color:var(--surface)}
+html[data-theme=dark-mode] .agenda-board .bg-red-50\/50{background-color:color-mix(in srgb,var(--error) 12%,var(--surface))}
+html[data-theme=dark-mode] .agenda-board .bg-emerald-50\/40{background-color:color-mix(in srgb,var(--success) 12%,var(--surface))}
+html[data-theme=dark-mode] .agenda-board .bg-amber-50\/60{background-color:color-mix(in srgb,var(--warning) 12%,var(--surface))}
 .agenda-week li button{max-width:100%;white-space:normal;height:auto;padding:7px}
 .agenda-week li:only-child.border-dashed{color:#506362;border:0;background:none}
 @media(max-width:1180px){.agenda-week{grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr))}.agenda-week section{min-height:0}}

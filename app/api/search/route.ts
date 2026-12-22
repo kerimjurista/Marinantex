@@ -63,7 +63,7 @@ export async function GET(request: Request) {
   if (!rateLimit.allowed) {
     return errorJson(
       429,
-      'Arama limiti asildi. Lutfen daha sonra tekrar deneyin.',
+      'Arama limiti aşıldı. Lütfen daha sonra tekrar deneyin.',
       correlationId,
       { code: 'RATE_LIMIT_EXCEEDED' },
       rateLimit,
@@ -74,7 +74,7 @@ export async function GET(request: Request) {
     if (!backendMode) {
       return errorJson(
         500,
-        'SEARCH_BACKEND_MODE yalnizca mock veya live olabilir.',
+        'SEARCH_BACKEND_MODE yalnızca mock veya live olabilir.',
         correlationId,
         { code: 'SEARCH_MODE_MISCONFIGURED' },
         rateLimit,
@@ -84,7 +84,7 @@ export async function GET(request: Request) {
     if (isProduction && backendMode !== 'live') {
       return errorJson(
         503,
-        'Uretim ortaminda mock arama devre disi; yalnizca canli arama kullanilabilir.',
+        'Üretim ortamında mock arama devre dışı; yalnızca canlı arama kullanılabilir.',
         correlationId,
         { code: 'PRODUCTION_REQUIRES_LIVE_SEARCH' },
         rateLimit,
@@ -94,7 +94,7 @@ export async function GET(request: Request) {
     if (requireLive && backendMode !== 'live') {
       return errorJson(
         503,
-        'Bu ortamda canli arama zorunlu; mock arama kapali.',
+        'Bu ortamda canlı arama zorunlu; mock arama kapalı.',
         correlationId,
         { code: 'LIVE_SEARCH_REQUIRED' },
         rateLimit,
@@ -104,7 +104,7 @@ export async function GET(request: Request) {
     if (backendMode === 'mock' && !allowMock) {
       return errorJson(
         503,
-        'Mock arama bu ortamda kapali. Acmak icin SEARCH_ALLOW_MOCK=true ayarlayin.',
+        'Mock arama bu ortamda kapalı. Açmak için SEARCH_ALLOW_MOCK=true ayarlayın.',
         correlationId,
         { code: 'MOCK_SEARCH_DISABLED' },
         rateLimit,
@@ -114,7 +114,7 @@ export async function GET(request: Request) {
     if (backendMode === 'live' && !hasLiveSearchAdapter()) {
       return errorJson(
         503,
-        'Canli arama adaptoru kayitli degil.',
+        'Canlı arama adaptörü kayıtlı değil.',
         correlationId,
         { code: 'LIVE_SEARCH_ADAPTER_UNAVAILABLE' },
         rateLimit,
@@ -140,7 +140,7 @@ export async function GET(request: Request) {
     if (!isSearchTab(tab)) {
       return errorJson(
         400,
-        'tab parametresi gecersiz.',
+        'tab parametresi geçersiz.',
         correlationId,
         { code: 'INVALID_TAB' },
         rateLimit,
@@ -150,7 +150,7 @@ export async function GET(request: Request) {
     if (!isSearchSort(sort)) {
       return errorJson(
         400,
-        'sort parametresi gecersiz.',
+        'sort parametresi geçersiz.',
         correlationId,
         { code: 'INVALID_SORT' },
         rateLimit,
@@ -160,7 +160,7 @@ export async function GET(request: Request) {
     if (!page) {
       return errorJson(
         400,
-        'page parametresi pozitif tam sayi olmali.',
+        'page parametresi pozitif tam sayı olmalı.',
         correlationId,
         { code: 'INVALID_PAGE' },
         rateLimit,
@@ -173,7 +173,7 @@ export async function GET(request: Request) {
     } catch {
       return errorJson(
         400,
-        'filters parametresi gecerli JSON olmali.',
+        'filters parametresi geçerli JSON olmalı.',
         correlationId,
         { code: 'INVALID_FILTERS_JSON' },
         rateLimit,
@@ -183,7 +183,7 @@ export async function GET(request: Request) {
     if (JSON.stringify(filters).length > 2000) {
       return errorJson(
         422,
-        'filters parametresi cok buyuk.',
+        'filters parametresi çok büyük.',
         correlationId,
         { code: 'FILTERS_TOO_LARGE' },
         rateLimit,
@@ -220,7 +220,7 @@ export async function GET(request: Request) {
       backendMode === 'mock'
         ? Array.from(
             new Set([
-              'Mock veri ile arama yapiliyor; sonuclar canli resmi kaynak dogrulamasi icermez.',
+              'Mock veri ile arama yapılıyor; sonuçlar canlı resmi kaynak doğrulaması içermez.',
               ...(result.warnings ?? []),
             ]),
           )
@@ -274,7 +274,7 @@ export async function GET(request: Request) {
     );
     return errorJson(
       500,
-      'Arama istegi islenemedi.',
+      'Arama isteği işlenemedi.',
       correlationId,
       { code: 'SEARCH_INTERNAL_ERROR' },
       rateLimit,

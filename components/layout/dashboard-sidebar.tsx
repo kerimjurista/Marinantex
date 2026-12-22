@@ -36,7 +36,8 @@ export function DashboardSidebar() {
     <aside id="workspace-sidebar"
       onKeyDown={event=>{if(event.key==='Escape')setSidebarOpen(false);}}
       className={cn(
-        'relative !z-30 self-stretch shrink-0 border-r motion-safe:transition-[width] duration-200',
+        // Genişlik geçişinde içerik sıkışmaz, kenardan kırpılır (clip, sticky davranışını bozmaz).
+        'relative !z-30 self-stretch shrink-0 border-r md:overflow-x-clip motion-safe:transition-[width] duration-200',
         'border-[var(--sidebar-border,var(--border))]',
         '[background:linear-gradient(180deg,var(--sidebar-bg-1,var(--surface))_0%,var(--sidebar-bg-2,color-mix(in_srgb,var(--surface),var(--bg)_20%))_100%)]',
         isSidebarOpen
@@ -44,7 +45,7 @@ export function DashboardSidebar() {
           : 'hidden md:block md:w-[var(--sidebar-collapsed-width)]',
       )}
     >
-      <div className="app-glass-sidebar sticky top-0 flex h-[100dvh] max-h-[100dvh] min-h-0 flex-col overflow-hidden">
+      <div className={cn('app-glass-sidebar sticky top-0 flex h-[100dvh] max-h-[100dvh] min-h-0 flex-col overflow-hidden', isSidebarOpen && 'md:w-[calc(var(--sidebar-width)-1px)]')}>
         {/* Dekoratif katmanlar */}
         <div className="pointer-events-none absolute inset-0 opacity-70 [background:radial-gradient(80%_40%_at_0%_0%,var(--sidebar-glow-1,color-mix(in_srgb,var(--primary),transparent_82%))_0%,transparent_60%),radial-gradient(70%_35%_at_100%_15%,var(--sidebar-glow-2,color-mix(in_srgb,var(--accent),transparent_86%))_0%,transparent_60%)]" />
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-48 opacity-70 [background:linear-gradient(180deg,transparent_0%,color-mix(in_srgb,var(--sidebar-bg-2,var(--surface)),var(--primary)_8%)_100%)]" />

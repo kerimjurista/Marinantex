@@ -91,13 +91,13 @@ export async function GET() {
       invoiceItemsResult.error?.code === '42P01'
     ) {
       return Response.json(
-        { error: 'Finance tablolari hazir degil. rag_v2_step33_finance_ops_core.sql migrationini calistirin.' },
+        { error: 'Finance tabloları hazır değil. rag_v2_step33_finance_ops_core.sql migrationını çalıştırın.' },
         { status: 503 },
       );
     }
 
     if (invoicesResult.error || paymentsResult.error || timeEntriesResult.error || expensesResult.error || invoiceItemsResult.error) {
-      return Response.json({ error: 'Finans ozet verileri alinamadi.' }, { status: 500 });
+      return Response.json({ error: 'Finans özet verileri alınamadı.' }, { status: 500 });
     }
 
     const allowedCaseIds = new Set(scope.cases.map((row) => row.id));
@@ -391,7 +391,7 @@ export async function GET() {
 
     return Response.json(response);
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Finans ozeti olusturulamadi.';
+    const message = error instanceof Error ? error.message : 'Finans özeti oluşturulamadı.';
     return Response.json({ error: message }, { status: 500 });
   }
 }

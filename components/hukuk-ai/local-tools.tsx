@@ -13,9 +13,9 @@ export function ReadAnswer({answer}:{answer:string}){
  <button type="button" onClick={()=>setShow(true)}>Okuma görünümü</button>
  {show&&<WorkspaceDialog label="Okuma görünümü" close={()=>{play(false);setShow(false)}}>
  <section className="w-full max-w-3xl bg-white p-6 text-slate-900">
- <div className="hai-reading-tools flex flex-wrap gap-3">
- <button onClick={()=>{play(false);setShow(false)}}>Kapat</button>
- <button onClick={()=>{
+ <div className="hai-reading-tools flex flex-wrap gap-2">
+ <button type="button" onClick={()=>{play(false);setShow(false)}}>Kapat</button>
+ <button type="button" onClick={()=>{
  if(!('speechSynthesis' in window))return say('Sesli okuma desteklenmiyor.');
  const voice=speechSynthesis.getVoices().find(v=>v.lang.startsWith('tr')&&v.localService);
  if(!voice)return say('Cihazda Türkçe yerel ses bulunamadı.');
@@ -25,15 +25,15 @@ export function ReadAnswer({answer}:{answer:string}){
  utterance.onend=utterance.onerror=()=>play(false);
  speechSynthesis.speak(utterance);
  }}>Sesli oku</button>
- {playing && <button onClick={()=>{window.speechSynthesis?.cancel();play(false)}}>Durdur</button>}
- <button onClick={()=>{
+ {playing && <button type="button" onClick={()=>{window.speechSynthesis?.cancel();play(false)}}>Durdur</button>}
+ <button type="button" onClick={()=>{
  const page=window.open('','_blank');
  if(!page){say('Yazdırma penceresine izin verin.');return}
  page.opener=null;page.document.title='Noblerai';
- const p=page.document.createElement('article');p.style.cssText='font:12pt/1.7 Georgia,serif;white-space:pre-wrap;overflow-wrap:anywhere;margin:2cm';
+ const p=page.document.createElement('article');p.style.cssText='font:12pt/1.5 Georgia,serif;overflow-wrap:anywhere;margin:2cm';
  const body=document.getElementById('hai-reading-text');if(body)p.appendChild(body.cloneNode(true));page.document.body.appendChild(p);page.print();
  }}>Yazdır</button></div><p role="status">{message}</p>
- <div id="hai-reading-text" className="mt-5 break-words font-serif text-lg leading-loose"><AnswerCard text={answer}/></div>
+ <div id="hai-reading-text" className="hai-reading mt-5 break-words font-serif"><AnswerCard text={answer}/></div>
  </section></WorkspaceDialog>}
  </>;
 }

@@ -360,7 +360,7 @@ export default function DashboardNewsPage() {
         });
         const payload = (await response.json()) as NewsInteractionsPostPayload;
         if (!response.ok || !payload.state) {
-          throw new Error(payload.error ?? 'Etkilesim kaydedilemedi.');
+          throw new Error(payload.error ?? 'Etkileşim kaydedilemedi.');
         }
         applyInteractionState(newsId, {
           isRead: payload.state.isRead,

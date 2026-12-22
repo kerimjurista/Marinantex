@@ -79,10 +79,10 @@ function reminderKey(kind: TaskReminderSyncKind, offsetDays: number): string {
 
 function buildReminderTitle(taskTitle: string, kind: TaskReminderSyncKind, offsetDays: number): string {
   if (kind === 'task_deadline') {
-    return `Gorev Son Gunu: ${taskTitle}`;
+    return `Görev Son Günü: ${taskTitle}`;
   }
 
-  return `Gorev Hatirlatma (${offsetDays} gun kaldi): ${taskTitle}`;
+  return `Görev Hatırlatma (${offsetDays} gün kaldı): ${taskTitle}`;
 }
 
 function buildReminderDescription(
@@ -94,7 +94,7 @@ function buildReminderDescription(
     return taskDescription ?? null;
   }
 
-  return `Bu kayit gorev takvim senkronu ile olusturuldu. Kalan gun: ${offsetDays}.`;
+  return `Bu kayıt görev takvim senkronu ile oluşturuldu. Kalan gün: ${offsetDays}.`;
 }
 
 export function getTaskIdFromReminderMetadata(metadata: unknown): string | null {

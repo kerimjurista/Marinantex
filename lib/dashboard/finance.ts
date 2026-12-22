@@ -225,7 +225,7 @@ async function fetchTeamMembers(admin: SupabaseClient, access: FinanceAccessCont
 
   return ((membersResult.data ?? []) as Array<{ id: string; full_name: string | null; role: 'lawyer' | 'assistant' | 'client' }>).map((row) => ({
     id: row.id,
-    fullName: row.full_name ?? 'Isimsiz',
+    fullName: row.full_name ?? 'İsimsiz',
     role: row.role,
   }));
 }

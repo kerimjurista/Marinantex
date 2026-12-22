@@ -10,7 +10,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { formatDateTR, istanbulDate } from '@/lib/date';
+import { formatDateTR, istanbulDate, relativeDayTR } from '@/lib/date';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
@@ -650,7 +650,7 @@ function CasesPageContent() {
           ? `${payload.createdCount ?? selectedCaseIds.length} dosya için görev oluşturuldu.`
           : 'Dosya için görev oluşturuldu.'
       );
-      setActionLink({ href: '/dashboard/tasks', label: 'Görevler sayfasina git' });
+      setActionLink({ href: '/dashboard/tasks', label: 'Görevler sayfasına git' });
       setTaskModal(null);
       resetTaskDraft({ assigneeId: getPreferredTaskAssigneeId(), mode: 'quick' });
       if (taskModal.mode === 'bulk') {
@@ -1178,7 +1178,7 @@ function CasesPageContent() {
                   <tbody>
                     {filteredCases.length === 0 ? (
                       <tr>
-                        <td colSpan={7} className="px-4 py-8 text-center text-sm text-slate-500">
+                        <td colSpan={6} className="px-4 py-8 text-center text-sm text-slate-500">
                           Filtreye uygun dosya bulunamadı. <button type="button" className="underline" onClick={()=>setCreateCaseModalOpen(true)}>Dosya ekle</button>
                         </td>
                       </tr>
@@ -1229,14 +1229,14 @@ function CasesPageContent() {
                             <Badge variant={getStatusVariant(item.status)}>{getStatusLabel(item.status)}</Badge>
                           </td>
                           <td className="px-4 py-3">
-                            {formatDateTR(item.updatedAt)}
+                            <time className="whitespace-nowrap" dateTime={item.updatedAt} title={formatDateTR(item.updatedAt)} suppressHydrationWarning>{relativeDayTR(item.updatedAt)}</time>
                           </td>
                           <td className="px-4 py-3">
-                            <div className="flex flex-wrap gap-1">
+                            <div className="flex flex-wrap gap-1 xl:min-w-[12.5rem]">
                               {item.inTrash?<Link href={('/dashboard/cases/'+item.id) as Route}>Çöp kutusunda · Ayrıntılar</Link>:<>{item.status === 'closed' ? (
                                 <Button type="button" size="sm" variant="outline" disabled={isApplyingAction || isFetching}
                                   onClick={() => applyStatusUpdate([item.id], 'open')}>Yeniden aç</Button>
-                              ) : <><Button
+                              ) : <>{item.status !== 'in_progress' && <Button
                                 type="button"
                                 size="sm"
                                 variant="outline"
@@ -1244,7 +1244,7 @@ function CasesPageContent() {
                                 onClick={() => applyStatusUpdate([item.id], 'in_progress')}
                               >
                                 İlerlet
-                              </Button>
+                              </Button>}
                               <Button
                                 type="button"
                                 size="sm"

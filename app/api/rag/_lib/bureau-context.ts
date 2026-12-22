@@ -103,7 +103,7 @@ export async function resolveBureauContext(
         const inserted = await admin
           .from('bureaus')
           .insert({
-            name: `${emailLocal} Hukuk Burosu`,
+            name: `${emailLocal} Hukuk Bürosu`,
             slug,
             plan_tier: 'FREE',
             is_active: true,

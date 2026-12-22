@@ -109,7 +109,7 @@ function resolveSessionJwtSecret() {
   }
 
   if (isProduction()) {
-    throw new Error('PORTAL_SESSION_JWT_SECRET (veya PORTAL_SIGNED_URL_SECRET) tanimli olmalidir.');
+    throw new Error('PORTAL_SESSION_JWT_SECRET (veya PORTAL_SIGNED_URL_SECRET) tanımlı olmalıdır.');
   }
 
   if (!devSessionJwtSecret) {

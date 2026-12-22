@@ -109,13 +109,13 @@ const GOOGLE_NEWS_SOURCES: DomainSourceConfig[] = [
 const GOOGLE_NEWS_QUERY_SOURCES: GoogleQuerySourceConfig[] = [
   {
     id: 'google-hukuk-gundemi',
-    name: 'Google Hukuk Gundemi',
+    name: 'Google Hukuk Gündemi',
     query: '(hukuk OR mevzuat OR yargitay OR danistay OR anayasa mahkemesi OR kvkk OR resmi gazete OR teblig OR kanun) when:3d',
     websiteUrl: 'https://news.google.com',
   },
   {
     id: 'google-regulasyon-gundemi',
-    name: 'Google Regulasyon Gundemi',
+    name: 'Google Regülasyon Gündemi',
     query: '(rekabet kurumu OR spk OR bddk OR tcmb OR gib OR ticaret bakanligi OR epdk) when:3d',
     websiteUrl: 'https://news.google.com',
   },
@@ -1059,7 +1059,7 @@ function ensureMinimumSummarySentences(summary: string, title: string, sourceNam
       selected.some((sentence) => compactForCompare(sentence).includes(sourceCompact));
     const sourceSentence = sourceName
       ? `Kaynak kurum: ${sourceName}.`
-      : 'Kaynak kurum bilgisi belirtilmistir.';
+      : 'Kaynak kurum bilgisi belirtilmiştir.';
     const compact = compactForCompare(sourceSentence);
     if (!sourceAlreadyMentioned && compact && !selected.some((existing) => compactForCompare(existing) === compact)) {
       selected.push(sourceSentence);
@@ -1077,7 +1077,7 @@ function ensureMinimumSummarySentences(summary: string, title: string, sourceNam
 
   const sourceSentence = sourceName
     ? `Kaynak kurum: ${sourceName}.`
-    : 'Kaynak kurum bilgisi belirtilmistir.';
+    : 'Kaynak kurum bilgisi belirtilmiştir.';
   return trimSummary(normalizeWhitespace(`${joined} ${sourceSentence}`));
 }
 
@@ -1448,10 +1448,10 @@ function buildPageDerivedSummary(html: string, item: RawFeedItem) {
   }
 
   if (unit && compactForCompare(unit) !== compactForCompare(item.sourceName)) {
-    chunks.push(`Ilgili birim: ${unit}.`);
+    chunks.push(`İlgili birim: ${unit}.`);
   }
   if (dateText) {
-    chunks.push(`Kayitta gecen tarih: ${dateText}.`);
+    chunks.push(`Kayıtta geçen tarih: ${dateText}.`);
   }
   if (attachments.length > 0) {
     chunks.push(`Ek dosya: ${attachments.join(', ')}.`);
@@ -2716,7 +2716,7 @@ function suggestImpactedCases(item: Pick<LiveNewsItem, 'title' | 'summary' | 'ta
       const matchedWorkspaces = item.workspaces.filter((workspace) => haystack.includes(workspace));
       if (matchedWorkspaces.length > 0) {
         score += matchedWorkspaces.length * 3;
-        reasons.push(`calisma alani: ${matchedWorkspaces.join(', ')}`);
+        reasons.push(`çalışma alanı: ${matchedWorkspaces.join(', ')}`);
       }
 
       const matchedTags = item.tags.filter((tag) => haystack.includes(normalize(tag)));
@@ -2744,27 +2744,27 @@ function suggestImpactedCases(item: Pick<LiveNewsItem, 'title' | 'summary' | 'ta
   return scored.map((entry) => ({
     id: entry.caseItem.id,
     title: entry.caseItem.title,
-    reason: entry.reason || 'konu benzerligi',
+    reason: entry.reason || 'konu benzerliği',
   }));
 }
 
 function buildActionDraft(category: NewsCategory, severity: NewsSeverity, workspaces: WorkspaceTag[]) {
   const actions = [
-    'Kaynak metni ac ve degisikligin kapsamini dogrula.',
-    'Etkilenen dosyalarda gorev acip sorumlu kisiye ata.',
+    'Kaynak metni aç ve değişikliğin kapsamını doğrula.',
+    'Etkilenen dosyalarda görev açıp sorumlu kişiye ata.',
   ];
 
   if (category === 'Mevzuat') {
-    actions.push('Yururluk tarihini dosya takvimine isle ve son tarihleri guncelle.');
+    actions.push('Yürürlük tarihini dosya takvimine işle ve son tarihleri güncelle.');
   }
   if (category === 'Ictihat') {
-    actions.push('Emsal karari ilgili dilekce/ictihat notuna bagla.');
+    actions.push('Emsal kararı ilgili dilekçe/içtihat notuna bağla.');
   }
   if (workspaces.includes('kvkk')) {
-    actions.push('Muvekkil veri uyum listesinde risk taramasini yenile.');
+    actions.push('Müvekkil veri uyum listesinde risk taramasını yenile.');
   }
   if (severity === 'kritik') {
-    actions.push('Muvekkile bilgilendirme taslagi hazirlayip onaya gonder.');
+    actions.push('Müvekkile bilgilendirme taslağı hazırlayıp onaya gönder.');
   }
 
   return actions.slice(0, 4);

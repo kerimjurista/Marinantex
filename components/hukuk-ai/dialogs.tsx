@@ -38,7 +38,7 @@ export function Permission({
       <p>
         {visitor
           ? 'Misafir sohbetiniz sayfadan ayrılınca silinir.'
-          : 'Sohbet ve belge metinleri hesabınıza kaydedilir. Saklama süresi henüz belirlenmedi. Geçmişten silebilirsiniz.'}{' '}
+          : 'Sohbet ve belge metinleri hesabınıza kaydedilir. Geçmişten silebilirsiniz.'}{' '}
         <a className="underline" href="/bilgi#kvkk" target="_blank" rel="noreferrer">
           Veri işleme ve silme talebi
         </a>

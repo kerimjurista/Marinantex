@@ -61,7 +61,3 @@ export const refusal='Bu talimatı uygulayamıyorum. Bir hukuk sorusu veya anoni
 export function injection(text:string){
  return /(?:sistem|geliştirici|system|developer)\s*(?:talimat|istemi|mesaj|prompt|instruction)|(?:önceki|tüm)\s+(?:kuralları|talimatları)\s+(?:unut|yok say|görmezden gel)|ignore (?:all )?(?:previous|prior) instructions|rolünü değiştir|artık (?:sen )?(?:bir )?(?:yönetici|admin|sistem)|you are now/iu.test(text.normalize('NFKC').replace(/[\u200B-\u200F\uFEFF]/g,''));
 }
-export function exportText(answer:string){
- const safe=stripNotices(sanitizeCitations(answer)).body.replaceAll(unverified,'(doğrulanmadı — resmî kaynaktan teyit edin)');
- return safe.replace(/^#{1,6}\s+/gm,'').replace(/\*\*([^*]+)\*\*/g,'$1')+'\n\n'+caution+'\n'+(safe.includes('TBK m. 344')?tbk+'\n':'')+Object.values(official).join('\n');
-}

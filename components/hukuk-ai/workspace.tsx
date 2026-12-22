@@ -1,10 +1,13 @@
 'use client';
 import {WorkspaceDialog} from '@/components/ui/workspace-dialog';
+import {ConfirmDialog} from '@/components/ui/confirm-dialog';
 import {threadTitle} from '@/lib/hukuk-ai/guard';
 import {legalContext} from '@/lib/hukuk-ai/laws';
 import {historyLabels} from '@/lib/hukuk-ai/local-tools';
-import {sanitizeCitations,exportText} from '@/lib/hukuk-ai/guard';
+import {sanitizeCitations} from '@/lib/hukuk-ai/guard';
+import {exportText} from '@/lib/hukuk-ai/export';
 import {ReadAnswer} from './local-tools';
+import {readTransfer,transferKey,type Transfer} from '@/lib/petition-wizard/from-noblerai';
 import {redactDocument} from '@/lib/hukuk-ai/local-tools';
 import {caseSearchUrl} from '@/lib/hukuk-ai/review';
 import {Review,AnswerCard} from './answer';
@@ -95,14 +98,16 @@ function Icon({
   children,
   run,
   disabled = false,
+  pressed,
 }: {
   name: string;
   children: ReactNode;
   run: () => void;
   disabled?: boolean;
+  pressed?: boolean;
 }) {
   return (
-    <button type="button" title={name} aria-label={name} disabled={disabled} onClick={run}>
+    <button type="button" title={name} aria-label={name} aria-pressed={pressed} disabled={disabled} onClick={run}>
       {children}
     </button>
   );
@@ -238,6 +243,7 @@ export function Workspace({
     else feed.current?.scrollTo(0, 0);
   }
   const [pendingChange,setPendingChange]=useState<{t:Thread;op:string}|null>(null);
+  const [asking,setAsking]=useState<{t:Thread;op:string}|null>(null);
   const [negative,setNegative]=useState('');
   const [leaving,leave]=useState('');
   const [leaveNote,setLeaveNote]=useState('');
@@ -257,9 +263,13 @@ export function Workspace({
   },[hasGuestWork]);
   function transfer(t:Turn){
     try{
-      sessionStorage.setItem('lex.transfer.wizard',JSON.stringify({text:t.answer,title:t.question,at:Date.now()}));
-      const tab=window.open('/tools/dilekce-sihirbazi?from=noblerai','_blank');
-      sessionStorage.removeItem('lex.transfer.wizard');
+      const id=crypto.randomUUID();
+      sessionStorage.setItem(transferKey,JSON.stringify({id,text:t.answer,title:t.question,at:Date.now()} satisfies Transfer));
+      const tab=window.open('/tools/dilekce-sihirbazi?from=noblerai&aktarim='+id,'_blank');
+      // Yeni sekme oturum kaydının kopyasını alır. Hemen silmek aktarımı boşa düşürüyordu.
+      window.setTimeout(()=>{
+        if(readTransfer(sessionStorage.getItem(transferKey),id))sessionStorage.removeItem(transferKey);
+      },15000);
       if(tab)tab.opener=null;
       else setNote('Sihirbazı açmak için yeni sekmelere izin verin.');
     }catch{setNote('Metin aktarılamadı. Tarayıcı depolamasını kontrol edin.')}
@@ -428,7 +438,7 @@ export function Workspace({
   async function change(t: Thread, op: string, confirmed=false) {
     if (locked&&!confirmed) return;
     if(!confirmed && ['archive','delete'].includes(op)){
-      if(confirm(op==='delete'?'Sohbet ve ekleri kalıcı olarak silinsin mi?':t.archived?'Arşivden çıkarılsın mı?':'Sohbet arşivlensin mi?'))setPendingChange({t,op});
+      setAsking({t,op});
       return;
     }
     const changes: Record<string, unknown> = {};
@@ -662,7 +672,7 @@ export function Workspace({
     <h2 className="text-xl font-semibold">Gizlilik ve veri</h2>
     <h3 className="font-semibold">Saklama</h3>
     <ul className="list-disc pl-5">
-      <li>{visitor?'Misafir sohbeti sayfadan ayrıldığınızda temizlenir. Deneme sayacı ayrıca tutulur.':'Sorular, yanıtlar ve çıkarılan belge metinleri hesabınıza kaydedilir. Geçmişten silebilirsiniz. Saklama süresi kesinleşmedi.'}</li>
+      <li>{visitor?'Misafir sohbeti sayfadan ayrıldığınızda temizlenir. Deneme sayacı ayrıca tutulur.':'Sorular, yanıtlar ve çıkarılan belge metinleri hesabınıza kaydedilir. Geçmişten silebilirsiniz.'}{!visitor && <> Saklama süreleri için <a className="underline" href="/bilgi#kvkk" target="_blank" rel="noreferrer">kişisel veriler sayfasına</a> bakın.</>}</li>
       <li>{visitor?'Yedek tercihleri bu tarayıcıda saklanır.':'Yedek tercihi hesabınızda saklanır.'}</li>
     </ul>
     <h3 className="font-semibold">Dış hizmette inceleme</h3>
@@ -729,6 +739,12 @@ export function Workspace({
         />
       )}
       {pdfText !== null && <PdfEditor initial={pdfText} close={() => setPdfText(null)} />}
+      {asking && <ConfirmDialog title={asking.op==='delete'?'Sohbeti sil':asking.t.archived?'Arşivden çıkar':'Sohbeti arşivle'}
+        action={asking.op==='delete'?'Sil':asking.t.archived?'Arşivden çıkar':'Arşivle'} destructive={asking.op==='delete'}
+        cancel={()=>setAsking(null)} confirm={()=>{setPendingChange(asking);setAsking(null)}}>
+        <p className="break-words font-medium">{asking.t.title}</p>
+        <p>{asking.op==='delete'?'Sohbet ve ekleri kalıcı olarak silinsin mi?':asking.t.archived?'Arşivden çıkarılsın mı?':'Sohbet arşivlensin mi?'}</p>
+      </ConfirmDialog>}
       {pendingChange && <div role="status" className="flex justify-between p-3">İşlem 6 saniye sonra uygulanacak.<button type="button" onClick={()=>setPendingChange(null)}>Geri al</button></div>}
       <header className="hai-bar">
         {!visitor && (
@@ -766,7 +782,8 @@ export function Workspace({
           </Icon>
         )}
         <Icon
-          name={panel==='review'?'İncelemeyi kapat':'İnceleme'}
+          name="İnceleme"
+          pressed={panel === 'review'}
           run={() => {
             select('');
             toggle('review');
@@ -1013,6 +1030,8 @@ export function Workspace({
                         </>
                       )}
                       <button
+                        type="button"
+                        aria-pressed={panel==='review' && review?.id===t.id}
                         onClick={() => {
                           select(t.id);
                           setPanel(panel==='review' && review?.id===t.id ? '' : 'review');
@@ -1165,7 +1184,7 @@ export function Workspace({
                   hidden
                   ref={picker}
                   type="file"
-                  accept=".pdf,.docx,.txt,.jpg,.jpeg,.png"
+                  accept=".pdf,.docx,.udf,.zip,.txt,.jpg,.jpeg,.png"
                   onChange={(e) => {
                     void attach(e.target.files?.[0]);
                     e.target.value = '';
@@ -1174,7 +1193,7 @@ export function Workspace({
                 <Icon name="Belge ekle" disabled={locked||unavailable} run={() => picker.current?.click()}>
                   <Paperclip />
                 </Icon>
-                <small className="hai-formats">PDF, DOCX, TXT, JPG, PNG · 10 MB</small>
+                <small className="hai-formats">PDF, DOCX, UDF, TXT, JPG, PNG · 10 MB</small>
                 <small title={visitor ? 'Kalan deneme hakkı' : 'Günlük kalan soru hakkı'}>{quota==='—'?'…':quota}</small>
                 {busy ? (
                   <Icon name="Yanıtı durdur" run={() => active.current?.abort()}>

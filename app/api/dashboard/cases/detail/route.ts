@@ -31,7 +31,7 @@ export async function GET(request: Request) {
   });
 
   if (!allowed) {
-    return Response.json({ error: 'Bu dosyayi görüntüleme yetkiniz yok.' }, { status: 403 });
+    return Response.json({ error: 'Bu dosyayı görüntüleme yetkiniz yok.' }, { status: 403 });
   }
 
   const caseResult = await admin
@@ -43,7 +43,7 @@ export async function GET(request: Request) {
     .maybeSingle();
 
   if (caseResult.error || !caseResult.data) {
-    return Response.json({ error: 'Dosya bulunamadi.' }, { status: 404 });
+    return Response.json({ error: 'Dosya bulunamadı.' }, { status: 404 });
   }
 
   const [lawyer, notes] = await Promise.all([

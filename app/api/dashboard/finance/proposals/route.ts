@@ -40,7 +40,7 @@ const updateSchema = createSchema
     id: z.string().uuid(),
   })
   .refine((payload) => Object.keys(payload).length > 1, {
-    message: 'Guncellenecek en az bir alan gereklidir.',
+    message: 'Güncellenecek en az bir alan gereklidir.',
   });
 
 const deleteSchema = z.object({
@@ -58,7 +58,7 @@ function buildAccessContext(input: { userId: string; role: FinanceAccessContext[
 async function ensureTableAvailable(admin: ReturnType<typeof createAdminClient>) {
   const probe = await admin.from('finance_proposals').select('id').limit(1);
   if (probe.error?.code === '42P01') {
-    throw new Error('Finance tablolari hazir degil. rag_v2_step33_finance_ops_core.sql migrationini calistirin.');
+    throw new Error('Finance tabloları hazır değil. rag_v2_step33_finance_ops_core.sql migrationını çalıştırın.');
   }
 }
 
@@ -80,7 +80,7 @@ export async function GET(request: Request) {
     });
 
     if (!parsed.success) {
-      return Response.json({ error: 'Gecersiz filtre parametreleri.' }, { status: 400 });
+      return Response.json({ error: 'Geçersiz filtre parametreleri.' }, { status: 400 });
     }
 
     const scope = buildAccessContext({ userId: access.userId, role: access.role, bureauId: access.bureauId });
@@ -109,14 +109,14 @@ export async function GET(request: Request) {
 
     const result = await query;
     if (result.error) {
-      return Response.json({ error: 'Teklifler alinamadi.' }, { status: 500 });
+      return Response.json({ error: 'Teklifler alınamadı.' }, { status: 500 });
     }
 
     const items: FinanceProposal[] = ((result.data ?? []) as Array<Record<string, unknown>>).map((row) => mapProposalRow(row));
     const payload: FinanceListResponse<FinanceProposal> = { items };
     return Response.json(payload);
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Teklif servis hatasi.';
+    const message = error instanceof Error ? error.message : 'Teklif servis hatası.';
     return Response.json({ error: message }, { status: 500 });
   }
 }
@@ -130,7 +130,7 @@ export async function POST(request: Request) {
   try {
     const payload = createSchema.safeParse(await request.json());
     if (!payload.success) {
-      return Response.json({ error: 'Gecersiz teklif verisi.' }, { status: 400 });
+      return Response.json({ error: 'Geçersiz teklif verisi.' }, { status: 400 });
     }
 
     const admin = createAdminClient();
@@ -168,14 +168,14 @@ export async function POST(request: Request) {
 
     if (insertResult.error || !insertResult.data) {
       if (insertResult.error?.code === '23505') {
-        return Response.json({ error: 'Teklif numarasi cakisti. Tekrar deneyin.' }, { status: 409 });
+        return Response.json({ error: 'Teklif numarası çakıştı. Tekrar deneyin.' }, { status: 409 });
       }
-      return Response.json({ error: 'Teklif olusturulamadi.' }, { status: 500 });
+      return Response.json({ error: 'Teklif oluşturulamadı.' }, { status: 500 });
     }
 
     return Response.json({ item: mapProposalRow(insertResult.data as Record<string, unknown>) }, { status: 201 });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Teklif servis hatasi.';
+    const message = error instanceof Error ? error.message : 'Teklif servis hatası.';
     return Response.json({ error: message }, { status: 500 });
   }
 }
@@ -189,7 +189,7 @@ export async function PATCH(request: Request) {
   try {
     const payload = updateSchema.safeParse(await request.json());
     if (!payload.success) {
-      return Response.json({ error: 'Gecersiz teklif guncelleme verisi.' }, { status: 400 });
+      return Response.json({ error: 'Geçersiz teklif güncelleme verisi.' }, { status: 400 });
     }
 
     const admin = createAdminClient();
@@ -206,7 +206,7 @@ export async function PATCH(request: Request) {
       .maybeSingle();
 
     if (currentResult.error || !currentResult.data) {
-      return Response.json({ error: 'Teklif bulunamadi.' }, { status: 404 });
+      return Response.json({ error: 'Teklif bulunamadı.' }, { status: 404 });
     }
 
     const nextCaseId = payload.data.caseId ?? currentResult.data.case_id;
@@ -241,12 +241,12 @@ export async function PATCH(request: Request) {
       .single();
 
     if (updateResult.error || !updateResult.data) {
-      return Response.json({ error: 'Teklif guncellenemedi.' }, { status: 500 });
+      return Response.json({ error: 'Teklif güncellenemedi.' }, { status: 500 });
     }
 
     return Response.json({ item: mapProposalRow(updateResult.data as Record<string, unknown>) });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Teklif guncellenemedi.';
+    const message = error instanceof Error ? error.message : 'Teklif güncellenemedi.';
     return Response.json({ error: message }, { status: 500 });
   }
 }
@@ -260,7 +260,7 @@ export async function DELETE(request: Request) {
   try {
     const payload = deleteSchema.safeParse(await request.json());
     if (!payload.success) {
-      return Response.json({ error: 'Gecersiz silme istegi.' }, { status: 400 });
+      return Response.json({ error: 'Geçersiz silme isteği.' }, { status: 400 });
     }
 
     const admin = createAdminClient();

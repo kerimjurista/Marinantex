@@ -46,7 +46,7 @@ export async function GET() {
   const admin = createAdminClient();
   const scope = await resolveInternalUserBureauScope(admin, access.userId);
   if (!scope) {
-    return Response.json({ error: 'Büro kapsamı doğrulanamadi.' }, { status: 403 });
+    return Response.json({ error: 'Büro kapsamı doğrulanamadı.' }, { status: 403 });
   }
 
   const [clientsResult, lawyersResult] = await Promise.all([
@@ -72,7 +72,7 @@ export async function GET() {
       .order('full_name', { ascending: true });
 
     if (fallbackClients.error || lawyersResult.error) {
-      return Response.json({ error: 'Dosya form verileri alinamadi.' }, { status: 500 });
+      return Response.json({ error: 'Dosya form verileri alınamadı.' }, { status: 500 });
     }
 
     return Response.json({
@@ -91,7 +91,7 @@ export async function GET() {
   }
 
   if (clientsResult.error || lawyersResult.error) {
-    return Response.json({ error: 'Dosya form verileri alinamadi.' }, { status: 500 });
+    return Response.json({ error: 'Dosya form verileri alınamadı.' }, { status: 500 });
   }
 
   const clients = (clientsResult.data ?? []) as Array<{
@@ -138,7 +138,7 @@ export async function POST(request: Request) {
   const admin = createAdminClient();
   const scope = await resolveInternalUserBureauScope(admin, access.userId);
   if (!scope) {
-    return Response.json({ error: 'Büro kapsamı doğrulanamadi.' }, { status: 403 });
+    return Response.json({ error: 'Büro kapsamı doğrulanamadı.' }, { status: 403 });
   }
   let createdClientCandidate = false;
 
@@ -285,10 +285,10 @@ export async function POST(request: Request) {
 
   if (error || !data) {
     if (error?.code === '23505') {
-      return Response.json({ error: 'Dosya kodu çakisti. Tekrar deneyin.' }, { status: 409 });
+      return Response.json({ error: 'Dosya kodu çakıştı. Tekrar deneyin.' }, { status: 409 });
     }
 
-    return Response.json({ error: 'Dosya olusturulamadi.' }, { status: 500 });
+    return Response.json({ error: 'Dosya oluşturulamadı.' }, { status: 500 });
   }
 
   if (clientsTableAvailable && selectedClientIds.length > 0) {
@@ -320,18 +320,18 @@ export async function POST(request: Request) {
   if (hasClientDetailNote) {
     const partyLabel =
       normalizedClientDetails?.partyType === 'plaintiff'
-        ? 'Davaci'
+        ? 'Davacı'
         : normalizedClientDetails?.partyType === 'defendant'
-          ? 'Davali'
+          ? 'Davalı'
           : normalizedClientDetails?.partyType === 'consultant'
-            ? 'Danisan'
+            ? 'Danışan'
             : null;
 
     const detailLines = [
       'Müvekkil bilgi notu (opsiyonel formdan):',
       normalizedClientDetails?.fullName ? `- Ad Soyad: ${normalizedClientDetails.fullName}` : null,
       normalizedClientDetails?.tcIdentity ? `- TC/VKN: ${normalizedClientDetails.tcIdentity}` : null,
-      normalizedClientDetails?.contactName ? `- Iletisim Kisisi: ${normalizedClientDetails.contactName}` : null,
+      normalizedClientDetails?.contactName ? `- İletişim Kişisi: ${normalizedClientDetails.contactName}` : null,
       normalizedClientDetails?.email ? `- E-Posta: ${normalizedClientDetails.email}` : null,
       normalizedClientDetails?.phone ? `- Telefon: ${normalizedClientDetails.phone}` : null,
       normalizedClientDetails?.fileNo ? `- Dosya No: ${normalizedClientDetails.fileNo}` : null,
@@ -416,7 +416,7 @@ export async function POST(request: Request) {
   await admin.from('case_timeline_events').insert({
     case_id: data.id,
     event_type: 'status_change',
-    title: 'Dosya olusturuldu',
+    title: 'Dosya oluşturuldu',
     description: `Durum: ${data.status}`,
     metadata: {
       status: data.status,
