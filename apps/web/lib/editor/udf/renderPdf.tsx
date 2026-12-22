@@ -14,6 +14,7 @@ import { resolveImageSize } from "./imageSize";
 import { firstTabStopPt, pxToPt } from "./units";
 import { DEFAULT_FONT_SIZE_PT, contentWidthPt, pageMarginsPt, resolvePagePart } from "./xmlBuilder";
 
+const FOOTER_BOTTOM_PT = 20;
 const SERIF = "UdfSerif";
 const SANS = "UdfSans";
 /** Sekme durakları PDF'te yoktur; sekme sabit genişlikte boşlukla gösterilir. */
@@ -42,7 +43,7 @@ function registerFonts(fontBase: string) {
 const styles = StyleSheet.create({
   row: { flexDirection: "row" },
   cell: { padding: 4 },
-  footer: { position: "absolute", bottom: 20 },
+  footer: { position: "absolute", bottom: FOOTER_BOTTOM_PT },
   pageNumber: { fontFamily: SANS, fontSize: 9, textAlign: "center" },
 });
 
@@ -250,6 +251,35 @@ function hasContent(part: UdfPagePart | null): part is UdfPagePart {
   return Boolean(part?.blocks.some((block) => block.kind !== "paragraph" || block.inlines.length));
 }
 
+const PAGE_NUMBER_HEIGHT_PT = 12;
+
+function paragraphHeightPt(node: ParagraphNode, width: number): number {
+  const sizes = node.inlines.flatMap((inline) => (inline.kind === "text" && inline.style.fontSize ? [pxToPt(inline.style.fontSize)] : []));
+  const available = Math.max(20, width - pxToPt(node.indentLeft ?? 0));
+  const lines: InlineNode[][] = [[]];
+  for (const inline of node.inlines) {
+    if (inline.kind === "lineBreak") lines.push([]);
+    else lines[lines.length - 1]?.push(inline);
+  }
+  const count = lines.reduce((sum, line) => sum + Math.max(1, Math.ceil(estimateWidthPt(line) / available)), 0);
+  const lineHeight = (sizes.length ? Math.max(...sizes) : DEFAULT_FONT_SIZE_PT) * (node.lineHeight ?? 1) * 1.15;
+  return count * lineHeight + pxToPt((node.spaceBefore ?? 0) + (node.spaceAfter ?? 0));
+}
+
+/** Altbilgi sayfaya sabitlenir; gövdenin üstüne binmemesi için yüksekliği önceden hesaplanır. */
+export function estimateBlocksHeightPt(blocks: BlockNode[], width: number): number {
+  return blocks.reduce((sum, block) => {
+    if (block.kind === "paragraph") return sum + paragraphHeightPt(block, width);
+    if (block.kind === "image") return sum + (resolveImageSize(block, width)?.height ?? 0);
+    if (block.kind === "pageBreak") return sum;
+    const rows = block.rows.map((row) => {
+      const cellWidth = width / Math.max(1, row.cells.length) - 8;
+      return 8 + Math.max(0, ...row.cells.map((cell) => estimateBlocksHeightPt(cell.paragraphs, cellWidth)));
+    });
+    return sum + 8 + rows.reduce((total, height) => total + height, 0);
+  }, 0);
+}
+
 /** UYAP Editör toplam sayfa sayısını yalnızca altbilgide ayraç tanımlıysa yazar ("1/2"). */
 export function formatPageNumber(footerAttrs: Record<string, string>, pageNumber: number, totalPages: number): string {
   const prefix = footerAttrs["pageNumber-foreStr"] ?? "";
@@ -274,9 +304,12 @@ export function createUdfPdfDocument(docModel: DocModel, title: string, fontBase
   const headerFrom = Number(header?.attrs.startPage) || 1;
   const headerUntil = Number(header?.attrs.stopPage) || Infinity;
   const hasFooter = hasContent(footer) || page?.showPageNumbers;
+  const footerHeight =
+    (hasContent(footer) ? estimateBlocksHeightPt(footer.blocks, width) : 0) + (page?.showPageNumbers ? PAGE_NUMBER_HEIGHT_PT : 0);
+  const footerSpace = hasFooter ? Math.max(48, FOOTER_BOTTOM_PT + footerHeight + 6) : 0;
   return (
     <Document title={title} language="tr">
-      <Page size="A4" orientation={page?.orientation ?? "portrait"} style={{ ...margins, paddingBottom: Math.max(margins.paddingBottom, hasFooter ? 48 : 0) }}>
+      <Page size="A4" orientation={page?.orientation ?? "portrait"} style={{ ...margins, paddingBottom: Math.max(margins.paddingBottom, footerSpace) }}>
         {hasContent(header) ? (
           <View
             fixed

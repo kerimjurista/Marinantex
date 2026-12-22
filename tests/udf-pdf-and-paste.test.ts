@@ -6,7 +6,7 @@ import { isUdfFileName, sanitizeBaseName, stripUdfExtension } from "@/apps/web/l
 import { importUdfArchive } from "@/apps/web/lib/editor/udf/importUdf";
 import { applyLetterhead, buildLetterhead } from "@/apps/web/lib/editor/udf/letterhead";
 import { mapEditorJsonToDocModel } from "@/apps/web/lib/editor/udf/mapEditorToDocModel";
-import { createUdfPdfDocument, formatPageNumber, layoutTable, loadHeaderFonts } from "@/apps/web/lib/editor/udf/renderPdf";
+import { createUdfPdfDocument, estimateBlocksHeightPt, formatPageNumber, layoutTable, loadHeaderFonts } from "@/apps/web/lib/editor/udf/renderPdf";
 import { uyapContentXml, zipLikeUyap } from "./fixtures/uyap-udf";
 
 describe("UDF'den PDF'e çevirme", () => {
@@ -27,6 +27,12 @@ describe("UDF'den PDF'e çevirme", () => {
     expect(columnCount).toBe(2);
     expect(rows[1]?.map((slot) => [slot.column, Boolean(slot.cell)])).toEqual([[0, false], [1, true]]);
     expect(rows[0]?.map((slot) => slot.continues)).toEqual([true, false]);
+  });
+
+  it("çok satırlı altbilgi için yer ayırır", () => {
+    const line = { kind: "paragraph" as const, alignment: "left" as const, inlines: [{ kind: "text" as const, text: "satır", style: {} }], preserveEmpty: false, sourceNodeType: "test" };
+    expect(estimateBlocksHeightPt(Array.from({ length: 8 }, () => line), 450)).toBeCloseTo(8 * 12 * 1.15);
+    expect(estimateBlocksHeightPt([{ ...line, inlines: [{ kind: "text", text: "uzun metin ".repeat(20), style: {} }] }], 450)).toBeGreaterThan(2 * 12);
   });
 
   it("kalın yazı yalnızca antetteyse de Türkçe harfli yazı tipini gömer", async () => {

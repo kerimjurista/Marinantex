@@ -120,6 +120,14 @@ describe("antet ve şablon", () => {
     expect(reopened.footer?.blocks[0]).toMatchObject({ inlines: [{ text: "Alt metin" }] });
   });
 
+  it("editörün sayfa ayarlarında değişen anteti ve numarayı okur", () => {
+    const typed = { ...doc("gövde"), pageMeta: { headerText: "Menüden yazılan", footerText: "", showPageNumbers: true } };
+    const current = readLetterhead(typed);
+    expect(current.numbering).toBe("current");
+    expect(current.header?.blocks[0]).toMatchObject({ inlines: [{ text: "Menüden yazılan" }] });
+    expect(exportUdfFromEditorJson(applyLetterhead(doc("yeni"), current)).contentXml).toContain("Menüden yazılan");
+  });
+
   it("anteti kaldırınca dosyada iz kalmaz", () => {
     const letterhead = buildLetterhead({ officeName: "ÖRNEK", details: "", alignment: "left", logo: null, firstPageOnly: false, footerText: "", numbering: "current" });
     const withHead = applyLetterhead(doc("gövde"), letterhead);

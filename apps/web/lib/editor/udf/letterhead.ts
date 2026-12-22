@@ -1,7 +1,9 @@
 import type { JSONContent } from "@tiptap/react";
+import { mapEditorJsonToDocModel } from "./mapEditorToDocModel";
 import { plainText } from "./readTemplate";
 import type { DocAlignment, DocPage, ImageNode, InlineStyle, ParagraphNode, UdfPagePart, UdfSource } from "./types";
 import { ptToPx } from "./units";
+import { resolvePagePart } from "./xmlBuilder";
 
 export type PageNumbering = "none" | "current" | "total";
 
@@ -74,12 +76,16 @@ export function buildLetterhead(form: LetterheadForm): Letterhead {
 
 /** Belgedeki antet, altbilgi ve sayfa numarası biçimi. */
 export function readLetterhead(content: JSONContent): Letterhead {
-  const source = (content as { udfSource?: UdfSource }).udfSource;
-  const separator = source?.footer?.attrs["pageNumber-seperator"];
+  // Antet editörün sayfa ayarlarından da değişebilir; geçerli olan oradaki hâlidir.
+  const mapped = mapEditorJsonToDocModel({ ...content, content: [] });
+  const model = { ...mapped, page: mapped.page ?? mapped.source?.page };
+  const header = resolvePagePart(model, "header");
+  const footer = resolvePagePart(model, "footer");
+  const hasText = footer?.blocks.some((block) => block.kind !== "paragraph" || block.inlines.length);
   return {
-    header: source?.header ?? null,
-    footer: source?.footer?.blocks.some((block) => block.kind !== "paragraph" || block.inlines.length) ? source.footer : null,
-    numbering: source?.page.showPageNumbers ? (separator ? "total" : "current") : "none",
+    header,
+    footer: hasText ? footer : null,
+    numbering: model.page?.showPageNumbers ? (footer?.attrs["pageNumber-seperator"] ? "total" : "current") : "none",
   };
 }
 
