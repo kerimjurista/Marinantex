@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { JSONContent } from "@tiptap/react";
 import { exportUdfFromEditorJson } from "@/apps/web/lib/editor/udf/exportUdf";
-import { importUdfArchive } from "@/apps/web/lib/editor/udf/importUdf";
+import { docModelToEditorJson, importUdfArchive } from "@/apps/web/lib/editor/udf/importUdf";
 import {
   docModelToPlainText,
   mapEditorJsonToDocModel,
 } from "@/apps/web/lib/editor/udf/mapEditorToDocModel";
 import { readStoredZipEntryMap } from "@/apps/web/lib/editor/udf/readZip";
 import { buildZipArchive } from "@/apps/web/lib/editor/udf/zip";
+import type { DocModel } from "@/apps/web/lib/editor/udf/types";
 import { firstChild, parseXml } from "@/apps/web/lib/editor/udf/xmlParser";
 import { renderUyapCompatibleHtml } from "@/apps/web/lib/editor/clipboard/renderUyapCompatibleHtml";
 import { uyapContentXml, zipLikeUyap } from "./fixtures/uyap-udf";
@@ -200,5 +201,30 @@ describe("UYAP dosya yapısı", () => {
     const imported = await importUdfArchive(zipLikeUyap({ "content.xml": contentXml }));
     expect(imported.docModel.blocks[1]).toMatchObject({ kind: "image", widthPt: 94, heightPt: 29 });
     expect(imported.parserWarnings.join()).toContain("ayrı satıra alındı");
+  });
+});
+
+describe("Birleştirilmiş hücreli tablo", () => {
+  const cell = (text: string, colSpan = 1, rowSpan = 1) => ({
+    kind: "tableCell" as const, colSpan, rowSpan,
+    paragraphs: [{ kind: "paragraph" as const, alignment: "left" as const, inlines: [{ kind: "text" as const, text, style: {} }] }],
+  });
+
+  it("sütun genişliklerini korur", () => {
+    const editorJson = docModelToEditorJson({
+      schemaVersion: 1,
+      warnings: [],
+      blocks: [{
+        kind: "table", border: "single", columnWidths: [120, 180, 300],
+        rows: [
+          { kind: "tableRow", cells: [cell("Başlık", 3)] },
+          { kind: "tableRow", cells: [cell("A", 1, 2), cell("B"), cell("C")] },
+          { kind: "tableRow", cells: [cell("D"), cell("E")] },
+        ],
+      }],
+    } as unknown as DocModel);
+    const widths = editorJson.content?.[0]?.content?.map((row) => row.content?.map((item) => item.attrs?.colwidth));
+    expect(widths).toEqual([[[120, 180, 300]], [[120], [180], [300]], [[180], [300]]]);
+    expect(mapEditorJsonToDocModel(editorJson).blocks[0]).toMatchObject({ columnWidths: [120, 180, 300] });
   });
 });

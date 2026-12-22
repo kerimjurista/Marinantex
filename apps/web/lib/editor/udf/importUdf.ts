@@ -388,25 +388,34 @@ function paragraphsToTiptapNodes(paragraphs: ParagraphNode[]): JSONContent[] {
 }
 
 function tableToTiptapNode(table: TableNode): JSONContent {
+  // Her sütun için, üst satırlardan sarkan birleştirilmiş hücrenin kapladığı satır sayısı.
+  const covered: number[] = [];
   return {
     type: "table",
     ...(table.border === "none" ? { attrs: { tableStyle: "borderless" } } : {}),
-    content: table.rows.map((row) => ({
-      type: "tableRow",
-      content: row.cells.map((cell, cellIndex) => {
-        const width = cell.colSpan === 1 ? table.columnWidths?.[cellIndex] : undefined;
-        const attrs = {
-          ...(cell.colSpan > 1 ? { colspan: cell.colSpan } : {}),
-          ...(cell.rowSpan > 1 ? { rowspan: cell.rowSpan } : {}),
-          ...(width ? { colwidth: [width] } : {}),
-        };
-        return {
-          type: "tableCell",
-          ...(Object.keys(attrs).length ? { attrs } : {}),
-          content: paragraphsToTiptapNodes(cell.paragraphs),
-        };
-      }),
-    })),
+    content: table.rows.map((row) => {
+      const free = covered.map((rows) => rows === 0);
+      covered.forEach((rows, column) => (covered[column] = Math.max(0, rows - 1)));
+      let column = 0;
+      return {
+        type: "tableRow",
+        content: row.cells.map((cell) => {
+          while (free[column] === false) column += 1;
+          const widths = table.columnWidths?.slice(column, column + cell.colSpan);
+          for (let end = column + cell.colSpan; column < end; column += 1) covered[column] = cell.rowSpan - 1;
+          const attrs = {
+            ...(cell.colSpan > 1 ? { colspan: cell.colSpan } : {}),
+            ...(cell.rowSpan > 1 ? { rowspan: cell.rowSpan } : {}),
+            ...(widths?.length === cell.colSpan ? { colwidth: widths } : {}),
+          };
+          return {
+            type: "tableCell",
+            ...(Object.keys(attrs).length ? { attrs } : {}),
+            content: paragraphsToTiptapNodes(cell.paragraphs),
+          };
+        }),
+      };
+    }),
   };
 }
 
