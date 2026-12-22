@@ -720,6 +720,8 @@ function mapNodesToBlocks(
 /** Editör, sayfa ayarlarını belge kökünde `pageMeta` alanında tutar. */
 function readPageMeta(content: JSONContent): DocPage | undefined {
   const raw = (content as { pageMeta?: unknown }).pageMeta;
+  // Editör varsayılan ayarları null olarak bildirir; alanın hiç olmaması ayarın bilinmediğini gösterir.
+  if (raw === null) return { orientation: "portrait", marginPreset: "normal", headerText: "", footerText: "", showPageNumbers: false };
   if (!raw || typeof raw !== "object") return undefined;
   const meta = raw as Record<string, unknown>;
   return {

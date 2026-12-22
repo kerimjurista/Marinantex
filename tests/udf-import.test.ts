@@ -227,4 +227,17 @@ describe("Birleştirilmiş hücreli tablo", () => {
     expect(widths).toEqual([[[120, 180, 300]], [[120], [180], [300]], [[180], [300]]]);
     expect(mapEditorJsonToDocModel(editorJson).blocks[0]).toMatchObject({ columnWidths: [120, 180, 300] });
   });
+
+  it("yatay ve dar kenarlı sayfa varsayılana alınınca yeni ayarı yazar, dokunulmayan ayarı korur", async () => {
+    const landscape = uyapContentXml().xml.replace('leftMargin="50.5"', 'leftMargin="36.0"').replace('paperOrientation="1"', 'paperOrientation="0"');
+    const { editorJson } = await importUdfArchive(zipLikeUyap({ "content.xml": landscape }));
+    const pageFormat = (content: JSONContent) => /<pageFormat [^>]*>/.exec(exportUdfFromEditorJson(content).contentXml)?.[0];
+    expect(pageFormat(editorJson)).toContain('paperOrientation="0"');
+    // Editör, bütün ayarlar varsayılansa pageMeta alanını null yapar.
+    const reset = pageFormat({ ...editorJson, pageMeta: null } as JSONContent);
+    expect(reset).toContain('paperOrientation="1"');
+    expect(reset).not.toContain('leftMargin="36.0"');
+    const { pageMeta: _unknown, ...withoutMeta } = editorJson as JSONContent & { pageMeta?: unknown };
+    expect(pageFormat(withoutMeta)).toContain('paperOrientation="0"');
+  });
 });
