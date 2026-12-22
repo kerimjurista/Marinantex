@@ -3,6 +3,7 @@ export * from "./exportUdf";
 export * from "./font-normalization";
 export * from "./importUdf";
 export * from "./listFormat";
+export * from "./letterhead";
 export * from "./mapEditorToDocModel";
 export * from "./readZip";
 export * from "./types";

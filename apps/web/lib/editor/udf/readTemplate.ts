@@ -316,7 +316,7 @@ class TemplateReader {
   }
 }
 
-function plainText(part: UdfPagePart | undefined): string {
+export function plainText(part: UdfPagePart | undefined): string {
   return (part?.blocks ?? [])
     .flatMap((block) => {
       if (block.kind === "paragraph") return [block];
