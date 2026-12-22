@@ -74,6 +74,13 @@ The existing toolbar and export/menu behavior remain in place. New actions are a
 - `lib/udf/templates.ts`: petition templates and `{{field}}` filling
 - `components/tools/udf/`: the dialogs. The draft and the office letterhead are always kept in the browser (`lexlieu:udf-draft:<user>`, `lexlieu:udf-letterhead:<user>`).
 
+### Simple editor view on `/tools/udf`
+
+- `EditorUnified` takes `simple`. It replaces the full toolbar and the workflow, version, share and export panels with `simple-toolbar.tsx`, which only holds tools that survive a UDF export. The petition wizard and `/editor` keep the full view.
+- In this view the `/` and `@` menus and the AI right-click menu are off, `Tab` inserts a tab character (next cell inside a table), and the page has the real A4 width and margins.
+- `pageHeader` and `pageFooter` show the letterhead on the page. They are not editable there.
+- `LEGAL_TYPOGRAPHY` turns off automatic replacements such as `(c)` to `©` and `1/2` to `½` in every view, because they change legal text.
+
 ### Signatures, scans and bulk upload
 - `apps/web/lib/editor/udf/readSignatures.ts`: reads `sign.sgn`, a detached CMS/PKCS#7 signature over the raw bytes of `content.xml`. It returns the name, title, issuer and claimed signing time, and checks the content digest and the RSA signature with WebCrypto. It does not check the certificate chain, expiry or revocation, so the page never calls a signature "valid". Elliptic curve signatures are reported as not checked. The identity number in the certificate is not returned.
 - `components/tools/udf/scan-reader.ts` and `lib/udf/scan-layout.ts`: open a PDF, JPG or PNG as text in the browser. Pages with real text use that text; scanned pages use the Turkish OCR files in `public/hukuk-ai`. Only text and alignment are kept. pdf.js does not load under `next dev` (webpack `eval` source maps), so try PDFs with `next build` and `next start`.

@@ -31,9 +31,10 @@ import {
 } from "@tiptap/react";
 import { ArrowRight as RightIcon, ArrowLeft as LeftIcon, Heading1, Heading2, Bold, Italic, Underline as UnderlineIcon, Strikethrough, Loader2, Redo2, Sparkles, Undo2, WandSparkles } from "lucide-react";
 import StarterKit from "@tiptap/starter-kit";
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { LAW_DATA } from "@/lib/laws";
+import { SimpleToolbar } from "./simple-toolbar";
 import {
   cleanPastedHtml,
   copyInternalUdfFragment,
@@ -333,6 +334,11 @@ export interface EditorUnifiedProps {
   onChange?: (data: { json: JSONContent; html: string; text: string }) => void;
   /** Üst bilgi, yön ve kenar boşluğu gibi belge gövdesinde olmayan ayarlar. */
   onPageMetaChange?: (pageMeta: DocumentPageMeta | null) => void;
+  /** Yalnız yazı araçlarını gösterir; paylaşım, sürüm ve iş akışı panelleri ile "/" ve "@" menüleri kapanır. */
+  simple?: boolean;
+  /** Sade görünümde sayfanın başında ve sonunda gösterilen, düzenlenmeyen antet ve altbilgi. */
+  pageHeader?: ReactNode;
+  pageFooter?: ReactNode;
 }
 
 const DEFAULT_DOC_ID = "local-draft-document";
@@ -379,6 +385,23 @@ const QUICK_COLORS = [
   "#C00000", "#E67E22", "#F1C40F", "#2E7D32", "#1ABC9C",
   "#1976D2", "#283593", "#6A1B9A", "#AD1457", "#FFFFFF",
 ];
+/** Hukuk metnini değiştiren dönüşümler kapalıdır: "(c) bendi" ©, "1/2 hisse" ½ olmamalı. */
+const LEGAL_TYPOGRAPHY = {
+  copyright: false,
+  trademark: false,
+  servicemark: false,
+  registeredTrademark: false,
+  oneHalf: false,
+  oneQuarter: false,
+  threeQuarters: false,
+  multiplication: false,
+  superscriptTwo: false,
+  superscriptThree: false,
+  leftArrow: false,
+  rightArrow: false,
+  plusMinus: false,
+  notEqual: false,
+} as const;
 const LOCAL_DOCUMENT_INDEX_KEY = "editor-unified:document-index";
 const SAFE_LINK_PROTOCOLS = new Set(["http:", "https:", "mailto:", "tel:"]);
 const statusText: Record<DocStatus,string> = { DRAFT: "Taslak", REVIEW: "İnceleme", FINAL: "Kesinleşti", ARCHIVED: "Arşiv" };
@@ -1534,6 +1557,9 @@ export default function EditorUnified({
   onReady,
   onChange,
   onPageMetaChange,
+  simple = false,
+  pageHeader,
+  pageFooter,
 }: EditorUnifiedProps) {
   const initialPageMeta = extractPageMetaFromContent(initialContent);
   const docId = documentId?.trim() || DEFAULT_DOC_ID;
@@ -2097,7 +2123,7 @@ export default function EditorUnified({
       StarterKit, TextStyle, FontSize, BlockLayout, TextDirection, OrderedListStyle, TableStyle, FontFamily.configure({ types: ["textStyle"] }), Color, Highlight.configure({ multicolor: true }),
       Underline, Subscript, Superscript, TaskList, TaskItem.configure({ nested: true }), Table.configure({ resizable: true }), TableRow, TableHeader, TableCell, Image.configure({ allowBase64: true }), ImageLayout,
       LinkExtension.configure({ openOnClick: false, autolink: true, defaultProtocol: "https" }), TextAlign.configure({ types: ["heading", "paragraph"] }), CharacterCount,
-      Typography, Placeholder.configure({ placeholder: "Belge metnini yazın veya @ ile kanun maddesi ekleyin..." }), Footnote, LawMention, DynamicField,
+      Typography.configure(LEGAL_TYPOGRAPHY), Placeholder.configure({ placeholder: simple ? "Metni buraya yazın, bir şablon seçin veya dosya açın." : "Belge metnini yazın veya @ ile kanun maddesi ekleyin..." }), Footnote, LawMention, DynamicField,
     ],
     content: stripEditorMetaFromContent(initialContent) ?? INITIAL_CONTENT,
     editorProps: {
@@ -2171,6 +2197,12 @@ export default function EditorUnified({
             : (editor?.chain().focus().sinkListItem("listItem").run() || editor?.chain().focus().sinkListItem("taskItem").run());
           if (handled) {
             event.preventDefault();
+            return true;
+          }
+          // Tabloda sekme tuşu sonraki hücreye geçer.
+          if (simple && !event.shiftKey && !editor?.isActive("table")) {
+            event.preventDefault();
+            _view.dispatch(_view.state.tr.insertText("\t").scrollIntoView());
             return true;
           }
         }
@@ -2410,13 +2442,9 @@ export default function EditorUnified({
         editor.getText().trim().split(/\s+/).filter(Boolean).length;
       setWordCount(count);
       syncImageResizeHandle();
-      const nextMention = mentionUi(editor, mentionSource);
+      const nextMention = simple ? null : mentionUi(editor, mentionSource);
       updateMention(nextMention);
-      if (nextMention) {
-        updateSlashMenu(null);
-      } else {
-        updateSlashMenu(slashMenuUi(editor, SLASH_COMMANDS));
-      }
+      updateSlashMenu(simple || nextMention ? null : slashMenuUi(editor, SLASH_COMMANDS));
       setOutlineItems(collectOutlineItems(editor));
       const liveFindQuery = findQueryRef.current;
       if (liveFindQuery.trim()) {
@@ -2488,6 +2516,7 @@ export default function EditorUnified({
 
     const handleSelectionUpdate = () => {
       syncImageResizeHandle();
+      if (simple) return;
       const nextMention = mentionUi(editor, mentionSource);
       updateMention(nextMention);
       if (nextMention) {
@@ -2513,7 +2542,7 @@ export default function EditorUnified({
       editor.off("update", handleUpdate);
       editor.off("selectionUpdate", handleSelectionUpdate);
     };
-  }, [apiAvailable, buildCanonicalTree, collectFindMatches, collectOutlineItems, docId, draftKey, editor, mentionSource, mode, onChange, parentManaged, readOnly, status, syncLocalDocument, updateMention, updateSlashMenu]);
+  }, [apiAvailable, buildCanonicalTree, collectFindMatches, collectOutlineItems, docId, draftKey, editor, mentionSource, mode, onChange, parentManaged, readOnly, simple, status, syncLocalDocument, updateMention, updateSlashMenu]);
 
   useEffect(() => {
     if (!editor) return;
@@ -3427,7 +3456,7 @@ export default function EditorUnified({
           legalHierarchy,
         })
         .run();
-      setMessage(`Numaralandırma biçimi: ${normalized}`);
+      setMessage("Numaralandırma biçimi değiştirildi.");
     },
     [editor],
   );
@@ -5087,7 +5116,7 @@ export default function EditorUnified({
   const tableMenuContent = (
     <div className="space-y-2">
       <div className="grid grid-cols-2 gap-2">
-        <Button label="Tablo +" onClick={() => editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()} disabled={editorReadOnly} className="h-8 px-2" />
+        <Button label="Tablo Ekle" onClick={() => editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()} disabled={editorReadOnly} className="h-8 px-2" />
         <Button label="Tablo Sil" onClick={() => editor?.chain().focus().deleteTable().run()} disabled={editorReadOnly} className="h-8 px-2" />
         <Button label="Satır +" onClick={() => editor?.chain().focus().addRowAfter().run()} disabled={editorReadOnly} className="h-8 px-2" />
         <Button label="Satır -" onClick={() => editor?.chain().focus().deleteRow().run()} disabled={editorReadOnly} className="h-8 px-2" />
@@ -5254,6 +5283,34 @@ export default function EditorUnified({
     </div>
   );
 
+  const pageMenuContent = (
+    <div className="space-y-3 text-sm">
+      <label className="block space-y-1">
+        <span>Sayfa yönü</span>
+        <select
+          value={pageOrientation}
+          onChange={(event) => setPageOrientation(normalizePageOrientation(event.target.value))}
+          className="h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-sm text-slate-800"
+        >
+          <option value="portrait">Dikey</option>
+          <option value="landscape">Yatay</option>
+        </select>
+      </label>
+      <label className="block space-y-1">
+        <span>Kenar boşluğu</span>
+        <select
+          value={pageMarginPreset}
+          onChange={(event) => setPageMarginPreset(normalizePageMarginPreset(event.target.value))}
+          className="h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-sm text-slate-800"
+        >
+          <option value="narrow">Dar</option>
+          <option value="normal">Normal</option>
+          <option value="wide">Geniş</option>
+        </select>
+      </label>
+    </div>
+  );
+
   const viewMenuContent = (
     <div className="space-y-3">
       <div className="grid grid-cols-2 gap-2">
@@ -5349,7 +5406,7 @@ export default function EditorUnified({
         <div style={{ zoom: zoomLevel / 100 }}>
           {showInlinePageMeta && headerText ? (
             <div className="mb-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-600">
-              Ust Bilgi: {headerText}
+              Üst Bilgi: {headerText}
             </div>
           ) : null}
           {mode === "preview" ? (
@@ -5395,6 +5452,171 @@ export default function EditorUnified({
       </div>
     </div>
   );
+
+  const findBar = isFindBarOpen ? (
+          <div className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50/90 p-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                ref={findInputRef}
+                value={findQuery}
+                onChange={(event) => {
+                  setFindQuery(event.target.value);
+                  setActiveFindMatch(-1);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    goToFindDelta(event.shiftKey ? -1 : 1);
+                  }
+                }}
+                placeholder="Belgede bul..."
+                className="h-9 min-w-[220px] flex-1 rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-700 outline-none focus:border-slate-500"
+              />
+              <input
+                ref={replaceInputRef}
+                value={replaceQuery}
+                onChange={(event) => {
+                  setReplaceQuery(event.target.value);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key !== "Enter") return;
+                  event.preventDefault();
+                  if (event.shiftKey) {
+                    replaceAllFindMatches();
+                    return;
+                  }
+                  replaceCurrentFindMatch();
+                }}
+                placeholder="Değiştir..."
+                className="h-9 min-w-[180px] flex-1 rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-700 outline-none focus:border-slate-500"
+              />
+              <label className="inline-flex h-9 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={findCaseSensitive}
+                  onChange={(event) => {
+                    setFindCaseSensitive(event.target.checked);
+                    setActiveFindMatch(-1);
+                  }}
+                />
+                Harf duyarlı
+              </label>
+              <label className="inline-flex h-9 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={findWholeWord}
+                  onChange={(event) => {
+                    setFindWholeWord(event.target.checked);
+                    setActiveFindMatch(-1);
+                  }}
+                />
+                Tam kelime
+              </label>
+              <label className="inline-flex h-9 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={findInSelection}
+                  onChange={(event) => {
+                    toggleFindScopeSelection(event.target.checked);
+                  }}
+                />
+                Seçimde
+              </label>
+              {simple ? null : (
+                <label className="inline-flex h-9 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={findIncludeNotes}
+                    onChange={(event) => {
+                      setFindIncludeNotes(event.target.checked);
+                    }}
+                  />
+                  Notlarda
+                </label>
+              )}
+              <span className="rounded-full bg-white px-2.5 py-1 text-xs font-medium text-slate-600">{findProgressLabel}</span>
+              {findIncludeNotes ? (
+                <span className="rounded-full bg-white px-2.5 py-1 text-xs font-medium text-slate-600">
+                  Not: {findMatchedNotes.length}
+                </span>
+              ) : null}
+              <button
+                type="button"
+                className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                onClick={() => goToFindDelta(-1)}
+                disabled={!findMatches.length}
+              >
+                Önceki
+              </button>
+              <button
+                type="button"
+                className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                onClick={() => goToFindDelta(1)}
+                disabled={!findMatches.length}
+              >
+                Sonraki
+              </button>
+              <button
+                type="button"
+                className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                onClick={replaceCurrentFindMatch}
+                disabled={!findMatches.length || editorReadOnly}
+              >
+                Değiştir
+              </button>
+              <button
+                type="button"
+                className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                onClick={replaceAllFindMatches}
+                disabled={!findMatches.length || editorReadOnly}
+              >
+                Tümünü Değiştir
+              </button>
+              <button
+                type="button"
+                className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                onClick={() => {
+                  setFindQuery("");
+                  setFindMatches([]);
+                  setActiveFindMatch(-1);
+                  setFindInSelection(false);
+                  setFindSelectionWindow(null);
+                  setFindIncludeNotes(false);
+                  setIsFindBarOpen(false);
+                }}
+              >
+                Kapat
+              </button>
+            </div>
+            {findIncludeNotes && findQuery.trim() ? (
+              <div className="mt-2 rounded-lg border border-slate-200 bg-white p-2">
+                <div className="mb-1.5 flex items-center justify-between">
+                  <p className="text-[11px] font-semibold text-slate-700">Not Sonuçları</p>
+                  <p className="text-[10px] text-slate-500">{findMatchedNotes.length} eşleşme</p>
+                </div>
+                {findMatchedNotes.length === 0 ? (
+                  <p className="text-[11px] text-slate-500">Notlarda eşleşen sonuç yok.</p>
+                ) : (
+                  <div className="max-h-36 space-y-1 overflow-auto">
+                    {findMatchedNotes.map((note) => (
+                      <button
+                        key={`find-note-${note.id}`}
+                        type="button"
+                        onClick={() => openFindMatchedNote(note)}
+                        className="w-full rounded-md border border-slate-200 bg-slate-50 px-2 py-1.5 text-left hover:bg-slate-100"
+                      >
+                        <p className="truncate text-[11px] font-semibold text-slate-700">
+                          {note.scope === "TEAM" ? "Ekip" : "Özel"} · {formatDate(note.createdAt)}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-slate-600">{note.body}</p>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : null}
+          </div>
+        ) : null;
 
   const toolbar = (
     <div
@@ -6967,168 +7189,7 @@ export default function EditorUnified({
           <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700">Okuma: {readingMinutes}dk</span>
         </div>
 
-        {isFindBarOpen ? (
-          <div className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50/90 p-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                ref={findInputRef}
-                value={findQuery}
-                onChange={(event) => {
-                  setFindQuery(event.target.value);
-                  setActiveFindMatch(-1);
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    goToFindDelta(event.shiftKey ? -1 : 1);
-                  }
-                }}
-                placeholder="Belgede bul..."
-                className="h-9 min-w-[220px] flex-1 rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-700 outline-none focus:border-slate-500"
-              />
-              <input
-                ref={replaceInputRef}
-                value={replaceQuery}
-                onChange={(event) => {
-                  setReplaceQuery(event.target.value);
-                }}
-                onKeyDown={(event) => {
-                  if (event.key !== "Enter") return;
-                  event.preventDefault();
-                  if (event.shiftKey) {
-                    replaceAllFindMatches();
-                    return;
-                  }
-                  replaceCurrentFindMatch();
-                }}
-                placeholder="Değiştir..."
-                className="h-9 min-w-[180px] flex-1 rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-700 outline-none focus:border-slate-500"
-              />
-              <label className="inline-flex h-9 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-700">
-                <input
-                  type="checkbox"
-                  checked={findCaseSensitive}
-                  onChange={(event) => {
-                    setFindCaseSensitive(event.target.checked);
-                    setActiveFindMatch(-1);
-                  }}
-                />
-                Harf duyarlı
-              </label>
-              <label className="inline-flex h-9 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-700">
-                <input
-                  type="checkbox"
-                  checked={findWholeWord}
-                  onChange={(event) => {
-                    setFindWholeWord(event.target.checked);
-                    setActiveFindMatch(-1);
-                  }}
-                />
-                Tam kelime
-              </label>
-              <label className="inline-flex h-9 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-700">
-                <input
-                  type="checkbox"
-                  checked={findInSelection}
-                  onChange={(event) => {
-                    toggleFindScopeSelection(event.target.checked);
-                  }}
-                />
-                Seçimde
-              </label>
-              <label className="inline-flex h-9 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-700">
-                <input
-                  type="checkbox"
-                  checked={findIncludeNotes}
-                  onChange={(event) => {
-                    setFindIncludeNotes(event.target.checked);
-                  }}
-                />
-                Notlarda
-              </label>
-              <span className="rounded-full bg-white px-2.5 py-1 text-xs font-medium text-slate-600">{findProgressLabel}</span>
-              {findIncludeNotes ? (
-                <span className="rounded-full bg-white px-2.5 py-1 text-xs font-medium text-slate-600">
-                  Not: {findMatchedNotes.length}
-                </span>
-              ) : null}
-              <button
-                type="button"
-                className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                onClick={() => goToFindDelta(-1)}
-                disabled={!findMatches.length}
-              >
-                Önceki
-              </button>
-              <button
-                type="button"
-                className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                onClick={() => goToFindDelta(1)}
-                disabled={!findMatches.length}
-              >
-                Sonraki
-              </button>
-              <button
-                type="button"
-                className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                onClick={replaceCurrentFindMatch}
-                disabled={!findMatches.length || editorReadOnly}
-              >
-                Değiştir
-              </button>
-              <button
-                type="button"
-                className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                onClick={replaceAllFindMatches}
-                disabled={!findMatches.length || editorReadOnly}
-              >
-                Tümünü Değiştir
-              </button>
-              <button
-                type="button"
-                className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                onClick={() => {
-                  setFindQuery("");
-                  setFindMatches([]);
-                  setActiveFindMatch(-1);
-                  setFindInSelection(false);
-                  setFindSelectionWindow(null);
-                  setFindIncludeNotes(false);
-                  setIsFindBarOpen(false);
-                }}
-              >
-                Kapat
-              </button>
-            </div>
-            {findIncludeNotes && findQuery.trim() ? (
-              <div className="mt-2 rounded-lg border border-slate-200 bg-white p-2">
-                <div className="mb-1.5 flex items-center justify-between">
-                  <p className="text-[11px] font-semibold text-slate-700">Not Sonuçları</p>
-                  <p className="text-[10px] text-slate-500">{findMatchedNotes.length} eşleşme</p>
-                </div>
-                {findMatchedNotes.length === 0 ? (
-                  <p className="text-[11px] text-slate-500">Notlarda eşleşen sonuç yok.</p>
-                ) : (
-                  <div className="max-h-36 space-y-1 overflow-auto">
-                    {findMatchedNotes.map((note) => (
-                      <button
-                        key={`find-note-${note.id}`}
-                        type="button"
-                        onClick={() => openFindMatchedNote(note)}
-                        className="w-full rounded-md border border-slate-200 bg-slate-50 px-2 py-1.5 text-left hover:bg-slate-100"
-                      >
-                        <p className="truncate text-[11px] font-semibold text-slate-700">
-                          {note.scope === "TEAM" ? "Ekip" : "Özel"} · {formatDate(note.createdAt)}
-                        </p>
-                        <p className="mt-0.5 text-[11px] text-slate-600">{note.body}</p>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            ) : null}
-          </div>
-        ) : null}
+        {findBar}
 
         <input
           ref={imageInputRef}
@@ -7394,6 +7455,92 @@ export default function EditorUnified({
       </div>
     </div>
   ) : null;
+
+  if (simple) {
+    const pageStyle = {
+      maxWidth: pageOrientation === "landscape" ? 1123 : 794,
+      "--page-margin": pageMarginPreset === "narrow" ? "48px" : pageMarginPreset === "wide" ? "132px" : "94.5px",
+    } as CSSProperties;
+    return (
+      <div className="space-y-4">
+        <SimpleToolbar
+          editor={editor}
+          readOnly={editorReadOnly}
+          colors={QUICK_COLORS}
+          lineHeight={String(activeBlockAttrs.lineHeight || "1")}
+          listStyle={activeOrderedListStyle}
+          findOpen={isFindBarOpen}
+          tableMenu={tableMenuContent}
+          pageMenu={pageMenuContent}
+          findBar={findBar}
+          // Tek aralık UDF'de varsayılandır, ayrıca yazılmaz.
+          onLineHeight={(value) => updateActiveBlockAttributes({ lineHeight: value === "1" ? null : value })}
+          onListStyle={(value) => setOrderedListStyle(value as OrderedListStyleValue)}
+          onIndent={(direction) => {
+            if (!editor?.isActive("listItem")) adjustParagraphIndent(direction * 24);
+            else if (direction > 0) indentListItem();
+            else outdentListItem();
+          }}
+          // UDF'de tablo hücresine görsel veya sayfa sonu yazılamaz.
+          onImage={() => {
+            if (editor?.isActive("table")) setMessage("Tablonun içine görsel eklenemez. İmleci tablonun dışına alın.");
+            else imageInputRef.current?.click();
+          }}
+          onPageBreak={() => {
+            if (editor?.isActive("table")) setMessage("Tablonun içinden yeni sayfaya geçilemez. İmleci tablonun dışına alın.");
+            else insertPageBreak();
+          }}
+          onFind={() => {
+            setIsFindBarOpen((open) => !open);
+            window.setTimeout(() => findInputRef.current?.focus(), 0);
+          }}
+        />
+        <input
+          ref={imageInputRef}
+          type="file"
+          accept="image/png,image/jpeg"
+          aria-label="Eklenecek görsel"
+          className="hidden"
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            if (file) insertImageFile(file);
+            event.currentTarget.value = "";
+          }}
+        />
+        {editor ? <BubbleMenu editor={editor} tippyOptions={{ duration: 120 }} className="flex gap-1 rounded-lg border border-slate-300 bg-white p-1 shadow-[0_10px_28px_rgba(15,23,42,0.16)]"><Button label={<Bold size={16} aria-hidden />} ariaLabel="Seçimi kalın yap" title="Kalın" onClick={() => editor.chain().focus().toggleBold().run()} active={editor.isActive("bold")} /><Button label={<Italic size={16} aria-hidden />} ariaLabel="Seçimi italik yap" title="İtalik" onClick={() => editor.chain().focus().toggleItalic().run()} active={editor.isActive("italic")} /></BubbleMenu> : null}
+        <div
+          data-simple-page
+          className="mx-auto flex min-h-[70vh] w-full cursor-text flex-col border border-slate-200 bg-white px-4 py-6 text-slate-900 shadow-md md:px-[min(var(--page-margin),12%)] md:py-16"
+          style={pageStyle}
+          onMouseDown={(event) => {
+            // Metnin altındaki boşluğa tıklayınca da yazılabilsin.
+            if (event.target !== event.currentTarget || editorReadOnly) return;
+            event.preventDefault();
+            if (!editor) return;
+            // Belge tablo veya görselle bitiyorsa altına yazacak satır açılır.
+            if (!editor.state.doc.lastChild?.isTextblock) editor.commands.insertContentAt(editor.state.doc.content.size, { type: "paragraph" });
+            editor.commands.focus("end");
+          }}
+        >
+          {pageHeader ?? (headerText ? <p className="mb-4 text-xs text-slate-500">{headerText}</p> : null)}
+          <EditorContent editor={editor} />
+          {pageFooter || footerText || showPageNumbers ? (
+            <div className="mt-auto pt-10">
+              {pageFooter ?? (footerText ? <p className="text-xs text-slate-500">{footerText}</p> : null)}
+              {showPageNumbers ? <p className="mt-1 text-center text-xs text-slate-500">Sayfa numarası buraya gelir</p> : null}
+            </div>
+          ) : null}
+        </div>
+        <p className="text-center text-xs text-slate-600">{wordCount} sözcük</p>
+        {imageResizeHandleCard}
+        {message ? (
+          <p role="status" className="fixed bottom-20 left-1/2 z-[140] max-w-[90vw] -translate-x-1/2 rounded-lg bg-slate-900 px-4 py-2 text-sm text-white shadow-lg md:bottom-6">
+            {message}
+          </p>
+        ) : null}
+      </div>
+    );
+  }
 
   if (layout === "embedded") {
     return (

@@ -72,7 +72,7 @@ export function DashboardHeader() {
   return (
     <header
       className={cn(
-        'app-glass-topbar sticky top-0 z-20 border-b border-[var(--main-border,var(--border))] px-4 py-3 md:px-6',
+        'app-glass-topbar sticky top-0 z-20 border-b border-[var(--main-border,var(--border))] px-4 py-3 max-md:!pl-16 md:px-6',
         'bg-[color-mix(in_srgb,var(--main-surface-0,var(--surface)),transparent_4%)] backdrop-blur-[var(--blur-heavy)]',
       )}
     >

@@ -41,7 +41,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <DashboardSidebar />
       </Suspense>
 
-      <div className="app-main-pane max-md:pt-14 flex min-w-0 flex-1 flex-col">
+      <div className={`app-main-pane flex min-w-0 flex-1 flex-col ${isImmersiveRoute ? 'max-md:pt-14' : ''}`}>
         {isImmersiveRoute ? (
           <main className="app-main-content flex min-h-0 flex-1 p-0">
             <div className="h-full min-h-0 w-full">{children}</div>

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import type { Editor, JSONContent } from '@tiptap/react';
-import { Copy, Download, EyeOff, FileClock, FilePlus2, Files, FileText, FolderInput, FolderOpen, GitCompare, ListChecks, PanelTop, Save, ScanText, WandSparkles, X } from 'lucide-react';
+import { Copy, Download, EyeOff, FileClock, FilePlus2, Files, FileText, FolderInput, FolderOpen, GitCompare, ListChecks, PanelTop, Save, WandSparkles, X } from 'lucide-react';
 import EditorUnified, { type DocumentPageMeta } from '@/apps/web/components/editor/editor-unified';
 import { copyUyapCompatible, renderUyapCompatibleHtml } from '@/apps/web/lib/editor/clipboard';
 import {
@@ -58,13 +58,19 @@ const EMPTY_CONTENT: JSONContent = {
   type: 'doc',
   content: [{ type: 'paragraph', attrs: { textAlign: 'justify' } }],
 };
-/** "1)", "a)" ve "i)" biçimli listeler; Tailwind @counter-style yazamaz. */
-const LIST_STYLE = ['decimal', 'lower-alpha', 'upper-alpha', 'lower-roman', 'upper-roman']
+/** "1)", "a)" ve "i)" biçimli listeler, sayfa sonu çizgisi ve boş belge ipucu; Tailwind @counter-style yazamaz. */
+const EDITOR_STYLE = `${['decimal', 'lower-alpha', 'upper-alpha', 'lower-roman', 'upper-roman']
   .map(
     (style) => `@counter-style udf-parenthesis-${style} { system: extends ${style}; suffix: ") "; }
 .ProseMirror ol[data-list-parenthesis="${style}"] { list-style-type: udf-parenthesis-${style} !important; }`,
   )
-  .join('\n');
+  .join('\n')}
+.ProseMirror { line-height: 1.15; }
+[data-simple-page] .ProseMirror :is(th, td) { font-size: inherit; letter-spacing: normal; line-height: inherit; text-align: inherit; }
+[data-simple-page] .ProseMirror table { width: 100%; table-layout: fixed; }
+.ProseMirror hr { position: relative; margin: 1.5rem 0; border: 0; border-top: 1px dashed #64748b; }
+.ProseMirror hr::after { content: "Yeni sayfa"; position: absolute; left: 50%; top: 0; transform: translate(-50%, -50%); padding: 0 .5rem; background: var(--surface); color: #64748b; font: 11px sans-serif; }
+.ProseMirror p.is-editor-empty:first-child::before { content: attr(data-placeholder); float: left; height: 0; color: #64748b; pointer-events: none; }`;
 const NEW_NAME = 'Yeni belge';
 const TIME = new Intl.DateTimeFormat('tr-TR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Istanbul' });
 
@@ -101,6 +107,17 @@ function pagePartHtml(part: UdfPagePart): string {
   return filled ? renderUyapCompatibleHtml({ schemaVersion: 1, blocks: part.blocks, warnings: [] }) : '';
 }
 
+/** Sayfanın başındaki antet ve sonundaki altbilgi; “Antet” düğmesinden değişir. */
+function PagePart({ html, className = '' }: { html: string; className?: string }) {
+  return (
+    <div
+      title="“Antet” düğmesinden değiştirebilirsiniz"
+      className={`cursor-default overflow-x-auto opacity-75 [&_p]:my-0 ${className}`}
+      dangerouslySetInnerHTML={{ __html: html }}
+    />
+  );
+}
+
 export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; canSaveToCase?: boolean }) {
   const draftKey = `lexlieu:udf-draft:${owner}`;
   const [document, setDocument] = useState<OpenDocument | null>(null);
@@ -119,7 +136,6 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
   /** Editör ilk ayarları bildirene kadar undefined; varsayılan ayarlar null olarak gelir. */
   const pageMetaRef = useRef<DocumentPageMeta | null | undefined>(undefined);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const scanInputRef = useRef<HTMLInputElement>(null);
   const [scanStop, setScanStop] = useState<AbortController | null>(null);
   const draftTimer = useRef<number | null>(null);
   /** Zamanlayıcıyı bekleyen taslak kaydı; sayfadan çıkılırsa beklemeden yapılır. */
@@ -428,13 +444,17 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
   }
 
+  function openAny(file: File) {
+    void (isScanFile(file.name) ? openScanned(file) : openFile(file));
+  }
+
   function handleDrop(event: DragEvent) {
     setDragging(false);
     const file = Array.from(event.dataTransfer.files).find((item) => isOpenableFile(item.name) || isScanFile(item.name));
     if (!file) return;
     event.preventDefault();
     event.stopPropagation();
-    replaceDocument(() => void (isScanFile(file.name) ? openScanned(file) : openFile(file)));
+    replaceDocument(() => openAny(file));
   }
 
   const signed = Boolean(document?.signedOriginal);
@@ -461,20 +481,20 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     >
       <section
         aria-label="Belge işlemleri"
-        className="space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4"
+        className="space-y-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3"
       >
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="min-w-0 flex-1 basis-56 space-y-1 text-sm">
-            <span>Belge adı</span>
-            <Input
-              value={name}
-              maxLength={160}
-              onChange={(event) => {
-                setName(event.target.value);
-                if (!signed) saveDraft();
-              }}
-            />
-          </label>
+        <div className="flex flex-wrap items-center gap-2">
+          <Input
+            aria-label="Belge adı"
+            placeholder="Belge adı"
+            value={name}
+            maxLength={160}
+            className="min-w-0 flex-1 basis-56"
+            onChange={(event) => {
+              setName(event.target.value);
+              if (!signed) saveDraft();
+            }}
+          />
           <Button
             variant="outline"
             disabled={busy}
@@ -487,59 +507,27 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
             }
           >
             <FilePlus2 className="h-4 w-4" />
-            Yeni belge
+            Yeni
           </Button>
-          {accountOn && (
-            <Button variant="outline" disabled={busy} onClick={() => setTool('drafts')}>
-              <FileClock className="h-4 w-4" />
-              Taslaklarım
-            </Button>
-          )}
-          <Button variant="outline" disabled={busy} onClick={() => fileInputRef.current?.click()}>
+          <Button variant="outline" disabled={busy} title="UDF, Word, PDF, tarama veya fotoğraf" onClick={() => fileInputRef.current?.click()}>
             <FolderOpen className="h-4 w-4" />
-            UDF veya Word aç
+            Dosya aç
           </Button>
           <input
             ref={fileInputRef}
             type="file"
-            accept={OPENABLE_FILES}
-            aria-label="Açılacak UDF veya Word dosyası"
+            accept={`${OPENABLE_FILES},${SCAN_FILES}`}
+            aria-label="Açılacak UDF, Word, PDF, tarama veya fotoğraf"
             className="hidden"
             onChange={(event) => {
               const file = event.target.files?.[0];
               event.target.value = '';
-              if (file) replaceDocument(() => void openFile(file));
+              if (file) replaceDocument(() => openAny(file));
             }}
           />
-          <Button variant="outline" disabled={busy} onClick={() => scanInputRef.current?.click()}>
-            <ScanText className="h-4 w-4" />
-            PDF veya tarama oku
-          </Button>
-          <input
-            ref={scanInputRef}
-            type="file"
-            accept={SCAN_FILES}
-            aria-label="Metni okunacak PDF, tarama veya fotoğraf"
-            className="hidden"
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = '';
-              if (file) replaceDocument(() => void openScanned(file));
-            }}
-          />
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button disabled={busy || !document} onClick={downloadUdf}>
-            <Download className="h-4 w-4" />
-            UDF indir
-          </Button>
           <Button variant="outline" disabled={busy || !document} onClick={() => void downloadPdf()}>
             <FileText className="h-4 w-4" />
             PDF indir
-          </Button>
-          <Button variant="outline" disabled={busy || !document} onClick={() => void copyForUyap()}>
-            <Copy className="h-4 w-4" />
-            UYAP için kopyala
           </Button>
           {canSaveToCase && (
             <Button variant="outline" disabled={busy || !document} onClick={() => setSavingToCase(true)}>
@@ -547,22 +535,22 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
               Davaya kaydet
             </Button>
           )}
-          <span role="status" className="text-sm text-[var(--secondary)]">
-            {busy ? (scanStop && status) || 'Hazırlanıyor...' : status}
-          </span>
-          {scanStop && (
-            <Button size="sm" variant="outline" onClick={() => scanStop.abort()}>
-              Durdur
-            </Button>
-          )}
+          <Button disabled={busy || !document} onClick={downloadUdf}>
+            <Download className="h-4 w-4" />
+            UDF indir
+          </Button>
         </div>
-        <div role="group" aria-label="Belge araçları" className="flex flex-wrap items-center gap-2 border-t border-[var(--border)] pt-3">
+        <div
+          role="group"
+          aria-label="Belge araçları"
+          className="flex items-center gap-1 overflow-x-auto border-t border-[var(--border)] pt-2 md:flex-wrap [&>button]:shrink-0"
+        >
           <select
             aria-label="Şablondan başla"
             value=""
             disabled={busy || !document}
             onChange={(event) => openTemplate(event.target.value)}
-            className="h-9 rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 text-sm"
+            className="h-9 shrink-0 rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 text-sm"
           >
             <option value="">Şablondan başla</option>
             {DOCUMENT_TEMPLATES.map((template) => (
@@ -571,43 +559,59 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
               </option>
             ))}
           </select>
+          {accountOn && (
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => setTool('drafts')}>
+              <FileClock className="h-4 w-4" />
+              Taslaklarım
+            </Button>
+          )}
           {canSaveToCase && (
-            <Button size="sm" variant="outline" disabled={busy || !document || signed} onClick={() => setTool('fill')}>
+            <Button size="sm" variant="ghost" disabled={busy || !document || signed} onClick={() => setTool('fill')}>
               <WandSparkles className="h-4 w-4" />
               Davadan doldur
             </Button>
           )}
-          <Button size="sm" variant="outline" disabled={busy || !document || signed} onClick={() => setTool('letterhead')}>
+          <Button size="sm" variant="ghost" disabled={busy || !document || signed} onClick={() => setTool('letterhead')}>
             <PanelTop className="h-4 w-4" />
             Antet
           </Button>
-          <Button size="sm" variant="outline" disabled={busy || !document} onClick={review}>
+          <Button size="sm" variant="ghost" disabled={busy || !document} onClick={review}>
             <ListChecks className="h-4 w-4" />
             Kontrol et
           </Button>
-          <Button size="sm" variant="outline" disabled={busy || !document} onClick={() => setTool('mask')}>
+          <Button size="sm" variant="ghost" disabled={busy || !document} onClick={() => void copyForUyap()}>
+            <Copy className="h-4 w-4" />
+            UYAP için kopyala
+          </Button>
+          <Button size="sm" variant="ghost" disabled={busy || !document} onClick={() => setTool('mask')}>
             <EyeOff className="h-4 w-4" />
             Bilgi gizle
           </Button>
-          <Button size="sm" variant="outline" disabled={busy || !document} onClick={() => setTool('compare')}>
+          <Button size="sm" variant="ghost" disabled={busy || !document} onClick={() => setTool('compare')}>
             <GitCompare className="h-4 w-4" />
             Karşılaştır
           </Button>
-          <Button size="sm" variant="outline" disabled={busy} onClick={() => setTool('batch')}>
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => setTool('batch')}>
             <Files className="h-4 w-4" />
             Toplu PDF
           </Button>
           {canSaveToCase && (
-            <Button size="sm" variant="outline" disabled={busy} onClick={() => setTool('bulk')}>
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => setTool('bulk')}>
               <FolderInput className="h-4 w-4" />
               Davaya toplu ekle
             </Button>
           )}
         </div>
-        <p className="text-xs text-[var(--secondary)]">
-          UDF, Word ve tarama açma, PDF’e çevirme cihazınızda yapılır. PDF okuma kopyasıdır, imzalı evrakın yerini tutmaz.
-          {accountOn && ' Düzenlediğiniz belgelerin taslağı hesabınızda saklanır, “Taslaklarım”dan silebilirsiniz.'}
-        </p>
+        <div className="flex min-h-5 items-center gap-2">
+          <span role="status" className="text-xs text-[var(--secondary)]">
+            {busy ? (scanStop && status) || 'Hazırlanıyor...' : status}
+          </span>
+          {scanStop && (
+            <Button size="sm" variant="outline" onClick={() => scanStop.abort()}>
+              Durdur
+            </Button>
+          )}
+        </div>
       </section>
 
       {error && (
@@ -650,30 +654,15 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
         </div>
       )}
 
-      {(letterhead.header || letterhead.footer) && (
-        <details className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 text-sm">
-          <summary className="cursor-pointer font-medium">Belgenin anteti ve altbilgisi</summary>
-          <p className="mt-2 text-[var(--secondary)]">
-            Belgeyle birlikte korunur, UDF ve PDF çıktısına eklenir. “Antet” düğmesinden değiştirebilirsiniz.
-          </p>
-          {[letterhead.header, letterhead.footer].filter(Boolean).map((html, index) => (
-            <div
-              key={index}
-              className="mt-3 overflow-x-auto rounded-lg border bg-white p-4 text-black"
-              dangerouslySetInnerHTML={{ __html: html }}
-            />
-          ))}
-        </details>
-      )}
-
       {document && (
-        // Gömülü editör tablo çizgisini ve liste numarasını kendisi göstermez.
-        <div className="[&_.ProseMirror_td]:border [&_.ProseMirror_td]:border-slate-300 [&_.ProseMirror_td]:px-2 [&_.ProseMirror_td]:py-1 [&_.ProseMirror_td]:align-top [&_.ProseMirror_th]:border [&_.ProseMirror_th]:border-slate-300 [&_.ProseMirror_th]:px-2 [&_.ProseMirror_th]:py-1 [&_.ProseMirror_ol]:list-decimal [&_.ProseMirror_ol]:pl-7 [&_.ProseMirror_ul:not([data-type=taskList])]:list-disc [&_.ProseMirror_ul]:pl-7">
-          <style>{LIST_STYLE}</style>
+        // Gömülü editör tablo çizgisini ve liste numarasını kendisi göstermez. Araç çubuğu sayfa başlığının altında sabit kalır.
+        <div className="[&_[data-simple-toolbar]]:top-[76px] [&_.ProseMirror_td]:border [&_.ProseMirror_td]:border-slate-300 [&_.ProseMirror_td]:px-2 [&_.ProseMirror_td]:py-1 [&_.ProseMirror_td]:align-top [&_.ProseMirror_th]:border [&_.ProseMirror_th]:border-slate-300 [&_.ProseMirror_th]:px-2 [&_.ProseMirror_th]:py-1 [&_.ProseMirror_ol]:list-decimal [&_.ProseMirror_ol]:pl-7 [&_.ProseMirror_ul:not([data-type=taskList])]:list-disc [&_.ProseMirror_ul]:pl-7">
+          <style>{EDITOR_STYLE}</style>
           <EditorUnified
             key={document.key}
             documentId="udf-workspace"
             parentManaged
+            simple
             enableLegacyEvents={false}
             layout="embedded"
             initialContent={document.content}
@@ -682,9 +671,15 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
             onReady={handleReady}
             onChange={handleChange}
             onPageMetaChange={handlePageMeta}
+            pageHeader={letterhead.header ? <PagePart html={letterhead.header} className="mb-6" /> : undefined}
+            pageFooter={letterhead.footer ? <PagePart html={letterhead.footer} /> : undefined}
           />
         </div>
       )}
+      <p className="text-xs text-[var(--secondary)]">
+        UDF, Word ve tarama açma, PDF’e çevirme cihazınızda yapılır. PDF okuma kopyasıdır, imzalı evrakın yerini tutmaz.
+        {accountOn && ' Düzenlediğiniz belgelerin taslağı hesabınızda saklanır, “Taslaklarım”dan silebilirsiniz.'}
+      </p>
 
       {dragging && (
         <div className="pointer-events-none absolute inset-0 z-40 grid place-items-start justify-center rounded-2xl border-2 border-dashed border-[var(--primary)] bg-white/80 pt-24 text-lg font-medium text-slate-800">

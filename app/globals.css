@@ -1352,7 +1352,8 @@ html[data-theme='pureWhite'][data-contrast-level='high'] {
   background-position: 0 0, 0 0, 0 0, 1px 2px;
 }
 
-.app-glass-shell > * {
+/* Telefondaki sabit menü düğmesi ve alt çubuk (.fixed) akışa girmesin; :where özgüllüğü artırmaz. */
+.app-glass-shell > :where(:not(.fixed)) {
   position: relative;
   z-index: 2;
 }
@@ -1718,7 +1719,7 @@ html[data-theme='reading-mode'] body :where(p, li) {
   opacity: 0.44;
 }
 
-.app-glass-shell > * {
+.app-glass-shell > :where(:not(.fixed)) {
   position: relative;
   z-index: 2;
 }
