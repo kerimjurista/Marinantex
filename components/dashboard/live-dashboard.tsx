@@ -123,15 +123,6 @@ function toDaysUntil(dateValue: string): number {
   return differenceInCalendarDays(parsedDate, parseISO(istanbulKey()));
 }
 
-function toDaysSince(dateValue: string): number {
-  const parsedDate = parseISO(istanbulKey(dateValue));
-  if (Number.isNaN(parsedDate.getTime())) {
-    return Number.POSITIVE_INFINITY;
-  }
-
-  return differenceInCalendarDays(parseISO(istanbulKey()), parsedDate);
-}
-
 function getStatusLabel(status: CaseStatus): string {
   if (status === 'open') return 'Açık';
   if (status === 'in_progress') return 'İlerliyor';
@@ -275,6 +266,12 @@ export function LiveDashboard() {
     queryFn: fetchAgendaRecords,
     enabled: !localRecords,
   });
+  // Sayı, kartın açtığı listenin toplamıdır; ilk altı dosyadan hesaplanırsa eski dosyalar sayılmaz.
+  const { data: staleCases, isError: isStaleError } = useQuery({
+    queryKey: [scope, 'stale-cases', localRecords?.cases],
+    queryFn: () => (guest?.list ?? fetchDashboardCases)({ quickView: 'high_risk', page: 1, pageSize: 1 }),
+  });
+  const staleCaseCount = staleCases?.pagination.total;
   const agendaRecords = localRecords?.events ?? liveAgenda;
   // Sayaçlar ile "Dikkat gerektiren işler" aynı kayıtlardan hesaplanır.
   const overviewData = useMemo(()=>agendaRecords ? { deadlines: attentionItems(agendaRecords).upcoming.map(({id,title,when}) => ({id,title,date:when})) } : liveOverview,[agendaRecords,liveOverview]);
@@ -294,7 +291,6 @@ export function LiveDashboard() {
       return days >= 0 && days <= 7;
     }).length;
 
-    const staleCaseCount = activeCases.filter((item) => toDaysSince(item.updatedAt) >= 10).length;
     const missingContextCount = activeCases.filter((item) => !item.lastNoteAt && !item.lastTaskAt).length;
     const nextDeadline = deadlines
       .filter((item) => toDaysUntil(item.date) >= 0)
@@ -304,7 +300,6 @@ export function LiveDashboard() {
       activeCaseCount: activeCases.length,
       criticalDeadlineCount,
       upcomingDeadlineCount,
-      staleCaseCount,
       missingContextCount,
       nextDeadline,
       rows: [
@@ -322,13 +317,14 @@ export function LiveDashboard() {
         },
         {
           title: 'Güncellenmeyen dosyalar',
-          detail: '10+ gündür aktivite olmayan dosyalar.',
-          value: staleCaseCount,
-          tone: staleCaseCount > 0 ? ('warning' as const) : ('success' as const),
+          detail: isStaleError ? 'Sayı alınamadı. Listeyi açın.' : '10 günden uzun süredir güncellenmeyen açık dosyalar.',
+          value: staleCaseCount ?? (isStaleError ? '—' : '…'),
+          href: '/dashboard/cases?view=high_risk',
+          tone: staleCaseCount !== 0 ? ('warning' as const) : ('success' as const),
         },
       ],
     };
-  }, [overviewData, casesData]);
+  }, [overviewData, casesData, staleCaseCount, isStaleError]);
 
   const monthGridDays = useMemo(() => {
     const monthStart = new Date(monthAnchor.getFullYear(), monthAnchor.getMonth(), 1);
@@ -528,9 +524,11 @@ export function LiveDashboard() {
             ) : (
               <>
                 <div className="priority-grid">{summary.rows.map((row) => (
-                  <div key={row.title} className="flex items-start justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3">
+                  <div key={row.title} className="relative flex items-start justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3">
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold text-[var(--text)]">{row.title}</p>
+                      <p className="text-sm font-semibold text-[var(--text)]">
+                        {row.href ? <Link href={row.href as Route} className="underline-offset-4 after:absolute after:inset-0 hover:underline">{row.title}</Link> : row.title}
+                      </p>
                       <p className="mt-1 text-xs leading-relaxed text-slate-500">{row.detail}</p>
                     </div>
                     <span

@@ -128,7 +128,8 @@ export async function GET(request: Request) {
       } else if (quickView === 'high_risk') {
         const threshold = getQuickViewThreshold(quickView);
         if (threshold) {
-          casesQuery = casesQuery.lt('updated_at', threshold);
+          // Kapalı ve arşivlenmiş dosyanın güncellenmemesi olağandır; takip listesine girmez.
+          casesQuery = casesQuery.in('status', ['open', 'in_progress']).lt('updated_at', threshold);
         }
       }
 

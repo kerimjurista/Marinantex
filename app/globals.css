@@ -1352,7 +1352,7 @@ html[data-theme='pureWhite'][data-contrast-level='high'] {
   background-position: 0 0, 0 0, 0 0, 1px 2px;
 }
 
-.app-glass-shell > * {
+.app-glass-shell > :where(:not(.fixed)) {
   position: relative;
   z-index: 2;
 }
@@ -1718,7 +1718,7 @@ html[data-theme='reading-mode'] body :where(p, li) {
   opacity: 0.44;
 }
 
-.app-glass-shell > * {
+.app-glass-shell > :where(:not(.fixed)) {
   position: relative;
   z-index: 2;
 }
@@ -2252,6 +2252,10 @@ html[data-theme=dark-mode] .lex-workspace aside img{filter:brightness(0) invert(
 html[data-theme=dark-mode] .lex-workspace .text-blue-600{color:#adcafa}
 html[data-theme=dark-mode] .lex-workspace button.bg-gradient-to-r{background:#195957!important;color:#fff!important}
 .lex-workspace .app-main-content input::placeholder{color:var(--secondary);opacity:1}
+/* Mobilde "Hata bildir" alt menünün sağındaki boşlukta durur; içeriğin üstüne binmez. */
+@media(max-width:767px){body:has(.quick-nav) .issue-open{bottom:7px}body:has(.lex-workspace :is(.fixed.inset-0,.hai-full)) .issue-open{visibility:hidden}}
+/* Düzenleyicinin araç çubuğu telefonda ekranın çoğunu kaplar; yapışırsa metni, başlığı ve menü düğmesini örter. */
+@media(max-width:767px){.lex-workspace main .sticky.top-0{position:static}}
 @media(max-width:479px){.lex-workspace table{min-width:560px}.lex-workspace main .grid-cols-2>div{min-width:0}}
 /* A filtered ancestor anchors fixed dialogs to the full page instead of the viewport. */
 .lex-workspace .app-main-pane{backdrop-filter:none;-webkit-backdrop-filter:none}
@@ -2329,7 +2333,7 @@ html[data-theme=dark-mode] .agenda-board .bg-amber-50\/60{background-color:color
 .agenda-week li:only-child.border-dashed{color:#506362;border:0;background:none}
 @media(max-width:1180px){.agenda-week{grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr))}.agenda-week section{min-height:0}}
 @media(max-width:880px){.agenda-counts{grid-template-columns:repeat(2,1fr)}.agenda-counts>div{padding:7px 10px}.agenda-counts>div p:last-child{font-size:19px}}
-@media(max-width:600px){.lex-workspace .app-glass-topbar{padding-inline:10px}.lex-workspace .app-glass-topbar>div{flex-wrap:wrap}.lex-workspace .record-label{font-size:10px}.lex-workspace .login-action{padding:9px;font-size:12px}.lex-workspace [data-workspace-card]>div{padding-inline:13px}.agenda-board .inline-flex.rounded-xl{max-width:100%;flex-wrap:wrap}.agenda-board .inline-flex.rounded-xl button{padding-inline:7px}.agenda-board .grid-cols-\[1fr_auto\]{grid-template-columns:1fr}.agenda-week{grid-template-columns:1fr}.agenda-week section>div{display:flex;justify-content:space-between}.agenda-board button{min-height:36px}}
+@media(max-width:600px){.lex-workspace .app-glass-topbar{padding-inline:56px 10px}.lex-workspace .app-glass-topbar>div{flex-wrap:wrap}.lex-workspace .record-label{font-size:10px}.lex-workspace .login-action{padding:9px;font-size:12px}.lex-workspace [data-workspace-card]>div{padding-inline:13px}.agenda-board .inline-flex.rounded-xl{max-width:100%;flex-wrap:wrap}.agenda-board .inline-flex.rounded-xl button{padding-inline:7px}.agenda-board .grid-cols-\[1fr_auto\]{grid-template-columns:1fr}.agenda-week{grid-template-columns:1fr}.agenda-week section>div{display:flex;justify-content:space-between}.agenda-board button{min-height:36px}}
 
 .folio a{text-decoration:underline;text-underline-offset:4px}
 .lex-workspace aside select[aria-label=Tema]{max-width:124px}.lex-workspace aside div:has(>select[aria-label=Tema]){flex-wrap:wrap;max-width:100%}

@@ -149,7 +149,7 @@ export function guestSource(data: Sample, save: () => void | boolean) {
             : quickView === 'updated_this_week'
               ? Date.now() - Date.parse(f.updatedAt) < 604800000
               : quickView === 'high_risk'
-                ? Date.now() - Date.parse(f.updatedAt) > 864000000
+                ? ['in_progress', 'open'].includes(f.status) && Date.now() - Date.parse(f.updatedAt) > 864000000
                 : f.status === quickView)) &&
         lower([f.title, f.caseCode, f.fileNo, f.clientName, f.id].join(' ')).includes(lower(params.query?.trim() ?? '')),
     );

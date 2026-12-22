@@ -28,7 +28,7 @@ export function DashboardSidebar() {
 
   return (
     <>
-    <button type="button" className="fixed left-2 top-2 z-[25] rounded-lg border bg-white p-2 md:hidden"
+    <button type="button" className="fixed left-2 top-3 z-[25] rounded-lg border bg-white p-2 md:hidden"
       aria-label="Menüyü aç" aria-expanded={isSidebarOpen} aria-controls="workspace-sidebar" onClick={()=>setSidebarOpen(true)}>
       <Menu size={20}/>
     </button>

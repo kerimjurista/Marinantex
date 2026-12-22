@@ -186,14 +186,15 @@ function sourceBadgeClass(type: SearchTab): string {
   return 'border-slate-200 bg-slate-100 text-slate-900';
 }
 
-function AdapterBadge({ mode }: { mode: SourceAdapterStatus['mode'] }) {
+// ACTIVE: sorgu burada çalışır. Diğer iki kodda sorgu çalışmaz; REDIRECT_ONLY_MVP kurumun kendi arama sayfasını gösterir.
+function AdapterBadge({ mode, url }: { mode: SourceAdapterStatus['mode']; url?: string }) {
   if (mode === 'ACTIVE') {
-    return <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-900">ACTIVE</span>;
+    return <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-900">Arama destekleniyor</span>;
   }
   if (mode === 'REDIRECT_ONLY_MVP') {
-    return <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900">REDIRECT_ONLY_MVP</span>;
+    return <a href={url} target="_blank" rel="noopener noreferrer" className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900 underline">Kurum sitesinde açılır ↗</a>;
   }
-  return <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-semibold text-rose-900">NOT_IMPLEMENTED_YET</span>;
+  return <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-semibold text-rose-900">Henüz desteklenmiyor</span>;
 }
 
 export function KaynakIctihatSearchPage() {
@@ -480,7 +481,7 @@ export function KaynakIctihatSearchPage() {
                 {result.adapters.map((adapter) => (
                   <div key={adapter.adapter_id} className="flex items-center justify-between rounded-xl border border-[var(--border)] p-2 text-xs">
                     <span className="font-medium text-[var(--text)]">{adapter.source_name}</span>
-                    <AdapterBadge mode={adapter.mode} />
+                    <AdapterBadge mode={adapter.mode} url={adapter.fallback_url} />
                   </div>
                 ))}
               </div>
