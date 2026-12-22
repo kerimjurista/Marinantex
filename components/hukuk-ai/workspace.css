@@ -1115,3 +1115,40 @@ html[data-theme='dark-mode'] .hai-markdown .hai-cite-ok {
 /* Soluk yardımcı metinler 4,5:1 karşıtlığı tutturur. */
 .hai .hai-bottom form textarea::placeholder,
 .hai .hai-grid small { color: color-mix(in srgb, var(--text) 72%, var(--surface)); opacity: 1; }
+
+/* Dosyadan belge seçme, onay penceresi ve aktarma */
+.hai .hai-sheet h3 { font-weight: 600; margin-top: 14px; }
+.hai .hai-sheet ul { list-style: none; margin: 4px 0 0; padding: 0; }
+.hai .hai-sheet li button { width: 100%; min-height: 40px; justify-content: flex-start; }
+.hai .hai-sheet .hai-count { margin: 8px 0; font-size: 13px; }
+.hai .hai-sheet .hai-alert { color: var(--error); font-weight: 600; }
+.hai .hai-sheet .hai-label { display: block; padding: 0; background: none; font-weight: 600; margin-bottom: 6px; }
+.hai .hai-sheet footer { flex-wrap: wrap; }
+.hai .hai-sheet footer button { border: 1px solid var(--line); min-height: 44px; }
+.hai .hai-case { border-top: 1px solid var(--line); padding-bottom: 10px; }
+.hai .hai-case > p { margin: 4px 0; font-size: 13px; }
+.hai .hai-blocked { display: grid; padding: 8px; }
+.hai .hai-find { position: relative; }
+.hai .hai-find svg { position: absolute; left: 12px; top: 50%; translate: 0 -50%; pointer-events: none; }
+.hai .hai-find input { padding-left: 38px; }
+.hai .hai-warn { border: 1px solid var(--line); border-left: 4px solid var(--primary); border-radius: 10px; padding: 10px 12px; }
+.hai .hai-risks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 12px; }
+.hai .hai-risks button { border: 1px solid var(--error); min-height: 36px; }
+.hai .hai-risks .hai-mask { border-color: var(--primary); font-weight: 600; }
+.hai .hai-document { border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; margin-bottom: 8px; }
+.hai .hai-document small { display: block; margin-top: 4px; }
+.hai .hai-strip { display: flex; align-items: center; gap: 8px; }
+.hai .hai-strip > span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hai .hai-strip > button { flex: none; min-height: 40px; text-decoration: underline; text-underline-offset: 3px; }
+.hai .hai-tasks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.hai .hai-tasks button { border: 1px solid var(--line); min-height: 36px; padding: 6px 10px; }
+.hai .hai-from-case { flex: none; white-space: nowrap; }
+.hai .hai-delivery { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 14px; }
+.hai .hai-delivery a { text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 767px) {
+  /* Telefonda işlemler tek satırda yana kayar; sohbet alanı daralmaz. */
+  .hai .hai-tasks { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; }
+  .hai .hai-tasks button { flex: none; min-height: 44px; white-space: nowrap; }
+  .hai .hai-bottom form .hai-formats { display: none; }
+}
+html[data-keyboard] .hai .hai-document :is(.hai-tasks, small) { display: none; }

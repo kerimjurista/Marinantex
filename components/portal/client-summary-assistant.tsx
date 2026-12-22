@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { AlertTriangle, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useFieldErrors } from '@/components/ui/field-errors';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { fetchPortalWithSessionRefresh } from '@/lib/portal/client-fetch';
 
@@ -35,6 +36,7 @@ export function ClientSummaryAssistant({ caseId }: ClientSummaryAssistantProps) 
   const [result, setResult] = useState<SummaryResult | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
+  const problems = useFieldErrors();
 
   const [showReportForm, setShowReportForm] = useState(false);
   const [reportReason, setReportReason] = useState<(typeof REPORT_REASONS)[number]>(REPORT_REASONS[0]);
@@ -42,8 +44,8 @@ export function ClientSummaryAssistant({ caseId }: ClientSummaryAssistantProps) 
   const [reportLoading, setReportLoading] = useState(false);
 
   async function generateSummary() {
-    if (!sourceText.trim()) {
-      setStatus('Lütfen özetlenecek metni girin.');
+    if (problems.check({ source: !sourceText.trim() && 'Özetlenecek metni girin.' })) {
+      setStatus(null);
       return;
     }
 
@@ -70,7 +72,7 @@ export function ClientSummaryAssistant({ caseId }: ClientSummaryAssistantProps) 
       };
 
       if (!response.ok || !payload.summary || !payload.requestId) {
-        setStatus(payload.error ?? 'AI özet üretilemedi.');
+        problems.check({ source: payload.error ?? 'AI özet üretilemedi.' });
         return;
       }
 
@@ -109,7 +111,7 @@ export function ClientSummaryAssistant({ caseId }: ClientSummaryAssistantProps) 
 
       const payload = (await response.json().catch(() => ({}))) as { error?: string };
       if (!response.ok) {
-        setStatus(payload.error ?? 'Geri bildirim gönderilemedi.');
+        problems.check({ note: payload.error ?? 'Geri bildirim gönderilemedi.' });
         return;
       }
 
@@ -147,13 +149,16 @@ export function ClientSummaryAssistant({ caseId }: ClientSummaryAssistantProps) 
         </label>
 
         <textarea
+          aria-label="Özetlenecek belge metni"
+          {...problems.field('source')}
           className="min-h-28 w-full rounded-md border border-input bg-white px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           placeholder="Özetlenecek belge metnini girin..."
           value={sourceText}
           onChange={(event) => setSourceText(event.target.value)}
         />
+        {problems.message('source')}
 
-        <Button variant="accent" onClick={generateSummary} disabled={isLoading || !sourceText.trim()}>
+        <Button variant="accent" onClick={generateSummary} disabled={isLoading}>
           {isLoading ? 'Özet Üretiliyor...' : 'AI Özeti Oluştur'}
         </Button>
 
@@ -204,6 +209,7 @@ export function ClientSummaryAssistant({ caseId }: ClientSummaryAssistantProps) 
               <div className="space-y-2 rounded-md border border-orange-200 bg-orange-50 p-3">
                 <p className="text-sm font-medium text-orange-800">Geri Bildirim</p>
                 <select
+                  aria-label="Bildirim nedeni"
                   className="w-full rounded-md border border-input bg-white px-3 py-2 text-sm"
                   value={reportReason}
                   onChange={(event) => setReportReason(event.target.value as (typeof REPORT_REASONS)[number])}
@@ -215,11 +221,14 @@ export function ClientSummaryAssistant({ caseId }: ClientSummaryAssistantProps) 
                   ))}
                 </select>
                 <textarea
+                  aria-label="Ek not"
+                  {...problems.field('note')}
                   className="min-h-20 w-full rounded-md border border-input bg-white px-3 py-2 text-sm"
                   value={reportNote}
                   onChange={(event) => setReportNote(event.target.value)}
                   placeholder="İsterseniz ek not bırakın"
                 />
+                {problems.message('note')}
                 <div className="flex gap-2">
                   <Button type="button" size="sm" onClick={reportIncorrectSummary} disabled={reportLoading}>
                     {reportLoading ? 'Gönderiliyor...' : 'Bildirimi Gönder'}
@@ -240,7 +249,7 @@ export function ClientSummaryAssistant({ caseId }: ClientSummaryAssistantProps) 
         ) : null}
 
         {status ? (
-          <div className="inline-flex items-center gap-2 rounded-md border border-orange-300 bg-orange-50 px-3 py-2 text-sm text-orange-700">
+          <div role="status" className="inline-flex items-center gap-2 rounded-md border border-orange-300 bg-orange-50 px-3 py-2 text-sm text-orange-700">
             <AlertTriangle className="h-4 w-4" />
             {status}
           </div>

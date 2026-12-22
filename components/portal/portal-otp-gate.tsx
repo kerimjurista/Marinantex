@@ -6,6 +6,7 @@ import type { Route } from 'next';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { useFieldErrors } from '@/components/ui/field-errors';
 
 export function PortalOtpGate() {
   const router = useRouter();
@@ -15,6 +16,7 @@ export function PortalOtpGate() {
   const [sessionId, setSessionId] = useState('');
   const [code, setCode] = useState('');
   const [message, setMessage] = useState<string | null>(null);
+  const problems = useFieldErrors();
 
   async function sendOtp() {
     setMessage(null);
@@ -36,6 +38,13 @@ export function PortalOtpGate() {
 
   async function verifyOtp() {
     setMessage(null);
+    if (
+      problems.check({
+        session: !sessionId.trim() && 'Önce “OTP Gönder” ile kod isteyin.',
+        code: !/^\d{6}$/.test(code.trim()) && '6 haneli kodu yazın.',
+      })
+    )
+      return;
     const response = await fetch('/api/portal/otp/verify', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -43,7 +52,7 @@ export function PortalOtpGate() {
     });
 
     if (!response.ok) {
-      setMessage('OTP doğrulama başarısız.');
+      problems.check({ code: 'Kod doğrulanamadı. Kodu kontrol edip tekrar deneyin.' });
       return;
     }
 
@@ -62,13 +71,15 @@ export function PortalOtpGate() {
           OTP Gönder
         </Button>
 
-        <Input value={sessionId} onChange={(e) => setSessionId(e.target.value)} placeholder="Session ID" />
-        <Input value={code} onChange={(e) => setCode(e.target.value)} placeholder="6 haneli kod" maxLength={6} />
+        <Input aria-label="Oturum kimliği" {...problems.field('session')} value={sessionId} onChange={(e) => setSessionId(e.target.value)} placeholder="Session ID" />
+        {problems.message('session')}
+        <Input aria-label="6 haneli kod" inputMode="numeric" autoComplete="one-time-code" {...problems.field('code')} value={code} onChange={(e) => setCode(e.target.value)} placeholder="6 haneli kod" maxLength={6} />
+        {problems.message('code')}
         <Button type="button" variant="outline" onClick={verifyOtp}>
           OTP Doğrula
         </Button>
 
-        {message ? <p className="text-sm text-slate-700">{message}</p> : null}
+        {message ? <p role="status" className="text-sm text-slate-700">{message}</p> : null}
       </CardContent>
     </Card>
   );

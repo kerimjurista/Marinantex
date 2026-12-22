@@ -6,6 +6,7 @@ import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { useFieldErrors } from '@/components/ui/field-errors';
 import { Input } from '@/components/ui/input';
 import { fetchPortalWithSessionRefresh } from '@/lib/portal/client-fetch';
 
@@ -49,6 +50,7 @@ function formatDate(value: string) {
 export function PortalSearchExplorer() {
   const [input, setInput] = useState('');
   const [query, setQuery] = useState('');
+  const problems = useFieldErrors();
 
   const searchQuery = useQuery({
     queryKey: ['portal', 'search', query],
@@ -70,6 +72,7 @@ export function PortalSearchExplorer() {
 
   function submit() {
     const trimmed = input.trim();
+    if (problems.check({ q: trimmed.length < 2 && 'Arama için en az 2 karakter girin.' })) return;
     setQuery(trimmed);
   }
 
@@ -81,6 +84,8 @@ export function PortalSearchExplorer() {
       <CardContent className="space-y-4">
         <div className="flex flex-wrap items-center gap-2">
           <Input
+            aria-label="Dosya, belge veya mesaj ara"
+            {...problems.field('q')}
             value={input}
             onChange={(event) => setInput(event.target.value)}
             placeholder="Dosya, belge veya mesaj ara"
@@ -91,15 +96,16 @@ export function PortalSearchExplorer() {
               }
             }}
           />
-          <Button type="button" onClick={submit} disabled={input.trim().length < 2}>
+          <Button type="button" onClick={submit}>
             Ara
           </Button>
         </div>
+        {problems.message('q')}
 
         {query.trim().length < 2 ? <p className="text-sm text-slate-500">Arama için en az 2 karakter girin.</p> : null}
         {searchQuery.isLoading ? <p className="text-sm text-slate-500">Arama yapılıyor...</p> : null}
         {searchQuery.isError ? (
-          <p className="text-sm text-orange-700">
+          <p role="alert" className="text-sm text-orange-700">
             {searchQuery.error instanceof Error ? searchQuery.error.message : 'Arama sonucu alınamadı.'}
           </p>
         ) : null}

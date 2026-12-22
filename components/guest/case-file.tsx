@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { WorkspaceDialog } from '@/components/ui/workspace-dialog';
 import { useFieldErrors } from '@/components/ui/field-errors';
 import { formatDateTR } from '@/lib/date';
+import { localDocuments, openInNoblerai } from '@/lib/hukuk-ai/case-documents';
 import type { guestSource } from './data';
 import { useGuest } from './context';
 
@@ -261,11 +262,14 @@ export function CaseFile({ file: f }: { file: FileItem }) {
       </div>
       <div className="min-w-0">
       <h2 className="folio-sub border-t pt-4 font-semibold">Belgeler</h2>
-      {[...(f.document ? [{ id: 'main', document: f.document, note: f.note }] : []), ...(f.documents || [])].map(
+      {localDocuments(f).map(
         (doc) => (
           <details key={doc.id}>
             <summary className="cursor-pointer">{doc.document}</summary>
             <p className="whitespace-pre-wrap">{doc.note}</p>
+            <a href={openInNoblerai(f.caseCode, doc.id)}>
+              Noblerai’de aç<span className="sr-only">: {doc.document}</span>
+            </a>
           </details>
         ),
       )}

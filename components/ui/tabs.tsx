@@ -12,10 +12,11 @@ interface TabItem {
 interface TabsProps {
   items: TabItem[];
   animate?: boolean;
+  initial?: string;
 }
 
-export function Tabs({ items, animate = true }: TabsProps) {
-  const [active, setActive] = useState(items[0]?.value ?? '');
+export function Tabs({ items, animate = true, initial }: TabsProps) {
+  const [active, setActive] = useState(items.find((item) => item.value === initial)?.value ?? items[0]?.value ?? '');
 
   return (
     <div className="space-y-4">

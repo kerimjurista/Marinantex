@@ -6,6 +6,7 @@ import type { Route } from 'next';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { useFieldErrors } from '@/components/ui/field-errors';
 
 type FeedComment = {
   id: string;
@@ -68,6 +69,7 @@ export function OfficeFeedPanel({ activeRole }: OfficeFeedPanelProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const problems = useFieldErrors();
 
   const [postType, setPostType] = useState<FeedPost['postType']>('short_note');
   const [postTitle, setPostTitle] = useState('');
@@ -144,10 +146,7 @@ export function OfficeFeedPanel({ activeRole }: OfficeFeedPanelProps) {
   async function submitPost(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (!postBody.trim()) {
-      setStatusMessage('Gönderi metnini yazın.');
-      return;
-    }
+    if (problems.check({ post: !postBody.trim() && 'Gönderi metnini yazın.' })) return;
 
     setIsSubmitting(true);
     setStatusMessage(null);
@@ -166,7 +165,7 @@ export function OfficeFeedPanel({ activeRole }: OfficeFeedPanelProps) {
 
       const payload = (await response.json()) as { error?: string };
       if (!response.ok) {
-        setStatusMessage(payload.error ?? 'Gönderi paylaşılamadı.');
+        problems.check({ post: payload.error ?? 'Gönderi paylaşılamadı.' });
         return;
       }
 
@@ -184,9 +183,7 @@ export function OfficeFeedPanel({ activeRole }: OfficeFeedPanelProps) {
 
   async function submitComment(postId: string) {
     const draft = commentDraftByPostId[postId] ?? '';
-    if (!draft.trim()) {
-      return;
-    }
+    if (problems.check({ ['comment-' + postId]: !draft.trim() && 'Yorumunuzu yazın.' })) return;
 
     setIsSubmitting(true);
     setStatusMessage(null);
@@ -203,7 +200,7 @@ export function OfficeFeedPanel({ activeRole }: OfficeFeedPanelProps) {
 
       const payload = (await response.json()) as { error?: string };
       if (!response.ok) {
-        setStatusMessage(payload.error ?? 'Yorum kaydedilemedi.');
+        problems.check({ ['comment-' + postId]: payload.error ?? 'Yorum kaydedilemedi.' });
         return;
       }
 
@@ -304,12 +301,13 @@ export function OfficeFeedPanel({ activeRole }: OfficeFeedPanelProps) {
             />
           </div>
 
-          <Textarea aria-label="Ekip ile paylaşmak istediğiniz notu yazın"
+          <Textarea aria-label="Ekip ile paylaşmak istediğiniz notu yazın" {...problems.field('post')}
             value={postBody}
             onChange={(event) => setPostBody(event.target.value)}
             placeholder="Ekip ile paylaşmak istediğiniz notu yazın..."
             className="min-h-[110px]"
           />
+          {problems.message('post')}
 
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap gap-2">
@@ -329,7 +327,7 @@ export function OfficeFeedPanel({ activeRole }: OfficeFeedPanelProps) {
               ))}
             </div>
 
-            <Button type="submit" disabled={isSubmitting || !postBody.trim()}>
+            <Button type="submit" disabled={isSubmitting}>
               {isSubmitting ? 'Paylaşılıyor...' : 'Paylaş'}
             </Button>
           </div>
@@ -337,7 +335,7 @@ export function OfficeFeedPanel({ activeRole }: OfficeFeedPanelProps) {
       </div>
 
       {statusMessage ? (
-        <div className="rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700">
+        <div role="status" className="rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700">
           {statusMessage}
         </div>
       ) : null}
@@ -466,7 +464,7 @@ export function OfficeFeedPanel({ activeRole }: OfficeFeedPanelProps) {
                         )}
 
                         <div className="flex items-center gap-2 pt-1">
-                          <Input aria-label="Yorum yazın"
+                          <Input aria-label="Yorum yazın" {...problems.field('comment-' + post.id)}
                             value={commentDraftByPostId[post.id] ?? ''}
                             onChange={(event) =>
                               setCommentDraftByPostId((previous) => ({
@@ -480,12 +478,13 @@ export function OfficeFeedPanel({ activeRole }: OfficeFeedPanelProps) {
                           <Button
                             type="button"
                             size="sm"
-                            disabled={isSubmitting || !(commentDraftByPostId[post.id] ?? '').trim()}
+                            disabled={isSubmitting}
                             onClick={() => submitComment(post.id)}
                           >
                             Yorumla
                           </Button>
                         </div>
+                        {problems.message('comment-' + post.id)}
                       </div>
                     ) : null}
                   </li>
