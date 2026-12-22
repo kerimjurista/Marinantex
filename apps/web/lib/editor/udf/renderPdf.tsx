@@ -244,6 +244,7 @@ export function createUdfPdfDocument(docModel: DocModel, title: string, fontBase
   const header = resolvePagePart(docModel, "header");
   const footer = resolvePagePart(docModel, "footer");
   const headerFrom = Number(header?.attrs.startPage) || 1;
+  const headerUntil = Number(header?.attrs.stopPage) || Infinity;
   const hasFooter = hasContent(footer) || page?.showPageNumbers;
   return (
     <Document title={title} language="tr">
@@ -252,7 +253,7 @@ export function createUdfPdfDocument(docModel: DocModel, title: string, fontBase
           <View
             fixed
             style={{ marginBottom: docModel.source ? 0 : 12 }}
-            render={({ pageNumber }) => (pageNumber >= headerFrom ? <Blocks blocks={header.blocks} /> : null)}
+            render={({ pageNumber }) => (pageNumber >= headerFrom && pageNumber <= headerUntil ? <Blocks blocks={header.blocks} /> : null)}
           />
         ) : null}
         <Blocks blocks={docModel.blocks} />
