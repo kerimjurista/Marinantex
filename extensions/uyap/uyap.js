@@ -15,6 +15,7 @@ let message = '';
 const selected = new Set();
 /** İşlem sürerken portalda açılan listeler; işlem bitince uygulanır. */
 const queued = [];
+const owner = crypto.randomUUID();
 
 class PortalError extends Error {}
 
@@ -33,6 +34,8 @@ async function lockToday() {
 
 /** Tüm UYAP istekleri buradan geçer: günlük sınır, kilit, dosya molası, bekleme ve yanıt denetimi. */
 async function request(file, path, init) {
+  const turn = await chrome.runtime.sendMessage({ type: 'take-turn', owner });
+  if (!turn?.ok) throw new PortalError('Başka bir UYAP sekmesinde aktarım sürüyor.');
   const before = await readUsage();
   const reason = refusal(before, file.dosyaId, Date.now());
   if (reason) throw new PortalError(reason);
@@ -43,7 +46,7 @@ async function request(file, path, init) {
 
   let response;
   try {
-    response = await fetch(path, { credentials: 'same-origin', ...init });
+    response = await fetch(path, { credentials: 'same-origin', signal: AbortSignal.timeout(90_000), ...init });
   } finally {
     await chrome.storage.local.set({ usage: { ...usage, last: Date.now() } });
   }
@@ -99,19 +102,16 @@ async function toBase64(bytes) {
   return url.slice(url.indexOf(',') + 1);
 }
 
-/** Aynı anda tek işlem çalışır; kilit, açık olan diğer UYAP sekmelerini de kapsar. */
 async function run(work) {
   running = true;
   stopRequested = false;
   render();
   try {
-    message = await navigator.locks.request('lexlieu-uyap', { ifAvailable: true }, (lock) => {
-      if (!lock) throw new PortalError('Başka bir UYAP sekmesinde aktarım sürüyor.');
-      return work();
-    });
+    message = await work();
   } catch (cause) {
     message = cause instanceof PortalError ? cause.message : 'Bağlantı koptu, işlem durdu.';
   }
+  await chrome.runtime.sendMessage({ type: 'end-turn', owner }).catch(() => {});
   running = false;
   const result = message;
   queued.splice(0).forEach(applyList);

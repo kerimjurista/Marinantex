@@ -7,7 +7,7 @@ const sendToTab = vi.fn();
 
 beforeAll(async () => {
   vi.stubGlobal("chrome", {
-    storage: { session: { get: async () => ({ ...store }), set: async (next: object) => void Object.assign(store, next), remove: async () => void (store = {}) } },
+    storage: { session: { get: async () => ({ ...store }), set: async (next: object) => void Object.assign(store, next), remove: async (key: string) => void delete store[key] } },
     runtime: { onMessage: { addListener: (next: Handler) => (handler = next) } },
     tabs: { sendMessage: sendToTab, onRemoved: { addListener: () => {} } },
   });
@@ -40,6 +40,16 @@ it("eski pencerenin kapanması yeni bağlantıyı düşürmez", async () => {
   expect(await ask({ type: "target" })).toMatchObject({ caseId: "B" });
   await ask({ type: "disconnect" }, 1);
   expect(await ask({ type: "target" })).toBeNull();
+});
+
+it("aynı anda tek UYAP sekmesine sıra verir", async () => {
+  const take = (owner: string) => ask({ type: "take-turn", owner });
+  expect(await Promise.all([take("avukat"), take("avukatbeta")])).toEqual([{ ok: true }, { ok: false }]);
+  expect(await take("avukat")).toEqual({ ok: true });
+  await ask({ type: "end-turn", owner: "avukatbeta" });
+  expect(await take("avukatbeta")).toEqual({ ok: false });
+  await ask({ type: "end-turn", owner: "avukat" });
+  expect(await take("avukatbeta")).toEqual({ ok: true });
 });
 
 it("eklenen belgenin adını hedefe yazar", async () => {

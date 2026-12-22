@@ -3,7 +3,30 @@
 
 const readTarget = async () => (await chrome.storage.session.get('target')).target;
 
+/** İki UYAP adresi dahil aynı anda tek sekme istek gönderebilir. Kapanan sekmenin sırası bu sürede düşer. */
+const TURN_MS = 4 * 60_000;
+let turnQueue = Promise.resolve();
+
+function takeTurn(owner) {
+  const taken = turnQueue.then(async () => {
+    const { turn } = await chrome.storage.session.get('turn');
+    if (turn && turn.owner !== owner && turn.until > Date.now()) return { ok: false };
+    await chrome.storage.session.set({ turn: { owner, until: Date.now() + TURN_MS } });
+    return { ok: true };
+  });
+  turnQueue = taken.catch(() => {});
+  return taken;
+}
+
+async function endTurn(owner) {
+  const { turn } = await chrome.storage.session.get('turn');
+  if (turn?.owner === owner) await chrome.storage.session.remove('turn');
+  return { ok: true };
+}
+
 async function handle(message, sender) {
+  if (message.type === 'take-turn') return takeTurn(message.owner);
+  if (message.type === 'end-turn') return endTurn(message.owner);
   const target = await readTarget();
   if (message.type === 'connect') {
     await chrome.storage.session.set({ target: { id: message.connection, tabId: sender.tab.id, caseId: message.caseId, title: message.title, fileNames: message.fileNames } });
