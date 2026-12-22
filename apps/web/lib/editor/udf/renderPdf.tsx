@@ -272,6 +272,30 @@ export function createUdfPdfDocument(docModel: DocModel, title: string, fontBase
   );
 }
 
+/**
+ * Kütüphane, sayfaya göre çizilen antetin yazı tiplerini kendisi yüklemez. Kalın
+ * yazı yalnızca antette geçiyorsa Türkçe harfleri olmayan bir yazı tipine düşer.
+ */
+export async function loadHeaderFonts(docModel: DocModel, fontBase: string): Promise<void> {
+  registerFonts(fontBase);
+  const paragraphs = (resolvePagePart(docModel, "header")?.blocks ?? []).flatMap((block) => {
+    if (block.kind === "paragraph") return [block];
+    return block.kind === "table" ? block.rows.flatMap((row) => row.cells.flatMap((cell) => cell.paragraphs)) : [];
+  });
+  const runs = paragraphs.flatMap((paragraph) => paragraph.inlines.flatMap((inline) => (inline.kind === "lineBreak" ? [] : [inline.style])));
+  await Promise.all(
+    [{}, ...runs].map((style: InlineStyle) =>
+      Font.load({
+        fontFamily: isSans(style.fontFamily) ? SANS : SERIF,
+        fontWeight: style.bold ? 700 : 400,
+        fontStyle: style.italic ? "italic" : "normal",
+      }),
+    ),
+  );
+}
+
 export async function createUdfPdf(docModel: DocModel, title: string): Promise<Blob> {
-  return pdf(createUdfPdfDocument(docModel, title, `${window.location.origin}/fonts`)).toBlob();
+  const fontBase = `${window.location.origin}/fonts`;
+  await loadHeaderFonts(docModel, fontBase);
+  return pdf(createUdfPdfDocument(docModel, title, fontBase)).toBlob();
 }

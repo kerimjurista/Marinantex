@@ -1,5 +1,5 @@
 import type { JSONContent } from "@tiptap/react";
-import type { BlockNode, UdfPagePart, UdfSource } from "../udf/types";
+import type { BlockNode, InlineNode, UdfPagePart, UdfSource } from "../udf/types";
 import { blockParagraphs } from "./documentText";
 import { IBAN_PATTERN, isValidTcNumber } from "./identifiers";
 
@@ -95,7 +95,7 @@ function maskBlocks(blocks: BlockNode[], options: MaskOptions, counts: MaskResul
   for (const paragraph of blockParagraphs(blocks)) {
     const segments = paragraph.inlines.map((inline) => (inline.kind === "text" ? inline.text : inline.kind === "tab" ? "\t" : "\n"));
     const masked = maskSegments(segments, options, counts);
-    paragraph.inlines = paragraph.inlines.flatMap((inline, index) => {
+    paragraph.inlines = paragraph.inlines.flatMap((inline, index): InlineNode[] => {
       if (inline.kind !== "text") return [inline];
       return masked[index] ? [{ ...inline, text: masked[index] }] : [];
     });

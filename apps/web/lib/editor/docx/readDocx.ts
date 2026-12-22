@@ -148,10 +148,10 @@ class DocxReader {
     const numbering = await this.xml("word/numbering.xml");
     if (numbering) {
       const abstract = new Map(
-        childrenByName(numbering, "w:abstractNum").map((node) => [node.attrs["w:abstractNumId"], node]),
+        childrenByName(numbering, "w:abstractNum").map((node) => [node.attrs["w:abstractNumId"] ?? "", node] as const),
       );
       for (const num of childrenByName(numbering, "w:num")) {
-        const base = abstract.get(value(num, "w:abstractNumId"));
+        const base = abstract.get(value(num, "w:abstractNumId") ?? "");
         const overrides = childrenByName(num, "w:lvlOverride");
         const levels = new Map<number, ListLevel>();
         for (const node of base ? childrenByName(base, "w:lvl") : []) {

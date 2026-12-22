@@ -63,6 +63,16 @@ The existing toolbar and export/menu behavior remain in place. New actions are a
 - `apps/web/lib/editor/udf/exportUdf.ts`
 - `apps/web/lib/editor/udf/downloadUdf.ts`
 
+- `apps/web/lib/editor/udf/listFormat.ts`: UYAP list attributes (`NumberType`, `ListId`, `Hanging`)
+- `apps/web/lib/editor/udf/letterhead.ts`: builds and replaces the letterhead, footer and page number
+
+### Other modules used by `/tools/udf`
+
+- `apps/web/lib/editor/docx/readDocx.ts`: reads `.docx` in the browser with the same ZIP and XML readers. `.doc` and password protected files are refused with an explanation.
+- `apps/web/lib/editor/review/`: pre-send check, masking of personal data, text comparison. Pure functions, no network.
+- `lib/udf/templates.ts`: petition templates and `{{field}}` filling
+- `components/tools/udf/`: the dialogs. The office letterhead is stored in the browser (`lexlieu:udf-letterhead:<user>`), not in the database.
+
 ### Clipboard modules
 
 - `apps/web/lib/editor/clipboard/types.ts`
@@ -132,8 +142,8 @@ This mode is intentionally best-effort, not strict round-trip fidelity.
 ## Degraded/unsupported behaviors
 
 - A table that only wraps another table is removed and the inner table is kept, with a warning. Other nested tables become text, with a warning.
-- Automatic list numbers become plain text.
-- A letterhead read from a file is kept in the output but cannot be edited.
+- Level 1 numbered (`1.`, `1)`) and bulleted lists stay real lists in both directions. Nested levels, letters, roman numerals and a new list that does not start at 1 are written as plain text.
+- Images on the same line as text move to their own line, with a warning.
 - Complex row/col spans are exported with degradation warnings.
 - Unknown fonts are normalized to safe fallback.
 - Complex advanced border combinations are simplified.

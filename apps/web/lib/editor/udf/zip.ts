@@ -84,6 +84,11 @@ function normalizeEntries(entries: ZipEntry[]): NormalizedZipEntry[] {
   });
 }
 
+/** Türkçe harfli dosya adlarının Windows'ta bozulmaması için adın UTF-8 olduğu belirtilir. */
+function nameFlags(entry: NormalizedZipEntry): number {
+  return entry.nameBytes.length === entry.name.length ? 0 : 0x0800;
+}
+
 export function buildZipArchive(entries: ZipEntry[]): Uint8Array {
   const normalized = normalizeEntries(entries);
 
@@ -106,7 +111,7 @@ export function buildZipArchive(entries: ZipEntry[]): Uint8Array {
   normalized.forEach((entry) => {
     writeUInt32LE(output, cursor, 0x04034b50);
     writeUInt16LE(output, cursor + 4, 20);
-    writeUInt16LE(output, cursor + 6, 0);
+    writeUInt16LE(output, cursor + 6, nameFlags(entry));
     writeUInt16LE(output, cursor + 8, 0);
     writeUInt16LE(output, cursor + 10, 0);
     writeUInt16LE(output, cursor + 12, DOS_DATE_1980_01_01);
@@ -128,7 +133,7 @@ export function buildZipArchive(entries: ZipEntry[]): Uint8Array {
     writeUInt32LE(output, cursor, 0x02014b50);
     writeUInt16LE(output, cursor + 4, 20);
     writeUInt16LE(output, cursor + 6, 20);
-    writeUInt16LE(output, cursor + 8, 0);
+    writeUInt16LE(output, cursor + 8, nameFlags(entry));
     writeUInt16LE(output, cursor + 10, 0);
     writeUInt16LE(output, cursor + 12, 0);
     writeUInt16LE(output, cursor + 14, DOS_DATE_1980_01_01);

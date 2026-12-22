@@ -4,7 +4,9 @@ import { describe, expect, it } from "vitest";
 import { cleanBlockStyle, cleanInlineStyle } from "@/apps/web/lib/editor/clipboard";
 import { isUdfFileName, sanitizeBaseName, stripUdfExtension } from "@/apps/web/lib/editor/udf";
 import { importUdfArchive } from "@/apps/web/lib/editor/udf/importUdf";
-import { createUdfPdfDocument, formatPageNumber } from "@/apps/web/lib/editor/udf/renderPdf";
+import { applyLetterhead, buildLetterhead } from "@/apps/web/lib/editor/udf/letterhead";
+import { mapEditorJsonToDocModel } from "@/apps/web/lib/editor/udf/mapEditorToDocModel";
+import { createUdfPdfDocument, formatPageNumber, loadHeaderFonts } from "@/apps/web/lib/editor/udf/renderPdf";
 import { uyapContentXml, zipLikeUyap } from "./fixtures/uyap-udf";
 
 describe("UDF'den PDF'e çevirme", () => {
@@ -13,6 +15,16 @@ describe("UDF'den PDF'e çevirme", () => {
     const pdf = await renderToBuffer(createUdfPdfDocument(docModel, "Örnek", path.resolve("public/fonts")));
     expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
     expect(pdf.toString("latin1")).toContain("LiberationSerif");
+  }, 30_000);
+
+  it("kalın yazı yalnızca antetteyse de Türkçe harfli yazı tipini gömer", async () => {
+    const letterhead = buildLetterhead({ officeName: "İĞŞ", details: "", alignment: "center", logo: null, firstPageOnly: false, footerText: "", numbering: "none" });
+    const model = mapEditorJsonToDocModel(applyLetterhead({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "metin" }] }] }, letterhead));
+    const fonts = path.resolve("public/fonts");
+    await loadHeaderFonts(model, fonts);
+    const pdf = (await renderToBuffer(createUdfPdfDocument(model, "Örnek", fonts))).toString("latin1");
+    expect(pdf).toContain("LiberationSerif-Bold");
+    expect(pdf).not.toContain("Helvetica");
   }, 30_000);
 
   it("sayfa numarasını UDF'deki gibi yazar", () => {

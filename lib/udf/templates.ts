@@ -19,7 +19,7 @@ function paragraph({ text, align = 'justify', bold }: Line): JSONContent {
   const strong = [{ type: 'bold' }];
   return {
     type: 'paragraph',
-    attrs: { textAlign: align, ...(label ? { tabStops: '130.0:0:0' } : {}) },
+    attrs: { textAlign: align, ...(label ? { tabStops: '150.0:0:0' } : {}) },
     ...(text
       ? {
           content: label
