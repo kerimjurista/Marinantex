@@ -30,7 +30,7 @@ export const THEME_PRESETS = {
     backgroundAltAsset: 'NONE',
   },
   'young-mode': {
-    label: 'Genç tema',
+    label: 'Mavi tema',
     primary: '#2563FF',
     secondary: '#576187',
     bg: '#F1F5FF',
@@ -144,7 +144,7 @@ export const DARK_THEMES: ThemePresetName[] = ['dark-mode'];
 export const THEME_OPTIONS: Array<{ value: ThemePresetName; label: string }> = [
   { value: 'light-mode', label: 'Açık tema' },
   { value: 'dark-mode', label: 'Koyu tema' },
-  { value: 'young-mode', label: 'Genç tema' },
+  { value: 'young-mode', label: 'Mavi tema' },
   { value: 'reading-mode', label: 'Okuma modu' },
 ];
 

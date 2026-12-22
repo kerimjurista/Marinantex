@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { WorkspaceDialog } from '@/components/ui/workspace-dialog';
+import { useFieldErrors } from '@/components/ui/field-errors';
 import { formatDateTR } from '@/lib/date';
 import type { guestSource } from './data';
 import { useGuest } from './context';
@@ -36,17 +37,19 @@ export function FocusedRecord({ route }: { route: string }) {
 export function LocalNote({ caseId }: { caseId?: string }) {
   const g = useGuest()!;
   const [msg, set] = useState('');
+  const problems = useFieldErrors();
   return (
     <details className="rounded-xl border p-4">
       <summary className="cursor-pointer font-semibold">{caseId ? 'Not ekle' : 'Duruşma Notu'}</summary>
       <form
+        noValidate
         onSubmit={(e) => {
           e.preventDefault();
           const fields = new FormData(e.currentTarget),
             message = String(fields.get('message') || '').trim();
           const f = g.data.cases.find((x) => x.id === (caseId || fields.get('file')));
-          if (!f || !message) {
-            set('Dosya seçin ve not yazın.');
+          if (problems.check({ file: !f && 'Dosya seçin.', message: !message && 'Not metnini yazın.' }) || !f) {
+            set('');
             return;
           }
           f.updatedAt = f.lastNoteAt = new Date().toISOString();
@@ -62,7 +65,7 @@ export function LocalNote({ caseId }: { caseId?: string }) {
         className="grid gap-2 py-2"
       >
         {!caseId && (
-          <select name="file" aria-label="Dosya" required defaultValue="">
+          <select name="file" aria-label="Dosya" {...problems.field('file')} required defaultValue="">
             <option value="">Dosya seçin</option>
             {g.files().map((f) => (
               <option key={f.id} value={f.id}>
@@ -71,7 +74,9 @@ export function LocalNote({ caseId }: { caseId?: string }) {
             ))}
           </select>
         )}
-        <textarea className="rounded border p-2" required name="message" aria-label="Not metni" />
+        {problems.message('file')}
+        <textarea className="rounded border p-2" {...problems.field('message')} required name="message" aria-label="Not metni" />
+        {problems.message('message')}
         <button className="rounded bg-[var(--ink-accent,#1a4447)] p-2 text-white">Notu kaydet</button>
         <p role="status">{msg}</p>
       </form>
@@ -235,7 +240,7 @@ export function CaseFile({ file: f }: { file: FileItem }) {
           path = task ? '/dashboard/tasks' : '/dashboard/calendar';
         return (
           <section key={source} className="grid gap-2 border-t pt-4">
-            <h3 className="font-semibold">{task ? 'Görevler' : 'Duruşmalar ve etkinlikler'}</h3>
+            <h2 className="folio-sub font-semibold">{task ? 'Görevler' : 'Duruşmalar ve etkinlikler'}</h2>
             {items.map((e) => (
               <a key={e.id} href={path + '?record=' + encodeURIComponent(e.id)}>
                 {e.title} · {e.undated ? 'Tarih belirtilmedi' : formatDateTR(e.when)} {e.status === 'done' ? '✓' : ''}
@@ -250,12 +255,12 @@ export function CaseFile({ file: f }: { file: FileItem }) {
           </section>
         );
       })}
-      <h3 className="border-t pt-4 font-semibold">Notlar</h3>
+      <h2 className="folio-sub border-t pt-4 font-semibold">Notlar</h2>
       {notes.length ? notes.map((n) => <p key={n.id}>{n.message}</p>) : <p>Henüz not yok.</p>}
       <LocalNote caseId={f.id} />
       </div>
       <div className="min-w-0">
-      <h3 className="border-t pt-4 font-semibold">Belgeler</h3>
+      <h2 className="folio-sub border-t pt-4 font-semibold">Belgeler</h2>
       {[...(f.document ? [{ id: 'main', document: f.document, note: f.note }] : []), ...(f.documents || [])].map(
         (doc) => (
           <details key={doc.id}>

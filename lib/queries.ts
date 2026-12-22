@@ -83,6 +83,8 @@ export interface DashboardCaseStats {
   inProgress: number;
   closed: number;
   archived: number;
+  /** Çöp kutusundaki dosyalar; diğer sayılara girmez, yalnız "Arşiv" listesinde görünür. */
+  trashed?: number;
 }
 
 export interface DashboardCasesQueryParams {

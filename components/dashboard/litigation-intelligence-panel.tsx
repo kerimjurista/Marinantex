@@ -272,8 +272,8 @@ export function LitigationIntelligencePanel({ caseId }: LitigationIntelligencePa
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="grid gap-2 md:grid-cols-2">
-            <Input type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} />
-            <Input
+            <Input aria-label="Başlangıç tarihi" type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} />
+            <Input aria-label="Süre (gün)"
               value={durationDays}
               onChange={(event) => setDurationDays(event.target.value)}
               placeholder="Süre (gün)"
@@ -353,7 +353,7 @@ export function LitigationIntelligencePanel({ caseId }: LitigationIntelligencePa
         </CardHeader>
         <CardContent className="space-y-3 text-sm">
           <div className="grid gap-2 md:grid-cols-[1fr_1fr_auto]">
-            <select
+            <select aria-label="Birinci kural"
               value={leftRuleCode}
               onChange={(event) => setLeftRuleCode(event.target.value)}
               className="flex h-10 w-full rounded-md border border-input bg-white px-3 py-2 text-sm"
@@ -366,7 +366,7 @@ export function LitigationIntelligencePanel({ caseId }: LitigationIntelligencePa
               ))}
             </select>
 
-            <select
+            <select aria-label="İkinci kural"
               value={rightRuleCode}
               onChange={(event) => setRightRuleCode(event.target.value)}
               className="flex h-10 w-full rounded-md border border-input bg-white px-3 py-2 text-sm"

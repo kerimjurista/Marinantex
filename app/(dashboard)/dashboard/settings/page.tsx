@@ -4,10 +4,10 @@ import { AssistantOpsPanel } from '@/components/settings/assistant-ops-panel';
 
 export default function SettingsPage() {
   return (
-    <main className="space-y-4">
+    <div className="space-y-4">
       <AccountTools/>
       <AppearanceSettingsPanel />
       <AssistantOpsPanel />
-    </main>
+    </div>
   );
 }

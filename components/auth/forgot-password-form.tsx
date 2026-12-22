@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { BotCheck, needsCheck } from './bot-check';
 import { Input } from '@/components/ui/input';
+import { useFieldErrors } from '@/components/ui/field-errors';
 import { Button } from '@/components/ui/button';
 
 interface ForgotPasswordFormProps {
@@ -46,6 +47,7 @@ export function ForgotPasswordForm({ expectedRole, nextPath, initialEmail = '' }
     };
   }, [expectedRole, safeNext]);
 
+  const problems = useFieldErrors();
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setMessage(null);
@@ -53,10 +55,7 @@ export function ForgotPasswordForm({ expectedRole, nextPath, initialEmail = '' }
 
     try {
       const normalizedEmail = email.trim().toLowerCase();
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
-        setMessage('Lütfen geçerli bir e-posta adresi girin.');
-        return;
-      }
+      if (problems.check({ email: !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail) && 'Geçerli bir e-posta adresi girin.' })) return;
 
       const submittedForm = new FormData(event.currentTarget);
       const turnstileToken = String(submittedForm.get('cf-turnstile-response') ?? '').trim();
@@ -99,7 +98,7 @@ export function ForgotPasswordForm({ expectedRole, nextPath, initialEmail = '' }
   return (
     <form noValidate onSubmit={handleSubmit} className="space-y-3">
 
-      <Input
+      <Input aria-label="Kayıtlı e-posta adresiniz" {...problems.field('email')}
         name="email"
         type="email"
         placeholder="Kayıtlı e-posta adresiniz"
@@ -107,6 +106,7 @@ export function ForgotPasswordForm({ expectedRole, nextPath, initialEmail = '' }
         onChange={(event) => setEmail(event.target.value)}
         required
       />
+      {problems.message('email')}
       <BotCheck action="recovery" cycle={isPending} onToken={setProof} />
       <Input
         name="website"

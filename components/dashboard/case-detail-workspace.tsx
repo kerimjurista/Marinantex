@@ -11,6 +11,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { useFieldErrors } from '@/components/ui/field-errors';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -304,11 +305,9 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
     }
   }
 
+  const problems = useFieldErrors();
   async function addTimelineEvent() {
-    if (!timelineTitle.trim()) {
-      setTimelineAction('Event başlığı zorunlu.');
-      return;
-    }
+    if (problems.check({ timelineTitle: !timelineTitle.trim() && 'Etkinlik başlığı zorunlu.' })) return;
 
     setIsTimelineSubmitting(true);
     setTimelineAction(null);
@@ -414,7 +413,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
               <CardTitle>Genel Bakış Notu</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              <Textarea
+              <Textarea aria-label="Bu dosya için serbest notlarınızı yazın"
                 value={overviewText}
                 onChange={(event) => setOverviewDraft(event.target.value)}
                 placeholder="Bu dosya için serbest notlarınızı yazın..."
@@ -468,7 +467,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
             </CardHeader>
             <CardContent className="space-y-3">
               <NewCaseDocument upload={uploadDocument} busy={isUploading}/>
-              <input
+              <input aria-label="Belge seç"
                 type="file"
                 accept=".pdf,.docx,.udf,.zip,.xlsx,.jpg,.jpeg,.png,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,image/jpeg,image/png"
                 onChange={(event) => {
@@ -568,7 +567,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
             </CardHeader>
             <CardContent className="space-y-3">
               <div className="grid gap-2 md:grid-cols-3">
-                <select
+                <select aria-label="Etkinlik türü"
                   value={timelineType}
                   onChange={(event) => setTimelineType(event.target.value as TimelineEvent['eventType'])}
                   className="h-10 rounded-md border border-input bg-white px-3 text-sm"
@@ -580,16 +579,17 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
                   <option value="reminder">Tarih/Hatırlatma</option>
                   <option value="user_action">Kullanıcı İşlemi</option>
                 </select>
-                <Input
+                <Input aria-label="Etkinlik başlığı" {...problems.field('timelineTitle')}
                   value={timelineTitle}
                   onChange={(event) => setTimelineTitle(event.target.value)}
-                  placeholder="Event başlığı"
+                  placeholder="Etkinlik başlığı"
                 />
                 <Button type="button" disabled={isTimelineSubmitting} onClick={addTimelineEvent}>
                   {isTimelineSubmitting ? 'Kaydediliyor...' : editingTimelineEventId ? 'Güncelle' : 'Etkinlik Ekle'}
                 </Button>
               </div>
-              <Textarea
+              {problems.message('timelineTitle')}
+              <Textarea aria-label="Açıklama"
                 value={timelineDescription}
                 onChange={(event) => setTimelineDescription(event.target.value)}
                 placeholder="Açıklama (opsiyonel)"
@@ -609,7 +609,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
                   </Button>
                 </div>
               ) : null}
-              {timelineAction ? <p className="text-xs text-slate-600">{timelineAction}</p> : null}
+              {timelineAction ? <p role="status" className="text-xs text-slate-600">{timelineAction}</p> : null}
             </CardContent>
           </Card>
 

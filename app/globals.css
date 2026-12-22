@@ -956,7 +956,7 @@ body {
 
 [data-theme] .text-red-700,
 [data-theme] .text-red-600 {
-  color: var(--error) !important;
+  color: color-mix(in srgb, var(--error), var(--text) 20%) !important;
 }
 
 [data-theme] .bg-emerald-100 {
@@ -990,6 +990,54 @@ body {
 [data-theme] .bg-blue-500,
 [data-theme] .bg-blue-600 {
   background-color: var(--primary) !important;
+}
+
+/* Turuncu ve yeşil metin açık zeminde de 4,5:1 karşıtlığı tutturur. */
+[data-theme] :is(.text-orange-900, .text-orange-800, .text-orange-700, .text-orange-600) {
+  color: color-mix(in srgb, var(--warning), var(--text) 35%) !important;
+}
+
+[data-theme] :is(.text-emerald-900, .text-emerald-800, .text-emerald-700) {
+  color: color-mix(in srgb, var(--success), var(--text) 25%) !important;
+}
+/* Saydam mavi notlar da okunur kalır. */
+[data-theme] :is([class*='text-blue-700/'], [class*='text-blue-800/']) {
+  color: color-mix(in srgb, var(--primary), var(--text) 25%) !important;
+}
+
+/* Koyu temada eski açık zeminler beyazla değil yüzey rengiyle karışır. */
+html[data-theme='dark-mode'] :is(.bg-blue-50, .bg-blue-100, .bg-sky-50) {
+  background-color: color-mix(in srgb, var(--primary) 14%, var(--surface)) !important;
+}
+html[data-theme='dark-mode'] :is(.bg-orange-50, .bg-orange-100, .bg-amber-50, .bg-amber-100) {
+  background-color: color-mix(in srgb, var(--warning) 14%, var(--surface)) !important;
+}
+html[data-theme='dark-mode'] :is(.bg-emerald-50, .bg-emerald-100, .bg-emerald-50\/60) {
+  background-color: color-mix(in srgb, var(--success) 14%, var(--surface)) !important;
+}
+html[data-theme='dark-mode'] :is(.bg-red-50, .bg-red-100, .bg-rose-50, .bg-rose-100, .bg-red-50\/40, .bg-red-50\/50),
+html[data-theme='dark-mode'] .hover\:bg-red-50\/70:hover {
+  background-color: color-mix(in srgb, var(--error) 14%, var(--surface)) !important;
+}
+html[data-theme='dark-mode'] :is([class*=' bg-slate-50/'], [class^='bg-slate-50/']),
+html[data-theme='dark-mode'] .hover\:bg-slate-50\/60:hover {
+  background-color: color-mix(in srgb, var(--text) 5%, var(--surface)) !important;
+}
+html[data-theme='dark-mode'] :is(.bg-slate-900, .bg-slate-800, .bg-slate-700),
+html[data-theme='dark-mode'] :is(.hover\:bg-slate-900, .hover\:bg-slate-800, .hover\:bg-slate-700):hover {
+  background-color: color-mix(in srgb, var(--primary) 30%, var(--surface)) !important;
+}
+html[data-theme='dark-mode'] :is(.text-amber-900, .text-amber-800, .text-amber-700, .text-amber-600, [class*='text-amber-700/'], [class*='text-amber-800/']) {
+  color: color-mix(in srgb, var(--warning), var(--text) 35%) !important;
+}
+html[data-theme='dark-mode'] :is(.text-red-800, .text-red-700, .text-red-600, .text-rose-700, .text-rose-600, [class*='text-red-600/'], [class*='text-rose-700/']) {
+  color: color-mix(in srgb, var(--error), var(--text) 35%) !important;
+}
+html[data-theme='dark-mode'] :is(.text-emerald-600, .text-green-700, .text-green-600, [class*='text-emerald-700/']) {
+  color: var(--success) !important;
+}
+html[data-theme='dark-mode'] :is(.border-amber-200, .border-amber-300, .border-orange-200, .border-red-200, .border-red-300, .border-rose-200) {
+  border-color: var(--border) !important;
 }
 
 /* ========================================================================== */
@@ -1937,7 +1985,7 @@ html[data-theme='reading-mode'] body :where(p, li) {
 }
 
 .auth-focus-card {
-  --primary: #3b82f6;
+  --primary: #1d4ed8;
   --accent: #334155;
   --main-text: #0f172a;
   --main-muted: #334155;
@@ -2110,7 +2158,7 @@ html[data-theme='reading-mode'] body :where(p, li) {
 }
 
 .auth-focus-card--stripe {
-  --primary: #3b82f6;
+  --primary: #1d4ed8;
   --accent: #334155;
   border: 1px solid rgba(255, 255, 255, 0.84);
   background:
@@ -2208,11 +2256,16 @@ html[data-theme='reading-mode'] body :where(p, li) {
 .lex-workspace :is(.bg-gradient-to-r.from-blue-700,.bg-blue-700){background:#1a4447;color:white}
 .lex-workspace :is(.bg-gradient-to-r.from-blue-700,.bg-blue-700):hover{background:#103638}
 .lex-workspace button:disabled {cursor:not-allowed}
-:where(button,a,input,select,textarea):focus-visible {outline:3px solid #11978a;outline-offset:3px}
+:where(button,a,input,select,textarea,summary,[tabindex]):focus-visible {outline:3px solid #11978a;outline-offset:3px}
+.skip-link{position:fixed;left:8px;top:8px;z-index:120;padding:10px 16px;border-radius:10px;background:var(--surface);color:var(--text);border:1px solid var(--border);transform:translateY(-200%)}
+.skip-link:focus{transform:none}
+.app-main-content:focus{outline:none}
+.field-error{color:color-mix(in srgb,var(--error),var(--text) 25%)}
+.field-error:empty{display:none}
 html[data-theme=dark-mode] .lex-workspace :is(.bg-white,.bg-slate-50,.bg-slate-100){background:var(--surface);color:var(--text)}
 html[data-theme=dark-mode] .lex-workspace :is(.text-slate-900,.text-slate-800,.text-slate-700,.text-slate-600,.text-slate-500){color:var(--text)}
 .folio{padding:clamp(18px,4vw,60px);border-radius:18px;background:var(--surface);color:var(--text);overflow-wrap:anywhere}
-.folio h1,.folio h2{font:500 clamp(24px,3vw,40px)/1.2 var(--font-serif);margin:22px 0}
+.folio h1,.folio h2:not(.folio-sub){font:500 clamp(24px,3vw,40px)/1.2 var(--font-serif);margin:22px 0}
 .folio a,.folio p,.folio label{display:block;padding:16px 0;border-bottom:1px solid var(--border)}
 /* İçeriği olmayan durum bildirimleri canlı bölge olarak kalır ama boş ayraç çizmez */
 .folio [role=status]:empty{padding:0;border-bottom:0}
@@ -2243,8 +2296,6 @@ html[data-theme=dark-mode] .lex-workspace :is(.text-slate-900,.text-slate-800,.t
 .attention-list strong{display:block;font-weight:600;overflow-wrap:anywhere}
 .attention-list small{display:block;font-size:13px;color:var(--secondary)}
 .attention-list time{font-size:13px;font-variant-numeric:tabular-nums}
-html[data-theme=dark-mode] .priority-grid>div{background:#e3edeb}
-html[data-theme=dark-mode] .priority-grid p{color:#1a4447!important}
 html[data-theme=dark-mode] .lex-workspace [class*="text-[#12263e]"]{color:var(--text)}
 @media(max-width:640px){.attention-list a{grid-template-columns:minmax(0,1fr) auto;gap:4px 10px}.attention-list time{grid-column:1/-1}.lex-workspace .app-main-content :is(.p-6,.px-6){padding-inline:14px}}
 .lex-workspace .fixed.inset-0>div{max-height:92dvh;overflow:auto}
@@ -2262,6 +2313,26 @@ html[data-theme=dark-mode] .lex-workspace button.bg-gradient-to-r{background:#19
 .lex-workspace .app-main-pane:has(main .fixed.inset-0){z-index:45}
 body:has(.lex-workspace main .fixed.inset-0){overflow:hidden}
 .lex-workspace main .fixed.inset-0>div{max-height:calc(100dvh - 32px);overscroll-behavior:contain}
+
+/* Telefonda dosya, görev ve müvekkil satırları kart olur. Aynı tablo kullanıldığı için içerik bir kez okunur. */
+@media(max-width:767px){
+.lex-workspace table.card-table{display:block;min-width:0}
+.card-table :is(thead,tbody){display:block}
+.card-table thead th{display:none}
+.card-table thead:not(:has(.card-select-all)){display:none}
+.card-table thead .card-select-all{display:flex;align-items:center;gap:10px;padding:12px 14px}
+.card-table thead .card-select-all::after{content:"Tümünü seç";content:"Tümünü seç" / ""}
+.card-table tbody tr{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:14px}
+.lex-workspace .app-main-content table.card-table tbody td{display:block;flex:1 1 100%;min-width:0;padding:0}
+.lex-workspace .app-main-content table.card-table tbody .card-check{flex:0 0 auto}
+.lex-workspace .app-main-content table.card-table tbody .card-check+td{flex:1 1 0}
+.lex-workspace .app-main-content table.card-table tbody .card-auto{flex:0 1 auto}
+.lex-workspace .app-main-content table.card-table tbody .card-hide{display:none}
+.lex-workspace .app-main-content table.card-table tbody td[data-label]{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.card-table td[data-label]::before{content:attr(data-label);color:var(--secondary);font-size:12px}
+.card-table input[type=checkbox]{width:20px;height:20px}
+.card-table td :is(button,a.inline-flex){min-height:40px}
+}
 
 /* Lexlieu • shared application surfaces */
 .lex-workspace {
@@ -2290,7 +2361,7 @@ html[data-theme=dark-mode] .lex-workspace{--ink-accent:#194943;--soft-accent:#18
 .lex-workspace .record-label{color:var(--secondary);font-size:12px;margin-right:5px}
 .lex-workspace .login-action,.calendar-new{font-weight:650;font-size:13px;padding:10px 16px;border-radius:9px;white-space:nowrap}
 .lex-workspace [data-workspace-card]{border:1px solid var(--border);border-radius:17px;background:var(--surface);box-shadow:0 3px 10px #123b3405;backdrop-filter:none}
-.lex-workspace [data-workspace-card] h3{font:550 21px/1.25 var(--font-serif);letter-spacing:-.025em}
+.lex-workspace [data-workspace-card] :is(h3,h2:where([data-card-title])){font:550 21px/1.25 var(--font-serif);letter-spacing:-.025em}
 .lex-workspace main :is(input:not([type=checkbox],[type=radio]),select,textarea){border:1px solid var(--border);border-radius:9px;background:var(--surface);color:var(--text);min-height:40px}
 .lex-workspace .app-main-content table{background:var(--surface);border-color:var(--border);font-size:13px}
 .lex-workspace .app-main-content table thead{background:var(--soft-accent);color:var(--text)}

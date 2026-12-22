@@ -739,7 +739,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
 
               <form onSubmit={handleSendMessage} className="border-t border-slate-200 p-3">
                 <div className="flex items-center gap-2">
-                  <Input
+                  <Input aria-label="Mesaj"
                     value={messageDraft}
                     onChange={(event) => setMessageDraft(event.target.value)}
                     placeholder={selectedThreadId ? 'Seçili sohbete mesaj yazın...' : 'Önce sohbet seçin'}
@@ -766,7 +766,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
                 </div>
 
                 <div className="grid gap-3">
-                  <select
+                  <select aria-label="Gönderim şekli"
                     value={composeMode}
                     onChange={(event) => setComposeMode(event.target.value as 'person' | 'role' | 'all')}
                     className="h-10 rounded-md border border-input bg-white px-3 text-sm"
@@ -779,7 +779,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
                   </select>
 
                   {composeMode === 'person' ? (
-                    <select
+                    <select aria-label="Alıcı"
                       value={targetMemberId}
                       onChange={(event) => setTargetMemberId(event.target.value)}
                       className="h-10 rounded-md border border-input bg-white px-3 text-sm"
@@ -792,7 +792,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
                       ))}
                     </select>
                   ) : composeMode === 'role' ? (
-                    <select
+                    <select aria-label="Alıcı rolü"
                       value={targetRole}
                       onChange={(event) => setTargetRole(event.target.value as 'assistant' | 'lawyer')}
                       className="h-10 rounded-md border border-input bg-white px-3 text-sm"
@@ -801,14 +801,14 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
                       <option value="lawyer">Avukatlar</option>
                     </select>
                   ) : (
-                    <Input
+                    <Input aria-label="Duyuru başlığı"
                       value={broadcastTitle}
                       onChange={(event) => setBroadcastTitle(event.target.value)}
                       placeholder="Duyuru başlığı"
                     />
                   )}
 
-                  <Input
+                  <Input aria-label="Mesaj metni"
                     value={newMessage}
                     onChange={(event) => setNewMessage(event.target.value)}
                     placeholder={composeMode === 'all' ? 'Tüm ofise duyuru mesajı...' : 'İlk mesajınızı yazın...'}

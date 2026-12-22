@@ -56,6 +56,8 @@ export function CommandPalette() {
   const router = useRouter();
   const guest = useGuest();
   const inputRef = useRef<HTMLInputElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [active, setActive] = useState(0);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -77,9 +79,21 @@ export function CommandPalette() {
       return;
     }
 
+    const opener = document.activeElement;
     setQuery('');
-    window.setTimeout(() => inputRef.current?.focus(), 30);
+    setActive(0);
+    const timer = window.setTimeout(() => inputRef.current?.focus(), 30);
+    return () => {
+      window.clearTimeout(timer);
+      requestAnimationFrame(() => {
+        if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+      });
+    };
   }, [open]);
+
+  useEffect(() => {
+    if (open) document.getElementById(`palet-${active}`)?.scrollIntoView({ block: 'nearest' });
+  }, [active, open]);
 
   const handleSelect = useCallback(
     (href: string) => {
@@ -111,6 +125,29 @@ export function CommandPalette() {
       : [];
   const filtered = [...matches, ...filterItems(query)];
   const grouped = groupItems(filtered);
+  // Oklar ekrandaki sırayı izler; sonuçlar gruplanarak gösterilir.
+  const ordered = Object.values(grouped).flat();
+  const selected = Math.min(active, ordered.length - 1);
+
+  function onKeys(event: React.KeyboardEvent) {
+    if (event.key === 'Tab') {
+      // Odak pencerede kalır.
+      const stops = Array.from(boxRef.current?.querySelectorAll<HTMLElement>('input,button:not([tabindex="-1"])') ?? []);
+      const at = stops.indexOf(document.activeElement as HTMLElement);
+      event.preventDefault();
+      stops[(at + (event.shiftKey ? -1 : 1) + stops.length) % stops.length]?.focus();
+      return;
+    }
+    if (event.target !== inputRef.current || !ordered.length || event.nativeEvent.isComposing) return;
+    const next = { ArrowDown: selected + 1, ArrowUp: selected - 1 }[event.key];
+    if (next !== undefined) {
+      event.preventDefault();
+      setActive((next + ordered.length) % ordered.length);
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      handleSelect(ordered[selected].href);
+    }
+  }
 
   return createPortal(
     <div
@@ -118,11 +155,13 @@ export function CommandPalette() {
       onClick={() => setOpen(false)}
       role="dialog"
       aria-modal="true"
-      aria-label="Komut paleti"
+      aria-label="Arama"
+      onKeyDown={onKeys}
     >
       <div className="absolute inset-0 bg-black/50 backdrop-blur-[3px]" />
 
       <div
+        ref={boxRef}
         className={cn(
           'relative z-10 mx-4 w-full max-w-xl max-h-[90dvh] overflow-y-auto rounded-[var(--radius-md)] border border-[var(--main-border,var(--border))]',
           'bg-[color-mix(in_srgb,var(--main-surface-3,var(--surface)),transparent_2%)] shadow-[var(--shadow-elev-3)] backdrop-blur-[var(--blur-heavy)]',
@@ -132,17 +171,30 @@ export function CommandPalette() {
       >
         <div className="flex items-center gap-3 border-b border-[var(--main-border,var(--border))] px-4 py-3">
           <Search className="h-4 w-4 flex-shrink-0 text-[var(--main-muted,var(--secondary))]" />
-          <input
+          <input aria-label="Sayfa veya özellik ara"
+            role="combobox"
+            aria-expanded={ordered.length > 0}
+            aria-controls="palet-sonuclar"
+            aria-autocomplete="list"
+            aria-activedescendant={ordered.length ? `palet-${selected}` : undefined}
             ref={inputRef}
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setActive(0);
+            }}
             placeholder="Sayfa veya özellik ara..."
-            className="flex-1 bg-transparent text-sm text-[var(--main-text,var(--text))] placeholder:text-[var(--main-muted,var(--secondary))] focus:outline-none"
+            className="flex-1 bg-transparent text-sm text-[var(--main-text,var(--text))] placeholder:text-[var(--main-muted,var(--secondary))] outline-none"
           />
           {query ? (
             <button
               type="button"
-              onClick={() => setQuery('')}
+              aria-label="Aramayı temizle"
+              onClick={() => {
+                setQuery('');
+                setActive(0);
+                inputRef.current?.focus();
+              }}
               className="text-[var(--main-muted,var(--secondary))] transition-colors hover:text-[var(--main-text,var(--text))]"
             >
               <X className="h-4 w-4" />
@@ -153,25 +205,33 @@ export function CommandPalette() {
           </kbd>
         </div>
 
-        <div className="max-h-[62vh] overflow-y-auto py-2">
+        <div id="palet-sonuclar" role="listbox" aria-label="Sonuçlar" className="max-h-[62vh] overflow-y-auto py-2">
           {filtered.length === 0 ? (
-            <p className="px-4 py-7 text-center text-sm text-[var(--secondary)]">Sonuç bulunamadı.</p>
+            <p role="status" className="px-4 py-7 text-center text-sm text-[var(--secondary)]">Sonuç bulunamadı.</p>
           ) : (
             Object.entries(grouped).map(([group, items]) => (
-              <div key={group}>
-                <p className="px-4 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-wider text-[var(--main-muted,var(--secondary))]">
+              <div key={group} role="group" aria-label={group}>
+                <p aria-hidden="true" className="px-4 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-wider text-[var(--main-muted,var(--secondary))]">
                   {group}
                 </p>
                 {items.map((item) => {
                   const Icon = item.icon;
+                  const at = ordered.indexOf(item);
                   return (
                     <button
                       key={item.id}
+                      id={`palet-${at}`}
                       type="button"
+                      role="option"
+                      aria-selected={at === selected}
+                      tabIndex={-1}
+                      onMouseMove={() => setActive(at)}
                       onClick={() => handleSelect(item.href)}
                       className={cn(
                         'group flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors',
                         'hover:bg-[color-mix(in_srgb,var(--main-surface-2,var(--surface)),var(--primary)_10%)]',
+                        at === selected &&
+                          'bg-[color-mix(in_srgb,var(--main-surface-2,var(--surface)),var(--primary)_14%)] shadow-[inset_3px_0_0_var(--primary)]',
                       )}
                     >
                       <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-[var(--radius-xs)] border border-[var(--main-border,var(--border))] bg-[color-mix(in_srgb,var(--main-surface-3,var(--surface)),transparent_4%)]">
@@ -195,7 +255,7 @@ export function CommandPalette() {
         </div>
 
         <div className="border-t border-[var(--main-border,var(--border))] px-4 py-2 text-[10px] text-[var(--main-muted,var(--secondary))]">
-          Ctrl/Cmd + K ile aç · Esc ile kapat
+          ↑ ↓ ile gezin · Enter ile aç · Esc ile kapat
         </div>
       </div>
     </div>, document.body
@@ -215,6 +275,7 @@ export function CommandPaletteTrigger({ className }: { className?: string }) {
           }),
         );
       }}
+      aria-haspopup="dialog"
       className={cn(
         'inline-flex min-h-[38px] items-center gap-2 rounded-[var(--radius-sm)] border border-[var(--main-border,var(--border))]',
         'bg-[color-mix(in_srgb,var(--main-surface-3,var(--surface)),transparent_4%)] px-3 py-2 text-sm text-[var(--main-muted,var(--secondary))] shadow-[var(--shadow-elev-0)] transition-colors',

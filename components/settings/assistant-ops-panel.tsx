@@ -112,7 +112,7 @@ export function AssistantOpsPanel() {
         ) : null}
 
         {analyticsQuery.isError ? (
-          <div className="rounded-[var(--radius-sm)] border border-[color-mix(in_srgb,var(--error),white_58%)] bg-[color-mix(in_srgb,var(--error),white_90%)] p-4 text-sm text-[var(--error)]">
+          <div className="rounded-[var(--radius-sm)] border border-[color-mix(in_srgb,var(--error),var(--surface)_58%)] bg-[color-mix(in_srgb,var(--error),var(--surface)_90%)] p-4 text-sm text-[color-mix(in_srgb,var(--error),var(--text)_35%)]">
             İşlem istatistiklerine şu anda erişilemiyor. Yenile düğmesiyle tekrar deneyebilirsiniz.
           </div>
         ) : null}
@@ -120,7 +120,7 @@ export function AssistantOpsPanel() {
         {data ? (
           <>
             {data.degraded ? (
-              <div className="flex items-start gap-2 rounded-[var(--radius-sm)] border border-[color-mix(in_srgb,var(--warning),white_55%)] bg-[color-mix(in_srgb,var(--warning),white_90%)] p-3 text-xs text-[var(--warning)]">
+              <div className="flex items-start gap-2 rounded-[var(--radius-sm)] border border-[color-mix(in_srgb,var(--warning),var(--surface)_55%)] bg-[color-mix(in_srgb,var(--warning),var(--surface)_90%)] p-3 text-xs text-[color-mix(in_srgb,var(--warning),var(--text)_35%)]">
                 <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
                 <p>{data.degradedReason ?? 'Kapsam otomatik olarak kişisel analitiğe indirildi.'}</p>
               </div>
@@ -203,7 +203,7 @@ export function AssistantOpsPanel() {
                 <div className="mt-2 overflow-x-auto">
                   <table className="w-full min-w-[520px] text-sm">
                     <thead>
-                      <tr className="text-left text-[11px] uppercase tracking-wide text-[var(--main-muted,var(--secondary))]">
+                      <tr className="text-left text-[11px] uppercase tracking-wide text-[var(--text)]">
                         <th className="py-1.5 pr-2">Kullanıcı</th>
                         <th className="py-1.5 pr-2">Rol</th>
                         <th className="py-1.5 pr-2">İşlem</th>

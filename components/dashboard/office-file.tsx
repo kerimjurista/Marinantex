@@ -131,9 +131,9 @@ export function OfficeFile({ file, refresh }: { file: FileData; refresh: () => v
           const list = events.data?.filter((e) => e.source === source) || [];
           return (
             <section key={source}>
-              <h3 className="mb-2 font-semibold">
+              <h2 className="mb-2 font-semibold">
                 {source === 'timeline_event' ? 'Duruşmalar ve etkinlikler' : 'Tarihli görevler'}
-              </h3>
+              </h2>
               {events.isLoading
                 ? 'Yükleniyor…'
                 : events.isError

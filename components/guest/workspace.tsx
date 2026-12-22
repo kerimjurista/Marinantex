@@ -7,6 +7,7 @@ import { GuestContext, useGuest, WorkspaceLink } from './context';
 import {SavedAnswers} from '@/components/hukuk-ai/saved';
 import {DocumentEditor} from './document-editor';
 import {ConfirmDialog} from '@/components/ui/confirm-dialog';
+import { useFieldErrors } from '@/components/ui/field-errors';
 import { Personal, PublicSearch } from './personal';
 import { guestSource, sample } from './data';
 export function LocalRecords({ children, memberId }: { children: ReactNode; memberId: string | null }) {
@@ -61,6 +62,7 @@ export function RecordContent({ children }: { children: ReactNode }) {
   const [search,setSearch] = useState('');
   const [draft,setDraft]=useState('');
   const [closing,setClosing]=useState(false);
+  const problems=useFieldErrors();
   if (!guest) return children;
   const route = guest.path.replace(/^\/dashboard\/|^\//, '');
   if(['calendar','tasks'].includes(route)&&new URLSearchParams(location.search).has('record'))return <FocusedRecord route={route}/>;
@@ -81,7 +83,7 @@ export function RecordContent({ children }: { children: ReactNode }) {
             onSubmit={(e) => {
               e.preventDefault();
               const name = String(new FormData(e.currentTarget).get('fullName')).trim();
-              if(name.length<3){notify('Ad veya unvan en az üç karakter olmalı.');return;}
+              if(problems.check({fullName:name.length<3&&'Ad veya unvan en az üç karakter olmalı.'})){notify('');return;}
               person.fullName = name;
               guest.save();
               notify('Müvekkil kaydedildi.');
@@ -89,7 +91,8 @@ export function RecordContent({ children }: { children: ReactNode }) {
           >
             <label>
               Ad soyad veya unvan
-              <input required minLength={3} name="fullName" pattern=".*\S.*" defaultValue={person.fullName} />
+              <input {...problems.field('fullName')} required minLength={3} name="fullName" pattern=".*\S.*" defaultValue={person.fullName} />
+              {problems.message('fullName')}
             </label>
             <button>Kaydet</button>
           </form>

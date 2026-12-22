@@ -24,6 +24,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { useFieldErrors } from '@/components/ui/field-errors';
 import { Textarea } from '@/components/ui/textarea';
 import {
   createContract,
@@ -326,7 +327,7 @@ function MetricCard({ label, value, detail, icon: Icon, tone }: MetricCardProps)
             className={cn(
               'inline-flex h-10 w-10 items-center justify-center rounded-xl',
               tone === 'blue' && 'bg-[color-mix(in_srgb,var(--primary),white_88%)] text-[var(--primary)]',
-              tone === 'orange' && 'bg-[color-mix(in_srgb,var(--warning),white_88%)] text-[var(--warning)]',
+              tone === 'orange' && 'bg-[color-mix(in_srgb,var(--warning),var(--surface)_88%)] text-[color-mix(in_srgb,var(--warning),var(--text)_35%)]',
               tone === 'muted' && 'bg-[color-mix(in_srgb,var(--border),white_55%)] text-[var(--secondary)]',
             )}
           >
@@ -685,13 +686,12 @@ export function TimeBillingCollectionPage() {
     }
   }, [filters, loadAll, notify]);
 
+  const problems = useFieldErrors();
+  const { check } = problems;
   const handleSaveTime = useCallback(
     async (source: 'manual' | 'timer', durationOverride?: number, startedAt?: string | null, endedAt?: string | null) => {
       const duration = durationOverride ?? parseAmount(timeForm.durationMinutes);
-      if (!Number.isFinite(duration) || duration <= 0) {
-        notify('Süre dakika değeri geçersiz.', 'error');
-        return;
-      }
+      if (check({ duration: (!Number.isFinite(duration) || duration <= 0) && 'Süreyi dakika olarak girin.' })) return;
 
       const payload = {
         id: timeForm.id || undefined,
@@ -735,7 +735,7 @@ export function TimeBillingCollectionPage() {
         setBusy(false);
       }
     },
-    [filters, loadAll, notify, timeForm, timerNote],
+    [check, filters, loadAll, notify, timeForm, timerNote],
   );
 
   const handleDeleteTime = useCallback(
@@ -758,14 +758,12 @@ export function TimeBillingCollectionPage() {
   const handleSaveExpense = useCallback(async () => {
     const amount = parseAmount(expenseForm.amount);
     const vatRate = parseAmount(expenseForm.vatRate);
-    if (!Number.isFinite(amount) || amount <= 0) {
-      notify('Masraf tutarı geçersiz.', 'error');
-      return;
-    }
-    if (!Number.isFinite(vatRate) || vatRate < 0) {
-      notify('KDV oranı geçersiz.', 'error');
-      return;
-    }
+    if (
+      check({
+        expenseAmount: (!Number.isFinite(amount) || amount <= 0) && 'Masraf tutarını girin.',
+        expenseVat: (!Number.isFinite(vatRate) || vatRate < 0) && 'KDV oranını sayı olarak girin.',
+      })
+    ) return;
 
     const payload = {
       id: expenseForm.id || undefined,
@@ -804,7 +802,7 @@ export function TimeBillingCollectionPage() {
     } finally {
       setBusy(false);
     }
-  }, [expenseForm, filters, loadAll, notify]);
+  }, [check, expenseForm, filters, loadAll, notify]);
 
   const handleDeleteExpense = useCallback(
     async (id: string) => {
@@ -890,10 +888,12 @@ export function TimeBillingCollectionPage() {
     const vatRate = parseAmount(invoiceForm.vatRate);
     const withholdingRate = parseAmount(invoiceForm.withholdingRate);
     const discountTotal = parseAmount(invoiceForm.discountTotal);
-    if (!Number.isFinite(vatRate) || vatRate < 0 || !Number.isFinite(withholdingRate) || withholdingRate < 0) {
-      notify('Vergi alanları geçersiz.', 'error');
-      return;
-    }
+    if (
+      check({
+        invoiceVat: (!Number.isFinite(vatRate) || vatRate < 0) && 'KDV oranını sayı olarak girin.',
+        invoiceWithholding: (!Number.isFinite(withholdingRate) || withholdingRate < 0) && 'Stopaj oranını sayı olarak girin.',
+      })
+    ) return;
 
     setBusy(true);
     try {
@@ -938,7 +938,7 @@ export function TimeBillingCollectionPage() {
     } finally {
       setBusy(false);
     }
-  }, [filters, invoiceForm, loadAll, notify]);
+  }, [check, filters, invoiceForm, loadAll, notify]);
 
   const handleRecordReminder = useCallback(
     async (invoiceId: string) => {
@@ -963,10 +963,7 @@ export function TimeBillingCollectionPage() {
 
   const handleCreatePayment = useCallback(async () => {
     const amount = parseAmount(paymentForm.amount);
-    if (!Number.isFinite(amount) || amount <= 0) {
-      notify('Tahsilat tutarı geçersiz.', 'error');
-      return;
-    }
+    if (check({ paymentAmount: (!Number.isFinite(amount) || amount <= 0) && 'Tahsilat tutarını girin.' })) return;
 
     setBusy(true);
     try {
@@ -994,7 +991,7 @@ export function TimeBillingCollectionPage() {
     } finally {
       setBusy(false);
     }
-  }, [filters, loadAll, notify, paymentForm]);
+  }, [check, filters, loadAll, notify, paymentForm]);
 
   const handleDeletePayment = useCallback(
     async (id: string) => {
@@ -1015,10 +1012,7 @@ export function TimeBillingCollectionPage() {
 
   const handleCreatePaymentLink = useCallback(async () => {
     const amount = parseAmount(paymentLinkForm.amount);
-    if (!Number.isFinite(amount) || amount <= 0) {
-      notify('Ödeme linki tutarı geçersiz.', 'error');
-      return;
-    }
+    if (check({ linkAmount: (!Number.isFinite(amount) || amount <= 0) && 'Ödeme bağlantısının tutarını girin.' })) return;
 
     setBusy(true);
     try {
@@ -1041,7 +1035,7 @@ export function TimeBillingCollectionPage() {
     } finally {
       setBusy(false);
     }
-  }, [filters, loadAll, notify, paymentLinkForm]);
+  }, [check, filters, loadAll, notify, paymentLinkForm]);
 
   const handleUpdatePaymentLinkStatus = useCallback(
     async (id: string, status: FinancePaymentLinkStatus) => {
@@ -1067,10 +1061,7 @@ export function TimeBillingCollectionPage() {
   const handleCreateRetainer = useCallback(async () => {
     const amount = parseAmount(retainerForm.amount);
     const refundableAmount = parseAmount(retainerForm.refundableAmount);
-    if (!Number.isFinite(amount) || amount <= 0) {
-      notify('Avans tutarı geçersiz.', 'error');
-      return;
-    }
+    if (check({ retainerAmount: (!Number.isFinite(amount) || amount <= 0) && 'Avans tutarını girin.' })) return;
 
     setBusy(true);
     try {
@@ -1093,18 +1084,16 @@ export function TimeBillingCollectionPage() {
     } finally {
       setBusy(false);
     }
-  }, [filters, loadAll, notify, retainerForm]);
+  }, [check, filters, loadAll, notify, retainerForm]);
 
   const handleAllocateRetainer = useCallback(async () => {
     const amount = parseAmount(retainerAllocationForm.amount);
-    if (!retainerAllocationForm.retainerId) {
-      notify('Mahsup için avans seçin.', 'error');
-      return;
-    }
-    if (!Number.isFinite(amount) || amount <= 0) {
-      notify('Mahsup tutarı geçersiz.', 'error');
-      return;
-    }
+    if (
+      check({
+        allocationRetainer: !retainerAllocationForm.retainerId && 'Mahsup için avans seçin.',
+        allocationAmount: (!Number.isFinite(amount) || amount <= 0) && 'Mahsup tutarını girin.',
+      })
+    ) return;
 
     setBusy(true);
     try {
@@ -1133,7 +1122,7 @@ export function TimeBillingCollectionPage() {
     } finally {
       setBusy(false);
     }
-  }, [filters, loadAll, notify, retainerAllocationForm]);
+  }, [check, filters, loadAll, notify, retainerAllocationForm]);
 
   const handleSaveTaxConfig = useCallback(async () => {
     setBusy(true);
@@ -1231,11 +1220,12 @@ export function TimeBillingCollectionPage() {
           </CardDescription>
           {notice ? (
             <p
+              role={notice.type === 'error' ? 'alert' : 'status'}
               className={cn(
                 'rounded-xl border px-3 py-2 text-sm',
                 notice.type === 'success'
-                  ? 'border-[color-mix(in_srgb,var(--success),white_55%)] bg-[color-mix(in_srgb,var(--success),white_91%)] text-[var(--success)]'
-                  : 'border-[color-mix(in_srgb,var(--error),white_55%)] bg-[color-mix(in_srgb,var(--error),white_92%)] text-[var(--error)]',
+                  ? 'border-[color-mix(in_srgb,var(--success),var(--surface)_55%)] bg-[color-mix(in_srgb,var(--success),var(--surface)_91%)] text-[color-mix(in_srgb,var(--success),var(--text)_35%)]'
+                  : 'border-[color-mix(in_srgb,var(--error),var(--surface)_55%)] bg-[color-mix(in_srgb,var(--error),var(--surface)_92%)] text-[color-mix(in_srgb,var(--error),var(--text)_35%)]',
               )}
             >
               {notice.message}
@@ -1250,9 +1240,9 @@ export function TimeBillingCollectionPage() {
           <CardDescription>Seçtiğiniz müvekkil ve dosya filtreleri tüm bölümlere uygulanır.</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-3 md:grid-cols-2 lg:grid-cols-6">
-          <Input value={caseSearch} onChange={(event) => setCaseSearch(event.target.value)} placeholder="Dosya ara" />
-          <Input value={clientSearch} onChange={(event) => setClientSearch(event.target.value)} placeholder="Müvekkil ara" />
-          <select
+          <Input aria-label="Dosya ara" value={caseSearch} onChange={(event) => setCaseSearch(event.target.value)} placeholder="Dosya ara" />
+          <Input aria-label="Müvekkil ara" value={clientSearch} onChange={(event) => setClientSearch(event.target.value)} placeholder="Müvekkil ara" />
+          <select aria-label="Dosya filtresi"
             value={filters.caseId}
             onChange={(event) => setFilters((prev) => ({ ...prev, caseId: event.target.value }))}
             className={SELECT_CLASSNAME}
@@ -1264,7 +1254,7 @@ export function TimeBillingCollectionPage() {
               </option>
             ))}
           </select>
-          <select
+          <select aria-label="Müvekkil filtresi"
             value={filters.clientId}
             onChange={(event) => setFilters((prev) => ({ ...prev, clientId: event.target.value }))}
             className={SELECT_CLASSNAME}
@@ -1276,13 +1266,13 @@ export function TimeBillingCollectionPage() {
               </option>
             ))}
           </select>
-          <Input
+          <Input aria-label="Başlangıç tarihi"
             type="date"
             value={filters.dateFrom}
             onChange={(event) => setFilters((prev) => ({ ...prev, dateFrom: event.target.value }))}
           />
           <div className="flex gap-2">
-            <Input
+            <Input aria-label="Bitiş tarihi"
               type="date"
               value={filters.dateTo}
               onChange={(event) => setFilters((prev) => ({ ...prev, dateTo: event.target.value }))}
@@ -1352,7 +1342,7 @@ export function TimeBillingCollectionPage() {
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid gap-3 md:grid-cols-2">
-              <select
+              <select aria-label="Dosya"
                 value={timeForm.caseId}
                 onChange={(event) => setTimeForm((prev) => ({ ...prev, caseId: event.target.value }))}
                 className={SELECT_CLASSNAME}
@@ -1364,7 +1354,7 @@ export function TimeBillingCollectionPage() {
                   </option>
                 ))}
               </select>
-              <select
+              <select aria-label="Müvekkil"
                 value={timeForm.clientId}
                 onChange={(event) => setTimeForm((prev) => ({ ...prev, clientId: event.target.value }))}
                 className={SELECT_CLASSNAME}
@@ -1378,7 +1368,7 @@ export function TimeBillingCollectionPage() {
               </select>
             </div>
             <div className="grid gap-3 md:grid-cols-3">
-              <select
+              <select aria-label="Çalışma türü"
                 value={timeForm.workType}
                 onChange={(event) => setTimeForm((prev) => ({ ...prev, workType: event.target.value as FinanceWorkType }))}
                 className={SELECT_CLASSNAME}
@@ -1389,24 +1379,27 @@ export function TimeBillingCollectionPage() {
                   </option>
                 ))}
               </select>
-              <Input
+              <Input aria-label="Çalışma tarihi"
                 type="date"
                 value={timeForm.workDate}
                 onChange={(event) => setTimeForm((prev) => ({ ...prev, workDate: event.target.value }))}
               />
-              <Input
-                value={timeForm.durationMinutes}
-                onChange={(event) => setTimeForm((prev) => ({ ...prev, durationMinutes: event.target.value }))}
-                placeholder="Dakika"
-              />
+              <div>
+                <Input aria-label="Dakika" {...problems.field('duration')}
+                  value={timeForm.durationMinutes}
+                  onChange={(event) => setTimeForm((prev) => ({ ...prev, durationMinutes: event.target.value }))}
+                  placeholder="Dakika"
+                />
+                {problems.message('duration')}
+              </div>
             </div>
             <div className="grid gap-3 md:grid-cols-3">
-              <Input
+              <Input aria-label="Saatlik iç maliyet"
                 value={timeForm.internalHourlyCost}
                 onChange={(event) => setTimeForm((prev) => ({ ...prev, internalHourlyCost: event.target.value }))}
                 placeholder="Saatlik iç maliyet"
               />
-              <Input
+              <Input aria-label="Saatlik satış bedeli"
                 value={timeForm.salesHourlyRate}
                 onChange={(event) => setTimeForm((prev) => ({ ...prev, salesHourlyRate: event.target.value }))}
                 placeholder="Saatlik satış bedeli"
@@ -1424,18 +1417,18 @@ export function TimeBillingCollectionPage() {
               </div>
             </div>
             <div className="grid gap-3 md:grid-cols-2">
-              <Input
+              <Input aria-label="En az faturalama süresi (dk)"
                 value={timeForm.minBillingMinutes}
                 onChange={(event) => setTimeForm((prev) => ({ ...prev, minBillingMinutes: event.target.value }))}
                 placeholder="En az faturalama süresi (dk)"
               />
-              <Input
+              <Input aria-label="Yuvarlama dakika"
                 value={timeForm.roundingMinutes}
                 onChange={(event) => setTimeForm((prev) => ({ ...prev, roundingMinutes: event.target.value }))}
                 placeholder="Yuvarlama dakika"
               />
             </div>
-            <Textarea
+            <Textarea aria-label="Çalışma notu"
               rows={2}
               value={timeForm.note}
               onChange={(event) => setTimeForm((prev) => ({ ...prev, note: event.target.value }))}
@@ -1458,7 +1451,7 @@ export function TimeBillingCollectionPage() {
 
             <div className="rounded-xl border border-[var(--main-border,var(--border))] bg-[var(--main-surface-2,var(--surface))] p-3 space-y-3">
               <p className="text-sm font-medium text-[var(--text)]">Kronometre</p>
-              <Input value={timerNote} onChange={(event) => setTimerNote(event.target.value)} placeholder="Kronometre notu" />
+              <Input aria-label="Kronometre notu" value={timerNote} onChange={(event) => setTimerNote(event.target.value)} placeholder="Kronometre notu" />
               <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                 <p className="min-w-[112px] rounded-xl border border-[var(--main-border,var(--border))] bg-[var(--main-surface-3,var(--surface))] px-3 py-2 text-center font-mono text-lg font-semibold text-[var(--text)]">
                   {formatStopwatch(timerSeconds)}
@@ -1569,7 +1562,7 @@ export function TimeBillingCollectionPage() {
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid gap-3 md:grid-cols-2">
-              <select
+              <select aria-label="Dosya"
                 value={expenseForm.caseId}
                 onChange={(event) => setExpenseForm((prev) => ({ ...prev, caseId: event.target.value }))}
                 className={SELECT_CLASSNAME}
@@ -1581,7 +1574,7 @@ export function TimeBillingCollectionPage() {
                   </option>
                 ))}
               </select>
-              <select
+              <select aria-label="Müvekkil"
                 value={expenseForm.clientId}
                 onChange={(event) => setExpenseForm((prev) => ({ ...prev, clientId: event.target.value }))}
                 className={SELECT_CLASSNAME}
@@ -1595,7 +1588,7 @@ export function TimeBillingCollectionPage() {
               </select>
             </div>
             <div className="grid gap-3 md:grid-cols-3">
-              <select
+              <select aria-label="Masraf türü"
                 value={expenseForm.category}
                 onChange={(event) =>
                   setExpenseForm((prev) => ({ ...prev, category: event.target.value as FinanceExpenseCategory }))
@@ -1608,47 +1601,53 @@ export function TimeBillingCollectionPage() {
                   </option>
                 ))}
               </select>
-              <Input
+              <Input aria-label="Masraf tarihi"
                 type="date"
                 value={expenseForm.expenseDate}
                 onChange={(event) => setExpenseForm((prev) => ({ ...prev, expenseDate: event.target.value }))}
               />
-              <Input
-                value={expenseForm.amount}
-                onChange={(event) => setExpenseForm((prev) => ({ ...prev, amount: event.target.value }))}
-                placeholder="Tutar"
-              />
+              <div>
+                <Input aria-label="Tutar" {...problems.field('expenseAmount')}
+                  value={expenseForm.amount}
+                  onChange={(event) => setExpenseForm((prev) => ({ ...prev, amount: event.target.value }))}
+                  placeholder="Tutar"
+                />
+                {problems.message('expenseAmount')}
+              </div>
             </div>
             <div className="grid gap-3 md:grid-cols-3">
-              <Input
-                value={expenseForm.vatRate}
-                onChange={(event) => setExpenseForm((prev) => ({ ...prev, vatRate: event.target.value }))}
-                placeholder="KDV %"
-              />
-              <Input
+              <div>
+                <Input aria-label="KDV %" {...problems.field('expenseVat')}
+                  value={expenseForm.vatRate}
+                  onChange={(event) => setExpenseForm((prev) => ({ ...prev, vatRate: event.target.value }))}
+                  placeholder="KDV %"
+                />
+                {problems.message('expenseVat')}
+              </div>
+              <Input aria-label="Belge no"
                 value={expenseForm.documentNo}
                 onChange={(event) => setExpenseForm((prev) => ({ ...prev, documentNo: event.target.value }))}
                 placeholder="Belge no"
               />
-              <Input
+              <Input aria-label="Belge tarihi"
                 type="date"
                 value={expenseForm.documentDate}
                 onChange={(event) => setExpenseForm((prev) => ({ ...prev, documentDate: event.target.value }))}
               />
             </div>
             <div className="grid gap-3 md:grid-cols-2">
-              <Input
+              <Input aria-label="Tedarikci / kurum"
                 value={expenseForm.supplierName}
                 onChange={(event) => setExpenseForm((prev) => ({ ...prev, supplierName: event.target.value }))}
                 placeholder="Tedarikci / kurum"
               />
-              <Input
+              <Input aria-label="Belge dosya yolu"
                 value={expenseForm.receiptPath}
                 onChange={(event) => setExpenseForm((prev) => ({ ...prev, receiptPath: event.target.value }))}
                 placeholder="Belge dosya yolu"
               />
             </div>
-            <Textarea
+            <Textarea aria-label="Açıklama"
               rows={2}
               value={expenseForm.description}
               onChange={(event) => setExpenseForm((prev) => ({ ...prev, description: event.target.value }))}
@@ -1755,7 +1754,7 @@ export function TimeBillingCollectionPage() {
             <div className="space-y-3 rounded-xl border border-[var(--main-border,var(--border))] p-3">
               <p className="text-sm font-semibold text-[var(--text)]">Teklif Oluştur</p>
               <div className="grid gap-3 md:grid-cols-2">
-                <select
+                <select aria-label="Dosya"
                   value={proposalForm.caseId}
                   onChange={(event) => setProposalForm((prev) => ({ ...prev, caseId: event.target.value }))}
                   className={SELECT_CLASSNAME}
@@ -1767,19 +1766,19 @@ export function TimeBillingCollectionPage() {
                     </option>
                   ))}
                 </select>
-                <Input
+                <Input aria-label="Teklif tarihi"
                   type="date"
                   value={proposalForm.proposalDate}
                   onChange={(event) => setProposalForm((prev) => ({ ...prev, proposalDate: event.target.value }))}
                 />
               </div>
               <div className="grid gap-3 md:grid-cols-2">
-                <Input
+                <Input aria-label="Sabit ücret"
                   value={proposalForm.fixedFeeAmount}
                   onChange={(event) => setProposalForm((prev) => ({ ...prev, fixedFeeAmount: event.target.value }))}
                   placeholder="Sabit ücret"
                 />
-                <Input
+                <Input aria-label="Saatlik ücret"
                   value={proposalForm.hourlyRate}
                   onChange={(event) => setProposalForm((prev) => ({ ...prev, hourlyRate: event.target.value }))}
                   placeholder="Saatlik ücret"
@@ -1793,7 +1792,7 @@ export function TimeBillingCollectionPage() {
             <div className="space-y-3 rounded-xl border border-[var(--main-border,var(--border))] p-3">
               <p className="text-sm font-semibold text-[var(--text)]">Sözleşme Oluştur</p>
               <div className="grid gap-3 md:grid-cols-2">
-                <select
+                <select aria-label="Teklif"
                   value={contractForm.proposalId}
                   onChange={(event) => setContractForm((prev) => ({ ...prev, proposalId: event.target.value }))}
                   className={SELECT_CLASSNAME}
@@ -1805,13 +1804,13 @@ export function TimeBillingCollectionPage() {
                     </option>
                   ))}
                 </select>
-                <Input
+                <Input aria-label="İmza tarihi"
                   type="date"
                   value={contractForm.signedAt}
                   onChange={(event) => setContractForm((prev) => ({ ...prev, signedAt: event.target.value }))}
                 />
               </div>
-              <Input
+              <Input aria-label="Aylık retainer tutarı"
                 value={contractForm.monthlyRetainerAmount}
                 onChange={(event) => setContractForm((prev) => ({ ...prev, monthlyRetainerAmount: event.target.value }))}
                 placeholder="Aylık retainer tutarı"
@@ -1824,7 +1823,7 @@ export function TimeBillingCollectionPage() {
             <div className="space-y-3 rounded-xl border border-[var(--main-border,var(--border))] p-3">
               <p className="text-sm font-semibold text-[var(--text)]">Fatura Oluştur</p>
               <div className="grid gap-3 md:grid-cols-2">
-                <select
+                <select aria-label="Dosya"
                   value={invoiceForm.caseId}
                   onChange={(event) => setInvoiceForm((prev) => ({ ...prev, caseId: event.target.value }))}
                   className={SELECT_CLASSNAME}
@@ -1836,7 +1835,7 @@ export function TimeBillingCollectionPage() {
                     </option>
                   ))}
                 </select>
-                <select
+                <select aria-label="Müvekkil"
                   value={invoiceForm.clientId}
                   onChange={(event) => setInvoiceForm((prev) => ({ ...prev, clientId: event.target.value }))}
                   className={SELECT_CLASSNAME}
@@ -1850,7 +1849,7 @@ export function TimeBillingCollectionPage() {
                 </select>
               </div>
               <div className="grid gap-3 md:grid-cols-3">
-                <select
+                <select aria-label="Teklif"
                   value={invoiceForm.proposalId}
                   onChange={(event) => setInvoiceForm((prev) => ({ ...prev, proposalId: event.target.value }))}
                   className={SELECT_CLASSNAME}
@@ -1862,7 +1861,7 @@ export function TimeBillingCollectionPage() {
                     </option>
                   ))}
                 </select>
-                <select
+                <select aria-label="Sözleşme"
                   value={invoiceForm.contractId}
                   onChange={(event) => setInvoiceForm((prev) => ({ ...prev, contractId: event.target.value }))}
                   className={SELECT_CLASSNAME}
@@ -1874,36 +1873,42 @@ export function TimeBillingCollectionPage() {
                     </option>
                   ))}
                 </select>
-                <Input
+                <Input aria-label="Vade tarihi"
                   type="date"
                   value={invoiceForm.dueDate}
                   onChange={(event) => setInvoiceForm((prev) => ({ ...prev, dueDate: event.target.value }))}
                 />
               </div>
               <div className="grid gap-3 md:grid-cols-3">
-                <Input
-                  value={invoiceForm.vatRate}
-                  onChange={(event) => setInvoiceForm((prev) => ({ ...prev, vatRate: event.target.value }))}
-                  placeholder="KDV %"
-                />
-                <Input
-                  value={invoiceForm.withholdingRate}
-                  onChange={(event) => setInvoiceForm((prev) => ({ ...prev, withholdingRate: event.target.value }))}
-                  placeholder="Stopaj %"
-                />
-                <Input
+                <div>
+                  <Input aria-label="KDV %" {...problems.field('invoiceVat')}
+                    value={invoiceForm.vatRate}
+                    onChange={(event) => setInvoiceForm((prev) => ({ ...prev, vatRate: event.target.value }))}
+                    placeholder="KDV %"
+                  />
+                  {problems.message('invoiceVat')}
+                </div>
+                <div>
+                  <Input aria-label="Stopaj %" {...problems.field('invoiceWithholding')}
+                    value={invoiceForm.withholdingRate}
+                    onChange={(event) => setInvoiceForm((prev) => ({ ...prev, withholdingRate: event.target.value }))}
+                    placeholder="Stopaj %"
+                  />
+                  {problems.message('invoiceWithholding')}
+                </div>
+                <Input aria-label="İndirim"
                   value={invoiceForm.discountTotal}
                   onChange={(event) => setInvoiceForm((prev) => ({ ...prev, discountTotal: event.target.value }))}
                   placeholder="İndirim"
                 />
               </div>
               <div className="grid gap-3 md:grid-cols-2">
-                <Input
+                <Input aria-label="Manuel kalem tutarı"
                   value={invoiceForm.manualAmount}
                   onChange={(event) => setInvoiceForm((prev) => ({ ...prev, manualAmount: event.target.value }))}
                   placeholder="Manuel kalem tutarı"
                 />
-                <Input
+                <Input aria-label="Manuel kalem açıklaması"
                   value={invoiceForm.manualItemDescription}
                   onChange={(event) => setInvoiceForm((prev) => ({ ...prev, manualItemDescription: event.target.value }))}
                   placeholder="Manuel kalem açıklaması"
@@ -1931,7 +1936,7 @@ export function TimeBillingCollectionPage() {
                   Yansıtılabilir masrafları ekle
                 </label>
               </div>
-              <Textarea
+              <Textarea aria-label="Fatura açıklaması"
                 rows={2}
                 value={invoiceForm.description}
                 onChange={(event) => setInvoiceForm((prev) => ({ ...prev, description: event.target.value }))}
@@ -1953,7 +1958,7 @@ export function TimeBillingCollectionPage() {
             <div className="space-y-3 rounded-xl border border-[var(--main-border,var(--border))] p-3">
               <p className="text-sm font-semibold text-[var(--text)]">Tahsilat Ekle</p>
               <div className="grid gap-3 md:grid-cols-2">
-                <select
+                <select aria-label="Fatura"
                   value={paymentForm.invoiceId}
                   onChange={(event) => {
                     const invoiceId = event.target.value;
@@ -1975,7 +1980,7 @@ export function TimeBillingCollectionPage() {
                     </option>
                   ))}
                 </select>
-                <select
+                <select aria-label="Ödeme yöntemi"
                   value={paymentForm.paymentMethod}
                   onChange={(event) =>
                     setPaymentForm((prev) => ({ ...prev, paymentMethod: event.target.value as FinancePaymentMethod }))
@@ -1990,23 +1995,26 @@ export function TimeBillingCollectionPage() {
                 </select>
               </div>
               <div className="grid gap-3 md:grid-cols-2">
-                <Input
-                  value={paymentForm.amount}
-                  onChange={(event) => setPaymentForm((prev) => ({ ...prev, amount: event.target.value }))}
-                  placeholder="Tahsilat tutarı"
-                />
-                <Input
+                <div>
+                  <Input aria-label="Tahsilat tutarı" {...problems.field('paymentAmount')}
+                    value={paymentForm.amount}
+                    onChange={(event) => setPaymentForm((prev) => ({ ...prev, amount: event.target.value }))}
+                    placeholder="Tahsilat tutarı"
+                  />
+                  {problems.message('paymentAmount')}
+                </div>
+                <Input aria-label="Ödeme tarihi"
                   type="date"
                   value={paymentForm.paymentDate}
                   onChange={(event) => setPaymentForm((prev) => ({ ...prev, paymentDate: event.target.value }))}
                 />
               </div>
-              <Input
+              <Input aria-label="Referans no"
                 value={paymentForm.referenceNo}
                 onChange={(event) => setPaymentForm((prev) => ({ ...prev, referenceNo: event.target.value }))}
                 placeholder="Referans no"
               />
-              <Textarea
+              <Textarea aria-label="Tahsilat notu"
                 rows={2}
                 value={paymentForm.note}
                 onChange={(event) => setPaymentForm((prev) => ({ ...prev, note: event.target.value }))}
@@ -2025,7 +2033,7 @@ export function TimeBillingCollectionPage() {
             <div className="space-y-3 rounded-xl border border-[var(--main-border,var(--border))] p-3">
               <p className="text-sm font-semibold text-[var(--text)]">Ödeme Linki Üret</p>
               <div className="grid gap-3 md:grid-cols-2">
-                <select
+                <select aria-label="Fatura"
                   value={paymentLinkForm.invoiceId}
                   onChange={(event) => {
                     const invoiceId = event.target.value;
@@ -2047,19 +2055,22 @@ export function TimeBillingCollectionPage() {
                     </option>
                   ))}
                 </select>
-                <Input
+                <Input aria-label="Ödeme sağlayıcısı"
                   value={paymentLinkForm.provider}
                   onChange={(event) => setPaymentLinkForm((prev) => ({ ...prev, provider: event.target.value }))}
                   placeholder="Provider"
                 />
               </div>
               <div className="grid gap-3 md:grid-cols-2">
-                <Input
-                  value={paymentLinkForm.amount}
-                  onChange={(event) => setPaymentLinkForm((prev) => ({ ...prev, amount: event.target.value }))}
-                  placeholder="Link tutarı"
-                />
-                <Input
+                <div>
+                  <Input aria-label="Link tutarı" {...problems.field('linkAmount')}
+                    value={paymentLinkForm.amount}
+                    onChange={(event) => setPaymentLinkForm((prev) => ({ ...prev, amount: event.target.value }))}
+                    placeholder="Link tutarı"
+                  />
+                  {problems.message('linkAmount')}
+                </div>
+                <Input aria-label="Bağlantının son geçerlilik tarihi"
                   type="date"
                   value={paymentLinkForm.expiresAt}
                   onChange={(event) => setPaymentLinkForm((prev) => ({ ...prev, expiresAt: event.target.value }))}
@@ -2082,7 +2093,7 @@ export function TimeBillingCollectionPage() {
                     className={cn(
                       'rounded-xl border px-3 py-3',
                       invoice.status === 'overdue'
-                        ? 'border-[color-mix(in_srgb,var(--warning),white_35%)] bg-[color-mix(in_srgb,var(--warning),white_92%)]'
+                        ? 'border-[color-mix(in_srgb,var(--warning),var(--surface)_35%)] bg-[color-mix(in_srgb,var(--warning),var(--surface)_92%)]'
                         : 'border-[var(--main-border,var(--border))]',
                     )}
                   >
@@ -2121,7 +2132,7 @@ export function TimeBillingCollectionPage() {
                     </div>
                     <div className="flex items-center gap-2">
                       <p className="text-sm font-semibold text-[var(--text)]">{formatMoney(payment.amount)}</p>
-                      <Button size="sm" variant="outline" onClick={() => setDeleting({ title: 'Tahsilat kaydını sil', details: [['Tahsilat no', payment.paymentNo], ['Açıklama', payment.note], ['Tarih', formatDate(payment.paymentDate)], ['Tutar', formatMoney(payment.amount)]], run: () => handleDeletePayment(payment.id) })}>
+                      <Button size="sm" variant="outline" aria-label={`${payment.paymentNo} numaralı tahsilatı sil`} onClick={() => setDeleting({ title: 'Tahsilat kaydını sil', details: [['Tahsilat no', payment.paymentNo], ['Açıklama', payment.note], ['Tarih', formatDate(payment.paymentDate)], ['Tutar', formatMoney(payment.amount)]], run: () => handleDeletePayment(payment.id) })}>
                         <Trash2 className="h-3.5 w-3.5" />
                       </Button>
                     </div>
@@ -2145,7 +2156,7 @@ export function TimeBillingCollectionPage() {
                       <Badge variant={badgeForPaymentLinkStatus(link.status)}>{PAYMENT_LINK_STATUS_LABELS[link.status]}</Badge>
                     </div>
                     <div className="mt-2 flex flex-wrap items-center gap-2">
-                      <select
+                      <select aria-label="Ödeme bağlantısının durumu"
                         value={link.status}
                         onChange={(event) =>
                           void handleUpdatePaymentLinkStatus(link.id, event.target.value as FinancePaymentLinkStatus)
@@ -2194,7 +2205,7 @@ export function TimeBillingCollectionPage() {
             <div className="space-y-3 rounded-xl border border-[var(--main-border,var(--border))] p-3">
               <p className="text-sm font-semibold text-[var(--text)]">Avans Al</p>
               <div className="grid gap-3 md:grid-cols-2">
-                <select
+                <select aria-label="Dosya"
                   value={retainerForm.caseId}
                   onChange={(event) => setRetainerForm((prev) => ({ ...prev, caseId: event.target.value }))}
                   className={SELECT_CLASSNAME}
@@ -2206,7 +2217,7 @@ export function TimeBillingCollectionPage() {
                     </option>
                   ))}
                 </select>
-                <select
+                <select aria-label="Avans türü"
                   value={retainerForm.retainerType}
                   onChange={(event) => setRetainerForm((prev) => ({ ...prev, retainerType: event.target.value as FinanceRetainerType }))}
                   className={SELECT_CLASSNAME}
@@ -2216,18 +2227,21 @@ export function TimeBillingCollectionPage() {
                 </select>
               </div>
               <div className="grid gap-3 md:grid-cols-2">
-                <Input
-                  value={retainerForm.amount}
-                  onChange={(event) => setRetainerForm((prev) => ({ ...prev, amount: event.target.value }))}
-                  placeholder="Avans tutarı"
-                />
-                <Input
+                <div>
+                  <Input aria-label="Avans tutarı" {...problems.field('retainerAmount')}
+                    value={retainerForm.amount}
+                    onChange={(event) => setRetainerForm((prev) => ({ ...prev, amount: event.target.value }))}
+                    placeholder="Avans tutarı"
+                  />
+                  {problems.message('retainerAmount')}
+                </div>
+                <Input aria-label="Avansın alındığı tarih"
                   type="date"
                   value={retainerForm.receivedDate}
                   onChange={(event) => setRetainerForm((prev) => ({ ...prev, receivedDate: event.target.value }))}
                 />
               </div>
-              <Textarea
+              <Textarea aria-label="Avans notu"
                 rows={2}
                 value={retainerForm.note}
                 onChange={(event) => setRetainerForm((prev) => ({ ...prev, note: event.target.value }))}
@@ -2242,7 +2256,7 @@ export function TimeBillingCollectionPage() {
             <div className="space-y-3 rounded-xl border border-[var(--main-border,var(--border))] p-3">
               <p className="text-sm font-semibold text-[var(--text)]">Avans Mahsup Et</p>
               <div className="grid gap-3 md:grid-cols-2">
-                <select
+                <select aria-label="Avans" {...problems.field('allocationRetainer')}
                   value={retainerAllocationForm.retainerId}
                   onChange={(event) => setRetainerAllocationForm((prev) => ({ ...prev, retainerId: event.target.value }))}
                   className={SELECT_CLASSNAME}
@@ -2254,14 +2268,18 @@ export function TimeBillingCollectionPage() {
                     </option>
                   ))}
                 </select>
-                <Input
-                  value={retainerAllocationForm.amount}
-                  onChange={(event) => setRetainerAllocationForm((prev) => ({ ...prev, amount: event.target.value }))}
-                  placeholder="Mahsup tutarı"
-                />
+                {problems.message('allocationRetainer')}
+                <div>
+                  <Input aria-label="Mahsup tutarı" {...problems.field('allocationAmount')}
+                    value={retainerAllocationForm.amount}
+                    onChange={(event) => setRetainerAllocationForm((prev) => ({ ...prev, amount: event.target.value }))}
+                    placeholder="Mahsup tutarı"
+                  />
+                  {problems.message('allocationAmount')}
+                </div>
               </div>
               <div className="grid gap-3 md:grid-cols-2">
-                <select
+                <select aria-label="Mahsup edilecek fatura"
                   value={retainerAllocationForm.invoiceId}
                   onChange={(event) => setRetainerAllocationForm((prev) => ({ ...prev, invoiceId: event.target.value }))}
                   className={SELECT_CLASSNAME}
@@ -2273,7 +2291,7 @@ export function TimeBillingCollectionPage() {
                     </option>
                   ))}
                 </select>
-                <select
+                <select aria-label="Mahsup edilecek masraf"
                   value={retainerAllocationForm.expenseId}
                   onChange={(event) => setRetainerAllocationForm((prev) => ({ ...prev, expenseId: event.target.value }))}
                   className={SELECT_CLASSNAME}
@@ -2323,29 +2341,29 @@ export function TimeBillingCollectionPage() {
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid gap-3 md:grid-cols-3">
-              <Input
+              <Input aria-label="KDV %"
                 value={taxConfigForm.vatRate}
                 onChange={(event) => setTaxConfigForm((prev) => ({ ...prev, vatRate: event.target.value }))}
                 placeholder="KDV %"
               />
-              <Input
+              <Input aria-label="Stopaj %"
                 value={taxConfigForm.withholdingRate}
                 onChange={(event) => setTaxConfigForm((prev) => ({ ...prev, withholdingRate: event.target.value }))}
                 placeholder="Stopaj %"
               />
-              <Input
+              <Input aria-label="Gelir vergisi %"
                 value={taxConfigForm.estimatedIncomeTaxRate}
                 onChange={(event) => setTaxConfigForm((prev) => ({ ...prev, estimatedIncomeTaxRate: event.target.value }))}
                 placeholder="Gelir vergisi %"
               />
             </div>
             <div className="grid gap-3 md:grid-cols-2">
-              <Input
+              <Input aria-label="En az faturalama süresi (dk)"
                 value={taxConfigForm.minBillingMinutes}
                 onChange={(event) => setTaxConfigForm((prev) => ({ ...prev, minBillingMinutes: event.target.value }))}
                 placeholder="En az faturalama süresi (dk)"
               />
-              <Input
+              <Input aria-label="Yuvarlama dakika"
                 value={taxConfigForm.billingRoundingMinutes}
                 onChange={(event) =>
                   setTaxConfigForm((prev) => ({ ...prev, billingRoundingMinutes: event.target.value }))
@@ -2378,7 +2396,7 @@ export function TimeBillingCollectionPage() {
             <div className="space-y-3 rounded-xl border border-[var(--main-border,var(--border))] p-3">
               <p className="text-sm font-semibold text-[var(--text)]">Dönemsel Vergi Özeti Üret</p>
               <div className="grid gap-3 md:grid-cols-3">
-                <select
+                <select aria-label="Dönem türü"
                   value={taxSummaryForm.periodType}
                   onChange={(event) =>
                     setTaxSummaryForm((prev) => ({ ...prev, periodType: event.target.value as FinanceTaxSummary['periodType'] }))
@@ -2389,12 +2407,12 @@ export function TimeBillingCollectionPage() {
                   <option value="quarterly">Çeyreklik</option>
                   <option value="yearly">Yıllık</option>
                 </select>
-                <Input
+                <Input aria-label="Dönem başlangıcı"
                   type="date"
                   value={taxSummaryForm.periodStart}
                   onChange={(event) => setTaxSummaryForm((prev) => ({ ...prev, periodStart: event.target.value }))}
                 />
-                <Input
+                <Input aria-label="Dönem bitişi"
                   type="date"
                   value={taxSummaryForm.periodEnd}
                   onChange={(event) => setTaxSummaryForm((prev) => ({ ...prev, periodEnd: event.target.value }))}

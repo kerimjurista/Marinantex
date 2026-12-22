@@ -163,8 +163,11 @@ export async function GET(request: Request) {
     const counts = itemsOnly
       ? null
       : Promise.all(
-          ['open', 'in_progress', 'closed', 'archived'].map(async (status) => {
-            let query = supabase.from('cases').select('id', { count: 'exact', head: true }).eq('status', status);
+          ['open', 'in_progress', 'closed', 'archived', 'trashed'].map(async (kind) => {
+            let query = supabase.from('cases').select('id', { count: 'exact', head: true });
+            // Çöp kutusundaki dosya "archived" durumundadır; "Tüm Dosyalar" listesi gibi sayaçlar da onu saymaz.
+            if (kind === 'trashed') query = query.contains('tags', ['__lex_trash__']);
+            else query = query.eq('status', kind).or('tags.is.null,tags.not.cs.{__lex_trash__}');
             if (role === 'lawyer') query = query.eq('lawyer_id', actorId);
             else if (scopedLawyerIds) query = query.in('lawyer_id', scopedLawyerIds);
             const result = await query;
@@ -176,11 +179,11 @@ export async function GET(request: Request) {
       if (!counts) return Response.json({ items });
       const values = await counts;
       if (!values) return Response.json({ error: 'Dosya sayıları alınamadı.' }, { status: 500 });
-      const [open, inProgress, closed, archived] = values;
+      const [open, inProgress, closed, archived, trashed] = values;
       return Response.json({
         items,
         pagination: { page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)) },
-        stats: { open, inProgress, closed, archived, total: open + inProgress + closed + archived },
+        stats: { open, inProgress, closed, archived, trashed, total: open + inProgress + closed + archived },
       });
     }
 

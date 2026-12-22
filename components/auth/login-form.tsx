@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import type { Route } from 'next';
 import type { UrlObject } from 'url';
 import { Input } from '@/components/ui/input';
+import { useFieldErrors } from '@/components/ui/field-errors';
 import { Button } from '@/components/ui/button';
 import { loginAction } from '@/app/(auth)/actions';
 import type { ActionResult } from '@/types';
@@ -49,6 +50,18 @@ export function LoginForm({ nextPath }: LoginFormProps) {
   const [passwordValue, setPasswordValue] = useState('');
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
   const [capsLockOn, setCapsLockOn] = useState(false);
+  const problems = useFieldErrors();
+  // Sunucu hatası bilgilerle ilgiliyse iki alana da bağlanır ve odak e-postaya döner.
+  const wrongLogin = /şifre|e-posta/i.test(state.error ?? '');
+  const field = (name: string) => {
+    const own = problems.field(name);
+    return !own['aria-invalid'] && wrongLogin && !isPending
+      ? { ...own, 'aria-invalid': true, 'aria-describedby': 'login-error' }
+      : own;
+  };
+  useEffect(() => {
+    if (/şifre|e-posta/i.test(state.error ?? '')) document.querySelector<HTMLElement>('form [name="email"]')?.focus();
+  }, [state]);
 
   const forgotPasswordHref: UrlObject = { pathname: '/forgot-password', query: { next: nextPath } };
 
@@ -82,16 +95,27 @@ export function LoginForm({ nextPath }: LoginFormProps) {
   return (
     <form
       action={formAction}
+      noValidate
       className="space-y-3"
       onSubmit={(event) => {
         const formData = new FormData(event.currentTarget);
         const email = String(formData.get('email') ?? '').trim();
         const password = String(formData.get('password') ?? '');
-        submittedCredentialsRef.current = email && password ? { email, password } : null;
+        if (
+          problems.check({
+            email: !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && 'Geçerli bir e-posta adresi girin.',
+            password: !password && 'Şifrenizi girin.',
+          })
+        ) {
+          event.preventDefault();
+          return;
+        }
+        submittedCredentialsRef.current = { email, password };
       }}
     >
       <Input
         name="email"
+        {...field('email')}
         type="email"
         aria-label="E-posta"
         autoComplete="username"
@@ -100,10 +124,12 @@ export function LoginForm({ nextPath }: LoginFormProps) {
         onChange={(event) => setEmailValue(event.target.value)}
         required
       />
+      {problems.message('email')}
       <div className="space-y-2">
         <div className="relative">
           <Input
             name="password"
+            {...field('password')}
             aria-label="Şifre"
             autoComplete="current-password"
             type={isPasswordVisible ? 'text' : 'password'}
@@ -128,6 +154,7 @@ export function LoginForm({ nextPath }: LoginFormProps) {
             {isPasswordVisible ? 'Gizle' : 'Göster'}
           </button>
         </div>
+        {problems.message('password')}
         {capsLockOn ? (
           <p className="text-xs text-[var(--warning)]">Caps Lock açık olabilir, şifrenizi kontrol edin.</p>
         ) : null}
@@ -140,7 +167,7 @@ export function LoginForm({ nextPath }: LoginFormProps) {
       <input type="hidden" name="nextPath" value={nextPath ?? ''} />
 
       {state.error ? (
-        <p role="alert" className="text-sm text-[var(--warning)]">
+        <p id="login-error" role="alert" className="field-error text-sm">
           {state.error}
         </p>
       ) : null}

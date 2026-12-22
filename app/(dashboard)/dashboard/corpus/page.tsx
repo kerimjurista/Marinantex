@@ -368,7 +368,7 @@ export default function CorpusPage() {
   }
 
   return (
-    <main className="space-y-4">
+    <div className="space-y-4">
       <Card className="border-slate-200 shadow-sm">
         <CardHeader>
           <CardTitle>Corpus Yönetimi (Admin)</CardTitle>
@@ -390,7 +390,7 @@ export default function CorpusPage() {
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-3">
             <div className="grid gap-3 md:grid-cols-2">
-              <Input
+              <Input aria-label="Kaynak başlığı (zorunlu)"
                 placeholder="Kaynak başlığı (zorunlu)"
                 value={sourceTitle}
                 onChange={(event) => setSourceTitle(event.target.value)}
@@ -398,7 +398,7 @@ export default function CorpusPage() {
                 required
               />
 
-              <select
+              <select aria-label="Kaynak türü"
                 value={sourceType}
                 onChange={(event) => setSourceType(event.target.value as CorpusSourceType)}
                 disabled={isSubmitting}
@@ -410,37 +410,37 @@ export default function CorpusPage() {
                 <option value="internal_note">İç Not</option>
               </select>
 
-              <Input
+              <Input aria-label="Atıf"
                 placeholder="Atıf (opsiyonel)"
                 value={citation}
                 onChange={(event) => setCitation(event.target.value)}
                 disabled={isSubmitting}
               />
-              <Input
+              <Input aria-label="Norm hiyerarşisi"
                 placeholder="Norm hiyerarşisi (opsiyonel)"
                 value={normHierarchy}
                 onChange={(event) => setNormHierarchy(event.target.value)}
                 disabled={isSubmitting}
               />
-              <Input
+              <Input aria-label="Mahkeme seviyesi"
                 placeholder="Mahkeme seviyesi (opsiyonel)"
                 value={courtLevel}
                 onChange={(event) => setCourtLevel(event.target.value)}
                 disabled={isSubmitting}
               />
-              <Input
+              <Input aria-label="Case UUID"
                 placeholder="Case UUID (opsiyonel)"
                 value={caseId}
                 onChange={(event) => setCaseId(event.target.value)}
                 disabled={isSubmitting}
               />
-              <Input
+              <Input aria-label="source_url override"
                 placeholder="source_url override (opsiyonel)"
                 value={sourceUrl}
                 onChange={(event) => setSourceUrl(event.target.value)}
                 disabled={isSubmitting}
               />
-              <Input
+              <Input aria-label="Dosya seç"
                 type="file"
                 accept=".pdf,.txt,.md,.rtf,.csv,.json,.xml,.html,.htm,.log"
                 disabled={isSubmitting}
@@ -451,7 +451,7 @@ export default function CorpusPage() {
               />
             </div>
 
-            <textarea
+            <textarea aria-label="Raw text (opsiyonel, dosya seçmediysen zorunlu)"
               value={rawText}
               onChange={(event) => setRawText(event.target.value)}
               rows={8}
@@ -493,7 +493,7 @@ export default function CorpusPage() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <CardTitle>Corpus Kayıtları</CardTitle>
             <div className="flex items-center gap-2">
-              <Input
+              <Input aria-label="Kayıt ara"
                 placeholder="Kayıt ara..."
                 value={listQuery}
                 onChange={(event) => setListQuery(event.target.value)}
@@ -547,7 +547,7 @@ export default function CorpusPage() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <CardTitle>RAG v3 Human Review Queue</CardTitle>
             <div className="flex items-center gap-2">
-              <select
+              <select aria-label="İnceleme durumu"
                 value={reviewStatusFilter}
                 onChange={(event) => setReviewStatusFilter(event.target.value as ReviewQueueFilterStatus)}
                 className="flex h-10 rounded-md border border-input bg-white px-3 py-2 text-sm text-slate-700"
@@ -615,26 +615,26 @@ export default function CorpusPage() {
                     ) : (
                       <div className="mt-3 space-y-2">
                         <div className="grid gap-2 md:grid-cols-3">
-                          <Input
+                          <Input aria-label="SLA (dakika)"
                             value={draft.sla_minutes}
                             onChange={(event) => updateReviewDraft(ticket.id, { sla_minutes: event.target.value })}
                             placeholder="SLA (dakika)"
                             disabled={isBusy}
                           />
-                          <Input
+                          <Input aria-label="closure_code"
                             value={draft.closure_code}
                             onChange={(event) => updateReviewDraft(ticket.id, { closure_code: event.target.value })}
                             placeholder="closure_code"
                             disabled={isBusy}
                           />
-                          <Input
+                          <Input aria-label="escalation_reason"
                             value={draft.escalation_reason}
                             onChange={(event) => updateReviewDraft(ticket.id, { escalation_reason: event.target.value })}
                             placeholder="escalation_reason (opsiyonel)"
                             disabled={isBusy}
                           />
                         </div>
-                        <textarea
+                        <textarea aria-label="reviewer_feedback (close için zorunlu)"
                           value={draft.reviewer_feedback}
                           onChange={(event) => updateReviewDraft(ticket.id, { reviewer_feedback: event.target.value })}
                           rows={3}
@@ -662,6 +662,6 @@ export default function CorpusPage() {
           )}
         </CardContent>
       </Card>
-    </main>
+    </div>
   );
 }

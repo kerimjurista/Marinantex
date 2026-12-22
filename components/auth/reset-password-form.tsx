@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import type { Route } from 'next';
 import { Input } from '@/components/ui/input';
+import { useFieldErrors } from '@/components/ui/field-errors';
 import { Button } from '@/components/ui/button';
 import { createClient as createSupabaseClient } from '@/utils/supabase/client';
 
@@ -89,19 +90,17 @@ export function ResetPasswordForm({ expectedRole, nextPath }: ResetPasswordFormP
     };
   }, []);
 
+  const problems = useFieldErrors();
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setMessage(null);
 
-    if (password.length < 8) {
-      setMessage('Şifre en az 8 karakter olmalıdır.');
-      return;
-    }
-
-    if (password !== confirmPassword) {
-      setMessage('Şifre tekrarı uyuşmuyor.');
-      return;
-    }
+    if (
+      problems.check({
+        password: password.length < 8 && 'Şifre en az 8 karakter olmalıdır.',
+        confirm: password !== confirmPassword && 'Şifre tekrarı uyuşmuyor.',
+      })
+    ) return;
 
     setIsPending(true);
 
@@ -140,8 +139,8 @@ export function ResetPasswordForm({ expectedRole, nextPath }: ResetPasswordFormP
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-3">
-      <Input
+    <form noValidate onSubmit={handleSubmit} className="space-y-3">
+      <Input aria-label="Yeni şifre" {...problems.field('password')}
         name="password"
         type="password"
         placeholder="Yeni şifre"
@@ -152,8 +151,9 @@ export function ResetPasswordForm({ expectedRole, nextPath }: ResetPasswordFormP
         minLength={8}
         required
       />
+      {problems.message('password')}
       {password.length > 0 ? <p className={`text-xs ${passwordStrength.tone}`}>{passwordStrength.label}</p> : null}
-      <Input
+      <Input aria-label="Yeni şifre (tekrar)" {...problems.field('confirm')}
         name="confirmPassword"
         type="password"
         placeholder="Yeni şifre (tekrar)"
@@ -164,8 +164,9 @@ export function ResetPasswordForm({ expectedRole, nextPath }: ResetPasswordFormP
         minLength={8}
         required
       />
+      {problems.message('confirm')}
       {capsLockOn ? <p className="text-xs text-[var(--warning)]">Caps Lock açık olabilir, şifrenizi kontrol edin.</p> : null}
-      {message ? <p className="text-sm text-[var(--main-muted,var(--secondary))]">{message}</p> : null}
+      {message ? <p role="status" className="text-sm text-[var(--main-muted,var(--secondary))]">{message}</p> : null}
       <Button type="submit" className="auth-cta w-full" disabled={isPending || hasSession === null}>
         {isPending ? 'Güncelleniyor...' : 'Şifreyi Güncelle'}
       </Button>

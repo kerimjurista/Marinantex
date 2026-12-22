@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { useFieldErrors } from '@/components/ui/field-errors';
 import { Button } from '@/components/ui/button';
 
 type InviteItem = {
@@ -46,12 +47,10 @@ export default function InvitesPage() {
     });
   }, []);
 
+  const problems = useFieldErrors();
   async function handleCreateInvite(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      setMessage('Geçerli bir e-posta adresi girin.');
-      return;
-    }
+    if (problems.check({ email: !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && 'Geçerli bir e-posta adresi girin.' })) return;
     setIsSubmitting(true);
     setInviteUrl(null);
     setMessage(null);
@@ -91,21 +90,25 @@ export default function InvitesPage() {
   }
 
   return (
-    <main className="space-y-4">
+    <div className="space-y-4">
       <Card>
         <CardHeader>
           <CardTitle>Kullanıcı Davet Et</CardTitle>
         </CardHeader>
         <CardContent>
           <form noValidate onSubmit={handleCreateInvite} className="grid gap-3 md:grid-cols-[1fr_180px_120px_auto]">
-            <Input
-              type="email"
-              placeholder="davetli@ornek.com"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              required
-            />
-            <select
+            <div>
+              <Input aria-label="E-posta"
+                {...problems.field('email')}
+                type="email"
+                placeholder="davetli@ornek.com"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                required
+              />
+              {problems.message('email')}
+            </div>
+            <select aria-label="Davet edilen rol"
               value={targetRole}
               onChange={(event) => setTargetRole(event.target.value as 'lawyer' | 'assistant' | 'client')}
               className="flex h-10 w-full rounded-md border border-input bg-white px-3 py-2 text-sm"
@@ -114,7 +117,7 @@ export default function InvitesPage() {
               <option value="assistant">Asistan</option>
               <option value="lawyer">Avukat</option>
             </select>
-            <Input
+            <Input aria-label="Geçerlilik süresi (gün)"
               type="number"
               min={1}
               max={30}
@@ -173,6 +176,6 @@ export default function InvitesPage() {
           )}
         </CardContent>
       </Card>
-    </main>
+    </div>
   );
 }

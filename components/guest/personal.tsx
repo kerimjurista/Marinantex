@@ -1,5 +1,6 @@
 'use client';
 import { googleSearchUrl, legalSources, type LegalSource } from '@/lib/legal-sources';
+import { useFieldErrors } from '@/components/ui/field-errors';
 import { laws,appealLaw } from '@/lib/hukuk-ai/laws';
 import {todayKey} from '@/lib/date';
 import {Referrals} from './referrals';
@@ -17,6 +18,7 @@ export function Personal({ route }: { route: string }) {
   const g = useGuest()!;
   const id = 'lexlieu.tab.' + route + '.' + (g.memberId || 'guest');
   const [kind,setKind]=useState("Ücret");
+  const problems=useFieldErrors();
   const [rows, setRows] = useState<Row[]>(() => {
     try {
       return JSON.parse(sessionStorage.getItem(id) || '[]');
@@ -73,7 +75,8 @@ export function Personal({ route }: { route: string }) {
           <form noValidate className={billing?'grid gap-x-4 sm:grid-cols-2':''}
             onSubmit={(e) => {
               e.preventDefault();
-              const f = new FormData(e.currentTarget);
+              const form=e.currentTarget;
+              const f = new FormData(form);
               const row = {
                 label: String(f.get('label')).trim(),
                 minutes: Number(f.get('minutes')),
@@ -81,17 +84,21 @@ export function Personal({ route }: { route: string }) {
                 date:String(f.get('date')||''),kind,
                 caseId: String(f.get('caseId') || ''),
               };
-              if (!row.label) {setMessage('Lütfen bir ad veya açıklama girin.');return;}
-              if(billing && (!row.date || (kind==='Ücret'&&(!Number.isInteger(row.minutes)||row.minutes<1)) || !f.get('amount') || !e.currentTarget.checkValidity())){
-                setMessage('Tarihi, tutarı ve ücret için çalışma süresini kontrol edin.');return;
-              }
+              const valid=(name:string)=>{const el=form.elements.namedItem(name);return el instanceof HTMLInputElement&&el.validity.valid};
+              if(problems.check({
+                label:!row.label&&(billing?'İş açıklamasını yazın.':profile?'Görünen adı yazın.':'Notunuzu yazın.'),
+                date:billing&&(!row.date||!valid('date'))&&'İşlem tarihini eksiksiz girin.',
+                minutes:billing&&kind==='Ücret'&&(!Number.isInteger(row.minutes)||row.minutes<1||!valid('minutes'))&&'Çalışma süresini dakika olarak, tam sayı girin.',
+                amount:billing&&(!f.get('amount')||!valid('amount'))&&'Tutarı girin.',
+              })){setMessage('');return;}
               if(!save(profile ? [row] : [row, ...rows]))return;setKind("Ücret");if(billing)setMessage("Kayıt bu sekmeye eklendi.");
               e.currentTarget.reset();
             }}
           >
             <label>
               {billing ? 'İş açıklaması' : profile ? 'Görünen ad' : 'Ofis notu'}
-              <input name="label" required maxLength={300} />
+              <input name="label" {...problems.field('label')} required maxLength={300} />
+              {problems.message('label')}
             </label>
             {billing && (
               <>
@@ -105,20 +112,22 @@ export function Personal({ route }: { route: string }) {
                   Kayıt türü
                   <select name="kind" value={kind} onChange={e=>setKind(e.target.value)}>{entryTypes.map(kind=><option key={kind}>{kind}</option>)}</select>
                 </label>
-                <label>İşlem tarihi<input type="date" required name="date" defaultValue={todayKey()}/></label>
+                <label>İşlem tarihi<input type="date" {...problems.field('date')} required name="date" defaultValue={todayKey()}/>{problems.message('date')}</label>
                 {kind==='Ücret'&&<label>
                   Süre (dk)
-                  <input type="number" min={1} name="minutes" required />
+                  <input type="number" {...problems.field('minutes')} min={1} name="minutes" required />
+                  {problems.message('minutes')}
                 </label>}
                 <label>
                   Tutar (₺)
-                  <input type="number" min={0} step="0.01" name="amount" required />
+                  <input type="number" {...problems.field('amount')} min={0} step="0.01" name="amount" required />
+                  {problems.message('amount')}
                 </label>
               </>
             )}
             <button className={billing?"mt-3 sm:col-span-2":""}>Kaydet</button>
           </form>
-          {billing&&<><h3 className="mt-6 font-semibold">İşlem geçmişi · {rows.length}</h3>{!rows.length&&<p>Henüz işlem kaydedilmedi.</p>}</>}
+          {billing&&<><h2 className="folio-sub mt-6 font-semibold">İşlem geçmişi · {rows.length}</h2>{!rows.length&&<p>Henüz işlem kaydedilmedi.</p>}</>}
           {rows.map((r, i) => (
             <div className="flex flex-wrap items-center justify-between gap-2 border-b py-3" key={i}>
               <span className="min-w-0 grow basis-48">
@@ -165,10 +174,10 @@ export function PublicSearch() {
       </form>
       {!term&&<div className="flex flex-wrap items-center gap-2 py-3"><span className="text-sm">Örnek aramalar:</span>{excerpts.map(item=><button type="button" className="folio-secondary" key={item.url} onClick={()=>setQuery(item.title)}>{item.title}</button>)}</div>}
       {term && <>
-        <h3 className="font-semibold">Yerel mevzuat kesitleri · {matches.length} sonuç</h3>
+        <h2 className="folio-sub font-semibold">Yerel mevzuat kesitleri · {matches.length} sonuç</h2>
         {!matches.length && <p>Yerel kesitlerde eşleşme bulunamadı. Kurum aramasını deneyin.</p>}
         {matches.map(item=><a key={item.url} target="_blank" rel="noreferrer" href={item.url}>{item.title} · {item.snippet}</a>)}
-        <h3 className="mt-6 font-semibold">Kurum sitelerinde ara</h3>
+        <h2 className="folio-sub mt-6 font-semibold">Kurum sitelerinde ara</h2>
         {portals.map(site=><a key={site.url} target="_blank" rel="noopener noreferrer" href={link(site)}>{site.name} · “{term}” ↗</a>)}
       </>}
     </section>

@@ -36,8 +36,8 @@ export function OnboardingForm({ nextPath, lockedRole }: OnboardingFormProps) {
 
   return (
     <form action={formAction} className="space-y-3">
-      <Input name="fullName" placeholder="Ad Soyad" required minLength={2} maxLength={120} />
-      <Input
+      <Input aria-label="Ad Soyad" name="fullName" placeholder="Ad Soyad" required minLength={2} maxLength={120} />
+      <Input aria-label="Telefon"
         name="phone"
         type="tel"
         inputMode="tel"
@@ -56,7 +56,7 @@ export function OnboardingForm({ nextPath, lockedRole }: OnboardingFormProps) {
           </div>
         </div>
       ) : (
-        <select
+        <select aria-label="Rol"
           name="role"
           className="h-10 w-full rounded-md border border-[var(--main-border,var(--border))] bg-[color-mix(in_srgb,var(--main-surface-3,var(--surface)),transparent_4%)] px-3 text-sm"
           required
@@ -69,7 +69,7 @@ export function OnboardingForm({ nextPath, lockedRole }: OnboardingFormProps) {
       )}
       <input type="hidden" name="nextPath" value={nextPath ?? ''} />
 
-      {state.error ? <p className="text-sm text-orange-600">{state.error}</p> : null}
+      {state.error ? <p role="alert" className="field-error text-sm">{state.error}</p> : null}
 
       <Button type="submit" className="auth-cta w-full" disabled={isPending}>
         {isPending ? 'Kaydediliyor...' : 'Devam Et'}

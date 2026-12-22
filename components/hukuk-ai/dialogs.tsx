@@ -1,3 +1,4 @@
+import { useReturnFocus } from '@/components/ui/workspace-dialog';
 import { useEffect, useRef, useState } from 'react';
 
 export function Permission({
@@ -16,6 +17,7 @@ export function Permission({
   initial: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  useReturnFocus();
   const [allow, setAllow] = useState(initial);
   useEffect(() => {
     dialog.current?.showModal();
@@ -69,6 +71,7 @@ export function Permission({
 
 export function PdfEditor({ initial, close }: { initial: string; close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  useReturnFocus();
   const [title, setTitle] = useState('Noblerai');
   const [text, setText] = useState(() =>
     initial

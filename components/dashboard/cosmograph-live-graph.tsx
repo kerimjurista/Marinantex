@@ -490,7 +490,7 @@ export function CosmographLiveGraph({ caseId }: { caseId: string }) {
           <div className="mb-3 grid gap-2 md:grid-cols-[1fr_220px]">
             <div>
               <p className="mb-1 text-xs font-medium text-slate-600">Zaman Kaydırıcı (Factual Date)</p>
-              <input
+              <input aria-label="Zaman çizgisi"
                 type="range"
                 min={0}
                 max={Math.max(0, timelineDates.length - 1)}
@@ -505,7 +505,7 @@ export function CosmographLiveGraph({ caseId }: { caseId: string }) {
             </div>
             <div>
               <p className="mb-1 text-xs font-medium text-slate-600">NLI Overlay</p>
-              <select
+              <select aria-label="İlişki türü"
                 value={relationFilter}
                 onChange={(event) => setRelationFilter(event.target.value as RelationFilter)}
                 className="flex h-10 w-full rounded-md border border-input bg-white px-3 py-2 text-sm"
@@ -521,12 +521,12 @@ export function CosmographLiveGraph({ caseId }: { caseId: string }) {
           <div className="mb-3 rounded-md border border-border p-2">
             <p className="mb-2 text-xs font-semibold text-slate-700">Aday Filtreleme (Maliyet Kontrolü)</p>
             <div className="grid gap-2 md:grid-cols-[1fr_1fr_auto]">
-              <Input
+              <Input aria-label="Min benzerlik (0-1)"
                 value={pendingMinSimilarity}
                 onChange={(event) => setPendingMinSimilarity(event.target.value)}
                 placeholder="Min benzerlik (0-1)"
               />
-              <Input
+              <Input aria-label="Maks kenar"
                 value={pendingMaxEdges}
                 onChange={(event) => setPendingMaxEdges(event.target.value)}
                 placeholder="Maks kenar"
@@ -543,7 +543,7 @@ export function CosmographLiveGraph({ caseId }: { caseId: string }) {
           <div className="mb-3 grid gap-2 md:grid-cols-[1fr_auto]">
             <div>
               <p className="mb-1 text-xs font-medium text-slate-600">Katman Dışa Aktar (CSV)</p>
-              <select
+              <select aria-label="Dışa aktarma katmanı"
                 value={exportLayer}
                 onChange={(event) => setExportLayer(event.target.value as RelationFilter)}
                 className="flex h-10 w-full rounded-md border border-input bg-white px-3 py-2 text-sm"
@@ -680,7 +680,7 @@ export function CosmographLiveGraph({ caseId }: { caseId: string }) {
           <div className="mt-3 rounded-md border border-border p-2">
             <p className="mb-2 text-xs font-semibold text-slate-700">Komşuluk Sorgusu (Lazy Fetch)</p>
             <div className="flex gap-2">
-              <Input
+              <Input aria-label="Düğüm ID"
                 value={lookupNodeId}
                 onChange={(event) => setLookupNodeId(event.target.value)}
                 placeholder="Düğüm ID"

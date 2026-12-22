@@ -22,9 +22,9 @@ export function NobleraiPreferences({ owner }: { owner: string }) {
   return (
     <section className="space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 className="flex items-center gap-2 text-lg font-semibold">
+        <h2 className="flex items-center gap-2 text-lg font-semibold">
           <PenTool size={19} /> Noblerai tercihleri
-        </h3>
+        </h2>
         <button
           type="button"
           className="inline-flex items-center gap-2 text-sm"
