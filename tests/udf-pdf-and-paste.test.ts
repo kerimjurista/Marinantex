@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { cleanBlockStyle, cleanInlineStyle } from "@/apps/web/lib/editor/clipboard";
 import { isUdfFileName, sanitizeBaseName, stripUdfExtension } from "@/apps/web/lib/editor/udf";
 import { importUdfArchive } from "@/apps/web/lib/editor/udf/importUdf";
-import { createUdfPdfDocument } from "@/apps/web/lib/editor/udf/renderPdf";
+import { createUdfPdfDocument, formatPageNumber } from "@/apps/web/lib/editor/udf/renderPdf";
 import { uyapContentXml, zipLikeUyap } from "./fixtures/uyap-udf";
 
 describe("UDF'den PDF'e çevirme", () => {
@@ -14,6 +14,11 @@ describe("UDF'den PDF'e çevirme", () => {
     expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
     expect(pdf.toString("latin1")).toContain("LiberationSerif");
   }, 30_000);
+
+  it("sayfa numarasını UDF'deki gibi yazar", () => {
+    expect(formatPageNumber({ "pageNumber-spec": "BSP32_40", "pageNumber-foreStr": "" }, 1, 2)).toBe("1");
+    expect(formatPageNumber({ "pageNumber-spec": "BSP32_2088", "pageNumber-seperator": "/" }, 1, 2)).toBe("1/2");
+  });
 });
 
 describe("dışarıdan yapıştırma", () => {
