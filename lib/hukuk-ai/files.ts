@@ -1,4 +1,5 @@
 import { sanitize } from './context';
+import { sourceLink } from './export';
 async function ocr(image: File | HTMLCanvasElement) {
   const { createWorker } = await import('tesseract.js');
   const root = location.origin + '/hukuk-ai';
@@ -104,9 +105,12 @@ export async function download(text: string, format: string, title = 'Noblerai')
   if (format === 'pdf')
     blob = await (await import('../petition-wizard/export')).createPetitionPdf(title, text, true);
   else if (format === 'docx') {
-    const { Packer, Document, Paragraph } = await import('docx');
+    const { Packer, Document, Paragraph, ExternalHyperlink, TextRun } = await import('docx');
     blob = await Packer.toBlob(
-      new Document({ sections: [{ children: text.split('\n').map((t) => new Paragraph(t)) }] }),
+      new Document({ sections: [{ children: text.split('\n').map((t) => {
+        const link = sourceLink(t);
+        return new Paragraph(link ? { children: [new ExternalHyperlink({ link: link.url, children: [new TextRun({ text: link.label, style: 'Hyperlink' })] })] } : t);
+      }) }] }),
     );
   } else blob = new Blob(['\uFEFF', text], { type: 'text/plain;charset=utf-8' });
   const link = document.createElement('a');

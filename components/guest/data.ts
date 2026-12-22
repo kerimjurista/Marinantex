@@ -70,6 +70,14 @@ export function sample(): Sample {
       'Vardiya kayıtları dosyaya eklendi.',
     ],
   ].forEach(([fullName, title, task, document, note], i) => {
+    const [tag, partyType, contactName, mail] = (
+      [
+        ['Alacak', 'plaintiff', 'Ada Örnek', 'mavi.kiyi'],
+        ['Fikrî haklar', 'defendant', 'Umut Örnek', 'bulut.adasi'],
+        ['Kira', 'plaintiff', 'Derya Örnek', 'mor.yelken'],
+        ['İş hukuku', 'plaintiff', 'Ekin Örnek', 'ipek.ornek'],
+      ] as const
+    )[i];
     const id = 'D-' + (101 + i),
       clientId = 'M-' + (101 + i),
       fileNo = now.getFullYear() + '/' + (104 + i);
@@ -83,6 +91,9 @@ export function sample(): Sample {
       note,
       status: i % 2 ? 'open' : 'in_progress',
       fileNo,
+      lawyer: staff.fullName,
+      tags: [tag],
+      details: { partyType, fullName, contactName, phone: '0555 000 00 0' + (i + 1), email: mail + '@example.com' },
       updatedAt: seedTime,
       lastTaskAt: null,
       lastNoteAt: null,

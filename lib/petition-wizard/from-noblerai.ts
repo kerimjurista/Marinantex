@@ -1,7 +1,8 @@
-import { answerSections, readReview, structuredReview } from '@/lib/hukuk-ai/review';
+import { readReview, structuredReview } from '@/lib/hukuk-ai/review';
 import { citations } from '@/lib/hukuk-ai/markdown';
 import { modes } from '@/lib/hukuk-ai/context';
-import { stripNotices, unverified } from '@/lib/hukuk-ai/guard';
+import { stripNotices } from '@/lib/hukuk-ai/guard';
+import { plain } from '@/lib/hukuk-ai/export';
 import type { PetitionGenerateInput } from './types';
 
 // Aktarım yalnız sekme oturumunda (sessionStorage) tutulur; yanıt metni URL'ye yazılmaz.
@@ -29,25 +30,9 @@ export const transferLabels: Record<keyof Fields, string> = {
 };
 
 const lower = (text: string) => text.toLocaleLowerCase('tr-TR');
-const plain = (text: string) =>
-  text
-    .replaceAll(unverified, '(doğrulanmadı — resmî kaynaktan teyit edin)')
-    .replace(/^\s*#{1,6}\s+/gm, '')
-    .replace(/\*\*([^*]+)\*\*/g, '$1')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
 const items = (text: string) =>
   plain(text).split('\n').map((line) => line.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, '').trim()).filter(Boolean);
 const clip = (text: string, max: number) => (text.length > max ? text.slice(0, max - 1).trimEnd() + '…' : text);
-
-// Aktarılan yanıtın tamamı, sohbetteki bölüm adlarıyla düz metin olarak.
-export function transferText(text: string): string {
-  const body = stripNotices(text).body;
-  if (!structuredReview(body)) return plain(body);
-  const [analysis, dates, risks, missing, law, rulings] = readReview(body);
-  const parts = [analysis, [law, rulings].filter(Boolean).join('\n'), risks, [missing, dates].filter(Boolean).join('\n')];
-  return answerSections.map((name, i) => parts[i] && name + '\n' + plain(parts[i]).replace(/^[-*]\s+/gm, '• ')).filter(Boolean).join('\n\n');
-}
 
 function petitionType(text: string): string {
   const q = lower(text);

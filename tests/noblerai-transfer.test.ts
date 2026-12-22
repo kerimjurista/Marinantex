@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
-import { petitionFromAnswer, readTransfer, transferText } from '../lib/petition-wizard/from-noblerai';
+import { petitionFromAnswer, readTransfer } from '../lib/petition-wizard/from-noblerai';
 import { detectedDates, structuredReview } from '../lib/hukuk-ai/review';
+import { exportText, sourceLink } from '../lib/hukuk-ai/export';
 import { renderAnswer, rulings } from '../lib/hukuk-ai/markdown';
 
 const answer = `### Hukuki değerlendirme
@@ -56,11 +57,17 @@ it('accepts only the matching transfer record', () => {
   expect(readTransfer(raw, 'a')?.text).toBe('x');
   for (const [r, id] of [[raw, 'b'], [raw, null], [null, 'a'], ['{', 'a']] as const) expect(readTransfer(r, id)).toBeNull();
 });
-it('uses the chat section names in the transferred text', () => {
+it('uses the chat section names and labelled links in exports', () => {
   expect(structuredReview(answer)).toBe(true);
-  const text = transferText(answer);
+  const text = exportText(answer);
   expect(text.match(/^(?:Kısa cevap|Dayanak|Riskler|Sonraki adım)$/gm)).toEqual(['Kısa cevap', 'Dayanak', 'Riskler', 'Sonraki adım']);
-  expect(text).not.toContain('Hukuki değerlendirme');
+  expect(text).not.toMatch(/Hukuki değerlendirme|Önemli tarihler|Eksik bilgiler$/m);
+  expect(text).toContain('\nYargıtay: https://karararama.yargitay.gov.tr/');
+  expect(text).not.toMatch(/^\s*https?:/m);
+  expect(sourceLink('Yargıtay: https://karararama.yargitay.gov.tr/')?.label).toBe('Yargıtay');
+  expect(sourceLink('Adres: https://example.com/')).toBeNull();
+  // Boş bölümler de başlığını korur.
+  expect(exportText('### Hukuki değerlendirme\nYanıt.').match(/^(?:Kısa cevap|Dayanak|Riskler|Sonraki adım)$/gm)).toHaveLength(4);
 });
 it('lists dates and rulings without repeating sentences', () => {
   expect(detectedDates('On yıllık süre, 15 gündür. 12 Ocak 2026 ve 01.02.2026. Bir ayrım, bir gündem.')).toEqual(['On yıl', '15 gün', '12 Ocak 2026', '01.02.2026']);

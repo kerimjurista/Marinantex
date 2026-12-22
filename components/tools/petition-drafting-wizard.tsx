@@ -31,7 +31,8 @@ import {
   maskSensitiveText,
   normalizePetitionInput,
 } from '@/lib/petition-wizard/engine';
-import { petitionFromAnswer, readTransfer, transferKey, transferLabels, transferText } from '@/lib/petition-wizard/from-noblerai';
+import { petitionFromAnswer, readTransfer, transferKey, transferLabels } from '@/lib/petition-wizard/from-noblerai';
+import { answerText } from '@/lib/hukuk-ai/export';
 import {
   petitionWorkspaceSchema,
   petitionGenerateOutputSchema,
@@ -454,10 +455,11 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
   );
 
   const status = useMemo(() => {
-    if (!displayedDraftText.trim()) {
+    const incomplete = !normalized.subject || !normalized.event_summary || combinedMissing.length > 0;
+    if (!displayedDraftText.trim() || (incomplete && !showMissing)) {
       return { label: 'Taslak', badgeClass: 'border-slate-300 bg-slate-100 text-slate-700' };
     }
-    if (!normalized.subject || !normalized.event_summary || combinedMissing.length > 0) {
+    if (incomplete) {
       return { label: 'Eksik bilgi var', badgeClass: 'border-amber-200 bg-amber-50 text-amber-900' };
     }
     if (combinedWarnings.length > 0) {
@@ -478,14 +480,15 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
     hasUnsavedChanges,
     lastSavedAt,
     normalized.signer_name,
+    showMissing,
   ]);
   const visibleMissing = useMemo(
     () => (showMissing ? combinedMissing : []).filter((item) => !ignoredIssues.includes(`missing:${item}`)),
     [combinedMissing, ignoredIssues, showMissing],
   );
   const visibleWarnings = useMemo(
-    () => combinedWarnings.filter((item) => !ignoredIssues.includes(`warning:${item}`)),
-    [combinedWarnings, ignoredIssues],
+    () => (showMissing ? combinedWarnings : []).filter((item) => !ignoredIssues.includes(`warning:${item}`)),
+    [combinedWarnings, ignoredIssues, showMissing],
   );
 
   const persistWorkspace = useCallback((silent = false): boolean => {
@@ -1007,7 +1010,7 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
       {imported && <details className="rounded-xl border border-[var(--border)] bg-[color-mix(in_srgb,var(--surface),var(--primary)_8%)] px-3 py-2 text-sm">
         <summary className="cursor-pointer">Noblerai yanıtından aktarıldı · {TRANSFER_DATE.format(imported.at)} · Doldurulan alanlar: {imported.fields.join(', ')}</summary>
         <p className="mt-2">Aktarılan bilgileri ve atıfları kontrol edin. Yanıtın tamamı:</p>
-        <p className="whitespace-pre-wrap">{transferText(imported.text)}</p>
+        <p className="whitespace-pre-wrap">{answerText(imported.text)}</p>
       </details>}
       <dialog ref={replaceDialog} aria-labelledby="draft-replace-heading" className="m-auto w-[min(92vw,26rem)] rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 text-[var(--text)] backdrop:bg-black/50">
         <h2 id="draft-replace-heading" className="text-lg font-semibold">Taslağı yenilemek istiyor musunuz?</h2>
@@ -1610,8 +1613,8 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
                 </div>
               ) : null}
 
-              <div className={cn('grid gap-3', showMissing && 'xl:grid-cols-2')}>
-                {showMissing && <Card className="border-[var(--border)]">
+              {showMissing && <div className="grid gap-3 xl:grid-cols-2">
+                <Card className="border-[var(--border)]">
                   <CardHeader className="pb-2">
                     <CardTitle className="text-base">Eksik Bilgi Uyarıları</CardTitle>
                   </CardHeader>
@@ -1629,7 +1632,7 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
                       </ul>
                     )}
                   </CardContent>
-                </Card>}
+                </Card>
 
                 <Card className="border-[var(--border)]">
                   <CardHeader className="pb-2">
@@ -1647,10 +1650,10 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
                     )}
                   </CardContent>
                 </Card>
-              </div>
+              </div>}
 
               <div className="rounded-xl border border-[var(--border)] bg-[color-mix(in_srgb,var(--surface),var(--primary)_5%)] px-3 py-2 text-xs text-[var(--secondary)]">
-                {collectGuardrailWarnings(normalized)
+                {(showMissing ? collectGuardrailWarnings(normalized) : [])
                   .slice(0, 1)
                   .map((item) => (
                     <p key={item}>{item}</p>
@@ -1778,7 +1781,11 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
 
               {rightTab === 'control' ? (
                 <div className="space-y-2">
-                  {visibleMissing.length === 0 && visibleWarnings.length === 0 ? (
+                  {!showMissing ? (
+                    <p className="rounded-lg border border-[var(--border)] px-3 py-2 text-xs text-[var(--secondary)]">
+                      Kontrol sonuçları “İleri” veya “Hızlı Taslak” sonrasında burada görünür.
+                    </p>
+                  ) : visibleMissing.length === 0 && visibleWarnings.length === 0 ? (
                     <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-700">
                       Kontrol listesinde aktif hata yok.
                     </p>
