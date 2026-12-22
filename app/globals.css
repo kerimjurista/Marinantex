@@ -2220,7 +2220,7 @@ html[data-theme=dark-mode] .lex-workspace :is(.text-slate-900,.text-slate-800,.t
 .folio button{padding:12px;background:#1a4447;color:white;border-radius:9px}
 .folio nav[aria-label="Ofis bölümleri"] button{border:1px solid var(--border);background:var(--surface);color:var(--text)}
 .folio nav[aria-label="Ofis bölümleri"] button[aria-pressed=true]{background:#174e49;color:white;border-color:#174e49;font-weight:700;box-shadow:inset 0 -3px #5cc5b0}
-@media(max-width:767px){.lex-workspace main{overflow-wrap:anywhere}.lex-workspace table{overflow-wrap:normal}.lex-bubble:not(:has([aria-expanded=true])){left:0!important;top:auto!important;bottom:6px;transform:scale(.78);transform-origin:left bottom}}
+@media(max-width:767px){.lex-workspace main{overflow-wrap:anywhere}.lex-workspace table{overflow-wrap:normal}.lex-bubble:not(:has([aria-expanded=true])){left:0!important;top:auto!important;bottom:56px;transform:scale(.78);transform-origin:left bottom}}
 .lex-workspace aside nav a{gap:12px;border-radius:10px;font-weight:550}
 .lex-workspace aside nav a[aria-current=page]{background:#1a4447;color:white;border-color:#1a4447;box-shadow:none}
 .lex-workspace aside nav a[aria-current=page] svg{color:white}
