@@ -6,6 +6,9 @@ import { caution, sanitizeCitations, stripNotices, unverified } from './guard';
 import { citations } from './markdown';
 import { askAuthority, askTarget } from './petition-guard';
 import { structuredReview } from './review';
+import { maskText, type Vault } from './pseudonyms';
+import { restoreBlocks } from './restore';
+import { tagsIn } from './tags';
 
 export type Run = { text: string; bold?: boolean };
 export type Block = { kind: 'heading' | 'paragraph'; center?: boolean; note?: boolean; runs: Run[] };
@@ -57,12 +60,23 @@ export function draftName(turn: Pick<Turn, 'question' | 'mode'>, now: Date | str
     (turn.mode === 'Dilekçe hazırla' ? 'Dilekçe taslağı' : turn.mode === 'Belge özetle' ? 'Belge özeti' : 'Noblerai yanıtı');
   return title + ' · ' + formatDateTR(now);
 }
-export function createDraft(turn: Pick<Turn, 'id' | 'question' | 'mode' | 'answer'>, source: string | undefined, now: Date | string = new Date()): Draft {
+/** Maskeli aktarımda künyedeki dosya adı da maskelenir. */
+function maskedSource(name: string, vault: Vault) {
+  const { text } = maskText(name.replace(/_/g, ' '), vault);
+  const tags = [...tagsIn(text)];
+  if (!tags.length) return name;
+  return tags.every((tag) => vault.entities.some((entity) => entity.tag === tag)) ? text : 'yüklenen belge';
+}
+/** real verilirse etiketler gerçek bilgilerle değişir; verilmezse belge maskeli kalır. */
+export type Values = { vault: Vault; real: boolean };
+export function createDraft(turn: Pick<Turn, 'id' | 'question' | 'mode' | 'answer'>, name: string | undefined, now: Date | string = new Date(), values?: Values): Draft {
+  const blocks = answerBlocks(turn.answer);
+  const source = name && values && !values.real ? maskedSource(name, values.vault) : name;
   return {
-    turn: turn.id,
-    name: draftName(turn, now),
+    turn: turn.id + (values ? (values.real ? ':gerçek' : ':maskeli') : ''),
+    name: draftName(turn, now) + (values && !values.real ? ' · maskeli' : ''),
     imprint: ['Noblerai taslağı', formatDateTR(now), source && 'Kaynak: ' + source].filter(Boolean).join(' · '),
-    blocks: answerBlocks(turn.answer),
+    blocks: values?.real ? restoreBlocks(blocks, values.vault) : blocks,
   };
 }
 /** Künye her zaman ilk ve ayrı paragraftır; silinmesi metni etkilemez. */

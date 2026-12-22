@@ -1152,3 +1152,18 @@ html[data-theme='dark-mode'] .hai-markdown .hai-cite-ok {
   .hai .hai-bottom form .hai-formats { display: none; }
 }
 html[data-keyboard] .hai .hai-document :is(.hai-tasks, small) { display: none; }
+
+/* Etiketler: onay ekranı ve geri yerleştirme */
+.hai .hai-sheet .hai-summary { margin: 10px 0; }
+.hai .hai-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; font-size: 14px; }
+.hai .hai-pick select { min-height: 40px; max-width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--text); font-size: 14px; }
+.hai .hai-pick button { min-height: 40px; padding: 6px 14px; border: 1px solid var(--primary); font-weight: 600; }
+.hai .hai-entities > summary { min-height: 40px; }
+.hai .hai-entities ul { max-height: 220px; overflow: auto; }
+.hai .hai-entities li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 6px; border-top: 1px solid var(--line); }
+.hai .hai-sheet .hai-entities li button { width: auto; justify-content: center; white-space: nowrap; }
+.hai .hai-real { background: color-mix(in srgb, var(--primary) 12%, transparent); border-radius: 4px; padding-inline: 2px; }
+.hai .hai-real[data-unsure] { outline: 1px dashed var(--error); }
+.hai .hai-tag-note { margin-top: 8px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; }
+/* Soru kısadır; kutu, belge metni kadar yer kaplamaz. */
+.hai .noblerai-pdf textarea[rows='4'] { min-height: 0; height: auto; }

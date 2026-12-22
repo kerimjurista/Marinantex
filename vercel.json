@@ -1,4 +1,10 @@
 {
   "framework": "nextjs",
+  "git": {
+    "deploymentEnabled": {
+      "codex/*": false,
+      "claude/*": false
+    }
+  },
   "buildCommand": "npx prisma generate --schema prisma/schema.prisma && next build"
 }

@@ -2,7 +2,9 @@ import {caution, sanitizeCitations, stripNotices, unverified} from '@/lib/hukuk-
 import { renderAnswer, citations, rulings, type Citation } from '@/lib/hukuk-ai/markdown';
 import {appealLaw,laws} from '@/lib/hukuk-ai/laws';
 import { legalSources } from '@/lib/legal-sources';
-import { memo, useMemo, useState } from 'react';
+import { createContext, memo, useContext, useMemo, useState } from 'react';
+import type { Vault } from '@/lib/hukuk-ai/pseudonyms';
+import { restoreHtml } from '@/lib/hukuk-ai/restore';
 import type { Source } from '@/lib/hukuk-ai/context';
 const { mevzuat, yargitay, danistay, anayasa, emsal, gazete, rekabet, kvkk } = legalSources;
 const verify = [
@@ -19,9 +21,15 @@ export function Notice({ missing = false }: { missing?: boolean }) {
   </aside>;
 }
 const cited = (text: string) => text.includes(unverified) || /(?:\bm\.|\bmd\.|madde)\s*\d|\d+\.\s*madde|yargıtay|danıştay|dairesi/iu.test(text);
+/** Verildiğinde yalnız ekrandaki görünüm değişir; yanıt metni etiketli kalır. */
+export const RealValues = createContext<Vault | null>(null);
 export const Answer = memo(function Answer({ text, bare = false, labels = false }: { text: string; bare?: boolean; labels?: boolean }) {
   const { body, found } = useMemo(() => stripNotices(sanitizeCitations(text)), [text]);
-  const html = useMemo(() => renderAnswer(body, labels), [body, labels]);
+  const vault = useContext(RealValues);
+  const html = useMemo(() => {
+    const rendered = renderAnswer(body, labels);
+    return vault ? restoreHtml(rendered, vault) : rendered;
+  }, [body, labels, vault]);
   return <>{!bare && (found || cited(body)) && <Notice missing={found && !body} />}{body && <div className="hai-markdown" dangerouslySetInnerHTML={{ __html: html }} />}</>;
 });
 export function Sources({ items }: { items: Source[] }) {

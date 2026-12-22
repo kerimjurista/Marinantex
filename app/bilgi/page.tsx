@@ -71,6 +71,14 @@ export default function Info() {
             Google Gemini koşulları
           </a>
         </p>
+        <p>
+          Noblerai’ye eklediğiniz belge ve yazdığınız soru gönderilmeden önce cihazınızda maskelenir. Kişi ve
+          şirket adları, kimlik numaraları, IBAN, telefon, e-posta, adres ve dosya numaraları aranır, bulunanların
+          yerine [KİŞİ-1] gibi numaralı etiketler yazılır. Maskeleme bazı bilgileri kaçırabilir veya genel bir
+          ifadeyi gereksiz yere maskeleyebilir. Bu yüzden metni göndermeden önce okuyun. Etiketlerin karşılıkları
+          yalnızca açık sekmenin belleğinde tutulur, Lexlieu’ya gönderilmez ve sayfa yenilendiğinde silinir.
+          Gerçek bilgilerle kaydettiğiniz veya düzenlediğiniz belgeler ise bu bilgilerle saklanır.
+        </p>
       </Card>
       <Card className="mb-5 p-5 sm:p-8">
         <h2 id="cerez">Çerez Aydınlatma Metni</h2>
