@@ -12,6 +12,7 @@ import type {
   UdfSource,
 } from "./types";
 import { resolveImageSize } from "./imageSize";
+import { defaultListAttrs } from "./listFormat";
 import { hexToJavaColor, pxToPt } from "./units";
 
 /** Eski uygulama biçiminde boş paragrafı gösteren karakter; yalnızca okurken kullanılır. */
@@ -70,8 +71,17 @@ function styleAttrs(style: InlineStyle): string {
   return attrs.map((attr) => `${attr} `).join("");
 }
 
-function paragraphAttrs(paragraph: ParagraphNode, isFirst: boolean, isLast: boolean): string {
+function paragraphAttrs(paragraph: ParagraphNode, isFirst: boolean, isLast: boolean, listId: number | null): string {
   const attrs = [`Alignment="${ALIGNMENT_CODES[paragraph.alignment]}"`];
+  if (listId && paragraph.list && isFirst) {
+    const { kind, attrs: listAttrs } = paragraph.list;
+    attrs.push(
+      ...Object.entries({ ...defaultListAttrs(kind), ...listAttrs }).map(([name, value]) => `${name}="${escAttr(value)}"`),
+      `${kind === "bullet" ? "Bulleted" : "Numbered"}="true" ListLevel="1" ListId="${listId}"`,
+      ...spacingAttrs(paragraph, isFirst, isLast),
+    );
+    return attrs.join(" ");
+  }
   // Hanging, ilk satır dışındaki satırların girintisidir.
   const hanging = isFirst ? Math.max(0, -(paragraph.firstLineIndent ?? 0)) : 0;
   const indentLeft = Math.max(0, (paragraph.indentLeft ?? 0) - hanging);
@@ -81,6 +91,12 @@ function paragraphAttrs(paragraph: ParagraphNode, isFirst: boolean, isLast: bool
     attrs.push(`FirstLineIndent="${formatNumber(pxToPt(paragraph.firstLineIndent))}"`);
   }
   if (paragraph.tabStops) attrs.push(`TabSet="${escAttr(paragraph.tabStops)}"`);
+  attrs.push(...spacingAttrs(paragraph, isFirst, isLast));
+  return attrs.join(" ");
+}
+
+function spacingAttrs(paragraph: ParagraphNode, isFirst: boolean, isLast: boolean): string[] {
+  const attrs: string[] = [];
   if (paragraph.spaceBefore && isFirst) {
     attrs.push(`SpaceAbove="${formatNumber(pxToPt(paragraph.spaceBefore))}"`);
   }
@@ -90,11 +106,44 @@ function paragraphAttrs(paragraph: ParagraphNode, isFirst: boolean, isLast: bool
   if (paragraph.lineHeight && paragraph.lineHeight > 1) {
     attrs.push(`LineSpacing="${formatNumber(paragraph.lineHeight - 1)}"`);
   }
-  return attrs.join(" ");
+  return attrs;
 }
 
 function createWriter() {
   let text = "";
+  let lastListId = 0;
+  let previousList: ParagraphNode["list"];
+  let previousWasBullet = false;
+  let numberListId: number | null = null;
+  let bulletListId: number | null = null;
+  let brokenNumbering = false;
+
+  /**
+   * Listenin UYAP'taki kimliği. Araya paragraf girse de sayı kaldığı yerden
+   * sürüyorsa aynı liste devam eder. UYAP 1'den başlamayan yeni liste
+   * tanımadığı için böyle numaralar düz metin kalır (null).
+   */
+  function listId(node: ParagraphNode): number | null {
+    const { list } = node;
+    const afterBullet = previousWasBullet;
+    previousWasBullet = list?.kind === "bullet";
+    if (!list) return null;
+    if (list.kind === "bullet") {
+      if (!afterBullet) bulletListId = ++lastListId;
+      return bulletListId;
+    }
+    if (list.value === 1) numberListId = ++lastListId;
+    else if (
+      !numberListId ||
+      previousList?.value !== list.value - 1 ||
+      previousList.attrs.NumberType !== list.attrs.NumberType
+    ) {
+      brokenNumbering = true;
+      numberListId = null;
+    }
+    previousList = list;
+    return numberListId;
+  }
 
   /** Metni ortak alana ekler ve konumunu gösteren öznitelikleri döndürür. */
   function append(value: string): string {
@@ -122,14 +171,16 @@ function createWriter() {
 
   function paragraph(node: ParagraphNode): string {
     // Biçimde satır sonu paragrafı bitirir; paragraf içi satır sonları ayrı paragraf olur.
+    const id = listId(node);
     const lines: InlineNode[][] = [[]];
-    for (const inline of node.inlines) {
+    // Otomatik listede numarayı UYAP kendisi yazar.
+    for (const inline of id ? node.inlines.slice(1) : node.inlines) {
       if (inline.kind === "lineBreak") lines.push([]);
       else lines[lines.length - 1]?.push(inline);
     }
     return lines
       .map((inlines, index) =>
-        line(inlines, paragraphAttrs(node, index === 0, index === lines.length - 1)),
+        line(inlines, paragraphAttrs(node, index === 0, index === lines.length - 1, id)),
       )
       .join("\n");
   }
@@ -151,7 +202,7 @@ function createWriter() {
     return `<table tableName="Tablo${index}" columnCount="${columnCount}" columnSpans="${spans.join(",")}" border="${border}">${rows.join("\n")}</table>`;
   }
 
-  return { append, paragraph, table, text: () => text };
+  return { append, paragraph, table, text: () => text, hasBrokenNumbering: () => brokenNumbering };
 }
 
 const EMPTY_PARAGRAPH: ParagraphNode = {
@@ -309,6 +360,10 @@ export function buildUdfContentXml(docModel: DocModel): UdfXmlBuildResult {
   const { page, source } = docModel;
   if (page?.orientation === "landscape" && source?.page.orientation !== "landscape") {
     warn("PAGE_ORIENTATION", "Yatay sayfa yönünü UYAP Editör'de kontrol edin.", "page");
+  }
+
+  if (writer.hasBrokenNumbering()) {
+    warn("LIST_AS_TEXT", "1'den başlamayan bir listenin numaraları düz metin olarak yazıldı.", "list");
   }
 
   const text = writer.text();

@@ -1,4 +1,5 @@
 import { normalizeFontFamily } from "./font-normalization";
+import { hasParenthesis, listLayout, numberTypeStyle, pickListAttrs } from "./listFormat";
 import { listNumber } from "./mapEditorToDocModel";
 import type {
   BlockNode,
@@ -9,6 +10,7 @@ import type {
   InlineNode,
   InlineStyle,
   ParagraphNode,
+  UdfListItem,
   UdfPagePart,
 } from "./types";
 import { readImagePixels } from "./imageSize";
@@ -19,8 +21,6 @@ import { childrenByName, firstChild, type XmlNode } from "./xmlParser";
 const ALIGNMENTS: DocAlignment[] = ["left", "center", "right", "justify"];
 /** A4 sayfada 2,5 cm kenar boşluğuyla kalan yazı alanı. */
 const CONTENT_WIDTH_PX = 604;
-const LIST_INDENT_PX = 24;
-const LIST_MARKER_PX = 18;
 
 function toNumber(raw: string | undefined): number | undefined {
   if (!raw?.trim()) return undefined;
@@ -41,11 +41,7 @@ function imageMime(base64: string): ImageNode["mime"] | null {
 }
 
 function numberMarker(value: number, numberType: string): string {
-  const type = numberType.toUpperCase();
-  let style = "decimal";
-  if (type.includes("ROMAN")) style = type.includes("SMALL") ? "lower-roman" : "upper-roman";
-  else if (type.includes("CHAR")) style = type.includes("SMALL") ? "lower-alpha" : "upper-alpha";
-  return listNumber(value, style) + (/PAR[AE]NTHESE/.test(type) ? ")" : ".");
+  return listNumber(value, numberTypeStyle(numberType)) + (hasParenthesis(numberType) ? ")" : ".");
 }
 
 class TemplateReader {
@@ -116,18 +112,22 @@ class TemplateReader {
     return this.text.slice(start, start + length);
   }
 
-  private listMarker(paragraph: XmlNode): string {
+  private listMarker(paragraph: XmlNode): { marker: string; list?: UdfListItem } {
     const { attrs } = paragraph;
-    if (attrs.Bulleted === "true") return "• ";
-    if (attrs.Numbered !== "true") return "";
-    this.warnings.add("Otomatik numaralar düz metne çevrildi. Madde ekleyince numaralar kendiliğinden değişmez.");
     const level = Math.max(1, toNumber(attrs.ListLevel) ?? 1);
+    if (attrs.Bulleted === "true") {
+      return { marker: "• ", ...(level === 1 ? { list: { kind: "bullet", value: 1, attrs: pickListAttrs(attrs) } } : {}) };
+    }
+    if (attrs.Numbered !== "true") return { marker: "" };
     const counter = this.counters.get(attrs.ListId ?? "") ?? [];
     this.counters.set(attrs.ListId ?? "", counter);
     counter.length = level;
     const value = (counter[level - 1] ?? 0) + 1;
     counter[level - 1] = value;
-    return `${numberMarker(value, attrs.NumberType ?? "")} `;
+    const marker = `${numberMarker(value, attrs.NumberType ?? "")} `;
+    if (level === 1) return { marker, list: { kind: "number", value, attrs: pickListAttrs(attrs) } };
+    this.warnings.add("Alt maddelerin numaraları düz metne çevrildi. Madde ekleyince kendiliğinden değişmez.");
+    return { marker };
   }
 
   /** Bir UDF paragrafı, içinde görsel varsa birden fazla bölüme ayrılır. */
@@ -137,6 +137,8 @@ class TemplateReader {
     const blocks: Array<ParagraphNode | ImageNode> = [];
     let inlines: InlineNode[] = [];
     let hasImage = false;
+    const { marker, list } = this.listMarker(node);
+    let pendingList = list;
 
     const addText = (value: string, style: InlineStyle) => {
       for (const part of value.split(/([\t\n])/)) {
@@ -149,19 +151,20 @@ class TemplateReader {
       if (inlines[inlines.length - 1]?.kind === "lineBreak") inlines.pop();
       if (inlines.length || !hasImage) {
         const spacing = toNumber(attrs.LineSpacing);
-        const isList = attrs.Bulleted === "true" || attrs.Numbered === "true";
         const hanging = positivePx(attrs.Hanging) ?? 0;
         const first = (positivePx(attrs.FirstLineIndent) ?? 0) - hanging;
         const left = (positivePx(attrs.LeftIndent) ?? 0) + hanging;
         const layout = {
-          indentLeft: left || (isList ? LIST_INDENT_PX : undefined),
-          // Madde imi, metnin solundaki boşlukta durur.
-          firstLineIndent: Math.round(first * 100) / 100 || (isList ? -LIST_MARKER_PX : undefined),
+          indentLeft: left || undefined,
+          firstLineIndent: Math.round(first * 100) / 100 || undefined,
+          ...(marker ? listLayout(pickListAttrs(attrs)) : {}),
           tabStops: isTabStops(attrs.TabSet) ? attrs.TabSet : undefined,
           spaceBefore: positivePx(attrs.SpaceAbove),
           spaceAfter: positivePx(attrs.SpaceBelow),
           lineHeight: spacing && spacing > 0 ? Math.round((1 + spacing) * 100) / 100 : undefined,
+          list: pendingList,
         };
+        pendingList = undefined;
         blocks.push({
           kind: "paragraph",
           alignment,
@@ -177,7 +180,6 @@ class TemplateReader {
     if ((toNumber(attrs.RightIndent) ?? 0) > 5) {
       this.warnings.add("Sağ girinti gösterilemiyor.");
     }
-    const marker = this.listMarker(node);
     if (marker) {
       addText(marker, this.inlineStyle(node, node.children[0] ?? node));
     }

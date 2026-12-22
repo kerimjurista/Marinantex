@@ -34,6 +34,14 @@ export interface LineBreakInline {
 
 export type InlineNode = TextInline | TabInline | LineBreakInline;
 
+/** Otomatik numaralı veya madde işaretli paragraf. */
+export interface UdfListItem {
+  kind: "number" | "bullet";
+  value: number;
+  /** UYAP'ın liste öznitelikleri (NumberType, LeftIndent gibi). */
+  attrs: Record<string, string>;
+}
+
 export interface ParagraphNode {
   kind: "paragraph";
   alignment: DocAlignment;
@@ -50,6 +58,8 @@ export interface ParagraphNode {
   spaceAfter?: number;
   /** Satır aralığı çarpanı; 1 tek aralıktır. */
   lineHeight?: number;
+  /** Varsa `inlines` dizisinin ilk öğesi madde iminin düz metin karşılığıdır. */
+  list?: UdfListItem;
 }
 
 export interface TableCellNode {
@@ -108,7 +118,8 @@ export interface DocWarning {
     | "EMPTY_DOCUMENT"
     | "PAGE_ORIENTATION"
     | "FOOTNOTE_INLINED"
-    | "SIGNATURE_REMOVED";
+    | "SIGNATURE_REMOVED"
+    | "LIST_AS_TEXT";
   message: string;
   path: string;
 }

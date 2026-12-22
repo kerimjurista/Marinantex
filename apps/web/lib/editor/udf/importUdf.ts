@@ -1,4 +1,5 @@
 import type { JSONContent } from "@tiptap/react";
+import { numberTypeStyle } from "./listFormat";
 import { openZip } from "./readZip";
 import { readUyapTemplate } from "./readTemplate";
 import type {
@@ -341,6 +342,51 @@ function paragraphToTiptapNode(paragraph: ParagraphNode): JSONContent {
   };
 }
 
+/** Art arda gelen liste paragraflarını editörün gerçek listelerine toplar. */
+function paragraphsToTiptapNodes(paragraphs: ParagraphNode[]): JSONContent[] {
+  const nodes: JSONContent[] = [];
+  let previous: ParagraphNode["list"];
+  for (const paragraph of paragraphs) {
+    const { list } = paragraph;
+    if (!list) {
+      nodes.push(paragraphToTiptapNode(paragraph));
+      previous = undefined;
+      continue;
+    }
+    // Girinti ve im listenin kendisinden gelir; paragrafa ikinci kez yazılmaz.
+    const content = paragraphToTiptapNode({
+      ...paragraph,
+      inlines: paragraph.inlines.slice(1),
+      preserveEmpty: paragraph.inlines.length === 1,
+      indentLeft: undefined,
+      firstLineIndent: undefined,
+      tabStops: undefined,
+    });
+    const item: JSONContent = { type: "listItem", content: [content] };
+    const continues =
+      previous?.kind === list.kind &&
+      previous.attrs.NumberType === list.attrs.NumberType &&
+      (list.kind === "bullet" || list.value === previous.value + 1);
+    previous = list;
+    const current = nodes[nodes.length - 1];
+    if (continues && current?.content) {
+      current.content.push(item);
+      continue;
+    }
+    const udfList = JSON.stringify(list.attrs);
+    nodes.push(
+      list.kind === "bullet"
+        ? { type: "bulletList", attrs: { udfList }, content: [item] }
+        : {
+            type: "orderedList",
+            attrs: { start: list.value, listStyleType: numberTypeStyle(list.attrs.NumberType), udfList },
+            content: [item],
+          },
+    );
+  }
+  return nodes;
+}
+
 function tableToTiptapNode(table: TableNode): JSONContent {
   return {
     type: "table",
@@ -357,15 +403,14 @@ function tableToTiptapNode(table: TableNode): JSONContent {
         return {
           type: "tableCell",
           ...(Object.keys(attrs).length ? { attrs } : {}),
-          content: cell.paragraphs.map(paragraphToTiptapNode),
+          content: paragraphsToTiptapNodes(cell.paragraphs),
         };
       }),
     })),
   };
 }
 
-function blockToTiptapNode(block: BlockNode): JSONContent {
-  if (block.kind === "paragraph") return paragraphToTiptapNode(block);
+function blockToTiptapNode(block: Exclude<BlockNode, ParagraphNode>): JSONContent {
   if (block.kind === "table") return tableToTiptapNode(block);
   if (block.kind === "pageBreak") return { type: "horizontalRule" };
   return {
@@ -378,7 +423,26 @@ function blockToTiptapNode(block: BlockNode): JSONContent {
   };
 }
 
-function docModelToEditorJson(docModel: DocModel): JSONContent {
+function blocksToTiptapNodes(blocks: BlockNode[]): JSONContent[] {
+  const nodes: JSONContent[] = [];
+  let paragraphs: ParagraphNode[] = [];
+  const flush = () => {
+    nodes.push(...paragraphsToTiptapNodes(paragraphs));
+    paragraphs = [];
+  };
+  for (const block of blocks) {
+    if (block.kind === "paragraph") {
+      paragraphs.push(block);
+      continue;
+    }
+    flush();
+    nodes.push(blockToTiptapNode(block));
+  }
+  flush();
+  return nodes;
+}
+
+export function docModelToEditorJson(docModel: DocModel): JSONContent {
   const { page } = docModel;
   const pageMeta = page && {
     headerText: page.headerText,
@@ -389,7 +453,7 @@ function docModelToEditorJson(docModel: DocModel): JSONContent {
   };
   return {
     type: "doc",
-    content: docModel.blocks.map(blockToTiptapNode),
+    content: blocksToTiptapNodes(docModel.blocks),
     ...(pageMeta ? { pageMeta } : {}),
     ...(docModel.source ? { udfSource: docModel.source } : {}),
   };

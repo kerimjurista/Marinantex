@@ -84,6 +84,9 @@ import {
 import {
   downloadUdfFromEditorJson,
   firstTabStopPt,
+  hasParenthesis,
+  numberTypeStyle,
+  parseListAttrs,
   isUdfFileName,
   importUdfFile,
   mapEditorJsonToDocModel,
@@ -1160,6 +1163,26 @@ const OrderedListStyle = Extension.create({
   name: "orderedListStyle",
   addGlobalAttributes() {
     return [
+      {
+        // Açılan UDF'nin liste biçimi; belge yeniden yazılırken korunur.
+        types: ["orderedList", "bulletList"],
+        attributes: {
+          udfList: {
+            default: null,
+            parseHTML: (el: HTMLElement) => el.getAttribute("data-udf-list"),
+            renderHTML: (attrs: { udfList?: string | null; listStyleType?: string | null }) => {
+              if (!attrs.udfList) return {};
+              const { NumberType } = parseListAttrs(attrs.udfList);
+              const parenthesis =
+                hasParenthesis(NumberType) && numberTypeStyle(NumberType) === (attrs.listStyleType ?? "decimal");
+              return {
+                "data-udf-list": attrs.udfList,
+                ...(parenthesis ? { "data-list-parenthesis": "true" } : {}),
+              };
+            },
+          },
+        },
+      },
       {
         types: ["orderedList"],
         attributes: {
@@ -7436,6 +7459,10 @@ export default function EditorUnified({
         .ProseMirror h1, .ProseMirror h2, .ProseMirror h3 { color: #020617; letter-spacing: -0.01em; }
         .ProseMirror p { margin: 0.4rem 0; }
         .ProseMirror blockquote { border-left: 4px solid #475569; margin-left: 0; margin-right: 0; padding: 0.65rem 1rem; background-color: #f8fafc; color: #334155; border-radius: 0 8px 8px 0; }
+        .ProseMirror ul:not([data-type="taskList"]) { list-style-type: disc; padding-left: 1.6rem; }
+        .ProseMirror ol { list-style-type: decimal; padding-left: 1.6rem; }
+        @counter-style udf-parenthesis { system: extends decimal; suffix: ") "; }
+        .ProseMirror ol[data-list-parenthesis="true"] { list-style-type: udf-parenthesis; }
         .ProseMirror ol[data-legal-hierarchy="true"] { list-style: none !important; counter-reset: legal-item; margin-left: 0; padding-left: 1.5rem; }
         .ProseMirror ol[data-legal-hierarchy="true"] > li { display: block; position: relative; counter-increment: legal-item; }
         .ProseMirror ol[data-legal-hierarchy="true"] > li::before { content: counters(legal-item, ".") ". "; position: absolute; left: -1.5rem; top: 0; min-width: 1.25rem; color: #334155; font-weight: 600; }

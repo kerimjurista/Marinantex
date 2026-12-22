@@ -3,6 +3,7 @@ import {
   defaultFontFamily,
   normalizeFontFamily,
 } from "./font-normalization";
+import { defaultListAttrs, hasParenthesis, listLayout, numberTypeStyle, parseListAttrs } from "./listFormat";
 import { cssColorToHex, cssLengthToPx, isTabStops, parseLineHeight } from "./units";
 import type {
   BlockNode,
@@ -530,6 +531,15 @@ function mapListNode(
   const start = typeof attrs.start === "number" ? attrs.start : 1;
   const hierarchical = ordered && attrs.legalHierarchy === true;
   const paragraphs: ParagraphNode[] = [];
+  // Kullanıcı editörde numara biçimini değiştirdiyse dosyadan gelen biçim geçersizdir.
+  const storedAttrs = parseListAttrs(attrs.udfList);
+  const styleType = typeof attrs.listStyleType === "string" ? attrs.listStyleType : "decimal";
+  const keepsStored = !ordered || numberTypeStyle(storedAttrs.NumberType) === styleType;
+  const kind = ordered ? "number" as const : "bullet" as const;
+  const listAttrs = { ...defaultListAttrs(kind), ...(keepsStored ? storedAttrs : {}) };
+  const native =
+    node.type !== "taskList" && !hierarchical && (!ordered || styleType === "decimal" || Boolean(keepsStored && storedAttrs.NumberType));
+  const suffix = ordered && keepsStored && hasParenthesis(storedAttrs.NumberType) ? ")" : ".";
 
   asArray(node.content).forEach((itemNode, itemIndex) => {
     const itemPath = `${path}/content/${itemIndex}`;
@@ -551,7 +561,8 @@ function mapListNode(
       ? `${parentNumber}${start + itemIndex}`
       : listNumber(start + itemIndex, attrs.listStyleType);
     const checkbox = itemNode.attrs?.checked === true ? "[x] " : "[ ] ";
-    const prefix = ordered ? `${number}. ` : itemNode.type === "taskItem" ? checkbox : "- ";
+    const prefix = ordered ? `${number}${suffix} ` : itemNode.type === "taskItem" ? checkbox : "• ";
+    const list = native ? { list: { kind, value: start + itemIndex, attrs: listAttrs } } : {};
     const itemBlocks = asArray(itemNode.content).flatMap((child, childIndex) => {
       const childPath = `${itemPath}/content/${childIndex}`;
       return hierarchical && child.type === "orderedList" && child.attrs?.legalHierarchy === true
@@ -560,7 +571,7 @@ function mapListNode(
     });
 
     if (!itemBlocks.length) {
-      paragraphs.push(paragraphFromText(prefix, "listItem"));
+      paragraphs.push({ ...paragraphFromText(prefix, "listItem"), ...list });
       return;
     }
 
@@ -600,9 +611,13 @@ function mapListNode(
           inlines: prefixed,
           preserveEmpty: prefixed.length === 0,
           indentLeft: LIST_INDENT_PX,
+          ...(native ? listLayout(listAttrs) : {}),
+          list: undefined,
+          ...list,
         });
       } else {
-        paragraphs.push({ ...block, indentLeft: (block.indentLeft ?? 0) + LIST_INDENT_PX });
+        // Alt maddelerin UYAP'taki karşılığı doğrulanmadı; numaraları düz metin kalır.
+        paragraphs.push({ ...block, list: undefined, indentLeft: (block.indentLeft ?? 0) + LIST_INDENT_PX });
       }
     });
   });
