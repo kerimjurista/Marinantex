@@ -60,6 +60,24 @@ describe("Word belgesi açma", () => {
     expect(contentXml).toContain("ÖRNEK BÜRO");
   });
 
+  it("üstbilgideki sayfa numarasını altbilgiye taşır ve bunu bildirir", async () => {
+    const open = async (children: Paragraph[]) =>
+      importDocxArchive(new Uint8Array(await Packer.toBuffer(new Document({
+        sections: [{ headers: { default: new Header({ children }) }, children: [new Paragraph("Metin")] }],
+      }))));
+    const number = () => new Paragraph({ children: [new TextRun({ children: ["Sayfa ", PageNumber.CURRENT] })] });
+
+    const plain = await open([number()]);
+    expect(plain.docModel.page).toMatchObject({ headerText: "", showPageNumbers: true });
+    expect(plain.warnings).toEqual(["Üstbilgideki sayfa numarası altbilgiye taşındı."]);
+
+    const named = await open([new Paragraph("ÖRNEK BÜRO"), number()]);
+    expect(named.docModel.page).toMatchObject({ headerText: "ÖRNEK BÜRO", showPageNumbers: true });
+
+    const logo = await open([new Paragraph({ children: [new ImageRun({ type: "png", data: PNG, transformation: { width: 96, height: 48 } })] }), number()]);
+    expect(logo.docModel.source?.header?.blocks.some((block) => block.kind === "image")).toBe(true);
+  });
+
   it("eski veya parolalı dosyada ne yapılacağını söyler", async () => {
     await expect(importDocxArchive(new Uint8Array([0xd0, 0xcf, 0x11, 0xe0]))).rejects.toThrow(".docx olarak kaydedip");
     await expect(importDocxArchive(new Uint8Array(40))).rejects.toThrow("geçerli bir Word");

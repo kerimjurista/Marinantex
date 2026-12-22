@@ -590,6 +590,14 @@ function partText(part: UdfPagePart | undefined): string {
     .join(" ");
 }
 
+/** Numarası çıkarılmış "Sayfa /" gibi satırları atar; geriye içerik kalmazsa bölümü de atar. */
+function withoutNumberLabel(part: UdfPagePart | undefined): UdfPagePart | undefined {
+  if (!part) return undefined;
+  const text = (block: BlockNode) => partText({ attrs: {}, blocks: [block] });
+  const blocks = part.blocks.filter((block) => block.kind !== "paragraph" || !/^(sayfa|page|of|[\s/.\-–])+$/i.test(text(block)));
+  return blocks.some((block) => block.kind !== "paragraph" || text(block)) ? { ...part, blocks } : undefined;
+}
+
 export interface ImportedDocx {
   docModel: DocModel;
   editorJson: JSONContent;
@@ -626,9 +634,14 @@ export async function importDocxArchive(archive: Uint8Array): Promise<ImportedDo
   const blocks = reader.blocks(body, relations);
   const section = firstChild(body, "w:sectPr");
   const header = await reader.pagePart("header", section, relations);
+  const numberInHeader = reader.hasPageNumber;
   reader.hasPageNumber = false;
   const footer = await reader.pagePart("footer", section, relations);
-  const showPageNumbers = reader.hasPageNumber;
+  const numberInFooter = reader.hasPageNumber;
+  const showPageNumbers = numberInHeader || numberInFooter;
+  if (numberInHeader && !numberInFooter) {
+    reader.warnings.add("Üstbilgideki sayfa numarası altbilgiye taşındı.");
+  }
 
   const size = section && firstChild(section, "w:pgSz")?.attrs;
   const margins = section && firstChild(section, "w:pgMar")?.attrs;
@@ -639,11 +652,12 @@ export async function importDocxArchive(archive: Uint8Array): Promise<ImportedDo
   const left = marginPt("w:left");
   const landscape = size?.["w:orient"] === "landscape";
   // Sayfa numarasını UYAP kendisi yazar; ondan geriye kalan "Sayfa /" gibi metin tekrar edilmez.
-  const footerPart = showPageNumbers && /^(sayfa|page|of|[\s/.\-–])*$/i.test(partText(footer)) ? undefined : footer;
+  const headerPart = numberInHeader ? withoutNumberLabel(header) : header;
+  const footerPart = numberInFooter ? withoutNumberLabel(footer) : footer;
   const page: DocPage = {
     orientation: landscape ? "landscape" : "portrait",
     marginPreset: left < 53 ? "narrow" : left > 85 ? "wide" : "normal",
-    headerText: partText(header),
+    headerText: partText(headerPart),
     footerText: partText(footerPart),
     showPageNumbers,
   };
@@ -664,7 +678,7 @@ export async function importDocxArchive(archive: Uint8Array): Promise<ImportedDo
         footerFOffset: "20.0",
       },
       page,
-      ...(header ? { header } : {}),
+      ...(headerPart ? { header: headerPart } : {}),
       ...(footerPart ? { footer: footerPart } : {}),
     },
   };
