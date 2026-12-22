@@ -1,172 +1,398 @@
-import type { DocModel, InlineStyle, ParagraphNode, TableNode } from "./types";
+import type {
+  BlockNode,
+  DocAlignment,
+  DocModel,
+  DocPage,
+  DocWarning,
+  InlineNode,
+  InlineStyle,
+  ParagraphNode,
+  TableNode,
+  UdfPagePart,
+  UdfSource,
+} from "./types";
+import { resolveImageSize } from "./imageSize";
+import { defaultListAttrs } from "./listFormat";
+import { hexToJavaColor, ptToPx, pxToPt } from "./units";
 
+/** Eski uygulama biçiminde boş paragrafı gösteren karakter; yalnızca okurken kullanılır. */
 export const EMPTY_PARAGRAPH_PLACEHOLDER = "\u200B";
 
-interface BufferRef {
-  startOffset: number;
-  length: number;
-}
+/** UYAP Editör, metinde görselin yerini bu karakterle tutar. */
+const IMAGE_CHARACTER = "\u00B8";
 
-interface ContentBuffer {
-  value: string;
-  append: (text: string) => BufferRef;
-}
+export const DEFAULT_FONT_SIZE_PT = 12;
 
-function createContentBuffer(): ContentBuffer {
-  let value = "";
-  return {
-    get value() {
-      return value;
-    },
-    append(text: string) {
-      const startOffset = value.length;
-      value += text;
-      return {
-        startOffset,
-        length: text.length,
-      };
-    },
-  };
-}
+const ALIGNMENT_CODES: Record<DocAlignment, number> = { left: 0, center: 1, right: 2, justify: 3 };
 
-function esc(value: string): string {
+export const PAGE_MARGINS_PT: Record<DocPage["marginPreset"], number> = {
+  narrow: 36,
+  normal: 70.875,
+  wide: 99.225,
+};
+
+function escAttr(value: string): string {
   return value
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&apos;");
+    .replaceAll('"', "&quot;");
 }
 
-function formatStyle(style: InlineStyle): string {
+/** XML 1.0'da yasak karakterler dosyanın hiç açılmamasına yol açar. */
+function stripInvalidXmlChars(value: string): string {
+  return value
+    .replace(/\r\n?/g, "\n")
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, "")
+    .replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "");
+}
+
+function fontName(fontFamily: string): string {
+  return (fontFamily.split(",")[0] ?? "").replaceAll(/['"]/g, "").trim();
+}
+
+function formatNumber(value: number): string {
+  return String(Math.round(value * 1000) / 1000);
+}
+
+function styleAttrs(style: InlineStyle): string {
   const attrs: string[] = [];
-  if (style.fontFamily) {
-    attrs.push(`fontFamily="${esc(style.fontFamily)}"`);
-  }
-  if (typeof style.fontSize === "number" && Number.isFinite(style.fontSize)) {
-    attrs.push(`fontSize="${Math.round(style.fontSize)}"`);
-  }
-  if (style.bold) {
-    attrs.push('bold="1"');
-  }
-  if (style.italic) {
-    attrs.push('italic="1"');
-  }
-  if (style.underline) {
-    attrs.push('underline="1"');
-  }
-
-  return attrs.length ? ` ${attrs.join(" ")}` : "";
+  if (style.fontFamily) attrs.push(`family="${escAttr(fontName(style.fontFamily))}"`);
+  if (style.fontSize) attrs.push(`size="${Math.max(1, Math.round(pxToPt(style.fontSize)))}"`);
+  if (style.bold) attrs.push('bold="true"');
+  if (style.italic) attrs.push('italic="true"');
+  if (style.underline) attrs.push('underline="true"');
+  if (style.strike) attrs.push('strikethrough="true"');
+  if (style.subscript) attrs.push('subscript="true"');
+  if (style.superscript) attrs.push('superscript="true"');
+  if (style.color) attrs.push(`foreground="${hexToJavaColor(style.color)}"`);
+  if (style.background) attrs.push(`background="${hexToJavaColor(style.background)}"`);
+  return attrs.map((attr) => `${attr} `).join("");
 }
 
-function serializeParagraph(
-  paragraph: ParagraphNode,
-  buffer: ContentBuffer,
-): string {
-  const lines: string[] = [];
-
-  if (!paragraph.inlines.length || paragraph.preserveEmpty) {
-    const ref = buffer.append(EMPTY_PARAGRAPH_PLACEHOLDER);
-    lines.push(
-      `<text startOffset="${ref.startOffset}" length="${ref.length}" placeholder="1" />`,
+function paragraphAttrs(paragraph: ParagraphNode, isFirst: boolean, isLast: boolean, listId: number | null): string {
+  const attrs = [`Alignment="${ALIGNMENT_CODES[paragraph.alignment]}"`];
+  if (listId && paragraph.list && isFirst) {
+    const { kind, attrs: listAttrs } = paragraph.list;
+    attrs.push(
+      ...Object.entries({ ...defaultListAttrs(kind), ...listAttrs }).map(([name, value]) => `${name}="${escAttr(value)}"`),
+      `${kind === "bullet" ? "Bulleted" : "Numbered"}="true" ListLevel="1" ListId="${listId}"`,
+      ...spacingAttrs(paragraph, isFirst, isLast),
     );
-  } else {
-    for (const inline of paragraph.inlines) {
-      if (inline.kind === "lineBreak") {
-        const ref = buffer.append("\n");
-        lines.push(
-          `<lineBreak startOffset="${ref.startOffset}" length="${ref.length}" />`,
-        );
-        continue;
-      }
-
-      if (inline.kind === "tab") {
-        const ref = buffer.append("\t");
-        lines.push(
-          `<tab startOffset="${ref.startOffset}" length="${ref.length}"${formatStyle(inline.style)} />`,
-        );
-        continue;
-      }
-
-      const ref = buffer.append(inline.text);
-      lines.push(
-        `<text startOffset="${ref.startOffset}" length="${ref.length}"${formatStyle(inline.style)} />`,
-      );
-    }
+    return attrs.join(" ");
   }
-
-  return [
-    `<paragraph alignment="${paragraph.alignment}" source="${esc(paragraph.sourceNodeType)}">`,
-    ...lines.map((line) => `  ${line}`),
-    "</paragraph>",
-  ].join("\n");
+  // Hanging, ilk satır dışındaki satırların girintisidir.
+  const hanging = isFirst ? Math.max(0, -(paragraph.firstLineIndent ?? 0)) : 0;
+  const indentLeft = Math.max(0, (paragraph.indentLeft ?? 0) - hanging);
+  if (indentLeft) attrs.push(`LeftIndent="${formatNumber(pxToPt(indentLeft))}"`);
+  if (paragraph.indentRight) attrs.push(`RightIndent="${formatNumber(pxToPt(paragraph.indentRight))}"`);
+  if (hanging) attrs.push(`Hanging="${formatNumber(pxToPt(hanging))}"`);
+  else if (paragraph.firstLineIndent && paragraph.firstLineIndent > 0 && isFirst) {
+    attrs.push(`FirstLineIndent="${formatNumber(pxToPt(paragraph.firstLineIndent))}"`);
+  }
+  if (paragraph.tabStops) attrs.push(`TabSet="${escAttr(paragraph.tabStops)}"`);
+  attrs.push(...spacingAttrs(paragraph, isFirst, isLast));
+  return attrs.join(" ");
 }
 
-function serializeTable(table: TableNode, buffer: ContentBuffer): string {
-  const lines: string[] = [
-    `<table border="${table.border}">`,
-  ];
+function spacingAttrs(paragraph: ParagraphNode, isFirst: boolean, isLast: boolean): string[] {
+  const attrs: string[] = [];
+  if (paragraph.spaceBefore && isFirst) {
+    attrs.push(`SpaceAbove="${formatNumber(pxToPt(paragraph.spaceBefore))}"`);
+  }
+  if (paragraph.spaceAfter && isLast) {
+    attrs.push(`SpaceBelow="${formatNumber(pxToPt(paragraph.spaceAfter))}"`);
+  }
+  if (paragraph.lineHeight && paragraph.lineHeight > 1) {
+    attrs.push(`LineSpacing="${formatNumber(paragraph.lineHeight - 1)}"`);
+  }
+  return attrs;
+}
 
-  table.rows.forEach((row, rowIndex) => {
-    lines.push(`  <row index="${rowIndex}">`);
-    row.cells.forEach((cell, cellIndex) => {
-      lines.push(
-        `    <cell index="${cellIndex}" colSpan="${cell.colSpan}" rowSpan="${cell.rowSpan}" border="single">`,
-      );
-      cell.paragraphs.forEach((paragraph) => {
-        const renderedParagraph = serializeParagraph(paragraph, buffer)
-          .split("\n")
-          .map((line) => `      ${line}`)
-          .join("\n");
-        lines.push(renderedParagraph);
-      });
-      lines.push("    </cell>");
+function createWriter() {
+  let text = "";
+  let lastListId = 0;
+  let previousList: ParagraphNode["list"];
+  let previousWasBullet = false;
+  let numberListId: number | null = null;
+  let bulletListId: number | null = null;
+  let brokenNumbering = false;
+
+  /**
+   * Listenin UYAP'taki kimliği. Araya paragraf girse de sayı kaldığı yerden
+   * sürüyorsa aynı liste devam eder. UYAP 1'den başlamayan yeni liste
+   * tanımadığı için böyle numaralar düz metin kalır (null).
+   */
+  function listId(node: ParagraphNode): number | null {
+    const { list } = node;
+    const afterBullet = previousWasBullet;
+    previousWasBullet = list?.kind === "bullet";
+    if (!list) return null;
+    if (list.kind === "bullet") {
+      if (!afterBullet) bulletListId = ++lastListId;
+      return bulletListId;
+    }
+    if (list.value === 1) numberListId = ++lastListId;
+    else if (
+      !numberListId ||
+      previousList?.value !== list.value - 1 ||
+      previousList.attrs.NumberType !== list.attrs.NumberType
+    ) {
+      brokenNumbering = true;
+      numberListId = null;
+    }
+    previousList = list;
+    return numberListId;
+  }
+
+  /** Metni ortak alana ekler ve konumunu gösteren öznitelikleri döndürür. */
+  function append(value: string): string {
+    const startOffset = text.length;
+    text += value;
+    return `startOffset="${startOffset}" length="${value.length}"`;
+  }
+
+  function line(inlines: InlineNode[], attrs: string): string {
+    const runs = inlines
+      .map((inline) => ({
+        text: inline.kind === "text" ? stripInvalidXmlChars(inline.text) : "\t",
+        style: inline.kind === "lineBreak" ? {} : inline.style,
+      }))
+      .filter((run) => run.text);
+    // Her paragraf satır sonu karakteriyle biter ve bu karakter son parçanın uzunluğuna dahildir.
+    const last = runs[runs.length - 1];
+    if (last) last.text += "\n";
+    else runs.push({ text: "\n", style: {} });
+    const content = runs
+      .map((run) => `<content ${styleAttrs(run.style)}${append(run.text)} />`)
+      .join("");
+    return `<paragraph ${attrs}>${content}</paragraph>`;
+  }
+
+  function paragraph(node: ParagraphNode): string {
+    // Biçimde satır sonu paragrafı bitirir; paragraf içi satır sonları ayrı paragraf olur.
+    const id = listId(node);
+    const lines: InlineNode[][] = [[]];
+    // Otomatik listede numarayı UYAP kendisi yazar.
+    for (const inline of id ? node.inlines.slice(1) : node.inlines) {
+      if (inline.kind === "lineBreak") lines.push([]);
+      else lines[lines.length - 1]?.push(inline);
+    }
+    return lines
+      .map((inlines, index) =>
+        line(inlines, paragraphAttrs(node, index === 0, index === lines.length - 1, id)),
+      )
+      .join("\n");
+  }
+
+  function table(node: TableNode, index: number): string {
+    const grid = expandTable(node);
+    const columnCount = grid[0]?.length ?? 1;
+    const widths = node.columnWidths?.length === columnCount ? node.columnWidths : undefined;
+    const spans = (widths ?? Array.from({ length: columnCount }, () => 100)).map(Math.round);
+    const border = node.border === "none" ? "borderNone" : "borderCell";
+    const rows = grid.map((cells, rowIndex) => {
+      // UYAP, tablonun tamamını kaplayan hücreyi satırdaki tek hücre olarak yazar.
+      const spansRow = node.rows[rowIndex]?.cells.length === 1 && node.rows[rowIndex]?.cells[0]?.colSpan === columnCount;
+      const body = (spansRow ? cells.slice(0, 1) : cells)
+        .map((paragraphs) => `<cell>${paragraphs.map(paragraph).join("")}</cell>`)
+        .join("");
+      return `<row rowName="row${rowIndex + 1}" rowType="dataRow">${body}</row>`;
     });
-    lines.push("  </row>");
-  });
+    return `<table tableName="Tablo${index}" columnCount="${columnCount}" columnSpans="${spans.join(",")}" border="${border}">${rows.join("\n")}</table>`;
+  }
 
-  lines.push("</table>");
-  return lines.join("\n");
+  return { append, paragraph, table, text: () => text, hasBrokenNumbering: () => brokenNumbering };
+}
+
+const EMPTY_PARAGRAPH: ParagraphNode = {
+  kind: "paragraph",
+  alignment: "left",
+  inlines: [],
+  preserveEmpty: true,
+  sourceNodeType: "tableCell",
+};
+
+/** Birleştirilmiş hücreleri, sütunlar kaymayacak şekilde boş hücrelerle tamamlar. */
+export function expandTable(table: TableNode): ParagraphNode[][][] {
+  const grid: Array<Array<ParagraphNode[] | undefined>> = table.rows.map(() => []);
+  table.rows.forEach((row, rowIndex) => {
+    let column = 0;
+    row.cells.forEach((cell) => {
+      while (grid[rowIndex]?.[column]) column += 1;
+      for (let down = 0; down < cell.rowSpan && rowIndex + down < grid.length; down += 1) {
+        for (let across = 0; across < cell.colSpan; across += 1) {
+          grid[rowIndex + down]![column + across] =
+            down === 0 && across === 0 ? cell.paragraphs : [EMPTY_PARAGRAPH];
+        }
+      }
+      column += cell.colSpan;
+    });
+  });
+  const columnCount = Math.max(1, ...grid.map((row) => row.length));
+  return grid.map((row) =>
+    Array.from({ length: columnCount }, (_, column) => row[column] ?? [EMPTY_PARAGRAPH]),
+  );
+}
+
+function rawAttrs(attrs: Record<string, string>): string {
+  return Object.entries(attrs)
+    .filter(([name]) => /^[A-Za-z][\w-]*$/.test(name))
+    .map(([name, value]) => `${name}="${escAttr(value)}" `)
+    .join("");
+}
+
+/** Açılan dosyanın tam kenar boşlukları, yoksa editördeki hazır ayar (pt). */
+export function pageMarginsPt({ page, source }: DocModel) {
+  const preset = PAGE_MARGINS_PT[page?.marginPreset ?? "normal"];
+  const unchanged = source && (!page || page.marginPreset === source.page.marginPreset);
+  const read = (name: string) => {
+    const value = Number(unchanged ? source.pageFormat[name] : undefined);
+    return value >= 10 && value <= 250 ? value : preset;
+  };
+  return {
+    top: read("topMargin"),
+    bottom: read("bottomMargin"),
+    left: read("leftMargin"),
+    right: read("rightMargin"),
+  };
+}
+
+export function contentWidthPt(docModel: DocModel): number {
+  const { left, right } = pageMarginsPt(docModel);
+  return (docModel.page?.orientation === "landscape" ? 841.89 : 595.28) - left - right;
+}
+
+function pageXml(page: DocPage | undefined, source: UdfSource | undefined): string {
+  if (
+    source &&
+    Object.keys(source.pageFormat).length &&
+    (!page || (page.marginPreset === source.page.marginPreset && page.orientation === source.page.orientation))
+  ) {
+    return `<pageFormat ${rawAttrs(source.pageFormat)}/>`;
+  }
+  const margin = PAGE_MARGINS_PT[page?.marginPreset ?? "normal"];
+  // Java'nın PageFormat sabitleri: 1 dikey, 0 yatay.
+  const orientation = page?.orientation === "landscape" ? 0 : 1;
+  return `<pageFormat mediaSizeName="1" leftMargin="${margin}" rightMargin="${margin}" topMargin="${margin}" bottomMargin="${margin}" paperOrientation="${orientation}" headerFOffset="20.0" footerFOffset="20.0" />`;
+}
+
+const PAGE_NUMBER_ATTRS: Record<string, string> = {
+  "pageNumber-spec": "BSP32_40",
+  "pageNumber-color": "-16777216",
+  "pageNumber-fontFace": "Arial",
+  "pageNumber-fontSize": "11",
+  "pageNumber-foreStr": "",
+  "pageNumber-pageStartNumStr": "",
+};
+
+const PAGE_NUMBER_HALF_WIDTH_PT = 30;
+
+/**
+ * UYAP Editör sayfa numarasını altbilgi yazısının altına değil, aynı satırın
+ * ortasına çizer. Üst üste binmesinler diye yazı numaranın soluna alınır.
+ */
+export function placeBesidePageNumber(blocks: BlockNode[], widthPt: number): BlockNode[] {
+  return blocks.map((block) =>
+    block.kind === "paragraph" && block.inlines.length
+      ? { ...block, alignment: "left", indentRight: ptToPx(widthPt / 2 + PAGE_NUMBER_HALF_WIDTH_PT) }
+      : block,
+  );
+}
+
+/** Kullanıcı değiştirmediyse açılan dosyadaki biçimli antet, değiştirdiyse yeni düz metin. */
+export function resolvePagePart(model: DocModel, name: "header" | "footer"): UdfPagePart | null {
+  const { page, source } = model;
+  const text = (name === "header" ? page?.headerText : page?.footerText) ?? "";
+  const sourceText = name === "header" ? source?.page.headerText : source?.page.footerText;
+  const original = source?.[name];
+  const numbered = name === "footer" && page?.showPageNumbers === true;
+
+  const kept = original && text === sourceText;
+  if (!kept && !text && !numbered) return null;
+  const attrs = Object.fromEntries(
+    Object.entries(original?.attrs ?? {}).filter(([key]) => numbered || !key.startsWith("pageNumber-")),
+  );
+  const blocks: BlockNode[] = kept
+    ? original.blocks
+    : [{ ...EMPTY_PARAGRAPH, alignment: "center", inlines: text ? [{ kind: "text", text, style: {} }] : [] }];
+  // Numarası da yazısı da dosyadan gelen altbilginin yerleşimi olduğu gibi kalır.
+  const placedByAuthor = kept && attrs["pageNumber-spec"];
+  return {
+    attrs: numbered && !attrs["pageNumber-spec"] ? { ...attrs, ...PAGE_NUMBER_ATTRS } : attrs,
+    blocks: numbered && !placedByAuthor ? placeBesidePageNumber(blocks, contentWidthPt(model)) : blocks,
+  };
 }
 
 export interface UdfXmlBuildResult {
   contentXml: string;
   contentBuffer: string;
+  /** Yalnızca UDF yazılırken oluşan kayıplar. */
+  warnings: DocWarning[];
 }
 
+/** Belgeyi UYAP Editör'ün `template` yapısındaki content.xml metnine çevirir. */
 export function buildUdfContentXml(docModel: DocModel): UdfXmlBuildResult {
-  const buffer = createContentBuffer();
-  const bodyLines: string[] = [];
+  const writer = createWriter();
+  const warnings: DocWarning[] = [];
+  let tableIndex = 0;
+  const imageMaxWidth = contentWidthPt(docModel);
 
-  docModel.blocks.forEach((block) => {
-    if (block.kind === "paragraph") {
-      bodyLines.push(serializeParagraph(block, buffer));
-      return;
+  function warn(code: DocWarning["code"], message: string, path: string) {
+    warnings.push({ code, message, path });
+  }
+
+  function block(node: BlockNode): string {
+    if (node.kind === "paragraph") return writer.paragraph(node);
+    if (node.kind === "table") {
+      tableIndex += 1;
+      return writer.table(node, tableIndex);
     }
-    bodyLines.push(serializeTable(block, buffer));
-  });
+    if (node.kind === "image") {
+      const size = resolveImageSize(node, imageMaxWidth);
+      const sizeAttrs = size ? `width="${formatNumber(size.width)}" height="${formatNumber(size.height)}" ` : "";
+      const image = `<image imageData="${node.base64}" ${sizeAttrs}${writer.append(IMAGE_CHARACTER)} />`;
+      return `<paragraph Alignment="${ALIGNMENT_CODES[node.alignment]}">${image}<content ${writer.append("\n")} /></paragraph>`;
+    }
+    return `<page-break>${writer.paragraph(EMPTY_PARAGRAPH)}</page-break>`;
+  }
 
-  const warningsXml = docModel.warnings.length
-    ? [
-      "<warnings>",
-      ...docModel.warnings.map((item) => `  <warning code="${item.code}" path="${esc(item.path)}">${esc(item.message)}</warning>`),
-      "</warnings>",
-    ].join("\n")
-    : "<warnings />";
+  function pagePart(name: "header" | "footer"): string[] {
+    const part = resolvePagePart(docModel, name);
+    return part
+      ? [`<${name} ${rawAttrs(part.attrs)}>${part.blocks.map(block).join("\n")}</${name}>`]
+      : [];
+  }
 
+  // Metin konumları yazma sırasına bağlıdır: antet, gövde, alt bilgi.
+  const elements = [...pagePart("header"), ...docModel.blocks.map(block), ...pagePart("footer")];
+  // UYAP Editör, metnin sonuna hiçbir öğeye ait olmayan bir satır sonu ekler.
+  writer.append("\n");
+  const { page, source } = docModel;
+  if (page?.orientation === "landscape" && source?.page.orientation !== "landscape") {
+    warn("PAGE_ORIENTATION", "Yatay sayfa yönünü UYAP Editör'de kontrol edin.", "page");
+  }
+
+  if (writer.hasBrokenNumbering()) {
+    warn("LIST_AS_TEXT", "1'den başlamayan bir listenin numaraları düz metin olarak yazıldı.", "list");
+  }
+
+  const text = writer.text();
   const contentXml = [
-    '<?xml version="1.0" encoding="UTF-8"?>',
-    '<udfContent schemaVersion="1">',
-    `<contentBuffer>${esc(buffer.value)}</contentBuffer>`,
-    "<body>",
-    ...bodyLines.map((line) => `  ${line}`),
-    "</body>",
-    warningsXml,
-    "</udfContent>",
+    '<?xml version="1.0" encoding="UTF-8" ?>',
+    '<template format_id="1.8" >',
+    `<content><![CDATA[${text.replaceAll("]]>", "]]]]><![CDATA[>")}]]></content>`,
+    `<properties>${pageXml(page, source)}</properties>`,
+    '<elements resolver="hvl-default" >',
+    ...elements,
+    "</elements>",
+    "<styles>",
+    `<style name="default" description="Geçerli" family="Dialog" size="12" bold="false" italic="false" foreground="-13421773" FONT_ATTRIBUTE_KEY="javax.swing.plaf.FontUIResource[family=Dialog,name=Dialog,style=plain,size=12]" />`,
+    `<style name="hvl-default" family="Times New Roman" size="${DEFAULT_FONT_SIZE_PT}" description="Gövde" />`,
+    "</styles>",
+    "</template>",
   ].join("\n");
 
-  return {
-    contentXml,
-    contentBuffer: buffer.value,
-  };
+  return { contentXml, contentBuffer: text, warnings };
 }

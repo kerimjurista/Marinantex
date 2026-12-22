@@ -8,7 +8,7 @@ import {
 } from "@/apps/web/lib/editor/udf/validateUdf";
 
 describe("UDF validation", () => {
-  it("validates generated archives successfully", () => {
+  it("validates generated archives successfully", async () => {
     const input: JSONContent = {
       type: "doc",
       content: [
@@ -20,25 +20,22 @@ describe("UDF validation", () => {
     };
 
     const exported = exportUdfFromEditorJson(input);
-    const validation = validateUdfArchive(exported.archive);
+    const validation = await validateUdfArchive(exported.archive);
 
     expect(validation.ok).toBe(true);
     expect(validation.issues).toHaveLength(0);
     expect(exported.validation.ok).toBe(true);
   });
 
-  it("reports out-of-range references in malformed content.xml", () => {
+  it("reports out-of-range references in malformed content.xml", async () => {
     const malformedXml = [
       '<?xml version="1.0" encoding="UTF-8"?>',
-      '<udfContent schemaVersion="1">',
-      "<contentBuffer>abc</contentBuffer>",
-      "<body>",
-      '<paragraph alignment="left" source="paragraph">',
-      '  <text startOffset="5" length="2" />',
-      "</paragraph>",
-      "</body>",
-      "<warnings />",
-      "</udfContent>",
+      '<template format_id="1.8">',
+      "<content><![CDATA[abc]]></content>",
+      "<elements>",
+      '<paragraph><content startOffset="5" length="2" /></paragraph>',
+      "</elements>",
+      "</template>",
     ].join("\n");
 
     const xmlValidation = validateUdfContentXml(malformedXml);
@@ -53,7 +50,7 @@ describe("UDF validation", () => {
       { name: "warnings.txt", data: "No warnings." },
     ]);
 
-    const archiveValidation = validateUdfArchive(malformedArchive);
+    const archiveValidation = await validateUdfArchive(malformedArchive);
     expect(archiveValidation.ok).toBe(false);
     expect(
       archiveValidation.issues.some((item) => item.code === "REFERENCE_OUT_OF_RANGE"),

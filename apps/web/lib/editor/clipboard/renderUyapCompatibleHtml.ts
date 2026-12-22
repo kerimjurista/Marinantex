@@ -1,5 +1,8 @@
 import { defaultFontFamily, normalizeFontFamily } from "../udf/font-normalization";
 import { docModelToPlainText } from "../udf/mapEditorToDocModel";
+import { resolveImageSize } from "../udf/imageSize";
+import { ptToPx } from "../udf/units";
+import { contentWidthPt, expandTable } from "../udf/xmlBuilder";
 import type { DocModel, InlineStyle, ParagraphNode, TableCellNode } from "../udf/types";
 
 export type ClipboardRenderProfile = "uyap" | "internal";
@@ -28,7 +31,12 @@ function styleToCss(style: InlineStyle, profile: ClipboardRenderProfile): string
   }
   if (style.bold) css.push("font-weight:700");
   if (style.italic) css.push("font-style:italic");
-  if (style.underline) css.push("text-decoration:underline");
+  const decorations = [style.underline && "underline", style.strike && "line-through"].filter(Boolean);
+  if (decorations.length) css.push(`text-decoration:${decorations.join(" ")}`);
+  if (style.superscript) css.push("vertical-align:super");
+  if (style.subscript) css.push("vertical-align:sub");
+  if (style.color) css.push(`color:${style.color}`);
+  if (style.background) css.push(`background-color:${style.background}`);
 
   return css.join(";");
 }
@@ -38,9 +46,10 @@ function renderParagraph(
   profile: ClipboardRenderProfile,
 ): string {
   const paragraphStyle = [
-    "margin:0 0 8px 0",
-    "line-height:1.5",
+    `margin:${paragraph.spaceBefore ?? 0}px 0 ${paragraph.spaceAfter ?? 8}px ${paragraph.indentLeft ?? 0}px`.replaceAll(/\b0px/g, "0"),
+    `line-height:${paragraph.lineHeight ?? 1.5}`,
     `text-align:${paragraph.alignment}`,
+    ...(paragraph.firstLineIndent ? [`text-indent:${paragraph.firstLineIndent}px`] : []),
   ].join(";");
 
   if (!paragraph.inlines.length) {
@@ -93,6 +102,16 @@ function renderTable(docModel: DocModel, profile: ClipboardRenderProfile): strin
       output.push(renderParagraph(block, profile));
       continue;
     }
+    if (block.kind === "image") {
+      const size = resolveImageSize(block, contentWidthPt(docModel));
+      const sizeAttrs = size ? ` width="${Math.round(ptToPx(size.width))}" height="${Math.round(ptToPx(size.height))}"` : "";
+      output.push(`<p style="text-align:${block.alignment}"><img src="data:${block.mime};base64,${block.base64}"${sizeAttrs} /></p>`);
+      continue;
+    }
+    if (block.kind === "pageBreak") {
+      output.push("<hr />");
+      continue;
+    }
 
     const tableStyle = [
       "border-collapse:collapse",
@@ -102,9 +121,14 @@ function renderTable(docModel: DocModel, profile: ClipboardRenderProfile): strin
       "border:1px solid #222",
     ].join(";");
 
-    const rows = block.rows
+    // UYAP profili birleşik hücre yazmaz; boş hücreler sütunların kaymasını önler.
+    const tableRows =
+      profile === "uyap"
+        ? expandTable(block).map((cells) => cells.map((paragraphs) => ({ kind: "tableCell" as const, colSpan: 1, rowSpan: 1, paragraphs })))
+        : block.rows.map((row) => row.cells);
+    const rows = tableRows
       .map((row) => {
-        const cells = row.cells.map((cell) => renderCell(cell, profile)).join("");
+        const cells = row.map((cell) => renderCell(cell, profile)).join("");
         return `<tr>${cells}</tr>`;
       })
       .join("");

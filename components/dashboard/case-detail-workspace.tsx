@@ -1,5 +1,6 @@
 ﻿'use client';
 
+import { BulkUploadDialog } from '@/components/tools/udf/bulk-upload-dialog';
 import {OfficeFile,NewCaseDocument,type OfficeFields} from './office-file';
 import {OfficeCaseActions} from './office-case-actions';
 import { displayPortalText } from '@/lib/portal/display-text';
@@ -95,6 +96,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
 
   const [uploadAction, setUploadAction] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState(false);
+  const [bulkUpload, setBulkUpload] = useState(false);
 
   const [timelineType, setTimelineType] = useState<TimelineEvent['eventType']>('note');
   const [timelineTitle, setTimelineTitle] = useState('');
@@ -253,7 +255,8 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
     try {
       const formData = new FormData();
       formData.append('caseId', caseId);
-      formData.append('file', file);
+      // macOS, UDF dosyasının adına ".zip" ekleyebilir; içerik aynıdır.
+      formData.append('file', file, file.name.replace(/\.udf\.zip$/i, '.udf'));
 
       const response = await fetch('/api/dashboard/cases/documents', {
         method: 'POST',
@@ -467,7 +470,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
               <NewCaseDocument upload={uploadDocument} busy={isUploading}/>
               <input
                 type="file"
-                accept=".pdf,.docx,.xlsx,.jpg,.jpeg,.png,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,image/jpeg,image/png"
+                accept=".pdf,.docx,.udf,.zip,.xlsx,.jpg,.jpeg,.png,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,image/jpeg,image/png"
                 onChange={(event) => {
                   const file = event.target.files?.[0];
                   if (!file) {
@@ -481,7 +484,17 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
                 disabled={isUploading}
                 className="block w-full text-sm"
               />
-              <p className="text-xs text-slate-500">Desteklenen formatlar: PDF, DOCX, XLSX, JPG, PNG.</p>
+              <p className="text-xs text-slate-500">Desteklenen formatlar: PDF, DOCX, UDF, XLSX, JPG, PNG.</p>
+              <Button type="button" size="sm" variant="outline" onClick={() => setBulkUpload(true)}>
+                Birden çok belge ekle
+              </Button>
+              {bulkUpload && (
+                <BulkUploadDialog
+                  caseId={caseId}
+                  close={() => setBulkUpload(false)}
+                  onUploaded={() => void Promise.all([refetchDocuments(), refetchTimeline()])}
+                />
+              )}
               {uploadAction ? <p className="text-xs text-slate-600">{uploadAction}</p> : null}
             </CardContent>
           </Card>
@@ -516,6 +529,14 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
                           <p className="text-xs text-slate-500" suppressHydrationWarning>{formatDateTR(item.createdAt)}</p>
                         </div>
                         <div className="flex gap-2">
+                          {/\.udf$/i.test(item.fileName) && (
+                            <a
+                              href={`/tools/udf?caseId=${encodeURIComponent(caseId)}&documentId=${encodeURIComponent(item.id)}`}
+                              className="inline-flex h-9 items-center justify-center rounded-md border border-border bg-white px-3 text-xs font-medium text-slate-700 hover:bg-muted"
+                            >
+                              Aç
+                            </a>
+                          )}
                           <a
                             href={`/api/dashboard/cases/documents/download?caseId=${encodeURIComponent(caseId)}&documentId=${encodeURIComponent(item.id)}`}
                             className="inline-flex h-9 items-center justify-center rounded-md border border-border bg-white px-3 text-xs font-medium text-slate-700 hover:bg-muted"
