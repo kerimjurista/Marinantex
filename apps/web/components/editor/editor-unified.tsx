@@ -387,6 +387,7 @@ const QUICK_COLORS = [
 ];
 /** Hukuk metnini değiştiren dönüşümler kapalıdır: "(c) bendi" ©, "1/2 hisse" ½ olmamalı. */
 const LEGAL_TYPOGRAPHY = {
+  emDash: false,
   copyright: false,
   trademark: false,
   servicemark: false,
@@ -2126,9 +2127,19 @@ export default function EditorUnified({
       Typography.configure(LEGAL_TYPOGRAPHY), Placeholder.configure({ placeholder: simple ? "Metni buraya yazın, bir şablon seçin veya dosya açın." : "Belge metnini yazın veya @ ile kanun maddesi ekleyin..." }), Footnote, LawMention, DynamicField,
     ],
     content: stripEditorMetaFromContent(initialContent) ?? INITIAL_CONTENT,
+    // Sade görünümde yalnızca liste ve tırnak kısaltmaları çalışır: "---" yeni sayfa, "# " başlık, "*a*" italik olmasın.
+    enableInputRules: simple ? ["bulletList", "orderedList", "typography"] : true,
     editorProps: {
       attributes: { class: "focus:outline-none max-w-none text-slate-900", style: "font-family:'Times New Roman',serif;" },
       handleKeyDown: (_view, event) => {
+        // Kod ve alıntı biçiminin sade görünümde düğmesi yoktur; kısayolu metni fark ettirmeden değiştirmesin.
+        if (simple && (event.ctrlKey || event.metaKey)) {
+          const key = event.key.toLowerCase();
+          if ((key === "e" && !event.altKey) || (key === "c" && event.altKey) || (key === "b" && event.shiftKey)) {
+            event.preventDefault();
+            return true;
+          }
+        }
         const current = mentionRef.current;
         if (current) {
           if (event.key === "ArrowDown") { event.preventDefault(); updateMention({ ...current, selected: (current.selected + 1) % current.items.length }); return true; }
@@ -4588,6 +4599,8 @@ export default function EditorUnified({
       const key = event.key.toLowerCase();
       const withMod = event.ctrlKey || event.metaKey;
       if (!withMod) return;
+      // Sade görünümde önizleme, odak, yorum, not, dipnot ve iç kopyalama yoktur; kısayolları da çalışmaz.
+      if (simple && ((event.shiftKey && (key === "p" || key === "f")) || (event.altKey && ["m", "n", "d", "c"].includes(key)))) return;
 
       const target = event.target as HTMLElement | null;
       const isEditorTarget = Boolean(target?.closest(".ProseMirror")) || Boolean(editor?.isFocused);
@@ -4621,7 +4634,8 @@ export default function EditorUnified({
         return;
       }
 
-      if (!canEditWithShortcut || !editor) return;
+      // Editörün kendi kısayolu çalıştıysa tekrarlama: yoksa Ctrl+B açıp kapatır, Ctrl+Z iki adım geri alır.
+      if (event.defaultPrevented || !canEditWithShortcut || !editor) return;
 
       if (!event.shiftKey && key === "a") {
         event.preventDefault();
@@ -4714,6 +4728,7 @@ export default function EditorUnified({
     editor,
     insertFootnoteFromPrompt,
     saveCurrentDocument,
+    simple,
   ]);
 
   const insertPageBreak = useCallback(() => {

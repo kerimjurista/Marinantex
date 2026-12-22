@@ -79,6 +79,7 @@ The existing toolbar and export/menu behavior remain in place. New actions are a
 - `EditorUnified` takes `simple`. It replaces the full toolbar and the workflow, version, share and export panels with `simple-toolbar.tsx`, which only holds tools that survive a UDF export. The petition wizard and `/editor` keep the full view.
 - In this view the `/` and `@` menus and the AI right-click menu are off, `Tab` inserts a tab character (next cell inside a table), and the page has the real A4 width and margins.
 - `pageHeader` and `pageFooter` show the letterhead on the page. They are not editable there.
+- Typed text is converted only for lists (`- `, `1. `) and quotes. `---`, `# ` and `*a*` stay as typed, because a silent page break or heading changes the document. Shortcuts of tools that have no button here are off too.
 - `LEGAL_TYPOGRAPHY` turns off automatic replacements such as `(c)` to `©` and `1/2` to `½` in every view, because they change legal text.
 
 ### Signatures, scans and bulk upload
