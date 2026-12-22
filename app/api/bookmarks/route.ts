@@ -32,7 +32,7 @@ export async function POST(request: Request) {
   if (!rateLimit.allowed) {
     return errorJson(
       429,
-      'Kaydetme limiti asildi. Lutfen daha sonra tekrar deneyin.',
+      'Kaydetme limiti aşıldı. Lütfen daha sonra tekrar deneyin.',
       correlationId,
       { code: 'RATE_LIMIT_EXCEEDED' },
       rateLimit,
@@ -71,7 +71,7 @@ export async function POST(request: Request) {
   if (payload.notes && typeof payload.notes !== 'string') {
     return errorJson(
       400,
-      'notes parametresi metin olmali.',
+      'notes parametresi metin olmalı.',
       correlationId,
       { code: 'INVALID_NOTES' },
       rateLimit,
@@ -92,7 +92,7 @@ export async function POST(request: Request) {
   if (!existingDocument) {
     return errorJson(
       422,
-      'Belirtilen dokuman bulunamadi.',
+      'Belirtilen doküman bulunamadı.',
       correlationId,
       { code: 'DOCUMENT_NOT_FOUND' },
       rateLimit,

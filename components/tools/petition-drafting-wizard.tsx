@@ -1783,7 +1783,7 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
                               await navigator.clipboard.writeText(textToCopy);
                               setActionMessage('Asistan sonucu panoya kopyalandı.');
                             } catch {
-                              setActionMessage('Asistan sonucu kopyalanamadi.');
+                              setActionMessage('Asistan sonucu kopyalanamadı.');
                             }
                           }}
                         >
@@ -1874,7 +1874,7 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
                       onClick={() => {
                         setField('petition_type', template.petitionType);
                         setStepIndex(0);
-                        setActionMessage(`"${template.label}" sablonu secildi.`);
+                        setActionMessage(`"${template.label}" şablonu seçildi.`);
                       }}
                     >
                       {template.label}

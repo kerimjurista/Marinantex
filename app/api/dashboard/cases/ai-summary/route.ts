@@ -44,7 +44,7 @@ export async function GET(request: Request) {
   });
 
   if (!allowed) {
-    return Response.json({ error: 'Bu dosyanin AI özetine erisim yetkiniz yok.' }, { status: 403 });
+    return Response.json({ error: 'Bu dosyanın AI özetine erişim yetkiniz yok.' }, { status: 403 });
   }
 
   const summaryResult = await admin
@@ -54,7 +54,7 @@ export async function GET(request: Request) {
     .maybeSingle();
 
   if (summaryResult.error) {
-    return Response.json({ error: 'AI dosya özeti alinamadi.' }, { status: 500 });
+    return Response.json({ error: 'AI dosya özeti alınamadı.' }, { status: 500 });
   }
 
   if (!summaryResult.data) {
@@ -62,7 +62,7 @@ export async function GET(request: Request) {
       summary: {
         id: null,
         status: 'placeholder',
-        summaryText: 'Henüz özet olusturulmadi. "Özeti Yeniden Olustur" butonu ile baslatabilirsiniz.',
+        summaryText: 'Henüz özet oluşturulmadı. "Özeti Yeniden Oluştur" butonu ile başlatabilirsiniz.',
         sourceSnapshot: {},
         lastGeneratedAt: null,
         updatedAt: null,
@@ -103,7 +103,7 @@ export async function POST(request: Request) {
   });
 
   if (!allowed) {
-    return Response.json({ error: 'Bu dosyada AI özet olusturma yetkiniz yok.' }, { status: 403 });
+    return Response.json({ error: 'Bu dosyada AI özet oluşturma yetkiniz yok.' }, { status: 403 });
   }
 
   const [caseRow, timelineRows, documentRows] = await Promise.all([
@@ -129,7 +129,7 @@ export async function POST(request: Request) {
   ]);
 
   if (caseRow.error || !caseRow.data) {
-    return Response.json({ error: 'Dosya bulunamadi.' }, { status: 404 });
+    return Response.json({ error: 'Dosya bulunamadı.' }, { status: 404 });
   }
 
   const timeline = timelineRows.data ?? [];
@@ -139,22 +139,22 @@ export async function POST(request: Request) {
     [
       `Dosya: ${caseRow.data.title}`,
       `Durum: ${caseRow.data.status}`,
-      caseRow.data.overview_notes ? `Genel Bakis Notu: ${caseRow.data.overview_notes}` : '',
-      `Belge Sayisi: ${documents.length}`,
+      caseRow.data.overview_notes ? `Genel Bakış Notu: ${caseRow.data.overview_notes}` : '',
+      `Belge Sayısı: ${documents.length}`,
       documents.length
         ? `Son Belgeler: ${documents
             .slice(0, 5)
             .map((item) => item.file_name)
             .join(', ')}`
-        : 'Belge kaydi yok.',
-      `Timeline Event Sayisi: ${timeline.length}`,
+        : 'Belge kaydı yok.',
+      `Timeline Event Sayısı: ${timeline.length}`,
       timeline.length
         ? `Son Olaylar: ${timeline
             .slice(0, 6)
             .map((item) => `${item.event_type} - ${item.title}`)
             .join(' | ')}`
-        : 'Timeline kaydi yok.',
-      'Not: Bu özet placeholder mantigiyla üretilmistir. Ileri asamada LLM servisi ile zenginlestirilecektir.',
+        : 'Timeline kaydı yok.',
+      'Not: Bu özet placeholder mantığıyla üretilmiştir. İleri aşamada LLM servisi ile zenginleştirilecektir.',
     ]
       .filter(Boolean)
       .join('\n')
@@ -183,14 +183,14 @@ export async function POST(request: Request) {
   ).select('id, summary_text, status, source_snapshot, last_generated_at, updated_at').single();
 
   if (upsertResult.error || !upsertResult.data) {
-    return Response.json({ error: 'AI dosya özeti olusturulamadi.' }, { status: 500 });
+    return Response.json({ error: 'AI dosya özeti oluşturulamadı.' }, { status: 500 });
   }
 
   await admin.from('case_timeline_events').insert({
     case_id: caseId,
     event_type: 'user_action',
     title: 'AI dosya özeti güncellendi',
-    description: 'Özet yeniden olusturuldu.',
+    description: 'Özet yeniden oluşturuldu.',
     metadata: {
       summaryId: upsertResult.data.id,
     },

@@ -282,7 +282,7 @@ export function searchDocuments(input: SearchRequestInput): SearchResultPayload 
   const partialSources = adapters.filter((adapter) => adapter.mode !== 'ACTIVE').map((adapter) => adapter.source_name);
   const warnings =
     partialSources.length > 0
-      ? ['Bazi kaynaklar canli sorguda kullanima acik degil; redirect veya metadata fallback devrede.']
+      ? ['Bazı kaynaklar canlı sorguda kullanıma açık değil; redirect veya metadata fallback devrede.']
       : [];
 
   const payload = {
@@ -318,7 +318,7 @@ export async function searchDocumentsByBackend(
     if (!liveSearchAdapter) {
       throw new SearchBackendContractError(
         'LIVE_SEARCH_ADAPTER_NOT_REGISTERED',
-        'Canli arama adaptoru kayitli degil.',
+        'Canlı arama adaptörü kayıtlı değil.',
         503,
       );
     }

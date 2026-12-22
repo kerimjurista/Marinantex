@@ -115,7 +115,7 @@ export async function POST(request: Request) {
     tasksWithCase.map((item) => ({
         case_id: item.case_id,
         event_type: 'user_action',
-        title: 'Toplu gorev olusturuldu',
+        title: 'Toplu görev oluşturuldu',
         description: item.title,
         metadata: {
           taskId: item.id,

@@ -141,7 +141,7 @@ export async function GET() {
   ]);
 
   if (caseResult.error) {
-    return Response.json({ error: 'Gorev dosya bilgileri alinamadi.' }, { status: 500 });
+    return Response.json({ error: 'Görev dosya bilgileri alınamadı.' }, { status: 500 });
   }
 
   if (assigneeResult.error) {

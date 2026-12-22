@@ -67,7 +67,7 @@ describe('POST /api/dashboard/cases/documents', () => {
     const payload = (await response.json()) as { error?: string };
 
     expect(response.status).toBe(400);
-    expect(payload.error).toContain('Desteklenmeyen dosya formati');
+    expect(payload.error).toContain('Desteklenmeyen dosya formatı');
     expect(admin.from).not.toHaveBeenCalled();
   });
 
@@ -85,7 +85,7 @@ describe('POST /api/dashboard/cases/documents', () => {
     const payload = (await response.json()) as { error?: string };
 
     expect(response.status).toBe(400);
-    expect(payload.error).toContain('Desteklenmeyen dosya formati');
+    expect(payload.error).toContain('Desteklenmeyen dosya formatı');
     expect(admin.from).not.toHaveBeenCalled();
   });
 

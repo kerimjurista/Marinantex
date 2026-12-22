@@ -42,12 +42,12 @@ export async function GET(request: Request) {
 
   const threadIdParsed = z.string().uuid().safeParse(threadId);
   if (!threadIdParsed.success) {
-    return Response.json({ error: 'threadId gecersiz.' }, { status: 400 });
+    return Response.json({ error: 'threadId geçersiz.' }, { status: 400 });
   }
 
   const isMember = await hasThreadMembership(access.supabase, { threadId, userId: access.userId });
   if (!isMember) {
-    return Response.json({ error: 'Bu sohbeti goruntuleme yetkiniz yok.' }, { status: 403 });
+    return Response.json({ error: 'Bu sohbeti görüntüleme yetkiniz yok.' }, { status: 403 });
   }
 
   const { data, error } = await access.supabase
@@ -84,7 +84,7 @@ export async function POST(request: Request) {
   const payload = parsed.data;
   const isMember = await hasThreadMembership(access.supabase, { threadId: payload.threadId, userId: access.userId });
   if (!isMember) {
-    return Response.json({ error: 'Bu sohbete mesaj gonderme yetkiniz yok.' }, { status: 403 });
+    return Response.json({ error: 'Bu sohbete mesaj gönderme yetkiniz yok.' }, { status: 403 });
   }
   const admin = createAdminClient();
 

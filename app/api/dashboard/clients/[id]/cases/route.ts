@@ -19,7 +19,7 @@ export async function GET(
   });
 
   if (!allowed) {
-    return Response.json({ error: 'Bu müvekkil dosyalarini görüntüleme yetkiniz yok.' }, { status: 403 });
+    return Response.json({ error: 'Bu müvekkil dosyalarını görüntüleme yetkiniz yok.' }, { status: 403 });
   }
 
   const linksResult = await admin
@@ -49,7 +49,7 @@ export async function GET(
       .order('updated_at', { ascending: false });
 
     if (legacyCases.error) {
-      return Response.json({ error: 'Dosya bilgileri alinamadi.' }, { status: 500 });
+      return Response.json({ error: 'Dosya bilgileri alınamadı.' }, { status: 500 });
     }
 
     return Response.json({
@@ -67,7 +67,7 @@ export async function GET(
   }
 
   if (linksResult.error) {
-    return Response.json({ error: 'Müvekkil dosyalari alinamadi.' }, { status: 500 });
+    return Response.json({ error: 'Müvekkil dosyaları alınamadı.' }, { status: 500 });
   }
 
   const links = linksResult.data ?? [];
@@ -81,7 +81,7 @@ export async function GET(
     : { data: [], error: null };
 
   if (casesResult.error) {
-    return Response.json({ error: 'Dosya bilgileri alinamadi.' }, { status: 500 });
+    return Response.json({ error: 'Dosya bilgileri alınamadı.' }, { status: 500 });
   }
 
   const caseById = new Map((casesResult.data ?? []).map((item) => [item.id, item]));

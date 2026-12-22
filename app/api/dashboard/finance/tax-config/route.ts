@@ -13,13 +13,13 @@ const updateSchema = z
     defaultCurrency: z.string().trim().min(3).max(8).optional(),
   })
   .refine((payload) => Object.keys(payload).length > 0, {
-    message: 'Guncellenecek en az bir alan gereklidir.',
+    message: 'Güncellenecek en az bir alan gereklidir.',
   });
 
 async function ensureTableAvailable(admin: ReturnType<typeof createAdminClient>) {
   const probe = await admin.from('finance_tax_configs').select('id').limit(1);
   if (probe.error?.code === '42P01') {
-    throw new Error('Finance tablolari hazir degil. rag_v2_step33_finance_ops_core.sql migrationini calistirin.');
+    throw new Error('Finance tabloları hazır değil. rag_v2_step33_finance_ops_core.sql migrationını çalıştırın.');
   }
 }
 
@@ -55,7 +55,7 @@ async function ensureConfigRow(admin: ReturnType<typeof createAdminClient>, bure
     .single();
 
   if (insertResult.error || !insertResult.data) {
-    throw new Error('Vergi ayari olusturulamadi.');
+    throw new Error('Vergi ayarı oluşturulamadı.');
   }
 
   return insertResult.data;
@@ -74,7 +74,7 @@ export async function GET() {
     const row = await ensureConfigRow(admin, access.bureauId, access.userId);
     return Response.json({ item: mapTaxConfigRow(row as Record<string, unknown>) });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Vergi ayarlari alinamadi.';
+    const message = error instanceof Error ? error.message : 'Vergi ayarları alınamadı.';
     return Response.json({ error: message }, { status: 500 });
   }
 }
@@ -88,7 +88,7 @@ export async function PATCH(request: Request) {
   try {
     const payload = updateSchema.safeParse(await request.json());
     if (!payload.success) {
-      return Response.json({ error: 'Gecersiz vergi ayari guncelleme verisi.' }, { status: 400 });
+      return Response.json({ error: 'Geçersiz vergi ayarı güncelleme verisi.' }, { status: 400 });
     }
 
     const admin = createAdminClient();
@@ -115,12 +115,12 @@ export async function PATCH(request: Request) {
       .single();
 
     if (updateResult.error || !updateResult.data) {
-      return Response.json({ error: 'Vergi ayarlari guncellenemedi.' }, { status: 500 });
+      return Response.json({ error: 'Vergi ayarları güncellenemedi.' }, { status: 500 });
     }
 
     return Response.json({ item: mapTaxConfigRow(updateResult.data as Record<string, unknown>) });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Vergi ayarlari guncellenemedi.';
+    const message = error instanceof Error ? error.message : 'Vergi ayarları güncellenemedi.';
     return Response.json({ error: message }, { status: 500 });
   }
 }

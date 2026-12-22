@@ -83,7 +83,7 @@ describe('/api/dashboard/cases/clients authorization', () => {
     const payload = (await response.json()) as { error?: string };
 
     expect(response.status).toBe(403);
-    expect(payload.error).toBe('Bu dosyada müvekkil esleme yetkiniz yok.');
+    expect(payload.error).toBe('Bu dosyada müvekkil eşleme yetkiniz yok.');
     expect(admin.from).not.toHaveBeenCalled();
   });
 
@@ -151,7 +151,7 @@ describe('/api/dashboard/cases/clients authorization', () => {
     const payload = (await response.json()) as { error?: string };
 
     expect(response.status).toBe(403);
-    expect(payload.error).toBe('Bu dosyada müvekkil esleme yetkiniz yok.');
+    expect(payload.error).toBe('Bu dosyada müvekkil eşleme yetkiniz yok.');
     expect(admin.from).not.toHaveBeenCalled();
   });
 

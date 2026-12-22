@@ -30,7 +30,7 @@ export async function GET(
     .maybeSingle();
 
   if (clientResult.error || !clientResult.data) {
-    return Response.json({ error: 'Müvekkil bulunamadi.' }, { status: 404 });
+    return Response.json({ error: 'Müvekkil bulunamadı.' }, { status: 404 });
   }
 
   const caseLinksResult = await admin
@@ -40,7 +40,7 @@ export async function GET(
     .is('deleted_at', null);
 
   if (caseLinksResult.error) {
-    return Response.json({ error: 'Müvekkil dosya baglantilari alinamadi.' }, { status: 500 });
+    return Response.json({ error: 'Müvekkil dosya bağlantıları alınamadı.' }, { status: 500 });
   }
 
   const caseIds = [...new Set((caseLinksResult.data ?? []).map((item) => item.case_id))];
@@ -53,7 +53,7 @@ export async function GET(
     : { data: [], error: null };
 
   if (linkedCasesResult.error) {
-    return Response.json({ error: 'Bagli dosyalar alinamadi.' }, { status: 500 });
+    return Response.json({ error: 'Bağlı dosyalar alınamadı.' }, { status: 500 });
   }
 
   return Response.json({

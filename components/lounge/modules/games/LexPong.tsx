@@ -210,7 +210,7 @@ export default function LexPong({ onGameOver, onBack }: { onGameOver: (score: nu
       {!isPlaying && (
         <div className="absolute inset-0 flex items-center justify-center bg-black/50 backdrop-blur-[1px]">
           <button onClick={startGame} className="bg-blue-600 text-white px-8 py-3 rounded-full font-bold hover:bg-blue-500 shadow-lg flex items-center gap-2 animate-pulse">
-            <Play size={18} fill="currentColor" /> Maca Basla
+            <Play size={18} fill="currentColor" /> Maça Başla
           </button>
         </div>
       )}

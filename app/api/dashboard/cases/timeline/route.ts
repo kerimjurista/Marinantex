@@ -53,7 +53,7 @@ export async function GET(request: Request) {
   });
 
   if (!allowed) {
-    return Response.json({ error: 'Bu dosyanin zaman çizelgesine erisim yetkiniz yok.' }, { status: 403 });
+    return Response.json({ error: 'Bu dosyanın zaman çizelgesine erişim yetkiniz yok.' }, { status: 403 });
   }
 
   const timelineResult = await admin
@@ -65,7 +65,7 @@ export async function GET(request: Request) {
     .limit(500);
 
   if (timelineResult.error) {
-    return Response.json({ error: 'Zaman çizelgesi alinamadi.' }, { status: 500 });
+    return Response.json({ error: 'Zaman çizelgesi alınamadı.' }, { status: 500 });
   }
 
   return Response.json({

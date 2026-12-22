@@ -34,13 +34,13 @@ function asObject(value: unknown): Record<string, unknown> | null {
 
 function pickErrorMessage(body: unknown): string {
   const bodyObj = asObject(body);
-  if (!bodyObj) return 'Corpus ingest istegi basarisiz oldu.';
+  if (!bodyObj) return 'Corpus ingest isteği başarısız oldu.';
   if (typeof bodyObj.detail === 'string') return bodyObj.detail;
   if (typeof bodyObj.error === 'string') return bodyObj.error;
   if (typeof bodyObj.message === 'string') return bodyObj.message;
   const detailObj = asObject(bodyObj.detail);
   if (typeof detailObj?.message === 'string') return detailObj.message;
-  return 'Corpus ingest istegi basarisiz oldu.';
+  return 'Corpus ingest isteği başarısız oldu.';
 }
 
 function parseSourceTypeFromUrl(url: string | null): SourceType {
@@ -110,7 +110,7 @@ async function requireLawyerContext(): Promise<LawyerContext | NextResponse> {
   } = await supabase.auth.getUser();
 
   if (userError || !user) {
-    return NextResponse.json({ error: 'Oturum bulunamadi.' }, { status: 401 });
+    return NextResponse.json({ error: 'Oturum bulunamadı.' }, { status: 401 });
   }
 
   const { data: profile, error: profileError } = await supabase
@@ -120,11 +120,11 @@ async function requireLawyerContext(): Promise<LawyerContext | NextResponse> {
     .maybeSingle();
 
   if (profileError || !profile?.bureau_id) {
-    return NextResponse.json({ error: 'Buro baglami bulunamadi.' }, { status: 401 });
+    return NextResponse.json({ error: 'Büro bağlamı bulunamadı.' }, { status: 401 });
   }
   if (profile.role !== 'lawyer') {
     return NextResponse.json(
-      { error: 'Corpus paneli yalnizca avukat rolune aciktir.' },
+      { error: 'Corpus paneli yalnızca avukat rolüne açıktır.' },
       { status: 403 },
     );
   }
@@ -213,7 +213,7 @@ export async function GET(request: Request) {
 
   if (error) {
     return NextResponse.json(
-      { error: 'Corpus kayitlari okunamadi.', detail: error.message },
+      { error: 'Corpus kayıtları okunamadı.', detail: error.message },
       { status: 500 },
     );
   }
@@ -368,7 +368,7 @@ export async function POST(request: Request) {
   if (caseIdInput) {
     const parsedCase = uuidSchema.safeParse(caseIdInput);
     if (!parsedCase.success) {
-      return NextResponse.json({ error: 'case_id UUID formatinda olmalidir.' }, { status: 400 });
+      return NextResponse.json({ error: 'case_id UUID formatında olmalıdır.' }, { status: 400 });
     }
     caseId = parsedCase.data;
   }
@@ -395,14 +395,14 @@ export async function POST(request: Request) {
 
   if (!extractedText) {
     return NextResponse.json(
-      { error: 'raw_text veya file zorunludur (en az biri dolu olmali).' },
+      { error: 'raw_text veya file zorunludur (en az biri dolu olmalı).' },
       { status: 400 },
     );
   }
 
   if (extractedText.length > 800_000) {
     return NextResponse.json(
-      { error: 'Belge metni cok uzun. 800000 karakter sinirini asiyor.' },
+      { error: 'Belge metni çok uzun. 800000 karakter sınırını aşıyor.' },
       { status: 413 },
     );
   }
@@ -465,7 +465,7 @@ export async function POST(request: Request) {
   } catch (error) {
     console.error('[Admin corpus proxy]', error, { backendCandidates: getRagBackendForLogs() });
     return NextResponse.json(
-      { error: 'Corpus ingest servisine baglanilamadi.' },
+      { error: 'Corpus ingest servisine bağlanılamadı.' },
       { status: 502 },
     );
   }
@@ -570,7 +570,7 @@ export async function DELETE(request: Request) {
   } catch (error) {
     console.error('[Admin corpus delete proxy]', error, { backendCandidates: getRagBackendForLogs() });
     return NextResponse.json(
-      { error: 'Corpus delete servisine baglanilamadi.' },
+      { error: 'Corpus delete servisine bağlanılamadı.' },
       { status: 502 },
     );
   }

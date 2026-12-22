@@ -245,7 +245,7 @@ export async function GET(request: Request) {
         const chunkResult = await casesQuery.range(chunkFrom, chunkTo);
 
         if (chunkResult.error) {
-          return Response.json({ error: 'Dosya listesi alinamadi.' }, { status: 500 });
+          return Response.json({ error: 'Dosya listesi alınamadı.' }, { status: 500 });
         }
 
         const chunkRows = (chunkResult.data ?? []) as unknown as CaseListRow[];
@@ -257,7 +257,7 @@ export async function GET(request: Request) {
     } else {
       const queryResult = await casesQuery.range(from, to);
       if (queryResult.error) {
-        return Response.json({ error: 'Dosya listesi alinamadi.' }, { status: 500 });
+        return Response.json({ error: 'Dosya listesi alınamadı.' }, { status: 500 });
       }
 
       rows = (queryResult.data ?? []) as unknown as CaseListRow[];
@@ -291,7 +291,7 @@ export async function GET(request: Request) {
     ]);
 
     if (caseClientsResult.error && caseClientsResult.error.code !== '42P01') {
-      return Response.json({ error: 'Dosya-müvekkil iliskileri alinamadi.' }, { status: 500 });
+      return Response.json({ error: 'Dosya-müvekkil ilişkileri alınamadı.' }, { status: 500 });
     }
 
     const caseClientRows = (caseClientsResult.data ?? []) as Array<{
@@ -311,7 +311,7 @@ export async function GET(request: Request) {
       : { data: [], error: null };
 
     if (clientsResult.error && clientsResult.error.code !== '42P01') {
-      return Response.json({ error: 'Müvekkil verileri alinamadi.' }, { status: 500 });
+      return Response.json({ error: 'Müvekkil verileri alınamadı.' }, { status: 500 });
     }
 
     const noteRows = noteDatesResult.error
@@ -382,7 +382,7 @@ export async function GET(request: Request) {
       const displayName =
         linkedClients.length > 0
           ? linkedClients.map((client) => client.fullName).join(', ')
-          : (item.client_display_name ?? 'Atanmamis Müvekkil');
+          : (item.client_display_name ?? 'Atanmamış Müvekkil');
 
       return {
         id: item.id,
@@ -413,7 +413,7 @@ export async function GET(request: Request) {
     const total = shouldUseWideRange ? searchedItems.length : baseTotalCount;
     return respond(pagedItems, total);
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Dosya listesi islenirken beklenmeyen bir hata olustu.';
+    const message = error instanceof Error ? error.message : 'Dosya listesi işlenirken beklenmeyen bir hata oluştu.';
     return Response.json({ error: message }, { status: 500 });
   }
 }

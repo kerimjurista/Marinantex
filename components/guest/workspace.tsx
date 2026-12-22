@@ -6,6 +6,7 @@ import { QueryClientProvider, QueryClient } from '@tanstack/react-query';
 import { GuestContext, useGuest, WorkspaceLink } from './context';
 import {SavedAnswers} from '@/components/hukuk-ai/saved';
 import {DocumentEditor} from './document-editor';
+import {ConfirmDialog} from '@/components/ui/confirm-dialog';
 import { Personal, PublicSearch } from './personal';
 import { guestSource, sample } from './data';
 export function LocalRecords({ children, memberId }: { children: ReactNode; memberId: string | null }) {
@@ -59,6 +60,7 @@ export function RecordContent({ children }: { children: ReactNode }) {
   const [notice, notify] = useState('');
   const [search,setSearch] = useState('');
   const [draft,setDraft]=useState('');
+  const [closing,setClosing]=useState(false);
   if (!guest) return children;
   const route = guest.path.replace(/^\/dashboard\/|^\//, '');
   if(['calendar','tasks'].includes(route)&&new URLSearchParams(location.search).has('record'))return <FocusedRecord route={route}/>;
@@ -111,7 +113,10 @@ export function RecordContent({ children }: { children: ReactNode }) {
               <button>Yeni belge oluştur</button>
             </form>:files.filter(f=>f.id===draft).map(f=><div key={f.id}>
               <DocumentEditor file={{...f,note:'',document:''}} create={()=>{setDraft('');setSearch('');notify('Belge bu sekmeye kaydedildi.')}}/>
-              <button type="button" onClick={()=>{if(confirm('Kaydedilmemiş belge kapatılsın mı?'))setDraft('')}}>Vazgeç</button>
+              <button type="button" onClick={()=>setClosing(true)}>Vazgeç</button>
+              {closing&&<ConfirmDialog title="Yeni belgeyi kapat" action="Belgeyi kapat" cancel={()=>setClosing(false)} confirm={()=>{setClosing(false);setDraft('')}}>
+                <p>Kaydedilmemiş belge kapatılsın mı?</p>
+              </ConfirmDialog>}
             </div>)}
           </div>}
           <label>Belge ara<input type="search" value={search} onChange={e=>setSearch(e.target.value)}/></label>

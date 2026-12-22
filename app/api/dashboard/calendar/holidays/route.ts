@@ -74,13 +74,13 @@ export async function GET(request: Request) {
   });
 
   if (!parsed.success) {
-    return Response.json({ error: 'Gecersiz resmi tatil sorgusu.' }, { status: 400 });
+    return Response.json({ error: 'Geçersiz resmi tatil sorgusu.' }, { status: 400 });
   }
 
   const from = parsed.data.from ?? today;
   const to = parsed.data.to ?? nextYear;
   if (from > to) {
-    return Response.json({ error: 'Tarih araligi gecersiz.' }, { status: 400 });
+    return Response.json({ error: 'Tarih aralığı geçersiz.' }, { status: 400 });
   }
 
   const years = getYearsInRange(from, to);

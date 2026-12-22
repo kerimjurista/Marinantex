@@ -49,7 +49,7 @@ const updateSchema = z
     recordReminder: z.boolean().optional(),
   })
   .refine((payload) => Object.keys(payload).length > 1, {
-    message: 'Guncellenecek en az bir alan gereklidir.',
+    message: 'Güncellenecek en az bir alan gereklidir.',
   });
 
 function buildAccessContext(input: { userId: string; role: FinanceAccessContext['role']; bureauId: string }): FinanceAccessContext {
@@ -67,7 +67,7 @@ async function ensureTablesAvailable(admin: ReturnType<typeof createAdminClient>
   ]);
 
   if (invoiceProbe.error?.code === '42P01' || itemProbe.error?.code === '42P01') {
-    throw new Error('Finance tablolari hazir degil. rag_v2_step33_finance_ops_core.sql migrationini calistirin.');
+    throw new Error('Finance tabloları hazır değil. rag_v2_step33_finance_ops_core.sql migrationını çalıştırın.');
   }
 }
 
@@ -233,7 +233,7 @@ export async function GET(request: Request) {
     });
 
     if (!parsed.success) {
-      return Response.json({ error: 'Gecersiz filtre parametreleri.' }, { status: 400 });
+      return Response.json({ error: 'Geçersiz filtre parametreleri.' }, { status: 400 });
     }
 
     const scope = buildAccessContext({
@@ -267,7 +267,7 @@ export async function GET(request: Request) {
 
     const result = await query;
     if (result.error) {
-      return Response.json({ error: 'Fatura listesi alinamadi.' }, { status: 500 });
+      return Response.json({ error: 'Fatura listesi alınamadı.' }, { status: 500 });
     }
 
     const items = ((result.data ?? []) as Array<Record<string, unknown>>)
@@ -277,7 +277,7 @@ export async function GET(request: Request) {
     const payload: FinanceListResponse<FinanceInvoice> = { items };
     return Response.json(payload);
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Fatura servis hatasi.';
+    const message = error instanceof Error ? error.message : 'Fatura servis hatası.';
     return Response.json({ error: message }, { status: 500 });
   }
 }
@@ -291,7 +291,7 @@ export async function POST(request: Request) {
   try {
     const payload = createSchema.safeParse(await request.json());
     if (!payload.success) {
-      return Response.json({ error: 'Gecersiz fatura verisi.' }, { status: 400 });
+      return Response.json({ error: 'Geçersiz fatura verisi.' }, { status: 400 });
     }
 
     const admin = createAdminClient();
@@ -344,7 +344,7 @@ export async function POST(request: Request) {
         clientId: row.client_id,
         timeEntryId: row.id,
         expenseId: null,
-        description: row.note?.trim() || 'Faturalanabilir sure kalemi',
+        description: row.note?.trim() || 'Faturalanabilir süre kalemi',
         quantity: new Decimal(toNumber(row.rounded_minutes)).div(60).toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toNumber(),
         unitPrice: toNumber(row.sales_hourly_rate),
         lineSubtotal: subtotal,
@@ -363,7 +363,7 @@ export async function POST(request: Request) {
         clientId: row.client_id,
         timeEntryId: null,
         expenseId: row.id,
-        description: row.description?.trim() || 'Masraf yansitma kalemi',
+        description: row.description?.trim() || 'Masraf yansıtma kalemi',
         quantity: 1,
         unitPrice: subtotal,
         lineSubtotal: subtotal,
@@ -385,7 +385,7 @@ export async function POST(request: Request) {
     }
 
     if (itemRows.length === 0) {
-      return Response.json({ error: 'Fatura kalemi olusturulamadi. En az bir kalem gerekir.' }, { status: 400 });
+      return Response.json({ error: 'Fatura kalemi oluşturulamadı. En az bir kalem gerekir.' }, { status: 400 });
     }
 
     const subtotal = itemRows.reduce((sum, item) => sum.add(item.lineSubtotal), new Decimal(0));
@@ -435,9 +435,9 @@ export async function POST(request: Request) {
 
     if (invoiceInsert.error || !invoiceInsert.data) {
       if (invoiceInsert.error?.code === '23505') {
-        return Response.json({ error: 'Fatura numarasi cakisti. Tekrar deneyin.' }, { status: 409 });
+        return Response.json({ error: 'Fatura numarası çakıştı. Tekrar deneyin.' }, { status: 409 });
       }
-      return Response.json({ error: 'Fatura olusturulamadi.' }, { status: 500 });
+      return Response.json({ error: 'Fatura oluşturulamadı.' }, { status: 500 });
     }
 
     const invoiceId = invoiceInsert.data.id;
@@ -493,7 +493,7 @@ export async function POST(request: Request) {
 
     return Response.json({ item: mapInvoiceRow(invoiceInsert.data as Record<string, unknown>) }, { status: 201 });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Fatura servis hatasi.';
+    const message = error instanceof Error ? error.message : 'Fatura servis hatası.';
     return Response.json({ error: message }, { status: 500 });
   }
 }
@@ -507,7 +507,7 @@ export async function PATCH(request: Request) {
   try {
     const payload = updateSchema.safeParse(await request.json());
     if (!payload.success) {
-      return Response.json({ error: 'Gecersiz fatura guncelleme verisi.' }, { status: 400 });
+      return Response.json({ error: 'Geçersiz fatura güncelleme verisi.' }, { status: 400 });
     }
 
     const admin = createAdminClient();
@@ -524,7 +524,7 @@ export async function PATCH(request: Request) {
       .maybeSingle();
 
     if (currentResult.error || !currentResult.data) {
-      return Response.json({ error: 'Fatura bulunamadi.' }, { status: 404 });
+      return Response.json({ error: 'Fatura bulunamadı.' }, { status: 404 });
     }
 
     const scope = buildAccessContext({ userId: access.userId, role: access.role, bureauId: access.bureauId });
@@ -548,7 +548,7 @@ export async function PATCH(request: Request) {
       .single();
 
     if (updateResult.error || !updateResult.data) {
-      return Response.json({ error: 'Fatura guncellenemedi.' }, { status: 500 });
+      return Response.json({ error: 'Fatura güncellenemedi.' }, { status: 500 });
     }
 
     const invoice = recalculateStatus(mapInvoiceRow(updateResult.data as Record<string, unknown>));
@@ -564,7 +564,7 @@ export async function PATCH(request: Request) {
 
     return Response.json({ item: invoice });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Fatura guncellenemedi.';
+    const message = error instanceof Error ? error.message : 'Fatura güncellenemedi.';
     return Response.json({ error: message }, { status: 500 });
   }
 }

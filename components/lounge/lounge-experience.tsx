@@ -37,7 +37,7 @@ function LoungeExperienceContent() {
 
   const [progress, setProgress] = useState(0);
   const [status, setStatus] = useState<'analyzing' | 'completed' | 'failed'>('analyzing');
-  const [statusText, setStatusText] = useState('Sistem hazirlaniyor...');
+  const [statusText, setStatusText] = useState('Sistem hazırlanıyor...');
 
   const goToResult = () => {
     navigate(router, nextRoute);
@@ -69,15 +69,15 @@ function LoungeExperienceContent() {
             const newStatus = payload.new.status;
 
             if (newStatus === 'processing') {
-              setStatusText('Hukuki kaynaklar taraniyor...');
+              setStatusText('Hukuki kaynaklar taranıyor...');
             } else if (newStatus === 'completed') {
               setStatus('completed');
               setProgress(100);
-              setStatusText('Analiz Hazir! Panele don');
-              toast.success('Cevabiniz hazir');
+              setStatusText('Analiz Hazır! Panele dön');
+              toast.success('Cevabınız hazır');
             } else if (newStatus === 'failed') {
               setStatus('failed');
-              setStatusText('Islem basarisiz oldu.');
+              setStatusText('İşlem başarısız oldu.');
             }
           },
         )
@@ -100,7 +100,7 @@ function LoungeExperienceContent() {
             if (payload.new.status === 'answered') {
               setStatus('completed');
               setProgress(100);
-              setStatusText('Analiz hazir! Panele don');
+              setStatusText('Analiz hazır! Panele dön');
             }
           },
         )
@@ -112,7 +112,7 @@ function LoungeExperienceContent() {
           if (data?.status === 'answered') {
             setStatus('completed');
             setProgress(100);
-            setStatusText('Analiz hazir! Panele don');
+            setStatusText('Analiz hazır! Panele dön');
           }
         } catch (error) {
           console.warn('[lounge] Soru durumu kontrol edilemedi:', error);
@@ -132,7 +132,7 @@ function LoungeExperienceContent() {
     const timer = setTimeout(() => {
       if (status !== 'completed') {
         setStatus('completed');
-        setStatusText('Analiz sonuclaniyor... Panele don');
+        setStatusText('Analiz sonuçlanıyor... Panele dön');
       }
     }, 45000);
     return () => clearTimeout(timer);
@@ -209,10 +209,10 @@ function LoungeExperienceContent() {
             <span>{Math.round(progress)}%</span>
             <span className="flex items-center gap-1">
               {status === 'completed' ? (
-                <span className="text-green-200 font-bold">Panele gecmek icin tikla</span>
+                <span className="text-green-200 font-bold">Panele geçmek için tıkla</span>
               ) : (
                 <>
-                  <Sparkles size={8} /> Beklerken kesfedin
+                  <Sparkles size={8} /> Beklerken keşfedin
                 </>
               )}
             </span>
@@ -254,7 +254,7 @@ function LoungeExperienceContent() {
 
 export default function LoungeExperience() {
   return (
-    <Suspense fallback={<div className="p-4 text-sm text-slate-500">Lounge yukleniyor...</div>}>
+    <Suspense fallback={<div className="p-4 text-sm text-slate-500">Lounge yükleniyor...</div>}>
       <LoungeExperienceContent />
     </Suspense>
   );

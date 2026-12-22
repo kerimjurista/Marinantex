@@ -540,7 +540,7 @@ export function KaynakIctihatSearchPage() {
                           rel="noreferrer noopener"
                           className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-[var(--border)] px-3 py-1.5 text-xs text-[var(--text)]"
                         >
-                          Kaynaga git
+                          Kaynağa git
                           <ExternalLink className="h-3.5 w-3.5" />
                         </a>
                         <Button
