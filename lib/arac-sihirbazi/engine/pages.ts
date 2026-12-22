@@ -1,7 +1,7 @@
 import { degrees, PDFObjectCopier, PDFPage, type PDFDocument } from 'pdf-lib';
 import { zipFiles } from './archive';
 import { fitPageToA4 } from './fit-page';
-import { assertInputLimits, assertPageLimit, LIMITS } from './limits';
+import { activeLimits, assertInputLimits, assertPageLimit } from './limits';
 import { createPdf, loadPdf, normalizeRotation, savePdf } from './load';
 import { createCheckpoint, percentOf } from './runtime';
 import { partFileName, planSplit, type SplitOptions } from './split-plan';
@@ -138,7 +138,7 @@ export async function splitPdfForDownload(input: Uint8Array, options: SplitOptio
   assertInputLimits([input]);
   const checkpoint = createCheckpoint(ctx);
   await checkpoint(0);
-  const files = await splitDocument(input, options, (percent) => checkpoint(percent * 0.9), LIMITS.maxArchiveBytes);
+  const files = await splitDocument(input, options, (percent) => checkpoint(percent * 0.9), activeLimits().maxArchiveBytes);
   const pageCount = files.reduce((sum, file) => sum + file.pageCount, 0);
   if (files.length === 1) {
     await checkpoint(100);
@@ -231,7 +231,7 @@ export async function organizePages(input: Uint8Array, options: { steps: Organiz
   const source = await loadPdf(input);
   if (options.steps.length === 0) throw new PdfEngineError('EMPTY_RESULT');
   assertPages(options.steps.map((step) => step.page), source.getPageCount());
-  assertPageLimit(options.steps.length, LIMITS);
+  assertPageLimit(options.steps.length);
   const target = await createPdf();
   const { steps } = options;
   for (const step of steps) assertQuarterTurn(step.rotate ?? 0);

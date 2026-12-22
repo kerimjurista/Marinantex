@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils';
 import { fetchDashboardCases } from '@/lib/queries';
 import { cleanDocumentName, DocumentError, documentFileName, saveDocument, type PendingUpload } from '../hooks/documents';
 import { describeError } from '../hooks/errors';
+import { useLeaveWarning } from '../hooks/use-leave-warning';
 import type { WizardResult } from '../hooks/wizard-machine';
 import { messages } from '../messages';
 import { SelectField } from './select-field';
@@ -40,6 +41,7 @@ export default function SaveForm({ result, sourceCaseId, onSaving, onCancel }: S
   const pending = useRef<PendingUpload | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const queryClient = useQueryClient();
+  useLeaveWarning(status === 'saving');
 
   useEffect(() => headingRef.current?.focus(), [status]);
   useEffect(() => {

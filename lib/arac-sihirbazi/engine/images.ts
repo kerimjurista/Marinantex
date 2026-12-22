@@ -9,7 +9,7 @@ import {
 } from 'pdf-lib';
 import { layoutImagePage, type ImagePageOptions } from './image-layout';
 import { sniffImage, type ImageType } from './image-type';
-import { assertInputLimits, LIMITS } from './limits';
+import { activeLimits, assertInputLimits } from './limits';
 import { createPdf, savePdf } from './load';
 import { getRaster, releaseCanvas, type DecodedImage } from './raster';
 import type { RasterFormat } from './raster-plan';
@@ -37,9 +37,10 @@ async function decode(bytes: Uint8Array): Promise<{ image: DecodedImage; type: I
     // Türü tanınan ama açılamayan dosya: bozuk ya da yarım.
     throw new PdfEngineError('UNSUPPORTED_IMAGE', { reason: 'broken' });
   }
-  if (image.width * image.height > LIMITS.maxCanvasPixels) {
+  const { maxCanvasPixels } = activeLimits();
+  if (image.width * image.height > maxCanvasPixels) {
     image.close();
-    throw new PdfEngineError('TOO_LARGE', { limit: 'imagePixels', max: LIMITS.maxCanvasPixels });
+    throw new PdfEngineError('TOO_LARGE', { limit: 'imagePixels', max: maxCanvasPixels });
   }
   return { image, type };
 }

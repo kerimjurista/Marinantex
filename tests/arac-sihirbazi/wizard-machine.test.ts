@@ -92,6 +92,11 @@ describe('sihirbaz durum makinesi', () => {
     const failed = run(MULTI, [{ type: 'FAIL', runId: 1, error: { code: 'CORRUPT' } }], processing);
     expect(failed).toMatchObject({ step: 'error', error: { code: 'CORRUPT' } });
     expect(run(MULTI, [{ type: 'BACK' }], failed)).toMatchObject({ step: 'configuring', error: null });
+    // Hata ekranındaki "Yeniden dene" aynı dosya ve ayarlarla başlar; eski çalıştırmanın geç sonucu karışmaz.
+    const again = run(MULTI, [{ type: 'START', runId: 2 }], failed);
+    expect(again).toMatchObject({ step: 'processing', error: null, progress: 0, runId: 2 });
+    expect(again.files).toBe(failed.files);
+    expect(run(MULTI, [{ type: 'SUCCEED', runId: 1, result }], again)).toBe(again);
   });
 
   it('devam: kontrol süren, hatalı ya da eksik dosyada kapalı', () => {

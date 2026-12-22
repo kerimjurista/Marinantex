@@ -3,8 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 import { cn } from '@/lib/utils';
-import { pdfAssetOptions } from '../pdfjs-assets';
-import { loadPdfJs } from '../pdfjs-loader';
+import { openPdfPreview } from '../pdfjs-loader';
 
 // Tıklanabilir/sıralanabilir ızgaraların sayfa resmi. Yalnızca görünür sayfalar çizilir,
 // görünümden çıkan sayfanın tuval belleği bırakılır (page-thumbnails.tsx ile aynı ilke).
@@ -38,24 +37,20 @@ export function usePdfPreview(file: File | undefined): { doc: PDFDocumentProxy |
   useEffect(() => {
     if (!file) return;
     let cancelled = false;
-    let destroy: (() => Promise<void>) | null = null;
     setDoc(null);
     setFailed(false);
-    (async () => {
-      const pdfjs = await loadPdfJs();
-      // pdf.js verdiği belleğin sahipliğini alır; dosyadan yeni kopya okunur.
-      const data = new Uint8Array(await file.arrayBuffer());
-      if (cancelled) return;
-      const task = pdfjs.getDocument({ data, isEvalSupported: false, ...pdfAssetOptions() });
-      destroy = () => task.destroy();
-      const loaded = await task.promise;
-      if (!cancelled) setDoc(loaded);
-    })().catch(() => {
-      if (!cancelled) setFailed(true);
-    });
+    const preview = openPdfPreview(file);
+    preview.promise.then(
+      (loaded) => {
+        if (!cancelled) setDoc(loaded);
+      },
+      () => {
+        if (!cancelled) setFailed(true);
+      },
+    );
     return () => {
       cancelled = true;
-      void destroy?.();
+      preview.close();
     };
   }, [file]);
   return { doc, failed };

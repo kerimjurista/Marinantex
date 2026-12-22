@@ -97,11 +97,12 @@ export async function extractText(input: Uint8Array, options: ExtractTextOptions
       }
     }
     const result: ExtractTextResult = { text: '', pageTexts: [], emptyPages: [], ocrPages: [], unsurePages: [] };
+    let progress = 0;
     for (let i = 0; i < targets.length; i++) {
       const page = await doc.getPage(targets[i]);
       let text = await readTextLayer(page);
       if (!text.trim() && raster) {
-        session ??= await Promise.race([openOcr(ctx.signal), aborted]);
+        session ??= await Promise.race([openOcr(ctx.signal, () => ctx.onProgress(progress)), aborted]);
         const image = await rasterizePage(page, raster, { dpi: ocrDpi(page), format: 'png' }, ctx.signal);
         if (incomplete) throw new PdfEngineError('RESOURCE_UNAVAILABLE');
         const read = await Promise.race([session.recognize(image), aborted]);
@@ -114,7 +115,8 @@ export async function extractText(input: Uint8Array, options: ExtractTextOptions
       if (!text.trim()) result.emptyPages.push(targets[i]);
       result.pageTexts.push(text);
       page.cleanup();
-      await checkpoint(percentOf(i + 1, targets.length));
+      progress = Math.round(percentOf(i + 1, targets.length));
+      await checkpoint(progress);
     }
     if (result.emptyPages.length === targets.length) throw new PdfEngineError('NO_TEXT_LAYER', options.ocr ? { ocr: true } : undefined);
     result.text = result.pageTexts.filter((text) => text.trim()).join('\n\n');

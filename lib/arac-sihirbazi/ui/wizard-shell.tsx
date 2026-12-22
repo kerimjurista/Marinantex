@@ -5,8 +5,10 @@ import Link from 'next/link';
 import type { Route } from 'next';
 import { ArrowLeft, Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
-import { describeError } from '../hooks/errors';
+import { applyDeviceLimits } from '../hooks/device';
+import { describeError, isTemporary } from '../hooks/errors';
 import { useDocumentLink, useSourceDocument } from '../hooks/use-document-source';
 import { useWizard } from '../hooks/use-wizard';
 import { hasSignedFile, selectionBlocker, type WizardStep } from '../hooks/wizard-machine';
@@ -60,6 +62,8 @@ function Stepper({ current }: { current: number }) {
 }
 
 export function WizardShell<O>({ definition, tool }: { definition: ToolDefinition; tool: ToolModule<O> }) {
+  // Kabuk yalnızca tarayıcıda çizilir; sınırlar dosya seçilmeden ÖNCE belli olur.
+  const [device] = useState(applyDeviceLimits);
   const wizard = useWizard(definition, tool);
   const { state, ready } = wizard;
   const link = useDocumentLink();
@@ -118,6 +122,8 @@ export function WizardShell<O>({ definition, tool }: { definition: ToolDefinitio
   const highlight = state.step === 'configuring' && tool.highlightPages ? tool.highlightPages(state.options, ready) : null;
   const firstPageCount = ready[0]?.info.pageCount ?? null;
   const recovered = tool.recovery && state.error?.code === tool.recovery.code ? tool.recovery.apply(state.options) : null;
+  // Parola gibi bir kez kullanılan girdi silindiyse aynı ayarlarla denenemez; kullanıcı ayarlara döner.
+  const canRepeat = state.step === 'error' && isTemporary(state.error) && tool.validate(state.options, ready) === null;
   const heading = incoming.state.status === 'failed' ? t.source.heading : state.step === 'error' ? t.error.heading : t.stepStatus(current + 1, t.steps.length, t.steps[current]);
 
   return (
@@ -146,9 +152,13 @@ export function WizardShell<O>({ definition, tool }: { definition: ToolDefinitio
         </h2>
 
         {incoming.state.status === 'loading' ? (
-          <p role="status" className={cn('text-sm', mutedText)}>
-            {t.source.loading}
-          </p>
+          <div className="space-y-3">
+            <p role="status" className={cn('text-sm', mutedText)}>
+              {t.source.loading}
+            </p>
+            <Skeleton className="h-16 w-full" />
+            <Skeleton className="h-10 w-1/3" />
+          </div>
         ) : null}
 
         {incoming.state.status === 'failed' ? (
@@ -168,6 +178,7 @@ export function WizardShell<O>({ definition, tool }: { definition: ToolDefinitio
         {!waiting && (state.step === 'idle' || state.step === 'selecting') ? (
           <SelectStep
             definition={definition}
+            device={device}
             files={state.files}
             selectionError={state.selectionError ? describeError(state.selectionError) : null}
             blocker={selectionBlocker(state, wizard.config)}
@@ -227,7 +238,8 @@ export function WizardShell<O>({ definition, tool }: { definition: ToolDefinitio
               </div>
             ) : null}
             <div className="flex flex-col gap-2 sm:flex-row">
-              <Button variant={recovered ? 'outline' : 'default'} onClick={wizard.back}>
+              {canRepeat ? <Button onClick={() => void wizard.start()}>{t.error.again}</Button> : null}
+              <Button variant={recovered || canRepeat ? 'outline' : 'default'} onClick={wizard.back}>
                 {t.error.retry}
               </Button>
               <Button variant="outline" onClick={wizard.reset}>

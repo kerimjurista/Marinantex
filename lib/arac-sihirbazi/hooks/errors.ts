@@ -15,6 +15,13 @@ function num(value: unknown): number {
   return typeof value === 'number' ? value : Number(value) || 0;
 }
 
+/** Aynı ayarlarla yeniden denemenin işe yarayabileceği geçici sorunlar. */
+const TEMPORARY = new Set(['TIMEOUT', 'INTERNAL', 'RESOURCE_UNAVAILABLE']);
+
+export function isTemporary(error: WizardError | null): boolean {
+  return error !== null && TEMPORARY.has(error.code);
+}
+
 /** Hata kodunu eylem odaklı Türkçe mesaja çevirir. Bilinmeyen kodlar yedek mesaja düşer. */
 export function describeError(error: WizardError | null | undefined, context: { pageCount?: number | null } = {}): string {
   if (!error) return t.fallback;

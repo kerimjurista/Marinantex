@@ -34,7 +34,7 @@ const nextConfig: NextConfig = {
           { key: 'Permissions-Policy', value: 'camera=(), geolocation=(), payment=()' },
           {
             key: 'Content-Security-Policy',
-            value: "object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
+            value: "object-src 'none'; base-uri 'self'; frame-ancestors 'none'; worker-src 'self' blob:",
           },
         ],
       },

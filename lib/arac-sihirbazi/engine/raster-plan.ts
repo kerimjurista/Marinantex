@@ -1,4 +1,4 @@
-import { LIMITS } from './limits';
+import { activeLimits } from './limits';
 import type { PageSize } from './types';
 
 // PDF → Görsel için işlem ÖNCESİ hesaplar: piksel sayısı, tahmini toplam boyut, dosya adları.
@@ -39,6 +39,7 @@ export function planRaster(
   dpi: number,
   format: RasterFormat,
 ): RasterPlan {
+  const { maxCanvasPixels } = activeLimits();
   let pixels = 0;
   let oversizedPage: number | null = null;
   for (const page of pages) {
@@ -46,7 +47,7 @@ export function planRaster(
     if (!size) continue;
     const count = pagePixels(size, dpi);
     pixels += count;
-    if (count > LIMITS.maxCanvasPixels && oversizedPage === null) oversizedPage = page;
+    if (count > maxCanvasPixels && oversizedPage === null) oversizedPage = page;
   }
   return { estimatedBytes: Math.round(pixels * BYTES_PER_PIXEL[hasTextLayer ? 'text' : 'scan'][format]), oversizedPage };
 }

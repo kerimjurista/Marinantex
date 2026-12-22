@@ -1,9 +1,10 @@
+import { applyLimits, type Limits } from '../engine/limits';
 import { toEngineError } from '../engine/runtime';
 import type { EngineErrorCode, EngineErrorDetails } from '../engine/types';
 import { engineOps, isOpName, type OpName } from './ops';
 
 // Worker mesaj protokolü.
-//   İstek:  { id, op, payload: { input }, options }
+//   İstek:  { id, op, payload: { input }, options, limits }
 //   Yanıt:  { id, kind: 'progress', progress } | { id, kind: 'result', result }
 //           | { id, kind: 'error', code, details }
 //   İptal:  { id, kind: 'cancel' }
@@ -14,6 +15,8 @@ export interface RunRequest {
   op: OpName;
   payload: { input: Uint8Array | Uint8Array[] };
   options: unknown;
+  /** Arayüzün cihaza göre seçtiği sınırlar; worker kendi başına bilemez. */
+  limits: Limits;
 }
 export interface CancelRequest {
   id: number;
@@ -87,6 +90,7 @@ export function createWorkerHandler(post: Post) {
         post({ id: message.id, kind: 'error', code: 'INVALID_OPTIONS', details: { reason: 'op' } }, []);
         return;
       }
+      if (message.limits) applyLimits(message.limits);
       void run(message as RunRequest);
     },
     /** Global onerror / onunhandledrejection: UI sonsuza kadar "yükleniyor"da kalmasın. */

@@ -5,12 +5,13 @@ import { ArrowDown, ArrowUp, FileText, GripVertical, ImageIcon, Upload, X } from
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { LIMITS } from '../engine/limits';
+import { activeLimits } from '../engine/limits';
+import type { DeviceClass } from '../hooks/device';
 import { describeError } from '../hooks/errors';
 import { totalPages, type SelectionBlocker, type WizardFile } from '../hooks/wizard-machine';
 import { formatBytes, messages } from '../messages';
 import { ACCEPT_ATTRIBUTE, type ToolDefinition } from '../registry';
-import { errorBox, focusRing, mutedText, warningBox } from './styles';
+import { errorBox, focusRing, infoBox, mutedText, warningBox } from './styles';
 
 const t = messages.wizard.select;
 const b = messages.wizard.badges;
@@ -93,7 +94,7 @@ function DropZone({ definition, onFiles }: DropZoneProps) {
         {t.choose(definition.multiple)}
       </label>
       <p id={hintId} className={cn('text-xs', mutedText)}>
-        {t.limits(Math.min(definition.maxFiles, LIMITS.maxFiles), LIMITS.maxFileBytes)}
+        {t.limits(Math.min(definition.maxFiles, activeLimits().maxFiles), activeLimits().maxFileBytes)}
       </p>
     </div>
   );
@@ -237,6 +238,7 @@ function FileList({ files, reorderable, onRemove, onMove }: FileListProps) {
 
 export interface SelectStepProps {
   definition: ToolDefinition;
+  device: DeviceClass;
   files: readonly WizardFile[];
   selectionError: ReturnType<typeof describeError> | null;
   blocker: SelectionBlocker | null;
@@ -247,7 +249,7 @@ export interface SelectStepProps {
   onNext: () => void;
 }
 
-export function SelectStep({ definition, files, selectionError, blocker, signed, onFiles, onRemove, onMove, onNext }: SelectStepProps) {
+export function SelectStep({ definition, device, files, selectionError, blocker, signed, onFiles, onRemove, onMove, onNext }: SelectStepProps) {
   const blockerId = useId();
   const reorderable = definition.multiple && files.length > 1;
   const blockerText =
@@ -260,12 +262,13 @@ export function SelectStep({ definition, files, selectionError, blocker, signed,
           : blocker === 'needMore'
             ? t.needMore(definition.minFiles)
             : blocker === 'tooManyPages'
-              ? t.tooManyPages(totalPages(files), LIMITS.maxPages)
+              ? t.tooManyPages(totalPages(files), activeLimits().maxPages)
               : null;
 
   return (
     <div className="space-y-4">
       <DropZone definition={definition} onFiles={onFiles} />
+      {device !== 'normal' ? <p className={infoBox}>{t.device[device]}</p> : null}
       {selectionError ? (
         <p role="alert" className={errorBox}>
           {selectionError}

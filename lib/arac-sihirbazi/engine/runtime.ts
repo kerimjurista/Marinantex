@@ -1,6 +1,8 @@
 import { PdfEngineError, type EngineContext } from './types';
 
 const YIELD_EVERY_MS = 40;
+/** Yüzde değişmese de ilerleme bu aralıkla yinelenir; yoksa çok sayfalı yavaş iş takılmış sanılır. */
+const REPEAT_PROGRESS_MS = 5_000;
 
 /**
  * Uzun döngülerde çağrılır: ilerlemeyi yayınlar, iptali kontrol eder ve arada bir olay
@@ -9,10 +11,12 @@ const YIELD_EVERY_MS = 40;
 export function createCheckpoint(ctx: EngineContext) {
   let lastYield = Date.now();
   let lastProgress = -1;
+  let lastSent = 0;
   return async function checkpoint(percent: number): Promise<void> {
     if (ctx.signal.aborted) throw new PdfEngineError('ABORTED');
     const rounded = Math.max(0, Math.min(100, Math.round(percent)));
-    if (rounded !== lastProgress) {
+    if (rounded !== lastProgress || Date.now() - lastSent >= REPEAT_PROGRESS_MS) {
+      lastSent = Date.now();
       lastProgress = rounded;
       ctx.onProgress(rounded);
     }

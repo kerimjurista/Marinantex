@@ -5,7 +5,7 @@ import { PdfEngineError } from '../engine/types';
 // yani kendi sunucumuzdan gelir; yol verilmezse tesseract.js uzak CDN'e gider, bu yüzden üçü de verilir.
 const ROOT = '/hukuk-ai';
 
-export async function openBrowserOcr(signal: AbortSignal): Promise<OcrSession> {
+export async function openBrowserOcr(signal: AbortSignal, onActivity: () => void): Promise<OcrSession> {
   const { createWorker, OEM } = await import('tesseract.js');
   const root = new URL(ROOT, self.location.origin).href;
   let worker: Awaited<ReturnType<typeof createWorker>>;
@@ -16,6 +16,7 @@ export async function openBrowserOcr(signal: AbortSignal): Promise<OcrSession> {
       langPath: root,
       // Dil verisi tarayıcıda (IndexedDB) saklanmaz.
       cacheMethod: 'none',
+      logger: onActivity,
       // Verilmezse tesseract.js hatayı yakalanmamış istisna olarak fırlatır.
       errorHandler: () => {},
     });

@@ -1,5 +1,5 @@
 import type { PdfInspection } from '../engine/inspect';
-import { LIMITS } from '../engine/limits';
+import { activeLimits } from '../engine/limits';
 import type { WizardError } from './errors';
 
 // Sihirbazın tek durum makinesi: idle -> selecting -> configuring -> processing -> done | error.
@@ -90,6 +90,8 @@ export function initialWizardState<O>(options: O): WizardState<O> {
 
 export const isSelectionStep = (step: WizardStep) => step === 'idle' || step === 'selecting';
 
+export const canStart = (step: WizardStep) => step === 'configuring' || step === 'error';
+
 export function hasSignedFile(files: readonly WizardFile[]): boolean {
   return files.some((file) => file.info?.hasSignature);
 }
@@ -106,7 +108,7 @@ export function selectionBlocker(state: WizardState<unknown>, config: MachineCon
   if (state.files.some((file) => file.status === 'invalid')) return 'invalid';
   if (state.files.length < config.minFiles) return 'needMore';
   // K11: sınır işlem başına. Motor da reddeder; kullanıcı işlemi başlatmadan öğrensin.
-  if (totalPages(state.files) > LIMITS.maxPages) return 'tooManyPages';
+  if (totalPages(state.files) > activeLimits().maxPages) return 'tooManyPages';
   return null;
 }
 
@@ -168,13 +170,15 @@ export function createWizardReducer<O>(config: MachineConfig, initialOptions: O)
         if (state.step !== 'configuring') return state;
         return { ...state, consent: action.value };
       case 'START':
-        // Çift tıklama: ikinci START 'processing' durumunda geldiği için yok sayılır.
-        if (state.step !== 'configuring' || action.runId <= state.runId) return state;
+        // Çift tıklama: ikinci START 'processing' durumunda geldiği için yok sayılır. Hata ekranından aynı ayarlarla yeniden denenebilir.
+        if (!canStart(state.step) || action.runId <= state.runId) return state;
         if (hasSignedFile(state.files) && !state.consent) return state;
         return { ...state, step: 'processing', runId: action.runId, progress: 0, error: null, cancelled: false };
-      case 'PROGRESS':
+      case 'PROGRESS': {
         if (state.step !== 'processing' || action.runId !== state.runId) return state;
-        return { ...state, progress: Math.max(state.progress, Math.min(100, Math.round(action.progress))) };
+        const progress = Math.max(state.progress, Math.min(100, Math.round(action.progress)));
+        return progress === state.progress ? state : { ...state, progress };
+      }
       case 'SUCCEED':
         if (state.step !== 'processing' || action.runId !== state.runId) return state;
         return { ...state, step: 'done', progress: 100, result: action.result };

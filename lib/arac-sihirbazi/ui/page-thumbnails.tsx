@@ -5,9 +5,8 @@ import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 import { cn } from '@/lib/utils';
 import type { PageSize } from '../engine/types';
 import { messages } from '../messages';
-import { pdfAssetOptions } from '../pdfjs-assets';
-import { loadPdfJs } from '../pdfjs-loader';
-import { mutedText } from './styles';
+import { openPdfPreview } from '../pdfjs-loader';
+import { focusRing, mutedText } from './styles';
 
 // Sayfa önizlemesi. Yalnızca görünür (ve görünmeye yakın) sayfalar çizilir; görünümden uzaklaşan
 // sayfanın tuvali boşaltılır. 1000 sayfalık belgede de bellekte yalnızca birkaç küçük resim olur.
@@ -140,24 +139,20 @@ export function PageThumbnails({
 
   useEffect(() => {
     let cancelled = false;
-    let destroy: (() => Promise<void>) | null = null;
     setDoc(null);
     setFailed(false);
-    (async () => {
-      const pdfjs = await loadPdfJs();
-      // pdf.js verdiği belleğin sahipliğini alır; dosyadan her seferinde yeni kopya okunur.
-      const data = new Uint8Array(await file.arrayBuffer());
-      if (cancelled) return;
-      const task = pdfjs.getDocument({ data, isEvalSupported: false, ...pdfAssetOptions() });
-      destroy = () => task.destroy();
-      const loaded = await task.promise;
-      if (!cancelled) setDoc(loaded);
-    })().catch(() => {
-      if (!cancelled) setFailed(true);
-    });
+    const preview = openPdfPreview(file);
+    preview.promise.then(
+      (loaded) => {
+        if (!cancelled) setDoc(loaded);
+      },
+      () => {
+        if (!cancelled) setFailed(true);
+      },
+    );
     return () => {
       cancelled = true;
-      void destroy?.();
+      preview.close();
     };
   }, [file]);
 
@@ -165,7 +160,14 @@ export function PageThumbnails({
   if (!doc) return <p className={cn('text-sm', mutedText)} role="status">{t.previewLoading}</p>;
 
   return (
-    <div ref={setRoot} className="max-h-[26rem] overflow-y-auto rounded-[var(--radius-sm)] border border-[var(--main-border,var(--border))] p-3">
+    // Salt okunur kutuda odaklanacak öğe yok; klavyeyle kaydırılabilsin diye kutunun kendisi odak alır.
+    <div
+      ref={setRoot}
+      role="group"
+      aria-label={t.previewHeading}
+      tabIndex={0}
+      className={cn('max-h-[26rem] overflow-y-auto rounded-[var(--radius-sm)] border border-[var(--main-border,var(--border))] p-3', focusRing)}
+    >
       {root ? (
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-3">
           {Array.from({ length: doc.numPages }, (_, index) => (

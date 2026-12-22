@@ -12,12 +12,30 @@ export const LIMITS = {
   maxImageOutputBytes: 1024 * 1024 * 1024,
   /** Tek tuvalin piksel sayısı (kabaca 4 bayt/piksel bellek). Hem çizilen sayfa hem yüklenen görsel için. */
   maxCanvasPixels: 100_000_000,
+  /** PDF → Görsel ve sıkıştırmada aynı anda bellekte duran sayfa tuvali. */
+  renderBatch: 3,
 } as const;
 
 export type Limits = { readonly [K in keyof typeof LIMITS]: number };
 
+/** Telefonda ve belleği az bilgisayarda: hepsi yarıya iner. */
+export const REDUCED_LIMITS: Limits = Object.fromEntries(
+  Object.entries(LIMITS).map(([name, value]) => [name, Math.max(1, Math.floor(value / 2))]),
+) as Limits;
+
+let active: Limits = LIMITS;
+
+/** Geçerli sınırlar. Arayüz ve worker ayrı kopyalar tutar; arayüz her istekte kendi sınırlarını gönderir. */
+export function activeLimits(): Limits {
+  return active;
+}
+
+export function applyLimits(limits: Limits): void {
+  active = limits;
+}
+
 /** Yalnızca boyutlara bakar: Uint8Array da, tarayıcıdaki File ({ size }) özeti de verilebilir. */
-export function assertInputLimits(inputs: readonly { byteLength: number }[], limits: Limits = LIMITS): void {
+export function assertInputLimits(inputs: readonly { byteLength: number }[], limits: Limits = active): void {
   if (inputs.length > limits.maxFiles) {
     throw new PdfEngineError('TOO_LARGE', { limit: 'fileCount', max: limits.maxFiles, actual: inputs.length });
   }
@@ -33,7 +51,7 @@ export function assertInputLimits(inputs: readonly { byteLength: number }[], lim
   }
 }
 
-export function assertPageLimit(pageCount: number, limits: Limits = LIMITS): void {
+export function assertPageLimit(pageCount: number, limits: Limits = active): void {
   if (pageCount > limits.maxPages) {
     throw new PdfEngineError('TOO_MANY_PAGES', { max: limits.maxPages, actual: pageCount });
   }

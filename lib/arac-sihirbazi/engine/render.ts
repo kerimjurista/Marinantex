@@ -1,15 +1,12 @@
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
 import { zipFiles, type ArchiveEntry } from './archive';
-import { assertInputLimits, assertPageLimit, LIMITS } from './limits';
+import { activeLimits, assertInputLimits, assertPageLimit } from './limits';
 import { assertPdfSignature } from './load';
 import { getPdfJs, mapPdfJsError } from './pdfjs';
 import { getRaster, releaseCanvas, type RasterHost } from './raster';
 import { pixelSide, rasterFileName, type RasterFormat } from './raster-plan';
 import { createCheckpoint, percentOf, toEngineError } from './runtime';
 import { PdfEngineError, type EngineContext } from './types';
-
-/** Aynı anda bellekte duran sayfa tuvali sayısı. */
-const BATCH_SIZE = 3;
 
 export interface RenderOptions {
   dpi: number;
@@ -46,8 +43,9 @@ export async function rasterizePage(page: PDFPageProxy, raster: RasterHost, opti
   const viewport = page.getViewport({ scale: options.dpi / 72 });
   const width = pixelSide(viewport.width);
   const height = pixelSide(viewport.height);
-  if (width * height > LIMITS.maxCanvasPixels) {
-    throw new PdfEngineError('TOO_LARGE', { limit: 'pagePixels', max: LIMITS.maxCanvasPixels, page: page.pageNumber });
+  const { maxCanvasPixels } = activeLimits();
+  if (width * height > maxCanvasPixels) {
+    throw new PdfEngineError('TOO_LARGE', { limit: 'pagePixels', max: maxCanvasPixels, page: page.pageNumber });
   }
   const canvas = raster.createCanvas(width, height);
   try {
@@ -105,12 +103,13 @@ export async function renderEach(
     for (const page of targets) {
       if (!Number.isInteger(page) || page < 1 || page > doc.numPages) throw new PdfEngineError('INVALID_RANGE', { reason: 'outOfBounds' });
     }
+    const { maxImageOutputBytes, renderBatch } = activeLimits();
     let total = 0;
     let done = 0;
-    for (let i = 0; i < targets.length; i += BATCH_SIZE) {
+    for (let i = 0; i < targets.length; i += renderBatch) {
       // Partideki her sayfanın bitmesi beklenir; biri düşerse diğerleri arkada çizmeye devam etmesin.
       const batch = await Promise.allSettled(
-        targets.slice(i, i + BATCH_SIZE).map(async (page) => {
+        targets.slice(i, i + renderBatch).map(async (page) => {
           const rendered = await renderPage(doc, raster, page, options, ctx.signal);
           await checkpoint(percentOf(++done, targets.length));
           return rendered;
@@ -124,9 +123,11 @@ export async function renderEach(
         total += result.value.bytes.byteLength;
         await onPage(result.value);
       }
-      if (total > LIMITS.maxImageOutputBytes) {
-        throw new PdfEngineError('TOO_LARGE', { limit: 'imageOutput', max: LIMITS.maxImageOutputBytes });
+      if (total > maxImageOutputBytes) {
+        throw new PdfEngineError('TOO_LARGE', { limit: 'imageOutput', max: maxImageOutputBytes });
       }
+      // Partiler arasında bir tur beklenir: tarayıcı bırakılan tuvallerin belleğini ancak o zaman geri alır.
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
     }
   } catch (error) {
     if (ctx.signal.aborted) throw new PdfEngineError('ABORTED');

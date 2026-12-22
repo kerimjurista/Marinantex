@@ -1,5 +1,5 @@
 import { PDFDocument } from 'pdf-lib';
-import { assertPageLimit, type Limits, LIMITS } from './limits';
+import { assertPageLimit, activeLimits, type Limits } from './limits';
 import { PdfEngineError } from './types';
 import { assertPdfSignature } from './signature';
 
@@ -9,7 +9,7 @@ export { assertPdfSignature, findPdfHeader, readPdfVersion } from './signature';
  * pdf-lib ile toleranslı açar ve hataları koda çevirir. Girdi baytları değiştirilmez
  * (pdf-lib okur, yazmaz). updateMetadata kapalı: çıktıya "pdf-lib" damgası basılmaz.
  */
-export async function loadPdf(bytes: Uint8Array, limits: Limits = LIMITS): Promise<PDFDocument> {
+export async function loadPdf(bytes: Uint8Array, limits: Limits = activeLimits()): Promise<PDFDocument> {
   assertPdfSignature(bytes);
   let doc: PDFDocument;
   try {

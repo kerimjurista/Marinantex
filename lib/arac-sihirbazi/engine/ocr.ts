@@ -13,13 +13,16 @@ export interface OcrSession {
   close(): Promise<void>;
 }
 
-let opener: ((signal: AbortSignal) => Promise<OcrSession>) | null = null;
+/** onActivity: motor yükleniyor ya da okuyor; uzun süren tek sayfada da ilerleme olduğu böyle bilinir. */
+export type OcrOpener = (signal: AbortSignal, onActivity: () => void) => Promise<OcrSession>;
 
-export function provideOcr(next: (signal: AbortSignal) => Promise<OcrSession>): void {
+let opener: OcrOpener | null = null;
+
+export function provideOcr(next: OcrOpener): void {
   opener = next;
 }
 
-export function openOcr(signal: AbortSignal): Promise<OcrSession> {
+export function openOcr(signal: AbortSignal, onActivity: () => void): Promise<OcrSession> {
   if (!opener) return Promise.reject(new PdfEngineError('UNSUPPORTED_BROWSER'));
-  return opener(signal);
+  return opener(signal, onActivity);
 }

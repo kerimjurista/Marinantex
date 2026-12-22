@@ -1,3 +1,4 @@
+import { activeLimits } from '../engine/limits';
 import { PdfEngineError } from '../engine/types';
 import type { OpInput, OpName, OpOptions, OpResult } from './ops';
 import { isWorkerResponse, type WorkerRequest, type WorkerResponse } from './protocol';
@@ -24,6 +25,14 @@ interface Pending {
   cleanup: () => void;
 }
 
+/** Worker bu süre boyunca hiç haber vermezse (ilerleme, sonuç, hata) ölmüş ya da takılmış sayılır. */
+export const SILENCE_TIMEOUT_MS = 60_000;
+/**
+ * Süre tek zamanlayıcıyla değil, küçük adımlarla sayılır: bilgisayar uykudan uyanınca geçen süre
+ * bir anda dolmuş sayılıp süren iş haksız yere kesilmesin.
+ */
+const SILENCE_STEP_MS = 5_000;
+
 /** Girdi kopyalanır, kopyanın belleği worker'a aktarılır: arayüzdeki orijinal bayt kalır (K8). */
 function copyInput(input: Uint8Array | Uint8Array[]): { input: Uint8Array | Uint8Array[]; transfer: ArrayBuffer[] } {
   const list = Array.isArray(input) ? input : [input];
@@ -35,6 +44,8 @@ export function createEngineClient(createWorker: () => WorkerLike) {
   let worker: WorkerLike | null = null;
   let nextId = 1;
   const pending = new Map<number, Pending>();
+  let watchdog: ReturnType<typeof setInterval> | null = null;
+  let silentFor = 0;
 
   function failAll(error: PdfEngineError) {
     for (const entry of pending.values()) {
@@ -44,7 +55,28 @@ export function createEngineClient(createWorker: () => WorkerLike) {
     pending.clear();
   }
 
+  function stopWatchdog() {
+    if (watchdog !== null) clearInterval(watchdog);
+    watchdog = null;
+  }
+
+  function startWatchdog() {
+    if (watchdog !== null) return;
+    silentFor = 0;
+    watchdog = setInterval(() => {
+      if (pending.size === 0) {
+        stopWatchdog();
+        return;
+      }
+      silentFor += SILENCE_STEP_MS;
+      if (silentFor < SILENCE_TIMEOUT_MS) return;
+      failAll(new PdfEngineError('TIMEOUT'));
+      reset();
+    }, SILENCE_STEP_MS);
+  }
+
   function settle(message: WorkerResponse) {
+    silentFor = 0;
     if (message.id === null) {
       // Worker içinde yakalanmamış hata: bekleyen her şey düşer, worker yenilenir.
       failAll(new PdfEngineError('INTERNAL'));
@@ -64,6 +96,7 @@ export function createEngineClient(createWorker: () => WorkerLike) {
   }
 
   function reset() {
+    stopWatchdog();
     worker?.terminate();
     worker = null;
   }
@@ -73,9 +106,11 @@ export function createEngineClient(createWorker: () => WorkerLike) {
     const created = createWorker();
     created.addEventListener('message', (event: MessageEvent) => {
       // pdf.js'in kendi el sıkışma mesajları gibi bize ait olmayanlar yok sayılır.
-      if (isWorkerResponse(event.data)) settle(event.data);
+      if (worker === created && isWorkerResponse(event.data)) settle(event.data);
     });
     created.addEventListener('error', () => {
+      // Bırakılmış worker'ın geç gelen hatası yenisinin işini düşürmesin.
+      if (worker !== created) return;
       failAll(new PdfEngineError('INTERNAL'));
       reset();
     });
@@ -103,7 +138,8 @@ export function createEngineClient(createWorker: () => WorkerLike) {
         cleanup: () => signal?.removeEventListener('abort', onAbort),
       });
       const copied = copyInput(input as Uint8Array | Uint8Array[]);
-      target.postMessage({ id, op, payload: { input: copied.input }, options }, copied.transfer);
+      startWatchdog();
+      target.postMessage({ id, op, payload: { input: copied.input }, options, limits: activeLimits() }, copied.transfer);
     });
   }
 

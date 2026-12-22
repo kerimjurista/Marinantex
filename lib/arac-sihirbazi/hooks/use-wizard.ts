@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
 import { IMAGE_HEADER_BYTES, sniffImage } from '../engine/image-type';
 import type { PdfInspection } from '../engine/inspect';
-import { assertInputLimits, LIMITS } from '../engine/limits';
+import { activeLimits, assertInputLimits } from '../engine/limits';
 import { findPdfHeader, HEADER_SEARCH_BYTES } from '../engine/signature';
 import { PdfEngineError } from '../engine/types';
 import type { ToolDefinition } from '../registry';
@@ -12,7 +12,8 @@ import { getEngineClient } from '../worker/client';
 import { toWizardError } from './errors';
 import { suggestDocumentName } from './documents';
 import { outputFileName } from './file-name';
-import { createWizardReducer, hasSignedFile, initialWizardState, isSelectionStep, type WizardFile, type WizardState } from './wizard-machine';
+import { useLeaveWarning } from './use-leave-warning';
+import { canStart, createWizardReducer, hasSignedFile, initialWizardState, isSelectionStep, type WizardFile, type WizardState } from './wizard-machine';
 
 // Durum makinesinin React tarafı: dosya okuma, worker çağrıları, iptal ve bellek temizliği.
 // Arayüz motoru doğrudan çağırmaz; tüm PDF işleri worker istemcisinden geçer (K3, K4).
@@ -80,14 +81,7 @@ export function useWizard<O>(definition: ToolDefinition, tool: ToolModule<O>) {
   );
 
   // İşlem sürerken sekmeyi kapatmaya kalkışırsa tarayıcı onay ister.
-  useEffect(() => {
-    if (state.step !== 'processing') return;
-    const onBeforeUnload = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-    };
-    window.addEventListener('beforeunload', onBeforeUnload);
-    return () => window.removeEventListener('beforeunload', onBeforeUnload);
-  }, [state.step]);
+  useLeaveWarning(state.step === 'processing');
 
   const checkFile = useCallback(async (entry: WizardFile) => {
     try {
@@ -109,7 +103,7 @@ export function useWizard<O>(definition: ToolDefinition, tool: ToolModule<O>) {
       try {
         assertInputLimits(
           [...kept, ...incoming].map((file) => ({ byteLength: file.size })),
-          { ...LIMITS, maxFiles: Math.min(definition.maxFiles, LIMITS.maxFiles) },
+          { ...activeLimits(), maxFiles: Math.min(definition.maxFiles, activeLimits().maxFiles) },
         );
       } catch (error) {
         dispatch({ type: 'SELECTION_ERROR', error: toWizardError(error) });
@@ -131,7 +125,7 @@ export function useWizard<O>(definition: ToolDefinition, tool: ToolModule<O>) {
 
   const start = useCallback(async () => {
     const current = stateRef.current;
-    if (busyRef.current || current.step !== 'configuring') return;
+    if (busyRef.current || !canStart(current.step)) return;
     const files = readyFiles(current.files);
     if (tool.validate(current.options, files)) return;
     if (hasSignedFile(current.files) && !current.consent) return;

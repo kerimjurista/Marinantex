@@ -131,6 +131,10 @@ export const messages = {
       choose: (multiple: boolean) => (multiple ? 'Dosyaları seçin' : 'Dosya seçin'),
       limits: (maxFiles: number, maxFile: number) =>
         maxFiles > 1 ? `En fazla ${maxFiles} dosya, dosya başına ${formatBytes(maxFile)}.` : `En fazla ${formatBytes(maxFile)}.`,
+      device: {
+        mobile: 'Bu cihazda sınırlar yarıya indirildi. Büyük dosyalar için bilgisayarınızı kullanmanızı öneririz.',
+        lowMemory: 'Bu bilgisayarın belleği az olduğu için sınırlar yarıya indirildi. Büyük dosyalar için belleği daha yüksek bir bilgisayar kullanmanızı öneririz.',
+      },
       checking: 'Kontrol ediliyor…',
       remove: (name: string) => `${name} dosyasını kaldır`,
       moveUp: (name: string) => `${name} dosyasını yukarı taşı`,
@@ -253,6 +257,7 @@ export const messages = {
     },
     error: {
       heading: 'İşlem tamamlanamadı',
+      again: 'Yeniden dene',
       retry: 'Ayarlara dön',
       restart: 'Baştan başla',
     },
@@ -568,7 +573,7 @@ export const messages = {
       restrictedOnly:
         'Bu parola yanlış. Belge parolasız açılıyor, yalnızca düzenlemesi kısıtlanmış; kısıtlamayı kaldırmak için belgeyi hazırlayanın belirlediği yetki parolası gerekir.',
     },
-    UNSUPPORTED_ENCRYPTION: 'Bu PDF desteklenmeyen bir yöntemle korunuyor (örneğin sertifika). Koruması burada kaldırılamaz.',
+    UNSUPPORTED_ENCRYPTION: 'Bu PDF desteklenmeyen bir yöntemle korunuyor (örneğin sertifika). Koruması burada kaldırılamaz; belgeyi gönderenden korumasız bir kopya isteyin.',
     CORRUPT: 'Bu PDF bozuk ya da eksik görünüyor. Dosyayı yeniden indirip deneyin.',
     NOT_A_PDF: 'Bu dosya PDF değil. Yalnızca PDF dosyası seçin.',
     TOO_MANY_PAGES: (max: number, actual: number | null) =>
@@ -610,8 +615,9 @@ export const messages = {
       fallback: 'Bu görsel biçimi desteklenmiyor. JPG, PNG veya WebP kullanın.',
     },
     SIGNED_DOCUMENT: 'Bu belge elektronik imzalı. Devam etmek için uyarıyı onaylayın.',
-    OUT_OF_MEMORY: 'Tarayıcının belleği yetmedi. Daha az ya da daha küçük dosyayla deneyin.',
-    ABORTED: 'İşlem iptal edildi.',
+    OUT_OF_MEMORY: 'Tarayıcının belleği yetmedi. Diğer sekmeleri kapatın ya da daha az, daha küçük dosyayla deneyin.',
+    TIMEOUT: 'İşlem bir dakika boyunca ilerlemedi ve durduruldu. Yeniden deneyin; sorun sürerse daha küçük bir dosyayla deneyin.',
+    ABORTED: 'İşlem iptal edildi. Yeniden başlatabilirsiniz.',
     INVALID_OPTIONS: 'Seçenekler geçersiz. Ayarları kontrol edip yeniden deneyin.',
     UNSUPPORTED_BROWSER: 'Tarayıcınız bu işlemi desteklemiyor. Tarayıcınızı güncelleyip yeniden deneyin.',
     RESOURCE_UNAVAILABLE: 'İşlem için gereken bir dosya indirilemedi. İnternet bağlantınızı kontrol edip yeniden deneyin.',
@@ -619,11 +625,17 @@ export const messages = {
     FILE_UNREADABLE: 'Dosya okunamadı. Dosyayı yeniden seçin.',
     DOC_SAVE_FAILED: 'Kaydedilemedi, dosyayı indirip sonra ekleyebilirsiniz.',
     DOC_BAD_LINK: 'Belge bağlantısı eksik ya da hatalı. Belgeyi dosyanın “Belgeler” sekmesinden yeniden açın.',
-    DOC_NOT_FOUND: 'Belge bulunamadı; silinmiş olabilir.',
-    DOC_FORBIDDEN: 'Bu belgeye erişim yetkiniz yok ya da oturumunuz sona ermiş.',
+    DOC_NOT_FOUND: 'Belge bulunamadı; silinmiş olabilir. Dosyanın “Belgeler” sekmesini kontrol edin.',
+    DOC_FORBIDDEN: 'Bu belgeye erişim yetkiniz yok ya da oturumunuz sona ermiş. Yeniden giriş yapın ya da dosyanın avukatından erişim isteyin.',
     DOC_UNAVAILABLE: 'Belge şu anda alınamıyor. Biraz sonra yeniden deneyin.',
     DOC_NETWORK: 'Belge indirilemedi. İnternet bağlantınızı kontrol edip yeniden deneyin.',
     fallback: 'İşlem tamamlanamadı. Yeniden deneyin.',
+  },
+  crash: {
+    heading: 'Bu araç beklenmedik biçimde durdu',
+    body: 'Orijinal dosyanız değişmedi. Yeniden deneyin; dosyayı tekrar seçmeniz gerekecek. Sorun sürerse sayfayı yenileyin.',
+    retry: 'Yeniden dene',
+    back: 'Araçlara dön',
   },
   smoke: {
     heading: 'PDF zinciri duman testi',

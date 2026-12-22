@@ -21,6 +21,8 @@ export const ENGINE_ERROR_CODES = [
   'INVALID_OPTIONS',
   'UNSUPPORTED_BROWSER',
   'RESOURCE_UNAVAILABLE',
+  // Worker'dan uzun süre haber gelmedi (worker/client.ts).
+  'TIMEOUT',
   'INTERNAL',
 ] as const;
 
