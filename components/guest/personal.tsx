@@ -1,4 +1,5 @@
 'use client';
+import { googleSearchUrl, legalSources, type LegalSource } from '@/lib/legal-sources';
 import { laws,appealLaw } from '@/lib/hukuk-ai/laws';
 import {todayKey} from '@/lib/date';
 import {Referrals} from './referrals';
@@ -141,38 +142,34 @@ export function Personal({ route }: { route: string }) {
     </div>
   );
 }
-const portals = [
-  ['Yargıtay','karararama.yargitay.gov.tr'],
-  ['Anayasa Mahkemesi','kararlarbilgibankasi.anayasa.gov.tr'],
-  ['Mevzuat','mevzuat.gov.tr'],
-  ['Danıştay','karararama.danistay.gov.tr'],
-];
+const portals = Object.values(legalSources);
 const excerpts = [...laws,appealLaw];
 export function PublicSearch() {
   const [query,setQuery] = useState(()=>new URLSearchParams(location.search).get('q')?.slice(0,180) || '');
-  const [host,setHost] = useState(portals[0][1]);
+  const [portal,setPortal] = useState<string>(portals[0].url);
   const term=query.trim();
-  const link=(site:string)=>'https://www.google.com/search?q='+encodeURIComponent('site:'+site+' '+term);
+  const link=(site:LegalSource)=>googleSearchUrl(site,term);
   const matches=excerpts.filter(item=>term && (item.title+' '+item.snippet).toLocaleLowerCase('tr-TR').includes(term.toLocaleLowerCase('tr-TR')));
   return (
     <section className="folio">
       <p>Seçtiğiniz kurumun Google tarafından dizine eklenen sayfalarında arama yapılır. Arama ifadesi Google’a iletilir. Kişisel bilgi girmeyin.</p>
-      <form onSubmit={e=>{e.preventDefault(); if(term) window.open(link(host),'_blank','noopener,noreferrer')}}>
-        <label>Aranacak ifade<input type="search" placeholder="Örn. kira bedelinin tespiti" required maxLength={180} value={query} onChange={e=>setQuery(e.target.value)}/></label>
+      <form onSubmit={e=>{e.preventDefault(); if(term) window.open(link(portals.find(site=>site.url===portal)||portals[0]),'_blank','noopener,noreferrer')}}>
+        <label>Aranacak ifade<input type="search" placeholder="Örn. kira bedelinin tespiti" required maxLength={180} aria-describedby={term?undefined:"arama-ipucu"} value={query} onChange={e=>setQuery(e.target.value)}/></label>
         <div className="flex flex-wrap items-center gap-3 py-4">
-          <select className="rounded-lg border bg-[var(--surface)] p-3" value={host} aria-label="Kurum" onChange={e=>setHost(e.target.value)}>
-            {portals.map(([name,site])=><option key={site} value={site}>{name}</option>)}
+          <select className="rounded-lg border bg-[var(--surface)] p-3" value={portal} aria-label="Kurum" onChange={e=>setPortal(e.target.value)}>
+            {portals.map(site=><option key={site.url} value={site.url}>{site.name}</option>)}
           </select>
-          <button disabled={!term} type="submit">Ara ↗</button>
+          <button disabled={!term} aria-describedby={term?undefined:"arama-ipucu"} type="submit">Ara ↗</button>
+          {!term&&<span id="arama-ipucu" className="text-sm">Aramak için bir ifade yazın</span>}
         </div>
       </form>
-      {!term&&<div className="flex flex-wrap gap-2 py-3">{excerpts.map(item=><button key={item.url} onClick={()=>setQuery(item.title)}>{item.title}</button>)}</div>}
+      {!term&&<div className="flex flex-wrap items-center gap-2 py-3"><span className="text-sm">Örnek aramalar:</span>{excerpts.map(item=><button type="button" className="folio-secondary" key={item.url} onClick={()=>setQuery(item.title)}>{item.title}</button>)}</div>}
       {term && <>
         <h3 className="font-semibold">Yerel mevzuat kesitleri · {matches.length} sonuç</h3>
         {!matches.length && <p>Yerel kesitlerde eşleşme bulunamadı. Kurum aramasını deneyin.</p>}
         {matches.map(item=><a key={item.url} target="_blank" rel="noreferrer" href={item.url}>{item.title} · {item.snippet}</a>)}
         <h3 className="mt-6 font-semibold">Kurum sitelerinde ara</h3>
-        {portals.map(([name,site])=><a key={site} target="_blank" rel="noopener noreferrer" href={link(site)}>{name} · “{term}” ↗</a>)}
+        {portals.map(site=><a key={site.url} target="_blank" rel="noopener noreferrer" href={link(site)}>{site.name} · “{term}” ↗</a>)}
       </>}
     </section>
   );

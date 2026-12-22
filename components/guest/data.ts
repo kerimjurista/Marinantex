@@ -40,7 +40,8 @@ const uid = () => crypto.randomUUID();
 
 export function sample(): Sample {
   const now = new Date(todayKey()+'T12:00:00');
-  const seedTime=date();
+  // Dosyalar farklı günlerde güncellenmiş görünür; duruşma ve görev tarihleri bundan etkilenmez.
+  const updated=[0,3,12,25].map(days=>new Date(Date.now()-days*86400000).toISOString());
   const data: Sample = { cases: [], clients: [], events: [], notes: [] };
   [
     [
@@ -83,7 +84,7 @@ export function sample(): Sample {
     const id = 'D-' + (101 + i),
       clientId = 'M-' + (101 + i),
       fileNo = now.getFullYear() + '/' + (104 + i);
-    data.clients.push({ id: clientId, fullName, fileNo, updatedAt: date() });
+    data.clients.push({ id: clientId, fullName, fileNo, updatedAt: updated[i] });
     data.cases.push({
       id,
       title,
@@ -96,8 +97,8 @@ export function sample(): Sample {
       lawyer: staff.fullName,
       tags: [tag],
       details: { partyType, fullName, contactName, phone: '0555 000 00 0' + (i + 1), email: mail + '@example.com' },
-      updatedAt: seedTime,
-      lastTaskAt: null,
+      updatedAt: updated[i],
+      lastTaskAt: updated[i],
       lastNoteAt: null,
     });
     // Çizelge duruşmaya yetişmeli; diğer görevlerin süresi genel son tarihtir.

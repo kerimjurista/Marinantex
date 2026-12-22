@@ -1,5 +1,6 @@
 import 'server-only';
-import { publishable, publicationDate, outdatedPage } from './publication';
+import { publishable, publicationDate, outdatedPage, sourceDay } from './publication';
+import { shorten, splitSentences } from './sentences';
 
 import { createHash } from 'node:crypto';
 import { generateObject } from 'ai';
@@ -24,6 +25,9 @@ type RawFeedItem = {
   title: string;
   link: string;
   publishedAt: string;
+  // Kimlik arama servisinin tarihiyle kurulur; sayfanın tarihi sonradan bulununca okundu/kaydedildi bilgisi kaybolmaz.
+  feedPublishedAt?: string;
+  dateVerified?: boolean;
   updatedAt?: string;
   summary: string;
   detailText?: string;
@@ -114,6 +118,7 @@ const GOOGLE_NEWS_DECODE_TIMEOUT_MS = 900;
 const DECODED_LINKS = new Map<string, string>();
 const DECODED_LINKS_LIMIT = 500;
 const GOOGLE_NEWS_DECODE_CONCURRENCY = 6;
+const SOURCE_DAYS = new Map<string, string | null>();
 const GOOGLE_NEWS_RECENCY_FILTER = 'when:14d';
 const NEWS_ENRICH_LIMIT = 8;
 const NEWS_ENRICH_CONCURRENCY = 8;
@@ -387,10 +392,7 @@ function readAtomLink(block: string) {
 }
 
 function trimSummary(summary: string) {
-  if (summary.length <= 280) {
-    return summary;
-  }
-  return `${summary.slice(0, 277)}...`;
+  return shorten(summary);
 }
 
 function canonicalizeUrl(rawUrl: string) {
@@ -464,6 +466,41 @@ function isTrustedSource(item: Pick<RawFeedItem, 'sourceId' | 'sourceName' | 'so
 function fromOwnSite(item: Pick<RawFeedItem, 'sourceId' | 'link'>) {
   const domain = SOURCE_DOMAIN_BY_ID.get(item.sourceId);
   return !!domain && isHostWithinDomain(extractHostname(item.link), domain);
+}
+
+function rememberSourceDay(link: string, html: string) {
+  SOURCE_DAYS.set(link, sourceDay(link, html));
+  for (const key of SOURCE_DAYS.keys()) {
+    if (SOURCE_DAYS.size <= DECODED_LINKS_LIMIT) break;
+    SOURCE_DAYS.delete(key);
+  }
+}
+
+// Zenginleştirme sınırının dışında kalan haberlerin yalnız yayın tarihi okunur.
+async function readSourceDays(items: RawFeedItem[]) {
+  await Promise.all(items.filter((item) => !SOURCE_DAYS.has(item.link) && !sourceDay(item.link)).map(async ({ link }) => {
+    try {
+      const response = await fetchTextWithTimeout(link, NEWS_ARTICLE_FETCH_TIMEOUT_MS);
+      if (response.ok) rememberSourceDay(link, await response.text());
+    } catch {
+      // Sayfa açılmazsa tarih doğrulanmamış kalır, sonraki yenilemede yeniden denenir.
+    }
+  }));
+}
+
+// Kaynağın kendi tarihi varsa o kullanılır; süresi geçmiş haber elenir.
+function withSourceDays(items: RawFeedItem[]): RawFeedItem[] {
+  return items
+    .map((item) => {
+      const day = SOURCE_DAYS.get(item.link) ?? sourceDay(item.link);
+      return {
+        ...item,
+        feedPublishedAt: item.feedPublishedAt ?? item.publishedAt,
+        publishedAt: day ? new Date(`${day}T00:00:00+03:00`).toISOString() : item.publishedAt,
+        dateVerified: !!day,
+      };
+    })
+    .filter((item) => !item.dateVerified || itemAgeHours(item) <= NEWS_HARD_MAX_AGE_HOURS);
 }
 
 async function getGoogleDecoder() {
@@ -1432,8 +1469,7 @@ function buildPageDerivedSummary(html: string, item: RawFeedItem) {
 
 function buildHighlights(title: string, summary: string, detailText: string) {
   const baseText = normalizeWhitespace(`${title}. ${summary}. ${detailText}`);
-  const sentences = baseText
-    .split(/(?<=[.!?])\s+/)
+  const sentences = splitSentences(baseText)
     .map((sentence) => sentence.trim())
     .filter((sentence) => sentence.length >= 30 && sentence.length <= 220);
 
@@ -1482,8 +1518,7 @@ function splitLongParagraph(paragraph: string, maxWords: number) {
     return [paragraph];
   }
 
-  const sentences = paragraph
-    .split(/(?<=[.!?])\s+/)
+  const sentences = splitSentences(paragraph)
     .map((sentence) => sentence.trim())
     .filter((sentence) => sentence.length > 0);
 
@@ -1695,8 +1730,7 @@ function normalizeStructuredSummary(
 }
 
 function splitSummarySentences(text: string) {
-  return normalizeWhitespace(text)
-    .split(/(?<=[.!?])\s+/)
+  return splitSentences(normalizeWhitespace(text))
     .map((sentence) => normalizeWhitespace(sentence))
     .filter((sentence) => sentence.length > 0);
 }
@@ -1736,10 +1770,7 @@ function tokenizeForExtractiveScore(text: string) {
 }
 
 function splitIntoCandidateSentences(articleText: string) {
-  const sentences = articleText
-    .replace(/\r/g, ' ')
-    .replace(/\n+/g, ' ')
-    .split(/(?<=[.!?])\s+/)
+  const sentences = splitSentences(articleText.replace(/\r/g, ' ').replace(/\n+/g, ' '))
     .map((sentence) => normalizeWhitespace(sentence))
     .filter((sentence) => sentence.length >= 45 && sentence.length <= 320);
 
@@ -2182,6 +2213,7 @@ async function enrichSingleRawItem(item: RawFeedItem, aiSummaryBudget: { remaini
     }
 
     const html = await response.text();
+    rememberSourceDay(resolvedLink, html);
     const metaDescriptionRaw = extractMetaDescription(html);
     const paragraphRaw = extractPrimaryParagraph(html);
     const mainArticleTextRaw = extractMainArticleText(html);
@@ -2710,11 +2742,12 @@ function mapRawToLiveItem(source: RawFeedItem, activeCases: DashboardCaseLite[])
   const preferredSourceUrl = rawItem.link;
 
   const previewItem: LiveNewsItem = {
-    id: buildItemId([rawItem.sourceId, rawItem.link, rawItem.title, rawItem.publishedAt]),
+    id: buildItemId([rawItem.sourceId, rawItem.link, rawItem.title, rawItem.feedPublishedAt ?? rawItem.publishedAt]),
     ...copy,
     source: rawItem.sourceName,
     sourceUrl: preferredSourceUrl,
     publishedAt: rawItem.publishedAt,
+    dateVerified: !!rawItem.dateVerified,
     updatedAt: rawItem.updatedAt,
     category,
     severity,
@@ -3074,7 +3107,7 @@ async function buildPreparedNewsSnapshot(): Promise<PreparedNewsSnapshot> {
   const sourceHealth = sourceResults.map((result) => result.status);
   const rawItems = sourceResults.flatMap((result) => result.items).filter(publishable).filter(suitable);
   const resolvedRawItems = await resolveGoogleNewsLinks(rawItems).catch(() => rawItems);
-  const dedupedRawItems = dedupeItems(resolvedRawItems.filter(publishable).filter(directArticle).filter(fromOwnSite).filter((item) => !outdatedPage(item)))
+  const dedupedRawItems = withSourceDays(dedupeItems(resolvedRawItems.filter(publishable).filter(directArticle).filter(fromOwnSite).filter((item) => !outdatedPage(item))))
     .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
     .slice(0, NEWS_CANDIDATE_POOL_LIMIT);
   let enrichedRawItems = dedupedRawItems;
@@ -3083,8 +3116,12 @@ async function buildPreparedNewsSnapshot(): Promise<PreparedNewsSnapshot> {
   if (remainingBudget >= NEWS_MIN_REMAINING_ENRICH_BUDGET_MS && dedupedRawItems.length > 0) {
     const enrichWindowMs = Math.max(1200, remainingBudget - 500);
     try {
-      enrichedRawItems = await Promise.race([
+      const enrichment = Promise.all([
         enrichRawItemsWithContent(dedupedRawItems, NEWS_ENRICH_LIMIT),
+        readSourceDays(dedupedRawItems.slice(NEWS_ENRICH_LIMIT)),
+      ]).then(([items]) => items);
+      enrichedRawItems = await Promise.race([
+        enrichment,
         new Promise<RawFeedItem[]>((resolve) => {
           setTimeout(() => resolve(dedupedRawItems), enrichWindowMs);
         }),
@@ -3093,6 +3130,7 @@ async function buildPreparedNewsSnapshot(): Promise<PreparedNewsSnapshot> {
       enrichedRawItems = dedupedRawItems;
     }
   }
+  enrichedRawItems = withSourceDays(enrichedRawItems);
   const contentDedupedRawItems = dedupeByContentFingerprint(enrichedRawItems.filter(publishable).filter(suitable).filter(directArticle));
   const sortedContentDedupedRawItems = [...contentDedupedRawItems].sort(
     (a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt),

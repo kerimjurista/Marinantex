@@ -8,7 +8,7 @@ import { useRouter } from 'next/navigation';
 import { Badge } from '@/components/ui/badge';
 import type { BadgeVariant } from '@/components/ui/badge';
 import { timeZone } from '@/lib/date';
-import { isRecentPublication } from '@/lib/news/publication';
+import { isRecentPublication, publicationLabel } from '@/lib/news/publication';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -546,7 +546,7 @@ export default function DashboardNewsPage() {
           sourceUrl: item.sourceUrl,
           summary: item.summary,
           detailText: item.detailText,
-          publishedAt: item.publishedAt,
+          publishedAt: publicationLabel(item),
           category: item.category,
           severity: item.severity,
           workspaces: item.workspaces,
@@ -606,7 +606,7 @@ export default function DashboardNewsPage() {
       const timelineDescription = [
         `Haber başlığı: ${item.title}`,
         `Kaynak: ${item.source}`,
-        `Yayın zamanı: ${formatDateTime(item.publishedAt)}`,
+        `Yayın tarihi: ${publicationLabel(item)}`,
         '',
         detail,
         '',
@@ -890,7 +890,7 @@ export default function DashboardNewsPage() {
               const isSaved = savedIds.includes(item.id);
               const isBusy = busyItemIds.includes(item.id);
               const isSummaryExpanded = expandedSummaryId === item.id;
-              const isNew = !isRead && isRecentPublication(item.publishedAt, Date.now(), 1);
+              const isNew = !isRead && item.dateVerified && isRecentPublication(item.publishedAt, Date.now(), 1);
               const detailText = item.detailText;
 
               return (
@@ -903,7 +903,7 @@ export default function DashboardNewsPage() {
                         {isNew&&<Badge variant="success">Yeni</Badge>}
                         {isRead&&<Badge variant="outline">Okundu</Badge>}
                       </div>
-                      <p className="text-[11px] text-[var(--secondary)]">{formatDateTime(item.publishedAt)}</p>
+                      <p className="text-[11px] text-[var(--secondary)]">{publicationLabel(item)}</p>
                     </div>
                     <CardTitle className="text-[17px] leading-snug">{item.title}</CardTitle>
                     <CardDescription>{item.source}</CardDescription>

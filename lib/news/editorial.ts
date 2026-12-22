@@ -1,4 +1,5 @@
 import { newsCopy, repeatsHeadline } from './display';
+import { splitSentences } from './sentences';
 import type { NewsCategory, NewsSeverity } from './types';
 const fold = (s: string) =>
   s.toLocaleLowerCase('tr-TR').normalize('NFD').replace(/\p{M}/gu, '').replace(/ı/g, 'i').replace(/\s+/g, ' ').trim();
@@ -100,7 +101,8 @@ export function maskNames(text: string) {
 export function distinctDetail(title: string, summary: string, detail: string, source = '') {
   const seen = [title, summary].map(fold);
   return detail
-    .split(/(?<=[.!?])\s+|\n+/)
+    .split(/\n+/)
+    .flatMap(splitSentences)
     .filter((sentence) => {
       const key = fold(sentence).replace(/[.!?…]+$/, '');
       if (

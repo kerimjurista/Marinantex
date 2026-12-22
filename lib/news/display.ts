@@ -1,3 +1,4 @@
+import { splitSentences } from './sentences';
 const key = (s:string) => s.trim().toLocaleLowerCase('tr-TR').replace(/[.!?…]+$/u, '').replace(/\s+/gu,' ');
 
 // Özet yerine sayfa menüsünden veya ek dosya adından gelen metinler.
@@ -16,7 +17,7 @@ export function newsCopy(headline:string, text:string, source:string){
   while(parts.length>1 && key(parts[0])===key(source))parts.shift();
   const title = parts.join(' – ').trim() || source;
   const seen = new Set([key(title),key(headline),key(source),key('Kaynak kurum: '+source)]);
-  const sentences = text.split(/(?<=[.!?…])\s+/u).filter(sentence=>{
+  const sentences = splitSentences(text).filter(sentence=>{
     const id=key(sentence);
     if(!id || seen.has(id) || repeatsHeadline(sentence,title,source))return false;
     seen.add(id);

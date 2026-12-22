@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
+import { legalSources } from '@/lib/legal-sources';
 import type {
   DocumentRecord,
   SearchFilters,
@@ -359,10 +360,20 @@ export function KaynakIctihatSearchPage() {
               placeholder={TAB_PLACEHOLDERS[uiState.tab]}
               className="pl-10"
               aria-label="Arama sorgusu"
+              aria-describedby={queryInput.trim() ? undefined : 'source-search-hint'}
             />
           </div>
-          <Button type="submit" disabled={!queryInput.trim() || isLoading}>Ara</Button>
+          <Button
+            type="submit"
+            disabled={!queryInput.trim() || isLoading}
+            aria-describedby={queryInput.trim() ? undefined : 'source-search-hint'}
+          >
+            Ara
+          </Button>
         </form>
+        {!queryInput.trim() && (
+          <p id="source-search-hint" className="text-sm text-[var(--secondary)]">Aramak için bir ifade yazın</p>
+        )}
 
         <div role="tablist" aria-label="Arama sekmeleri" className="flex flex-wrap gap-2">
           {TAB_ORDER.map((tab) => (
@@ -499,7 +510,7 @@ export function KaynakIctihatSearchPage() {
             {!isLoading && error ? (
               <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900">
                 <p className="font-medium">{error}</p>
-                {uiState.tab === 'ictihat' && <a className="block mt-2 underline" target="_blank" rel="noopener noreferrer" href="https://karararama.yargitay.gov.tr/">Yargıtay Karar Arama’yı aç ↗</a>}
+                {uiState.tab === 'ictihat' && <a className="block mt-2 underline" target="_blank" rel="noopener noreferrer" href={legalSources.yargitay.url}>Yargıtay Karar Arama’yı aç ↗</a>}
                 <Button variant="outline" size="sm" className="mt-3" onClick={() => setReloadToken((old) => old + 1)}>
                   Tekrar dene
                 </Button>

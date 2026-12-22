@@ -74,17 +74,15 @@ export function PersonalSignup({ next }: { next: string }) {
           placeholder="ad@ornek.com"
         />
       </label>
-      <div className="flex flex-wrap items-center gap-3">
-        {needsCheck && (
-          <div className="min-w-0 flex-[1_1_300px]">
-            {!proof && <p className="mb-2 text-sm" role="status">E-postayla devam etmek için doğrulamayı tamamlayın.</p>}
-            <BotCheck action="signup" onToken={setProof} cycle={cycle} />
-          </div>
-        )}
-        <Button type="submit" className="auth-cta flex-[1_0_6rem]" disabled={disabled}>
-          {busy ? 'Bekleyin…' : 'Üye ol'}
-        </Button>
-      </div>
+      {needsCheck && (
+        <div>
+          {!proof && <p className="mb-2 text-sm" role="status">E-postayla devam etmek için doğrulamayı tamamlayın.</p>}
+          <BotCheck action="signup" onToken={setProof} cycle={cycle} />
+        </div>
+      )}
+      <Button type="submit" className="auth-cta w-full" disabled={disabled}>
+        {busy ? 'Bekleyin…' : 'Üye ol'}
+      </Button>
       {message && (
         <p role="alert" className="text-sm text-red-700">
           {message}
