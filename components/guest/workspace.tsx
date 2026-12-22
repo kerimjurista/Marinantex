@@ -9,7 +9,7 @@ import {DocumentEditor} from './document-editor';
 import {ConfirmDialog} from '@/components/ui/confirm-dialog';
 import { useFieldErrors } from '@/components/ui/field-errors';
 import { Personal, PublicSearch } from './personal';
-import { guestSource, sample } from './data';
+import { guestSource, sample, type Sample } from './data';
 export function LocalRecords({ children, memberId }: { children: ReactNode; memberId: string | null }) {
   const path = usePathname() || '/dashboard';
   const [ready, setReady] = useState(false);
@@ -24,6 +24,8 @@ export function LocalRecords({ children, memberId }: { children: ReactNode; memb
     </p>
   );
 }
+// Dosyası seçilmemiş taslak için boş dosya bilgisi.
+const emptyFile: Sample['cases'][number] = { id: '', title: '', clientName: '', clientIds: [], document: '', note: '', status: 'open', fileNo: '', updatedAt: '', lastTaskAt: null, lastNoteAt: null };
 function Records({ path, memberId, children }: { path: string; memberId: string | null; children: ReactNode }) {
   const [client] = useState(
     () => new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } }),
@@ -71,6 +73,7 @@ export function RecordContent({ children }: { children: ReactNode }) {
   if (!route.startsWith('cases/') && !route.startsWith('clients/') && route !== 'editor') return children;
   const files = guest.files();
   const person = guest.data.clients.find((c) => route === 'clients/' + c.id);
+  const wanted = route === 'editor' ? new URLSearchParams(location.search).get('belge') : null;
   const file = files.find((f) => route === 'cases/' + f.id || route === 'cases/' + f.caseCode);
   return (
     <div key={route}>
@@ -122,10 +125,18 @@ export function RecordContent({ children }: { children: ReactNode }) {
               </ConfirmDialog>}
             </div>)}
           </div>}
+          {!!guest.data.drafts?.length && <section aria-labelledby="noblerai-taslaklari">
+            <h2 id="noblerai-taslaklari" className="folio-sub font-semibold">Noblerai taslakları</h2>
+            <p>Taslaklar yalnızca bu tarayıcı sekmesinde saklanır. Dosyaya kaydedene kadar dosyada görünmez.</p>
+            {guest.data.drafts.map(d=>{
+              const parent=files.find(f=>f.id===d.caseId);
+              return <DocumentEditor key={d.id} draftId={d.id} focus={d.id===wanted} file={{...(parent||{...emptyFile}),document:d.document,note:d.note}}/>;
+            })}
+          </section>}
           <label>Belge ara<input type="search" value={search} onChange={e=>setSearch(e.target.value)}/></label>
           {files.map(f=><div key={f.id} hidden={![f.title,f.document,f.note,...(f.documents||[]).flatMap(d=>[d.document,d.note])].join(' ').toLocaleLowerCase('tr-TR').includes(search.trim().toLocaleLowerCase('tr-TR'))}>
             <DocumentEditor file={f}/>
-            {f.documents?.map(d=><DocumentEditor key={d.id} file={{...f,document:d.document,note:d.note}} docId={d.id}/>)}
+            {f.documents?.map(d=><DocumentEditor key={d.id} file={{...f,document:d.document,note:d.note}} docId={d.id} focus={d.id===wanted}/>)}
           </div>)}
           {!files.length && <a href="/dashboard/cases">Belge eklemek için bir dosya oluşturun</a>}
         </section>

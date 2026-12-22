@@ -1,5 +1,28 @@
 import { sanitize } from './context';
 import { sourceLink } from './export';
+
+/** Belgenin neden okunamadığı; kullanıcıya olduğu gibi gösterilir. */
+export const unreadable = {
+  type: 'Bu dosya türü okunamıyor. PDF, DOCX, UDF, TXT, JPG veya PNG seçin.',
+  sheet: 'Excel dosyaları okunamıyor. Tabloyu PDF olarak kaydedip ekleyin.',
+  size: 'Belge 10 MB sınırını aşıyor.',
+  empty: 'Belgede okunabilir metin yok.',
+  scan: 'Taranmış sayfa okunamadı. Daha net bir tarama veya metin içeren bir belge seçin.',
+  long: 'Belge 60 sayfa veya 100.000 karakter sınırını aşıyor.',
+  broken: 'Belge açılamadı. Parolalı veya bozuk olabilir.',
+} as const;
+class Unreadable extends Error {}
+const stop = (reason: keyof typeof unreadable) => new Unreadable(unreadable[reason]);
+export const unreadableReason = (error: unknown) => (error instanceof Unreadable ? error.message : unreadable.broken);
+/** Belge indirilmeden önce ad, tür ve boyuttan anlaşılan engel. */
+export function documentBlock(name: string, size?: number | null): string | null {
+  const ext = name.split('.').pop()?.toLowerCase() || '';
+  if (['xlsx', 'xls'].includes(ext)) return unreadable.sheet;
+  if (!['pdf', 'docx', 'udf', 'txt', 'jpg', 'jpeg', 'png'].includes(ext) && !/\.udf\.zip$/i.test(name)) return unreadable.type;
+  if (size === 0) return unreadable.empty;
+  if (size && size > 10 * 1024 * 1024) return unreadable.size;
+  return null;
+}
 /** Türkçe yazı tanıma; dosyaları bu siteden yükler ve cihazda çalışır. */
 export async function createTurkishOcr() {
   const { createWorker } = await import('tesseract.js');
@@ -15,14 +38,15 @@ async function ocr(image: File | HTMLCanvasElement) {
   const worker = await createTurkishOcr();
   try {
     const { data } = await worker.recognize(image);
-    if (data.confidence < 45) throw Error();
+    if (data.confidence < 45) throw stop('scan');
     return data.text;
   } finally {
     await worker.terminate();
   }
 }
 export async function extract(file: File) {
-  if (!file.size || file.size > 10 * 1024 * 1024) throw Error();
+  const block = documentBlock(file.name, file.size);
+  if (block) throw new Unreadable(block);
   const ext = file.name.split('.').pop()?.toLowerCase();
   let text = '';
   if (/\.udf(\.zip)?$/i.test(file.name)) {
@@ -74,7 +98,7 @@ export async function extract(file: File) {
     });
     try {
       const doc = await task.promise;
-      if (doc.numPages > 60) throw Error();
+      if (doc.numPages > 60) throw stop('long');
       for (let i = 1; i <= doc.numPages; i++) {
         const page = await doc.getPage(i);
         let pageText = (await page.getTextContent()).items
@@ -90,9 +114,9 @@ export async function extract(file: File) {
           await page.render({ canvas, viewport }).promise;
           pageText = await ocr(canvas);
         }
-        if (!pageText.trim()) throw Error();
+        if (!pageText.trim()) throw stop('scan');
         text += '\n[Sayfa ' + i + '] ' + pageText;
-        if (text.length > 100000) throw Error();
+        if (text.length > 100000) throw stop('long');
       }
     } finally {
       await task.destroy();
@@ -101,10 +125,12 @@ export async function extract(file: File) {
     const image = await createImageBitmap(file);
     const pixels = image.width * image.height;
     image.close();
-    if (pixels > 16000000) throw Error();
+    if (pixels > 16000000) throw stop('scan');
     text = await ocr(file);
-  } else throw Error();
-  if (!text.trim() || text.length > 100000 || text.includes('\0')) throw Error();
+  } else throw stop('type');
+  if (!text.trim()) throw stop('empty');
+  if (text.length > 100000) throw stop('long');
+  if (text.includes('\0')) throw stop('broken');
   return sanitize(text.trim());
 }
 export async function download(text: string, format: string, title = 'Noblerai') {

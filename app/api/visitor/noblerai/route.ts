@@ -1,5 +1,6 @@
 import {appealLaw,appealDeadline,legalContext} from '@/lib/hukuk-ai/laws';
 import {formatReview} from '@/lib/hukuk-ai/review';
+import {groundPetition} from '@/lib/hukuk-ai/petition-guard';
 import {injection,refusal,localAnswer} from '@/lib/hukuk-ai/guard';
 import { admitsQuestion } from '@/lib/hukuk-ai/rate.server';
 
@@ -127,7 +128,8 @@ async function handle(req:Request,f:string){
     }
     if ((await slot('done')) !== n + 1) return fail('Kota doğrulanamadı.', 503);
     reserved = false;
-    const frames = [{ token: formatReview(result.answer) }, { thread: ticket, state: 'done', sources }];
+    const answer = groundPetition(formatReview(result.answer), writingTask(question, mode, !!doc), doc, [question, ...history.map((t) => t.question)]);
+    const frames = [{ token: answer }, { thread: ticket, state: 'done', sources }];
     return new Response(frames.map((v) => 'data: ' + JSON.stringify(v) + '\n\n').join(''), {
       headers: { ...headers, 'Content-Type': 'text/event-stream; charset=utf-8' },
     });
