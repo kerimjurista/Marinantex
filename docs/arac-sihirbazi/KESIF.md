@@ -371,3 +371,33 @@ Bölüm A'daki "dokunulabilir altı dosya"nın bu projedeki **gerçek** yolları
 5. **Font:** Noto/DejaVu indirmek yerine mevcut `public/fonts/LiberationSans-Regular.ttf` (OFL) kullanılsın mı? Önerim evet, internet ve yeni dosya gerekmez.
 6. **pdf.js worker:** Mevcut `/hukuk-ai/pdf.worker.min.mjs` ortak kullanılsın mı, yoksa Araç Sihirbazı `new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url)` ile kendi kopyasını mı paketlesin? İkincisi sürüm kaymasını önler ama Noblerai'nin kopyası elle kalır.
 7. **"Belgeler'e kaydet" (Aşama 7):** Hedef menüdeki `/editor` (metin belgeleri, PDF saklayamaz) değil, dava dosyasının belgeleri (`case_documents`) olsun mu?
+
+---
+
+## Aşama 1 sonrası: First Load JS karşılaştırması
+
+`npm run build` (flag tanımsız/kapalı) çıktısında Aşama 0 tabanından **değişen satırların hepsi**:
+
+| Rota | Aşama 0 | Aşama 1 |
+| --- | --- | --- |
+| `/bilgi` | 108 kB | 109 kB |
+| `/cases/[id]/intelligence` | 154 kB | 155 kB |
+| `/dashboard/invites` | 106 kB | 107 kB |
+| `/forbidden` | 106 kB | 107 kB |
+| `/messages`, `/messages/[id]` | 106 kB | 107 kB |
+| `/portal` | 206 kB | 207 kB |
+| `/profile` | 192 kB | 193 kB |
+| `/tools/hukuk-ai` | 181 kB | 182 kB |
+| `/tools/arac-sihirbazi` (yeni) | — | 105 kB (1.52 kB) |
+| Ortak, "other shared chunks" (app) | 3.03 kB | 3.14 kB |
+| Ortak, "other shared chunks" (pages) | 3.08 kB | 3.18 kB |
+
+Açıklama: Ortak chunk'lar (`1255-8befde0980f5cba9.js`, `4bd1b696-100b9d70ed4e49c1.js`, `framework-…`, `main-…`) **aynı hash'le, aynı boyutta** kaldı. pdf-lib, fontkit ve pdf.js ortak pakete girmedi; yalnızca `/tools/arac-sihirbazi` açılınca ve "Zinciri test et"e basılınca ayrı chunk olarak yükleniyor. Artan ~0,1 kB, webpack çalışma zamanının (`webpack-*.js`) yeni rota ve worker chunk'larını adres tablosuna eklemesinden geliyor. Her yeni rota bunu yapar. Yukarıdaki +1 kB'lık farklar bu ~0,1 kB'ın kB yuvarlamasını aşmasıdır. `/dashboard` (222 kB), `/dashboard/cases` (216 kB), `/editor` (308 kB), `/tools/dilekce-sihirbazi` (337 kB), Middleware (83.5 kB) değişmedi.
+
+### Aşama 1 kararları
+
+- **Worker:** `GlobalWorkerOptions.workerPort` + kendi giriş dosyamız `lib/arac-sihirbazi/worker/pdfjs.worker.ts`. Bu dosya önce `Promise.withResolvers` polyfill'ini, sonra `pdfjs-dist/build/pdf.worker.min.mjs`'i import eder. Webpack, `new Worker(new URL(...), import.meta.url)` ile bunu paketten derler. `public/`'e kopya yok, kopyalama scripti gerekmedi, API/worker sürüm kayması olamaz. PDF'in ilk önerisi (`workerSrc = new URL(...)`) polyfill'i worker'ın başına koymaya izin vermediği için bu yol seçildi. Canlı build'de worker'ın bizim chunk'tan yüklendiği, `/hukuk-ai/pdf.worker.min.mjs`'in kullanılmadığı tarayıcıda doğrulandı.
+- **Font:** `public/fonts/LiberationSans-Regular.ttf` (SIL OFL 1.1, lisansı `public/fonts/LICENSE_LIBERATION`). Yeni font dosyası eklenmedi.
+- **`canvas` alias:** Gerekmedi. `next.config.ts`'e dokunulmadı.
+- **Rota:** `/tools/arac-sihirbazi`. `lib/page-routes.ts` `pages` kümesine tek satır eklendi (kullanıcı onaylı). `[tool]` alt yolu Aşama 3'te eklenecek.
+- **Erişim:** Sayfa `requireInternalOfficeUser()` ile yalnızca büro üyelerine (avukat/asistan) açık. Girişsiz istek middleware tarafından `/login?next=/tools/arac-sihirbazi`'ye yönleniyor (307, doğrulandı).

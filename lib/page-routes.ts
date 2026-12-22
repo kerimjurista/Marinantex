@@ -38,6 +38,7 @@ const pages = new Set([
   '/reset-password',
   '/signup',
   '/social',
+  '/tools/arac-sihirbazi',
   '/tools/calculator/execution',
   '/tools/calculator/interest',
   '/tools/calculator/smm',
