@@ -14,17 +14,20 @@ import { useDocumentLink } from '../hooks/use-document-source';
 import { totalPages, type SelectionBlocker, type WizardFile } from '../hooks/wizard-machine';
 import { formatBytes, messages } from '../messages';
 import { ACCEPT_ATTRIBUTE, type ToolDefinition } from '../registry';
-import { errorBox, focusRing, infoBox, mutedText, warningBox } from './styles';
+import { FirstPage } from './first-page';
+import { actionBar, errorBadge, errorBox, focusRing, infoBox, mutedText, warningBadge, warningBox } from './styles';
 
 const t = messages.wizard.select;
 const b = messages.wizard.badges;
 
 interface DropZoneProps {
   definition: ToolDefinition;
+  /** Dosya seçildikten sonra alan tek satıra iner; liste ve düğme yukarı gelir. */
+  compact: boolean;
   onFiles: (files: File[]) => void;
 }
 
-function DropZone({ definition, onFiles }: DropZoneProps) {
+function DropZone({ definition, compact, onFiles }: DropZoneProps) {
   const [active, setActive] = useState(false);
   const depth = useRef(0);
   const hintId = useId();
@@ -66,18 +69,22 @@ function DropZone({ definition, onFiles }: DropZoneProps) {
         onFiles(Array.from(event.dataTransfer.files));
       }}
       className={cn(
-        'flex flex-col items-center gap-2 rounded-[var(--radius-md)] border-2 border-dashed p-6 text-center transition-colors sm:p-10',
+        'flex rounded-[var(--radius-md)] border-2 border-dashed transition-colors',
+        compact ? 'flex-wrap items-center gap-x-3 gap-y-2 p-3' : 'flex-col items-center gap-2 p-6 text-center sm:p-10',
         active
-          ? 'border-[var(--primary)] bg-[color-mix(in_srgb,var(--primary),white_92%)]'
+          ? 'border-[var(--primary)] bg-[color-mix(in_srgb,var(--primary)_8%,var(--surface))]'
           : 'border-[var(--main-border,var(--border))]',
       )}
     >
-      <Upload className="h-8 w-8 text-[var(--primary)]" aria-hidden />
-      <p className="font-medium">{definition.accepts === 'image' ? t.dropTitleImage : t.dropTitle(definition.multiple)}</p>
-      <p className={cn('text-sm', mutedText)}>{t.dropOr}</p>
+      <Upload className={cn('shrink-0 text-[var(--primary)]', compact ? 'h-5 w-5' : 'h-8 w-8')} aria-hidden />
+      <p className={compact ? 'min-w-0 flex-1 basis-48 text-sm' : 'font-medium'}>
+        {compact ? t.moreTitle(definition.multiple) : definition.accepts === 'image' ? t.dropTitleImage : t.dropTitle(definition.multiple)}
+      </p>
+      {compact ? null : <p className={cn('text-sm', mutedText)}>{t.dropOr}</p>}
       <label
         className={cn(
-          'inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-[var(--radius-sm)] border border-transparent bg-[var(--primary)] px-5 py-2.5 text-sm font-semibold text-white',
+          'inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-[var(--radius-sm)] border px-5 py-2.5 text-sm font-semibold',
+          compact ? 'border-[var(--main-border,var(--border))] hover:border-[var(--primary)]' : 'border-transparent bg-[var(--primary)] text-white',
           'focus-within:outline-none focus-within:ring-2 focus-within:ring-[var(--focus-ring,var(--primary))] focus-within:ring-offset-2',
         )}
       >
@@ -94,9 +101,9 @@ function DropZone({ definition, onFiles }: DropZoneProps) {
             onFiles(files);
           }}
         />
-        {t.choose(definition.multiple)}
+        {compact ? t.more(definition.multiple) : t.choose(definition.multiple)}
       </label>
-      <p id={hintId} className={cn('text-xs', mutedText)}>
+      <p id={hintId} className={cn('text-xs', mutedText, compact && 'w-full')}>
         {t.limits(Math.min(definition.maxFiles, activeLimits().maxFiles), activeLimits().maxFileBytes)}
       </p>
     </div>
@@ -106,15 +113,18 @@ function DropZone({ definition, onFiles }: DropZoneProps) {
 interface FileListProps {
   files: readonly WizardFile[];
   reorderable: boolean;
+  /** Dosyaların ilk sayfası gösterilir (birden fazla PDF alan araçlar). */
+  thumbnails: boolean;
   onRemove: (id: string) => void;
   onMove: (id: string, to: number) => void;
 }
 
-function FileRow({ file, index, count, reorderable, onRemove, onMove, onDragStart, onDropAt }: {
+function FileRow({ file, index, count, reorderable, thumbnail, onRemove, onMove, onDragStart, onDropAt }: {
   file: WizardFile;
   index: number;
   count: number;
   reorderable: boolean;
+  thumbnail: boolean;
   onRemove: (id: string) => void;
   onMove: (id: string, to: number) => void;
   onDragStart: (id: string) => void;
@@ -140,14 +150,22 @@ function FileRow({ file, index, count, reorderable, onRemove, onMove, onDragStar
         event.preventDefault();
         onDropAt(index);
       }}
-      className="flex items-start gap-2 rounded-[var(--radius-sm)] border border-[var(--main-border,var(--border))] bg-[var(--main-surface-3,var(--surface))] p-3"
+      className={cn(
+        'flex items-start gap-2 rounded-[var(--radius-sm)] border border-[var(--main-border,var(--border))] bg-[var(--main-surface-3,var(--surface))] p-3',
+        // Telefonda üç düğme ada yer bırakmaz; alt satıra iner.
+        reorderable && 'max-sm:flex-wrap',
+      )}
     >
       {reorderable ? (
         <span className={cn('mt-1 hidden cursor-grab sm:block', mutedText)} title={t.dragHandle(file.name)} aria-hidden>
           <GripVertical className="h-4 w-4" />
         </span>
       ) : null}
-      <Icon className="mt-1 h-4 w-4 shrink-0 text-[var(--primary)]" aria-hidden />
+      {thumbnail && file.status === 'ready' && !info?.image ? (
+        <FirstPage file={file.file} />
+      ) : (
+        <Icon className="mt-1 h-4 w-4 shrink-0 text-[var(--primary)]" aria-hidden />
+      )}
       <div className="min-w-0 flex-1 space-y-1.5">
         <p className="break-all text-sm font-medium">
           {reorderable ? <span className={cn('mr-1', mutedText)}>{index + 1}.</span> : null}
@@ -158,16 +176,16 @@ function FileRow({ file, index, count, reorderable, onRemove, onMove, onDragStar
           {file.status === 'checking' ? <span className={cn('text-xs', mutedText)}>{t.checking}</span> : null}
           {info?.pageCount ? <Badge variant="outline">{b.pages(info.pageCount)}</Badge> : null}
           {info?.image ? <Badge variant="outline">{b.pixels(info.image.width, info.image.height)}</Badge> : null}
-          {info && !info.image ? <Badge variant={info.encrypted ? 'warning' : 'muted'}>{info.encrypted ? b.encrypted : b.notEncrypted}</Badge> : null}
-          {info && !info.image ? <Badge variant={info.hasSignature ? 'warning' : 'muted'}>{info.hasSignature ? b.signed : b.notSigned}</Badge> : null}
-          {file.status === 'invalid' ? <Badge variant="critical">{b.invalid}</Badge> : null}
+          {info?.encrypted ? <Badge variant="warning" className={warningBadge}>{b.encrypted}</Badge> : null}
+          {info?.hasSignature ? <Badge variant="warning" className={warningBadge}>{b.signed}</Badge> : null}
+          {file.status === 'invalid' ? <Badge variant="critical" className={errorBadge}>{b.invalid}</Badge> : null}
         </div>
         {file.status === 'invalid' ? (
           <p className="text-sm text-[var(--error)]">{describeError(file.error, { pageCount: info?.pageCount })}</p>
         ) : null}
         {file.error?.code === 'ENCRYPTED' ? <UnlockLink /> : null}
       </div>
-      <div className="flex shrink-0 items-center gap-1">
+      <div className={cn('flex shrink-0 items-center gap-1', reorderable && 'max-sm:w-full max-sm:justify-end')}>
         {reorderable ? (
           <>
             <Button
@@ -210,7 +228,7 @@ function UnlockLink() {
   );
 }
 
-function FileList({ files, reorderable, onRemove, onMove }: FileListProps) {
+function FileList({ files, reorderable, thumbnails, onRemove, onMove }: FileListProps) {
   const dragging = useRef<string | null>(null);
   const listRef = useRef<HTMLUListElement>(null);
 
@@ -235,6 +253,7 @@ function FileList({ files, reorderable, onRemove, onMove }: FileListProps) {
           index={index}
           count={files.length}
           reorderable={reorderable}
+          thumbnail={thumbnails}
           onRemove={onRemove}
           onMove={(id, to) => move(id, to, to < index ? 'up' : 'down')}
           onDragStart={(id) => {
@@ -281,7 +300,7 @@ export function SelectStep({ definition, device, files, selectionError, blocker,
 
   return (
     <div className="space-y-4">
-      <DropZone definition={definition} onFiles={onFiles} />
+      <DropZone definition={definition} compact={files.length > 0} onFiles={onFiles} />
       {device !== 'normal' ? <p className={infoBox}>{t.device[device]}</p> : null}
       {selectionError ? (
         <p role="alert" className={errorBox}>
@@ -291,7 +310,7 @@ export function SelectStep({ definition, device, files, selectionError, blocker,
       {files.length > 0 ? (
         <>
           {reorderable ? <p className={cn('text-sm', mutedText)}>{definition.accepts === 'image' ? t.orderHintImage : t.orderHint}</p> : null}
-          <FileList files={files} reorderable={reorderable} onRemove={onRemove} onMove={onMove} />
+          <FileList files={files} reorderable={reorderable} thumbnails={definition.multiple && definition.accepts === 'pdf'} onRemove={onRemove} onMove={onMove} />
         </>
       ) : null}
       {signed ? (
@@ -300,15 +319,15 @@ export function SelectStep({ definition, device, files, selectionError, blocker,
         </p>
       ) : null}
       {files.length > 0 ? (
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
-          {blockerText ? (
-            <p id={blockerId} className={cn('text-sm', mutedText)}>
-              {blockerText}
-            </p>
-          ) : null}
+        <div className={actionBar}>
           <Button onClick={onNext} disabled={blocker !== null} aria-describedby={blockerText ? blockerId : undefined} className={focusRing}>
             {t.next}
           </Button>
+          {blockerText ? (
+            <p id={blockerId} className={cn('text-sm max-sm:order-first', mutedText)}>
+              {blockerText}
+            </p>
+          ) : null}
         </div>
       ) : null}
     </div>

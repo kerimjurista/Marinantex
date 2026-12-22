@@ -1,5 +1,6 @@
 import { useId } from 'react';
 import { cn } from '@/lib/utils';
+import { choiceInput } from './styles';
 
 export interface RadioGroupProps<V extends string> {
   legend: string;
@@ -25,7 +26,7 @@ export function RadioGroup<V extends string>({ legend, value, options, columns =
               columns === 3 && (option.value === value ? 'border-[var(--primary)]' : 'border-[var(--main-border,var(--border))]'),
             )}
           >
-            <input type="radio" name={name} className="h-5 w-5 shrink-0" checked={option.value === value} onChange={() => onChange(option.value)} />
+            <input type="radio" name={name} className={choiceInput} checked={option.value === value} onChange={() => onChange(option.value)} />
             <span className="min-w-0">{option.label}</span>
           </label>
         ))}

@@ -1,6 +1,6 @@
 import { useId } from 'react';
 import { cn } from '@/lib/utils';
-import { mutedText } from './styles';
+import { choiceInput, mutedText } from './styles';
 
 /** Araç seçeneklerinde kullanılan, açıklamalı onay kutusu. */
 export function CheckboxField({ label, hint, checked, onChange }: { label: string; hint?: string; checked: boolean; onChange: (checked: boolean) => void }) {
@@ -10,7 +10,7 @@ export function CheckboxField({ label, hint, checked, onChange }: { label: strin
       <input
         id={id}
         type="checkbox"
-        className="mt-0.5 h-5 w-5 shrink-0"
+        className={cn(choiceInput, 'mt-0.5')}
         checked={checked}
         aria-describedby={hint ? `${id}-ipucu` : undefined}
         onChange={(event) => onChange(event.target.checked)}

@@ -74,9 +74,10 @@ export function PageScopeField({ value, onChange, files, issueId }: { value: Pag
 /** Ayarlar solda, önizleme sağda; dar ekranda alt alta. */
 export function StampLayout({ controls, preview }: { controls: ReactNode; preview: ReactNode }) {
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
+    <div data-stamp-layout className="grid gap-6 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
       <div className="min-w-0 space-y-4">{controls}</div>
-      <div className="min-w-0 space-y-2">{preview}</div>
+      {/* Uzun ayar listesinde aşağı inerken önizleme görünür kalır. */}
+      <div className="min-w-0 space-y-2 lg:sticky lg:top-20 lg:self-start">{preview}</div>
     </div>
   );
 }
