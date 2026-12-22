@@ -1,6 +1,6 @@
 import { defaultFontFamily, normalizeFontFamily } from "../udf/font-normalization";
 import { docModelToPlainText } from "../udf/mapEditorToDocModel";
-import { resolveImageSize } from "../udf/imageSize";
+import { INLINE_IMAGE_MAX_PT, resolveImageSize } from "../udf/imageSize";
 import { ptToPx } from "../udf/units";
 import { contentWidthPt, expandTable } from "../udf/xmlBuilder";
 import type { DocModel, InlineStyle, ParagraphNode, TableCellNode } from "../udf/types";
@@ -60,6 +60,11 @@ function renderParagraph(
     .map((inline) => {
       if (inline.kind === "lineBreak") {
         return "<br />";
+      }
+      if (inline.kind === "image") {
+        const size = resolveImageSize(inline, INLINE_IMAGE_MAX_PT);
+        const sizeAttrs = size ? ` width="${Math.round(ptToPx(size.width))}" height="${Math.round(ptToPx(size.height))}"` : "";
+        return `<img src="data:${inline.mime};base64,${inline.base64}"${sizeAttrs} style="display:inline;vertical-align:baseline" />`;
       }
       if (inline.kind === "tab") {
         const css = styleToCss(inline.style, profile);

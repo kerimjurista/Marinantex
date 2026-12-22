@@ -1,0 +1,279 @@
+import {
+  AlignmentType,
+  BorderStyle,
+  Document,
+  Footer,
+  Header,
+  ImageRun,
+  LevelFormat,
+  Packer,
+  PageBreak,
+  PageNumber,
+  PageOrientation,
+  Paragraph,
+  ShadingType,
+  Tab,
+  TabStopType,
+  Table,
+  TableCell,
+  TableLayoutType,
+  TableRow,
+  TextRun,
+  WidthType,
+  type ILevelsOptions,
+  type IRunOptions,
+} from 'docx';
+import { INLINE_IMAGE_MAX_PT, resolveImageSize } from '@/apps/web/lib/editor/udf/imageSize';
+import { hasParenthesis, numberTypeStyle } from '@/apps/web/lib/editor/udf/listFormat';
+import { hasContent } from '@/apps/web/lib/editor/udf/pageParts';
+import { layoutTable } from '@/apps/web/lib/editor/udf/tableLayout';
+import type { BlockNode, DocAlignment, DocModel, ImageData, InlineNode, InlineStyle, ParagraphNode, TableNode, UdfListItem } from '@/apps/web/lib/editor/udf/types';
+import { PX_PER_PT, isTabStops, pxToPt } from '@/apps/web/lib/editor/udf/units';
+import { contentWidthPt, pageMarginsPt, resolvePagePart } from '@/apps/web/lib/editor/udf/xmlBuilder';
+
+const FONT = 'Times New Roman';
+const FONT_SIZE_PT = 12;
+const FOOTER_DISTANCE_PT = 20;
+const CELL_PADDING_PT = 4;
+/** Word, tek aralığı 240 birim sayar. */
+const SINGLE_LINE = 240;
+/** Word ölçüleri 1/20 puntodur. */
+const twips = (pt: number) => Math.round(pt * 20);
+const pxTwips = (px = 0) => twips(pxToPt(px));
+const A4 = { width: twips(595.28), height: twips(841.89) };
+
+const ALIGNMENT = {
+  left: AlignmentType.LEFT,
+  center: AlignmentType.CENTER,
+  right: AlignmentType.RIGHT,
+  justify: AlignmentType.JUSTIFIED,
+} as const satisfies Record<DocAlignment, string>;
+
+const NUMBER_FORMAT: Record<string, ILevelsOptions['format']> = {
+  decimal: LevelFormat.DECIMAL,
+  'lower-alpha': LevelFormat.LOWER_LETTER,
+  'upper-alpha': LevelFormat.UPPER_LETTER,
+  'lower-roman': LevelFormat.LOWER_ROMAN,
+  'upper-roman': LevelFormat.UPPER_ROMAN,
+};
+
+/** XML'de yeri olmayan denetim karakterleri Word dosyasını açılmaz hâle getirir. */
+const cleanText = (text: string) => text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '');
+
+function runOptions(style: InlineStyle): IRunOptions {
+  const font = style.fontFamily?.split(',')[0]?.replace(/["']/g, '').trim();
+  return {
+    ...(font ? { font } : {}),
+    ...(style.fontSize ? { size: Math.round(pxToPt(style.fontSize) * 2) } : {}),
+    ...(style.bold ? { bold: true } : {}),
+    ...(style.italic ? { italics: true } : {}),
+    ...(style.underline ? { underline: {} } : {}),
+    ...(style.strike ? { strike: true } : {}),
+    ...(style.subscript ? { subScript: true } : {}),
+    ...(style.superscript ? { superScript: true } : {}),
+    ...(style.color ? { color: style.color.slice(1) } : {}),
+    ...(style.background ? { shading: { type: ShadingType.CLEAR, color: 'auto', fill: style.background.slice(1) } } : {}),
+  };
+}
+
+function imageRun(image: ImageData, maxWidth: number) {
+  const size = resolveImageSize(image, maxWidth);
+  if (!size) return new TextRun('[Görsel]');
+  return new ImageRun({
+    type: image.mime === 'image/png' ? 'png' : image.mime === 'image/gif' ? 'gif' : 'jpg',
+    data: Uint8Array.from(atob(image.base64), (char) => char.charCodeAt(0)),
+    transformation: { width: Math.round(size.width * PX_PER_PT), height: Math.round(size.height * PX_PER_PT) },
+  });
+}
+
+function inlineRun(inline: InlineNode, maxWidth: number) {
+  if (inline.kind === 'lineBreak') return new TextRun({ break: 1 });
+  if (inline.kind === 'tab') return new TextRun({ ...runOptions(inline.style), children: [new Tab()] });
+  if (inline.kind === 'image') return imageRun(inline, maxWidth);
+  return new TextRun({ ...runOptions(inline.style), text: cleanText(inline.text) });
+}
+
+/** UDF'nin "konum:hizalama:dolgu" duraklarını Word'e çevirir. */
+function tabStops(raw: string | undefined) {
+  if (!isTabStops(raw)) return undefined;
+  const types: Record<string, (typeof TabStopType)[keyof typeof TabStopType]> = { 1: TabStopType.RIGHT, 2: TabStopType.CENTER, 4: TabStopType.DECIMAL };
+  return raw.split(',').map((stop) => {
+    const [position, type] = stop.split(':');
+    return { position: twips(Number(position)), type: types[type ?? ''] ?? TabStopType.LEFT };
+  });
+}
+
+class WordWriter {
+  readonly numbering: Array<{ reference: string; levels: ILevelsOptions[] }> = [];
+  private list: { key: string; value: number } | null = null;
+
+  /** Numarası kaldığı yerden süren maddeler aynı Word listesinde kalır. */
+  private listReference(list: UdfListItem, node: ParagraphNode) {
+    const indent = { left: pxTwips(node.indentLeft), hanging: pxTwips(Math.max(0, -(node.firstLineIndent ?? 0))) };
+    const key = JSON.stringify([list.kind, list.attrs, indent]);
+    const continues = this.list?.key === key && (list.kind === 'bullet' || list.value === this.list.value + 1);
+    if (!continues) {
+      const { NumberType } = list.attrs;
+      this.numbering.push({
+        reference: `liste-${this.numbering.length + 1}`,
+        levels: [
+          {
+            level: 0,
+            alignment: AlignmentType.LEFT,
+            style: { paragraph: { indent } },
+            ...(list.kind === 'bullet'
+              ? { format: LevelFormat.BULLET, text: '•' }
+              : { format: NUMBER_FORMAT[numberTypeStyle(NumberType)], text: hasParenthesis(NumberType) ? '%1)' : '%1.', start: list.value }),
+          },
+        ],
+      });
+    }
+    this.list = { key, value: list.value };
+    return { reference: `liste-${this.numbering.length}`, level: 0 };
+  }
+
+  paragraph(node: ParagraphNode, maxWidth: number, pageBreakBefore = false): Paragraph {
+    const first = pxTwips(node.firstLineIndent);
+    // Listede ilk parça madde iminin yazılı hâlidir; Word onu kendisi üretir.
+    const inlines = node.list ? node.inlines.slice(1) : node.inlines;
+    return new Paragraph({
+      pageBreakBefore,
+      alignment: ALIGNMENT[node.alignment],
+      spacing: {
+        before: pxTwips(node.spaceBefore),
+        after: pxTwips(node.spaceAfter),
+        line: Math.round((node.lineHeight ?? 1) * SINGLE_LINE),
+        lineRule: 'auto',
+      },
+      ...(node.list
+        ? { numbering: this.listReference(node.list, node) }
+        : { indent: { left: pxTwips(node.indentLeft), right: pxTwips(node.indentRight), ...(first < 0 ? { hanging: -first } : { firstLine: first }) } }),
+      tabStops: tabStops(node.tabStops),
+      children: inlines.map((inline) => inlineRun(inline, maxWidth)),
+    });
+  }
+
+  private table(node: TableNode, width: number): Table {
+    const { rows, columnCount } = layoutTable(node);
+    const shares = node.columnWidths?.length === columnCount ? node.columnWidths : Array.from({ length: columnCount }, () => 1);
+    const total = shares.reduce((sum, share) => sum + share, 0);
+    const widths = shares.map((share) => (width * share) / total);
+    const line = node.border === 'none' ? { style: BorderStyle.NONE, size: 0, color: 'auto' } : { style: BorderStyle.SINGLE, size: 6, color: '000000' };
+    const padding = twips(CELL_PADDING_PT);
+    return new Table({
+      layout: TableLayoutType.FIXED,
+      width: { size: twips(width), type: WidthType.DXA },
+      columnWidths: widths.map(twips),
+      borders: { top: line, bottom: line, left: line, right: line, insideHorizontal: line, insideVertical: line },
+      margins: { top: padding, bottom: padding, left: padding, right: padding },
+      rows: rows.map(
+        (slots) =>
+          new TableRow({
+            // Birleşen hücrenin alttaki satırlarını kütüphane kendisi yazar.
+            children: slots.flatMap(({ cell, column, colSpan }) => {
+              if (!cell) return [];
+              const cellWidth = widths.slice(column, column + colSpan).reduce((sum, value) => sum + value, 0);
+              const paragraphs = cell.paragraphs.map((paragraph) => this.paragraph(paragraph, cellWidth - 2 * CELL_PADDING_PT));
+              return [
+                new TableCell({
+                  columnSpan: colSpan,
+                  rowSpan: cell.rowSpan,
+                  width: { size: twips(cellWidth), type: WidthType.DXA },
+                  children: paragraphs.length ? paragraphs : [new Paragraph('')],
+                }),
+              ];
+            }),
+          }),
+      ),
+    });
+  }
+
+  blocks(blocks: BlockNode[], width: number): Array<Paragraph | Table> {
+    const children: Array<Paragraph | Table> = [];
+    let breakBefore = false;
+    for (const block of blocks) {
+      if (block.kind === 'pageBreak') {
+        if (breakBefore) children.push(new Paragraph({ children: [new PageBreak()] }));
+        breakBefore = true;
+        continue;
+      }
+      if (block.kind === 'table') {
+        // Word art arda gelen iki tabloyu birleştirir; sayfa sonu da tabloya verilemez.
+        if (breakBefore || children.at(-1) instanceof Table) {
+          children.push(new Paragraph({ pageBreakBefore: breakBefore, spacing: { line: 20, lineRule: 'exact' } }));
+        }
+        children.push(this.table(block, width));
+      } else if (block.kind === 'image') {
+        children.push(new Paragraph({ alignment: ALIGNMENT[block.alignment], pageBreakBefore: breakBefore, children: [imageRun(block, width)] }));
+      } else {
+        children.push(this.paragraph(block, Math.min(width, INLINE_IMAGE_MAX_PT), breakBefore));
+      }
+      breakBefore = false;
+    }
+    if (breakBefore || !children.length || children.at(-1) instanceof Table) children.push(new Paragraph({ pageBreakBefore: breakBefore }));
+    return children;
+  }
+}
+
+/** Belgeyi Word'de düzenlenebilen .docx dosyasına çevirir. */
+export function createWordDocument(model: DocModel, title: string): Document {
+  const writer = new WordWriter();
+  const edges = pageMarginsPt(model);
+  const width = contentWidthPt(model);
+  const header = resolvePagePart(model, 'header');
+  const footer = resolvePagePart(model, 'footer');
+  const numbered = model.page?.showPageNumbers === true;
+
+  const footerChildren = hasContent(footer) ? writer.blocks(footer.blocks, width) : [];
+  if (numbered) {
+    const separator = footer?.attrs['pageNumber-seperator'];
+    footerChildren.push(
+      new Paragraph({
+        alignment: AlignmentType.CENTER,
+        children: [
+          new TextRun({
+            font: 'Arial',
+            size: 18,
+            children: [cleanText(footer?.attrs['pageNumber-foreStr'] ?? ''), PageNumber.CURRENT, ...(separator ? [cleanText(separator), PageNumber.TOTAL_PAGES] : [])],
+          }),
+        ],
+      }),
+    );
+  }
+  const headerPart = hasContent(header) ? new Header({ children: writer.blocks(header.blocks, width) }) : undefined;
+  const footerPart = footerChildren.length ? new Footer({ children: footerChildren }) : undefined;
+  const skipsFirstPage = Boolean(headerPart) && Number(header?.attrs.startPage) > 1;
+
+  return new Document({
+    title,
+    creator: 'Lexlieu',
+    styles: { default: { document: { run: { font: FONT, size: FONT_SIZE_PT * 2, language: { value: 'tr-TR' } } } } },
+    sections: [
+      {
+        properties: {
+          titlePage: skipsFirstPage,
+          page: {
+            size: { ...A4, orientation: model.page?.orientation === 'landscape' ? PageOrientation.LANDSCAPE : PageOrientation.PORTRAIT },
+            margin: {
+              top: twips(edges.top),
+              bottom: twips(edges.bottom),
+              left: twips(edges.left),
+              right: twips(edges.right),
+              // Antet yazıyla aynı yerden başlar; Word gövdeyi antetin altına kendisi iter.
+              header: twips(edges.top),
+              footer: twips(FOOTER_DISTANCE_PT),
+            },
+          },
+        },
+        ...(headerPart ? { headers: { default: headerPart, ...(skipsFirstPage ? { first: new Header({ children: [new Paragraph('')] }) } : {}) } } : {}),
+        ...(footerPart ? { footers: { default: footerPart, ...(skipsFirstPage ? { first: footerPart } : {}) } } : {}),
+        children: writer.blocks(model.blocks, width),
+      },
+    ],
+    numbering: { config: writer.numbering },
+  });
+}
+
+export async function createWordFile(model: DocModel, title: string): Promise<Blob> {
+  return Packer.toBlob(createWordDocument(model, title));
+}

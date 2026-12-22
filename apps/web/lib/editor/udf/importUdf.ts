@@ -305,6 +305,16 @@ function paragraphToTiptapNode(paragraph: ParagraphNode): JSONContent {
       content.push({ type: "hardBreak" });
       return;
     }
+    if (inline.kind === "image") {
+      content.push({
+        type: "inlineImage",
+        attrs: {
+          src: `data:${inline.mime};base64,${inline.base64}`,
+          ...(inline.widthPt && inline.heightPt ? { widthPt: inline.widthPt, heightPt: inline.heightPt } : {}),
+        },
+      });
+      return;
+    }
     if (inline.kind === "tab") {
       const marks = marksFromStyle(inline.style);
       content.push({

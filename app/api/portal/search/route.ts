@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { createAdminClient } from '@/utils/supabase/admin';
+import { HIDDEN_FROM_CLIENT } from '@/lib/portal/document-visibility';
 import { extractRequestIp, writePortalAuditEvent } from '@/lib/portal/audit';
 import { listPortalAccessibleCases, requirePortalClientAccess } from '@/lib/portal/access';
 import { isSupabaseMissingTableError } from '@/lib/portal/supabase-error';
@@ -57,6 +58,7 @@ export async function GET(request: Request) {
           .select('id, case_id, file_name, mime_type, created_at')
           .in('case_id', caseIds)
           .is('deleted_at', null)
+          .not('metadata', 'cs', HIDDEN_FROM_CLIENT)
           .ilike('file_name', query)
           .order('created_at', { ascending: false })
           .limit(parsed.data.limit),

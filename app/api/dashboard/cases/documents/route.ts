@@ -3,6 +3,7 @@ import { requireInternalOfficeUser } from '@/lib/office/team-access';
 import { createAdminClient } from '@/utils/supabase/admin';
 import { canAccessCase } from '@/lib/dashboard/access';
 import { logDashboardAudit } from '@/lib/dashboard/audit';
+import { isVisibleToClient } from '@/lib/portal/document-visibility';
 import { validateUdfArchive } from '@/apps/web/lib/editor/udf/validateUdf';
 
 const listQuerySchema = z.object({
@@ -13,6 +14,8 @@ const deleteSchema = z.object({
   caseId: z.string().uuid(),
   documentId: z.string().uuid(),
 });
+
+const visibilitySchema = deleteSchema.extend({ clientVisible: z.boolean() });
 
 const ALLOWED_MIME_TYPES = new Set([
   'application/pdf',
@@ -33,7 +36,7 @@ function toFileExtension(fileName: string): string {
 }
 
 function normalizeFileName(fileName: string): string {
-  return fileName.replace(/[\r\n\t]/g, ' ').trim().slice(0, 260);
+  return fileName.normalize('NFC').replace(/[\r\n\t]/g, ' ').trim().slice(0, 260);
 }
 
 export async function GET(request: Request) {
@@ -65,7 +68,7 @@ export async function GET(request: Request) {
 
   const documentsResult = await admin
     .from('case_documents')
-    .select('id, public_ref_code, file_name, mime_type, file_size, uploaded_by, created_at')
+    .select('id, public_ref_code, file_name, mime_type, file_size, uploaded_by, created_at, metadata')
     .eq('case_id', caseId)
     .is('deleted_at', null)
     .order('created_at', { ascending: false });
@@ -83,6 +86,7 @@ export async function GET(request: Request) {
       fileSize: item.file_size,
       uploadedBy: item.uploaded_by,
       createdAt: item.created_at,
+      clientVisible: isVisibleToClient(item.metadata),
     })),
   });
 }
@@ -159,6 +163,8 @@ export async function POST(request: Request) {
       uploaded_by: access.userId,
       metadata: {
         extension,
+        // Müvekkil portalı yalnızca açıkça izin verilen yeni belgeleri gösterir.
+        clientVisible: formData.get('clientVisible') === 'true',
       },
     })
     .select('id, public_ref_code, file_name, mime_type, file_size, uploaded_by, created_at')
@@ -205,6 +211,63 @@ export async function POST(request: Request) {
       createdAt: insertResult.data.created_at,
     },
   });
+}
+
+/** Belgeyi müvekkil portalında açar veya gizler. */
+export async function PATCH(request: Request) {
+  const access = await requireInternalOfficeUser();
+  if (!access.ok) {
+    return Response.json({ error: access.message }, { status: access.status });
+  }
+
+  const parsed = visibilitySchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) {
+    return Response.json({ error: 'Geçersiz görünürlük verisi.' }, { status: 400 });
+  }
+
+  const { caseId, documentId, clientVisible } = parsed.data;
+  const admin = createAdminClient();
+
+  const allowed = await canAccessCase(admin, { caseId, userId: access.userId, role: access.role });
+  if (!allowed) {
+    return Response.json({ error: 'Bu dosyadaki belgeyi değiştirme yetkiniz yok.' }, { status: 403 });
+  }
+
+  const existingResult = await admin
+    .from('case_documents')
+    .select('id, metadata')
+    .eq('id', documentId)
+    .eq('case_id', caseId)
+    .is('deleted_at', null)
+    .maybeSingle();
+
+  if (existingResult.error) {
+    return Response.json({ error: 'Belge görünürlüğü değiştirilemedi.' }, { status: 500 });
+  }
+  if (!existingResult.data) {
+    return Response.json({ error: 'Belge bulunamadı.' }, { status: 404 });
+  }
+
+  const updateResult = await admin
+    .from('case_documents')
+    .update({ metadata: { ...(existingResult.data.metadata as Record<string, unknown> | null), clientVisible } })
+    .eq('id', documentId)
+    .eq('case_id', caseId)
+    .is('deleted_at', null);
+
+  if (updateResult.error) {
+    return Response.json({ error: 'Belge görünürlüğü değiştirilemedi.' }, { status: 500 });
+  }
+
+  await logDashboardAudit(admin, {
+    actorUserId: access.userId,
+    action: clientVisible ? 'case_document_shown_to_client' : 'case_document_hidden_from_client',
+    entityType: 'case_document',
+    entityId: documentId,
+    metadata: { caseId },
+  });
+
+  return Response.json({ clientVisible });
 }
 
 export async function DELETE(request: Request) {

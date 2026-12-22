@@ -28,7 +28,7 @@ UYAP compresses entries and writes their sizes after the data, so `openZip` read
 - `image`: base64 data with `width` and `height` in points. Its place in the text is held by `U+00B8`. Without a size, one pixel counts as one point.
 - `page-break`: written around an empty paragraph. This form was opened in UYAP and moved the next line to a new page.
 
-Images that share a line with text are moved to their own line, with a warning.
+Images that share a line with text, and images in table cells, stay in place as the inline node `inlineImage`. An image alone in its paragraph is a block image.
 
 `borderNone` tables and landscape pages follow public descriptions of the format. They have not been checked against files saved by UYAP Editör.
 
@@ -73,6 +73,27 @@ The existing toolbar and export/menu behavior remain in place. New actions are a
 - `apps/web/lib/editor/review/`: pre-send check, masking of personal data, text comparison. Pure functions, no network.
 - `lib/udf/templates.ts`: petition templates and `{{field}}` filling
 - `components/tools/udf/`: the dialogs. The draft and the office letterhead are always kept in the browser (`lexlieu:udf-draft:<user>`, `lexlieu:udf-letterhead:<user>`).
+- `lib/udf/browser-documents.ts`: closed documents (`lexlieu:udf-recent:<user>`, last 10) and the user's own templates (`lexlieu:udf-templates:<user>`). There is only one draft key, so a document with unsaved work goes to the recent list before another one replaces it, and so does a draft written by another tab. The user is asked only when it does not fit.
+- `lib/udf/word.ts`: writes `.docx` from the document model with the `docx` library of the root app.
+- `lib/udf/document-transfer.ts`: hands the open document to Noblerai and a Noblerai answer to the editor through `sessionStorage`. Nothing is sent before the user presses `Gönder`.
+
+### Simple editor view on `/tools/udf`
+
+- `EditorUnified` takes `simple`. It replaces the full toolbar and the workflow, version, share and export panels with `simple-toolbar.tsx`, which only holds tools that survive a UDF export. The petition wizard and `/editor` keep the full view.
+- In this view the `/` and `@` menus and the AI right-click menu are off, and `Tab` inserts a tab character (next cell inside a table).
+- The page fills the screen like Google Docs: name and menus (`menu-bar.tsx`), one toolbar row, notices, the document, and a status bar with page, word count and zoom. `/tools/udf` therefore has no dashboard header or phone navigation (`isDocumentRoute` in `app/(dashboard)/layout.tsx`). The menus are built in `components/tools/udf-workspace.tsx` and passed in with `renderSimpleHeader`.
+- `document-canvas.tsx` draws the sheets, rulers, letterhead, footer and page numbers behind the text. They come from `pageSource` and are not editable there. Under 560 px of width the text flows without pages.
+- `apps/web/lib/editor/pagination.ts` splits the text into pages on screen only. The document stays one ProseMirror document: floating boxes push lines to the next page, page breaks get a measured height, and tables are split between rows with a spacer row. Nothing of this is saved or exported. Page counts can differ from the PDF when lines are close to the page edge, because the browser and the PDF measure fonts separately.
+- Typed text is converted only for lists (`- `, `1. `) and quotes. `---`, `# ` and `*a*` stay as typed, because a silent page break or heading changes the document. Shortcuts of tools that have no button here are off too.
+- `LEGAL_TYPOGRAPHY` turns off automatic replacements such as `(c)` to `©` and `1/2` to `½` in every view, because they change legal text.
+
+- `Yazdır` and `Ctrl/Cmd + P` print the PDF from a hidden frame. Phones and browsers without a PDF viewer download it instead.
+
+### PDF pitfalls (`renderPdf.tsx`)
+
+- The PDF library drops spaces at the start of a line, which moves headings that were centred with spaces. `keepLeadingSpaces` keeps them.
+- It treats a run of spaces, or a word whose style changes in the middle, as a hyphenation point and adds a `-` to the text. The hyphenation callback and `NEVER_BREAK_WORDS` prevent this.
+- A fixed `lineHeight` makes an inline image overlap the next line, so paragraphs with an image have none.
 
 ### Signatures, scans and bulk upload
 - `apps/web/lib/editor/udf/readSignatures.ts`: reads `sign.sgn`, a detached CMS/PKCS#7 signature over the raw bytes of `content.xml`. It returns the name, title, issuer and claimed signing time, and checks the content digest and the RSA signature with WebCrypto. It does not check the certificate chain, expiry or revocation, so the page never calls a signature "valid". Elliptic curve signatures are reported as not checked. The identity number in the certificate is not returned.
@@ -158,7 +179,6 @@ This mode is intentionally best-effort, not strict round-trip fidelity.
 
 - A table that only wraps another table is removed and the inner table is kept, with a warning. Other nested tables become text, with a warning.
 - Level 1 numbered (`1.`, `1)`) and bulleted lists stay real lists in both directions. Nested levels, letters, roman numerals and a new list that does not start at 1 are written as plain text.
-- Images on the same line as text move to their own line, with a warning.
 - Complex row/col spans are exported with degradation warnings.
 - Unknown fonts are normalized to safe fallback.
 - Complex advanced border combinations are simplified.

@@ -7,6 +7,7 @@ import {historyLabels} from '@/lib/hukuk-ai/local-tools';
 import {sanitizeCitations} from '@/lib/hukuk-ai/guard';
 import {exportText} from '@/lib/hukuk-ai/export';
 import {ReadAnswer} from './local-tools';
+import { openWithDocument, takeDocument, type DocumentTransfer } from '@/lib/udf/document-transfer';
 import {readTransfer,transferKey,type Transfer} from '@/lib/petition-wizard/from-noblerai';
 import {anonymousName,prepareDocument} from '@/lib/hukuk-ai/redact';
 import {documentTasks} from '@/lib/hukuk-ai/document-tasks';
@@ -286,6 +287,13 @@ export function Workspace({
       else setNote('Sihirbazı açmak için yeni sekmelere izin verin.');
     }catch{setNote('Metin aktarılamadı. Tarayıcı depolamasını kontrol edin.')}
   }
+  function openInEditor(t: Turn) {
+    try {
+      if (!openWithDocument('/tools/udf', t.question.slice(0, 80), t.answer)) setNote('UDF Editörü’nü açmak için yeni sekmelere izin verin.');
+    } catch {
+      setNote('Metin aktarılamadı. Tarayıcı depolamasını kontrol edin.');
+    }
+  }
   const locked = busy || reading || loading || !!pendingChange;
   useEffect(()=>{
     if(!pendingChange)return;
@@ -473,14 +481,14 @@ export function Workspace({
       error(e);
     }
   }
-  async function attach(f?: File) {
-    if (!f || locked || unavailable || pending || picking) return;
+  async function attach(f?: File, name = f?.name) {
+    if (!f || !name || locked || unavailable || pending || picking) return;
     setReading(true);
     setNote('Metin bu cihazda okunuyor…');
     try {
       const { extract, unreadableReason } = await import('@/lib/hukuk-ai/files');
       try {
-        setPending({ name: f.name, content: prepareDocument(await extract(f)), origin: { name: f.name } });
+        setPending({ name, content: prepareDocument(await extract(f)), origin: { name } });
         setNote('');
       } catch (e) {
         setNote(unreadableReason(e));
@@ -491,6 +499,18 @@ export function Workspace({
       setReading(false);
     }
   }
+  // UDF editöründen gelen belge, dosya eklenmiş gibi okunur, maskelenir ve onaya sunulur. Soru gönderilmeden bir yere gitmez.
+  const [incoming, setIncoming] = useState<DocumentTransfer | null>(null);
+  useEffect(() => {
+    const item = takeDocument();
+    if (item) setIncoming(item);
+    else if (item === null) setNote('Belge aktarılamadı. UDF Editörü’nden yeniden deneyin.');
+  }, []);
+  useEffect(() => {
+    if (!incoming || !checked || locked || unavailable || pending || picking) return;
+    setIncoming(null);
+    void attach(new File([incoming.text], 'belge.txt', { type: 'text/plain' }), `${incoming.title}.udf`);
+  });
   // Onay penceresini açan düğme seçici penceresiyle birlikte kalkar; odak burada sıradaki adıma verilir.
   const dock = useRef<HTMLDivElement>(null);
   function focusNext(selector: string) {
@@ -1060,6 +1080,7 @@ export function Workspace({
                       )}
                       <MoreActions plain={!t.answer}>
                         {t.answer && <button type="button" onClick={()=>transfer(t)}>Dilekçe Sihirbazı’nda aç ↗</button>}
+                        {t.answer && <button type="button" onClick={() => openInEditor(t)}>UDF Editörü’nde aç ↗</button>}
                         {t.answer && /\d+\s*(gün|ay|hafta)|süre/i.test(t.answer) && <a target="_blank" rel="noopener noreferrer" href="/dashboard/tasks?openTask=1&from=noblerai">Görev ve takvim tarihi seç ↗</a>}
                         {!visitor && t.state === 'done' && (
                           <>

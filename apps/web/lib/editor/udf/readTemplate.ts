@@ -132,13 +132,12 @@ class TemplateReader {
 
   private inPagePart = false;
 
-  /** Bir UDF paragrafı, içinde görsel varsa birden fazla bölüme ayrılır. */
-  paragraph(node: XmlNode): Array<ParagraphNode | ImageNode> {
+  /** Yalnız görsel olan paragraf görsel bölümü olur; yazının yanındaki ve hücredeki görsel satırda kalır. */
+  paragraph(node: XmlNode, inCell = false): Array<ParagraphNode | ImageNode> {
     const { attrs } = node;
     const alignment = ALIGNMENTS[toNumber(attrs.Alignment) ?? 0] ?? "left";
     const blocks: Array<ParagraphNode | ImageNode> = [];
     let inlines: InlineNode[] = [];
-    let hasImage = false;
     const { marker, list } = this.listMarker(node);
     let pendingList = list;
 
@@ -151,7 +150,11 @@ class TemplateReader {
     };
     const flush = () => {
       if (inlines[inlines.length - 1]?.kind === "lineBreak") inlines.pop();
-      if (inlines.length || !hasImage) {
+      const images = inlines.filter((inline) => inline.kind === "image");
+      const onlyImages = images.length > 0 && inlines.every((inline) => inline.kind === "image" || (inline.kind === "text" && !inline.text.trim()));
+      if (onlyImages && !inCell) {
+        blocks.push(...images.map((image) => ({ ...image, alignment })));
+      } else {
         const spacing = toNumber(attrs.LineSpacing);
         const hanging = positivePx(attrs.Hanging) ?? 0;
         const first = (positivePx(attrs.FirstLineIndent) ?? 0) - hanging;
@@ -193,15 +196,12 @@ class TemplateReader {
         const base64 = (run.attrs.imageData ?? "").replaceAll(/\s+/g, "");
         const mime = imageMime(base64);
         if (mime && /^[a-z0-9+/=]+$/i.test(base64)) {
-          if (inlines.length) flush();
-          hasImage = true;
           // Boyut yazılmamışsa UYAP Editör görselin her pikselini bir punto sayar.
           const pixels = readImagePixels({ mime, base64 });
           const widthPt = toNumber(run.attrs.width) ?? pixels?.width;
           const heightPt = toNumber(run.attrs.height) ?? pixels?.height;
-          blocks.push({
+          inlines.push({
             kind: "image",
-            alignment,
             mime,
             base64,
             ...(widthPt && heightPt ? { widthPt, heightPt } : {}),
@@ -219,12 +219,6 @@ class TemplateReader {
       addText(this.slice(run), this.inlineStyle(node, run));
     }
     flush();
-    const hasText = blocks.some(
-      (block) => block.kind === "paragraph" && block.inlines.some((inline) => inline.kind === "text" && inline.text.trim()),
-    );
-    if (hasImage && hasText) {
-      this.warnings.add("Yazıyla aynı satırdaki görseller ayrı satıra alındı. Örneğin e-imza işaretlerinin yeri değişebilir.");
-    }
     return blocks;
   }
 
@@ -240,13 +234,12 @@ class TemplateReader {
     const rows = rowNodes.map((cells) => ({
       kind: "tableRow" as const,
       cells: cells.map((cell) => {
-        const paragraphs = this.blocks(cell).flatMap((block) => {
+        const paragraphs = this.blocks(cell, true).flatMap((block) => {
           if (block.kind === "paragraph") return [block];
           if (block.kind === "table") {
             this.warnings.add("İç içe tablo düz metne çevrildi.");
             return block.rows.flatMap((inner) => inner.cells.flatMap((item) => item.paragraphs));
           }
-          this.warnings.add("Tablo hücresindeki görsel gösterilemedi.");
           return [];
         });
         return {
@@ -280,9 +273,9 @@ class TemplateReader {
     return { kind: "paragraph", alignment: "left", inlines: [], preserveEmpty: true, sourceNodeType: "paragraph" };
   }
 
-  blocks(parent: XmlNode): BlockNode[] {
+  blocks(parent: XmlNode, inCell = false): BlockNode[] {
     return parent.children.flatMap((node): BlockNode[] => {
-      if (node.name === "paragraph") return this.paragraph(node);
+      if (node.name === "paragraph") return this.paragraph(node, inCell);
       if (node.name === "table") return node.children.length ? this.table(node) : [];
       if (node.name === "header" || node.name === "footer") return [];
       if (node.name === "page-break") {

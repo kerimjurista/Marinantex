@@ -29,6 +29,8 @@ describe("belge kontrolü", () => {
     ]);
     expect(codes("Bkz. EK-1")).toEqual(["ATTACHMENT"]);
     expect(codes("31.02.2026 tarihinde")).toEqual(["DATE_INVALID"]);
+    expect(codes("ANKARA 2. İŞ MAHKEMESİNE", "ESAS NO : 2026/15 E.", "12 Mart 2026")).toEqual([]);
+    expect(checkDocument(mapEditorJsonToDocModel(doc("30 Şubat 2026 tarihinde")))[0]?.message).toContain("30 Şubat 2026");
   });
 
   it("kimlik numarası ve IBAN hanelerini doğrular", () => {
@@ -66,6 +68,14 @@ describe("kişisel veri gizleme", () => {
     ]);
     expect(counts).toEqual({ tc: 1, taxNumber: 1, iban: 1, phone: 1, email: 1, address: 1, word: 2 });
     expect(source).toEqual(before);
+  });
+
+  it("boşluklu ve noktalı yazılan numaraları da gizler", () => {
+    const masked = (text: string) => maskText(text, { kinds: ["tc", "taxNumber"], words: [] });
+    for (const text of ["TC: 123 456 789 01", "KİMLİK NO : 12345678901", "VKN 123 456 78 90", "V.K.N.: 1234567890", "Vergi Kimlik No: 123 456 7890", `Numara ${TC.slice(0, 3)} ${TC.slice(3)}`]) {
+      expect(masked(text)).not.toMatch(/\d/);
+    }
+    for (const text of ["Tel: 0532 123 45 67", "Fatura no 123 456 789 01", "Bitcoin 12345678901"]) expect(masked(text)).toBe(text);
   });
 
   it("biçimi farklı parçalara bölünmüş adı da gizler", () => {

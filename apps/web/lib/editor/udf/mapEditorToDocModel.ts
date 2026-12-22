@@ -11,6 +11,7 @@ import type {
   DocModel,
   DocPage,
   DocWarning,
+  ImageData,
   ImageNode,
   InlineNode,
   InlineStyle,
@@ -45,8 +46,9 @@ function warning(
   warnings.push({ code, message, path });
 }
 
+/** macOS'ten gelen metinde "ş" iki ayrı karakter olabilir; UYAP ve PDF için tek harfe çevrilir. */
 function toSafeText(value: unknown): string {
-  return typeof value === "string" ? value : "";
+  return typeof value === "string" ? value.normalize("NFC") : "";
 }
 
 function collectText(node: JSONContent): string {
@@ -229,6 +231,13 @@ function mapInlineChildren(
       return;
     }
 
+    if (node.type === "inlineImage") {
+      const image = readImageData(node);
+      if (image) next.push({ kind: "image", ...image });
+      else warning(warnings, "UNSUPPORTED_INLINE", "Bir görsel aktarılamadı. PNG veya JPEG olarak yeniden ekleyin.", nodePath);
+      return;
+    }
+
     if (
       node.type === "lawMention" ||
       node.type === "dynamicField" ||
@@ -283,7 +292,7 @@ const HEADING_SIZES_PX: Record<number, number> = { 1: 21.33, 2: 18.67, 3: 17.33 
 function applyHeadingStyle(inlines: InlineNode[], level: unknown) {
   const fallbackSize = HEADING_SIZES_PX[Number(level)] ?? 16;
   for (const inline of inlines) {
-    if (inline.kind === "lineBreak") continue;
+    if (inline.kind === "lineBreak" || inline.kind === "image") continue;
     inline.style = { ...inline.style, bold: true, fontSize: inline.style.fontSize ?? fallbackSize };
   }
 }
@@ -373,8 +382,7 @@ function mapCellParagraphs(
     }
 
     if (child.type === "image") {
-      warning(warnings, "UNSUPPORTED_BLOCK", "Tablo hücresindeki görsel aktarılamadı.", childPath);
-      paragraphs.push(paragraphFromText("[Görsel]", "image"));
+      paragraphs.push(imageParagraph(mapImageNode(child), warnings, childPath));
       return;
     }
 
@@ -458,7 +466,7 @@ function mapTableNode(
       const paragraphs = mapCellParagraphs(cellNode.content, warnings, cellPath);
       if (cellNode.type === "tableHeader") {
         for (const inline of paragraphs.flatMap((paragraph) => paragraph.inlines)) {
-          if (inline.kind !== "lineBreak") inline.style = { ...inline.style, bold: true };
+          if (inline.kind === "text" || inline.kind === "tab") inline.style = { ...inline.style, bold: true };
         }
       }
       widths.push(...(Array.isArray(attrs.colwidth) ? attrs.colwidth : [null]));
@@ -578,13 +586,7 @@ function mapListNode(
     itemBlocks.forEach((block, blockIndex) => {
       if (block.kind === "image" || block.kind === "pageBreak") {
         if (block.kind === "image") {
-          warning(
-            warnings,
-            "UNSUPPORTED_BLOCK",
-            "Listedeki görsel aktarılamadı.",
-            `${itemPath}/block/${blockIndex}`,
-          );
-          paragraphs.push(paragraphFromText("[Görsel]", "image"));
+          paragraphs.push({ ...imageParagraph(block, warnings, itemPath), indentLeft: LIST_INDENT_PX });
         }
         return;
       }
@@ -603,7 +605,7 @@ function mapListNode(
 
       if (blockIndex === 0) {
         const first = block.inlines[0];
-        const { fontFamily, fontSize } = first && first.kind !== "lineBreak" ? first.style : {};
+        const { fontFamily, fontSize } = first?.kind === "text" || first?.kind === "tab" ? first.style : {};
         const prefixStyle = { fontFamily: fontFamily ?? defaultFontFamily(), ...(fontSize ? { fontSize } : {}) };
         const prefixed = [...splitTextWithControls(prefix, prefixStyle), ...block.inlines];
         paragraphs.push({
@@ -625,21 +627,34 @@ function mapListNode(
   return paragraphs;
 }
 
-function mapImageNode(node: JSONContent): ImageNode | null {
+function readImageData(node: JSONContent): ImageData | null {
   const attrs = node.attrs ?? {};
   const match = /^data:(image\/(?:png|jpeg|gif));base64,([a-z0-9+/=\s]+)$/i.exec(toSafeText(attrs.src));
   if (!match) return null;
   const widthPercent = Number(attrs.widthPercent);
   return {
-    kind: "image",
-    alignment: toAlignment(attrs.align),
-    mime: (match[1] ?? "").toLowerCase() as ImageNode["mime"],
+    mime: (match[1] ?? "").toLowerCase() as ImageData["mime"],
     base64: (match[2] ?? "").replaceAll(/\s+/g, ""),
     ...(Number(attrs.widthPt) > 0 && Number(attrs.heightPt) > 0
       ? { widthPt: Number(attrs.widthPt), heightPt: Number(attrs.heightPt) }
       : {}),
     ...(widthPercent > 0 && widthPercent < 100 ? { widthPercent } : {}),
   };
+}
+
+function mapImageNode(node: JSONContent): ImageNode | null {
+  const image = readImageData(node);
+  return image && { kind: "image", alignment: toAlignment(node.attrs?.align), ...image };
+}
+
+/** Hücrede ve listede görsel, UYAP'taki gibi paragrafın içinde durur. */
+function imageParagraph(image: ImageNode | null, warnings: DocWarning[], path: string): ParagraphNode {
+  if (!image) {
+    warning(warnings, "UNSUPPORTED_BLOCK", "Bir görsel aktarılamadı. PNG veya JPEG olarak yeniden ekleyin.", path);
+    return paragraphFromText("[Görsel]", "image");
+  }
+  const { alignment, ...inline } = image;
+  return { kind: "paragraph", alignment, inlines: [inline], preserveEmpty: false, sourceNodeType: "image" };
 }
 
 function mapNodeToBlocks(
@@ -790,6 +805,7 @@ function paragraphToPlainText(paragraph: ParagraphNode): string {
     .map((inline) => {
       if (inline.kind === "tab") return "\t";
       if (inline.kind === "lineBreak") return "\n";
+      if (inline.kind === "image") return "";
       return inline.text;
     })
     .join("");

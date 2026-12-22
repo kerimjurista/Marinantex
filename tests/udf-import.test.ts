@@ -199,8 +199,38 @@ describe("UYAP dosya yapısı", () => {
     const png = Buffer.from("89504e470d0a1a0a0000000d494844520000005e0000001d08060000", "hex").toString("base64");
     const contentXml = `<template format_id="1.8"><content><![CDATA[Ad¸\n\n]]></content><elements><paragraph><content startOffset="0" length="2" /><image imageData="${png}" startOffset="2" length="1" /><content startOffset="3" length="1" /></paragraph></elements></template>`;
     const imported = await importUdfArchive(zipLikeUyap({ "content.xml": contentXml }));
-    expect(imported.docModel.blocks[1]).toMatchObject({ kind: "image", widthPt: 94, heightPt: 29 });
-    expect(imported.parserWarnings.join()).toContain("ayrı satıra alındı");
+    expect(imported.docModel.blocks[0]).toMatchObject({
+      inlines: [{ kind: "text", text: "Ad" }, { kind: "image", widthPt: 94, heightPt: 29 }],
+    });
+    expect(imported.parserWarnings).toEqual([]);
+  });
+
+  it("yazının yanındaki ve tablo hücresindeki görseli yerinde korur", async () => {
+    const png = Buffer.from("89504e470d0a1a0a0000000d494844520000005e0000001d08060000", "hex").toString("base64");
+    const src = `data:image/png;base64,${png}`;
+    const saved = exportUdfFromEditorJson({
+      type: "doc",
+      content: [
+        { type: "paragraph", content: [{ type: "text", text: "Ad " }, { type: "inlineImage", attrs: { src, widthPt: 40, heightPt: 20 } }, { type: "text", text: " Soyad" }] },
+        { type: "table", content: [{ type: "tableRow", content: [
+          { type: "tableCell", content: [{ type: "image", attrs: { src, widthPt: 300, heightPt: 150, align: "center" } }] },
+          { type: "tableCell", content: [{ type: "paragraph", content: [{ type: "text", text: "İmza" }] }] },
+        ] }] },
+      ],
+    });
+    expect(saved.validation.ok).toBe(true);
+    expect(saved.warnings).toEqual([]);
+
+    const { docModel, editorJson } = await importUdfArchive(saved.archive);
+    expect(docModel.blocks[0]).toMatchObject({
+      inlines: [{ text: "Ad " }, { kind: "image", widthPt: 40, heightPt: 20 }, { text: " Soyad" }],
+    });
+    const cell = docModel.blocks[1]?.kind === "table" ? docModel.blocks[1].rows[0]?.cells[0] : undefined;
+    // Hücreden geniş görsel hücreye sığacak kadar küçülür.
+    const image = cell?.paragraphs[0]?.inlines[0];
+    expect(image?.kind === "image" && image.widthPt).toBeCloseTo(218.8, 0);
+    expect(cell?.paragraphs[0]?.alignment).toBe("center");
+    expect(JSON.stringify(editorJson)).toContain('"type":"inlineImage"');
   });
 });
 

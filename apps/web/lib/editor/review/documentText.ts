@@ -9,7 +9,7 @@ export function blockParagraphs(blocks: BlockNode[]): ParagraphNode[] {
 
 export function paragraphText(paragraph: ParagraphNode): string {
   return paragraph.inlines
-    .map((inline) => (inline.kind === "text" ? inline.text : inline.kind === "tab" ? "\t" : "\n"))
+    .map((inline) => (inline.kind === "text" ? inline.text : inline.kind === "tab" ? "\t" : inline.kind === "lineBreak" ? "\n" : ""))
     .join("");
 }
 

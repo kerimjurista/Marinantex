@@ -4,6 +4,7 @@ import type {
   DocModel,
   DocPage,
   DocWarning,
+  ImageData,
   InlineNode,
   InlineStyle,
   ParagraphNode,
@@ -22,6 +23,8 @@ export const EMPTY_PARAGRAPH_PLACEHOLDER = "\u200B";
 const IMAGE_CHARACTER = "\u00B8";
 
 export const DEFAULT_FONT_SIZE_PT = 12;
+/** Hücredeki görsel çizgilere taşmasın diye bırakılan pay. */
+const CELL_PADDING_PT = 8;
 
 const ALIGNMENT_CODES: Record<DocAlignment, number> = { left: 0, center: 1, right: 2, justify: 3 };
 
@@ -153,24 +156,30 @@ function createWriter() {
     return `startOffset="${startOffset}" length="${value.length}"`;
   }
 
-  function line(inlines: InlineNode[], attrs: string): string {
-    const runs = inlines
-      .map((inline) => ({
-        text: inline.kind === "text" ? stripInvalidXmlChars(inline.text) : "\t",
-        style: inline.kind === "lineBreak" ? {} : inline.style,
-      }))
-      .filter((run) => run.text);
+  function image(node: ImageData, maxWidth: number): string {
+    const size = resolveImageSize(node, maxWidth);
+    const sizeAttrs = size ? `width="${formatNumber(size.width)}" height="${formatNumber(size.height)}" ` : "";
+    return `<image imageData="${node.base64}" ${sizeAttrs}${append(IMAGE_CHARACTER)} />`;
+  }
+
+  function line(inlines: InlineNode[], attrs: string, maxWidth: number): string {
+    type Run = { image: ImageData } | { text: string; style: InlineStyle };
+    const runs = inlines.flatMap((inline): Run[] => {
+      if (inline.kind === "image") return [{ image: inline }];
+      const text = inline.kind === "text" ? stripInvalidXmlChars(inline.text) : "\t";
+      return text ? [{ text, style: inline.kind === "lineBreak" ? {} : inline.style }] : [];
+    });
     // Her paragraf satır sonu karakteriyle biter ve bu karakter son parçanın uzunluğuna dahildir.
     const last = runs[runs.length - 1];
-    if (last) last.text += "\n";
+    if (last && "text" in last) last.text += "\n";
     else runs.push({ text: "\n", style: {} });
     const content = runs
-      .map((run) => `<content ${styleAttrs(run.style)}${append(run.text)} />`)
+      .map((run) => ("image" in run ? image(run.image, maxWidth) : `<content ${styleAttrs(run.style)}${append(run.text)} />`))
       .join("");
     return `<paragraph ${attrs}>${content}</paragraph>`;
   }
 
-  function paragraph(node: ParagraphNode): string {
+  function paragraph(node: ParagraphNode, maxWidth: number): string {
     // Biçimde satır sonu paragrafı bitirir; paragraf içi satır sonları ayrı paragraf olur.
     const id = listId(node);
     const lines: InlineNode[][] = [[]];
@@ -181,29 +190,33 @@ function createWriter() {
     }
     return lines
       .map((inlines, index) =>
-        line(inlines, paragraphAttrs(node, index === 0, index === lines.length - 1, id)),
+        line(inlines, paragraphAttrs(node, index === 0, index === lines.length - 1, id), maxWidth),
       )
       .join("\n");
   }
 
-  function table(node: TableNode, index: number): string {
+  function table(node: TableNode, index: number, maxWidth: number): string {
     const grid = expandTable(node);
     const columnCount = grid[0]?.length ?? 1;
     const widths = node.columnWidths?.length === columnCount ? node.columnWidths : undefined;
     const spans = (widths ?? Array.from({ length: columnCount }, () => 100)).map(Math.round);
+    const total = spans.reduce((sum, span) => sum + span, 0);
     const border = node.border === "none" ? "borderNone" : "borderCell";
     const rows = grid.map((cells, rowIndex) => {
       // UYAP, tablonun tamamını kaplayan hücreyi satırdaki tek hücre olarak yazar.
       const spansRow = node.rows[rowIndex]?.cells.length === 1 && node.rows[rowIndex]?.cells[0]?.colSpan === columnCount;
       const body = (spansRow ? cells.slice(0, 1) : cells)
-        .map((paragraphs) => `<cell>${paragraphs.map(paragraph).join("")}</cell>`)
+        .map((paragraphs, column) => {
+          const cellWidth = spansRow ? maxWidth : (maxWidth * (spans[column] ?? 0)) / total;
+          return `<cell>${paragraphs.map((item) => paragraph(item, Math.max(10, cellWidth - CELL_PADDING_PT))).join("")}</cell>`;
+        })
         .join("");
       return `<row rowName="row${rowIndex + 1}" rowType="dataRow">${body}</row>`;
     });
     return `<table tableName="Tablo${index}" columnCount="${columnCount}" columnSpans="${spans.join(",")}" border="${border}">${rows.join("\n")}</table>`;
   }
 
-  return { append, paragraph, table, text: () => text, hasBrokenNumbering: () => brokenNumbering };
+  return { append, image, paragraph, table, text: () => text, hasBrokenNumbering: () => brokenNumbering };
 }
 
 const EMPTY_PARAGRAPH: ParagraphNode = {
@@ -344,18 +357,15 @@ export function buildUdfContentXml(docModel: DocModel): UdfXmlBuildResult {
   }
 
   function block(node: BlockNode): string {
-    if (node.kind === "paragraph") return writer.paragraph(node);
+    if (node.kind === "paragraph") return writer.paragraph(node, imageMaxWidth);
     if (node.kind === "table") {
       tableIndex += 1;
-      return writer.table(node, tableIndex);
+      return writer.table(node, tableIndex, imageMaxWidth);
     }
     if (node.kind === "image") {
-      const size = resolveImageSize(node, imageMaxWidth);
-      const sizeAttrs = size ? `width="${formatNumber(size.width)}" height="${formatNumber(size.height)}" ` : "";
-      const image = `<image imageData="${node.base64}" ${sizeAttrs}${writer.append(IMAGE_CHARACTER)} />`;
-      return `<paragraph Alignment="${ALIGNMENT_CODES[node.alignment]}">${image}<content ${writer.append("\n")} /></paragraph>`;
+      return `<paragraph Alignment="${ALIGNMENT_CODES[node.alignment]}">${writer.image(node, imageMaxWidth)}<content ${writer.append("\n")} /></paragraph>`;
     }
-    return `<page-break>${writer.paragraph(EMPTY_PARAGRAPH)}</page-break>`;
+    return `<page-break>${writer.paragraph(EMPTY_PARAGRAPH, imageMaxWidth)}</page-break>`;
   }
 
   function pagePart(name: "header" | "footer"): string[] {

@@ -113,7 +113,9 @@ function normalizeWordListMarker(paragraph: HTMLElement) {
 }
 
 /** Word, Google Dokümanlar ve UYAP Editör'den gelen HTML'yi sadeleştirir. */
-export function cleanPastedHtml(html: string): string {
+export function cleanPastedHtml(source: string): string {
+  // macOS panosunda "ş" harf ve işaret olarak ayrı gelebilir.
+  const html = source.normalize("NFC");
   // Editörün kendi kopyası zaten temizdir; ona dokunmak biçim kaybettirir.
   if (html.includes("data-pm-slice") || html.includes("data-marinantex-udf-fragment")) {
     return html;

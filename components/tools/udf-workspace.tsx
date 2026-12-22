@@ -1,41 +1,79 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
 import type { Editor, JSONContent } from '@tiptap/react';
-import { Copy, Download, EyeOff, FileClock, FilePlus2, Files, FileText, FolderInput, FolderOpen, GitCompare, ListChecks, PanelTop, Save, ScanText, WandSparkles, X } from 'lucide-react';
-import EditorUnified, { type DocumentPageMeta } from '@/apps/web/components/editor/editor-unified';
-import { copyUyapCompatible, renderUyapCompatibleHtml } from '@/apps/web/lib/editor/clipboard';
+import {
+  Copy,
+  Download,
+  EyeOff,
+  FileClock,
+  FilePlus2,
+  Files,
+  FileText,
+  FileType2,
+  FolderInput,
+  FolderOpen,
+  GitCompare,
+  History,
+  ImagePlus,
+  Info,
+  LayoutTemplate,
+  ListChecks,
+  PanelTop,
+  PenTool,
+  Printer,
+  Redo2,
+  Save,
+  Search,
+  SeparatorHorizontal,
+  Table2,
+  TextSelect,
+  Undo2,
+  WandSparkles,
+  X,
+} from 'lucide-react';
+import { ZOOM_STEPS } from '@/apps/web/components/editor/document-canvas';
+import EditorUnified, { type DocumentPageMeta, type SimpleEditorTools } from '@/apps/web/components/editor/editor-unified';
+import { MenuBar, type Menu } from '@/apps/web/components/editor/menu-bar';
+import { copyUyapCompatible } from '@/apps/web/lib/editor/clipboard';
 import {
   applyLetterhead,
+  docModelToPlainText,
   exportUdfFromEditorJson,
   mapEditorJsonToDocModel,
   readLetterhead,
   sanitizeBaseName,
   triggerDownload,
   uniqueWarningMessages,
-  type UdfPagePart,
+  type Letterhead,
   type UdfSignature,
   type UdfSource,
 } from '@/apps/web/lib/editor/udf';
 import { checkDocument } from '@/apps/web/lib/editor/review/checkDocument';
+import { useGuest } from '@/components/guest/context';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { Input } from '@/components/ui/input';
 import { SaveUdfToCase } from '@/components/tools/save-udf-to-case';
 import { AccountDraftSync, fetchDraft, listDrafts, type DraftIdentity, type DraftSyncEvent } from '@/components/tools/udf/account-drafts';
 import { BatchPdfDialog } from '@/components/tools/udf/batch-pdf-dialog';
+import { BrowserDocumentsDialog } from '@/components/tools/udf/browser-documents-dialog';
 import { BulkUploadWithCase } from '@/components/tools/udf/bulk-upload-dialog';
 import { CompareDialog } from '@/components/tools/udf/compare-dialog';
 import { DraftsDialog } from '@/components/tools/udf/drafts-dialog';
-import { OPENABLE_FILES, createPdf, fetchCaseDocument, isOpenableFile, openDocumentFile } from '@/components/tools/udf/files';
+import { OPENABLE_FILES, createPdf, createWord, fetchCaseDocument, isOpenableFile, openDocumentFile, printPdf } from '@/components/tools/udf/files';
 import { FillDialog } from '@/components/tools/udf/fill-dialog';
 import { LetterheadDialog } from '@/components/tools/udf/letterhead-dialog';
 import { MaskDialog } from '@/components/tools/udf/mask-dialog';
 import { SCAN_FILES, isScanFile } from '@/components/tools/udf/scan';
 import { SignatureList } from '@/components/tools/udf/signature-list';
+import { answerText } from '@/lib/hukuk-ai/export';
+import { dropOldest, isBlank, keepRecent, readDocuments, recentKey, removeDocument, saveTemplate, templatesKey, uniqueName } from '@/lib/udf/browser-documents';
+import { answerToDocument, openWithDocument, takeDocument } from '@/lib/udf/document-transfer';
 import { DOCUMENT_TEMPLATES, fillTemplate } from '@/lib/udf/templates';
 
 type OpenDocument = {
+  /** Tarayıcıdaki taslağın kimliği; verilmezse belge yeni sayılır. */
+  id?: string;
   /** Değişince editör yeni belgeyle baştan kurulur. */
   key: number;
   name: string;
@@ -45,27 +83,52 @@ type OpenDocument = {
   signatures?: UdfSignature[];
   /** Taramanın aslı; okunan metinle karşılaştırmak için açılabilir. */
   scan?: File;
+  /** Tarayıcıda duran taslaktan açıldı; indirilmemiş olabileceği için kapanırken saklanır. */
+  restored?: boolean;
   /** İçerik bir araçla değiştirildi; taslağa kaydedilmesi gerekir. */
   edited?: boolean;
 };
 
-type Tool = 'drafts' | 'letterhead' | 'fill' | 'mask' | 'compare' | 'batch' | 'bulk';
+type Tool = 'drafts' | 'recent' | 'templates' | 'letterhead' | 'fill' | 'mask' | 'compare' | 'batch' | 'bulk';
 
 /** `account` varsa taslağın hesaptaki karşılığıdır; `synced` son hâlinin oraya yazıldığını gösterir. */
-type Draft = { name: string; content: JSONContent; savedAt: string; account?: DraftIdentity & { synced: boolean } };
+type Draft = { id?: string; name: string; content: JSONContent; savedAt: string; account?: DraftIdentity & { synced: boolean } };
 
 const EMPTY_CONTENT: JSONContent = {
   type: 'doc',
   content: [{ type: 'paragraph', attrs: { textAlign: 'justify' } }],
 };
-/** "1)", "a)" ve "i)" biçimli listeler; Tailwind @counter-style yazamaz. */
-const LIST_STYLE = ['decimal', 'lower-alpha', 'upper-alpha', 'lower-roman', 'upper-roman']
+/** "1)", "a)" ve "i)" biçimli listeler, sayfa sonu çizgisi ve boş belge ipucu; Tailwind @counter-style yazamaz. */
+const EDITOR_STYLE = `${['decimal', 'lower-alpha', 'upper-alpha', 'lower-roman', 'upper-roman']
   .map(
     (style) => `@counter-style udf-parenthesis-${style} { system: extends ${style}; suffix: ") "; }
 .ProseMirror ol[data-list-parenthesis="${style}"] { list-style-type: udf-parenthesis-${style} !important; }`,
   )
-  .join('\n');
+  .join('\n')}
+.ProseMirror { line-height: 1.15; }
+/* Kâğıt koyu temada da beyaz kalır; yazı ona göre koyu olmalı. */
+[data-simple-page] { text-shadow: none; }
+[data-simple-page] .ProseMirror { color: #0f172a !important; }
+[data-simple-page] .ProseMirror :is(th, td) { font-size: inherit; letter-spacing: normal; line-height: inherit; text-align: inherit; }
+[data-simple-page] .ProseMirror table { width: 100% !important; min-width: 0 !important; table-layout: fixed; background: none; color: inherit; font-size: inherit; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+[data-simple-page] .ProseMirror tr:not([data-page-spacer]) > :is(th, td) { padding: 4px 8px !important; background: none; color: inherit; }
+[data-simple-page] .ProseMirror img { max-height: 900px; }
+/* Dar ekranda iki yana yaslı kısa satırların kelimeleri birbirinden kopar. */
+[data-simple-page]:not([data-paged]) .ProseMirror [style*="justify"] { text-align: left !important; }
+.ProseMirror hr { position: relative; margin: 1.5rem 0; border: 0; border-top: 1px dashed #64748b; overflow: visible; }
+.ProseMirror hr::after { content: "Yeni sayfa"; position: absolute; left: 50%; top: 0; transform: translate(-50%, -50%); padding: 0 .5rem; background: #fff; color: #64748b; font: 11px sans-serif; }
+/* Sayfalar ayrı göründüğünde sayfa sonu çizgisi yalnızca seçilince görünür. */
+[data-paged] .ProseMirror hr { margin: 0; border: 0; }
+[data-paged] .ProseMirror hr::after { top: 10px; opacity: 0; border: 1px dashed #64748b; border-radius: 4px; }
+[data-paged] .ProseMirror hr:is(:hover, .ProseMirror-selectednode)::after { opacity: 1; }
+.ProseMirror p.is-editor-empty::before { content: attr(data-placeholder); float: left; height: 0; color: #64748b; pointer-events: none; }
+/* "Hata bildir" düğmesi durum çubuğunun boş bırakılan sağ ucunda durur. */
+body:has([data-document-status]) .issue-open { bottom: 3px; }`;
+/** Editörün gömüldüğü yerde tablo çizgisi ve liste numarası kendiliğinden görünmez. */
+const EDITOR_CLASS =
+  'min-h-0 flex-1 [&_.ProseMirror_td]:border [&_.ProseMirror_td]:border-slate-300 [&_.ProseMirror_td]:px-2 [&_.ProseMirror_td]:py-1 [&_.ProseMirror_td]:align-top [&_.ProseMirror_th]:border [&_.ProseMirror_th]:border-slate-300 [&_.ProseMirror_th]:px-2 [&_.ProseMirror_th]:py-1 [&_.ProseMirror_ol]:list-decimal [&_.ProseMirror_ol]:pl-7 [&_.ProseMirror_ul:not([data-type=taskList])]:list-disc [&_.ProseMirror_ul]:pl-7';
 const NEW_NAME = 'Yeni belge';
+const MOD = typeof navigator !== 'undefined' && /Mac|iP(hone|ad)/.test(navigator.platform) ? '⌘' : 'Ctrl+';
 const TIME = new Intl.DateTimeFormat('tr-TR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Istanbul' });
 
 /** Editör yalnızca gövdeyi döndürür; sayfa ayarları ve açılan dosyanın anteti geri eklenir. */
@@ -86,23 +149,23 @@ function readDraft(key: string): Draft | null {
   }
 }
 
-function writeDraft(key: string, draft: Draft): boolean {
-  try {
-    window.localStorage.setItem(key, JSON.stringify(draft));
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/** Antet ve altbilgi gövdeden ayrı tutulur. Metinler HTML üretilirken kaçışlanır. */
-function pagePartHtml(part: UdfPagePart): string {
-  const filled = part.blocks.some((block) => block.kind !== 'paragraph' || block.inlines.length > 0);
-  return filled ? renderUyapCompatibleHtml({ schemaVersion: 1, blocks: part.blocks, warnings: [] }) : '';
+/** Açık belge her şeyden önce gelir; yer yetmezse önceki belgelerin en eskileri silinir. */
+function writeDraft(key: string, draft: Draft, recent: string): boolean {
+  const text = JSON.stringify(draft);
+  do {
+    try {
+      window.localStorage.setItem(key, text);
+      return true;
+    } catch {
+      // Yer açılıp yeniden denenir.
+    }
+  } while (dropOldest(window.localStorage, recent));
+  return false;
 }
 
 export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; canSaveToCase?: boolean }) {
   const draftKey = `lexlieu:udf-draft:${owner}`;
+  const recents = recentKey(owner);
   const [document, setDocument] = useState<OpenDocument | null>(null);
   const [name, setName] = useState(NEW_NAME);
   const [notices, setNotices] = useState<string[]>([]);
@@ -117,9 +180,11 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
   const editorRef = useRef<Editor | null>(null);
   const contentRef = useRef<JSONContent>(EMPTY_CONTENT);
   /** Editör ilk ayarları bildirene kadar undefined; varsayılan ayarlar null olarak gelir. */
+  const toolsRef = useRef<SimpleEditorTools | null>(null);
+  /** Son değişiklikten önceki antet; Ctrl+Z yalnız yazıyı geri alır. */
+  const [previousLetterhead, setPreviousLetterhead] = useState<Letterhead | null>(null);
   const pageMetaRef = useRef<DocumentPageMeta | null | undefined>(undefined);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const scanInputRef = useRef<HTMLInputElement>(null);
   const [scanStop, setScanStop] = useState<AbortController | null>(null);
   const draftTimer = useRef<number | null>(null);
   /** Zamanlayıcıyı bekleyen taslak kaydı; sayfadan çıkılırsa beklemeden yapılır. */
@@ -127,9 +192,17 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
   const nameRef = useRef(name);
   nameRef.current = name;
   const changedRef = useRef(false);
+  const documentRef = useRef(document);
+  const draftId = useRef('');
+  /** Bu sekmenin gördüğü son taslak. Tarayıcıdaki farklıysa onu başka bir sekme yazmıştır. */
+  const seenDraft = useRef<string | null>(null);
+  /** Açık belge “Önceki belgeler”de de olabilir; yeniden kaydedilince oradan kalkar. */
+  const maybeRecent = useRef(true);
   /** Hesapta saklama: sunucuda açık mı, açık belgenin son hâli orada mı. */
   const [accountOn, setAccountOn] = useState(false);
   const [accountSaved, setAccountSaved] = useState(false);
+  const accountSavedRef = useRef(false);
+  accountSavedRef.current = accountSaved;
   const handleSyncRef = useRef<(event: DraftSyncEvent) => void>(() => undefined);
   const [sync] = useState(() => new AccountDraftSync((event) => handleSyncRef.current(event)));
 
@@ -141,11 +214,40 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     editorRef.current = null;
     contentRef.current = next.content;
     pageMetaRef.current = undefined;
-    changedRef.current = false;
+    changedRef.current = Boolean(next.restored);
     setName(next.name);
     setStatus('');
-    setDocument((previous) => ({ ...next, key: (previous?.key ?? 0) + 1 }));
+    setPreviousLetterhead(null);
+    draftId.current = next.id ?? crypto.randomUUID();
+    maybeRecent.current = true;
+    documentRef.current = { ...next, key: (documentRef.current?.key ?? 0) + 1 };
+    setDocument(documentRef.current);
   }, [sync]);
+
+  /** Açık belgenin yerine başkasını açar. Kaydedilmemiş belge önce “Önceki belgeler”e konur, oraya sığmazsa sorulur. */
+  const replaceDocument = useCallback(
+    (action: () => void) => {
+      const open = documentRef.current;
+      const content = withPageData(contentRef.current, pageMetaRef.current, open?.content);
+      if (!open || open.signedOriginal || !changedRef.current || accountSavedRef.current || isBlank(content)) {
+        action();
+        return;
+      }
+      const kept = keepRecent(window.localStorage, recents, {
+        id: draftId.current,
+        name: nameRef.current.trim() || NEW_NAME,
+        content,
+        savedAt: new Date().toISOString(),
+      });
+      if (!kept) {
+        setPendingReplace(() => action);
+        return;
+      }
+      maybeRecent.current = true;
+      action();
+    },
+    [recents],
+  );
 
   const openFile = useCallback(
     async (file: File) => {
@@ -192,19 +294,33 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     const fromCase = query.get('caseId');
     const documentId = query.get('documentId');
     const draft = readDraft(draftKey);
-    show({ name: draft?.name ?? NEW_NAME, content: draft?.content ?? EMPTY_CONTENT, signedOriginal: null }, draft?.account);
+    seenDraft.current = draft?.savedAt ?? null;
+    show(
+      { id: draft?.id, name: draft?.name ?? NEW_NAME, content: draft?.content ?? EMPTY_CONTENT, signedOriginal: null, restored: Boolean(draft && !draft.account?.synced) },
+      draft?.account,
+    );
     if (draft) setStatus(`${DATE_TIME.format(new Date(draft.savedAt))} tarihli taslak açıldı`);
+    const answer = takeDocument();
+    if (answer === null) setError('Noblerai yanıtı aktarılamadı. Noblerai sayfasından yeniden açın.');
+    if (answer) {
+      const openAnswer = () => {
+        show({ name: answer.title, content: answerToDocument(answerText(answer.text)), signedOriginal: null, edited: true });
+        setNotices(['Bu metin Noblerai yanıtından alındı. Atıfları resmî kaynaktan doğrulayın, eksik bilgileri tamamlayın.']);
+      };
+      replaceDocument(openAnswer);
+      return;
+    }
     if (!canSaveToCase || !fromCase) return;
     setCaseId(fromCase);
     if (!documentId) return;
     setBusy(true);
     fetchCaseDocument(fromCase, documentId)
-      .then(openFile)
+      .then((file) => replaceDocument(() => void openFile(file)))
       .catch((cause: unknown) => {
         setError(cause instanceof Error ? cause.message : 'Belge dosyadan alınamadı.');
-        setBusy(false);
-      });
-  }, [canSaveToCase, draftKey, openFile, show]);
+      })
+      .finally(() => setBusy(false));
+  }, [canSaveToCase, draftKey, openFile, replaceDocument, show]);
 
   // Hesaba yollayan etkiden önce durmalı: son değişiklik önce sıraya girer, sonra yollanır.
   useEffect(() => {
@@ -239,7 +355,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
       }
       const stored = await fetchDraft(draft.account.id);
       if (!active || changedRef.current || sync.current?.id !== stored.id || stored.revision <= draft.account.revision) return;
-      show({ name: stored.name, content: stored.content, signedOriginal: null }, stored);
+      show({ id: draftId.current, name: stored.name, content: stored.content, signedOriginal: null }, stored);
       setStatus('Taslağın hesabınızdaki son hâli açıldı');
     };
     // Hesaba ulaşılamazsa taslak eskisi gibi tarayıcıda kalır.
@@ -270,12 +386,13 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
       setAccountSaved(true);
       setStatus(`Taslak hesabınızda ${TIME.format(new Date(event.updatedAt))} itibarıyla kayıtlı`);
     }
-    if (!local) return;
+    // Başka sekmenin yazdığı taslağa bu belgenin hesap bilgisi eklenmez.
+    if (!local || local.savedAt !== seenDraft.current) return;
     writeDraft(draftKey, {
       ...local,
       ...(event.type === 'forked' ? { name: event.name } : {}),
       account: { id: event.draft.id, revision: event.draft.revision, synced: event.type === 'saved' && event.upToDate },
-    });
+    }, recents);
   };
 
   function currentContent(): JSONContent {
@@ -295,18 +412,31 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
       const savedAt = new Date();
       const content = withPageData(contentRef.current, pageMetaRef.current, document?.content);
       const account = canSaveToCase ? sync.queue({ name: nameRef.current.trim() || NEW_NAME, content }) : null;
+      const stored = readDraft(draftKey);
+      if (stored && stored.savedAt !== seenDraft.current && !isBlank(stored.content)) {
+        // Başka sekmede yazılan belge kaybolmasın; bu sekme kendi belgesiyle ayrı sürer.
+        if (stored.id === draftId.current) draftId.current = crypto.randomUUID();
+        keepRecent(window.localStorage, recents, { id: stored.id ?? crypto.randomUUID(), name: stored.name.trim() || NEW_NAME, content: stored.content, savedAt: stored.savedAt });
+        maybeRecent.current = true;
+      }
+      if (maybeRecent.current) {
+        maybeRecent.current = false;
+        removeDocument(window.localStorage, recents, draftId.current);
+      }
       const saved = writeDraft(draftKey, {
+        id: draftId.current,
         name: nameRef.current,
         content,
         savedAt: savedAt.toISOString(),
         ...(account ? { account: { id: account.id, revision: account.revision, synced: false } } : {}),
-      });
+      }, recents);
+      if (saved) seenDraft.current = savedAt.toISOString();
       if (saved) setStatus(`Taslak bu tarayıcıda ${TIME.format(savedAt)} itibarıyla kayıtlı`);
       else setStatus('Taslak bu tarayıcıya kaydedilemedi. Belgeyi UDF olarak indirin.');
     };
     pendingDraft.current = save;
     draftTimer.current = window.setTimeout(save, 800);
-  }, [canSaveToCase, document, draftKey, sync]);
+  }, [canSaveToCase, document, draftKey, recents, sync]);
 
   useEffect(() => {
     if (!document?.edited) return;
@@ -314,9 +444,14 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     saveDraft();
   }, [document, saveDraft]);
 
-  /** Bir aracın değiştirdiği içerikle editörü yeniden kurar. */
-  function applyContent(content: JSONContent, message: string) {
-    show({ name, content, signedOriginal: null, scan: document?.scan, edited: true }, sync.current);
+  /** Editör yeniden kurulmaz; önceki yazılanlar geri alınabilir kalır. */
+  function changeLetterhead(next: Letterhead, message: string) {
+    if (!document) return;
+    const content = applyLetterhead(currentContent(), next) as JSONContent & { pageMeta: DocumentPageMeta };
+    toolsRef.current?.setLetterhead(content.pageMeta);
+    pageMetaRef.current = content.pageMeta;
+    documentRef.current = { ...document, content, edited: true };
+    setDocument(documentRef.current);
     setStatus(message);
   }
 
@@ -326,6 +461,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
       if (JSON.stringify(json) === JSON.stringify(contentRef.current)) return;
       contentRef.current = json;
       changedRef.current = true;
+      setError('');
       saveDraft();
     },
     [saveDraft],
@@ -344,12 +480,6 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     editorRef.current = editor;
     contentRef.current = editor.getJSON();
   }, []);
-
-  /** Kaydedilmemiş değişiklik varsa işlemi onaydan sonra yapar. */
-  function replaceDocument(action: () => void) {
-    if (changedRef.current) setPendingReplace(() => action);
-    else action();
-  }
 
   function buildUdfFile(): { file: File; warnings: string[] } {
     const fileName = `${sanitizeBaseName(name)}.udf`;
@@ -393,6 +523,67 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     }
   }
 
+  async function downloadWord() {
+    setError('');
+    setBusy(true);
+    try {
+      const { blob, warnings } = await createWord(currentContent(), name);
+      triggerDownload(`${sanitizeBaseName(name)}.docx`, blob);
+      setNotices(warnings);
+      setStatus('Word dosyası indirildi');
+    } catch {
+      setError('Word dosyası oluşturulamadı. Lütfen tekrar deneyin.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function print() {
+    setError('');
+    setBusy(true);
+    try {
+      const { blob } = await createPdf(currentContent(), name);
+      if (await printPdf(blob)) {
+        setStatus('Yazdırma penceresi açıldı');
+        return;
+      }
+      triggerDownload(`${sanitizeBaseName(name)}.pdf`, blob);
+      setNotices(['Bu tarayıcı belgeyi sayfadan yazdıramıyor. İndirilen PDF’i açıp oradan yazdırın.']);
+    } catch {
+      setError('Belge yazdırılamadı. PDF olarak indirip yazdırmayı deneyin.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  const printRef = useRef<() => void>(() => undefined);
+  printRef.current = () => {
+    if (!locked && !window.document.querySelector('dialog[open]')) void print();
+  };
+  // Tarayıcının kendi yazdırması menüleri de basar ve yalnız ekranda görünen bölümü alır.
+  useEffect(() => {
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'p') return;
+      event.preventDefault();
+      printRef.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  function keepAsTemplate() {
+    setError('');
+    const content = currentContent();
+    if (isBlank(content)) {
+      setError('Belge boş. Şablon yapmak için önce metin yazın veya bir dosya açın.');
+      return;
+    }
+    const key = templatesKey(owner);
+    const title = uniqueName(name.trim() || NEW_NAME, readDocuments(window.localStorage, key).map((item) => item.name));
+    if (saveTemplate(window.localStorage, key, { id: crypto.randomUUID(), name: title, content, savedAt: new Date().toISOString() })) {
+      setStatus(`“${title}” şablonlarınıza eklendi`);
+    } else setError('Şablon kaydedilemedi, tarayıcıda yer kalmamış. Eski şablonlarınızdan birini silin.');
+  }
+
   async function downloadPdf() {
     setError('');
     setBusy(true);
@@ -415,6 +606,21 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     else setError('Kopyalanamadı. Tarayıcının pano iznini kontrol edin.');
   }
 
+  function askNoblerai() {
+    setError('');
+    const text = docModelToPlainText(mapEditorJsonToDocModel(currentContent())).trim();
+    if (!text) {
+      setError('Belge boş. Noblerai’ye sormak için önce metin yazın veya bir dosya açın.');
+      return;
+    }
+    try {
+      if (openWithDocument('/tools/hukuk-ai', name.trim() || NEW_NAME, text)) setStatus('Belge Noblerai’de açıldı, siz “Gönder”e basmadan gönderilmez');
+      else setError('Noblerai’yi açmak için bu sitenin yeni sekme açmasına izin verin.');
+    } catch {
+      setError('Belge Noblerai’ye aktarılamadı. UDF olarak indirip Noblerai’ye ekleyin.');
+    }
+  }
+
   function makeEditableCopy() {
     if (!document) return;
     show({ name: `${name} (kopya)`, content: document.content, signedOriginal: null });
@@ -428,27 +634,262 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
   }
 
+  function openAny(file: File) {
+    void (isScanFile(file.name) ? openScanned(file) : openFile(file));
+  }
+
   function handleDrop(event: DragEvent) {
     setDragging(false);
     const file = Array.from(event.dataTransfer.files).find((item) => isOpenableFile(item.name) || isScanFile(item.name));
     if (!file) return;
     event.preventDefault();
     event.stopPropagation();
-    replaceDocument(() => void (isScanFile(file.name) ? openScanned(file) : openFile(file)));
+    replaceDocument(() => openAny(file));
   }
 
+  const guest = useGuest();
   const signed = Boolean(document?.signedOriginal);
-  const letterhead = useMemo(() => {
-    const source = (document?.content as { udfSource?: UdfSource } | undefined)?.udfSource;
-    return {
-      header: source?.header ? pagePartHtml(source.header) : '',
-      footer: source?.footer ? pagePartHtml(source.footer) : '',
-    };
-  }, [document]);
+  const statusText = busy ? (scanStop && status) || 'Hazırlanıyor...' : status;
+  const locked = busy || !document;
+
+  function newDocument() {
+    replaceDocument(() => {
+      setNotices([]);
+      setError('');
+      show({ name: NEW_NAME, content: EMPTY_CONTENT, signedOriginal: null });
+    });
+  }
+
+  function buildMenus(tools: SimpleEditorTools): Menu[] {
+    const { editor, readOnly } = tools;
+    const run = () => editor?.chain().focus();
+    return [
+      {
+        label: 'Dosya',
+        items: [
+          { label: 'Yeni belge', icon: FilePlus2, disabled: busy, onSelect: newDocument },
+          { label: 'Dosya aç...', icon: FolderOpen, disabled: busy, onSelect: () => fileInputRef.current?.click() },
+          accountOn && { label: 'Taslaklarım', icon: FileClock, disabled: busy, onSelect: () => setTool('drafts') },
+          { label: 'Önceki belgeler', icon: History, disabled: busy, onSelect: () => setTool('recent') },
+          'divider',
+          { label: 'UDF indir', icon: Download, disabled: locked, onSelect: downloadUdf },
+          { label: 'PDF indir', icon: FileText, disabled: locked, onSelect: () => void downloadPdf() },
+          { label: 'Word indir', icon: FileType2, disabled: locked, onSelect: () => void downloadWord() },
+          { label: 'Yazdır', icon: Printer, shortcut: `${MOD}P`, disabled: locked, onSelect: () => void print() },
+          { label: 'Toplu PDF', icon: Files, disabled: busy, onSelect: () => setTool('batch') },
+          canSaveToCase && 'divider',
+          canSaveToCase && { label: 'Davaya kaydet', icon: Save, disabled: locked, onSelect: () => setSavingToCase(true) },
+          canSaveToCase && { label: 'Davaya toplu ekle', icon: FolderInput, disabled: busy, onSelect: () => setTool('bulk') },
+        ],
+      },
+      {
+        label: 'Düzenle',
+        items: [
+          { label: 'Geri al', icon: Undo2, shortcut: `${MOD}Z`, disabled: readOnly || !editor?.can().undo(), onSelect: () => run()?.undo().run() },
+          { label: 'Yinele', icon: Redo2, shortcut: `${MOD}Y`, disabled: readOnly || !editor?.can().redo(), onSelect: () => run()?.redo().run() },
+          'divider',
+          { label: 'Tümünü seç', icon: TextSelect, shortcut: `${MOD}A`, onSelect: () => run()?.selectAll().run() },
+          { label: 'UYAP için kopyala', icon: Copy, disabled: locked, onSelect: () => void copyForUyap() },
+          { label: 'Bul ve değiştir', icon: Search, shortcut: `${MOD}F`, onSelect: tools.find },
+        ],
+      },
+      {
+        label: 'Görünüm',
+        items: [
+          { label: 'Cetveli göster', checked: tools.showRuler, onSelect: () => tools.setShowRuler(!tools.showRuler) },
+          'divider',
+          { label: 'Ekrana sığdır', checked: tools.zoom === null, onSelect: () => tools.setZoom(null) },
+          ...ZOOM_STEPS.map((step) => ({ label: `%${step}`, checked: tools.zoom === step, onSelect: () => tools.setZoom(step) })),
+        ],
+      },
+      {
+        label: 'Ekle',
+        items: [
+          { label: 'Tablo', icon: Table2, disabled: readOnly, onSelect: tools.insertTable },
+          { label: 'Görsel', icon: ImagePlus, disabled: readOnly, onSelect: tools.insertImage },
+          { label: 'Yeni sayfa', icon: SeparatorHorizontal, disabled: readOnly, onSelect: tools.insertPageBreak },
+          'divider',
+          { label: 'Antet, altbilgi ve sayfa numarası', icon: PanelTop, disabled: locked || signed, onSelect: () => setTool('letterhead') },
+        ],
+      },
+      {
+        label: 'Sayfa',
+        items: [
+          { label: 'Dikey', checked: tools.orientation === 'portrait', disabled: readOnly, onSelect: () => tools.setOrientation('portrait') },
+          { label: 'Yatay', checked: tools.orientation === 'landscape', disabled: readOnly, onSelect: () => tools.setOrientation('landscape') },
+          'divider',
+          { label: 'Normal kenar boşluğu', checked: tools.margin === 'normal', disabled: readOnly, onSelect: () => tools.setMargin('normal') },
+          { label: 'Dar kenar boşluğu', checked: tools.margin === 'narrow', disabled: readOnly, onSelect: () => tools.setMargin('narrow') },
+          { label: 'Geniş kenar boşluğu', checked: tools.margin === 'wide', disabled: readOnly, onSelect: () => tools.setMargin('wide') },
+        ],
+      },
+      {
+        label: 'Şablonlar',
+        items: [
+          ...DOCUMENT_TEMPLATES.map((template) => ({ label: template.name, icon: FileText, disabled: locked, onSelect: () => openTemplate(template.id) })),
+          'divider',
+          { label: 'Şablonlarım', icon: FolderOpen, disabled: locked, onSelect: () => setTool('templates') },
+          { label: 'Bu belgeyi şablon yap', icon: LayoutTemplate, disabled: locked, onSelect: keepAsTemplate },
+          canSaveToCase && 'divider',
+          canSaveToCase && { label: 'Davadan doldur', icon: WandSparkles, disabled: locked || signed, onSelect: () => setTool('fill') },
+        ],
+      },
+      {
+        label: 'Araçlar',
+        items: [
+          { label: 'Noblerai’ye sor', icon: PenTool, disabled: locked, onSelect: askNoblerai },
+          'divider',
+          { label: 'Kontrol et', icon: ListChecks, disabled: locked, onSelect: review },
+          { label: 'Bilgi gizle', icon: EyeOff, disabled: locked, onSelect: () => setTool('mask') },
+          { label: 'Karşılaştır', icon: GitCompare, disabled: locked, onSelect: () => setTool('compare') },
+          'divider',
+          {
+            label: 'Gizlilik ve PDF hakkında',
+            icon: Info,
+            onSelect: () =>
+              setNotices([
+                'UDF, Word ve tarama açma, PDF’e çevirme cihazınızda yapılır. PDF okuma kopyasıdır, imzalı evrakın yerini tutmaz.',
+                'Ekrandaki sayfa araları yaklaşıktır. UYAP Editör yazı tipine göre birkaç satır farklı bölebilir.',
+                ...(accountOn ? ['Düzenlediğiniz belgelerin taslağı hesabınızda saklanır, “Taslaklarım”dan silebilirsiniz.'] : []),
+              ]),
+          },
+        ],
+      },
+    ];
+  }
+
+  const notes = (
+    <div className="max-h-[35dvh] shrink-0 divide-y divide-[var(--border)] overflow-y-auto border-t border-[var(--border)] empty:hidden">
+      {error && (
+        <div role="alert" className="flex items-start justify-between gap-3 bg-red-50 px-4 py-2 text-sm text-red-800">
+          <p>{error}</p>
+          <button type="button" aria-label="Hatayı kapat" onClick={() => setError('')}>
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+      {signed && (
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2 text-sm bg-amber-50 text-amber-900">
+          <div className="min-w-0 space-y-1">
+            <p>Bu belge elektronik imzalı. Aslı bozulmasın diye salt okunur açıldı.</p>
+            <SignatureList signatures={document?.signatures ?? []} />
+          </div>
+          <Button variant="outline" size="sm" onClick={makeEditableCopy}>
+            Düzenlemek için kopya oluştur
+          </Button>
+        </div>
+      )}
+      {previousLetterhead && (
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2 text-sm">
+          <p className="min-w-0">Belgenin anteti değişti.</p>
+          <span className="flex items-center gap-3">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                changeLetterhead(previousLetterhead, 'Önceki antet geri geldi');
+                setPreviousLetterhead(null);
+              }}
+            >
+              Anteti geri al
+            </Button>
+            <button type="button" aria-label="Antet bildirimini kapat" onClick={() => setPreviousLetterhead(null)}>
+              <X className="h-4 w-4" />
+            </button>
+          </span>
+        </div>
+      )}
+      {document?.scan && (
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2 text-sm">
+          <p className="min-w-0 break-words">Metin “{document.scan.name}” dosyasından okundu.</p>
+          <Button variant="outline" size="sm" onClick={openScanOriginal}>
+            Aslını yeni sekmede aç
+          </Button>
+        </div>
+      )}
+      {notices.length > 0 && (
+        <div className="flex items-start justify-between gap-3 bg-amber-50 px-4 py-2 text-sm text-amber-900">
+          {notices.length === 1 ? (
+            <p>{notices[0]}</p>
+          ) : (
+            <ul className="list-disc pl-5">
+              {notices.map((notice) => (
+                <li key={notice}>{notice}</li>
+              ))}
+            </ul>
+          )}
+          <button type="button" aria-label="Uyarıları kapat" onClick={() => setNotices([])}>
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+      <p role="status" className="truncate px-4 py-1 text-xs text-[var(--secondary)] empty:hidden md:hidden">
+        {statusText}
+      </p>
+    </div>
+  );
+
+  const header = (tools: SimpleEditorTools) => (
+    <header className="flex shrink-0 items-start gap-2 px-2 pb-1.5 pt-2 max-md:pl-14 sm:px-3">
+      <span aria-hidden className="mt-0.5 hidden h-10 w-9 shrink-0 items-center justify-center rounded-md text-white [background:var(--ink-accent,#1a4447)] sm:inline-flex">
+        <FileText className="h-5 w-5" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 items-center gap-2">
+          <input
+            aria-label="Belge adı"
+            title="Belge adını değiştir"
+            placeholder="Belge adı"
+            value={name}
+            maxLength={160}
+            // Genişliği ada göre ayarlanır; kayıt durumu hemen yanında durur.
+            style={{ width: `calc(${Math.min(Math.max(name.length, 8), 60) * 0.88}ch + 1.25rem)` }}
+            className="!h-8 !min-h-0 min-w-0 max-w-full truncate !rounded-md !border !border-transparent !bg-transparent !px-2 !py-0 text-lg text-[var(--text)] hover:!border-[var(--border)] focus:!border-[var(--focus-ring,var(--primary))] focus:outline-none"
+            onChange={(event) => {
+              setName(event.target.value);
+              if (!signed) saveDraft();
+            }}
+          />
+          <span role="status" title={status} className="hidden min-w-0 flex-1 truncate text-xs text-[var(--secondary)] md:block">
+            {statusText}
+          </span>
+        </div>
+        <MenuBar menus={buildMenus(tools)} />
+      </div>
+      <div className="flex shrink-0 items-center gap-2 pt-0.5">
+        {scanStop && (
+          <Button size="sm" variant="outline" onClick={() => scanStop.abort()}>
+            Durdur
+          </Button>
+        )}
+        <Button variant="outline" disabled={locked} title="Belgeyi Noblerai sohbetine ekle" className="hidden !rounded-full xl:inline-flex" onClick={askNoblerai}>
+          <PenTool className="h-4 w-4" />
+          Noblerai’ye sor
+        </Button>
+        <Button variant="outline" disabled={locked} className="hidden !rounded-full lg:inline-flex" onClick={() => void downloadPdf()}>
+          PDF indir
+        </Button>
+        {canSaveToCase && (
+          <Button variant="outline" disabled={locked} className="hidden !rounded-full lg:inline-flex" onClick={() => setSavingToCase(true)}>
+            Davaya kaydet
+          </Button>
+        )}
+        <Button disabled={locked} aria-label="UDF indir" className="!rounded-full max-sm:!px-3" onClick={downloadUdf}>
+          <Download className="h-4 w-4" />
+          <span className="max-sm:hidden">UDF indir</span>
+        </Button>
+        {guest && !guest.signedIn && (
+          <a href="/login?switch=1" className="hidden whitespace-nowrap px-2 text-sm font-medium text-[var(--text)] underline-offset-4 hover:underline xl:inline">
+            Giriş yap
+          </a>
+        )}
+      </div>
+    </header>
+  );
 
   return (
     <div
-      className="relative space-y-4"
+      className="relative flex h-[100dvh] min-w-0 flex-col bg-[var(--surface)]"
       onDragOver={(event) => {
         if (!event.dataTransfer.types.includes('Files')) return;
         event.preventDefault();
@@ -459,221 +900,27 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
       }}
       onDropCapture={handleDrop}
     >
-      <section
-        aria-label="Belge işlemleri"
-        className="space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4"
-      >
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="min-w-0 flex-1 basis-56 space-y-1 text-sm">
-            <span>Belge adı</span>
-            <Input
-              value={name}
-              maxLength={160}
-              onChange={(event) => {
-                setName(event.target.value);
-                if (!signed) saveDraft();
-              }}
-            />
-          </label>
-          <Button
-            variant="outline"
-            disabled={busy}
-            onClick={() =>
-              replaceDocument(() => {
-                setNotices([]);
-                setError('');
-                show({ name: NEW_NAME, content: EMPTY_CONTENT, signedOriginal: null });
-              })
-            }
-          >
-            <FilePlus2 className="h-4 w-4" />
-            Yeni belge
-          </Button>
-          {accountOn && (
-            <Button variant="outline" disabled={busy} onClick={() => setTool('drafts')}>
-              <FileClock className="h-4 w-4" />
-              Taslaklarım
-            </Button>
-          )}
-          <Button variant="outline" disabled={busy} onClick={() => fileInputRef.current?.click()}>
-            <FolderOpen className="h-4 w-4" />
-            UDF veya Word aç
-          </Button>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept={OPENABLE_FILES}
-            aria-label="Açılacak UDF veya Word dosyası"
-            className="hidden"
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = '';
-              if (file) replaceDocument(() => void openFile(file));
-            }}
-          />
-          <Button variant="outline" disabled={busy} onClick={() => scanInputRef.current?.click()}>
-            <ScanText className="h-4 w-4" />
-            PDF veya tarama oku
-          </Button>
-          <input
-            ref={scanInputRef}
-            type="file"
-            accept={SCAN_FILES}
-            aria-label="Metni okunacak PDF, tarama veya fotoğraf"
-            className="hidden"
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = '';
-              if (file) replaceDocument(() => void openScanned(file));
-            }}
-          />
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button disabled={busy || !document} onClick={downloadUdf}>
-            <Download className="h-4 w-4" />
-            UDF indir
-          </Button>
-          <Button variant="outline" disabled={busy || !document} onClick={() => void downloadPdf()}>
-            <FileText className="h-4 w-4" />
-            PDF indir
-          </Button>
-          <Button variant="outline" disabled={busy || !document} onClick={() => void copyForUyap()}>
-            <Copy className="h-4 w-4" />
-            UYAP için kopyala
-          </Button>
-          {canSaveToCase && (
-            <Button variant="outline" disabled={busy || !document} onClick={() => setSavingToCase(true)}>
-              <Save className="h-4 w-4" />
-              Davaya kaydet
-            </Button>
-          )}
-          <span role="status" className="text-sm text-[var(--secondary)]">
-            {busy ? (scanStop && status) || 'Hazırlanıyor...' : status}
-          </span>
-          {scanStop && (
-            <Button size="sm" variant="outline" onClick={() => scanStop.abort()}>
-              Durdur
-            </Button>
-          )}
-        </div>
-        <div role="group" aria-label="Belge araçları" className="flex flex-wrap items-center gap-2 border-t border-[var(--border)] pt-3">
-          <select
-            aria-label="Şablondan başla"
-            value=""
-            disabled={busy || !document}
-            onChange={(event) => openTemplate(event.target.value)}
-            className="h-9 rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 text-sm"
-          >
-            <option value="">Şablondan başla</option>
-            {DOCUMENT_TEMPLATES.map((template) => (
-              <option key={template.id} value={template.id}>
-                {template.name}
-              </option>
-            ))}
-          </select>
-          {canSaveToCase && (
-            <Button size="sm" variant="outline" disabled={busy || !document || signed} onClick={() => setTool('fill')}>
-              <WandSparkles className="h-4 w-4" />
-              Davadan doldur
-            </Button>
-          )}
-          <Button size="sm" variant="outline" disabled={busy || !document || signed} onClick={() => setTool('letterhead')}>
-            <PanelTop className="h-4 w-4" />
-            Antet
-          </Button>
-          <Button size="sm" variant="outline" disabled={busy || !document} onClick={review}>
-            <ListChecks className="h-4 w-4" />
-            Kontrol et
-          </Button>
-          <Button size="sm" variant="outline" disabled={busy || !document} onClick={() => setTool('mask')}>
-            <EyeOff className="h-4 w-4" />
-            Bilgi gizle
-          </Button>
-          <Button size="sm" variant="outline" disabled={busy || !document} onClick={() => setTool('compare')}>
-            <GitCompare className="h-4 w-4" />
-            Karşılaştır
-          </Button>
-          <Button size="sm" variant="outline" disabled={busy} onClick={() => setTool('batch')}>
-            <Files className="h-4 w-4" />
-            Toplu PDF
-          </Button>
-          {canSaveToCase && (
-            <Button size="sm" variant="outline" disabled={busy} onClick={() => setTool('bulk')}>
-              <FolderInput className="h-4 w-4" />
-              Davaya toplu ekle
-            </Button>
-          )}
-        </div>
-        <p className="text-xs text-[var(--secondary)]">
-          UDF, Word ve tarama açma, PDF’e çevirme cihazınızda yapılır. PDF okuma kopyasıdır, imzalı evrakın yerini tutmaz.
-          {accountOn && ' Düzenlediğiniz belgelerin taslağı hesabınızda saklanır, “Taslaklarım”dan silebilirsiniz.'}
-        </p>
-      </section>
-
-      {error && (
-        <p role="alert" className="rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-800">
-          {error}
-        </p>
-      )}
-      {signed && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-          <div className="min-w-0 space-y-1">
-            <p>Bu belge elektronik imzalı. Aslı bozulmasın diye salt okunur açıldı.</p>
-            <SignatureList signatures={document?.signatures ?? []} />
-          </div>
-          <Button variant="outline" size="sm" onClick={makeEditableCopy}>
-            Düzenlemek için kopya oluştur
-          </Button>
-        </div>
-      )}
-      {document?.scan && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 text-sm">
-          <p className="min-w-0 break-words">Metin “{document.scan.name}” dosyasından okundu.</p>
-          <Button variant="outline" size="sm" onClick={openScanOriginal}>
-            Aslını yeni sekmede aç
-          </Button>
-        </div>
-      )}
-      {notices.length > 0 && (
-        <div className="flex items-start justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-          <div>
-            <p className="font-medium">Kontrol edin</p>
-            <ul className="list-disc pl-5">
-              {notices.map((notice) => (
-                <li key={notice}>{notice}</li>
-              ))}
-            </ul>
-          </div>
-          <button type="button" aria-label="Uyarıları kapat" onClick={() => setNotices([])}>
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      )}
-
-      {(letterhead.header || letterhead.footer) && (
-        <details className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 text-sm">
-          <summary className="cursor-pointer font-medium">Belgenin anteti ve altbilgisi</summary>
-          <p className="mt-2 text-[var(--secondary)]">
-            Belgeyle birlikte korunur, UDF ve PDF çıktısına eklenir. “Antet” düğmesinden değiştirebilirsiniz.
-          </p>
-          {[letterhead.header, letterhead.footer].filter(Boolean).map((html, index) => (
-            <div
-              key={index}
-              className="mt-3 overflow-x-auto rounded-lg border bg-white p-4 text-black"
-              dangerouslySetInnerHTML={{ __html: html }}
-            />
-          ))}
-        </details>
-      )}
-
+      <h1 className="sr-only">UDF Editörü</h1>
+      <style>{EDITOR_STYLE}</style>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept={`${OPENABLE_FILES},${SCAN_FILES}`}
+        aria-label="Açılacak UDF, Word, PDF, tarama veya fotoğraf"
+        className="hidden"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = '';
+          if (file) replaceDocument(() => openAny(file));
+        }}
+      />
       {document && (
-        // Gömülü editör tablo çizgisini ve liste numarasını kendisi göstermez.
-        <div className="[&_.ProseMirror_td]:border [&_.ProseMirror_td]:border-slate-300 [&_.ProseMirror_td]:px-2 [&_.ProseMirror_td]:py-1 [&_.ProseMirror_td]:align-top [&_.ProseMirror_th]:border [&_.ProseMirror_th]:border-slate-300 [&_.ProseMirror_th]:px-2 [&_.ProseMirror_th]:py-1 [&_.ProseMirror_ol]:list-decimal [&_.ProseMirror_ol]:pl-7 [&_.ProseMirror_ul:not([data-type=taskList])]:list-disc [&_.ProseMirror_ul]:pl-7">
-          <style>{LIST_STYLE}</style>
+        <div className={EDITOR_CLASS}>
           <EditorUnified
             key={document.key}
             documentId="udf-workspace"
             parentManaged
+            simple
             enableLegacyEvents={false}
             layout="embedded"
             initialContent={document.content}
@@ -682,6 +929,12 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
             onReady={handleReady}
             onChange={handleChange}
             onPageMetaChange={handlePageMeta}
+            pageSource={(document.content as { udfSource?: UdfSource }).udfSource}
+            renderSimpleHeader={(tools) => {
+              toolsRef.current = tools;
+              return header(tools);
+            }}
+            notices={notes}
           />
         </div>
       )}
@@ -702,9 +955,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
           }}
         >
           <p>
-            {accountSaved
-              ? 'Açık belge kapanacak. Taslağı hesabınızda, “Taslaklarım”dan yeniden açabilirsiniz.'
-              : 'Açık belgedeki değişiklikler kapanacak. İndirmediyseniz kaybolur.'}
+            Açık belgedeki değişiklikler kapanacak. Belge tarayıcıda saklanamayacak kadar büyük, indirmediyseniz kaybolur.
           </p>
         </ConfirmDialog>
       )}
@@ -724,7 +975,41 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
           onDeleted={(id) => {
             sync.forget(id);
             const local = readDraft(draftKey);
-            if (local?.account?.id === id) writeDraft(draftKey, { ...local, account: undefined });
+            if (local?.account?.id === id) writeDraft(draftKey, { ...local, account: undefined }, recents);
+          }}
+        />
+      )}
+      {tool === 'recent' && (
+        <BrowserDocumentsDialog
+          title="Önceki belgeler"
+          description="Kapattığınız son 10 belge bu tarayıcıda durur. Ortak bilgisayarda işiniz bitince silin."
+          empty="Henüz önceki belge yok."
+          storageKey={recents}
+          close={() => setTool(null)}
+          onOpen={(item) => {
+            setTool(null);
+            replaceDocument(() => {
+              setNotices([]);
+              setError('');
+              show({ id: item.id, name: item.name, content: item.content, signedOriginal: null, edited: true });
+            });
+          }}
+        />
+      )}
+      {tool === 'templates' && (
+        <BrowserDocumentsDialog
+          title="Şablonlarım"
+          description="Şablonlar bu tarayıcıda durur. Değişen yerlere {{müvekkil}} veya {{esas no}} gibi alanlar yazarsanız her belgede kolayca bulursunuz."
+          empty="Henüz şablonunuz yok. Açık belgeyi “Bu belgeyi şablon yap” ile ekleyebilirsiniz."
+          storageKey={templatesKey(owner)}
+          close={() => setTool(null)}
+          onOpen={(item) => {
+            setTool(null);
+            replaceDocument(() => {
+              setNotices([]);
+              setError('');
+              show({ name: item.name, content: item.content, signedOriginal: null, edited: true });
+            });
           }}
         />
       )}
@@ -737,7 +1022,8 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
           onApply={(next, warning) => {
             setTool(null);
             if (warning) setNotices([warning]);
-            applyContent(applyLetterhead(currentContent(), next), next.header || next.footer ? 'Antet belgeye uygulandı' : 'Antet kaldırıldı');
+            setPreviousLetterhead(readLetterhead(currentContent()));
+            changeLetterhead(next, next.header || next.footer ? 'Antet belgeye uygulandı' : 'Antet kaldırıldı');
           }}
         />
       )}
@@ -749,8 +1035,11 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
             const { content, filled } = fillTemplate(currentContent(), fields);
             setCaseId(filledCaseId);
             setTool(null);
-            if (filled) applyContent(content, `${filled} alan dolduruldu`);
-            else setStatus('Doldurulacak alan bulunamadı');
+            if (filled) {
+              // Tek adımda "Geri al" ile eski hâline döner.
+              editorRef.current?.commands.setContent({ type: 'doc', content: content.content }, true);
+              setStatus(`${filled} alan dolduruldu`);
+            } else setStatus('Doldurulacak alan bulunamadı');
           }}
         />
       )}

@@ -17,6 +17,16 @@ export interface InlineStyle {
   background?: string;
 }
 
+export interface ImageData {
+  mime: "image/png" | "image/jpeg" | "image/gif";
+  base64: string;
+  /** UDF dosyasındaki boyut. */
+  widthPt?: number;
+  heightPt?: number;
+  /** Editörde seçilen, sayfa genişliğine oranlı boyut. Varsa diğerinin yerine geçer. */
+  widthPercent?: number;
+}
+
 export interface TextInline {
   kind: "text";
   text: string;
@@ -32,7 +42,12 @@ export interface LineBreakInline {
   kind: "lineBreak";
 }
 
-export type InlineNode = TextInline | TabInline | LineBreakInline;
+/** Yazıyla aynı satırda veya tablo hücresinde duran görsel. */
+export interface ImageInline extends ImageData {
+  kind: "image";
+}
+
+export type InlineNode = TextInline | TabInline | LineBreakInline | ImageInline;
 
 /** Otomatik numaralı veya madde işaretli paragraf. */
 export interface UdfListItem {
@@ -84,16 +99,9 @@ export interface TableNode {
   columnWidths?: number[];
 }
 
-export interface ImageNode {
+export interface ImageNode extends ImageData {
   kind: "image";
   alignment: DocAlignment;
-  mime: "image/png" | "image/jpeg" | "image/gif";
-  base64: string;
-  /** UDF dosyasındaki boyut. */
-  widthPt?: number;
-  heightPt?: number;
-  /** Editörde seçilen, sayfa genişliğine oranlı boyut. Varsa diğerinin yerine geçer. */
-  widthPercent?: number;
 }
 
 export interface PageBreakNode {

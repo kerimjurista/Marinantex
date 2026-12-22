@@ -1,24 +1,31 @@
+import { Fragment } from "react";
 import { Document, Font, Image, Page, StyleSheet, Text, View, pdf } from "@react-pdf/renderer";
 import type {
   BlockNode,
   DocModel,
+  ImageInline,
   ImageNode,
   InlineNode,
   InlineStyle,
   ParagraphNode,
   TableCellNode,
   TableNode,
-  UdfPagePart,
 } from "./types";
-import { resolveImageSize } from "./imageSize";
+import { INLINE_IMAGE_MAX_PT, resolveImageSize } from "./imageSize";
+import { formatPageNumber, hasContent } from "./pageParts";
+import { layoutTable } from "./tableLayout";
 import { firstTabStopPt, pxToPt } from "./units";
 import { DEFAULT_FONT_SIZE_PT, contentWidthPt, pageMarginsPt, resolvePagePart } from "./xmlBuilder";
 
 const FOOTER_BOTTOM_PT = 20;
 const SERIF = "UdfSerif";
 const SANS = "UdfSans";
+/** Liberation yazı tiplerinde olmayan ₺, ☐, ✓ gibi işaretler. */
+const SYMBOLS = "UdfSymbols";
 /** Sekme durakları PDF'te yoktur; sekme sabit genişlikte boşlukla gösterilir. */
 const TAB_SPACES = "\u00a0".repeat(8);
+
+export { formatPageNumber, layoutTable };
 
 const registered = new Set<string>();
 
@@ -35,8 +42,16 @@ function registerFonts(fontBase: string) {
       ],
     });
   }
-  // Kütüphane İngilizce kurallarla heceler; Türkçe sözcükler bölünmemeli.
-  Font.registerHyphenationCallback((word) => [word]);
+  Font.register({
+    family: SYMBOLS,
+    fonts: (["normal", "italic"] as const).flatMap((fontStyle) => [
+      { src: `${fontBase}/LexlieuSymbols-Regular.ttf`, fontStyle },
+      { src: `${fontBase}/LexlieuSymbols-Bold.ttf`, fontStyle, fontWeight: "bold" as const },
+    ]),
+  });
+  // Kütüphane İngilizce kurallarla heceler; Türkçe sözcükler bölünmemeli. Art arda
+  // gelen boşlukları sözcük sanıp satır sonuna tire koymasın diye tek tek verilir.
+  Font.registerHyphenationCallback((word) => (word.trim() ? [word] : [...word]));
   registered.add(fontBase);
 }
 
@@ -57,7 +72,7 @@ function runStyle(style: InlineStyle) {
   const size = style.fontSize ? pxToPt(style.fontSize) : DEFAULT_FONT_SIZE_PT;
   const shifted = style.superscript || style.subscript;
   return {
-    fontFamily: isSans(style.fontFamily) ? SANS : SERIF,
+    fontFamily: [isSans(style.fontFamily) ? SANS : SERIF, SYMBOLS],
     fontSize: shifted ? size * 0.65 : size,
     ...(style.bold ? { fontWeight: "bold" as const } : {}),
     ...(style.italic ? { fontStyle: "italic" as const } : {}),
@@ -70,6 +85,9 @@ function runStyle(style: InlineStyle) {
     ...(style.subscript ? { verticalAlign: "sub" as const } : {}),
   };
 }
+
+/** Kütüphanenin satırı hiç bölmediği değer; biçimi ortasında değişen sözcük tireyle ayrılmaz. */
+const NEVER_BREAK_WORDS = { hyphenationPenalty: 10_000 };
 
 /** Metnin yaklaşık genişliği; yalnızca bir sütuna sığıp sığmadığını anlamak için. */
 function estimateWidthPt(inlines: InlineNode[]): number {
@@ -107,6 +125,31 @@ function splitAtListMarker(node: ParagraphNode): { label: InlineNode[]; rest: In
   return { label: [marker], rest, width };
 }
 
+/**
+ * Kütüphane satır başındaki boşlukları atar; boşlukla ortalanmış başlıklar sola
+ * kayar. Bölünmez boşluk atılmaz, sondaki normal boşluk satırın bölünmesine izin verir.
+ */
+export function keepLeadingSpaces(inlines: InlineNode[]): InlineNode[] {
+  let atLineStart = true;
+  return inlines.map((inline) => {
+    if (inline.kind !== "text") {
+      atLineStart = inline.kind === "lineBreak";
+      return inline;
+    }
+    const spaces = atLineStart ? (/^ +/.exec(inline.text)?.[0].length ?? 0) : 0;
+    atLineStart = atLineStart && spaces === inline.text.length;
+    if (!spaces) return inline;
+    return { ...inline, text: `${"\u00a0".repeat(Math.max(1, spaces - 1))}${spaces > 1 ? " " : ""}${inline.text.slice(spaces)}` };
+  });
+}
+
+function InlinePicture({ image }: { image: ImageInline }) {
+  const size = resolveImageSize(image, INLINE_IMAGE_MAX_PT);
+  if (!size || image.mime === "image/gif") return <Text>[Görsel]</Text>;
+  // eslint-disable-next-line jsx-a11y/alt-text
+  return <Image src={`data:${image.mime};base64,${image.base64}`} style={{ ...size }} />;
+}
+
 function Paragraph({ node }: { node: ParagraphNode }) {
   const listColumns = splitAtListMarker(node);
   const columns = listColumns ?? splitAtTabStop(node);
@@ -121,16 +164,24 @@ function Paragraph({ node }: { node: ParagraphNode }) {
     inline.kind === "text" && inline.style.fontSize ? [pxToPt(inline.style.fontSize)] : [],
   );
   const text = {
-    fontFamily: SERIF,
+    fontFamily: [SERIF, SYMBOLS],
     fontSize: sizes.length ? Math.max(...sizes) : DEFAULT_FONT_SIZE_PT,
-    lineHeight: (node.lineHeight ?? 1) * 1.15,
+    // Sabit satır yüksekliği verilirse görsel alttaki satırın üstüne biner.
+    ...(node.inlines.some((inline) => inline.kind === "image") ? {} : { lineHeight: (node.lineHeight ?? 1) * 1.15 }),
     textAlign: node.alignment,
   };
   const runs = (inlines: InlineNode[]) =>
     inlines.length
-      ? inlines.map((inline, index) =>
+      ? keepLeadingSpaces(inlines).map((inline, index) =>
           inline.kind === "lineBreak" ? (
             "\n"
+          ) : inline.kind === "image" ? (
+            <Fragment key={index}>
+              {/* Satır, görselin iki yanından bölünebilsin. */}
+              <Text style={{ fontSize: 0.1 }}> </Text>
+              <InlinePicture image={inline} />
+              <Text style={{ fontSize: 0.1 }}> </Text>
+            </Fragment>
           ) : (
             <Text key={index} style={runStyle(inline.style)}>
               {inline.kind === "tab" ? TAB_SPACES : inline.text}
@@ -142,13 +193,14 @@ function Paragraph({ node }: { node: ParagraphNode }) {
   if (columns) {
     return (
       <View style={{ flexDirection: "row", marginLeft: pxToPt(node.indentLeft ?? 0) - hanging, ...spacing }}>
-        <Text style={{ ...text, textAlign: "left", width: columns.width }}>{runs(columns.label)}</Text>
-        <Text style={{ ...text, flex: 1 }}>{runs(columns.rest)}</Text>
+        <Text {...NEVER_BREAK_WORDS} style={{ ...text, textAlign: "left", width: columns.width }}>{runs(columns.label)}</Text>
+        <Text {...NEVER_BREAK_WORDS} style={{ ...text, flex: 1 }}>{runs(columns.rest)}</Text>
       </View>
     );
   }
   return (
     <Text
+      {...NEVER_BREAK_WORDS}
       orphans={2}
       widows={2}
       style={{
@@ -164,37 +216,10 @@ function Paragraph({ node }: { node: ParagraphNode }) {
   );
 }
 
-type TableSlot = { cell: TableCellNode | null; column: number; colSpan: number; continues: boolean };
+/** Bundan alçak satırlar sayfa sonunda bölünmez, bütünüyle sonraki sayfaya geçer. */
+const UNSPLIT_ROW_PT = 300;
 
-/** Aşağı doğru birleşen hücrelerin kapladığı yerleri boş tutar; yoksa sonraki satırın hücreleri sola kayar. */
-export function layoutTable(node: TableNode): { rows: TableSlot[][]; columnCount: number } {
-  const rows: TableSlot[][] = node.rows.map(() => []);
-  let columnCount = 1;
-  node.rows.forEach((row, rowIndex) => {
-    let column = 0;
-    const skipCovered = () => {
-      for (;;) {
-        const covered = rows[rowIndex]?.find((slot) => slot.column === column);
-        if (!covered) return;
-        column += covered.colSpan;
-      }
-    };
-    for (const cell of row.cells) {
-      skipCovered();
-      const last = Math.min(rows.length, rowIndex + cell.rowSpan) - 1;
-      for (let index = rowIndex; index <= last; index += 1) {
-        rows[index]?.push({ cell: index === rowIndex ? cell : null, column, colSpan: cell.colSpan, continues: index < last });
-      }
-      column += cell.colSpan;
-    }
-    skipCovered();
-    columnCount = Math.max(columnCount, column);
-  });
-  for (const slots of rows) slots.sort((a, b) => a.column - b.column);
-  return { rows, columnCount };
-}
-
-function Table({ node }: { node: TableNode }) {
+function Table({ node, width: tableWidth }: { node: TableNode; width: number }) {
   const { rows, columnCount } = layoutTable(node);
   const widths =
     node.columnWidths?.length === columnCount
@@ -206,7 +231,7 @@ function Table({ node }: { node: TableNode }) {
     <View style={{ borderTopWidth: line, borderLeftWidth: line, borderColor: "#000", marginVertical: 4 }}>
       {rows.map((slots, rowIndex) => {
         return (
-          <View key={rowIndex} style={styles.row}>
+          <View key={rowIndex} style={styles.row} wrap={rowHeightPt(node.rows[rowIndex]?.cells ?? [], tableWidth) > UNSPLIT_ROW_PT}>
             {slots.map(({ cell, column, colSpan, continues }, cellIndex) => {
               const width = widths.slice(column, column + colSpan).reduce((sum, value) => sum + value, 0);
               return (
@@ -254,14 +279,10 @@ function Picture({ node, maxWidth }: { node: ImageNode; maxWidth: number }) {
 function Blocks({ blocks, width }: { blocks: BlockNode[]; width: number }) {
   return blocks.map((block, index) => {
     if (block.kind === "paragraph") return <Paragraph key={index} node={block} />;
-    if (block.kind === "table") return <Table key={index} node={block} />;
+    if (block.kind === "table") return <Table key={index} node={block} width={width} />;
     if (block.kind === "image") return <Picture key={index} node={block} maxWidth={width} />;
     return <View key={index} break />;
   });
-}
-
-function hasContent(part: UdfPagePart | null): part is UdfPagePart {
-  return Boolean(part?.blocks.some((block) => block.kind !== "paragraph" || block.inlines.length));
 }
 
 const PAGE_NUMBER_HEIGHT_PT = 12;
@@ -275,8 +296,14 @@ function paragraphHeightPt(node: ParagraphNode, width: number): number {
     else lines[lines.length - 1]?.push(inline);
   }
   const count = lines.reduce((sum, line) => sum + Math.max(1, Math.ceil(estimateWidthPt(line) / available)), 0);
+  const images = node.inlines.flatMap((inline) => (inline.kind === "image" ? [resolveImageSize(inline, INLINE_IMAGE_MAX_PT)?.height ?? 0] : []));
   const lineHeight = (sizes.length ? Math.max(...sizes) : DEFAULT_FONT_SIZE_PT) * (node.lineHeight ?? 1) * 1.15;
-  return count * lineHeight + pxToPt((node.spaceBefore ?? 0) + (node.spaceAfter ?? 0));
+  return count * lineHeight + images.reduce((sum, height) => sum + height, 0) + pxToPt((node.spaceBefore ?? 0) + (node.spaceAfter ?? 0));
+}
+
+function rowHeightPt(cells: TableCellNode[], width: number): number {
+  const cellWidth = width / Math.max(1, cells.length) - 8;
+  return 8 + Math.max(0, ...cells.map((cell) => estimateBlocksHeightPt(cell.paragraphs, cellWidth)));
 }
 
 /** Altbilgi sayfaya sabitlenir; gövdenin üstüne binmemesi için yüksekliği önceden hesaplanır. */
@@ -285,19 +312,8 @@ export function estimateBlocksHeightPt(blocks: BlockNode[], width: number): numb
     if (block.kind === "paragraph") return sum + paragraphHeightPt(block, width);
     if (block.kind === "image") return sum + (resolveImageSize(block, width)?.height ?? 0);
     if (block.kind === "pageBreak") return sum;
-    const rows = block.rows.map((row) => {
-      const cellWidth = width / Math.max(1, row.cells.length) - 8;
-      return 8 + Math.max(0, ...row.cells.map((cell) => estimateBlocksHeightPt(cell.paragraphs, cellWidth)));
-    });
-    return sum + 8 + rows.reduce((total, height) => total + height, 0);
+    return sum + 8 + block.rows.reduce((total, row) => total + rowHeightPt(row.cells, width), 0);
   }, 0);
-}
-
-/** UYAP Editör toplam sayfa sayısını yalnızca altbilgide ayraç tanımlıysa yazar ("1/2"). */
-export function formatPageNumber(footerAttrs: Record<string, string>, pageNumber: number, totalPages: number): string {
-  const prefix = footerAttrs["pageNumber-foreStr"] ?? "";
-  const separator = footerAttrs["pageNumber-seperator"];
-  return `${prefix}${pageNumber}${separator ? `${separator}${totalPages}` : ""}`;
 }
 
 /** Belge modelinden, tarayıcıda seçilebilir metinli bir PDF üretir. */
@@ -359,14 +375,16 @@ export async function loadHeaderFonts(docModel: DocModel, fontBase: string): Pro
     if (block.kind === "paragraph") return [block];
     return block.kind === "table" ? block.rows.flatMap((row) => row.cells.flatMap((cell) => cell.paragraphs)) : [];
   });
-  const runs = paragraphs.flatMap((paragraph) => paragraph.inlines.flatMap((inline) => (inline.kind === "lineBreak" ? [] : [inline.style])));
+  const runs = paragraphs.flatMap((paragraph) => paragraph.inlines.flatMap((inline) => (inline.kind === "text" || inline.kind === "tab" ? [inline.style] : [])));
   await Promise.all(
-    [{}, ...runs].map((style: InlineStyle) =>
-      Font.load({
-        fontFamily: isSans(style.fontFamily) ? SANS : SERIF,
-        fontWeight: style.bold ? 700 : 400,
-        fontStyle: style.italic ? "italic" : "normal",
-      }),
+    [{}, ...runs].flatMap((style: InlineStyle) =>
+      [isSans(style.fontFamily) ? SANS : SERIF, SYMBOLS].map((fontFamily) =>
+        Font.load({
+          fontFamily,
+          fontWeight: style.bold ? 700 : 400,
+          fontStyle: style.italic ? "italic" : "normal",
+        }),
+      ),
     ),
   );
 }

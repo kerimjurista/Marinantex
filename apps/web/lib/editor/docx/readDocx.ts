@@ -335,6 +335,12 @@ class DocxReader {
     let hasOther = false;
     const flush = () => {
       if (!inlines.length && hasOther) return;
+      const [only] = inlines;
+      if (only?.kind === "image" && inlines.length === 1) {
+        blocks.push({ ...only, alignment });
+        inlines = [];
+        return;
+      }
       blocks.push({
         kind: "paragraph",
         alignment,
@@ -406,6 +412,11 @@ class DocxReader {
           case "w:object": {
             const boxes = findAll(child, "w:txbxContent");
             const image = this.picture(child, relations, alignment);
+            if (image && !boxes.length && findAll(child, "wp:inline").length) {
+              const { alignment: _, ...inline } = image;
+              inlines.push(inline);
+              break;
+            }
             if (image || boxes.length) {
               if (inlines.length) flush();
               hasOther = true;
@@ -496,7 +507,10 @@ class DocxReader {
             this.warnings.add("İç içe tablo düz metne çevrildi.");
             return block.rows.flatMap((inner) => inner.cells.flatMap((item) => item.paragraphs));
           }
-          if (block.kind === "image") this.warnings.add("Tablo hücresindeki görsel aktarılamadı.");
+          if (block.kind === "image") {
+            const { alignment, ...inline } = block;
+            return [{ ...emptyParagraph(), alignment, inlines: [inline], preserveEmpty: false }];
+          }
           return [];
         });
         const cell: TableCellNode = {
