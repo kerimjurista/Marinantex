@@ -261,7 +261,7 @@ export function SimpleToolbar(props: SimpleToolbarProps) {
         </select>
         <select
           aria-label="Yazı tipi"
-          className={`w-36 ${SELECT_CLASS}`}
+          className={`w-[8.5rem] ${SELECT_CLASS}`}
           disabled={disabled}
           value={family}
           onChange={(event) => run().setFontFamily(event.target.value).run()}
@@ -300,7 +300,7 @@ export function SimpleToolbar(props: SimpleToolbarProps) {
         <select
           aria-label="Satır aralığı"
           title="Satır aralığı"
-          className={`w-14 ${SELECT_CLASS}`}
+          className={`w-[3.25rem] ${SELECT_CLASS}`}
           disabled={disabled}
           value={props.lineHeight}
           onChange={(event) => props.onLineHeight(event.target.value)}
