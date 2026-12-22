@@ -7,3 +7,5 @@ export * from "./readZip";
 export * from "./types";
 export * from "./validateUdf";
 export * from "./xmlBuilder";
+export * from "./units";
+export * from "./xmlParser";

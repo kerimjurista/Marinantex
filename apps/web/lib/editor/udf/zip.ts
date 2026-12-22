@@ -54,6 +54,9 @@ function writeUInt32LE(target: Uint8Array, offset: number, value: number) {
   target[offset + 3] = (value >>> 24) & 0xff;
 }
 
+// Sıfır tarih geçersiz bir ay ve gün demektir; sabit tarih çıktıyı tekrarlanabilir tutar.
+const DOS_DATE_1980_01_01 = 0x21;
+
 function localFileHeaderLength(nameLength: number): number {
   return 30 + nameLength;
 }
@@ -106,7 +109,7 @@ export function buildZipArchive(entries: ZipEntry[]): Uint8Array {
     writeUInt16LE(output, cursor + 6, 0);
     writeUInt16LE(output, cursor + 8, 0);
     writeUInt16LE(output, cursor + 10, 0);
-    writeUInt16LE(output, cursor + 12, 0);
+    writeUInt16LE(output, cursor + 12, DOS_DATE_1980_01_01);
     writeUInt32LE(output, cursor + 14, entry.crc32);
     writeUInt32LE(output, cursor + 18, entry.dataBytes.length);
     writeUInt32LE(output, cursor + 22, entry.dataBytes.length);
@@ -128,7 +131,7 @@ export function buildZipArchive(entries: ZipEntry[]): Uint8Array {
     writeUInt16LE(output, cursor + 8, 0);
     writeUInt16LE(output, cursor + 10, 0);
     writeUInt16LE(output, cursor + 12, 0);
-    writeUInt16LE(output, cursor + 14, 0);
+    writeUInt16LE(output, cursor + 14, DOS_DATE_1980_01_01);
     writeUInt32LE(output, cursor + 16, entry.crc32);
     writeUInt32LE(output, cursor + 20, entry.dataBytes.length);
     writeUInt32LE(output, cursor + 24, entry.dataBytes.length);

@@ -18,6 +18,7 @@ const DIRECT_ROUTES = new Set<string>([
   // '/tools/senecea',
   '/tools/kaynak-ictihat-arama',
   '/tools/dilekce-sihirbazi',
+  '/tools/udf',
   '/tools/calculator/execution',
   '/tools/calculator/interest',
   '/tools/calculator/smm',

@@ -10,6 +10,22 @@ This integration adds three new actions to the existing `editor` page:
 
 The editor core model is unchanged. UDF support is implemented as a separate adapter layer.
 
+A separate page, `/tools/udf` (`components/tools/udf-workspace.tsx`), opens and writes UDF files, converts them to PDF in the browser and saves them to a case.
+
+## File format
+
+A UYAP `.udf` file is a ZIP archive. `content.xml` has a `template` root:
+
+- `content`: the whole text in one CDATA block. Order is header, body, footer, and every paragraph ends with `\n`.
+- `elements`: paragraphs, tables, `header` and `footer`. Runs point into the text with `startOffset` and `length`.
+- `properties/pageFormat`: page margins in points.
+- `styles`: named styles that runs and paragraphs inherit through `resolver`.
+- `sign.sgn`, when present, is the electronic signature. Signed files open read-only, and an edited copy is unsigned.
+
+UYAP compresses entries and writes their sizes after the data, so `openZip` reads the central directory. Files made by older versions of this app (`udfContent` root) can still be opened, but are no longer written.
+
+`borderNone` tables, landscape pages, page breaks and images follow public descriptions of the format. They have not been checked against files saved by UYAP Editör.
+
 ## Integration point in editor page
 
 Main UI integration is done in:
@@ -32,6 +48,11 @@ The existing toolbar and export/menu behavior remain in place. New actions are a
 - `apps/web/lib/editor/udf/font-normalization.ts`
 - `apps/web/lib/editor/udf/mapEditorToDocModel.ts`
 - `apps/web/lib/editor/udf/importUdf.ts`
+- `apps/web/lib/editor/udf/readZip.ts`
+- `apps/web/lib/editor/udf/xmlParser.ts`
+- `apps/web/lib/editor/udf/readTemplate.ts`
+- `apps/web/lib/editor/udf/renderPdf.tsx`
+- `apps/web/lib/editor/udf/units.ts`
 - `apps/web/lib/editor/udf/xmlBuilder.ts`
 - `apps/web/lib/editor/udf/zip.ts`
 - `apps/web/lib/editor/udf/exportUdf.ts`
@@ -45,15 +66,16 @@ The existing toolbar and export/menu behavior remain in place. New actions are a
 - `apps/web/lib/editor/clipboard/copyInternalUdfFragment.ts`
 - `apps/web/lib/editor/clipboard/copyUyapCompatible.ts`
 - `apps/web/lib/editor/clipboard/pasteInternalUdfFragment.ts`
+- `apps/web/lib/editor/clipboard/cleanPastedHtml.ts`
 
 ## How `UDF indir` works
 
 1. Read editor internal JSON (`editor.getJSON()`).
 2. Convert JSON to `DocModel`.
 3. Normalize fonts and collect compatibility warnings.
-4. Build `content.xml` with a global content buffer and offset references.
-5. Run structural validation on generated XML/ZIP (`validateUdfContentXml`, `validateUdfArchive`).
-6. Package files as ZIP (`content.xml`, `document.xml`, `META-INF/manifest.xml`, `manifest.json`, `warnings.txt`).
+4. Build `content.xml` in the UYAP `template` structure.
+5. Run structural validation on generated XML (`validateUdfContentXml`).
+6. Package files as ZIP (`content.xml` only).
 7. Download with `.udf` extension.
 
 ## How `UDF iç kopyala` works
@@ -104,7 +126,9 @@ This mode is intentionally best-effort, not strict round-trip fidelity.
 
 ## Degraded/unsupported behaviors
 
-- Nested tables are flattened to text fallback with warning.
+- A table that only wraps another table is removed and the inner table is kept, with a warning. Other nested tables become text, with a warning.
+- Automatic list numbers become plain text.
+- A letterhead read from a file is kept in the output but cannot be edited.
 - Complex row/col spans are exported with degradation warnings.
 - Unknown fonts are normalized to safe fallback.
 - Complex advanced border combinations are simplified.

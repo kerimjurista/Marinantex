@@ -1,6 +1,8 @@
 import type { JSONContent } from "@tiptap/react";
-import { readStoredZipEntryMap } from "./readZip";
+import { openZip } from "./readZip";
+import { readUyapTemplate } from "./readTemplate";
 import type {
+  BlockNode,
   DocAlignment,
   DocModel,
   DocWarning,
@@ -12,109 +14,9 @@ import type {
   TableRowNode,
 } from "./types";
 import { EMPTY_PARAGRAPH_PLACEHOLDER } from "./xmlBuilder";
+import { childrenByName, firstChild, parseXml, type XmlNode } from "./xmlParser";
 
 const MAX_UDF_FILE_BYTES = 16 * 1024 * 1024;
-
-interface XmlNode {
-  name: string;
-  attrs: Record<string, string>;
-  children: XmlNode[];
-  textContent: string;
-}
-
-function decodeXmlEntities(value: string): string {
-  return value
-    .replaceAll("&lt;", "<")
-    .replaceAll("&gt;", ">")
-    .replaceAll("&quot;", '"')
-    .replaceAll("&apos;", "'")
-    .replaceAll("&#39;", "'")
-    .replaceAll("&amp;", "&");
-}
-
-function parseAttrs(raw: string): Record<string, string> {
-  const attrs: Record<string, string> = {};
-  const attrRegex = /([a-zA-Z_][a-zA-Z0-9_-]*)="([^"]*)"/g;
-  let match: RegExpExecArray | null = attrRegex.exec(raw);
-  while (match) {
-    const key = match[1] ?? "";
-    const value = match[2] ?? "";
-    attrs[key] = decodeXmlEntities(value);
-    match = attrRegex.exec(raw);
-  }
-  return attrs;
-}
-
-function parseXmlTree(xml: string): XmlNode {
-  const root: XmlNode = {
-    name: "__root__",
-    attrs: {},
-    children: [],
-    textContent: "",
-  };
-  const stack: XmlNode[] = [root];
-  const tokenRegex = /<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<\/?[a-zA-Z0-9:_-]+(?:\s+[^<>]*?)?\s*\/?>|[^<]+/g;
-  let tokenMatch: RegExpExecArray | null = tokenRegex.exec(xml);
-
-  while (tokenMatch) {
-    const token = tokenMatch[0] ?? "";
-    const current = stack[stack.length - 1] ?? root;
-
-    if (token.startsWith("<?") || token.startsWith("<!--")) {
-      tokenMatch = tokenRegex.exec(xml);
-      continue;
-    }
-
-    if (token.startsWith("</")) {
-      const closeMatch = /^<\/\s*([a-zA-Z0-9:_-]+)\s*>$/.exec(token);
-      if (closeMatch) {
-        const closeName = closeMatch[1] ?? "";
-        while (stack.length > 1) {
-          const node = stack.pop();
-          if (node?.name === closeName) {
-            break;
-          }
-        }
-      }
-      tokenMatch = tokenRegex.exec(xml);
-      continue;
-    }
-
-    if (token.startsWith("<")) {
-      const selfClosing = token.endsWith("/>");
-      const openMatch = /^<\s*([a-zA-Z0-9:_-]+)([\s\S]*?)\/?>$/.exec(token);
-      if (openMatch) {
-        const name = openMatch[1] ?? "";
-        const rawAttrs = openMatch[2] ?? "";
-        const node: XmlNode = {
-          name,
-          attrs: parseAttrs(rawAttrs),
-          children: [],
-          textContent: "",
-        };
-        current.children.push(node);
-        if (!selfClosing) {
-          stack.push(node);
-        }
-      }
-      tokenMatch = tokenRegex.exec(xml);
-      continue;
-    }
-
-    current.textContent += token;
-    tokenMatch = tokenRegex.exec(xml);
-  }
-
-  return root;
-}
-
-function firstChild(node: XmlNode, name: string): XmlNode | null {
-  return node.children.find((child) => child.name === name) ?? null;
-}
-
-function childrenByName(node: XmlNode, name: string): XmlNode[] {
-  return node.children.filter((child) => child.name === name);
-}
 
 function parseAlignment(raw?: string): DocAlignment {
   if (raw === "center" || raw === "right" || raw === "justify") {
@@ -163,11 +65,11 @@ function sliceByOffset(
   const startOffset = parsePositiveInt(attrs.startOffset, -1);
   const length = parsePositiveInt(attrs.length, -1);
   if (startOffset < 0 || length <= 0) {
-    warnings.push(`${path}: startOffset/length gecersiz, inline atlandi.`);
+    warnings.push(`${path}: metin konumu geçersiz, bölüm atlandı.`);
     return "";
   }
   if (startOffset + length > buffer.length) {
-    warnings.push(`${path}: referans contentBuffer sinirini asiyor, inline kirpildi.`);
+    warnings.push(`${path}: metin konumu belge sınırını aşıyor, bölüm kırpıldı.`);
     return buffer.slice(Math.max(0, startOffset), Math.min(buffer.length, startOffset + length));
   }
   return buffer.slice(startOffset, startOffset + length);
@@ -193,7 +95,7 @@ function parseParagraphNode(
     if (inlineNode.name === "tab") {
       const value = sliceByOffset(buffer, inlineNode.attrs, warnings, inlinePath);
       if (value !== "\t") {
-        warnings.push(`${inlinePath}: tab referansi '\\t' degeri gostermuyor.`);
+        warnings.push(`${inlinePath}: sekme konumu hatalı.`);
       }
       inlines.push({
         kind: "tab",
@@ -219,7 +121,7 @@ function parseParagraphNode(
       return;
     }
 
-    warnings.push(`${inlinePath}: desteklenmeyen inline '${inlineNode.name}' atlandi.`);
+    warnings.push(`${inlinePath}: desteklenmeyen öğe '${inlineNode.name}' atlandı.`);
   });
 
   return {
@@ -296,43 +198,16 @@ function warningCodeFromString(raw: string): DocWarning["code"] {
     : "UNSUPPORTED_BLOCK";
 }
 
-function toDocModelFromUdfXml(contentXml: string): {
+/** Uygulamanın eski sürümlerinde indirilen, UYAP'a özgü olmayan UDF dosyalarını okur. */
+function readLegacyDocument(udfContent: XmlNode): {
   docModel: DocModel;
   parserWarnings: string[];
 } {
   const parserWarnings: string[] = [];
-  const tree = parseXmlTree(contentXml);
-  const udfContent = firstChild(tree, "udfContent");
-
-  if (!udfContent) {
-    return {
-      docModel: {
-        schemaVersion: 1,
-        blocks: [
-          {
-            kind: "paragraph",
-            alignment: "left",
-            inlines: [],
-            preserveEmpty: true,
-            sourceNodeType: "udf-import-fallback",
-          },
-        ],
-        warnings: [
-          {
-            code: "EMPTY_DOCUMENT",
-            message: "udfContent bulunamadı, boş belge oluşturuldu.",
-            path: "udfContent",
-          },
-        ],
-      },
-      parserWarnings: ["udfContent root tag bulunamadı."],
-    };
-  }
-
   const contentBufferNode = firstChild(udfContent, "contentBuffer");
   const bodyNode = firstChild(udfContent, "body");
   const warningsNode = firstChild(udfContent, "warnings");
-  const buffer = decodeXmlEntities(contentBufferNode?.textContent ?? "");
+  const buffer = contentBufferNode?.textContent ?? "";
   const blocks: Array<ParagraphNode | TableNode> = [];
   (bodyNode?.children ?? []).forEach((blockNode, index) => {
     const path = `body/block/${index}`;
@@ -344,14 +219,14 @@ function toDocModelFromUdfXml(contentXml: string): {
       blocks.push(parseTableNode(blockNode, buffer, parserWarnings, path));
       return;
     }
-    parserWarnings.push(`${path}: desteklenmeyen block '${blockNode.name}' atlandi.`);
+    parserWarnings.push(`${path}: desteklenmeyen bölüm '${blockNode.name}' atlandı.`);
   });
 
   const warningNodes = warningsNode ? childrenByName(warningsNode, "warning") : [];
   const warnings: DocWarning[] = warningNodes.map((warningNode) => ({
     code: warningCodeFromString(warningNode.attrs.code ?? ""),
     path: warningNode.attrs.path ?? "warnings",
-    message: decodeXmlEntities(warningNode.textContent || ""),
+    message: warningNode.textContent,
   }));
 
   const normalizedBlocks = blocks.length
@@ -384,7 +259,10 @@ function marksFromStyle(style: InlineStyle): Array<{ type: string; attrs?: Recor
     textStyleAttrs.fontFamily = style.fontFamily;
   }
   if (typeof style.fontSize === "number" && Number.isFinite(style.fontSize)) {
-    textStyleAttrs.fontSize = `${Math.round(style.fontSize)}px`;
+    textStyleAttrs.fontSize = `${style.fontSize}px`;
+  }
+  if (style.color) {
+    textStyleAttrs.color = style.color;
   }
   if (Object.keys(textStyleAttrs).length) {
     marks.push({
@@ -401,6 +279,18 @@ function marksFromStyle(style: InlineStyle): Array<{ type: string; attrs?: Recor
   }
   if (style.underline) {
     marks.push({ type: "underline" });
+  }
+  if (style.strike) {
+    marks.push({ type: "strike" });
+  }
+  if (style.subscript) {
+    marks.push({ type: "subscript" });
+  }
+  if (style.superscript) {
+    marks.push({ type: "superscript" });
+  }
+  if (style.background) {
+    marks.push({ type: "highlight", attrs: { color: style.background } });
   }
 
   return marks;
@@ -431,12 +321,18 @@ function paragraphToTiptapNode(paragraph: ParagraphNode): JSONContent {
     });
   });
 
-  const attrs =
-    paragraph.alignment !== "left"
-      ? {
-          textAlign: paragraph.alignment,
-        }
-      : undefined;
+  const px = (value: number | undefined) => (value ? `${value}px` : undefined);
+  const layout = {
+    textAlign: paragraph.alignment !== "left" ? paragraph.alignment : undefined,
+    marginLeft: px(paragraph.indentLeft),
+    textIndent: px(paragraph.firstLineIndent),
+    tabStops: paragraph.tabStops,
+    marginTop: px(paragraph.spaceBefore),
+    marginBottom: px(paragraph.spaceAfter),
+    lineHeight: paragraph.lineHeight ? String(paragraph.lineHeight) : undefined,
+  };
+  const entries = Object.entries(layout).filter(([, value]) => value !== undefined);
+  const attrs = entries.length ? Object.fromEntries(entries) : undefined;
 
   return {
     type: "paragraph",
@@ -448,67 +344,107 @@ function paragraphToTiptapNode(paragraph: ParagraphNode): JSONContent {
 function tableToTiptapNode(table: TableNode): JSONContent {
   return {
     type: "table",
+    ...(table.border === "none" ? { attrs: { tableStyle: "borderless" } } : {}),
     content: table.rows.map((row) => ({
       type: "tableRow",
-      content: row.cells.map((cell) => ({
-        type: "tableCell",
-        ...(cell.colSpan > 1 || cell.rowSpan > 1
-          ? {
-              attrs: {
-                colspan: cell.colSpan,
-                rowspan: cell.rowSpan,
-              },
-            }
-          : {}),
-        content: cell.paragraphs.map((paragraph) => paragraphToTiptapNode(paragraph)),
-      })),
+      content: row.cells.map((cell, cellIndex) => {
+        const width = cell.colSpan === 1 ? table.columnWidths?.[cellIndex] : undefined;
+        const attrs = {
+          ...(cell.colSpan > 1 ? { colspan: cell.colSpan } : {}),
+          ...(cell.rowSpan > 1 ? { rowspan: cell.rowSpan } : {}),
+          ...(width ? { colwidth: [width] } : {}),
+        };
+        return {
+          type: "tableCell",
+          ...(Object.keys(attrs).length ? { attrs } : {}),
+          content: cell.paragraphs.map(paragraphToTiptapNode),
+        };
+      }),
     })),
   };
 }
 
-function docModelToEditorJson(docModel: DocModel): JSONContent {
-  const content: JSONContent[] = docModel.blocks.map((block) =>
-    block.kind === "paragraph" ? paragraphToTiptapNode(block) : tableToTiptapNode(block),
-  );
+function blockToTiptapNode(block: BlockNode): JSONContent {
+  if (block.kind === "paragraph") return paragraphToTiptapNode(block);
+  if (block.kind === "table") return tableToTiptapNode(block);
+  if (block.kind === "pageBreak") return { type: "horizontalRule" };
+  return {
+    type: "image",
+    attrs: {
+      src: `data:${block.mime};base64,${block.base64}`,
+      align: block.alignment === "justify" ? "left" : block.alignment,
+    },
+  };
+}
 
+function docModelToEditorJson(docModel: DocModel): JSONContent {
+  const { page } = docModel;
+  const pageMeta = page && {
+    headerText: page.headerText,
+    footerText: page.footerText,
+    showPageNumbers: page.showPageNumbers,
+    pageOrientation: page.orientation,
+    pageMarginPreset: page.marginPreset,
+  };
   return {
     type: "doc",
-    content,
+    content: docModel.blocks.map(blockToTiptapNode),
+    ...(pageMeta ? { pageMeta } : {}),
+    ...(docModel.source ? { udfSource: docModel.source } : {}),
   };
 }
 
 export interface ImportedUdfDocument {
   docModel: DocModel;
+  /** Kökteki `pageMeta` editörün sayfa ayarlarını, `udfSource` ise antet biçimini taşır. */
   editorJson: JSONContent;
   parserWarnings: string[];
   sourceEntry: "content.xml" | "document.xml";
+  /** Dosyada elektronik imza var; düzenlenen kopya imzasız olur. */
+  signed: boolean;
 }
 
-export function importUdfArchive(archive: Uint8Array): ImportedUdfDocument {
-  const entries = readStoredZipEntryMap(archive);
-  const sourceEntry = entries["content.xml"] ? "content.xml" : "document.xml";
-  const sourceBuffer = entries[sourceEntry];
-  if (!sourceBuffer) {
-    throw new Error("UDF arşivinde content.xml veya document.xml bulunamadı.");
+function decodeXmlBytes(bytes: Uint8Array): string {
+  const head = new TextDecoder("latin1").decode(bytes.subarray(0, 200));
+  const encoding = /<\?xml[^>]*encoding\s*=\s*["']([\w-]+)["']/i.exec(head)?.[1] ?? "utf-8";
+  try {
+    return new TextDecoder(encoding).decode(bytes);
+  } catch {
+    return new TextDecoder().decode(bytes);
+  }
+}
+
+export async function importUdfArchive(archive: Uint8Array): Promise<ImportedUdfDocument> {
+  const zip = openZip(archive);
+  const sourceEntry = zip.names.includes("content.xml") ? "content.xml" : "document.xml";
+  const source = await zip.read(sourceEntry);
+  if (!source) {
+    throw new Error("Bu dosyada UDF içeriği bulunamadı.");
   }
 
-  const contentXml = new TextDecoder().decode(sourceBuffer);
-  const parsed = toDocModelFromUdfXml(contentXml);
+  const tree = parseXml(decodeXmlBytes(source));
+  const template = firstChild(tree, "template");
+  const legacy = firstChild(tree, "udfContent");
+  if (!template && !legacy) {
+    throw new Error("Bu UDF dosyasının yapısı tanınmadı.");
+  }
+  const parsed = template ? readUyapTemplate(template) : readLegacyDocument(legacy as XmlNode);
 
   return {
     docModel: parsed.docModel,
     editorJson: docModelToEditorJson(parsed.docModel),
     parserWarnings: parsed.parserWarnings,
     sourceEntry,
+    signed: zip.names.some((name) => name.toLowerCase().endsWith(".sgn")),
   };
 }
 
 export async function importUdfFile(file: File): Promise<ImportedUdfDocument> {
   if (file.size <= 0) {
-    throw new Error("UDF dosyasi boş.");
+    throw new Error("UDF dosyası boş.");
   }
   if (file.size > MAX_UDF_FILE_BYTES) {
-    throw new Error(`UDF dosyasi çok buyuk (>${MAX_UDF_FILE_BYTES} byte).`);
+    throw new Error(`UDF dosyası çok büyük. En fazla ${MAX_UDF_FILE_BYTES / 1024 / 1024} MB açılabilir.`);
   }
   const buffer = new Uint8Array(await file.arrayBuffer());
   return importUdfArchive(buffer);

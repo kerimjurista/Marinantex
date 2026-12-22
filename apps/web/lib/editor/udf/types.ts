@@ -8,6 +8,13 @@ export interface InlineStyle {
   bold?: boolean;
   italic?: boolean;
   underline?: boolean;
+  strike?: boolean;
+  subscript?: boolean;
+  superscript?: boolean;
+  /** #rrggbb */
+  color?: string;
+  /** #rrggbb */
+  background?: string;
 }
 
 export interface TextInline {
@@ -33,6 +40,16 @@ export interface ParagraphNode {
   inlines: InlineNode[];
   preserveEmpty: boolean;
   sourceNodeType: string;
+  /** Ölçüler piksel cinsindendir. */
+  indentLeft?: number;
+  /** Eksi değer asılı girintidir: ilk satır diğerlerinden solda başlar. */
+  firstLineIndent?: number;
+  /** UDF'deki sekme durakları, "konum:hizalama:dolgu" listesi (pt). */
+  tabStops?: string;
+  spaceBefore?: number;
+  spaceAfter?: number;
+  /** Satır aralığı çarpanı; 1 tek aralıktır. */
+  lineHeight?: number;
 }
 
 export interface TableCellNode {
@@ -49,11 +66,33 @@ export interface TableRowNode {
 
 export interface TableNode {
   kind: "table";
-  border: "single";
+  border: "single" | "none";
   rows: TableRowNode[];
+  /** Sütunların birbirine göre genişlikleri. */
+  columnWidths?: number[];
 }
 
-export type BlockNode = ParagraphNode | TableNode;
+export interface ImageNode {
+  kind: "image";
+  alignment: DocAlignment;
+  mime: "image/png" | "image/jpeg" | "image/gif";
+  base64: string;
+  widthPercent?: number;
+}
+
+export interface PageBreakNode {
+  kind: "pageBreak";
+}
+
+export type BlockNode = ParagraphNode | TableNode | ImageNode | PageBreakNode;
+
+export interface DocPage {
+  orientation: "portrait" | "landscape";
+  marginPreset: "normal" | "narrow" | "wide";
+  headerText: string;
+  footerText: string;
+  showPageNumbers: boolean;
+}
 
 export interface DocWarning {
   code:
@@ -62,15 +101,39 @@ export interface DocWarning {
     | "UNSUPPORTED_TABLE_NESTING"
     | "TABLE_SPAN_DEGRADED"
     | "FONT_FALLBACK"
-    | "EMPTY_DOCUMENT";
+    | "EMPTY_DOCUMENT"
+    | "PAGE_ORIENTATION"
+    | "PAGE_BREAK_DROPPED"
+    | "IMAGE_SIZE"
+    | "FOOTNOTE_INLINED"
+    | "SIGNATURE_REMOVED";
   message: string;
   path: string;
+}
+
+export interface UdfPagePart {
+  attrs: Record<string, string>;
+  blocks: BlockNode[];
+}
+
+/**
+ * Editörün gösteremediği ama UDF'ye geri yazılması gereken bölümler: antetin
+ * biçimi, tam kenar boşlukları ve sayfa numarası ayarları.
+ */
+export interface UdfSource {
+  pageFormat: Record<string, string>;
+  header?: UdfPagePart;
+  footer?: UdfPagePart;
+  /** Dosya açıldığında editöre verilen sadeleştirilmiş ayarlar. */
+  page: DocPage;
 }
 
 export interface DocModel {
   schemaVersion: 1;
   blocks: BlockNode[];
   warnings: DocWarning[];
+  page?: DocPage;
+  source?: UdfSource;
 }
 
 export interface SelectionSnapshot {

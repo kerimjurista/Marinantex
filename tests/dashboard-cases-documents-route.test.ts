@@ -24,11 +24,12 @@ vi.mock('@/lib/dashboard/audit', () => ({
 }));
 
 import { POST } from '@/app/api/dashboard/cases/documents/route';
+import { uyapContentXml, zipLikeUyap } from './fixtures/uyap-udf';
 
-function buildUploadRequest(fileName: string, mimeType: string) {
+function buildUploadRequest(fileName: string, mimeType: string, content = new Uint8Array([1, 2, 3])) {
   const formData = new FormData();
   formData.set('caseId', '11111111-1111-4111-8111-111111111111');
-  formData.set('file', new File([new Uint8Array([1, 2, 3])], fileName, { type: mimeType }));
+  formData.set('file', new File([new Uint8Array(content)], fileName, { type: mimeType }));
   return new Request('http://localhost/api/dashboard/cases/documents', {
     method: 'POST',
     body: formData,
@@ -121,5 +122,39 @@ describe('POST /api/dashboard/cases/documents', () => {
     expect(payload.document?.id).toBe('doc-1');
     expect(payload.document?.fileName).toBe('proof.pdf');
     expect(mocked.logDashboardAudit).toHaveBeenCalled();
+  });
+
+  it.each(['', 'application/octet-stream', 'application/zip'])('accepts a UYAP file sent as "%s"', async (mimeType) => {
+    mocked.requireInternalOfficeUser.mockResolvedValue({ ok: true, userId: 'actor-user', role: 'lawyer' });
+    mocked.canAccessCase.mockResolvedValue(true);
+    const documentInsert = buildDocumentInsertChain({ data: { id: 'doc-2', file_name: 'dilekce.udf' }, error: null });
+    const timelineInsert = { insert: vi.fn().mockResolvedValue({ error: null }) };
+    mocked.createAdminClient.mockReturnValue({
+      from: vi.fn().mockReturnValueOnce(documentInsert).mockReturnValueOnce(timelineInsert),
+    });
+    const archive = zipLikeUyap({ 'content.xml': uyapContentXml().xml });
+
+    const response = await POST(buildUploadRequest('dilekce.udf', mimeType, archive));
+
+    expect(response.status).toBe(200);
+    expect(documentInsert.insert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mime_type: 'application/octet-stream',
+        content_base64: Buffer.from(archive).toString('base64'),
+      }),
+    );
+  });
+
+  it('rejects a file that only has the udf extension', async () => {
+    mocked.requireInternalOfficeUser.mockResolvedValue({ ok: true, userId: 'actor-user', role: 'lawyer' });
+    mocked.canAccessCase.mockResolvedValue(true);
+    const admin = { from: vi.fn() };
+    mocked.createAdminClient.mockReturnValue(admin);
+
+    const response = await POST(buildUploadRequest('dilekce.udf', 'application/octet-stream'));
+
+    expect(response.status).toBe(400);
+    expect(((await response.json()) as { error?: string }).error).toContain('UYAP yapısında değil');
+    expect(admin.from).not.toHaveBeenCalled();
   });
 });

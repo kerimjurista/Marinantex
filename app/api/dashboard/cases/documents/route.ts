@@ -3,6 +3,7 @@ import { requireInternalOfficeUser } from '@/lib/office/team-access';
 import { createAdminClient } from '@/utils/supabase/admin';
 import { canAccessCase } from '@/lib/dashboard/access';
 import { logDashboardAudit } from '@/lib/dashboard/audit';
+import { validateUdfArchive } from '@/apps/web/lib/editor/udf/validateUdf';
 
 const listQuerySchema = z.object({
   caseId: z.string().uuid(),
@@ -21,7 +22,7 @@ const ALLOWED_MIME_TYPES = new Set([
   'image/png',
 ]);
 
-const ALLOWED_EXTENSIONS = new Set(['pdf', 'docx', 'xlsx', 'jpg', 'jpeg', 'png']);
+const ALLOWED_EXTENSIONS = new Set(['pdf', 'docx', 'udf', 'xlsx', 'jpg', 'jpeg', 'png']);
 
 function toFileExtension(fileName: string): string {
   const parts = fileName.split('.');
@@ -118,12 +119,13 @@ export async function POST(request: Request) {
 
   const extension = toFileExtension(fileEntry.name);
   const mimeType = (fileEntry.type || '').toLowerCase();
-  const hasAllowedMimeType = ALLOWED_MIME_TYPES.has(mimeType);
+  // UDF'nin tanımlı bir MIME türü yok; tarayıcılar farklı değerler gönderir. İçeriği aşağıda doğrulanır.
+  const hasAllowedMimeType = extension === 'udf' || ALLOWED_MIME_TYPES.has(mimeType);
   const hasAllowedExtension = ALLOWED_EXTENSIONS.has(extension);
 
   if (!hasAllowedExtension || (mimeType.length > 0 && !hasAllowedMimeType)) {
     return Response.json({
-      error: 'Desteklenmeyen dosya formati. Desteklenenler: PDF, DOCX, XLSX, JPG, PNG.',
+      error: 'Desteklenmeyen dosya formati. Desteklenenler: PDF, DOCX, UDF, XLSX, JPG, PNG.',
     }, { status: 400 });
   }
 
@@ -137,6 +139,12 @@ export async function POST(request: Request) {
     return Response.json({ error: 'Dosya boyutu 20MB sinirini asiyor.' }, { status: 400 });
   }
 
+  if (extension === 'udf' && !(await validateUdfArchive(fileBuffer)).ok) {
+    return Response.json({
+      error: 'Bu UDF dosyası bozuk veya UYAP yapısında değil. UDF Editörü’nde açıp yeniden indirin.',
+    }, { status: 400 });
+  }
+
   const fileName = normalizeFileName(fileEntry.name || 'document');
   const contentBase64 = fileBuffer.toString('base64');
 
@@ -145,7 +153,7 @@ export async function POST(request: Request) {
     .insert({
       case_id: caseId,
       file_name: fileName,
-      mime_type: mimeType || 'application/octet-stream',
+      mime_type: extension === 'udf' ? 'application/octet-stream' : mimeType || 'application/octet-stream',
       file_size: fileBuffer.length,
       content_base64: contentBase64,
       uploaded_by: access.userId,

@@ -743,14 +743,21 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
     popup.print();
   }
 
-  async function exportFile(kind: 'pdf' | 'docx') {
+  async function exportFile(kind: 'pdf' | 'docx' | 'udf') {
     if (!displayedDraftText.trim() || busyExport) return;
     setBusyExport(true);
     try {
       let blob: Blob;
+      let warnings: string[] = [];
       if (kind === 'pdf') {
         const { createPetitionPdf } = await import('@/lib/petition-wizard/export');
         blob = await createPetitionPdf(documentTitle, displayedDraftText);
+      } else if (kind === 'udf') {
+        const { exportUdfFromEditorJson, uniqueWarningMessages } = await import('@/apps/web/lib/editor/udf');
+        const udf = exportUdfFromEditorJson(editorInitialContent);
+        if (!udf.validation.ok) throw new Error('UDF doğrulanamadı.');
+        blob = new Blob([new Uint8Array(udf.archive)], { type: 'application/octet-stream' });
+        warnings = uniqueWarningMessages(udf.warnings);
       } else {
         const { Document, Packer, Paragraph } = await import('docx');
         blob = await Packer.toBlob(
@@ -765,7 +772,7 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
       link.download = (documentTitle.trim() || 'Dilekçe') + '.' + kind;
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 30000);
-      setActionMessage('İndirme başlatıldı.');
+      setActionMessage(['İndirme başlatıldı.', ...warnings].join(' '));
     } catch {
       setActionMessage('Dosya oluşturulamadı. Lütfen tekrar deneyin.');
     } finally {
@@ -1074,6 +1081,15 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
             >
               <Download className="h-4 w-4" />
               PDF indir
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={busyExport || !displayedDraftText.trim()}
+              onClick={() => void exportFile('udf')}
+            >
+              <Download className="h-4 w-4" />
+              UDF indir
             </Button>
             <Button
               variant="outline"

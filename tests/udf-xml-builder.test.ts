@@ -1,10 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { JSONContent } from "@tiptap/react";
 import { mapEditorJsonToDocModel } from "@/apps/web/lib/editor/udf/mapEditorToDocModel";
-import {
-  EMPTY_PARAGRAPH_PLACEHOLDER,
-  buildUdfContentXml,
-} from "@/apps/web/lib/editor/udf/xmlBuilder";
+import { buildUdfContentXml } from "@/apps/web/lib/editor/udf/xmlBuilder";
 import { exportUdfFromEditorJson } from "@/apps/web/lib/editor/udf/exportUdf";
 
 describe("UDF XML builder", () => {
@@ -26,10 +23,10 @@ describe("UDF XML builder", () => {
     const xml = buildUdfContentXml(model);
 
     expect(xml.contentBuffer.includes("Baslik")).toBe(true);
-    expect(xml.contentBuffer.includes(EMPTY_PARAGRAPH_PLACEHOLDER)).toBe(true);
-    expect(xml.contentXml).toContain("<contentBuffer>");
+    // UYAP boş paragrafı yalnızca satır sonu karakteriyle yazar.
+    expect(xml.contentBuffer).toBe("Baslik\n\n\n");
+    expect(xml.contentXml).toContain("<content><![CDATA[");
     expect(xml.contentXml).toContain("startOffset=\"0\"");
-    expect(xml.contentXml).toContain("placeholder=\"1\"");
   });
 
   it("creates a zipped udf archive with required files", () => {
@@ -38,12 +35,10 @@ describe("UDF XML builder", () => {
       content: [{ type: "paragraph", content: [{ type: "text", text: "Deneme" }] }],
     };
 
-    const result = exportUdfFromEditorJson(input, {
-      sourceDocumentId: "doc-1",
-    });
+    const result = exportUdfFromEditorJson(input);
 
     expect(result.archive[0]).toBe(0x50);
     expect(result.archive[1]).toBe(0x4b);
-    expect(result.contentXml).toContain("<udfContent schemaVersion=\"1\">");
+    expect(result.contentXml).toContain('<template format_id="1.8"');
   });
 });
