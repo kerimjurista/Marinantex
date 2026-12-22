@@ -1,5 +1,6 @@
 import {appealLaw,appealDeadline,legalContext} from '@/lib/hukuk-ai/laws';
 import {formatReview} from '@/lib/hukuk-ai/review';
+import {groundPetition} from '@/lib/hukuk-ai/petition-guard';
 import {injection,refusal,localAnswer,threadTitle} from '@/lib/hukuk-ai/guard';
 import { admitsQuestion } from '@/lib/hukuk-ai/rate.server';
 
@@ -332,7 +333,7 @@ export async function POST(req: Request) {
                 history.data?.find((t) => t.state === 'done')?.answer.match(/\S+/g)?.length ?? 0,
                 body.backup && access.nobleraiChoice === true && !doc ? question : null,
               ), signal);
-          result.answer = formatReview(result.answer);
+          result.answer = groundPetition(formatReview(result.answer), writingTask(question, body.mode, !!doc), doc, [question, ...prior.map((t) => t.question)]);
           if(result.answer)send({token:result.answer});
           const payload = {
             ...match,

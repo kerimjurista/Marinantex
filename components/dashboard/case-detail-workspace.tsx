@@ -16,6 +16,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs } from '@/components/ui/tabs';
+import { openInNoblerai } from '@/lib/hukuk-ai/case-documents';
 import { formatDateTR } from '@/lib/date';
 import { PetitionWizard } from '@/components/dashboard/petition-wizard';
 
@@ -527,7 +528,13 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
                           <p className="text-xs text-slate-600">{item.publicRefCode} · {item.mimeType}</p>
                           <p className="text-xs text-slate-500" suppressHydrationWarning>{formatDateTR(item.createdAt)}</p>
                         </div>
-                        <div className="flex gap-2">
+                        <div className="flex flex-wrap gap-2">
+                          <a
+                            href={openInNoblerai(caseId, item.id)}
+                            className="inline-flex h-9 items-center justify-center rounded-md border border-border bg-white px-3 text-xs font-medium text-slate-700 hover:bg-muted"
+                          >
+                            Noblerai’de aç<span className="sr-only">: {item.fileName}</span>
+                          </a>
                           {/\.udf$/i.test(item.fileName) && (
                             <a
                               href={`/tools/udf?caseId=${encodeURIComponent(caseId)}&documentId=${encodeURIComponent(item.id)}`}
@@ -754,7 +761,8 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
       </div>
       <OfficeFile file={data.case} refresh={()=>{void refetch();void refetchTimeline()}}/>
       {!data.case.tags.includes('__lex_trash__')&&<OfficeCaseActions files={[{id:caseId,title:data.case.title}]} status={data.case.status} refresh={()=>{void refetch();void refetchTimeline()}}/>}
-      <Tabs items={tabItems} />
+      {/* Dosya yüklendikten sonra çizilir; adresteki sekme bu yüzden burada okunabilir. */}
+      <Tabs items={tabItems} initial={new URLSearchParams(window.location.search).get('sekme') === 'belgeler' ? 'documents' : undefined} />
     </section>
   );
 }

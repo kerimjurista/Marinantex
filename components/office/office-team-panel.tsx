@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { useFieldErrors } from '@/components/ui/field-errors';
 
 interface OfficeTeamPanelProps {
   activeRole: 'lawyer' | 'assistant';
@@ -148,6 +149,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const problems = useFieldErrors();
   const initialThreadAppliedRef = useRef(false);
 
   const selectedThread = useMemo(
@@ -308,14 +310,17 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
 
   async function handleCreateConversation(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setIsSubmitting(true);
     setStatusMessage(null);
+    if (
+      problems.check({
+        member: composeMode === 'person' && !targetMemberId && 'Bir ekip üyesi seçin.',
+        first: !newMessage.trim() && 'Gönderilecek mesajı yazın.',
+      })
+    )
+      return;
+    setIsSubmitting(true);
 
     try {
-      if (!newMessage.trim()) {
-        setStatusMessage('Gönderilecek mesajı yazın.');
-        return;
-      }
 
       if (composeMode === 'all') {
         const response = await fetch('/api/office/team/broadcast', {
@@ -330,7 +335,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
 
         const payload = (await response.json()) as { error?: string; threadId?: string };
         if (!response.ok) {
-          setStatusMessage(payload.error ?? 'Tüm ofis duyurusu gönderilemedi.');
+          problems.check({ first: payload.error ?? 'Tüm ofis duyurusu gönderilemedi.' });
           return;
         }
 
@@ -340,11 +345,6 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
           await loadThreads();
         }
         setStatusMessage('Duyuru tüm ofise gönderildi.');
-        return;
-      }
-
-      if (composeMode === 'person' && !targetMemberId) {
-        setStatusMessage('Lütfen bir ekip üyesi seçin.');
         return;
       }
 
@@ -367,7 +367,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
 
       const payload = (await response.json()) as { threadId?: string; error?: string };
       if (!response.ok || !payload.threadId) {
-        setStatusMessage(payload.error ?? 'Sohbet oluşturulamadı.');
+        problems.check({ first: payload.error ?? 'Sohbet oluşturulamadı.' });
         return;
       }
 
@@ -391,9 +391,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
   async function handleSendMessage(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (!selectedThreadId || !messageDraft.trim()) {
-      return;
-    }
+    if (!selectedThreadId || problems.check({ reply: !messageDraft.trim() && 'Mesajınızı yazın.' })) return;
 
     setIsSubmitting(true);
     setStatusMessage(null);
@@ -410,7 +408,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
 
       const payload = (await response.json()) as { error?: string };
       if (!response.ok) {
-        setStatusMessage(payload.error ?? 'Mesaj gönderilemedi.');
+        problems.check({ reply: payload.error ?? 'Mesaj gönderilemedi.' });
         return;
       }
 
@@ -739,22 +737,23 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
 
               <form onSubmit={handleSendMessage} className="border-t border-slate-200 p-3">
                 <div className="flex items-center gap-2">
-                  <Input aria-label="Mesaj"
+                  <Input aria-label="Mesaj" {...problems.field('reply')}
                     value={messageDraft}
                     onChange={(event) => setMessageDraft(event.target.value)}
                     placeholder={selectedThreadId ? 'Seçili sohbete mesaj yazın...' : 'Önce sohbet seçin'}
                     disabled={!selectedThreadId || isSubmitting}
                   />
-                  <Button type="submit" disabled={!selectedThreadId || isSubmitting || !messageDraft.trim()}>
+                  <Button type="submit" disabled={!selectedThreadId || isSubmitting}>
                     Gönder
                   </Button>
                 </div>
+                {problems.message('reply')}
               </form>
             </div>
 
             {/* SAĞ PANEL: YENİ SOHBET + EKİP + BİLGİ */}
             <div className="space-y-4">
-              <form onSubmit={handleCreateConversation} className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+              <form noValidate onSubmit={handleCreateConversation} className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3">
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="text-sm font-medium text-slate-800">Yeni Sohbet / Duyuru</p>
@@ -779,7 +778,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
                   </select>
 
                   {composeMode === 'person' ? (
-                    <select aria-label="Alıcı"
+                    <select aria-label="Alıcı" {...problems.field('member')}
                       value={targetMemberId}
                       onChange={(event) => setTargetMemberId(event.target.value)}
                       className="h-10 rounded-md border border-input bg-white px-3 text-sm"
@@ -808,12 +807,15 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
                     />
                   )}
 
-                  <Input aria-label="Mesaj metni"
+                  {composeMode === 'person' && problems.message('member')}
+
+                  <Input aria-label="Mesaj metni" {...problems.field('first')}
                     value={newMessage}
                     onChange={(event) => setNewMessage(event.target.value)}
                     placeholder={composeMode === 'all' ? 'Tüm ofise duyuru mesajı...' : 'İlk mesajınızı yazın...'}
                     required
                   />
+                  {problems.message('first')}
 
                   <Button type="submit" disabled={isSubmitting || isLoading} className="w-full">
                     {isSubmitting ? 'Gönderiliyor...' : 'Sohbet / Duyuru Gönder'}

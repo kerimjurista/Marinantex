@@ -57,6 +57,9 @@ export function PortalDocumentsBrowser() {
   const [downloadState, setDownloadState] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
 
+  const badRange = Boolean(fromDate && toDate && fromDate > toDate);
+  const invalidRange = badRange ? { 'aria-invalid': true, 'aria-describedby': 'portal-tarih-hata' } : {};
+
   const casesQuery = useQuery({
     queryKey: ['portal', 'cases', 'for-doc-filter'],
     queryFn: async () => {
@@ -70,6 +73,7 @@ export function PortalDocumentsBrowser() {
 
   const documentsQuery = useQuery({
     queryKey: ['portal', 'documents', caseId, typeFilter, fromDate, toDate],
+    enabled: !badRange,
     queryFn: async () => {
       const params = new URLSearchParams();
       if (caseId) params.set('caseId', caseId);
@@ -146,21 +150,26 @@ export function PortalDocumentsBrowser() {
 
           <label className="space-y-1 text-sm">
             <span className="text-slate-600">Başlangıç</span>
-            <Input type="date" value={fromDate} onChange={(event) => setFromDate(event.target.value)} />
+            <Input type="date" {...invalidRange} value={fromDate} onChange={(event) => setFromDate(event.target.value)} />
           </label>
 
           <label className="space-y-1 text-sm">
             <span className="text-slate-600">Bitiş</span>
-            <Input type="date" value={toDate} onChange={(event) => setToDate(event.target.value)} />
+            <Input type="date" {...invalidRange} value={toDate} onChange={(event) => setToDate(event.target.value)} />
           </label>
         </div>
 
+        {badRange ? (
+          <p id="portal-tarih-hata" role="alert" className="text-sm font-medium text-red-700">
+            Başlangıç tarihi bitiş tarihinden sonra olamaz.
+          </p>
+        ) : null}
         {casesQuery.isLoading ? <p className="text-sm text-slate-500">Filtreler yükleniyor...</p> : null}
-        {casesQuery.isError ? <p className="text-sm text-orange-700">Dosya filtreleri alınamadı.</p> : null}
+        {casesQuery.isError ? <p role="alert" className="text-sm text-orange-700">Dosya filtreleri alınamadı.</p> : null}
 
         {documentsQuery.isLoading ? <p className="text-sm text-slate-500">Belgeler yükleniyor...</p> : null}
         {documentsQuery.isError ? (
-          <p className="text-sm text-orange-700">
+          <p role="alert" className="text-sm text-orange-700">
             {documentsQuery.error instanceof Error ? documentsQuery.error.message : 'Belge listesi alınamadı.'}
           </p>
         ) : null}
@@ -194,7 +203,7 @@ export function PortalDocumentsBrowser() {
           )
         ) : null}
 
-        {status ? <p className="text-sm text-orange-700">{status}</p> : null}
+        {status ? <p role="alert" className="text-sm text-orange-700">{status}</p> : null}
       </CardContent>
     </Card>
   );

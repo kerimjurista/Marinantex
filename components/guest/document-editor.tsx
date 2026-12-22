@@ -1,12 +1,23 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useGuest } from './context';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { saveGuestCopy, type SavedCopy } from '@/lib/hukuk-ai/draft-store';
 import type { Sample } from './data';
 
-export function DocumentEditor({ file,docId,create }: { create?:()=>void; docId?:string;file: Sample['cases'][number] }) {
+/** draftId: Noblerai'den gelen, henüz dosyaya eklenmemiş taslak. focus: adresle açılan belge. */
+export function DocumentEditor({ file,docId,create,draftId,focus }: { create?:()=>void; docId?:string;draftId?:string;focus?:boolean;file: Sample['cases'][number] }) {
   const guest = useGuest();
+  const box = useRef<HTMLDetailsElement>(null);
+  const [target,setTarget] = useState(draftId?file.id:'');
+  const [copy,setCopy] = useState<SavedCopy|null>(null);
+  useEffect(()=>{
+    if(!focus||!box.current)return;
+    box.current.open=true;
+    box.current.querySelector('textarea')?.focus({preventScroll:true});
+    box.current.scrollIntoView({block:'start'});
+  },[focus]);
   const [name, setName] = useState(create?'':file.document || file.title);
   const [text, setText] = useState(file.note);
   const [reading, setReading] = useState(false);
@@ -38,14 +49,25 @@ export function DocumentEditor({ file,docId,create }: { create?:()=>void; docId?
       if(guest.save()===false){parent.documents.shift();setMessage('Belge kaydedilemedi. Depolamayı kontrol edin.');return}
       create();return;
     }
-    const record=docId?parent?.documents?.find(d=>d.id===docId):parent;
+    const record=draftId?guest?.data.drafts?.find(d=>d.id===draftId):docId?parent?.documents?.find(d=>d.id===docId):parent;
     if (!guest || !record || !name.trim() || !text.trim()) return;
     const before={document:record.document,note:record.note};
     record.document = name.trim();
     record.note = text;
     setName(record.document);
-    if(guest.save()===false){Object.assign(record,before);setMessage('Belge kaydedilemedi.');return}
+    if(guest.save()===false){Object.assign(record,before);setMessage('Belge kaydedilemedi.');return false}
     setMessage('Çalışma alanı güncellendi. Kalıcı kopya için belgeyi indirin.');
+    return true;
+  }
+  // Düzenlenmiş hâl dosyaya eklenir; aynı metin ikinci kez eklenmez.
+  function toCase() {
+    setCopy(null);
+    if(!guest||!save())return;
+    try{
+      const saved=saveGuestCopy(guest,target,name.trim(),text);
+      setCopy(saved);
+      setMessage(saved.repeated?'Bu belge dosyada zaten kayıtlı; yeniden eklenmedi.':'Belge dosyaya kaydedildi.');
+    }catch(error){setMessage(error instanceof Error?error.message:'Belge kaydedilemedi.')}
   }
   return (
     <div className="border-b py-4">
@@ -53,8 +75,8 @@ export function DocumentEditor({ file,docId,create }: { create?:()=>void; docId?
         <p className="break-words font-medium">{replacing.name}</p>
         <p>Düzenleme alanındaki metin değiştirilsin mi? Kaydetmeden kayıtlı belge değişmez.</p>
       </ConfirmDialog>}
-      <details open={create?true:undefined}>
-        <summary className="cursor-pointer font-semibold">{create?'Yeni belge':file.document || 'Belge ekle'} · {file.title}</summary>
+      <details ref={box} open={create?true:undefined}>
+        <summary className="cursor-pointer font-semibold">{create?'Yeni belge':file.document || 'Belge ekle'}{file.title&&' · '+file.title}</summary>
         <fieldset disabled={reading} className="mt-3 min-w-0">
           <label>Belge adı<input maxLength={160} value={name} onChange={e=>{setName(e.target.value);setMessage('')}}/></label>
           <label>Dosyadan metin al<input type="file" accept=".pdf,.docx,.udf,.zip,.txt" onChange={e=>choose(e.currentTarget)}/></label>
@@ -63,8 +85,15 @@ export function DocumentEditor({ file,docId,create }: { create?:()=>void; docId?
           <div className="flex flex-wrap items-center gap-3 py-3">
             <button type="button" disabled={!text.trim() || !name.trim()} onClick={save}>Kaydet</button>
             <span>{text.trim() ? text.trim().split(/\s+/).length : 0} kelime {dirty && '· Kaydedilmedi'}</span>
-            <a href={'/dashboard/cases/'+encodeURIComponent(file.caseCode||file.id)}>İlgili dosyayı aç</a>
+            {file.id&&<a href={'/dashboard/cases/'+encodeURIComponent(file.caseCode||file.id)}>İlgili dosyayı aç</a>}
           </div>
+          {draftId&&<div className="flex flex-wrap items-end gap-3 pb-3">
+            <label className="grow">Kaydedilecek dosya<select value={target} onChange={e=>{setTarget(e.target.value);setCopy(null)}}>
+              <option value="">Dosya seçin</option>
+              {guest?.files().map(f=><option key={f.id} value={f.id}>{f.caseCode} · {f.title}</option>)}
+            </select></label>
+            <button type="button" disabled={!target||!text.trim()||!name.trim()} onClick={toCase}>Dosyaya kaydet</button>
+          </div>}
         </fieldset>
       </details>
       <div className="mt-3 flex flex-wrap gap-2">
@@ -74,6 +103,10 @@ export function DocumentEditor({ file,docId,create }: { create?:()=>void; docId?
         }}>{format.toUpperCase()} indir</button>)}
       </div>
       <div role="status">{reading ? 'Metin cihazınızda okunuyor…' : message}</div>
+      {copy&&<div className="flex flex-wrap gap-x-4">
+        <a href={'/editor?belge='+encodeURIComponent(copy.documentId)}>Dosyadaki belgeyi aç</a>
+        <a href={'/dashboard/cases/'+encodeURIComponent(guest?.files().find(f=>f.id===copy.caseId)?.caseCode||copy.caseId)}>Dosyayı aç</a>
+      </div>}
     </div>
   );
 }

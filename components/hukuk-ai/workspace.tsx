@@ -8,7 +8,12 @@ import {sanitizeCitations} from '@/lib/hukuk-ai/guard';
 import {exportText} from '@/lib/hukuk-ai/export';
 import {ReadAnswer} from './local-tools';
 import {readTransfer,transferKey,type Transfer} from '@/lib/petition-wizard/from-noblerai';
-import {redactDocument} from '@/lib/hukuk-ai/local-tools';
+import {anonymousName,prepareDocument} from '@/lib/hukuk-ai/redact';
+import {documentTasks} from '@/lib/hukuk-ai/document-tasks';
+import {loadCaseDocument,type Origin} from '@/lib/hukuk-ai/case-documents';
+import {useGuest} from '@/components/guest/context';
+import {DocumentPicker,DocumentReview,type PendingDocument} from './document-picker';
+import {useDraftActions} from './draft-actions';
 import {caseSearchUrl} from '@/lib/hukuk-ai/review';
 import {Review,AnswerCard} from './answer';
 import { useEffect, useId, useRef, useState, useMemo, useCallback, type ReactNode } from 'react';
@@ -29,6 +34,7 @@ import {
   Minimize2,
   ArrowDown,
   Paperclip,
+  FolderOpen,
   Square,
   X,
   Copy,
@@ -50,7 +56,6 @@ import {
   warning,
   type Turn,
   type Thread,
-  type Attachment,
 } from '@/lib/hukuk-ai/context';
 
 import { Permission, PdfEditor } from './dialogs';
@@ -162,9 +167,15 @@ export function Workspace({
     [note, setNote] = useState(''),
     [quota, setQuota] = useState('—');
   const hits=useMemo(()=>privacyRanges(draft),[draft]);
-  const [file, setFile] = useState<Attachment>(),
+  // file yalnız "Kontrol ettim, gönder" ile onaylanmış belgedir; onay bekleyen belge pending'dedir.
+  const [file, setFile] = useState<PendingDocument>(),
     [docId, setDocId] = useState(''),
-    [preview, setPreview] = useState(false);
+    [pending, setPending] = useState<PendingDocument | null>(null),
+    [picking, setPicking] = useState(false);
+  // Belgenin adı ve dosyası yalnız bu sayfada tutulur, isteğe eklenmez.
+  const [origins, setOrigins] = useState<Record<string, Origin>>({});
+  const guest = useGuest();
+  const drafts = useDraftActions(!!visitor);
   const [panel, setPanel] = useState(''),
     [selected, select] = useState(''),
     [admin, setAdmin] = useState(false),
@@ -289,6 +300,7 @@ export function Workspace({
     function discard() {
       active.current?.abort();
       setFile(undefined);
+      setPending(null);
       setTurns([]);
       setDraft('');
       setPdfText(null);
@@ -322,6 +334,7 @@ export function Workspace({
     }
   }
   const exhausted = quota.startsWith('0 /');
+  const source = file ? file.origin : origins[docId];
   const unavailable=exhausted || (!!visitor && (quota==='—'||quotaError));
 
   function error(e: unknown) {
@@ -410,7 +423,7 @@ export function Workspace({
   function clear() {
     setFile(undefined);
     setDocId('');
-    setPreview(false);
+    setPending(null);
     setDraft('');
     setNote('');
     select('');
@@ -461,32 +474,59 @@ export function Workspace({
     }
   }
   async function attach(f?: File) {
-    if (!f || locked || unavailable) return;
+    if (!f || locked || unavailable || pending || picking) return;
     setReading(true);
     setNote('Metin bu cihazda okunuyor…');
-    setFile(undefined);
-    setDocId('');
     try {
-      const extracted = await (await import('@/lib/hukuk-ai/files')).extract(f);
-      const content = redactDocument(extracted);
-      setFile({ name: f.name, content });
-      setPreview(content!==extracted || /\[[^\]]*(?:MASKEL|DOSYA|PASAPORT)/i.test(content));
-      setNote(
-        sensitive(content)
-          ? 'Belgede hassas bilgi olabilir. Önizle’den kontrol edip düzenleyin.'
-          : content !== extracted
-            ? 'Olası kişi adları veya tanımlayıcılar maskelendi. Önizle’den kontrol edebilirsiniz.'
-            : '',
-      );
-      if (mode === modes[0]) setMode(modes[5]);
+      const { extract, unreadableReason } = await import('@/lib/hukuk-ai/files');
+      try {
+        setPending({ name: f.name, content: prepareDocument(await extract(f)), origin: { name: f.name } });
+        setNote('');
+      } catch (e) {
+        setNote(unreadableReason(e));
+      }
     } catch {
-      setNote(
-        'Metin güvenilir biçimde okunamadı. En fazla 10 MB, 60 sayfa ve 100.000 karakterlik okunaklı bir belge seçin.',
-      );
+      setNote('Belge okuyucu yüklenemedi. Bağlantınızı kontrol edip tekrar deneyin.');
     } finally {
       setReading(false);
     }
   }
+  // Onay penceresini açan düğme seçici penceresiyle birlikte kalkar; odak burada sıradaki adıma verilir.
+  const dock = useRef<HTMLDivElement>(null);
+  function focusNext(selector: string) {
+    setTimeout(() => dock.current?.querySelector<HTMLElement>(selector)?.focus(), 60);
+  }
+  function approve(content: string) {
+    if (!pending) return;
+    setFile({ ...pending, content });
+    setDocId('');
+    setPending(null);
+    setNote('');
+    if (mode === modes[0]) setMode(modes[5]);
+    focusNext('.hai-tasks button');
+  }
+  // Dosya detayındaki "Noblerai'de aç": adreste yalnız kimlikler vardır, belge burada okunup onaya sunulur.
+  const linked = useRef(false);
+  useEffect(() => {
+    if (linked.current || !checked || locked || unavailable) return;
+    const params = new URLSearchParams(location.search);
+    const caseId = params.get('dosya'),
+      documentId = params.get('belge');
+    if (!caseId || !documentId) return;
+    linked.current = true;
+    params.delete('dosya');
+    params.delete('belge');
+    history.replaceState(history.state, '', location.pathname + (params.size ? '?' + params : ''));
+    setReading(true);
+    setNote('Belge bu cihazda okunuyor…');
+    loadCaseDocument(guest, caseId, documentId)
+      .then(({ origin, text }) => {
+        setPending({ name: origin.name, origin, content: prepareDocument(text) });
+        setNote('');
+      })
+      .catch((e) => setNote(e instanceof Error ? e.message : 'Belge okunamadı.'))
+      .finally(() => setReading(false));
+  }, [checked, locked, unavailable, guest]);
   async function save(text: string, format: string) {
     if (format === 'pdf') {
       setPdfText(text);
@@ -540,20 +580,13 @@ export function Workspace({
       return;
     }
     if (file && sanitize(file.content) !== file.content) {
-      setFile({ ...file, content: sanitize(file.content) });
-      setPreview(false);
+      setPending({ ...file, content: sanitize(file.content) });
       setNote('Belgedeki tanımlayıcılar maskelendi. Yeniden kontrol edin.');
       return;
     }
     if (file && sensitive(file.content)) {
-      const page = file.content
-        .split(/(?=\[Sayfa \d+\])/)
-        .find(sensitive)
-        ?.match(/^\[Sayfa (\d+)\]/)?.[1];
-      setNote(
-        (page ? page + '. sayfada' : 'Belgede') +
-          ' hassas bilgi olabilir. Önizle’den kişisel bilgileri kaldırın.',
-      );
+      setPending(file);
+      setNote('Belgede hassas bilgi olabilir. Kişisel bilgileri kaldırıp yeniden onaylayın.');
       return;
     }
     if (needsCheck && challenge && !proof) {
@@ -564,6 +597,8 @@ export function Workspace({
       ctrl = new AbortController();
     active.current = ctrl;
     const item: Turn = { id, question, answer: '', mode: work, state: 'pending', sources: [] };
+    const origin = file ? file.origin : origins[docId];
+    if (origin) setOrigins((old) => ({ ...old, [id]: origin }));
     let final = false;
     let partial = '';
     const patch = (values: Partial<Turn>) =>
@@ -595,7 +630,7 @@ export function Workspace({
           mode: work,
           anonymous: checked,
           backup,
-          document: file ? { name: 'belge.' + file.name.split('.').pop(), content: file.content } : undefined,
+          document: file ? { name: anonymousName(file.name), content: file.content } : undefined,
           docId: (!file && docId) || undefined,
         }),
       });
@@ -624,10 +659,9 @@ export function Workspace({
             setThread(d.thread);
             patch({ state: d.state, sources: d.sources });
             if (file && !visitor) {
-              setDocs((old) => [{ id, name: 'Belge.' + file.name.split('.').pop() }, ...old]);
+              setDocs((old) => [{ id, name: anonymousName(file.name) }, ...old]);
               setDocId(id);
               setFile(undefined);
-              setPreview(false);
             }
           }
         }
@@ -677,7 +711,7 @@ export function Workspace({
       <li>{visitor?'Yedek tercihleri bu tarayıcıda saklanır.':'Yedek tercihi hesabınızda saklanır.'}</li>
     </ul>
     <h3 className="font-semibold">Dış hizmette inceleme</h3>
-    <ul className="list-disc pl-5"><li>Soru, sohbet bağlamı ve seçilen belge kesitleri dış yapay zekâ hizmetine iletilir.</li>
+    <ul className="list-disc pl-5"><li>Soru, sohbet bağlamı ve seçilen belgenin onayladığınız metni veya kesitleri dış yapay zekâ hizmetine iletilir.</li>
       <li><strong>İçerik incelenebilir ve model geliştirmek için saklanabilir.</strong> Bunu kapatan bir hesap seçeneği yoktur. Yalnız anonim içerik paylaşın.</li></ul>
     <h3 className="font-semibold">Yedek model</h3>
     <label className="flex gap-2"><input type="checkbox" checked={nextBackup} onChange={e=>setNextBackup(e.target.checked)}/>
@@ -693,9 +727,8 @@ export function Workspace({
       className={compact ? 'hai hai-compact' : fullscreen ? 'hai hai-full' : 'hai'}
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
-          if (!panel && !preview) setFullscreen(false);
+          if (!panel) setFullscreen(false);
           setPanel('');
-          setPreview(false);
         }
       }}
       onDragOver={(e) => e.preventDefault()}
@@ -739,6 +772,18 @@ export function Workspace({
           }}
         />
       )}
+      {picking && (
+        <DocumentPicker
+          guest={guest}
+          close={() => setPicking(false)}
+          onPick={(document) => {
+            setPicking(false);
+            setPending(document);
+          }}
+        />
+      )}
+      {pending && <DocumentReview document={pending} close={() => {setPending(null);focusNext('.hai-from-case')}} approve={approve} />}
+      {drafts.dialog}
       {pdfText !== null && <PdfEditor initial={pdfText} close={() => setPdfText(null)} />}
       {asking && <ConfirmDialog title={asking.op==='delete'?'Sohbeti sil':asking.t.archived?'Arşivden çıkar':'Sohbeti arşivle'}
         action={asking.op==='delete'?'Sil':asking.t.archived?'Arşivden çıkar':'Arşivle'} destructive={asking.op==='delete'}
@@ -1007,6 +1052,12 @@ export function Workspace({
                         <RotateCcw />
                       </Icon>
                       {t.answer && <ReadAnswer answer={t.answer}/>}
+                      {t.answer && (
+                        <>
+                          <button type="button" disabled={!!drafts.busy} onClick={() => void drafts.edit(t, origins[t.id])}>Belgelerde düzenle</button>
+                          <button type="button" disabled={!!drafts.busy} onClick={() => drafts.save(t, origins[t.id])}>Dosyaya kaydet</button>
+                        </>
+                      )}
                       <MoreActions plain={!t.answer}>
                         {t.answer && <button type="button" onClick={()=>transfer(t)}>Dilekçe Sihirbazı’nda aç ↗</button>}
                         {t.answer && /\d+\s*(gün|ay|hafta)|süre/i.test(t.answer) && <a target="_blank" rel="noopener noreferrer" href="/dashboard/tasks?openTask=1&from=noblerai">Görev ve takvim tarihi seç ↗</a>}
@@ -1046,6 +1097,7 @@ export function Workspace({
                       </MoreActions>
                     </div>
                   )}
+                  {drafts.message(t.id)}
                 </article>
               ))
             )}
@@ -1061,7 +1113,7 @@ export function Workspace({
               <ArrowDown />
             </button>
           )}
-          <div className="hai-bottom">
+          <div className="hai-bottom" ref={dock}>
             {visitor && exhausted && !joined && (
               <div className="hai-limit" role="status">
                 <h2>Üç deneme hakkınızı kullandınız.</h2>
@@ -1110,30 +1162,38 @@ export function Workspace({
                 </Icon>
               </div>
             )}
-            {file && (
-              <div>
-                <div className="hai-row">
-                  <button aria-expanded={preview} onClick={() => setPreview(!preview)}>
-                    {file.name} · {preview ? 'Gizle' : 'Önizle'}
-                  </button>
-                  <Icon name="Belgeyi kaldır" disabled={locked} run={() => {setFile(undefined);setMode(prefs.mode)}}>
-                    <X />
-                  </Icon>
-                </div>
-                {preview && (
-                  <textarea
-                    aria-label="Anonim belge önizlemesi"
-                    rows={4}
+            {(file || docId) && (
+              <div className="hai-document" role="group" aria-label="Seçili belge">
+                <div className="hai-strip">
+                  <FileSearch aria-hidden="true" />
+                  <span>
+                    <b>{source?.name || docs.find((d) => d.id === docId)?.name || 'Sohbet belgesi'}</b>
+                    {source?.caseTitle && <> · {[source.caseCode, source.caseTitle].filter(Boolean).join(' · ')}</>}
+                  </span>
+                  {file && <button type="button" disabled={locked} onClick={() => setPending(file)}>Metni gör</button>}
+                  <button
+                    type="button"
                     disabled={locked}
-                    value={file.content}
-                    onChange={(e) => {
-                      setFile({ ...file, content: e.target.value });
+                    onClick={() => {
+                      setFile(undefined);
+                      setDocId('');
+                      setMode(prefs.mode);
                     }}
-                  />
-                )}
+                  >
+                    Kaldır<span className="sr-only">: seçili belge</span>
+                  </button>
+                </div>
+                <div className="hai-tasks" role="group" aria-label="Belgeyle yapılacak işlemler">
+                  {documentTasks.map((task) => (
+                    <button key={task.id} type="button" disabled={locked || unavailable || joined} onClick={() => void send(task.question, task.mode)}>
+                      {task.label}
+                    </button>
+                  ))}
+                </div>
+                <small>Her işlem 1 soru hakkı kullanır.{quota !== '—' && ' Kalan: ' + quota}</small>
               </div>
             )}
-            {!file && !!docs.length && (
+            {!file && (docs.length > 1 || (!!docs.length && !docId)) && (
               <select
                 aria-label="Sohbet belgesi"
                 value={docId}
@@ -1200,6 +1260,10 @@ export function Workspace({
                 <Icon name="Belge ekle" disabled={locked||unavailable} run={() => picker.current?.click()}>
                   <Paperclip />
                 </Icon>
+                <button type="button" className="hai-from-case" disabled={locked||unavailable} onClick={() => setPicking(true)}>
+                  <FolderOpen aria-hidden="true" />
+                  Dosyadan seç
+                </button>
                 <small className="hai-formats">PDF, DOCX, UDF, TXT, JPG, PNG · 10 MB</small>
                 <small title={visitor ? 'Kalan deneme hakkı' : 'Günlük kalan soru hakkı'}>{quota==='—'?'…':quota}</small>
                 {busy ? (

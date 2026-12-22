@@ -1,9 +1,10 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { useFieldErrors } from '@/components/ui/field-errors';
 import { fetchPortalWithSessionRefresh } from '@/lib/portal/client-fetch';
 
 const MAX_ATTACHMENTS = 3;
@@ -57,9 +58,7 @@ export function PortalRiskAwareMessageBox({ caseId }: { caseId: string }) {
   const [isReadingFiles, setIsReadingFiles] = useState(false);
   const [attachments, setAttachments] = useState<AttachmentDraft[]>([]);
 
-  const canSubmit = useMemo(() => {
-    return message.trim().length > 0 && !isSending && !isReadingFiles;
-  }, [isReadingFiles, isSending, message]);
+  const problems = useFieldErrors();
 
   async function handleAttachmentSelection(event: React.ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.target.files ?? []);
@@ -67,11 +66,12 @@ export function PortalRiskAwareMessageBox({ caseId }: { caseId: string }) {
     if (!files.length) return;
 
     if (attachments.length >= MAX_ATTACHMENTS) {
-      setStatus(`En fazla ${MAX_ATTACHMENTS} ek seçebilirsiniz.`);
+      problems.check({ files: `En fazla ${MAX_ATTACHMENTS} ek seçebilirsiniz.` });
       return;
     }
 
     setStatus(null);
+    problems.check();
     setIsReadingFiles(true);
 
     try {
@@ -82,7 +82,7 @@ export function PortalRiskAwareMessageBox({ caseId }: { caseId: string }) {
         }
 
         if (file.size > MAX_ATTACHMENT_BYTES) {
-          setStatus(`${file.name} boyutu çok büyük. Maksimum ${bytesToHumanSize(MAX_ATTACHMENT_BYTES)}.`);
+          problems.check({ files: `${file.name} boyutu çok büyük. Maksimum ${bytesToHumanSize(MAX_ATTACHMENT_BYTES)}.` });
           continue;
         }
 
@@ -109,9 +109,7 @@ export function PortalRiskAwareMessageBox({ caseId }: { caseId: string }) {
   }
 
   async function submitMessage() {
-    if (!message.trim() || isSending) {
-      return;
-    }
+    if (isSending || problems.check({ message: !message.trim() && 'Mesajınızı yazın.' })) return;
 
     setStatus(null);
     setIsSending(true);
@@ -134,7 +132,7 @@ export function PortalRiskAwareMessageBox({ caseId }: { caseId: string }) {
 
       const data = (await response.json().catch(() => ({}))) as { risky?: boolean; error?: string };
       if (!response.ok) {
-        setStatus(data.error ?? 'Mesaj gönderilemedi.');
+        problems.check({ message: data.error ?? 'Mesaj gönderilemedi.' });
         return;
       }
 
@@ -157,12 +155,15 @@ export function PortalRiskAwareMessageBox({ caseId }: { caseId: string }) {
       </CardHeader>
       <CardContent className="space-y-3">
         <textarea
+          aria-label="Mesajınız"
+          {...problems.field('message')}
           value={message}
           onChange={(event) => setMessage(event.target.value)}
           rows={4}
           className="w-full rounded-md border border-input bg-white p-3 text-sm"
           placeholder="Dosya ile ilgili mesajınızı yazın"
         />
+        {problems.message('message')}
 
         <div className="space-y-2">
           <div className="flex items-center gap-2">
@@ -177,6 +178,7 @@ export function PortalRiskAwareMessageBox({ caseId }: { caseId: string }) {
               type="button"
               variant="outline"
               size="sm"
+              {...problems.field('files')}
               onClick={() => {
                 const input = document.getElementById('portal-message-attachments') as HTMLInputElement | null;
                 input?.click();
@@ -189,6 +191,7 @@ export function PortalRiskAwareMessageBox({ caseId }: { caseId: string }) {
               Maksimum {MAX_ATTACHMENTS} dosya, dosya başına {bytesToHumanSize(MAX_ATTACHMENT_BYTES)}
             </span>
           </div>
+          {problems.message('files')}
 
           {attachments.length > 0 ? (
             <ul className="space-y-1 text-xs text-slate-600">
@@ -211,11 +214,11 @@ export function PortalRiskAwareMessageBox({ caseId }: { caseId: string }) {
           ) : null}
         </div>
 
-        <Button type="button" onClick={submitMessage} disabled={!canSubmit}>
+        <Button type="button" onClick={submitMessage} disabled={isSending || isReadingFiles}>
           {isSending ? 'Gönderiliyor...' : 'Gönder'}
         </Button>
 
-        {status ? <p className="text-sm text-slate-600">{status}</p> : null}
+        {status ? <p role="status" className="text-sm text-slate-600">{status}</p> : null}
       </CardContent>
     </Card>
   );
