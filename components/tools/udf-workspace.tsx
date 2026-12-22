@@ -58,16 +58,21 @@ const EMPTY_CONTENT: JSONContent = {
   type: 'doc',
   content: [{ type: 'paragraph', attrs: { textAlign: 'justify' } }],
 };
-/** "1)" biçimli listeler; Tailwind @counter-style yazamaz. */
-const LIST_STYLE = `@counter-style udf-parenthesis { system: extends decimal; suffix: ") "; }
-.ProseMirror ol[data-list-parenthesis="true"] { list-style-type: udf-parenthesis !important; }`;
+/** "1)", "a)" ve "i)" biçimli listeler; Tailwind @counter-style yazamaz. */
+const LIST_STYLE = ['decimal', 'lower-alpha', 'upper-alpha', 'lower-roman', 'upper-roman']
+  .map(
+    (style) => `@counter-style udf-parenthesis-${style} { system: extends ${style}; suffix: ") "; }
+.ProseMirror ol[data-list-parenthesis="${style}"] { list-style-type: udf-parenthesis-${style} !important; }`,
+  )
+  .join('\n');
 const NEW_NAME = 'Yeni belge';
 const TIME = new Intl.DateTimeFormat('tr-TR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Istanbul' });
 
 /** Editör yalnızca gövdeyi döndürür; sayfa ayarları ve açılan dosyanın anteti geri eklenir. */
 function withPageData(content: JSONContent, pageMeta: DocumentPageMeta | null | undefined, opened?: JSONContent): JSONContent {
-  const udfSource = (opened as { udfSource?: UdfSource } | undefined)?.udfSource;
-  return { ...content, pageMeta: pageMeta ?? null, ...(udfSource ? { udfSource } : {}) } as JSONContent;
+  const { udfSource, pageMeta: openedMeta } = (opened ?? {}) as { udfSource?: UdfSource; pageMeta?: DocumentPageMeta | null };
+  const meta = pageMeta === undefined ? openedMeta : pageMeta;
+  return { ...content, ...(meta === undefined ? {} : { pageMeta: meta }), ...(udfSource ? { udfSource } : {}) } as JSONContent;
 }
 
 const DATE_TIME = new Intl.DateTimeFormat('tr-TR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Istanbul' });
@@ -117,6 +122,8 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
   const scanInputRef = useRef<HTMLInputElement>(null);
   const [scanStop, setScanStop] = useState<AbortController | null>(null);
   const draftTimer = useRef<number | null>(null);
+  /** Zamanlayıcıyı bekleyen taslak kaydı; sayfadan çıkılırsa beklemeden yapılır. */
+  const pendingDraft = useRef<(() => void) | null>(null);
   const nameRef = useRef(name);
   nameRef.current = name;
   const changedRef = useRef(false);
@@ -128,6 +135,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
 
   const show = useCallback((next: Omit<OpenDocument, 'key'>, draft: DraftIdentity | null = null, keepPrevious = false) => {
     if (draftTimer.current) window.clearTimeout(draftTimer.current);
+    pendingDraft.current = null;
     sync.attach(draft, keepPrevious);
     setAccountSaved(false);
     editorRef.current = null;
@@ -198,6 +206,22 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
       });
   }, [canSaveToCase, draftKey, openFile, show]);
 
+  // Hesaba yollayan etkiden önce durmalı: son değişiklik önce sıraya girer, sonra yollanır.
+  useEffect(() => {
+    const saveNow = () => {
+      if (draftTimer.current) window.clearTimeout(draftTimer.current);
+      pendingDraft.current?.();
+    };
+    const saveHidden = () => {
+      if (window.document.visibilityState === 'hidden') saveNow();
+    };
+    window.document.addEventListener('visibilitychange', saveHidden);
+    return () => {
+      window.document.removeEventListener('visibilitychange', saveHidden);
+      saveNow();
+    };
+  }, []);
+
   // Hesapta saklama açıksa bekleyen taslağı yollar veya başka bilgisayarda yazılan yeni hâlini açar.
   useEffect(() => {
     if (!canSaveToCase) return;
@@ -230,13 +254,6 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
       void sync.flush();
     };
   }, [canSaveToCase, draftKey, show, sync]);
-
-  useEffect(
-    () => () => {
-      if (draftTimer.current) window.clearTimeout(draftTimer.current);
-    },
-    [],
-  );
 
   handleSyncRef.current = (event) => {
     if (event.draft !== sync.current) return;
@@ -273,7 +290,8 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     }
     if (draftTimer.current) window.clearTimeout(draftTimer.current);
     setAccountSaved(false);
-    draftTimer.current = window.setTimeout(() => {
+    const save = () => {
+      pendingDraft.current = null;
       const savedAt = new Date();
       const content = withPageData(contentRef.current, pageMetaRef.current, document?.content);
       const account = canSaveToCase ? sync.queue({ name: nameRef.current.trim() || NEW_NAME, content }) : null;
@@ -285,7 +303,9 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
       });
       if (saved) setStatus(`Taslak bu tarayıcıda ${TIME.format(savedAt)} itibarıyla kayıtlı`);
       else setStatus('Taslak bu tarayıcıya kaydedilemedi. Belgeyi UDF olarak indirin.');
-    }, 800);
+    };
+    pendingDraft.current = save;
+    draftTimer.current = window.setTimeout(save, 800);
   }, [canSaveToCase, document, draftKey, sync]);
 
   useEffect(() => {

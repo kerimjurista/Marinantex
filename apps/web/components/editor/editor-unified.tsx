@@ -1178,7 +1178,7 @@ const OrderedListStyle = Extension.create({
                 hasParenthesis(NumberType) && numberTypeStyle(NumberType) === (attrs.listStyleType ?? "decimal");
               return {
                 "data-udf-list": attrs.udfList,
-                ...(parenthesis ? { "data-list-parenthesis": "true" } : {}),
+                ...(parenthesis ? { "data-list-parenthesis": numberTypeStyle(NumberType) } : {}),
               };
             },
           },
@@ -7460,8 +7460,16 @@ export default function EditorUnified({
         .ProseMirror blockquote { border-left: 4px solid #475569; margin-left: 0; margin-right: 0; padding: 0.65rem 1rem; background-color: #f8fafc; color: #334155; border-radius: 0 8px 8px 0; }
         .ProseMirror ul:not([data-type="taskList"]) { list-style-type: disc; padding-left: 1.6rem; }
         .ProseMirror ol { list-style-type: decimal; padding-left: 1.6rem; }
-        @counter-style udf-parenthesis { system: extends decimal; suffix: ") "; }
-        .ProseMirror ol[data-list-parenthesis="true"] { list-style-type: udf-parenthesis; }
+        @counter-style udf-parenthesis-decimal { system: extends decimal; suffix: ") "; }
+        .ProseMirror ol[data-list-parenthesis="decimal"] { list-style-type: udf-parenthesis-decimal !important; }
+        @counter-style udf-parenthesis-lower-alpha { system: extends lower-alpha; suffix: ") "; }
+        .ProseMirror ol[data-list-parenthesis="lower-alpha"] { list-style-type: udf-parenthesis-lower-alpha !important; }
+        @counter-style udf-parenthesis-upper-alpha { system: extends upper-alpha; suffix: ") "; }
+        .ProseMirror ol[data-list-parenthesis="upper-alpha"] { list-style-type: udf-parenthesis-upper-alpha !important; }
+        @counter-style udf-parenthesis-lower-roman { system: extends lower-roman; suffix: ") "; }
+        .ProseMirror ol[data-list-parenthesis="lower-roman"] { list-style-type: udf-parenthesis-lower-roman !important; }
+        @counter-style udf-parenthesis-upper-roman { system: extends upper-roman; suffix: ") "; }
+        .ProseMirror ol[data-list-parenthesis="upper-roman"] { list-style-type: udf-parenthesis-upper-roman !important; }
         .ProseMirror ol[data-legal-hierarchy="true"] { list-style: none !important; counter-reset: legal-item; margin-left: 0; padding-left: 1.5rem; }
         .ProseMirror ol[data-legal-hierarchy="true"] > li { display: block; position: relative; counter-increment: legal-item; }
         .ProseMirror ol[data-legal-hierarchy="true"] > li::before { content: counters(legal-item, ".") ". "; position: absolute; left: -1.5rem; top: 0; min-width: 1.25rem; color: #334155; font-weight: 600; }
