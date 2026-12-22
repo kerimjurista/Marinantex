@@ -4,9 +4,8 @@ import {groundPetition} from '@/lib/hukuk-ai/petition-guard';
 import {injection,refusal,localAnswer,threadTitle} from '@/lib/hukuk-ai/guard';
 import { admitsQuestion } from '@/lib/hukuk-ai/rate.server';
 
-import { personalMember } from '@/lib/security/personal-member';
+import { personalAccess } from '@/lib/hukuk-ai/personal-access.server';
 import {challenge,meter} from '@/lib/hukuk-ai/meter.server';
-import { createClient as sessionClient } from '@/utils/supabase/server';
 import { historyState } from '@/lib/hukuk-ai/history.server';
 import { dailyQuota } from '@/lib/hukuk-ai/quota.server';
 import { createClient } from '@supabase/supabase-js';
@@ -405,20 +404,4 @@ export async function POST(req: Request) {
   } catch {
     return fail(databaseError, 503);
   }
-}
-
-async function personalAccess() {
-  const supabase = await sessionClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user || !personalMember(user))
-    return { ok: false as const, status: 401, message: 'Oturum bulunamadı.' };
-  return {
-    ok: true as const,
-    userId: user.id,
-    bureauId: user.id,
-    supabase,
-    nobleraiChoice: user.user_metadata?.noblerai_v1,
-  };
 }

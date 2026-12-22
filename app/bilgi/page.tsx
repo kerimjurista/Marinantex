@@ -52,6 +52,12 @@ export default function Info() {
           aktarım için m. 9 kapsamındaki mekanizmalar doğrulanmadan gerçek büro verisi kullanmayın.
         </p>
         <p>
+          UDF Editörü’nde Noblerai ile düzeltme istediğinizde seçtiğiniz bölüm, isteğiniz ve bazı işlemlerde
+          çevresindeki metin Google Gemini’ye iletilir. Ad soyad, kimlik, iletişim ve dosya numaraları önce
+          tarayıcınızda etiketle değiştirilir. Tek başına yazılmış adlar ve olay ayrıntıları gizlenmeyebilir.
+          Bu metinler Lexlieu’da saklanmaz, yalnız kullanım sayısı tutulur.
+        </p>
+        <p>
           Noblerai kullanım onayı ve yedek model tercihi üyeler için hesapta, misafirler için bu tarayıcıda
           tutulur. Seçiminizi Noblerai’de “Veri tercihleri” üzerinden değiştirebilirsiniz. Üyelerin sohbetleri
           ve ek metinleri hesaplarına kaydedilir. Misafirlerin soruları ve yanıtları Lexlieu’da kalıcı olarak

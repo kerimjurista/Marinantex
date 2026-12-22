@@ -20,6 +20,7 @@ const GROUPS = (mod: string, mac: boolean) => [
       ['Numaralı liste, madde imi', `${mod}Shift+7, ${mod}Shift+8`],
       ['Aynı paragrafta yeni satır', 'Shift+Enter'],
       ['Yeni sayfa', `${mod}Enter`],
+      ['Bölünmez boşluk', `${mod}Shift+Boşluk`],
     ],
   },
   {
@@ -28,6 +29,8 @@ const GROUPS = (mod: string, mac: boolean) => [
       ['Geri al, yinele', `${mod}Z, ${mod}Y`],
       ['Bul ve değiştir', `${mod}F`],
       ['Yazdır', `${mod}P`],
+      ['Noblerai ile düzelt', `${mod}J`],
+      ['Tarayıcının kendi menüsü', 'Shift+sağ tık'],
       ['Biçimsiz yapıştır', `${mod}Shift+V`],
     ],
   },

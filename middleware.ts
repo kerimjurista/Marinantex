@@ -107,6 +107,7 @@ export async function middleware(request: NextRequest) {
     ].includes(pathname);
   const visitorApi =
     pathname === '/api/visitor/noblerai' ||
+    pathname === '/api/hukuk-ai/edit' ||
     (request.method === 'GET' && pathname === '/api/dashboard/news/stream');
   function localResponse(mode: 'anonymous' | 'member') {
     const headers = new Headers(request.headers);

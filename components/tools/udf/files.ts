@@ -1,6 +1,7 @@
 import type { JSONContent } from '@tiptap/react';
 import { importUdfFile, isUdfFileName, stripUdfExtension, uniqueWarningMessages } from '@/apps/web/lib/editor/udf';
 import { importDocxFile, isWordFileName } from '@/apps/web/lib/editor/docx/readDocx';
+import type { PdfAttachment } from '@/apps/web/lib/editor/udf/renderPdf';
 import { readUdfSignatures, type UdfSignature } from '@/apps/web/lib/editor/udf/readSignatures';
 
 export const OPENABLE_FILES = '.udf,.zip,.docx,.doc';
@@ -35,13 +36,13 @@ export async function fetchCaseDocument(caseId: string, documentId: string): Pro
   return new File([await response.blob()], encodedName ? decodeURIComponent(encodedName) : 'belge.udf');
 }
 
-export async function createPdf(content: JSONContent, title: string): Promise<{ blob: Blob; warnings: string[] }> {
+export async function createPdf(content: JSONContent, title: string, attachments?: PdfAttachment[], covers?: boolean): Promise<{ blob: Blob; warnings: string[] }> {
   const [{ createUdfPdf }, { mapEditorJsonToDocModel }] = await Promise.all([
     import('@/apps/web/lib/editor/udf/renderPdf'),
     import('@/apps/web/lib/editor/udf'),
   ]);
   const model = mapEditorJsonToDocModel(content);
-  return { blob: await createUdfPdf(model, title), warnings: uniqueWarningMessages(model.warnings) };
+  return { blob: await createUdfPdf(model, title, attachments, covers), warnings: uniqueWarningMessages(model.warnings) };
 }
 
 export async function createWord(content: JSONContent, title: string): Promise<{ blob: Blob; warnings: string[] }> {

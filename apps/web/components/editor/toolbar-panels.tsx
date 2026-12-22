@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { Editor } from "@tiptap/react";
 import { Check } from "lucide-react";
-import { TEXT_STYLES, blockPx, equalizeColumns, formatBlocks, type TextStyleId } from "../../lib/editor/word-tools";
+import { TEXT_STYLES, blockPx, equalizeColumns, formatBlocks, type TextStyleId, addTotalRow, sortTable, type TableResult } from "../../lib/editor/word-tools";
 import { normalizeFontFamily } from "../../lib/editor/udf/font-normalization";
 import { ptToPx, pxToPt } from "../../lib/editor/udf/units";
 
@@ -278,6 +278,12 @@ export function TablePanel({ editor, close }: { editor: Editor; close: () => voi
       />
     );
   }
+  return <TableActions editor={editor} />;
+}
+
+function TableActions({ editor }: { editor: Editor }) {
+  const [message, setMessage] = useState("");
+  const report = (result: TableResult, nothing: string) => setMessage(result === "done" ? "" : result === "merged" ? "Birleştirilmiş hücresi olan tabloda bu işlem yapılamaz." : nothing);
   const run = () => editor.chain().focus();
   const can = editor.can();
   const borderless = editor.getAttributes("table").tableStyle === "borderless";
@@ -306,6 +312,13 @@ export function TablePanel({ editor, close }: { editor: Editor; close: () => voi
           Kenarlıklar görünsün
         </PanelItem>
       </div>
+      <PanelTitle>Veriler</PanelTitle>
+      <div className="grid grid-cols-2">
+        <PanelItem onClick={() => report(sortTable(editor), "Sıralanacak satır yok.")}>Sırala (A-Z, 1-9)</PanelItem>
+        <PanelItem onClick={() => report(sortTable(editor, true), "Sıralanacak satır yok.")}>Tersten sırala</PanelItem>
+        <PanelItem onClick={() => report(addTotalRow(editor), "Toplanacak sayı sütunu bulunamadı.")}>Toplam satırı</PanelItem>
+      </div>
+      {message ? <p role="alert" className="px-2 py-1 text-xs text-red-700">{message}</p> : null}
       <PanelTitle>Sil</PanelTitle>
       <div className="grid grid-cols-3">
         <PanelItem onClick={() => run().deleteRow().run()}>Satır</PanelItem>

@@ -333,8 +333,39 @@ export function estimateBlocksHeightPt(blocks: BlockNode[], width: number): numb
   }, 0);
 }
 
+/** Belgenin arkasına resim olarak eklenen dosya. Ölçüler yalnız en boy oranı içindir. */
+export interface PdfAttachment {
+  label: string;
+  name: string;
+  pages: { src: string; width: number; height: number }[];
+}
+
+const ATTACHMENT_LABEL_PT = 22;
+
+function AttachmentPages({ attachment, cover }: { attachment: PdfAttachment; cover: boolean }) {
+  return (
+    <>
+      {cover ? (
+        <Page size="A4" style={{ justifyContent: "center", alignItems: "center", padding: 72 }}>
+          <Text style={{ fontFamily: [SERIF, SYMBOLS], fontWeight: "bold", fontSize: 32 }}>{attachment.label}</Text>
+          <Text style={{ fontFamily: [SERIF, SYMBOLS], fontSize: 16, marginTop: 16, textAlign: "center" }}>{attachment.name}</Text>
+        </Page>
+      ) : null}
+      {attachment.pages.map((page, index) => (
+        <Page key={index} size="A4" orientation={page.width > page.height ? "landscape" : "portrait"} style={{ paddingTop: ATTACHMENT_LABEL_PT }}>
+          <Text style={{ position: "absolute", top: 7, right: 24, fontFamily: [SANS, SYMBOLS], fontWeight: "bold", fontSize: 10 }}>
+            {attachment.pages.length > 1 ? `${attachment.label} (${index + 1}/${attachment.pages.length})` : attachment.label}
+          </Text>
+          {/* eslint-disable-next-line jsx-a11y/alt-text */}
+          <Image src={page.src} style={{ width: "100%", height: "100%", objectFit: "contain" }} />
+        </Page>
+      ))}
+    </>
+  );
+}
+
 /** Belge modelinden, tarayıcıda seçilebilir metinli bir PDF üretir. */
-export function createUdfPdfDocument(docModel: DocModel, title: string, fontBase: string) {
+export function createUdfPdfDocument(docModel: DocModel, title: string, fontBase: string, attachments: PdfAttachment[] = [], covers = false) {
   registerFonts(fontBase);
   const { page } = docModel;
   const edges = pageMarginsPt(docModel);
@@ -372,12 +403,16 @@ export function createUdfPdfDocument(docModel: DocModel, title: string, fontBase
             {page?.showPageNumbers ? (
               <Text
                 style={numberBeside ? [styles.pageNumber, styles.numberBeside] : styles.pageNumber}
-                render={({ pageNumber, totalPages }) => formatPageNumber(footer?.attrs ?? {}, pageNumber, totalPages)}
+                // Eklerin sayfaları belgenin sayfa sayısına katılmaz.
+                render={({ pageNumber, totalPages, subPageTotalPages }) => formatPageNumber(footer?.attrs ?? {}, pageNumber, attachments.length ? subPageTotalPages : totalPages)}
               />
             ) : null}
           </View>
         ) : null}
       </Page>
+      {attachments.map((attachment) => (
+        <AttachmentPages key={attachment.label} attachment={attachment} cover={covers} />
+      ))}
     </Document>
   );
 }
@@ -425,8 +460,8 @@ export async function loadPdfFonts(docModel: DocModel, fontBase: string): Promis
   );
 }
 
-export async function createUdfPdf(docModel: DocModel, title: string): Promise<Blob> {
+export async function createUdfPdf(docModel: DocModel, title: string, attachments: PdfAttachment[] = [], covers = false): Promise<Blob> {
   const fontBase = `${window.location.origin}/fonts`;
   await loadPdfFonts(docModel, fontBase);
-  return pdf(createUdfPdfDocument(docModel, title, fontBase)).toBlob();
+  return pdf(createUdfPdfDocument(docModel, title, fontBase, attachments, covers)).toBlob();
 }

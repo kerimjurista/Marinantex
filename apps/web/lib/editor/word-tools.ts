@@ -377,3 +377,125 @@ export function equalizeColumns(editor: Editor): void {
     return;
   }
 }
+
+// ---------------------------------------------------------------- Tabloda sıralama ve toplam
+
+/** "1.234,50 ₺", "%18", "-3,5" gibi yazılmış sayı; değilse `null`. */
+export function parseTurkishNumber(text: string): number | null {
+  const bare = text.replace(/\s|₺|€|\$|£|%|TL|TRY|EUR|USD/giu, "");
+  if (!/^[-+]?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?$/.test(bare)) return null;
+  return Number(bare.replaceAll(".", "").replace(",", "."));
+}
+
+const parseTurkishDate = (text: string): number | null => {
+  const match = /^(\d{1,2})[./](\d{1,2})[./](\d{4})$/.exec(text.trim());
+  return match ? Date.UTC(Number(match[3]), Number(match[2]) - 1, Number(match[1])) : null;
+};
+
+interface TablePlace {
+  node: ProseMirrorNode;
+  pos: number;
+  rows: ProseMirrorNode[];
+  /** İlk veri satırı; başlık satırı sıralanmaz ve toplanmaz. */
+  first: number;
+  column: number;
+}
+
+/** İmlecin olduğu tablo ve sütun. Birleştirilmiş hücresi olan tabloda sütun belirsizdir, `null` döner. */
+function tablePlace({ selection }: EditorState): TablePlace | null {
+  const { $from } = selection;
+  for (let depth = $from.depth; depth > 0; depth -= 1) {
+    const node = $from.node(depth);
+    if (node.type.name !== "table") continue;
+    const rows: ProseMirrorNode[] = [];
+    let merged = false;
+    node.forEach((row) => {
+      rows.push(row);
+      row.forEach((cell) => {
+        if (Number(cell.attrs.colspan) > 1 || Number(cell.attrs.rowspan) > 1) merged = true;
+      });
+    });
+    if (merged || $from.depth < depth + 2) return null;
+    let header = Boolean(rows[0]);
+    rows[0]?.forEach((cell) => {
+      if (cell.type.name !== "tableHeader") header = false;
+    });
+    return { node, pos: $from.before(depth), rows, first: header ? 1 : 0, column: $from.index(depth + 1) };
+  }
+  return null;
+}
+
+const cellText = (row: ProseMirrorNode, column: number) => (column < row.childCount ? row.child(column).textContent.trim() : "");
+const isTotal = (row: ProseMirrorNode) => /^(?:GENEL )?TOPLAM/u.test(cellText(row, 0).toLocaleUpperCase("tr-TR"));
+
+export type TableResult = "done" | "merged" | "nothing";
+
+/** Satırları imleçteki sütuna göre sıralar. Sayı ve tarihler değerine göre, boş hücreler ve toplam satırı sonda. */
+export function sortTable(editor: Editor, descending = false): TableResult {
+  const place = tablePlace(editor.state);
+  if (!place) return "merged";
+  const { node, pos, rows, first, column } = place;
+  const last = rows[rows.length - 1];
+  const footer = last && rows.length - first > 1 && isTotal(last) ? [last] : [];
+  const body = rows.slice(first, rows.length - footer.length);
+  if (body.length < 2) return "nothing";
+  const texts = body.map((row) => cellText(row, column));
+  const filled = texts.filter(Boolean);
+  const values = [parseTurkishNumber, parseTurkishDate].map((parse) => (filled.every((text) => parse(text) !== null) ? parse : null)).find(Boolean);
+  const collator = new Intl.Collator("tr-TR", { numeric: true, sensitivity: "base" });
+  const order = body
+    .map((row, index) => ({ row, text: texts[index]! }))
+    .sort((a, b) => {
+      if (!a.text || !b.text) return Number(!a.text) - Number(!b.text);
+      return (values ? values(a.text)! - values(b.text)! : collator.compare(a.text, b.text)) * (descending ? -1 : 1);
+    });
+  const { tr } = editor.state;
+  const selection = editor.state.selection.from;
+  tr.replaceWith(pos + 1, pos + 1 + node.content.size, [...rows.slice(0, first), ...order.map(({ row }) => row), ...footer]);
+  tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min(selection, tr.doc.content.size))));
+  editor.view.dispatch(tr);
+  editor.view.focus();
+  return "done";
+}
+
+/** Sayı sütunlarını toplayan satır ekler; tabloda toplam satırı varsa onu yeniler. */
+export function addTotalRow(editor: Editor): TableResult {
+  const place = tablePlace(editor.state);
+  if (!place) return "merged";
+  const { node, pos, rows, first } = place;
+  const last = rows[rows.length - 1];
+  const old = last && rows.length - first > 1 && isTotal(last) ? last : null;
+  const body = rows.slice(first, old ? -1 : undefined);
+  const columns = Math.max(0, ...rows.map((row) => row.childCount));
+  const { schema, tr } = editor.state;
+  let found = false;
+  const cells = Array.from({ length: columns }, (_, column) => {
+    const texts = body.map((row) => cellText(row, column)).filter(Boolean);
+    const numbers = texts.map(parseTurkishNumber);
+    // Sıra numarası ve oran sütunları toplanmaz.
+    const title = first ? cellText(rows[0]!, column).toLocaleLowerCase("tr-TR") : "";
+    const counter = numbers.every((value, index) => value === index + 1) || /^(?:sıra|no|sıra no|yıl|oran)\.?$/u.test(title);
+    const summable = column > 0 && texts.length > 0 && numbers.every((value) => value !== null) && !counter && !texts.some((text) => text.includes("%"));
+    let text = column ? "" : "TOPLAM";
+    if (summable) {
+      found = true;
+      const decimals = Math.min(6, Math.max(...texts.map((item) => /,(\d+)/.exec(item)?.[1]?.length ?? 0)));
+      const factor = 10 ** decimals;
+      const sum = numbers.reduce<number>((total, value) => total + Math.round((value ?? 0) * factor), 0) / factor;
+      const [sample = ""] = texts;
+      const before = /^[^\d+-]*/.exec(sample)?.[0] ?? "";
+      const after = /[^\d]*$/.exec(sample)?.[0] ?? "";
+      text = `${before}${sum.toLocaleString("tr-TR", { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}${after}`;
+    }
+    const model = body[0] && column < body[0].childCount ? body[0].child(column) : null;
+    const bold = schema.marks.bold ? [schema.marks.bold.create()] : [];
+    const paragraph = schema.nodes.paragraph!.create({ textAlign: summable ? "right" : "left" }, text ? schema.text(text, bold) : null);
+    return schema.nodes.tableCell!.create({ colwidth: model?.attrs.colwidth ?? null }, paragraph);
+  });
+  if (!found) return "nothing";
+  const end = pos + 1 + node.content.size;
+  tr.replaceWith(old ? end - old.nodeSize : end, end, schema.nodes.tableRow!.create(null, cells));
+  editor.view.dispatch(tr);
+  editor.view.focus();
+  return "done";
+}

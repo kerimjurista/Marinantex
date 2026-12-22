@@ -20,6 +20,36 @@ export type Menu = { label: string; items: Array<MenuItem | false> };
 
 const MENU_WIDTH = 272;
 
+/** Menü satırları; üst menü ile sağ tık menüsü aynı görünür. */
+export function MenuRows({ items, onPick }: { items: Menu["items"]; onPick: (item: Exclude<MenuItem, "divider">) => void }) {
+  return (
+    <>
+      {items.map((item, index) => {
+        if (!item) return null;
+        if (item === "divider") return <div key={index} role="separator" className="my-1.5 border-t border-[var(--border)]" />;
+        const Icon = item.checked === undefined ? item.icon : item.checked ? Check : undefined;
+        return (
+          <button
+            key={item.label}
+            type="button"
+            role={item.checked === undefined ? "menuitem" : "menuitemcheckbox"}
+            aria-checked={item.checked}
+            tabIndex={-1}
+            disabled={item.disabled}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => onPick(item)}
+            className="flex min-h-9 w-full items-center gap-3 px-3 py-1.5 text-left text-sm hover:bg-[color-mix(in_srgb,var(--text)_7%,transparent)] focus:outline-none focus-visible:bg-[color-mix(in_srgb,var(--text)_10%,transparent)] disabled:cursor-not-allowed disabled:opacity-45"
+          >
+            <span className="inline-flex w-4 shrink-0 justify-center text-[var(--secondary)]">{Icon ? <Icon className="h-4 w-4" aria-hidden /> : null}</span>
+            <span className="min-w-0 flex-1">{item.label}</span>
+            {item.shortcut ? <kbd className="shrink-0 font-sans text-xs text-[var(--secondary)]">{item.shortcut}</kbd> : null}
+          </button>
+        );
+      })}
+    </>
+  );
+}
+
 /** Word ve Google Dokümanlar'daki gibi üst menü. Ok tuşlarıyla gezilir, Escape kapatır. */
 export function MenuBar({ menus, onClose }: { menus: Menu[]; onClose?: () => void }) {
   const [open, setOpen] = useState<{ index: number; top: number; left: number; byKeyboard: boolean } | null>(null);
@@ -131,32 +161,14 @@ export function MenuBar({ menus, onClose }: { menus: Menu[]; onClose?: () => voi
               className="fixed z-[320] overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--surface)] py-1.5 text-[var(--text)] shadow-[0_8px_28px_rgba(15,23,42,0.22)]"
               style={{ top: open.top, left: open.left, width: MENU_WIDTH, maxHeight: `calc(100dvh - ${open.top + 12}px)` }}
             >
-              {menu.items.map((item, index) => {
-                if (!item) return null;
-                if (item === "divider") return <div key={index} role="separator" className="my-1.5 border-t border-[var(--border)]" />;
-                const Icon = item.checked === undefined ? item.icon : item.checked ? Check : undefined;
-                return (
-                  <button
-                    key={item.label}
-                    type="button"
-                    role={item.checked === undefined ? "menuitem" : "menuitemcheckbox"}
-                    aria-checked={item.checked}
-                    tabIndex={-1}
-                    disabled={item.disabled}
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => {
-                      setOpen(null);
-                      onClose?.();
-                      item.onSelect();
-                    }}
-                    className="flex min-h-9 w-full items-center gap-3 px-3 py-1.5 text-left text-sm hover:bg-[color-mix(in_srgb,var(--text)_7%,transparent)] focus:outline-none focus-visible:bg-[color-mix(in_srgb,var(--text)_10%,transparent)] disabled:cursor-not-allowed disabled:opacity-45"
-                  >
-                    <span className="inline-flex w-4 shrink-0 justify-center text-[var(--secondary)]">{Icon ? <Icon className="h-4 w-4" aria-hidden /> : null}</span>
-                    <span className="min-w-0 flex-1">{item.label}</span>
-                    {item.shortcut ? <kbd className="shrink-0 font-sans text-xs text-[var(--secondary)]">{item.shortcut}</kbd> : null}
-                  </button>
-                );
-              })}
+              <MenuRows
+                items={menu.items}
+                onPick={(item) => {
+                  setOpen(null);
+                  onClose?.();
+                  item.onSelect();
+                }}
+              />
             </div>,
             document.body,
           )
