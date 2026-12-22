@@ -1,10 +1,11 @@
 import type { JSONContent } from '@tiptap/react';
 import { importUdfFile, isUdfFileName, stripUdfExtension, uniqueWarningMessages } from '@/apps/web/lib/editor/udf';
 import { importDocxFile, isWordFileName } from '@/apps/web/lib/editor/docx/readDocx';
+import { readUdfSignatures, type UdfSignature } from '@/apps/web/lib/editor/udf/readSignatures';
 
 export const OPENABLE_FILES = '.udf,.zip,.docx,.doc';
 
-export type OpenedFile = { name: string; content: JSONContent; warnings: string[]; signed: boolean };
+export type OpenedFile = { name: string; content: JSONContent; warnings: string[]; signed: boolean; signatures?: UdfSignature[] };
 
 export function isOpenableFile(name: string): boolean {
   return isUdfFileName(name) || isWordFileName(name);
@@ -22,6 +23,7 @@ export async function openDocumentFile(file: File): Promise<OpenedFile> {
     content: editorJson,
     warnings: [...parserWarnings, ...uniqueWarningMessages(docModel.warnings)],
     signed,
+    signatures: signed ? await readUdfSignatures(new Uint8Array(await file.arrayBuffer())) : [],
   };
 }
 

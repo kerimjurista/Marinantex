@@ -1,5 +1,6 @@
 ﻿'use client';
 
+import { BulkUploadDialog } from '@/components/tools/udf/bulk-upload-dialog';
 import {OfficeFile,NewCaseDocument,type OfficeFields} from './office-file';
 import {OfficeCaseActions} from './office-case-actions';
 import { displayPortalText } from '@/lib/portal/display-text';
@@ -95,6 +96,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
 
   const [uploadAction, setUploadAction] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState(false);
+  const [bulkUpload, setBulkUpload] = useState(false);
 
   const [timelineType, setTimelineType] = useState<TimelineEvent['eventType']>('note');
   const [timelineTitle, setTimelineTitle] = useState('');
@@ -483,6 +485,16 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
                 className="block w-full text-sm"
               />
               <p className="text-xs text-slate-500">Desteklenen formatlar: PDF, DOCX, UDF, XLSX, JPG, PNG.</p>
+              <Button type="button" size="sm" variant="outline" onClick={() => setBulkUpload(true)}>
+                Birden çok belge ekle
+              </Button>
+              {bulkUpload && (
+                <BulkUploadDialog
+                  caseId={caseId}
+                  close={() => setBulkUpload(false)}
+                  onUploaded={() => void Promise.all([refetchDocuments(), refetchTimeline()])}
+                />
+              )}
               {uploadAction ? <p className="text-xs text-slate-600">{uploadAction}</p> : null}
             </CardContent>
           </Card>

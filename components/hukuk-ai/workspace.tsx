@@ -1184,7 +1184,7 @@ export function Workspace({
                   hidden
                   ref={picker}
                   type="file"
-                  accept=".pdf,.docx,.txt,.jpg,.jpeg,.png"
+                  accept=".pdf,.docx,.udf,.zip,.txt,.jpg,.jpeg,.png"
                   onChange={(e) => {
                     void attach(e.target.files?.[0]);
                     e.target.value = '';
@@ -1193,7 +1193,7 @@ export function Workspace({
                 <Icon name="Belge ekle" disabled={locked||unavailable} run={() => picker.current?.click()}>
                   <Paperclip />
                 </Icon>
-                <small className="hai-formats">PDF, DOCX, TXT, JPG, PNG · 10 MB</small>
+                <small className="hai-formats">PDF, DOCX, UDF, TXT, JPG, PNG · 10 MB</small>
                 <small title={visitor ? 'Kalan deneme hakkı' : 'Günlük kalan soru hakkı'}>{quota==='—'?'…':quota}</small>
                 {busy ? (
                   <Icon name="Yanıtı durdur" run={() => active.current?.abort()}>

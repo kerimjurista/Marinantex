@@ -74,6 +74,12 @@ The existing toolbar and export/menu behavior remain in place. New actions are a
 - `lib/udf/templates.ts`: petition templates and `{{field}}` filling
 - `components/tools/udf/`: the dialogs. The draft and the office letterhead are always kept in the browser (`lexlieu:udf-draft:<user>`, `lexlieu:udf-letterhead:<user>`).
 
+### Signatures, scans and bulk upload
+- `apps/web/lib/editor/udf/readSignatures.ts`: reads `sign.sgn`, a detached CMS/PKCS#7 signature over the raw bytes of `content.xml`. It returns the name, title, issuer and claimed signing time, and checks the content digest and the RSA signature with WebCrypto. It does not check the certificate chain, expiry or revocation, so the page never calls a signature "valid". Elliptic curve signatures are reported as not checked. The identity number in the certificate is not returned.
+- `components/tools/udf/scan-reader.ts` and `lib/udf/scan-layout.ts`: open a PDF, JPG or PNG as text in the browser. Pages with real text use that text; scanned pages use the Turkish OCR files in `public/hukuk-ai`. Only text and alignment are kept. pdf.js does not load under `next dev` (webpack `eval` source maps), so try PDFs with `next build` and `next start`.
+- `lib/udf/bulk-files.ts` and `components/tools/udf/bulk-upload-dialog.tsx`: add many files or a ZIP to a case, one request per file. A file with the same name and size as an existing document is skipped.
+- `lib/hukuk-ai/files.ts` `extract()` accepts `.udf`; the text goes through the same masking, preview and consent as other attachments.
+
 ### Account storage
 
 - `supabase/migrations/20261222100000_udf_account_storage.sql`: drafts, versions and letterhead. It must be applied by hand. Until then the API answers `STORAGE_OFF` and the page works with the browser copy only.

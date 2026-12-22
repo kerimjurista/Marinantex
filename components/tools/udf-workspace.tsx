@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import type { Editor, JSONContent } from '@tiptap/react';
-import { Copy, Download, EyeOff, FileClock, FilePlus2, Files, FileText, FolderOpen, GitCompare, ListChecks, PanelTop, Save, WandSparkles, X } from 'lucide-react';
+import { Copy, Download, EyeOff, FileClock, FilePlus2, Files, FileText, FolderInput, FolderOpen, GitCompare, ListChecks, PanelTop, Save, ScanText, WandSparkles, X } from 'lucide-react';
 import EditorUnified, { type DocumentPageMeta } from '@/apps/web/components/editor/editor-unified';
 import { copyUyapCompatible, renderUyapCompatibleHtml } from '@/apps/web/lib/editor/clipboard';
 import {
@@ -14,6 +14,7 @@ import {
   triggerDownload,
   uniqueWarningMessages,
   type UdfPagePart,
+  type UdfSignature,
   type UdfSource,
 } from '@/apps/web/lib/editor/udf';
 import { checkDocument } from '@/apps/web/lib/editor/review/checkDocument';
@@ -23,12 +24,15 @@ import { Input } from '@/components/ui/input';
 import { SaveUdfToCase } from '@/components/tools/save-udf-to-case';
 import { AccountDraftSync, fetchDraft, listDrafts, type DraftIdentity, type DraftSyncEvent } from '@/components/tools/udf/account-drafts';
 import { BatchPdfDialog } from '@/components/tools/udf/batch-pdf-dialog';
+import { BulkUploadWithCase } from '@/components/tools/udf/bulk-upload-dialog';
 import { CompareDialog } from '@/components/tools/udf/compare-dialog';
 import { DraftsDialog } from '@/components/tools/udf/drafts-dialog';
 import { OPENABLE_FILES, createPdf, fetchCaseDocument, isOpenableFile, openDocumentFile } from '@/components/tools/udf/files';
 import { FillDialog } from '@/components/tools/udf/fill-dialog';
 import { LetterheadDialog } from '@/components/tools/udf/letterhead-dialog';
 import { MaskDialog } from '@/components/tools/udf/mask-dialog';
+import { SCAN_FILES, isScanFile } from '@/components/tools/udf/scan';
+import { SignatureList } from '@/components/tools/udf/signature-list';
 import { DOCUMENT_TEMPLATES, fillTemplate } from '@/lib/udf/templates';
 
 type OpenDocument = {
@@ -38,11 +42,14 @@ type OpenDocument = {
   content: JSONContent;
   /** İmzalı dosyanın değiştirilmemiş aslı; varken belge salt okunurdur. */
   signedOriginal: File | null;
+  signatures?: UdfSignature[];
+  /** Taramanın aslı; okunan metinle karşılaştırmak için açılabilir. */
+  scan?: File;
   /** İçerik bir araçla değiştirildi; taslağa kaydedilmesi gerekir. */
   edited?: boolean;
 };
 
-type Tool = 'drafts' | 'letterhead' | 'fill' | 'mask' | 'compare' | 'batch';
+type Tool = 'drafts' | 'letterhead' | 'fill' | 'mask' | 'compare' | 'batch' | 'bulk';
 
 /** `account` varsa taslağın hesaptaki karşılığıdır; `synced` son hâlinin oraya yazıldığını gösterir. */
 type Draft = { name: string; content: JSONContent; savedAt: string; account?: DraftIdentity & { synced: boolean } };
@@ -107,6 +114,8 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
   /** Editör ilk ayarları bildirene kadar undefined; varsayılan ayarlar null olarak gelir. */
   const pageMetaRef = useRef<DocumentPageMeta | null | undefined>(undefined);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const scanInputRef = useRef<HTMLInputElement>(null);
+  const [scanStop, setScanStop] = useState<AbortController | null>(null);
   const draftTimer = useRef<number | null>(null);
   const nameRef = useRef(name);
   nameRef.current = name;
@@ -136,11 +145,34 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
       setBusy(true);
       try {
         const opened = await openDocumentFile(file);
-        show({ name: opened.name, content: opened.content, signedOriginal: opened.signed ? file : null });
+        show({ name: opened.name, content: opened.content, signedOriginal: opened.signed ? file : null, signatures: opened.signatures });
         setNotices(opened.warnings);
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : 'Dosya açılamadı.');
       } finally {
+        setBusy(false);
+      }
+    },
+    [show],
+  );
+
+  const openScanned = useCallback(
+    async (file: File) => {
+      const stop = new AbortController();
+      setError('');
+      setNotices([]);
+      setBusy(true);
+      setScanStop(stop);
+      try {
+        const { openScan } = await import('@/components/tools/udf/scan-reader');
+        const { content, warnings } = await openScan(file, setStatus, stop.signal);
+        show({ name: file.name.replace(/\.[^.]+$/, ''), content, signedOriginal: null, scan: file, edited: true });
+        setNotices(warnings);
+      } catch (cause) {
+        setStatus('');
+        setError(cause instanceof Error ? cause.message : 'Dosya okunamadı.');
+      } finally {
+        setScanStop(null);
         setBusy(false);
       }
     },
@@ -264,7 +296,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
 
   /** Bir aracın değiştirdiği içerikle editörü yeniden kurar. */
   function applyContent(content: JSONContent, message: string) {
-    show({ name, content, signedOriginal: null, edited: true }, sync.current);
+    show({ name, content, signedOriginal: null, scan: document?.scan, edited: true }, sync.current);
     setStatus(message);
   }
 
@@ -369,13 +401,20 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     setNotices(['Bu kopya imzasızdır. UYAP’a göndermeden önce yeniden imzalayın.']);
   }
 
+  function openScanOriginal() {
+    if (!document?.scan) return;
+    const url = URL.createObjectURL(document.scan);
+    window.open(url, '_blank', 'noopener');
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  }
+
   function handleDrop(event: DragEvent) {
     setDragging(false);
-    const file = Array.from(event.dataTransfer.files).find((item) => isOpenableFile(item.name));
+    const file = Array.from(event.dataTransfer.files).find((item) => isOpenableFile(item.name) || isScanFile(item.name));
     if (!file) return;
     event.preventDefault();
     event.stopPropagation();
-    replaceDocument(() => void openFile(file));
+    replaceDocument(() => void (isScanFile(file.name) ? openScanned(file) : openFile(file)));
   }
 
   const signed = Boolean(document?.signedOriginal);
@@ -452,6 +491,22 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
               if (file) replaceDocument(() => void openFile(file));
             }}
           />
+          <Button variant="outline" disabled={busy} onClick={() => scanInputRef.current?.click()}>
+            <ScanText className="h-4 w-4" />
+            PDF veya tarama oku
+          </Button>
+          <input
+            ref={scanInputRef}
+            type="file"
+            accept={SCAN_FILES}
+            aria-label="Metni okunacak PDF, tarama veya fotoğraf"
+            className="hidden"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = '';
+              if (file) replaceDocument(() => void openScanned(file));
+            }}
+          />
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button disabled={busy || !document} onClick={downloadUdf}>
@@ -473,8 +528,13 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
             </Button>
           )}
           <span role="status" className="text-sm text-[var(--secondary)]">
-            {busy ? 'Hazırlanıyor...' : status}
+            {busy ? (scanStop && status) || 'Hazırlanıyor...' : status}
           </span>
+          {scanStop && (
+            <Button size="sm" variant="outline" onClick={() => scanStop.abort()}>
+              Durdur
+            </Button>
+          )}
         </div>
         <div role="group" aria-label="Belge araçları" className="flex flex-wrap items-center gap-2 border-t border-[var(--border)] pt-3">
           <select
@@ -517,9 +577,15 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
             <Files className="h-4 w-4" />
             Toplu PDF
           </Button>
+          {canSaveToCase && (
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => setTool('bulk')}>
+              <FolderInput className="h-4 w-4" />
+              Davaya toplu ekle
+            </Button>
+          )}
         </div>
         <p className="text-xs text-[var(--secondary)]">
-          UDF ve Word açma, PDF’e çevirme cihazınızda yapılır. PDF okuma kopyasıdır, imzalı evrakın yerini tutmaz.
+          UDF, Word ve tarama açma, PDF’e çevirme cihazınızda yapılır. PDF okuma kopyasıdır, imzalı evrakın yerini tutmaz.
           {accountOn && ' Düzenlediğiniz belgelerin taslağı hesabınızda saklanır, “Taslaklarım”dan silebilirsiniz.'}
         </p>
       </section>
@@ -531,9 +597,20 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
       )}
       {signed && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-          <p>Bu belge elektronik imzalı. Aslı bozulmasın diye salt okunur açıldı.</p>
+          <div className="min-w-0 space-y-1">
+            <p>Bu belge elektronik imzalı. Aslı bozulmasın diye salt okunur açıldı.</p>
+            <SignatureList signatures={document?.signatures ?? []} />
+          </div>
           <Button variant="outline" size="sm" onClick={makeEditableCopy}>
             Düzenlemek için kopya oluştur
+          </Button>
+        </div>
+      )}
+      {document?.scan && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 text-sm">
+          <p className="min-w-0 break-words">Metin “{document.scan.name}” dosyasından okundu.</p>
+          <Button variant="outline" size="sm" onClick={openScanOriginal}>
+            Aslını yeni sekmede aç
           </Button>
         </div>
       )}
@@ -580,7 +657,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
             enableLegacyEvents={false}
             layout="embedded"
             initialContent={document.content}
-            readOnly={signed}
+            readOnly={signed || Boolean(scanStop)}
             onParentSave={saveDraft}
             onReady={handleReady}
             onChange={handleChange}
@@ -591,7 +668,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
 
       {dragging && (
         <div className="pointer-events-none absolute inset-0 z-40 grid place-items-start justify-center rounded-2xl border-2 border-dashed border-[var(--primary)] bg-white/80 pt-24 text-lg font-medium text-slate-800">
-          UDF veya Word dosyasını buraya bırakın
+          UDF, Word, PDF veya görseli buraya bırakın
         </div>
       )}
       {pendingReplace && (
@@ -670,6 +747,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
       )}
       {tool === 'compare' && <CompareDialog name={name} content={currentContent()} close={() => setTool(null)} />}
       {tool === 'batch' && <BatchPdfDialog canUseCases={canSaveToCase} initialCaseId={caseId} close={() => setTool(null)} />}
+      {tool === 'bulk' && <BulkUploadWithCase initialCaseId={caseId} close={() => setTool(null)} onUploaded={setCaseId} />}
       {savingToCase && (
         <SaveUdfToCase
           initialCaseId={caseId}

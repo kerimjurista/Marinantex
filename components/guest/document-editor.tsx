@@ -27,7 +27,7 @@ export function DocumentEditor({ file,docId,create }: { create?:()=>void; docId?
       setText(await (await import('@/lib/hukuk-ai/files')).extract(upload));
       setMessage('Metin alındı. Biçim ve olası maskelemeleri kontrol edip kaydedin.');
     } catch {
-      setMessage('Dosya okunamadı. Parolasız PDF, DOCX veya TXT seçin (en fazla 10 MB).');
+      setMessage('Dosya okunamadı. Parolasız PDF, DOCX, UDF veya TXT seçin (en fazla 10 MB).');
     } finally { setReading(false); }
   }
   function save() {
@@ -57,7 +57,7 @@ export function DocumentEditor({ file,docId,create }: { create?:()=>void; docId?
         <summary className="cursor-pointer font-semibold">{create?'Yeni belge':file.document || 'Belge ekle'} · {file.title}</summary>
         <fieldset disabled={reading} className="mt-3 min-w-0">
           <label>Belge adı<input maxLength={160} value={name} onChange={e=>{setName(e.target.value);setMessage('')}}/></label>
-          <label>Dosyadan metin al<input type="file" accept=".pdf,.docx,.txt" onChange={e=>choose(e.currentTarget)}/></label>
+          <label>Dosyadan metin al<input type="file" accept=".pdf,.docx,.udf,.zip,.txt" onChange={e=>choose(e.currentTarget)}/></label>
           <label>Belge metni<textarea rows={13} maxLength={100000} className="resize-y font-serif leading-7"
             value={text} onChange={e=>{setText(e.target.value);setMessage('')}}/></label>
           <div className="flex flex-wrap items-center gap-3 py-3">
