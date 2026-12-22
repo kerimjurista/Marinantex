@@ -1,0 +1,42 @@
+import { beforeAll, expect, it, vi } from "vitest";
+
+type Handler = (message: unknown, sender: unknown, respond: (answer: unknown) => void) => boolean;
+let handler: Handler;
+let store: Record<string, unknown> = {};
+const sendToTab = vi.fn();
+
+beforeAll(async () => {
+  vi.stubGlobal("chrome", {
+    storage: { session: { get: async () => ({ ...store }), set: async (next: object) => void Object.assign(store, next), remove: async () => void (store = {}) } },
+    runtime: { onMessage: { addListener: (next: Handler) => (handler = next) } },
+    tabs: { sendMessage: sendToTab, onRemoved: { addListener: () => {} } },
+  });
+  // @ts-expect-error Eklenti dosyası düz tarayıcı betiğidir.
+  await import("../extensions/uyap/background.js");
+});
+
+const ask = (message: unknown, tabId = 1) => new Promise<unknown>((resolve) => handler(message, { tab: { id: tabId } }, resolve));
+const connect = (caseId: string, tabId: number) => ask({ type: "connect", caseId, title: caseId, fileNames: [] }, tabId);
+
+it("yükleme sürerken bağlanan yeni dava korunur, eski aktarım durur", async () => {
+  await connect("A", 1);
+  const first = (await ask({ type: "target" })) as { id: string };
+  let finish: (result: unknown) => void = () => {};
+  sendToTab.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+  const upload = ask({ type: "file", targetId: first.id, file: { name: "karar.udf" } });
+  await vi.waitFor(() => expect(sendToTab).toHaveBeenCalled());
+  await connect("B", 2);
+  finish({ state: "done" });
+  await upload;
+  expect(await ask({ type: "target" })).toMatchObject({ caseId: "B", fileNames: [] });
+  expect(await ask({ type: "file", targetId: first.id, file: { name: "ek.udf" } })).toMatchObject({ state: "stopped" });
+  expect(sendToTab).toHaveBeenCalledTimes(1);
+});
+
+it("eklenen belgenin adını hedefe yazar", async () => {
+  await connect("A", 1);
+  const target = (await ask({ type: "target" })) as { id: string };
+  sendToTab.mockResolvedValueOnce({ state: "done" });
+  await ask({ type: "file", targetId: target.id, file: { name: "karar.udf" } });
+  expect(await ask({ type: "target" })).toMatchObject({ fileNames: ["karar.udf"] });
+});

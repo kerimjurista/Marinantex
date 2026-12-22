@@ -6,7 +6,7 @@ const readTarget = async () => (await chrome.storage.session.get('target')).targ
 async function handle(message, sender) {
   const target = await readTarget();
   if (message.type === 'connect') {
-    await chrome.storage.session.set({ target: { tabId: sender.tab.id, caseId: message.caseId, title: message.title, fileNames: message.fileNames } });
+    await chrome.storage.session.set({ target: { id: crypto.randomUUID(), tabId: sender.tab.id, caseId: message.caseId, title: message.title, fileNames: message.fileNames } });
     return { ok: true };
   }
   if (message.type === 'disconnect') {
@@ -14,15 +14,17 @@ async function handle(message, sender) {
     return { ok: true };
   }
   if (message.type === 'target') {
-    return target ? { caseId: target.caseId, title: target.title, fileNames: target.fileNames } : null;
+    return target ? { id: target.id, caseId: target.caseId, title: target.title, fileNames: target.fileNames } : null;
   }
   if (message.type === 'file') {
-    if (!target || target.caseId !== message.caseId) return { state: 'stopped', note: 'Lexlieu’da seçili dava değişti veya pencere kapandı.' };
+    if (!target || target.id !== message.targetId) return { state: 'stopped', note: 'Lexlieu’da seçili dava değişti veya pencere kapandı.' };
     try {
       const result = await chrome.tabs.sendMessage(target.tabId, { type: 'file', file: message.file });
       // UYAP sekmesi yenilense de eklenmiş evrak yeniden indirilmesin.
-      if (result?.state === 'done' || result?.state === 'skipped') {
-        await chrome.storage.session.set({ target: { ...target, fileNames: [...target.fileNames, message.file.name] } });
+      // Yükleme sürerken başka dava bağlandıysa yeni hedefin üzerine yazılmaz.
+      const current = await readTarget();
+      if (current?.id === target.id && (result?.state === 'done' || result?.state === 'skipped')) {
+        await chrome.storage.session.set({ target: { ...current, fileNames: [...current.fileNames, message.file.name] } });
       }
       return result;
     } catch {

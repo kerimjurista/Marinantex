@@ -29,8 +29,9 @@ export function FolderWatchDialog({ caseId, caseTitle, close, onUploaded }: {
     let timer: ReturnType<typeof setTimeout> | undefined;
 
     async function start(target: WatchedFolder) {
-      await prepare();
+      // Önce klasör okunur; belge listesi beklenirken inen evrak "eski" sayılıp kaçmasın.
       const readNew = await watchFolder(target);
+      await prepare();
       const tick = async () => {
         const files = await readNew();
         if (stopped) return;

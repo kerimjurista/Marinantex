@@ -135,7 +135,7 @@ async function transfer() {
       }
       const result = await chrome.runtime.sendMessage({
         type: 'file',
-        caseId: destination.caseId,
+        targetId: destination.id,
         file: { name: document.name, base64: await toBase64(document.bytes) },
       });
       if (!result || result.state === 'stopped') throw new PortalError(result?.note ?? 'Lexlieu ile bağlantı koptu.');
