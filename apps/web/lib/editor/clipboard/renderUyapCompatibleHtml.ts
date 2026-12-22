@@ -2,7 +2,7 @@ import { defaultFontFamily, normalizeFontFamily } from "../udf/font-normalizatio
 import { docModelToPlainText } from "../udf/mapEditorToDocModel";
 import { resolveImageSize } from "../udf/imageSize";
 import { ptToPx } from "../udf/units";
-import { contentWidthPt } from "../udf/xmlBuilder";
+import { contentWidthPt, expandTable } from "../udf/xmlBuilder";
 import type { DocModel, InlineStyle, ParagraphNode, TableCellNode } from "../udf/types";
 
 export type ClipboardRenderProfile = "uyap" | "internal";
@@ -121,9 +121,14 @@ function renderTable(docModel: DocModel, profile: ClipboardRenderProfile): strin
       "border:1px solid #222",
     ].join(";");
 
-    const rows = block.rows
+    // UYAP profili birleşik hücre yazmaz; boş hücreler sütunların kaymasını önler.
+    const tableRows =
+      profile === "uyap"
+        ? expandTable(block).map((cells) => cells.map((paragraphs) => ({ kind: "tableCell" as const, colSpan: 1, rowSpan: 1, paragraphs })))
+        : block.rows.map((row) => row.cells);
+    const rows = tableRows
       .map((row) => {
-        const cells = row.cells.map((cell) => renderCell(cell, profile)).join("");
+        const cells = row.map((cell) => renderCell(cell, profile)).join("");
         return `<tr>${cells}</tr>`;
       })
       .join("");

@@ -6,6 +6,7 @@ import type {
   InlineNode,
   InlineStyle,
   ParagraphNode,
+  TableCellNode,
   TableNode,
   UdfPagePart,
 } from "./types";
@@ -149,8 +150,38 @@ function Paragraph({ node }: { node: ParagraphNode }) {
   );
 }
 
+type TableSlot = { cell: TableCellNode | null; column: number; colSpan: number; continues: boolean };
+
+/** Aşağı doğru birleşen hücrelerin kapladığı yerleri boş tutar; yoksa sonraki satırın hücreleri sola kayar. */
+export function layoutTable(node: TableNode): { rows: TableSlot[][]; columnCount: number } {
+  const rows: TableSlot[][] = node.rows.map(() => []);
+  let columnCount = 1;
+  node.rows.forEach((row, rowIndex) => {
+    let column = 0;
+    const skipCovered = () => {
+      for (;;) {
+        const covered = rows[rowIndex]?.find((slot) => slot.column === column);
+        if (!covered) return;
+        column += covered.colSpan;
+      }
+    };
+    for (const cell of row.cells) {
+      skipCovered();
+      const last = Math.min(rows.length, rowIndex + cell.rowSpan) - 1;
+      for (let index = rowIndex; index <= last; index += 1) {
+        rows[index]?.push({ cell: index === rowIndex ? cell : null, column, colSpan: cell.colSpan, continues: index < last });
+      }
+      column += cell.colSpan;
+    }
+    skipCovered();
+    columnCount = Math.max(columnCount, column);
+  });
+  for (const slots of rows) slots.sort((a, b) => a.column - b.column);
+  return { rows, columnCount };
+}
+
 function Table({ node }: { node: TableNode }) {
-  const columnCount = Math.max(1, ...node.rows.map((row) => row.cells.reduce((sum, cell) => sum + cell.colSpan, 0)));
+  const { rows, columnCount } = layoutTable(node);
   const widths =
     node.columnWidths?.length === columnCount
       ? node.columnWidths
@@ -159,13 +190,11 @@ function Table({ node }: { node: TableNode }) {
   const line = node.border === "none" ? 0 : 0.75;
   return (
     <View style={{ borderTopWidth: line, borderLeftWidth: line, borderColor: "#000", marginVertical: 4 }}>
-      {node.rows.map((row, rowIndex) => {
-        let column = 0;
+      {rows.map((slots, rowIndex) => {
         return (
           <View key={rowIndex} style={styles.row}>
-            {row.cells.map((cell, cellIndex) => {
-              const width = widths.slice(column, column + cell.colSpan).reduce((sum, value) => sum + value, 0);
-              column += cell.colSpan;
+            {slots.map(({ cell, column, colSpan, continues }, cellIndex) => {
+              const width = widths.slice(column, column + colSpan).reduce((sum, value) => sum + value, 0);
               return (
                 <View
                   key={cellIndex}
@@ -174,12 +203,12 @@ function Table({ node }: { node: TableNode }) {
                     {
                       width: `${(width / total) * 100}%`,
                       borderRightWidth: line,
-                      borderBottomWidth: line,
+                      borderBottomWidth: continues ? 0 : line,
                       borderColor: "#000",
                     },
                   ]}
                 >
-                  {cell.paragraphs.map((paragraph, index) => (
+                  {cell?.paragraphs.map((paragraph, index) => (
                     <Paragraph key={index} node={paragraph} />
                   ))}
                 </View>

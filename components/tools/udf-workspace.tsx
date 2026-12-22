@@ -159,6 +159,11 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
   }
 
   const saveDraft = useCallback(() => {
+    // Taslak imzayı taşıyamaz; imzalı belge sessizce imzasız bir kopyaya dönüşmesin.
+    if (document?.signedOriginal) {
+      setStatus('İmzalı belgenin taslağı tutulmaz, aslı değişmedi');
+      return;
+    }
     if (draftTimer.current) window.clearTimeout(draftTimer.current);
     draftTimer.current = window.setTimeout(() => {
       const savedAt = new Date();

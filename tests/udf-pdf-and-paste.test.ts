@@ -6,7 +6,7 @@ import { isUdfFileName, sanitizeBaseName, stripUdfExtension } from "@/apps/web/l
 import { importUdfArchive } from "@/apps/web/lib/editor/udf/importUdf";
 import { applyLetterhead, buildLetterhead } from "@/apps/web/lib/editor/udf/letterhead";
 import { mapEditorJsonToDocModel } from "@/apps/web/lib/editor/udf/mapEditorToDocModel";
-import { createUdfPdfDocument, formatPageNumber, loadHeaderFonts } from "@/apps/web/lib/editor/udf/renderPdf";
+import { createUdfPdfDocument, formatPageNumber, layoutTable, loadHeaderFonts } from "@/apps/web/lib/editor/udf/renderPdf";
 import { uyapContentXml, zipLikeUyap } from "./fixtures/uyap-udf";
 
 describe("UDF'den PDF'e çevirme", () => {
@@ -16,6 +16,18 @@ describe("UDF'den PDF'e çevirme", () => {
     expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
     expect(pdf.toString("latin1")).toContain("LiberationSerif");
   }, 30_000);
+
+  it("aşağı doğru birleşen hücrenin yanındaki hücreyi kendi sütununda tutar", () => {
+    const cell = (rowSpan = 1) => ({ kind: "tableCell" as const, colSpan: 1, rowSpan, paragraphs: [] });
+    const { rows, columnCount } = layoutTable({
+      kind: "table",
+      border: "single",
+      rows: [{ kind: "tableRow", cells: [cell(2), cell()] }, { kind: "tableRow", cells: [cell()] }],
+    });
+    expect(columnCount).toBe(2);
+    expect(rows[1]?.map((slot) => [slot.column, Boolean(slot.cell)])).toEqual([[0, false], [1, true]]);
+    expect(rows[0]?.map((slot) => slot.continues)).toEqual([true, false]);
+  });
 
   it("kalın yazı yalnızca antetteyse de Türkçe harfli yazı tipini gömer", async () => {
     const letterhead = buildLetterhead({ officeName: "İĞŞ", details: "", alignment: "center", logo: null, firstPageOnly: false, footerText: "", numbering: "none" });

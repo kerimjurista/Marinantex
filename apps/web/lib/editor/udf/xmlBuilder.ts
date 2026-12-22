@@ -214,7 +214,7 @@ const EMPTY_PARAGRAPH: ParagraphNode = {
 };
 
 /** Birleştirilmiş hücreleri, sütunlar kaymayacak şekilde boş hücrelerle tamamlar. */
-function expandTable(table: TableNode): ParagraphNode[][][] {
+export function expandTable(table: TableNode): ParagraphNode[][][] {
   const grid: Array<Array<ParagraphNode[] | undefined>> = table.rows.map(() => []);
   table.rows.forEach((row, rowIndex) => {
     let column = 0;
