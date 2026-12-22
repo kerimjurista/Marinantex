@@ -16,7 +16,7 @@ export async function DELETE(_: Request, context: RouteContext) {
   if (!id || id.length > 120) {
     return errorJson(
       400,
-      'id parametresi gecersiz.',
+      'id parametresi geçersiz.',
       correlationId,
       { code: 'INVALID_BOOKMARK_ID' },
     );
@@ -26,7 +26,7 @@ export async function DELETE(_: Request, context: RouteContext) {
   if (!deleted) {
     return errorJson(
       404,
-      'Bookmark bulunamadi.',
+      'Bookmark bulunamadı.',
       correlationId,
       { code: 'BOOKMARK_NOT_FOUND' },
     );

@@ -278,7 +278,7 @@ export function OfficeFeedPanel({ activeRole }: OfficeFeedPanelProps) {
 
         <form onSubmit={submitPost} className="space-y-3">
           <div className="grid gap-2 md:grid-cols-3">
-            <select
+            <select aria-label="Paylaşım türü"
               value={postType}
               onChange={(event) => setPostType(event.target.value as FeedPost['postType'])}
               className="h-10 rounded-md border border-input bg-white px-3 text-sm"
@@ -291,20 +291,20 @@ export function OfficeFeedPanel({ activeRole }: OfficeFeedPanelProps) {
               </option>
             </select>
 
-            <Input
+            <Input aria-label="Başlık"
               value={postTitle}
               onChange={(event) => setPostTitle(event.target.value)}
               placeholder="Başlık (opsiyonel)"
             />
 
-            <Input
+            <Input aria-label="Case ID"
               value={postCaseId}
               onChange={(event) => setPostCaseId(event.target.value)}
               placeholder="Case ID (opsiyonel)"
             />
           </div>
 
-          <Textarea
+          <Textarea aria-label="Ekip ile paylaşmak istediğiniz notu yazın"
             value={postBody}
             onChange={(event) => setPostBody(event.target.value)}
             placeholder="Ekip ile paylaşmak istediğiniz notu yazın..."
@@ -466,7 +466,7 @@ export function OfficeFeedPanel({ activeRole }: OfficeFeedPanelProps) {
                         )}
 
                         <div className="flex items-center gap-2 pt-1">
-                          <Input
+                          <Input aria-label="Yorum yazın"
                             value={commentDraftByPostId[post.id] ?? ''}
                             onChange={(event) =>
                               setCommentDraftByPostId((previous) => ({

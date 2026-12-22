@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { useFieldErrors } from '@/components/ui/field-errors';
 import { Button } from '@/components/ui/button';
 import { NobleraiPreferences } from '@/components/settings/noblerai-preferences';
 import { AppearanceSettingsPanel } from '@/components/settings/appearance-settings-panel';
@@ -77,18 +78,16 @@ export default function ProfilePage() {
     });
   }, []);
 
+  const problems = useFieldErrors();
   async function saveProfile(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (fullName.trim().length < 2) {
-      setMessage('Ad soyad en az 2 karakter olmalı.');
-      return;
-    }
-
-    if (!usernameValid) {
-      setMessage('Kullanıcı adı en az 3 karakter olmalıdır. Yalnızca a-z, 0-9, nokta ve alt çizgi kullanabilirsiniz.');
-      return;
-    }
+    if (
+      problems.check({
+        fullName: fullName.trim().length < 2 && 'Ad soyad en az 2 karakter olmalı.',
+        username: !usernameValid && 'Kullanıcı adı en az 3 karakter olmalıdır. Yalnızca a-z, 0-9, nokta ve alt çizgi kullanabilirsiniz.',
+      })
+    ) return;
 
     setIsSubmitting(true);
     setMessage(null);
@@ -123,7 +122,7 @@ export default function ProfilePage() {
   }
 
   return (
-    <main className="space-y-4">
+    <div className="space-y-4">
       <section
         id="pro"
         className="scroll-mt-24 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 target:ring-2 target:ring-[var(--primary)]"
@@ -177,25 +176,26 @@ export default function ProfilePage() {
           {isLoading ? (
             <p className="text-sm text-[var(--secondary)]">Yükleniyor...</p>
           ) : (
-            <form onSubmit={saveProfile} className="space-y-3">
+            <form noValidate onSubmit={saveProfile} className="space-y-3">
               <div>
-                <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--secondary)]">
+                <label htmlFor="full-name" className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--secondary)]">
                   Ad Soyad
                 </label>
-                <Input
+                <Input id="full-name" {...problems.field('fullName')}
                   value={fullName}
                   onChange={(event) => setFullName(event.target.value)}
                   minLength={2}
                   maxLength={120}
                   required
                 />
+                {problems.message('fullName')}
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--secondary)]">
+                <label htmlFor="username" className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--secondary)]">
                   Kullanıcı adı
                 </label>
-                <Input
+                <Input id="username" {...problems.field('username')}
                   value={username}
                   onChange={(event) => setUsername(event.target.value.toLowerCase())}
                   placeholder="ornek.kullanici"
@@ -203,22 +203,22 @@ export default function ProfilePage() {
                   maxLength={40}
                 />
                 <p className="mt-1 text-xs text-[var(--secondary)]">Opsiyonel. Sadece a-z, 0-9, . ve _ kullanın.</p>
-                {usernameProvided && !usernameValid ? (
+                {problems.message('username') ?? (usernameProvided && !usernameValid ? (
                   <p className="mt-1 text-xs text-[var(--warning)]">Kullanıcı adı biçimi geçersiz.</p>
-                ) : null}
+                ) : null)}
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--secondary)]">
+                <label htmlFor="email" className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--secondary)]">
                   E-posta
                 </label>
-                <Input value={email} readOnly />
+                <Input id="email" value={email} readOnly />
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--secondary)]">
+                <p className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--secondary)]">
                   Rol
-                </label>
+                </p>
                 <output className="block py-2 font-medium">{
                     role === 'lawyer'
                       ? 'Avukat'
@@ -230,10 +230,10 @@ export default function ProfilePage() {
                   }</output>
               </div>
 
-              {message ? <p className="text-sm text-[var(--secondary)]">{message}</p> : null}
+              {message ? <p role="status" className="text-sm text-[var(--secondary)]">{message}</p> : null}
 
               <div className="flex justify-end">
-                <Button type="submit" disabled={isSubmitting || !usernameValid}>
+                <Button type="submit" disabled={isSubmitting}>
                   {isSubmitting ? 'Kaydediliyor...' : 'Kaydet'}
                 </Button>
               </div>
@@ -244,6 +244,6 @@ export default function ProfilePage() {
 
       {owner && <NobleraiPreferences owner={owner} />}
       <AppearanceSettingsPanel />
-    </main>
+    </div>
   );
 }

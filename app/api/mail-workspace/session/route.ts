@@ -146,7 +146,7 @@ export async function POST() {
   } = await supabase.auth.getUser();
 
   if (!user) {
-    return Response.json({ error: 'Ana uygulama oturumu bulunamadi.' }, { status: 401 });
+    return Response.json({ error: 'Ana uygulama oturumu bulunamadı.' }, { status: 401 });
   }
 
   const email = process.env.MAIL_WORKSPACE_LOGIN_EMAIL?.trim();

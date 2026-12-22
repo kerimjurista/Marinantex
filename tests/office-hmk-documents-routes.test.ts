@@ -92,7 +92,7 @@ describe('Office HMK + documents access checks', () => {
     const payload = (await response.json()) as { error?: string };
 
     expect(response.status).toBe(404);
-    expect(payload.error).toBe('Dosya ofis kapsaminda bulunamadi.');
+    expect(payload.error).toBe('Dosya ofis kapsamında bulunamadı.');
   });
 
   it('document analyze requires internal office access', async () => {

@@ -1,3 +1,4 @@
+import type { Viewport } from 'next';
 import { headers } from 'next/headers';
 import { Workspace } from '@/components/hukuk-ai/workspace';
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
@@ -10,6 +11,8 @@ export const metadata = {
   title: 'Noblerai | Lexlieu',
   description: 'Hukuki sorular, belge inceleme ve kişisel sohbet geçmişi.',
 };
+// Klavye açılınca sayfa kısalır; yazma alanı klavyenin altında kalmaz.
+export const viewport: Viewport = { width: 'device-width', initialScale: 1, interactiveWidget: 'resizes-content' };
 export default async function HukukAiPage() {
   const local = (await headers()).get('x-lexlieu-local');
   if (local === 'anonymous') return <Workspace visitor="guest" />;

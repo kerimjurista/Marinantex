@@ -10,6 +10,7 @@ import { renderUyapCompatibleHtml } from "@/apps/web/lib/editor/clipboard/render
 import { exportUdfFromEditorJson } from "@/apps/web/lib/editor/udf/exportUdf";
 import { mapEditorJsonToDocModel } from "@/apps/web/lib/editor/udf/mapEditorToDocModel";
 import { readStoredZipEntryMap } from "@/apps/web/lib/editor/udf/readZip";
+import { firstChild, parseXml, type XmlNode } from "@/apps/web/lib/editor/udf/xmlParser";
 
 interface GoldenFixture {
   id: string;
@@ -59,48 +60,23 @@ function loadFixtures(): GoldenFixture[] {
   return JSON.parse(raw) as GoldenFixture[];
 }
 
-function decodeXmlEntities(value: string): string {
-  return value
-    .replaceAll("&lt;", "<")
-    .replaceAll("&gt;", ">")
-    .replaceAll("&quot;", '"')
-    .replaceAll("&apos;", "'")
-    .replaceAll("&#39;", "'")
-    .replaceAll("&amp;", "&");
-}
-
-function extractContentBuffer(contentXml: string): string {
-  const match = /<contentBuffer>([\s\S]*?)<\/contentBuffer>/.exec(contentXml);
-  if (!match) {
-    throw new Error("contentBuffer tag not found");
-  }
-  return decodeXmlEntities(match[1] ?? "");
-}
-
+/** Her metin parçası metnin içinde kalmalı, parçalar bitişik olmalı ve paragraflar satır sonuyla bitmeli. */
 function assertOffsetIntegrity(contentXml: string) {
-  const buffer = extractContentBuffer(contentXml);
-  const refRegex = /<(text|tab|lineBreak)\s+[^>]*startOffset="(\d+)"\s+length="(\d+)"[^>]*\/>/g;
-
-  let match: RegExpExecArray | null = refRegex.exec(contentXml);
-  while (match) {
-    const tagName = match[1] ?? "text";
-    const startOffset = Number.parseInt(match[2] ?? "0", 10);
-    const length = Number.parseInt(match[3] ?? "0", 10);
-
-    expect(startOffset).toBeGreaterThanOrEqual(0);
-    expect(length).toBeGreaterThan(0);
-    expect(startOffset + length).toBeLessThanOrEqual(buffer.length);
-
-    const slice = buffer.slice(startOffset, startOffset + length);
-    if (tagName === "tab") {
-      expect(slice).toBe("\t");
+  const template = firstChild(parseXml(contentXml), "template")!;
+  const text = firstChild(template, "content")!.cdata ?? "";
+  let cursor = 0;
+  const visit = (node: XmlNode) => {
+    if (node.attrs.startOffset !== undefined) {
+      expect(Number(node.attrs.startOffset)).toBe(cursor);
+      expect(Number(node.attrs.length)).toBeGreaterThan(0);
+      cursor += Number(node.attrs.length);
+      expect(cursor).toBeLessThanOrEqual(text.length);
     }
-    if (tagName === "lineBreak") {
-      expect(slice).toBe("\n");
-    }
-
-    match = refRegex.exec(contentXml);
-  }
+    node.children.forEach(visit);
+    if (node.name === "paragraph") expect(text[cursor - 1]).toBe("\n");
+  };
+  visit(firstChild(template, "elements")!);
+  expect(text.slice(cursor)).toBe("\n");
 }
 
 describe("UDF compatibility harness (golden fixtures)", () => {
@@ -125,42 +101,18 @@ describe("UDF compatibility harness (golden fixtures)", () => {
 
   for (const fixture of fixtures) {
     it(`exports valid udf archive for fixture: ${fixture.id}`, () => {
-      const exported = exportUdfFromEditorJson(fixture.document, {
-        sourceDocumentId: fixture.id,
-        generatedAt: "2026-03-06T00:00:00.000Z",
-      });
-
+      const exported = exportUdfFromEditorJson(fixture.document);
       const entryMap = readStoredZipEntryMap(exported.archive);
-      const decoder = new TextDecoder();
+      const contentXml = new TextDecoder().decode(entryMap["content.xml"]);
 
-      const contentXml = decoder.decode(entryMap["content.xml"]);
-      const manifestText = decoder.decode(entryMap["manifest.json"]);
-      const warningsText = decoder.decode(entryMap["warnings.txt"]);
-
-      expect(contentXml).toContain("<udfContent schemaVersion=\"1\">");
-      expect(contentXml).toContain("<contentBuffer>");
-      expect(entryMap["content.xml"]).toBeDefined();
-      expect(entryMap["manifest.json"]).toBeDefined();
-      expect(entryMap["warnings.txt"]).toBeDefined();
-
-      const manifest = JSON.parse(manifestText) as {
-        generatedAt: string;
-        format: string;
-        schemaVersion: number;
-        sourceDocumentId: string | null;
-        bestEffort: boolean;
-      };
-
-      expect(manifest.generatedAt).toBe("2026-03-06T00:00:00.000Z");
-      expect(manifest.format).toBe("Marinantex-UDF-Adapter");
-      expect(manifest.schemaVersion).toBe(1);
-      expect(manifest.sourceDocumentId).toBe(fixture.id);
-      expect(manifest.bestEffort).toBe(true);
-
+      expect(Object.keys(entryMap)).toEqual(["content.xml"]);
+      expect(contentXml).toBe(exported.contentXml);
+      expect(contentXml).toContain('<template format_id="1.8"');
+      expect(exported.validation).toEqual({ ok: true, issues: [] });
       assertOffsetIntegrity(contentXml);
 
       expect(contentXml).toMatchSnapshot(`${fixture.id}.content.xml`);
-      expect(warningsText).toMatchSnapshot(`${fixture.id}.warnings.txt`);
+      expect(exported.warnings.map((warning) => warning.message)).toMatchSnapshot(`${fixture.id}.warnings`);
     });
 
     it(`validates clipboard compatibility paths for fixture: ${fixture.id}`, () => {

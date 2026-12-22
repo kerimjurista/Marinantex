@@ -128,7 +128,8 @@ export async function GET(request: Request) {
       } else if (quickView === 'high_risk') {
         const threshold = getQuickViewThreshold(quickView);
         if (threshold) {
-          casesQuery = casesQuery.lt('updated_at', threshold);
+          // Kapalı ve arşivlenmiş dosyanın güncellenmemesi olağandır; takip listesine girmez.
+          casesQuery = casesQuery.in('status', ['open', 'in_progress']).lt('updated_at', threshold);
         }
       }
 
@@ -162,8 +163,11 @@ export async function GET(request: Request) {
     const counts = itemsOnly
       ? null
       : Promise.all(
-          ['open', 'in_progress', 'closed', 'archived'].map(async (status) => {
-            let query = supabase.from('cases').select('id', { count: 'exact', head: true }).eq('status', status);
+          ['open', 'in_progress', 'closed', 'archived', 'trashed'].map(async (kind) => {
+            let query = supabase.from('cases').select('id', { count: 'exact', head: true });
+            // Çöp kutusundaki dosya "archived" durumundadır; "Tüm Dosyalar" listesi gibi sayaçlar da onu saymaz.
+            if (kind === 'trashed') query = query.contains('tags', ['__lex_trash__']);
+            else query = query.eq('status', kind).or('tags.is.null,tags.not.cs.{__lex_trash__}');
             if (role === 'lawyer') query = query.eq('lawyer_id', actorId);
             else if (scopedLawyerIds) query = query.in('lawyer_id', scopedLawyerIds);
             const result = await query;
@@ -175,11 +179,11 @@ export async function GET(request: Request) {
       if (!counts) return Response.json({ items });
       const values = await counts;
       if (!values) return Response.json({ error: 'Dosya sayıları alınamadı.' }, { status: 500 });
-      const [open, inProgress, closed, archived] = values;
+      const [open, inProgress, closed, archived, trashed] = values;
       return Response.json({
         items,
         pagination: { page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)) },
-        stats: { open, inProgress, closed, archived, total: open + inProgress + closed + archived },
+        stats: { open, inProgress, closed, archived, trashed, total: open + inProgress + closed + archived },
       });
     }
 
@@ -245,7 +249,7 @@ export async function GET(request: Request) {
         const chunkResult = await casesQuery.range(chunkFrom, chunkTo);
 
         if (chunkResult.error) {
-          return Response.json({ error: 'Dosya listesi alinamadi.' }, { status: 500 });
+          return Response.json({ error: 'Dosya listesi alınamadı.' }, { status: 500 });
         }
 
         const chunkRows = (chunkResult.data ?? []) as unknown as CaseListRow[];
@@ -257,7 +261,7 @@ export async function GET(request: Request) {
     } else {
       const queryResult = await casesQuery.range(from, to);
       if (queryResult.error) {
-        return Response.json({ error: 'Dosya listesi alinamadi.' }, { status: 500 });
+        return Response.json({ error: 'Dosya listesi alınamadı.' }, { status: 500 });
       }
 
       rows = (queryResult.data ?? []) as unknown as CaseListRow[];
@@ -291,7 +295,7 @@ export async function GET(request: Request) {
     ]);
 
     if (caseClientsResult.error && caseClientsResult.error.code !== '42P01') {
-      return Response.json({ error: 'Dosya-müvekkil iliskileri alinamadi.' }, { status: 500 });
+      return Response.json({ error: 'Dosya-müvekkil ilişkileri alınamadı.' }, { status: 500 });
     }
 
     const caseClientRows = (caseClientsResult.data ?? []) as Array<{
@@ -311,7 +315,7 @@ export async function GET(request: Request) {
       : { data: [], error: null };
 
     if (clientsResult.error && clientsResult.error.code !== '42P01') {
-      return Response.json({ error: 'Müvekkil verileri alinamadi.' }, { status: 500 });
+      return Response.json({ error: 'Müvekkil verileri alınamadı.' }, { status: 500 });
     }
 
     const noteRows = noteDatesResult.error
@@ -382,7 +386,7 @@ export async function GET(request: Request) {
       const displayName =
         linkedClients.length > 0
           ? linkedClients.map((client) => client.fullName).join(', ')
-          : (item.client_display_name ?? 'Atanmamis Müvekkil');
+          : (item.client_display_name ?? 'Atanmamış Müvekkil');
 
       return {
         id: item.id,
@@ -413,7 +417,7 @@ export async function GET(request: Request) {
     const total = shouldUseWideRange ? searchedItems.length : baseTotalCount;
     return respond(pagedItems, total);
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Dosya listesi islenirken beklenmeyen bir hata olustu.';
+    const message = error instanceof Error ? error.message : 'Dosya listesi işlenirken beklenmeyen bir hata oluştu.';
     return Response.json({ error: message }, { status: 500 });
   }
 }

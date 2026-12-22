@@ -1,7 +1,7 @@
 import type { Editor } from "@tiptap/react";
 import { mapTiptapNodesToDocModel } from "../udf/mapEditorToDocModel";
 import { legacyClipboardWrite } from "./legacyClipboardWrite";
-import { extractSelectionSnapshot } from "./selection";
+import { extractSelectionSnapshot, slicePlainText } from "./selection";
 import {
   docModelPlainText,
   renderUyapCompatibleHtml,
@@ -16,9 +16,9 @@ export async function copyUyapCompatible(
   const warnings = docModel.warnings.map((item) => item.message);
 
   const html = renderUyapCompatibleHtml(docModel);
-  const plainText = snapshot.selectionText.trim()
-    ? snapshot.selectionText
-    : docModelPlainText(docModel);
+  // Seçim varken Ctrl+C ile aynı metin yazılır.
+  const { selection } = editor.state;
+  const plainText = selection.empty ? docModelPlainText(docModel) : slicePlainText(selection.content());
 
   const legacyFallback = (): CopyOperationResult => {
     const legacy = legacyClipboardWrite({

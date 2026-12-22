@@ -77,7 +77,7 @@ describe('GET /api/dashboard/cases/detail', () => {
     const payload = (await response.json()) as { error?: string };
 
     expect(response.status).toBe(403);
-    expect(payload.error).toBe('Bu dosyayi görüntüleme yetkiniz yok.');
+    expect(payload.error).toBe('Bu dosyayı görüntüleme yetkiniz yok.');
     expect(admin.from).not.toHaveBeenCalled();
   });
 

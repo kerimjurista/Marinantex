@@ -1,5 +1,6 @@
 ﻿'use client';
 import { WorkspaceDialog } from '@/components/ui/workspace-dialog';
+import { useFieldErrors } from '@/components/ui/field-errors';
 
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -266,7 +267,7 @@ export default function ClientsPage() {
         status === 'approved'
           ? 'Avukat taslağı onayladı.'
           : status === 'archived'
-            ? 'Taslak arsivlendi.'
+            ? 'Taslak arşivlendi.'
             : 'Taslak yeniden düzenleme moduna alındı.',
       );
       await refetchDrafts();
@@ -303,11 +304,23 @@ export default function ClientsPage() {
     }
   }
 
+  const problems = useFieldErrors();
+  function closeLinkedCases() {
+    setLinkedCasesModal(null);
+    setLinkedCases([]);
+    setLinkedCasesError(null);
+  }
+  function closeMessage() {
+    problems.check();
+    setMessageModalClient(null);
+    setMessageBody('');
+    setMessageCaseId('');
+    setSendAsEmail(true);
+    setMessageAction(null);
+  }
   async function submitClientMessage() {
-    if (!messageModalClient || !messageBody.trim()) {
-      setMessageAction('Mesaj metni boş olamaz.');
-      return;
-    }
+    if (!messageModalClient) return;
+    if (problems.check({ message: !messageBody.trim() && 'Mesaj metni boş olamaz.' })) return;
 
     setIsSendingMessage(true);
     setMessageAction(null);
@@ -351,20 +364,13 @@ export default function ClientsPage() {
   }
 
   async function submitClientInvite() {
-    if (inviteFullName.trim().length < 3) {
-      setActionMessage('Lütfen müvekkil ad soyad bilgisini girin.');
-      return;
-    }
-
-    if (!isInviteEmailValid) {
-      setActionMessage('Lütfen geçerli bir e-posta girin.');
-      return;
-    }
-
-    if (!isInviteUsernameValid) {
-      setActionMessage('Kullanıcı adı sadece a-z, 0-9, . ve _ içerebilir; girildiyse en az 3 karakter olmalı.');
-      return;
-    }
+    if (
+      problems.check({
+        name: inviteFullName.trim().length < 3 && 'Ad soyad en az 3 karakter olmalı.',
+        username: !isInviteUsernameValid && 'Kullanıcı adı sadece a-z, 0-9, . ve _ içerebilir; girildiyse en az 3 karakter olmalı.',
+        email: !isInviteEmailValid && 'Geçerli bir e-posta girin.',
+      })
+    ) return;
 
     setIsSubmittingInvite(true);
     setActionMessage(null);
@@ -453,13 +459,12 @@ export default function ClientsPage() {
                   setActionMessage(null);
                   setInviteUrl(null);
                 }}
-                className="group h-12 w-full justify-between rounded-xl border border-blue-700 bg-gradient-to-r from-blue-600 to-blue-700 px-4 text-sm font-semibold text-white shadow-sm transition hover:from-blue-700 hover:to-blue-800"
+                className="h-12 w-full justify-center rounded-xl border border-blue-700 bg-gradient-to-r from-blue-600 to-blue-700 px-4 text-sm font-semibold text-white shadow-sm transition hover:from-blue-700 hover:to-blue-800"
               >
                 <span className="inline-flex items-center gap-2">
                   <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-white/20 text-sm font-bold">+</span>
                   Yeni Müvekkil Ekle
                 </span>
-                <span className="text-white/70 transition group-hover:translate-x-0.5">→</span>
               </Button>
             </div>
           </div>
@@ -477,7 +482,7 @@ export default function ClientsPage() {
 
           </div>
 
-          <Input
+          <Input aria-label="Müvekkil adına göre ara"
             placeholder="Müvekkil adına göre ara"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
@@ -496,7 +501,7 @@ export default function ClientsPage() {
           ) : (
             <>
               <div className="overflow-x-auto rounded-md border border-border">
-                <table className="min-w-full text-sm">
+                <table className="card-table min-w-full text-sm">
                   <thead className="bg-slate-50 text-left">
                     <tr>
                       <th className="px-4 py-3">Müvekkil</th>
@@ -554,21 +559,21 @@ export default function ClientsPage() {
                               </Button>}
                             </div>
                           </td>
-                          <td className="px-4 py-3">
+                          <td className="card-hide px-4 py-3">
                             <div className="space-y-1 text-xs text-slate-600">
                               <p>Müvekkil kodu · {item.publicRefCode ?? '-'}</p>
                               <p>Dosya No: {item.fileNo ?? '-'}</p>
                             </div>
                           </td>
-                          <td className="px-4 py-3">
-                            <div className="flex flex-col gap-1">
+                          <td data-label="Durum" className="px-4 py-3">
+                            <div className="flex flex-col items-start gap-1">
                               <Badge variant={item.status === 'invited' ? 'orange' : item.status === 'inactive' ? 'muted' : 'blue'}>
                                 {item.status === 'invited' ? 'Davet Gönderildi' : item.status === 'inactive' ? 'Pasif' : 'Aktif müvekkil'}
                               </Badge>
 
                             </div>
                           </td>
-                          <td className="px-4 py-3 text-slate-600" suppressHydrationWarning>
+                          <td className="card-hide px-4 py-3 text-slate-600" suppressHydrationWarning>
                             {formatDateTR(item.updatedAt)}
                           </td>
                         </tr>
@@ -582,7 +587,7 @@ export default function ClientsPage() {
                   <span>
                     Gösterilen: {paginatedClients.length} / {filteredClients.length}
                   </span>
-                  <div className="flex items-center gap-2">
+                  {totalClientPages > 1 ? <div className="flex items-center gap-2">
                     <Button
                       type="button"
                       size="sm"
@@ -604,7 +609,7 @@ export default function ClientsPage() {
                     >
                       Sonraki
                     </Button>
-                  </div>
+                  </div> : null}
                 </div>
               ) : null}
               {invites.length>0&&<details className="rounded-lg border p-3"><summary className="cursor-pointer font-semibold">Müvekkil davetleri · {invites.length}</summary>
@@ -640,10 +645,10 @@ export default function ClientsPage() {
                               {invite.phone && invite.partyType ? ' - ' : null}
                               {invite.partyType
                                 ? invite.partyType === 'plaintiff'
-                                  ? 'Davaci'
+                                  ? 'Davacı'
                                   : invite.partyType === 'defendant'
-                                    ? 'Davali'
-                                    : 'Danisan'
+                                    ? 'Davalı'
+                                    : 'Danışan'
                                 : null}
                             </p>
                           ) : null}
@@ -671,7 +676,7 @@ export default function ClientsPage() {
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
-                    <select
+                    <select aria-label="Davet durumu"
                       value={draftStatusFilter}
                       onChange={(event) => setDraftStatusFilter(event.target.value as ClientDraftStatus | 'all')}
                       className="h-8 rounded-md border border-blue-200 bg-white px-2 text-xs text-slate-700"
@@ -721,7 +726,7 @@ export default function ClientsPage() {
                           <div>
                             <p className="font-medium text-slate-900">{draft.title ?? 'Müvekkil Taslağı'}</p>
                             <p className="text-slate-600">
-                              {draft.clientName ?? 'Müvekkil baglanmamis'}{' '}
+                              {draft.clientName ?? 'Müvekkil bağlanmamış'}{' '}
                               {draft.caseTitle ? ` - ${draft.caseTitle}` : ''}
                             </p>
                           </div>
@@ -784,7 +789,7 @@ export default function ClientsPage() {
                               disabled={isUpdatingDraftId === draft.id}
                               onClick={() => updateDraftStatus(draft.id, 'archived')}
                             >
-                              Arsivle
+                              Arşivle
                             </Button>
                           )}
                         </div>
@@ -802,7 +807,7 @@ export default function ClientsPage() {
         ? createPortal(
         <WorkspaceDialog label="Müvekkil ekle" close={closeInviteModal} busy={isSubmittingInvite}>
               <div className="max-h-[90dvh] overflow-auto w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl">
-                {guest?<h3>Kurgusal müvekkil ekle</h3>:<><h3 className="text-base font-semibold text-slate-900">Müvekkil Daveti Oluştur</h3>
+                {guest?<h2>Kurgusal müvekkil ekle</h2>:<><h2 className="text-base font-semibold text-slate-900">Müvekkil Daveti Oluştur</h2>
                 <p className="mt-1 text-sm text-slate-600">
                   Müvekkil kartını detaylı oluşturup davet bağlantısını tek adımda üretin.
                 </p>
@@ -813,65 +818,66 @@ export default function ClientsPage() {
 
                 </>}<div className="mt-3 space-y-3">
                   <div>
-                    <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">
+                    <label htmlFor="invite-full-name" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">
                       Ad Soyad
                     </label>
-                    <Input
+                    <Input id="invite-full-name" {...problems.field('name')}
                       value={inviteFullName}
                       onChange={(event) => setInviteFullName(event.target.value)}
                       placeholder="Örn. Ayşe Yılmaz"
                     />
+                    {problems.message('name')}
                   </div>
                   {!guest&&<><div>
-                    <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">
+                    <label htmlFor="invite-username" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">
                       Kullanıcı Adı (Opsiyonel)
                     </label>
-                    <Input
+                    <Input id="invite-username" {...problems.field('username')}
                       value={inviteUsername}
                       onChange={(event) => setInviteUsername(event.target.value.toLowerCase())}
                       placeholder="ayseyilmaz"
                     />
-                    {isInviteUsernameProvided && !isInviteUsernameValid ? (
+                    {problems.message('username') ?? (isInviteUsernameProvided && !isInviteUsernameValid ? (
                       <p className="mt-1 text-xs text-orange-600">Sadece a-z, 0-9, . ve _ kullanın; minimum 3 karakter.</p>
-                    ) : null}
+                    ) : null)}
                   </div>
                   <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
 
                     <div>
-                      <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">
+                      <label htmlFor="invite-contact-name" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">
                         İletişim Kişisi (Opsiyonel)
                       </label>
-                      <Input
+                      <Input id="invite-contact-name"
                         value={inviteContactName}
                         onChange={(event) => setInviteContactName(event.target.value)}
                         placeholder="Örn. Mehmet Kaya"
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">
+                      <label htmlFor="invite-phone" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">
                         Telefon (Opsiyonel)
                       </label>
-                      <Input
+                      <Input id="invite-phone"
                         value={invitePhone}
                         onChange={(event) => setInvitePhone(event.target.value)}
                         placeholder="05xx xxx xx xx"
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">
+                      <label htmlFor="invite-file-no" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">
                         Dosya No (Opsiyonel)
                       </label>
-                      <Input
+                      <Input id="invite-file-no"
                         value={inviteFileNo}
                         onChange={(event) => setInviteFileNo(event.target.value)}
                         placeholder="Örn. 2026/145"
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">
+                      <label htmlFor="invite-party-type" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">
                         Taraf Tipi (Opsiyonel)
                       </label>
-                      <select
+                      <select id="invite-party-type"
                         value={invitePartyType}
                         onChange={(event) =>
                           setInvitePartyType(event.target.value as '' | 'plaintiff' | 'defendant' | 'consultant')
@@ -886,23 +892,23 @@ export default function ClientsPage() {
                     </div>
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">E-Posta</label>
-                    <Input
+                    <label htmlFor="invite-email" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">E-Posta</label>
+                    <Input id="invite-email" {...problems.field('email')}
                       type="email"
                       autoComplete="email"
                       value={inviteEmail}
                       onChange={(event) => setInviteEmail(event.target.value)}
                       placeholder="ornek@domain.com"
                     />
-                    {inviteEmail.trim().length > 0 && !isInviteEmailValid ? (
+                    {problems.message('email') ?? (inviteEmail.trim().length > 0 && !isInviteEmailValid ? (
                       <p className="mt-1 text-xs text-orange-600">Geçerli bir e-posta formatı girin.</p>
-                    ) : null}
+                    ) : null)}
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">
+                    <label htmlFor="invite-days" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">
                       Geçerlilik (Gün)
                     </label>
-                    <select
+                    <select id="invite-days"
                       value={inviteDays}
                       onChange={(event) => setInviteDays(Number(event.target.value))}
                       className="h-10 w-full rounded-md border border-input bg-white px-3 text-sm"
@@ -936,12 +942,7 @@ export default function ClientsPage() {
                   <Button
                     type="button"
                     className="bg-gradient-to-r from-blue-700 to-slate-900 text-white hover:from-blue-800 hover:to-slate-950"
-                    disabled={
-                      isSubmittingInvite ||
-                      inviteFullName.trim().length < 3 ||
-                      !isInviteEmailValid ||
-                      !isInviteUsernameValid
-                    }
+                    disabled={isSubmittingInvite}
                     onClick={submitClientInvite}
                   >
                     {guest?"Kaydet":"Davet Oluştur"}
@@ -954,19 +955,15 @@ export default function ClientsPage() {
         : null}
 
       {linkedCasesModal ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+        <WorkspaceDialog label="Bağlı dosyalar" close={closeLinkedCases}>
           <div className="w-full max-w-2xl rounded-xl border border-slate-200 bg-white p-4 shadow-xl">
             <div className="mb-3 flex items-center justify-between">
-              <h3 className="text-base font-semibold text-slate-900">{linkedCasesModal.fullName} - Bağlı Dosyalar</h3>
+              <h2 className="text-base font-semibold text-slate-900">{linkedCasesModal.fullName} - Bağlı Dosyalar</h2>
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => {
-                  setLinkedCasesModal(null);
-                  setLinkedCases([]);
-                  setLinkedCasesError(null);
-                }}
+                onClick={closeLinkedCases}
               >
                 Kapat
               </Button>
@@ -1011,28 +1008,29 @@ export default function ClientsPage() {
               </ul>
             )}
           </div>
-        </div>
+        </WorkspaceDialog>
       ) : null}
 
       {messageModalClient ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+        <WorkspaceDialog label="Mesaj gönder" close={closeMessage} busy={isSendingMessage}>
           <div className="w-full max-w-lg rounded-xl border border-slate-200 bg-white p-4 shadow-xl">
-            <h3 className="text-base font-semibold text-slate-900">{messageModalClient.fullName} - Mesaj Gönder</h3>
+            <h2 className="text-base font-semibold text-slate-900">{messageModalClient.fullName} - Mesaj Gönder</h2>
             <p className="mt-1 text-xs text-slate-600">Mesaj uygulama içi kaydedilir. İsterseniz e-posta olarak da gönderilir.</p>
 
             <div className="mt-3 space-y-3">
               <div>
-                <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Case ID (opsiyonel)</label>
-                <Input value={messageCaseId} onChange={(event) => setMessageCaseId(event.target.value)} placeholder="Orn: 07992d5c-b38d..." />
+                <label htmlFor="message-case-id" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Case ID (opsiyonel)</label>
+                <Input id="message-case-id" value={messageCaseId} onChange={(event) => setMessageCaseId(event.target.value)} placeholder="Örn: 07992d5c-b38d..." />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Mesaj</label>
-                <textarea
+                <label htmlFor="message-body" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Mesaj</label>
+                <textarea id="message-body" {...problems.field('message')}
                   value={messageBody}
                   onChange={(event) => setMessageBody(event.target.value)}
                   className="min-h-[120px] w-full rounded-md border border-input px-3 py-2 text-sm"
                   placeholder="Müvekkile iletilecek mesaj..."
                 />
+                {problems.message('message')}
               </div>
               <label className="flex items-center gap-2 text-sm text-slate-700">
                 <input type="checkbox" checked={sendAsEmail} onChange={(event) => setSendAsEmail(event.target.checked)} />
@@ -1040,28 +1038,22 @@ export default function ClientsPage() {
               </label>
             </div>
 
-            {messageAction ? <p className="mt-2 text-xs text-slate-600">{messageAction}</p> : null}
+            {messageAction ? <p role="status" className="mt-2 text-xs text-slate-600">{messageAction}</p> : null}
 
             <div className="sticky bottom-0 z-10 mt-4 flex flex-wrap justify-end gap-2 border-t bg-white py-3">
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => {
-                  setMessageModalClient(null);
-                  setMessageBody('');
-                  setMessageCaseId('');
-                  setSendAsEmail(true);
-                  setMessageAction(null);
-                }}
+                onClick={closeMessage}
               >
                 Kapat
               </Button>
-              <Button type="button" disabled={isSendingMessage || !messageBody.trim()} onClick={submitClientMessage}>
+              <Button type="button" disabled={isSendingMessage} onClick={submitClientMessage}>
                 {isSendingMessage ? 'Gönderiliyor...' : 'Mesaj Gönder'}
               </Button>
             </div>
           </div>
-        </div>
+        </WorkspaceDialog>
       ) : null}
     </div>
   );

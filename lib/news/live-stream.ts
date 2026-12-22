@@ -1,5 +1,6 @@
 import 'server-only';
-import { publishable, publicationDate } from './publication';
+import { publishable, publicationDate, outdatedPage, sourceDay } from './publication';
+import { shorten, splitSentences } from './sentences';
 
 import { createHash } from 'node:crypto';
 import { generateObject } from 'ai';
@@ -17,13 +18,6 @@ type DomainSourceConfig = {
   searchTerms: string[];
 };
 
-type GoogleQuerySourceConfig = {
-  id: string;
-  name: string;
-  query: string;
-  websiteUrl: string;
-};
-
 type RawFeedItem = {
   sourceId: string;
   sourceName: string;
@@ -31,6 +25,9 @@ type RawFeedItem = {
   title: string;
   link: string;
   publishedAt: string;
+  // Kimlik arama servisinin tarihiyle kurulur; sayfanın tarihi sonradan bulununca okundu/kaydedildi bilgisi kaybolmaz.
+  feedPublishedAt?: string;
+  dateVerified?: boolean;
   updatedAt?: string;
   summary: string;
   detailText?: string;
@@ -87,7 +84,6 @@ const DEFAULT_KEYWORD_FOLLOWUPS = [
 const GOOGLE_NEWS_SOURCES: DomainSourceConfig[] = [
   { id: 'resmi-gazete', name: 'Resmî Gazete', domain: 'resmigazete.gov.tr', websiteUrl: 'https://www.resmigazete.gov.tr', searchTerms: ['kanun', 'yonetmelik', 'teblig'] },
   { id: 'tbmm', name: 'TBMM', domain: 'tbmm.gov.tr', websiteUrl: 'https://www.tbmm.gov.tr', searchTerms: ['kanun', 'komisyon', 'genel kurul'] },
-  { id: 'adalet', name: 'Adalet Bakanlığı', domain: 'adalet.gov.tr', websiteUrl: 'https://www.adalet.gov.tr', searchTerms: ['duyuru', 'genelge', 'yargi'] },
   { id: 'yargitay', name: 'Yargıtay', domain: 'yargitay.gov.tr', websiteUrl: 'https://www.yargitay.gov.tr', searchTerms: ['karar', 'ictihat', 'duyuru'] },
   { id: 'danistay', name: 'Danıştay', domain: 'danistay.gov.tr', websiteUrl: 'https://www.danistay.gov.tr', searchTerms: ['karar', 'ictihat', 'duyuru'] },
   { id: 'aym', name: 'Anayasa Mahkemesi', domain: 'anayasa.gov.tr', websiteUrl: 'https://www.anayasa.gov.tr', searchTerms: ['karar', 'bireysel basvuru', 'duyuru'] },
@@ -95,31 +91,9 @@ const GOOGLE_NEWS_SOURCES: DomainSourceConfig[] = [
   { id: 'rekabet', name: 'Rekabet Kurumu', domain: 'rekabet.gov.tr', websiteUrl: 'https://www.rekabet.gov.tr', searchTerms: ['karar', 'duyuru', 'teblig'] },
   { id: 'spk', name: 'SPK', domain: 'spk.gov.tr', websiteUrl: 'https://www.spk.gov.tr', searchTerms: ['duzenleme', 'teblig', 'duyuru'] },
   { id: 'bddk', name: 'BDDK', domain: 'bddk.org.tr', websiteUrl: 'https://www.bddk.org.tr', searchTerms: ['duzenleme', 'genelge', 'duyuru'] },
-  { id: 'epdk', name: 'EPDK', domain: 'epdk.gov.tr', websiteUrl: 'https://www.epdk.gov.tr', searchTerms: ['enerji', 'duzenleme', 'duyuru'] },
-  { id: 'btk', name: 'BTK', domain: 'btk.gov.tr', websiteUrl: 'https://www.btk.gov.tr', searchTerms: ['elektronik haberlesme', 'duzenleme', 'duyuru'] },
-  { id: 'tcmb', name: 'TCMB', domain: 'tcmb.gov.tr', websiteUrl: 'https://www.tcmb.gov.tr', searchTerms: ['duzenleme', 'karar', 'finans'] },
-  { id: 'ticaret', name: 'Ticaret Bakanlığı', domain: 'ticaret.gov.tr', websiteUrl: 'https://www.ticaret.gov.tr', searchTerms: ['eticaret', 'duzenleme', 'duyuru'] },
-  { id: 'gib', name: 'Gelir İdaresi Başkanlığı', domain: 'gib.gov.tr', websiteUrl: 'https://www.gib.gov.tr', searchTerms: ['teblig', 'vergi', 'duyuru'] },
-  { id: 'sgk', name: 'SGK', domain: 'sgk.gov.tr', websiteUrl: 'https://www.sgk.gov.tr', searchTerms: ['genelge', 'duyuru', 'sigorta'] },
   { id: 'barobirlik', name: 'Türkiye Barolar Birliği', domain: 'barobirlik.org.tr', websiteUrl: 'https://www.barobirlik.org.tr', searchTerms: ['duyuru', 'meslek', 'hukuk'] },
-  { id: 'kik', name: 'Kamu İhale Kurumu', domain: 'kik.gov.tr', websiteUrl: 'https://www.kik.gov.tr', searchTerms: ['ihale', 'teblig', 'duyuru'] },
-  { id: 'sayistay', name: 'Sayıştay', domain: 'sayistay.gov.tr', websiteUrl: 'https://www.sayistay.gov.tr', searchTerms: ['karar', 'rapor', 'duyuru'] },
-  { id: 'enerji-bakanligi', name: 'Enerji ve Tabii Kaynaklar Bakanlığı', domain: 'enerji.gov.tr', websiteUrl: 'https://www.enerji.gov.tr', searchTerms: ['enerji', 'duzenleme', 'duyuru'] },
 ];
-const GOOGLE_NEWS_QUERY_SOURCES: GoogleQuerySourceConfig[] = [
-  {
-    id: 'google-hukuk-gundemi',
-    name: 'Google Hukuk Gundemi',
-    query: '(hukuk OR mevzuat OR yargitay OR danistay OR anayasa mahkemesi OR kvkk OR resmi gazete OR teblig OR kanun) when:3d',
-    websiteUrl: 'https://news.google.com',
-  },
-  {
-    id: 'google-regulasyon-gundemi',
-    name: 'Google Regulasyon Gundemi',
-    query: '(rekabet kurumu OR spk OR bddk OR tcmb OR gib OR ticaret bakanligi OR epdk) when:3d',
-    websiteUrl: 'https://news.google.com',
-  },
-];
+// Akışta yalnızca bu kurumların kendi sitelerindeki kayıtlar yer alır.
 const TRUSTED_OFFICIAL_SOURCE_IDS = new Set(GOOGLE_NEWS_SOURCES.map((source) => source.id));
 const SOURCE_DOMAIN_BY_ID = new Map(GOOGLE_NEWS_SOURCES.map((source) => [source.id, source.domain.toLowerCase()] as const));
 const TRUSTED_OFFICIAL_SOURCE_DOMAINS = [...new Set(GOOGLE_NEWS_SOURCES.map((source) => source.domain.toLowerCase()))];
@@ -134,18 +108,17 @@ const WORKSPACE_RULES: Array<{ workspace: WorkspaceTag; keywords: string[] }> = 
   { workspace: 'enerji', keywords: ['enerji', 'epdk', 'elektrik', 'dogalgaz'] },
 ];
 
-const CATEGORY_RULES: Array<{ category: NewsCategory; keywords: string[] }> = [
-  { category: 'Ictihat', keywords: ['yargitay', 'danistay', 'anayasa mahkemesi', 'ictihat', 'emsal karar', 'karar ozeti'] },
-  { category: 'Mevzuat', keywords: ['kanun', 'yonetmelik', 'teblig', 'resmi gazete', 'yururluge', 'degisiklik'] },
-  { category: 'Duyuru', keywords: ['duyuru', 'bakim', 'ilan', 'aciklama', 'takvim'] },
-];
-
 const CRITICAL_SEVERITY_KEYWORDS = ['yururluk', 'zorunlu', 'ceza', 'iptal', 'son tarih', 'idari para cezasi'];
 const MEDIUM_SEVERITY_KEYWORDS = ['guncelleme', 'duzenleme', 'rehber', 'karar', 'taslak'];
 const STOP_WORDS = new Set(['ve', 'ile', 'icin', 'olan', 'gibi', 'hakkinda', 'karar', 'duyuru', 'kanun', 'yonetmelik']);
 const TRACKING_PARAM_PREFIXES = ['utm_', 'fbclid', 'gclid', 'igshid', 'ref', 'oc', 'ved'];
-const GOOGLE_NEWS_DECODE_LIMIT = 12;
+const GOOGLE_NEWS_DECODE_LIMIT = 24;
+const GOOGLE_NEWS_DECODE_BUDGET_MS = 1800;
+const GOOGLE_NEWS_DECODE_TIMEOUT_MS = 900;
+const DECODED_LINKS = new Map<string, string>();
+const DECODED_LINKS_LIMIT = 500;
 const GOOGLE_NEWS_DECODE_CONCURRENCY = 6;
+const SOURCE_DAYS = new Map<string, string | null>();
 const GOOGLE_NEWS_RECENCY_FILTER = 'when:14d';
 const NEWS_ENRICH_LIMIT = 8;
 const NEWS_ENRICH_CONCURRENCY = 8;
@@ -166,7 +139,6 @@ const NEWS_SUMMARY_CACHE_LIMIT = 600;
 const NEWS_ARTICLE_FETCH_TIMEOUT_MS = 1200;
 const NEWS_SOURCE_FETCH_TIMEOUT_MS = 3200;
 const NEWS_SOURCE_ITEMS_PER_FEED = 6;
-const NEWS_QUERY_ITEMS_PER_FEED = 8;
 
 const NEWS_CANDIDATE_POOL_LIMIT = 70;
 const NEWS_PIPELINE_BUDGET_MS = 6000;
@@ -420,10 +392,7 @@ function readAtomLink(block: string) {
 }
 
 function trimSummary(summary: string) {
-  if (summary.length <= 280) {
-    return summary;
-  }
-  return `${summary.slice(0, 277)}...`;
+  return shorten(summary);
 }
 
 function canonicalizeUrl(rawUrl: string) {
@@ -494,6 +463,46 @@ function isTrustedSource(item: Pick<RawFeedItem, 'sourceId' | 'sourceName' | 'so
   return false;
 }
 
+function fromOwnSite(item: Pick<RawFeedItem, 'sourceId' | 'link'>) {
+  const domain = SOURCE_DOMAIN_BY_ID.get(item.sourceId);
+  return !!domain && isHostWithinDomain(extractHostname(item.link), domain);
+}
+
+function rememberSourceDay(link: string, html: string) {
+  SOURCE_DAYS.set(link, sourceDay(link, html));
+  for (const key of SOURCE_DAYS.keys()) {
+    if (SOURCE_DAYS.size <= DECODED_LINKS_LIMIT) break;
+    SOURCE_DAYS.delete(key);
+  }
+}
+
+// Zenginleştirme sınırının dışında kalan haberlerin yalnız yayın tarihi okunur.
+async function readSourceDays(items: RawFeedItem[]) {
+  await Promise.all(items.filter((item) => !SOURCE_DAYS.has(item.link) && !sourceDay(item.link)).map(async ({ link }) => {
+    try {
+      const response = await fetchTextWithTimeout(link, NEWS_ARTICLE_FETCH_TIMEOUT_MS);
+      if (response.ok) rememberSourceDay(link, await response.text());
+    } catch {
+      // Sayfa açılmazsa tarih doğrulanmamış kalır, sonraki yenilemede yeniden denenir.
+    }
+  }));
+}
+
+// Kaynağın kendi tarihi varsa o kullanılır; süresi geçmiş haber elenir.
+function withSourceDays(items: RawFeedItem[]): RawFeedItem[] {
+  return items
+    .map((item) => {
+      const day = SOURCE_DAYS.get(item.link) ?? sourceDay(item.link);
+      return {
+        ...item,
+        feedPublishedAt: item.feedPublishedAt ?? item.publishedAt,
+        publishedAt: day ? new Date(`${day}T00:00:00+03:00`).toISOString() : item.publishedAt,
+        dateVerified: !!day,
+      };
+    })
+    .filter((item) => !item.dateVerified || itemAgeHours(item) <= NEWS_HARD_MAX_AGE_HOURS);
+}
+
 async function getGoogleDecoder() {
   if (googleDecoderPromise) {
     return googleDecoderPromise;
@@ -516,28 +525,26 @@ async function resolveGoogleNewsLinks(items: RawFeedItem[]) {
   const recentSortedLinks = [...items]
     .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
     .map((item) => item.link)
-    .filter((link) => isGoogleNewsUrl(link));
+    .filter((link) => isGoogleNewsUrl(link) && !DECODED_LINKS.has(link));
   const candidates = [...new Set(recentSortedLinks)].slice(0, GOOGLE_NEWS_DECODE_LIMIT);
-  if (candidates.length === 0) {
-    return items;
-  }
-
-  const decoder = await getGoogleDecoder();
-  if (!decoder) {
-    return items;
-  }
-
-  const decodedMap = new Map<string,string>();
-  // Resolve bounded groups independently so one slow publisher cannot discard every successful URL.
-  for(let i=0;i<candidates.length;i+=GOOGLE_NEWS_DECODE_CONCURRENCY){
-    await Promise.all(candidates.slice(i,i+GOOGLE_NEWS_DECODE_CONCURRENCY).map(async link=>{
-      const result=await withSoftTimeout(decoder.decode(link).catch(()=>null),650,null);
-      const url=result?.decoded_url?.trim();
-      if(result?.status&&url&&isHttpUrl(url)&&!isGoogleNewsUrl(url))decodedMap.set(link,canonicalizeUrl(url));
-    }));
+  const decoder = candidates.length > 0 ? await getGoogleDecoder() : null;
+  if (decoder) {
+    // Süre dolarsa o ana kadar çözülenler korunur; kalanlar sonraki yenilemede denenir.
+    const deadline = Date.now() + GOOGLE_NEWS_DECODE_BUDGET_MS;
+    for (let i = 0; i < candidates.length && Date.now() < deadline; i += GOOGLE_NEWS_DECODE_CONCURRENCY) {
+      await Promise.all(candidates.slice(i, i + GOOGLE_NEWS_DECODE_CONCURRENCY).map(async (link) => {
+        const result = await withSoftTimeout(decoder.decode(link).catch(() => null), GOOGLE_NEWS_DECODE_TIMEOUT_MS, null);
+        const url = result?.decoded_url?.trim();
+        if (result?.status && url && isHttpUrl(url) && !isGoogleNewsUrl(url)) DECODED_LINKS.set(link, canonicalizeUrl(url));
+      }));
+    }
+    for (const link of DECODED_LINKS.keys()) {
+      if (DECODED_LINKS.size <= DECODED_LINKS_LIMIT) break;
+      DECODED_LINKS.delete(link);
+    }
   }
   return items.map((item) => {
-    const decodedLink = decodedMap.get(item.link);
+    const decodedLink = DECODED_LINKS.get(item.link);
     if (!decodedLink) {
       return item;
     }
@@ -1059,7 +1066,7 @@ function ensureMinimumSummarySentences(summary: string, title: string, sourceNam
       selected.some((sentence) => compactForCompare(sentence).includes(sourceCompact));
     const sourceSentence = sourceName
       ? `Kaynak kurum: ${sourceName}.`
-      : 'Kaynak kurum bilgisi belirtilmistir.';
+      : 'Kaynak kurum bilgisi belirtilmiştir.';
     const compact = compactForCompare(sourceSentence);
     if (!sourceAlreadyMentioned && compact && !selected.some((existing) => compactForCompare(existing) === compact)) {
       selected.push(sourceSentence);
@@ -1077,7 +1084,7 @@ function ensureMinimumSummarySentences(summary: string, title: string, sourceNam
 
   const sourceSentence = sourceName
     ? `Kaynak kurum: ${sourceName}.`
-    : 'Kaynak kurum bilgisi belirtilmistir.';
+    : 'Kaynak kurum bilgisi belirtilmiştir.';
   return trimSummary(normalizeWhitespace(`${joined} ${sourceSentence}`));
 }
 
@@ -1448,10 +1455,10 @@ function buildPageDerivedSummary(html: string, item: RawFeedItem) {
   }
 
   if (unit && compactForCompare(unit) !== compactForCompare(item.sourceName)) {
-    chunks.push(`Ilgili birim: ${unit}.`);
+    chunks.push(`İlgili birim: ${unit}.`);
   }
   if (dateText) {
-    chunks.push(`Kayitta gecen tarih: ${dateText}.`);
+    chunks.push(`Kayıtta geçen tarih: ${dateText}.`);
   }
   if (attachments.length > 0) {
     chunks.push(`Ek dosya: ${attachments.join(', ')}.`);
@@ -1462,8 +1469,7 @@ function buildPageDerivedSummary(html: string, item: RawFeedItem) {
 
 function buildHighlights(title: string, summary: string, detailText: string) {
   const baseText = normalizeWhitespace(`${title}. ${summary}. ${detailText}`);
-  const sentences = baseText
-    .split(/(?<=[.!?])\s+/)
+  const sentences = splitSentences(baseText)
     .map((sentence) => sentence.trim())
     .filter((sentence) => sentence.length >= 30 && sentence.length <= 220);
 
@@ -1512,8 +1518,7 @@ function splitLongParagraph(paragraph: string, maxWords: number) {
     return [paragraph];
   }
 
-  const sentences = paragraph
-    .split(/(?<=[.!?])\s+/)
+  const sentences = splitSentences(paragraph)
     .map((sentence) => sentence.trim())
     .filter((sentence) => sentence.length > 0);
 
@@ -1725,8 +1730,7 @@ function normalizeStructuredSummary(
 }
 
 function splitSummarySentences(text: string) {
-  return normalizeWhitespace(text)
-    .split(/(?<=[.!?])\s+/)
+  return splitSentences(normalizeWhitespace(text))
     .map((sentence) => normalizeWhitespace(sentence))
     .filter((sentence) => sentence.length > 0);
 }
@@ -1766,10 +1770,7 @@ function tokenizeForExtractiveScore(text: string) {
 }
 
 function splitIntoCandidateSentences(articleText: string) {
-  const sentences = articleText
-    .replace(/\r/g, ' ')
-    .replace(/\n+/g, ' ')
-    .split(/(?<=[.!?])\s+/)
+  const sentences = splitSentences(articleText.replace(/\r/g, ' ').replace(/\n+/g, ' '))
     .map((sentence) => normalizeWhitespace(sentence))
     .filter((sentence) => sentence.length >= 45 && sentence.length <= 320);
 
@@ -2212,6 +2213,7 @@ async function enrichSingleRawItem(item: RawFeedItem, aiSummaryBudget: { remaini
     }
 
     const html = await response.text();
+    rememberSourceDay(resolvedLink, html);
     const metaDescriptionRaw = extractMetaDescription(html);
     const paragraphRaw = extractPrimaryParagraph(html);
     const mainArticleTextRaw = extractMainArticleText(html);
@@ -2531,10 +2533,6 @@ function buildGoogleNewsUrl(source: DomainSourceConfig) {
   return `https://news.google.com/rss/search?q=${encodeURIComponent(searchQuery)}&hl=tr&gl=TR&ceid=TR:tr`;
 }
 
-function buildGoogleNewsQueryUrl(searchQuery: string) {
-  return `https://news.google.com/rss/search?q=${encodeURIComponent(searchQuery)}&hl=tr&gl=TR&ceid=TR:tr`;
-}
-
 async function fetchGoogleNewsSource(source: DomainSourceConfig): Promise<FetchResult> {
   const endpoint = buildGoogleNewsUrl(source);
   const startedAt = Date.now();
@@ -2559,7 +2557,11 @@ async function fetchGoogleNewsSource(source: DomainSourceConfig): Promise<FetchR
     }
 
     const xmlText = await response.text();
-    const parsedItems = parseRssOrAtom(xmlText, source.name, source.websiteUrl, source.id).slice(0, NEWS_SOURCE_ITEMS_PER_FEED);
+    // Kullanılamayacak kayıtlar, sınırlı bağlantı çözme hakkını harcamasın.
+    const parsedItems = parseRssOrAtom(xmlText, source.name, source.websiteUrl, source.id)
+      .filter((item) => suitable(item) && itemAgeHours(item) <= NEWS_HARD_MAX_AGE_HOURS)
+      .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
+      .slice(0, NEWS_SOURCE_ITEMS_PER_FEED);
 
     return {
       status: {
@@ -2589,68 +2591,6 @@ async function fetchGoogleNewsSource(source: DomainSourceConfig): Promise<FetchR
       items: [],
     };
   }
-}
-
-async function fetchGoogleNewsQuerySource(source: GoogleQuerySourceConfig): Promise<FetchResult> {
-  const endpoint = buildGoogleNewsQueryUrl(source.query);
-  const startedAt = Date.now();
-
-  try {
-    const response = await fetchFeed(endpoint);
-    const elapsed = Date.now() - startedAt;
-    if (!response.ok) {
-      return {
-        status: {
-          id: source.id,
-          name: source.name,
-          endpoint,
-          transport: 'rss',
-          success: false,
-          itemCount: 0,
-          latencyMs: elapsed,
-          error: `HTTP ${response.status}`,
-        },
-        items: [],
-      };
-    }
-
-    const xmlText = await response.text();
-    const parsedItems = parseRssOrAtom(xmlText, source.name, source.websiteUrl, source.id).slice(0, NEWS_QUERY_ITEMS_PER_FEED);
-
-    return {
-      status: {
-        id: source.id,
-        name: source.name,
-        endpoint,
-        transport: 'rss',
-        success: true,
-        itemCount: parsedItems.length,
-        latencyMs: elapsed,
-      },
-      items: parsedItems,
-    };
-  } catch (error) {
-    const elapsed = Date.now() - startedAt;
-    return {
-      status: {
-        id: source.id,
-        name: source.name,
-        endpoint,
-        transport: 'rss',
-        success: false,
-        itemCount: 0,
-        latencyMs: elapsed,
-        error: error instanceof Error ? error.message : 'Bilinmeyen hata',
-      },
-      items: [],
-    };
-  }
-}
-
-function classifyCategory(text: string): NewsCategory {
-  const normalizedText = normalize(text);
-  const matchedRule = CATEGORY_RULES.find((rule) => rule.keywords.some((keyword) => normalizedText.includes(keyword)));
-  return matchedRule?.category ?? 'Sektorel';
 }
 
 function classifySeverity(text: string): NewsSeverity {
@@ -2716,7 +2656,7 @@ function suggestImpactedCases(item: Pick<LiveNewsItem, 'title' | 'summary' | 'ta
       const matchedWorkspaces = item.workspaces.filter((workspace) => haystack.includes(workspace));
       if (matchedWorkspaces.length > 0) {
         score += matchedWorkspaces.length * 3;
-        reasons.push(`calisma alani: ${matchedWorkspaces.join(', ')}`);
+        reasons.push(`çalışma alanı: ${matchedWorkspaces.join(', ')}`);
       }
 
       const matchedTags = item.tags.filter((tag) => haystack.includes(normalize(tag)));
@@ -2744,36 +2684,37 @@ function suggestImpactedCases(item: Pick<LiveNewsItem, 'title' | 'summary' | 'ta
   return scored.map((entry) => ({
     id: entry.caseItem.id,
     title: entry.caseItem.title,
-    reason: entry.reason || 'konu benzerligi',
+    reason: entry.reason || 'konu benzerliği',
   }));
 }
 
 function buildActionDraft(category: NewsCategory, severity: NewsSeverity, workspaces: WorkspaceTag[]) {
   const actions = [
-    'Kaynak metni ac ve degisikligin kapsamini dogrula.',
-    'Etkilenen dosyalarda gorev acip sorumlu kisiye ata.',
+    'Kaynak metni aç ve değişikliğin kapsamını doğrula.',
+    'Etkilenen dosyalarda görev açıp sorumlu kişiye ata.',
   ];
 
   if (category === 'Mevzuat') {
-    actions.push('Yururluk tarihini dosya takvimine isle ve son tarihleri guncelle.');
+    actions.push('Yürürlük tarihini dosya takvimine işle ve son tarihleri güncelle.');
   }
   if (category === 'Ictihat') {
-    actions.push('Emsal karari ilgili dilekce/ictihat notuna bagla.');
+    actions.push('Emsal kararı ilgili dilekçe/içtihat notuna bağla.');
   }
   if (workspaces.includes('kvkk')) {
-    actions.push('Muvekkil veri uyum listesinde risk taramasini yenile.');
+    actions.push('Müvekkil veri uyum listesinde risk taramasını yenile.');
   }
   if (severity === 'kritik') {
-    actions.push('Muvekkile bilgilendirme taslagi hazirlayip onaya gonder.');
+    actions.push('Müvekkile bilgilendirme taslağı hazırlayıp onaya gönder.');
   }
 
   return actions.slice(0, 4);
 }
 
-import {suitable,directArticle,classifyHeadline,distinctDetail} from './editorial';
+import {suitable,directArticle,sourceCategory,headlineSeverity,distinctDetail,maskNames} from './editorial';
 import { newsCopy } from './display';
 
-function mapRawToLiveItem(rawItem: RawFeedItem, activeCases: DashboardCaseLite[]): LiveNewsItem {
+function mapRawToLiveItem(source: RawFeedItem, activeCases: DashboardCaseLite[]): LiveNewsItem {
+  const rawItem = { ...source, summary: maskNames(source.summary), detailText: maskNames(source.detailText ?? '') };
   const summaryContext = buildSummaryContextFromDetail(rawItem.detailText ?? '');
   let summary = trimSummary(normalizeSummary(rawItem.summary, rawItem.title, rawItem.sourceName, summaryContext));
   let detailText = normalizeDetail(rawItem.detailText ?? '', summary, rawItem.title);
@@ -2791,25 +2732,22 @@ function mapRawToLiveItem(rawItem: RawFeedItem, activeCases: DashboardCaseLite[]
   }
   const highlights:string[]=[];
   const textCorpus = `${rawItem.title} ${summary} ${detailText}`;
-  const host = extractHostname(isGoogleNewsUrl(rawItem.link) ? rawItem.sourceUrl : rawItem.link);
-  const inferred: NewsCategory = /(^|\.)resmigazete\.gov\.tr$/.test(host) ? 'Mevzuat'
-    : /(^|\.)(yargitay|danistay|anayasa)\.gov\.tr$/.test(host)
-      ? (/karar|içtihat/i.test(rawItem.title) ? 'Ictihat' : 'Duyuru')
-      : classifyCategory(textCorpus);
-  const {category,severity}=classifyHeadline(rawItem.title,inferred,classifySeverity(rawItem.title));
+  const category = sourceCategory(rawItem.link, rawItem.title);
+  const severity = headlineSeverity(rawItem.title, classifySeverity(rawItem.title));
   const copy=newsCopy(rawItem.title,isFallbackSummary(summary)?'':summary,rawItem.sourceName);
-  detailText=isFallbackDetail(detailText)?'':distinctDetail(copy.title,copy.summary,detailText);
+  detailText=isFallbackDetail(detailText)?'':distinctDetail(copy.title,copy.summary,detailText,rawItem.sourceName);
   const workspaces = inferWorkspaces(textCorpus);
   const tags = inferTags(rawItem.title, `${summary} ${detailText}`, workspaces);
 
   const preferredSourceUrl = rawItem.link;
 
   const previewItem: LiveNewsItem = {
-    id: buildItemId([rawItem.sourceId, rawItem.link, rawItem.title, rawItem.publishedAt]),
+    id: buildItemId([rawItem.sourceId, rawItem.link, rawItem.title, rawItem.feedPublishedAt ?? rawItem.publishedAt]),
     ...copy,
     source: rawItem.sourceName,
     sourceUrl: preferredSourceUrl,
     publishedAt: rawItem.publishedAt,
+    dateVerified: !!rawItem.dateVerified,
     updatedAt: rawItem.updatedAt,
     category,
     severity,
@@ -3161,8 +3099,6 @@ async function buildPreparedNewsSnapshot(): Promise<PreparedNewsSnapshot> {
   const pipelineStartedAt = Date.now();
   const requests = [
     ...GOOGLE_NEWS_SOURCES.map((source) => fetchGoogleNewsSource(source)),
-    ...GOOGLE_NEWS_QUERY_SOURCES.map((source) => fetchGoogleNewsQuerySource(source)),
-
   ];
   const sourceResults = (await Promise.all(requests.map(request =>
     withSoftTimeout<FetchResult | null>(request.catch(() => null), NEWS_SOURCE_FETCH_TIMEOUT_MS + 250, null)
@@ -3170,8 +3106,8 @@ async function buildPreparedNewsSnapshot(): Promise<PreparedNewsSnapshot> {
 
   const sourceHealth = sourceResults.map((result) => result.status);
   const rawItems = sourceResults.flatMap((result) => result.items).filter(publishable).filter(suitable);
-  const resolvedRawItems = await withSoftTimeout(resolveGoogleNewsLinks(rawItems).catch(() => rawItems), 1550, rawItems);
-  const dedupedRawItems = dedupeItems(resolvedRawItems.filter(publishable).filter(directArticle))
+  const resolvedRawItems = await resolveGoogleNewsLinks(rawItems).catch(() => rawItems);
+  const dedupedRawItems = withSourceDays(dedupeItems(resolvedRawItems.filter(publishable).filter(directArticle).filter(fromOwnSite).filter((item) => !outdatedPage(item))))
     .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
     .slice(0, NEWS_CANDIDATE_POOL_LIMIT);
   let enrichedRawItems = dedupedRawItems;
@@ -3180,8 +3116,12 @@ async function buildPreparedNewsSnapshot(): Promise<PreparedNewsSnapshot> {
   if (remainingBudget >= NEWS_MIN_REMAINING_ENRICH_BUDGET_MS && dedupedRawItems.length > 0) {
     const enrichWindowMs = Math.max(1200, remainingBudget - 500);
     try {
-      enrichedRawItems = await Promise.race([
+      const enrichment = Promise.all([
         enrichRawItemsWithContent(dedupedRawItems, NEWS_ENRICH_LIMIT),
+        readSourceDays(dedupedRawItems.slice(NEWS_ENRICH_LIMIT)),
+      ]).then(([items]) => items);
+      enrichedRawItems = await Promise.race([
+        enrichment,
         new Promise<RawFeedItem[]>((resolve) => {
           setTimeout(() => resolve(dedupedRawItems), enrichWindowMs);
         }),
@@ -3190,6 +3130,7 @@ async function buildPreparedNewsSnapshot(): Promise<PreparedNewsSnapshot> {
       enrichedRawItems = dedupedRawItems;
     }
   }
+  enrichedRawItems = withSourceDays(enrichedRawItems);
   const contentDedupedRawItems = dedupeByContentFingerprint(enrichedRawItems.filter(publishable).filter(suitable).filter(directArticle));
   const sortedContentDedupedRawItems = [...contentDedupedRawItems].sort(
     (a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt),
@@ -3386,7 +3327,7 @@ export async function buildDashboardNewsPayload(options: { activeCases: Dashboar
 
   const freshItems = snapshot.rawItems.filter(item => itemAgeHours(item) <= NEWS_HARD_MAX_AGE_HOURS);
   const displayRawItems = freshItems.filter((rawItem) => !isHardNoiseItem(rawItem));
-  const rawItemsForDisplay = displayRawItems.filter(suitable).filter(directArticle);
+  const rawItemsForDisplay = displayRawItems.filter(suitable).filter(directArticle).filter(fromOwnSite);
 
   const liveItems = rawItemsForDisplay
     .map((rawItem) => mapRawToLiveItem(rawItem, options.activeCases))

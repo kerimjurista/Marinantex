@@ -131,9 +131,9 @@ export function OfficeFile({ file, refresh }: { file: FileData; refresh: () => v
           const list = events.data?.filter((e) => e.source === source) || [];
           return (
             <section key={source}>
-              <h3 className="mb-2 font-semibold">
+              <h2 className="mb-2 font-semibold">
                 {source === 'timeline_event' ? 'Duruşmalar ve etkinlikler' : 'Tarihli görevler'}
-              </h3>
+              </h2>
               {events.isLoading
                 ? 'Yükleniyor…'
                 : events.isError
@@ -185,7 +185,7 @@ export function OfficeFile({ file, refresh }: { file: FileData; refresh: () => v
 }
 
 export function NewCaseDocument({ upload, busy }: { upload: (f: File) => Promise<boolean>; busy: boolean }) {
-  const [error, set] = useState(''),
+  const [error, set] = useState<{ field?: 'name' | 'text'; text: string } | null>(null),
     [working, lock] = useState(false);
   return (
     <form
@@ -198,11 +198,13 @@ export function NewCaseDocument({ upload, busy }: { upload: (f: File) => Promise
           name = String(fields.get('name')).trim(),
           text = String(fields.get('text')).trim();
         if (!name || !text) {
-          set(!name ? 'Belge adı gerekli.' : 'Belge metni gerekli.');
+          const field = name ? 'text' : 'name';
+          set({ field, text: name ? 'Belge metni gerekli.' : 'Belge adı gerekli.' });
+          (form.elements.namedItem(field) as HTMLElement).focus();
           return;
         }
         lock(true);
-        set('');
+        set(null);
         try {
           const { Document, Packer, Paragraph } = await import('docx');
           const blob = await Packer.toBlob(
@@ -217,7 +219,7 @@ export function NewCaseDocument({ upload, busy }: { upload: (f: File) => Promise
           )
             form.reset();
         } catch {
-          set('Belge oluşturulamadı.');
+          set({ text: 'Belge oluşturulamadı.' });
         } finally {
           lock(false);
         }
@@ -225,20 +227,20 @@ export function NewCaseDocument({ upload, busy }: { upload: (f: File) => Promise
     >
       <label>
         Belge adı
-        <input className="block w-full rounded border p-2" name="name" maxLength={120} />
+        <input className="block w-full rounded border p-2" name="name" maxLength={120} aria-invalid={error?.field === 'name'} aria-describedby={error?.field === 'name' ? 'new-case-doc-error' : undefined} />
       </label>
-      {error.startsWith('Belge adı') && (
-        <p role="alert" className="text-red-700">
-          {error}
+      {error?.field === 'name' && (
+        <p id="new-case-doc-error" role="alert" className="text-red-700">
+          {error.text}
         </p>
       )}
       <label>
         Belge metni
-        <textarea className="block w-full rounded border p-2" rows={5} name="text" maxLength={100000} />
+        <textarea className="block w-full rounded border p-2" rows={5} name="text" maxLength={100000} aria-invalid={error?.field === 'text'} aria-describedby={error?.field === 'text' ? 'new-case-doc-error' : undefined} />
       </label>
-      {error && !error.startsWith('Belge adı') && (
-        <p role="alert" className="text-red-700">
-          {error}
+      {error && error.field !== 'name' && (
+        <p id="new-case-doc-error" role="alert" className="text-red-700">
+          {error.text}
         </p>
       )}
       <button disabled={working || busy} className="rounded bg-slate-900 p-2 text-white">

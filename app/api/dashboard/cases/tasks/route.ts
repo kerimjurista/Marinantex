@@ -202,7 +202,7 @@ export async function POST(request: Request) {
   await admin.from('case_timeline_events').insert({
     case_id: payload.caseId,
     event_type: 'user_action',
-    title: 'Yeni gorev olusturuldu',
+    title: 'Yeni görev oluşturuldu',
     description: payload.title,
     metadata: {
       taskId: data.id,

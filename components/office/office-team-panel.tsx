@@ -175,7 +175,11 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
 
   const getThreadDisplayName = (thread: TeamThread) => {
     if (thread.title?.trim()) {
-      return thread.title;
+      // Bu başlıklar sohbeti bulmak için aranıyor; kayıt değişmez, yalnızca görünüm düzelir.
+      return thread.title
+        .replace('Ofis Duyurulari', 'Ofis Duyuruları')
+        .replace('Tum Ofis', 'Tüm Ofis')
+        .replace('Haber Paylasimlari', 'Haber Paylaşımları');
     }
 
     if (thread.thread_type === 'direct') {
@@ -381,7 +385,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
   function prepareDirectMessage(memberId: string) {
     setComposeMode('person');
     setTargetMemberId(memberId);
-    setStatusMessage('Uye secildi. Mesajinizi yazip gonderebilirsiniz.');
+    setStatusMessage('Üye seçildi. Mesajınızı yazıp gönderebilirsiniz.');
   }
 
   async function handleSendMessage(event: React.FormEvent<HTMLFormElement>) {
@@ -624,14 +628,14 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
                                 <div className="space-y-2">
                                   <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-2.5">
                                     <div className="flex flex-wrap items-center justify-between gap-2">
-                                      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-emerald-700">Haber Koprusu</p>
+                                      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-emerald-700">Haber Köprüsü</p>
                                       {newsBridge.categoryPriority ? (
                                         <span className="rounded-full border border-emerald-300 bg-white px-2 py-0.5 text-[10px] text-emerald-700">
                                           {newsBridge.categoryPriority}
                                         </span>
                                       ) : null}
                                     </div>
-                                    <p className="mt-1 text-sm font-semibold leading-5 text-slate-900">{newsBridge.title || 'Haber Paylasimi'}</p>
+                                    <p className="mt-1 text-sm font-semibold leading-5 text-slate-900">{newsBridge.title || 'Haber Paylaşımı'}</p>
                                     <p className="mt-1 text-xs text-slate-600">
                                       {newsBridge.source || 'Kaynak belirtilmedi'}
                                       {newsBridge.publishedAt ? ` | ${newsBridge.publishedAt}` : ''}
@@ -640,7 +644,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
 
                                   {newsBridge.summaryPoints.length > 0 ? (
                                     <div>
-                                      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">Ozet</p>
+                                      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">Özet</p>
                                       <ul className="mt-1 space-y-1 text-sm text-slate-700">
                                         {newsBridge.summaryPoints.slice(0, 3).map((point, index) => (
                                           <li key={`${message.id}-summary-${index}`} className="rounded-lg bg-slate-50 px-2 py-1">
@@ -698,7 +702,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
                                         rel="noreferrer"
                                         className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
                                       >
-                                        Kaynaga Git
+                                        Kaynağa Git
                                       </a>
                                     ) : null}
                                     {newsBridge.newsId ? (
@@ -735,7 +739,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
 
               <form onSubmit={handleSendMessage} className="border-t border-slate-200 p-3">
                 <div className="flex items-center gap-2">
-                  <Input
+                  <Input aria-label="Mesaj"
                     value={messageDraft}
                     onChange={(event) => setMessageDraft(event.target.value)}
                     placeholder={selectedThreadId ? 'Seçili sohbete mesaj yazın...' : 'Önce sohbet seçin'}
@@ -762,7 +766,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
                 </div>
 
                 <div className="grid gap-3">
-                  <select
+                  <select aria-label="Gönderim şekli"
                     value={composeMode}
                     onChange={(event) => setComposeMode(event.target.value as 'person' | 'role' | 'all')}
                     className="h-10 rounded-md border border-input bg-white px-3 text-sm"
@@ -775,7 +779,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
                   </select>
 
                   {composeMode === 'person' ? (
-                    <select
+                    <select aria-label="Alıcı"
                       value={targetMemberId}
                       onChange={(event) => setTargetMemberId(event.target.value)}
                       className="h-10 rounded-md border border-input bg-white px-3 text-sm"
@@ -788,7 +792,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
                       ))}
                     </select>
                   ) : composeMode === 'role' ? (
-                    <select
+                    <select aria-label="Alıcı rolü"
                       value={targetRole}
                       onChange={(event) => setTargetRole(event.target.value as 'assistant' | 'lawyer')}
                       className="h-10 rounded-md border border-input bg-white px-3 text-sm"
@@ -797,14 +801,14 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
                       <option value="lawyer">Avukatlar</option>
                     </select>
                   ) : (
-                    <Input
+                    <Input aria-label="Duyuru başlığı"
                       value={broadcastTitle}
                       onChange={(event) => setBroadcastTitle(event.target.value)}
                       placeholder="Duyuru başlığı"
                     />
                   )}
 
-                  <Input
+                  <Input aria-label="Mesaj metni"
                     value={newMessage}
                     onChange={(event) => setNewMessage(event.target.value)}
                     placeholder={composeMode === 'all' ? 'Tüm ofise duyuru mesajı...' : 'İlk mesajınızı yazın...'}
@@ -821,7 +825,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
                 <div className="mb-2 flex items-center justify-between">
                   <p className="text-sm font-medium text-slate-800">Ekibim</p>
                   <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] text-slate-600">
-                    {selectableMembers.length} uye
+                    {selectableMembers.length} üye
                   </span>
                 </div>
 
@@ -846,7 +850,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
                                 <p className="truncate text-sm font-medium text-slate-900">{member.fullName}</p>
                                 <p className="text-xs text-slate-600">
                                   {member.role === 'assistant' ? 'Asistan' : 'Avukat'} ·{' '}
-                                  {member.isOnline ? 'Cevrimici' : 'Cevrimdisi'}
+                                  {member.isOnline ? 'Çevrimiçi' : 'Çevrimdışı'}
                                 </p>
                               </div>
                             </div>

@@ -1,3 +1,4 @@
+import { splitSentences } from '@/lib/news/sentences';
 import { z } from 'zod';
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
 import { createAdminClient } from '@/utils/supabase/admin';
@@ -11,8 +12,8 @@ const MAX_SHARE_ACTION_LENGTH = 180;
 const CATEGORY_LABELS: Record<'Mevzuat' | 'Duyuru' | 'Ictihat' | 'Sektorel', string> = {
   Mevzuat: 'Mevzuat',
   Duyuru: 'Duyuru',
-  Ictihat: 'Ictihat',
-  Sektorel: 'Sektorel',
+  Ictihat: 'İçtihat',
+  Sektorel: 'Genel',
 };
 
 const SEVERITY_LABELS: Record<'kritik' | 'orta' | 'bilgi', string> = {
@@ -22,8 +23,8 @@ const SEVERITY_LABELS: Record<'kritik' | 'orta' | 'bilgi', string> = {
 };
 
 const WORKSPACE_LABELS: Record<'icra' | 'is' | 'kira' | 'ceza' | 'kvkk' | 'finans' | 'eticaret' | 'enerji', string> = {
-  icra: 'Icra',
-  is: 'Is',
+  icra: 'İcra',
+  is: 'İş',
   kira: 'Kira',
   ceza: 'Ceza',
   kvkk: 'KVKK',
@@ -80,8 +81,7 @@ function ensureSentencePunctuation(text: string) {
 }
 
 function splitIntoSentences(text: string) {
-  return normalizeWhitespace(text)
-    .split(/(?<=[.!?])\s+/)
+  return splitSentences(normalizeWhitespace(text))
     .map((sentence) => normalizeWhitespace(sentence))
     .filter((sentence) => sentence.length > 0);
 }
@@ -126,7 +126,7 @@ function formatShareMessage(payload: z.infer<typeof shareSchema>) {
 
   const lines = [
     '[Haber Koprusu]',
-    `Baslik: ${payload.title}`,
+    `Başlık: ${payload.title}`,
     `Kategori / Oncelik: ${categoryLabel} / ${severityLabel}`,
     `Kaynak: ${payload.source}`,
     `Yayin: ${payload.publishedAt}`,
@@ -138,7 +138,7 @@ function formatShareMessage(payload: z.infer<typeof shareSchema>) {
   ];
 
   if (actionLines.length > 0) {
-    lines.push('', 'Onerilen Aksiyonlar:', ...actionLines.map((line) => `- ${line}`));
+    lines.push('', 'Önerilen Aksiyonlar:', ...actionLines.map((line) => `- ${line}`));
   }
 
   if (impactLines.length > 0) {
@@ -147,9 +147,9 @@ function formatShareMessage(payload: z.infer<typeof shareSchema>) {
 
   lines.push(
     '',
-    `Kaynak baglantisi: ${payload.sourceUrl}`,
+    `Kaynak bağlantısı: ${payload.sourceUrl}`,
   );
-  lines.push(`News kaydi: ${payload.newsId}`);
+  lines.push(`News kaydı: ${payload.newsId}`);
 
   return lines.join('\n');
 }
@@ -166,7 +166,7 @@ async function ensureNewsBridgeThread(admin: ReturnType<typeof createAdminClient
     .maybeSingle();
 
   if (existingResult.error) {
-    throw new Error('Kopru sohbeti okunamadi.');
+    throw new Error('Köprü sohbeti okunamadı.');
   }
 
   if (existingResult.data?.id) {
@@ -187,14 +187,14 @@ async function ensureNewsBridgeThread(admin: ReturnType<typeof createAdminClient
     .single();
 
   if (createResult.error || !createResult.data?.id) {
-    throw new Error('Kopru sohbeti olusturulamadi.');
+    throw new Error('Köprü sohbeti oluşturulamadı.');
   }
 
   const threadId = createResult.data.id;
 
   const membersResult = await admin.from('profiles').select('id').in('role', ['lawyer', 'assistant']);
   if (membersResult.error) {
-    throw new Error('Ekip uyeleri okunamadi.');
+    throw new Error('Ekip üyeleri okunamadı.');
   }
 
   const membershipRows = (membersResult.data ?? []).map((member) => ({
@@ -207,7 +207,7 @@ async function ensureNewsBridgeThread(admin: ReturnType<typeof createAdminClient
       .from('office_thread_members')
       .upsert(membershipRows, { onConflict: 'thread_id,user_id', ignoreDuplicates: true });
     if (insertMembersResult.error) {
-      throw new Error('Kopru sohbet uyeleri eklenemedi.');
+      throw new Error('Köprü sohbet üyeleri eklenemedi.');
     }
   }
 
@@ -222,7 +222,7 @@ export async function POST(request: Request) {
 
   const parsed = shareSchema.safeParse(await request.json());
   if (!parsed.success) {
-    return Response.json({ error: 'Gecersiz haber paylasim verisi.' }, { status: 400 });
+    return Response.json({ error: 'Geçersiz haber paylaşım verisi.' }, { status: 400 });
   }
 
   const payload = parsed.data;
@@ -253,17 +253,17 @@ export async function POST(request: Request) {
       .single();
 
     if (insertMessageResult.error || !insertMessageResult.data) {
-      return Response.json({ error: 'Haber ekip sohbetine aktarilamadi.' }, { status: 500 });
+      return Response.json({ error: 'Haber ekip sohbetine aktarılamadı.' }, { status: 500 });
     }
 
     await admin.from('office_threads').update({ last_message_at: now }).eq('id', threadId);
     publishOfficeNotification({
       type: 'risk_communication',
       category: 'messages',
-      title: 'Haber ekip kanalina paylasildi',
+      title: 'Haber ekip kanalına paylaşıldı',
       detail: payload.title.length > 120 ? `${payload.title.slice(0, 117)}...` : payload.title,
       actionUrl: `/office?tab=team&threadId=${threadId}`,
-      actionLabel: 'Ekibi Ac',
+      actionLabel: 'Ekibi Aç',
       bureauId: access.bureauId,
     });
 
@@ -288,7 +288,7 @@ export async function POST(request: Request) {
       redirectUrl: `/office?tab=team&threadId=${threadId}`,
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Haber paylasim koprusu kurulurken hata olustu.';
+    const message = error instanceof Error ? error.message : 'Haber paylaşım köprüsü kurulurken hata oluştu.';
     return Response.json({ error: message }, { status: 500 });
   }
 }

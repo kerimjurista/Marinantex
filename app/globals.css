@@ -956,7 +956,7 @@ body {
 
 [data-theme] .text-red-700,
 [data-theme] .text-red-600 {
-  color: var(--error) !important;
+  color: color-mix(in srgb, var(--error), var(--text) 20%) !important;
 }
 
 [data-theme] .bg-emerald-100 {
@@ -990,6 +990,54 @@ body {
 [data-theme] .bg-blue-500,
 [data-theme] .bg-blue-600 {
   background-color: var(--primary) !important;
+}
+
+/* Turuncu ve yeşil metin açık zeminde de 4,5:1 karşıtlığı tutturur. */
+[data-theme] :is(.text-orange-900, .text-orange-800, .text-orange-700, .text-orange-600) {
+  color: color-mix(in srgb, var(--warning), var(--text) 35%) !important;
+}
+
+[data-theme] :is(.text-emerald-900, .text-emerald-800, .text-emerald-700) {
+  color: color-mix(in srgb, var(--success), var(--text) 25%) !important;
+}
+/* Saydam mavi notlar da okunur kalır. */
+[data-theme] :is([class*='text-blue-700/'], [class*='text-blue-800/']) {
+  color: color-mix(in srgb, var(--primary), var(--text) 25%) !important;
+}
+
+/* Koyu temada eski açık zeminler beyazla değil yüzey rengiyle karışır. */
+html[data-theme='dark-mode'] :is(.bg-blue-50, .bg-blue-100, .bg-sky-50) {
+  background-color: color-mix(in srgb, var(--primary) 14%, var(--surface)) !important;
+}
+html[data-theme='dark-mode'] :is(.bg-orange-50, .bg-orange-100, .bg-amber-50, .bg-amber-100) {
+  background-color: color-mix(in srgb, var(--warning) 14%, var(--surface)) !important;
+}
+html[data-theme='dark-mode'] :is(.bg-emerald-50, .bg-emerald-100, .bg-emerald-50\/60) {
+  background-color: color-mix(in srgb, var(--success) 14%, var(--surface)) !important;
+}
+html[data-theme='dark-mode'] :is(.bg-red-50, .bg-red-100, .bg-rose-50, .bg-rose-100, .bg-red-50\/40, .bg-red-50\/50),
+html[data-theme='dark-mode'] .hover\:bg-red-50\/70:hover {
+  background-color: color-mix(in srgb, var(--error) 14%, var(--surface)) !important;
+}
+html[data-theme='dark-mode'] :is([class*=' bg-slate-50/'], [class^='bg-slate-50/']),
+html[data-theme='dark-mode'] .hover\:bg-slate-50\/60:hover {
+  background-color: color-mix(in srgb, var(--text) 5%, var(--surface)) !important;
+}
+html[data-theme='dark-mode'] :is(.bg-slate-900, .bg-slate-800, .bg-slate-700),
+html[data-theme='dark-mode'] :is(.hover\:bg-slate-900, .hover\:bg-slate-800, .hover\:bg-slate-700):hover {
+  background-color: color-mix(in srgb, var(--primary) 30%, var(--surface)) !important;
+}
+html[data-theme='dark-mode'] :is(.text-amber-900, .text-amber-800, .text-amber-700, .text-amber-600, [class*='text-amber-700/'], [class*='text-amber-800/']) {
+  color: color-mix(in srgb, var(--warning), var(--text) 35%) !important;
+}
+html[data-theme='dark-mode'] :is(.text-red-800, .text-red-700, .text-red-600, .text-rose-700, .text-rose-600, [class*='text-red-600/'], [class*='text-rose-700/']) {
+  color: color-mix(in srgb, var(--error), var(--text) 35%) !important;
+}
+html[data-theme='dark-mode'] :is(.text-emerald-600, .text-green-700, .text-green-600, [class*='text-emerald-700/']) {
+  color: var(--success) !important;
+}
+html[data-theme='dark-mode'] :is(.border-amber-200, .border-amber-300, .border-orange-200, .border-red-200, .border-red-300, .border-rose-200) {
+  border-color: var(--border) !important;
 }
 
 /* ========================================================================== */
@@ -1352,7 +1400,7 @@ html[data-theme='pureWhite'][data-contrast-level='high'] {
   background-position: 0 0, 0 0, 0 0, 1px 2px;
 }
 
-.app-glass-shell > * {
+.app-glass-shell > :where(:not(.fixed)) {
   position: relative;
   z-index: 2;
 }
@@ -1718,7 +1766,7 @@ html[data-theme='reading-mode'] body :where(p, li) {
   opacity: 0.44;
 }
 
-.app-glass-shell > * {
+.app-glass-shell > :where(:not(.fixed)) {
   position: relative;
   z-index: 2;
 }
@@ -1937,10 +1985,14 @@ html[data-theme='reading-mode'] body :where(p, li) {
 }
 
 .auth-focus-card {
-  --primary: #3b82f6;
+  --primary: #1d4ed8;
   --accent: #334155;
   --main-text: #0f172a;
   --main-muted: #334155;
+  /* Kart her temada açık zeminlidir; koyu temanın açık renkli yazısı burada okunmaz. */
+  --text: #0f172a;
+  --secondary: #334155;
+  color: var(--text);
   --main-border: rgba(51, 65, 85, 0.24);
   --main-surface-2: rgba(248, 250, 252, 0.94);
   --main-surface-3: rgba(248, 250, 252, 0.98);
@@ -2089,10 +2141,6 @@ html[data-theme='reading-mode'] body :where(p, li) {
     inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }
 
-.auth-cta:disabled {
-  opacity: 0.68;
-}
-
 .auth-alt-cta {
   border-color: rgba(51, 65, 85, 0.28);
   background: rgba(248, 250, 252, 0.86);
@@ -2110,7 +2158,7 @@ html[data-theme='reading-mode'] body :where(p, li) {
 }
 
 .auth-focus-card--stripe {
-  --primary: #3b82f6;
+  --primary: #1d4ed8;
   --accent: #334155;
   border: 1px solid rgba(255, 255, 255, 0.84);
   background:
@@ -2208,18 +2256,27 @@ html[data-theme='reading-mode'] body :where(p, li) {
 .lex-workspace :is(.bg-gradient-to-r.from-blue-700,.bg-blue-700){background:#1a4447;color:white}
 .lex-workspace :is(.bg-gradient-to-r.from-blue-700,.bg-blue-700):hover{background:#103638}
 .lex-workspace button:disabled {cursor:not-allowed}
-:where(button,a,input,select,textarea):focus-visible {outline:3px solid #11978a;outline-offset:3px}
+:where(button,a,input,select,textarea,summary,[tabindex]):focus-visible {outline:3px solid #11978a;outline-offset:3px}
+.skip-link{position:fixed;left:8px;top:8px;z-index:120;padding:10px 16px;border-radius:10px;background:var(--surface);color:var(--text);border:1px solid var(--border);transform:translateY(-200%)}
+.skip-link:focus{transform:none}
+.app-main-content:focus{outline:none}
+.field-error{color:color-mix(in srgb,var(--error),var(--text) 25%)}
+.field-error:empty{display:none}
 html[data-theme=dark-mode] .lex-workspace :is(.bg-white,.bg-slate-50,.bg-slate-100){background:var(--surface);color:var(--text)}
 html[data-theme=dark-mode] .lex-workspace :is(.text-slate-900,.text-slate-800,.text-slate-700,.text-slate-600,.text-slate-500){color:var(--text)}
 .folio{padding:clamp(18px,4vw,60px);border-radius:18px;background:var(--surface);color:var(--text);overflow-wrap:anywhere}
-.folio h1,.folio h2{font:500 clamp(24px,3vw,40px)/1.2 var(--font-serif);margin:22px 0}
+.folio h1,.folio h2:not(.folio-sub){font:500 clamp(24px,3vw,40px)/1.2 var(--font-serif);margin:22px 0}
 .folio a,.folio p,.folio label{display:block;padding:16px 0;border-bottom:1px solid var(--border)}
 /* İçeriği olmayan durum bildirimleri canlı bölge olarak kalır ama boş ayraç çizmez */
 .folio [role=status]:empty{padding:0;border-bottom:0}
 .folio input,.folio textarea,.folio select{display:block;box-sizing:border-box;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:10px;width:100%;min-width:0;max-width:100%;padding:12px;margin-top:8px}
-.folio button{padding:12px;background:#1a4447;color:white;border-radius:9px}
+.folio button{padding:12px;background:var(--ink-accent,#1a4447);color:white;border-radius:9px}
+.folio button.folio-secondary{padding:8px 12px;border:1px solid var(--border);background:transparent;color:var(--text)}
+.folio nav[aria-label="Dosya işlemleri"] a{display:inline-block;padding:12px;background:var(--ink-accent,#1a4447);color:white;border:0;border-radius:9px;text-decoration:none}
+.folio nav[aria-label="Dosya işlemleri"] a:hover{filter:brightness(.94)}
+.folio nav[aria-label="Dosya işlemleri"] .file-delete{margin-left:auto;background:transparent;color:var(--error);box-shadow:inset 0 0 0 1px var(--error)}
 .folio nav[aria-label="Ofis bölümleri"] button{border:1px solid var(--border);background:var(--surface);color:var(--text)}
-.folio nav[aria-label="Ofis bölümleri"] button[aria-pressed=true]{background:#174e49;color:white;border-color:#174e49;font-weight:700;box-shadow:inset 0 -3px #5cc5b0}
+.folio nav[aria-label="Ofis bölümleri"] button[aria-pressed=true]{background:var(--ink-accent);color:white;border-color:var(--ink-accent);font-weight:700;box-shadow:inset 0 -3px color-mix(in srgb,var(--ink-accent) 45%,white)}
 @media(max-width:767px){.lex-workspace main{overflow-wrap:anywhere}.lex-workspace table{overflow-wrap:normal}.lex-bubble:not(:has([aria-expanded=true])){left:0!important;top:auto!important;bottom:56px;transform:scale(.78);transform-origin:left bottom}}
 .lex-workspace aside nav a{gap:12px;border-radius:10px;font-weight:550}
 .lex-workspace aside nav a[aria-current=page]{background:#1a4447;color:white;border-color:#1a4447;box-shadow:none}
@@ -2228,28 +2285,54 @@ html[data-theme=dark-mode] .lex-workspace :is(.text-slate-900,.text-slate-800,.t
 .lex-workspace .app-main-pane{background:var(--bg)}
 .lex-workspace :is(.app-glass-sidebar,.app-glass-sidebar nav section){background:var(--surface)}
 .lex-workspace .app-main-content .font-serif{font-family:var(--font-serif),serif;font-weight:500;letter-spacing:-.025em}
-.priority-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));gap:10px}
-.priority-grid>div{flex-direction:column-reverse;border:0;background:#edf5f3}
+.priority-grid{display:flex;flex-wrap:wrap;gap:10px}
+.priority-grid>div{flex:1 1 160px;flex-direction:column-reverse;border:0;background:#edf5f3}
 .priority-grid>div span{font:500 32px/1 var(--font-serif);background:none;border:0;padding:0}
-.priority-files h3{font-weight:650;padding:12px 0}
-.priority-files a{display:grid;grid-template-columns:1.7fr 1fr auto;gap:12px;align-items:center;font-size:14px;border-top:1px solid var(--border);padding:16px 0;color:var(--text)}
-.priority-files a:hover{text-decoration:underline}
-.priority-files small{font-size:13px;color:var(--secondary)}
-html[data-theme=dark-mode] .priority-grid>div{background:#e3edeb}
-html[data-theme=dark-mode] .priority-grid p{color:#1a4447!important}
+.attention-list{display:flex;flex-direction:column;flex-grow:1}
+.attention-list li{display:grid}
+.attention-list:has(li:nth-child(4)) li{flex-grow:1}
+.attention-list a{display:grid;grid-template-columns:6rem minmax(0,1fr) auto;gap:12px;align-items:center;border-top:1px solid var(--border);padding:11px 0;font-size:14px;color:var(--text)}
+.attention-list a:hover strong{text-decoration:underline}
+.attention-list strong{display:block;font-weight:600;overflow-wrap:anywhere}
+.attention-list small{display:block;font-size:13px;color:var(--secondary)}
+.attention-list time{font-size:13px;font-variant-numeric:tabular-nums}
 html[data-theme=dark-mode] .lex-workspace [class*="text-[#12263e]"]{color:var(--text)}
-@media(max-width:640px){.priority-files a{grid-template-columns:1fr;gap:4px}.priority-files a span:last-child{display:none}.lex-workspace .app-main-content :is(.p-6,.px-6){padding-inline:14px}}
+@media(max-width:640px){.attention-list a{grid-template-columns:minmax(0,1fr) auto;gap:4px 10px}.attention-list time{grid-column:1/-1}.lex-workspace .app-main-content :is(.p-6,.px-6){padding-inline:14px}}
 .lex-workspace .fixed.inset-0>div{max-height:92dvh;overflow:auto}
 html[data-theme=dark-mode] .lex-workspace aside img{filter:brightness(0) invert(1)}
 html[data-theme=dark-mode] .lex-workspace .text-blue-600{color:#adcafa}
 html[data-theme=dark-mode] .lex-workspace button.bg-gradient-to-r{background:#195957!important;color:#fff!important}
 .lex-workspace .app-main-content input::placeholder{color:var(--secondary);opacity:1}
+/* Mobilde "Hata bildir" alt menünün sağındaki boşlukta durur; içeriğin üstüne binmez. */
+@media(max-width:767px){body:has(.quick-nav) .issue-open{bottom:7px}body:has(.lex-workspace :is(.fixed.inset-0,.hai-full)) .issue-open{visibility:hidden}}
+/* Düzenleyicinin araç çubuğu telefonda ekranın çoğunu kaplar; yapışırsa metni, başlığı ve menü düğmesini örter. */
+@media(max-width:767px){.lex-workspace main .sticky.top-0{position:static}}
 @media(max-width:479px){.lex-workspace table{min-width:560px}.lex-workspace main .grid-cols-2>div{min-width:0}}
 /* A filtered ancestor anchors fixed dialogs to the full page instead of the viewport. */
 .lex-workspace .app-main-pane{backdrop-filter:none;-webkit-backdrop-filter:none}
 .lex-workspace .app-main-pane:has(main .fixed.inset-0){z-index:45}
 body:has(.lex-workspace main .fixed.inset-0){overflow:hidden}
 .lex-workspace main .fixed.inset-0>div{max-height:calc(100dvh - 32px);overscroll-behavior:contain}
+
+/* Telefonda dosya, görev ve müvekkil satırları kart olur. Aynı tablo kullanıldığı için içerik bir kez okunur. */
+@media(max-width:767px){
+.lex-workspace table.card-table{display:block;min-width:0}
+.card-table :is(thead,tbody){display:block}
+.card-table thead th{display:none}
+.card-table thead:not(:has(.card-select-all)){display:none}
+.card-table thead .card-select-all{display:flex;align-items:center;gap:10px;padding:12px 14px}
+.card-table thead .card-select-all::after{content:"Tümünü seç";content:"Tümünü seç" / ""}
+.card-table tbody tr{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:14px}
+.lex-workspace .app-main-content table.card-table tbody td{display:block;flex:1 1 100%;min-width:0;padding:0}
+.lex-workspace .app-main-content table.card-table tbody .card-check{flex:0 0 auto}
+.lex-workspace .app-main-content table.card-table tbody .card-check+td{flex:1 1 0}
+.lex-workspace .app-main-content table.card-table tbody .card-auto{flex:0 1 auto}
+.lex-workspace .app-main-content table.card-table tbody .card-hide{display:none}
+.lex-workspace .app-main-content table.card-table tbody td[data-label]{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.card-table td[data-label]::before{content:attr(data-label);color:var(--secondary);font-size:12px}
+.card-table input[type=checkbox]{width:20px;height:20px}
+.card-table td :is(button,a.inline-flex){min-height:40px}
+}
 
 /* Lexlieu • shared application surfaces */
 .lex-workspace {
@@ -2278,7 +2361,7 @@ html[data-theme=dark-mode] .lex-workspace{--ink-accent:#194943;--soft-accent:#18
 .lex-workspace .record-label{color:var(--secondary);font-size:12px;margin-right:5px}
 .lex-workspace .login-action,.calendar-new{font-weight:650;font-size:13px;padding:10px 16px;border-radius:9px;white-space:nowrap}
 .lex-workspace [data-workspace-card]{border:1px solid var(--border);border-radius:17px;background:var(--surface);box-shadow:0 3px 10px #123b3405;backdrop-filter:none}
-.lex-workspace [data-workspace-card] h3{font:550 21px/1.25 var(--font-serif);letter-spacing:-.025em}
+.lex-workspace [data-workspace-card] :is(h3,h2:where([data-card-title])){font:550 21px/1.25 var(--font-serif);letter-spacing:-.025em}
 .lex-workspace main :is(input:not([type=checkbox],[type=radio]),select,textarea){border:1px solid var(--border);border-radius:9px;background:var(--surface);color:var(--text);min-height:40px}
 .lex-workspace .app-main-content table{background:var(--surface);border-color:var(--border);font-size:13px}
 .lex-workspace .app-main-content table thead{background:var(--soft-accent);color:var(--text)}
@@ -2287,7 +2370,8 @@ html[data-theme=dark-mode] .lex-workspace{--ink-accent:#194943;--soft-accent:#18
 .lex-workspace .app-main-content table a:hover{text-decoration-color:currentColor}
 .lex-workspace .app-main-content button{border-radius:9px}
 .lex-workspace button:not(:disabled):hover,.login-action:hover{filter:brightness(.94)}
-.lex-workspace .app-main-content button:disabled{opacity:.55}
+/* Pasif buton soluklaştırılmaz: düz gri zemin ve kesik kenarlıkla ayrılır, metni okunur kalır. */
+button.ui-button:disabled,.lex-workspace .app-main-content button:disabled{opacity:1;filter:none;box-shadow:none;border:1px dashed color-mix(in srgb,var(--text) 45%,var(--surface));background:color-mix(in srgb,var(--text) 9%,var(--surface));color:color-mix(in srgb,var(--text) 78%,var(--surface))}
 .lex-assistant{border-radius:18px!important;background:var(--surface)!important;max-width:calc(100vw - 24px);box-shadow:0 18px 60px #0c242531!important}
 .lex-assistant>div:first-child{flex-wrap:wrap;gap:8px;background:var(--surface);padding:14px}
 .lex-assistant>div:first-child>div:last-child{flex-wrap:wrap}
@@ -2306,16 +2390,21 @@ html[data-theme=dark-mode] .lex-workspace{--ink-accent:#194943;--soft-accent:#18
 .agenda-counts>div p:last-child{font-weight:550}
 .agenda-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:7px}
 .agenda-week section{min-height:168px;overflow-wrap:anywhere}
-.agenda-week section[data-today=true]{border-color:#38877c}
+.agenda-week section[data-today=true]{border-color:var(--ink-accent)}
 .agenda-week section>header{background:var(--surface);color:var(--text)}
-.agenda-week section[data-today=true]>header{background:#194943!important;color:#fff!important}
+.agenda-week section[data-today=true]>header{background:var(--ink-accent)!important;color:#fff!important}
 .agenda-week section[data-today=true]>header :is(time,span){color:#fff!important}
 .agenda-week li summary::-webkit-details-marker{display:none}
+/* Yarı saydam açık zeminler koyu temada griye dönüyor ve yazıyı okunmaz yapıyordu. */
+html[data-theme=dark-mode] .agenda-board .bg-blue-50\/40{background-color:var(--surface)}
+html[data-theme=dark-mode] .agenda-board .bg-red-50\/50{background-color:color-mix(in srgb,var(--error) 12%,var(--surface))}
+html[data-theme=dark-mode] .agenda-board .bg-emerald-50\/40{background-color:color-mix(in srgb,var(--success) 12%,var(--surface))}
+html[data-theme=dark-mode] .agenda-board .bg-amber-50\/60{background-color:color-mix(in srgb,var(--warning) 12%,var(--surface))}
 .agenda-week li button{max-width:100%;white-space:normal;height:auto;padding:7px}
 .agenda-week li:only-child.border-dashed{color:#506362;border:0;background:none}
 @media(max-width:1180px){.agenda-week{grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr))}.agenda-week section{min-height:0}}
 @media(max-width:880px){.agenda-counts{grid-template-columns:repeat(2,1fr)}.agenda-counts>div{padding:7px 10px}.agenda-counts>div p:last-child{font-size:19px}}
-@media(max-width:600px){.lex-workspace .app-glass-topbar{padding-inline:10px}.lex-workspace .app-glass-topbar>div{flex-wrap:wrap}.lex-workspace .record-label{font-size:10px}.lex-workspace .login-action{padding:9px;font-size:12px}.lex-workspace [data-workspace-card]>div{padding-inline:13px}.agenda-board .inline-flex.rounded-xl{max-width:100%;flex-wrap:wrap}.agenda-board .inline-flex.rounded-xl button{padding-inline:7px}.agenda-board .grid-cols-\[1fr_auto\]{grid-template-columns:1fr}.agenda-week{grid-template-columns:1fr}.agenda-week section>div{display:flex;justify-content:space-between}.agenda-board button{min-height:36px}}
+@media(max-width:600px){.lex-workspace .app-glass-topbar{padding-inline:56px 10px}.lex-workspace .app-glass-topbar>div{flex-wrap:wrap}.lex-workspace .record-label{font-size:10px}.lex-workspace .login-action{padding:9px;font-size:12px}.lex-workspace [data-workspace-card]>div{padding-inline:13px}.agenda-board .inline-flex.rounded-xl{max-width:100%;flex-wrap:wrap}.agenda-board .inline-flex.rounded-xl button{padding-inline:7px}.agenda-board .grid-cols-\[1fr_auto\]{grid-template-columns:1fr}.agenda-week{grid-template-columns:1fr}.agenda-week section>div{display:flex;justify-content:space-between}.agenda-board button{min-height:36px}}
 
 .folio a{text-decoration:underline;text-underline-offset:4px}
 .lex-workspace aside select[aria-label=Tema]{max-width:124px}.lex-workspace aside div:has(>select[aria-label=Tema]){flex-wrap:wrap;max-width:100%}

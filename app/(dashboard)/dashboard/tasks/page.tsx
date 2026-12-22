@@ -1,6 +1,7 @@
 'use client';
 import {OfficeRecord} from '@/components/dashboard/office-file';
 import { WorkspaceDialog } from '@/components/ui/workspace-dialog';
+import { useFieldErrors } from '@/components/ui/field-errors';
 
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useGuest, WorkspaceLink as Link } from '@/components/guest/context';
@@ -12,7 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
-import { formatDateTR, istanbulDate } from '@/lib/date';
+import { dateTimeInputTR, formatDateTR, istanbulDate } from '@/lib/date';
 import { fetchDashboardCases } from '@/lib/queries';
 
 type TaskType =
@@ -100,18 +101,6 @@ const TASK_DEADLINE_TYPE_OPTIONS: Array<{ value: TaskDeadlineType; label: string
   { value: 'service_control', label: 'Tebligat Kontrol Tarihi' },
 ];
 
-function getStatusLabel(status: TaskListItem['status']) {
-  if (status === 'open') return 'Açık';
-  if (status === 'in_progress') return 'Devam Ediyor';
-  return 'Tamamlandı';
-}
-
-function getStatusVariant(status: TaskListItem['status']): 'blue' | 'orange' | 'muted' {
-  if (status === 'open') return 'blue';
-  if (status === 'in_progress') return 'orange';
-  return 'muted';
-}
-
 function getPriorityLabel(priority: TaskListItem['priority']) {
   if (priority === 'high') return 'Acil';
   if (priority === 'low') return 'Düşük';
@@ -159,7 +148,7 @@ function DashboardTasksPageContent() {
   const [overdueOnly, setOverdueOnly] = useState(false);
   const [entryMode, setEntryMode] = useState<TaskEntryMode>('quick');
   const [modalOpen, setModalOpen] = useState(false);
-  const [change, setChange] = useState<{task: TaskListItem; remove: boolean; title:string} | null>(null);
+  const [change, setChange] = useState<{task: TaskListItem; remove: boolean; title:string; dueAt:string; priority:TaskListItem['priority']} | null>(null);
   const [changeError,setChangeError] = useState('');
   const [updating, setUpdating] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -438,27 +427,40 @@ function DashboardTasksPageContent() {
     }
   }
 
+  const problems = useFieldErrors();
   async function changeTask(){
     if(!change || updating)return;
     const {task,remove}=change;
     const title=change.title.trim();
-    if(!remove && title.length<3){setChangeError('En az üç karakter yazın.');return;}
+    const calendar=!remove && (guest || task.caseId);
+    // Yalnız değişen alanlar gönderilir; dokunulmayan son tarih saniyesine kadar aynı kalır.
+    const dateChanged=change.dueAt!==(task.dueAt?dateTimeInputTR(task.dueAt):'');
+    const dueAt=change.dueAt?istanbulDate(change.dueAt).toISOString():null;
+    setChangeError('');
+    if(problems.check(remove?{}:{
+      title:title.length<3 && 'Görev başlığı en az 3 karakter olmalı.',
+      due:!guest && task.caseId && dateChanged && !dueAt && 'Dosyaya bağlı görevde son tarih boş bırakılamaz.',
+    }))return;
+    const edits={
+      ...(title!==task.title && {title}),
+      ...(change.priority!==task.priority && {priority:change.priority}),
+      ...(dateChanged && (calendar?{scheduledAt:dueAt}:{dueAt})),
+    };
+    if(!remove && !Object.keys(edits).length){setChange(null);return;}
     setUpdating(task.id);
     setChangeError('');
     try{
       let warning='';
-      if(guest){
+      if(guest && remove){
         const entry=guest.data.events.find(e=>e.id===task.id && e.source==='task_deadline');
         if(!entry)throw Error();
-        if(remove)guest.data.events=guest.data.events.filter(e=>e!==entry);
-        else entry.title=title;
+        guest.data.events=guest.data.events.filter(e=>e!==entry);
         guest.save();
       }else{
-        const calendar=!remove && task.caseId;
         const response=await request(calendar?'/api/dashboard/calendar':'/api/dashboard/tasks',{
           method:remove?'DELETE':'PATCH',headers:{'Content-Type':'application/json'},
           body:JSON.stringify(remove?{id:task.id,caseId:task.caseId}:calendar?
-            {itemId:task.id,caseId:task.caseId,source:'task_deadline',title}:{id:task.id,title})
+            {itemId:task.id,caseId:task.caseId,source:'task_deadline',...edits}:{id:task.id,...edits})
         });
         const payload=await response.json();
         if(!response.ok){setChangeError(payload.error || 'İşlem tamamlanamadı.');return;}
@@ -472,10 +474,8 @@ function DashboardTasksPageContent() {
   }
 
   async function submitTask() {
-    if (taskTitle.trim().length < 3) {
-      setStatusMessage('Görev başlığı en az 3 karakter olmalı.');
-      return;
-    }
+    setStatusMessage(null);
+    if (problems.check({ newTitle: taskTitle.trim().length < 3 && 'Görev başlığı en az 3 karakter olmalı.' })) return;
 
     if (isSubmitting) return;
     setIsSubmitting(true);
@@ -582,12 +582,14 @@ function DashboardTasksPageContent() {
 
           <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_190px]">
             <Input
+              aria-label="Görev, dosya veya sorumlu ara"
               placeholder="Görev, dosya veya sorumlu adına göre ara"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />
 
             <select
+              aria-label="Öncelik filtresi"
               value={priorityFilter}
               onChange={(event) => setPriorityFilter(event.target.value as 'all' | TaskListItem['priority'])}
               className="h-10 rounded-md border border-input bg-white px-3 text-sm"
@@ -630,7 +632,7 @@ function DashboardTasksPageContent() {
             </p>
           ) : (
             <div className="overflow-x-auto rounded-md border border-border">
-              <table className="min-w-full text-sm">
+              <table className="card-table min-w-full text-sm">
                 <thead className="bg-slate-50 text-left">
                   <tr>
                     <th className="px-4 py-3">Görev</th>
@@ -663,7 +665,7 @@ function DashboardTasksPageContent() {
                               <p className="mt-1 line-clamp-2 text-xs text-slate-500">{task.description}</p>
                             ) : null}
                           </td>
-                          <td className="px-4 py-3">
+                          <td data-label="Dosya" className="px-4 py-3">
                             {task.caseId && task.caseTitle ? (
                               <Link
                                 href={`/dashboard/cases/${task.caseId}` as Route}
@@ -675,9 +677,9 @@ function DashboardTasksPageContent() {
                               <span className="text-slate-500">Kişisel görev</span>
                             )}
                           </td>
-                          <td className="px-4 py-3">
+                          <td className="card-auto px-4 py-3">
                             <label className="inline-flex items-center whitespace-nowrap text-xs font-medium">
-                            {!guest && !task.caseId && (
+                            {!guest && (
                               <input
                                 type="checkbox"
                                 className="mr-2 h-4 w-4 align-middle accent-[#1a4447]"
@@ -688,11 +690,18 @@ function DashboardTasksPageContent() {
                                   const done = event.target.checked;
                                   setUpdating(task.id);
                                   try {
-                                    const res = await request('/api/dashboard/tasks', {
+                                    // Dosya görevi takvim yolundan güncellenir; dosya erişimini sunucu denetler.
+                                    const res = await request(task.caseId ? '/api/dashboard/calendar' : '/api/dashboard/tasks', {
                                       method: 'PATCH',
                                       headers: { 'Content-Type': 'application/json' },
-                                      body: JSON.stringify({ id: task.id, done }),
+                                      body: JSON.stringify(task.caseId
+                                        ? { itemId: task.id, caseId: task.caseId, source: 'task_deadline', status: done ? 'done' : 'open' }
+                                        : { id: task.id, done }),
                                     });
+                                    if (res.status === 403) {
+                                      setStatusMessage('Bu dosyadaki görevi güncelleme yetkiniz yok.');
+                                      return;
+                                    }
                                     if (!res.ok) throw Error();
                                     setStatusMessage(done ? 'Görev tamamlandı.' : 'Görev yeniden açıldı.');
                                     await refetchTasks();
@@ -720,23 +729,23 @@ function DashboardTasksPageContent() {
                                 }}
                               />
                             )}
-                            {(guest||!task.caseId)?(task.status==='done'?'Tamamlandı':task.status==='in_progress'?'Devam ediyor · Tamamla':'Açık · Tamamla'):<Badge variant={getStatusVariant(task.status)}>{getStatusLabel(task.status)}</Badge>}
+                            {task.status==='done'?'Tamamlandı':task.status==='in_progress'?'Devam ediyor · Tamamla':'Açık · Tamamla'}
                             </label>
                           </td>
-                          <td className="px-4 py-3">
+                          <td data-label="Öncelik" className="card-auto px-4 py-3">
                             <Badge variant={getPriorityVariant(task.priority)}>
                               {getPriorityLabel(task.priority)}
                             </Badge>
                           </td>
-                          <td className="px-4 py-3">{task.assignedName ?? 'Atanmamış'}</td>
-                          <td className="px-4 py-3">
+                          <td className="card-hide px-4 py-3">{task.assignedName ?? 'Atanmamış'}</td>
+                          <td className="card-hide px-4 py-3">
                             {TASK_DEADLINE_TYPE_OPTIONS.find((option) => option.value === task.deadlineType)
                               ?.label ?? 'Genel Son Tarih'}
                           </td>
-                          <td className="px-4 py-3" suppressHydrationWarning>
+                          <td data-label="Son tarih" className="px-4 py-3" suppressHydrationWarning>
                             {task.dueAt ? (
                               <div className="flex flex-col gap-1">
-                                <span>{formatDateTR(task.dueAt)}</span>
+                                <span>{formatDateTR(task.dueAt)} · {dateTimeInputTR(task.dueAt).slice(11)}</span>
                                 {taskOverdue ? <Badge variant="critical">Gecikti</Badge> : null}
                               </div>
                             ) : (
@@ -745,7 +754,7 @@ function DashboardTasksPageContent() {
                           </td>
                           <td className="px-4 py-3">
                             <div className="flex">{[false,true].map(remove=><button key={String(remove)} type="button"
-                             className={'mr-2 rounded-lg border px-3 py-2 text-xs font-semibold '+(remove?'border-red-200 bg-red-50 text-red-800':'border-slate-300 bg-white text-slate-800')} onClick={()=>{setChangeError('');setChange({task,remove,title:task.title});}}>
+                             className={'mr-2 rounded-lg border px-3 py-2 text-xs font-semibold '+(remove?'border-red-200 bg-red-50 text-red-800':'border-slate-300 bg-white text-slate-800')} onClick={()=>{setChangeError('');setChange({task,remove,title:task.title,priority:task.priority,dueAt:task.dueAt?dateTimeInputTR(task.dueAt):''});}}>
                               {remove?'Sil':'Düzenle'}</button>)}</div>
                           </td>
                         </tr>
@@ -760,10 +769,27 @@ function DashboardTasksPageContent() {
       </Card>
 
       {change && <WorkspaceDialog label={change.remove?'Görevi sil':'Görevi düzenle'} close={()=>setChange(null)} busy={!!updating}>
-        <form noValidate className="w-full max-w-md rounded-xl bg-white p-5" onSubmit={e=>{e.preventDefault();void changeTask();}}>
+        <form noValidate className="w-full max-w-md rounded-xl bg-white p-5" onSubmit={e=>{
+          e.preventDefault();
+          // Yarım girilmiş tarih boş değer verir; son tarih silinmiş sayılmasın.
+          const due=e.currentTarget.elements.namedItem('dueAt');
+          if(due instanceof HTMLInputElement && due.validity.badInput){problems.check({due:'Tarih ve saati eksiksiz girin.'});return;}
+          void changeTask();
+        }}>
           {change.remove?<p>“{change.task.title}” görevi kalıcı olarak silinsin mi?</p>:
-          <label>Görev başlığı<Input maxLength={180} value={change.title} onChange={e=>setChange({...change,title:e.target.value})}/></label>}
-          {changeError && <p role="alert">{changeError}</p>}
+          <div className="space-y-3 text-sm">
+            <label className="block">Görev başlığı<Input {...problems.field('title')} maxLength={180} value={change.title} onChange={e=>setChange({...change,title:e.target.value})}/></label>
+            {problems.message('title')}
+            <label className="block">Son tarih ve saat (İstanbul)<Input type="datetime-local" lang="tr" name="dueAt" {...problems.field('due')} value={change.dueAt} onChange={e=>setChange({...change,dueAt:e.target.value})}/></label>
+            {problems.message('due')}
+            <label className="block">Öncelik
+              <select className="h-10 w-full rounded-md border border-input bg-white px-3 text-sm" value={change.priority}
+                onChange={e=>setChange({...change,priority:e.target.value as TaskListItem['priority']})}>
+                <option value="high">Acil</option><option value="normal">Normal</option><option value="low">Düşük</option>
+              </select>
+            </label>
+          </div>}
+          {changeError && <p role="alert" className="mt-3 text-sm text-red-700">{changeError}</p>}
           <div className="mt-4 flex justify-end gap-2">
             <Button type="button" variant="outline" disabled={!!updating} onClick={()=>setChange(null)}>Vazgeç</Button>
             <Button type="submit" disabled={!!updating}>{change.remove?'Görevi sil':'Kaydet'}</Button>
@@ -784,7 +810,7 @@ function DashboardTasksPageContent() {
             }}
             className="flex max-h-[90dvh] w-full max-w-xl flex-col rounded-2xl bg-white p-5 shadow-xl"
           >
-            <h3 className="text-lg font-semibold text-slate-900">Görev ekle</h3>
+            <h2 className="text-lg font-semibold text-slate-900">Görev ekle</h2>
             <div className="mt-4 min-h-0 space-y-4 overflow-y-auto pr-1">
               <label className="block text-sm font-medium text-slate-700">
                 Görev başlığı
@@ -796,8 +822,10 @@ function DashboardTasksPageContent() {
                   value={taskTitle}
                   onChange={(e) => setTaskTitle(e.target.value)}
                   placeholder="Örn. Dilekçeyi kontrol et"
+                  {...problems.field('newTitle')}
                 />
               </label>
+              {problems.message('newTitle')}
               <label className="block text-sm font-medium text-slate-700">
                 Son tarih (isteğe bağlı)
                 <span className="relative mt-1 flex rounded-lg border px-3 py-2 focus-within:ring-2">
@@ -847,10 +875,10 @@ function DashboardTasksPageContent() {
                 </summary>
                 <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
-                    <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">
+                    <label htmlFor="task-priority" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">
                       Öncelik
                     </label>
-                    <select
+                    <select id="task-priority"
                       value={taskPriority}
                       onChange={(event) => setTaskPriority(event.target.value as 'low' | 'normal' | 'high')}
                       className="h-10 w-full rounded-md border border-input bg-white px-3 text-sm"
@@ -863,8 +891,8 @@ function DashboardTasksPageContent() {
 
                   {taskCaseId && !guest && (
                     <div>
-                      <label className="block text-xs font-medium text-slate-500">Sorumlu</label>
-                      <select
+                      <label htmlFor="task-assigned-to" className="block text-xs font-medium text-slate-500">Sorumlu</label>
+                      <select id="task-assigned-to"
                         value={taskAssignedTo}
                         onChange={(event) => setTaskAssignedTo(event.target.value)}
                         className="h-10 w-full rounded-md border border-input bg-white px-3 text-sm"
@@ -881,8 +909,8 @@ function DashboardTasksPageContent() {
                   )}
                   {taskCaseId && (
                     <div>
-                      <label className="block text-xs font-medium text-slate-500">Yasal tarih türü</label>
-                      <select
+                      <label htmlFor="task-deadline-type" className="block text-xs font-medium text-slate-500">Yasal tarih türü</label>
+                      <select id="task-deadline-type"
                         value={taskDeadlineType}
                         onChange={(event) => setTaskDeadlineType(event.target.value as TaskDeadlineType)}
                         className="h-10 w-full rounded-md border border-input bg-white px-3 text-sm"
@@ -929,10 +957,10 @@ function DashboardTasksPageContent() {
                   <>
                     <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
                       <div>
-                        <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">
+                        <label htmlFor="task-type" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">
                           Görev Tipi
                         </label>
-                        <select
+                        <select id="task-type"
                           value={taskType}
                           onChange={(event) => setTaskType(event.target.value as TaskType)}
                           className="h-10 w-full rounded-md border border-input bg-white px-3 text-sm"
@@ -945,10 +973,10 @@ function DashboardTasksPageContent() {
                         </select>
                       </div>
                       <div>
-                        <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">
+                        <label htmlFor="task-risk-level" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">
                           Risk Seviyesi
                         </label>
-                        <select
+                        <select id="task-risk-level"
                           value={taskRiskLevel}
                           onChange={(event) => setTaskRiskLevel(event.target.value as TaskRiskLevel)}
                           className="h-10 w-full rounded-md border border-input bg-white px-3 text-sm"
@@ -959,10 +987,10 @@ function DashboardTasksPageContent() {
                         </select>
                       </div>
                       <div>
-                        <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">
+                        <label htmlFor="task-confidentiality" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">
                           Gizlilik
                         </label>
-                        <select
+                        <select id="task-confidentiality"
                           value={taskConfidentiality}
                           onChange={(event) =>
                             setTaskConfidentiality(event.target.value as TaskConfidentiality)
@@ -977,30 +1005,30 @@ function DashboardTasksPageContent() {
 
                     <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
                       <div>
-                        <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">
+                        <label htmlFor="task-court" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">
                           Mahkeme
                         </label>
-                        <Input
+                        <Input id="task-court"
                           value={taskCourt}
                           onChange={(event) => setTaskCourt(event.target.value)}
                           placeholder="Örn. İstanbul 4. Asliye Hukuk"
                         />
                       </div>
                       <div>
-                        <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">
+                        <label htmlFor="task-court-file-no" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">
                           Dosya No
                         </label>
-                        <Input
+                        <Input id="task-court-file-no"
                           value={taskCourtFileNo}
                           onChange={(event) => setTaskCourtFileNo(event.target.value)}
                           placeholder="Örn. 2025/217 E."
                         />
                       </div>
                       <div>
-                        <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">
+                        <label htmlFor="task-opponent" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">
                           Karşı Taraf
                         </label>
-                        <Input
+                        <Input id="task-opponent"
                           value={taskOpponent}
                           onChange={(event) => setTaskOpponent(event.target.value)}
                           placeholder="Örn. ABC A.Ş."
@@ -1010,10 +1038,10 @@ function DashboardTasksPageContent() {
 
                     <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
                       <div>
-                        <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">
+                        <label htmlFor="task-description" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">
                           Açıklama
                         </label>
-                        <textarea
+                        <textarea id="task-description"
                           value={taskDescription}
                           onChange={(event) => setTaskDescription(event.target.value)}
                           className="min-h-24 w-full rounded-md border border-input bg-white px-3 py-2 text-sm"
@@ -1021,10 +1049,10 @@ function DashboardTasksPageContent() {
                         />
                       </div>
                       <div>
-                        <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">
+                        <label htmlFor="task-reference-input" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">
                           İlgili Not / Konuşma Referansları
                         </label>
-                        <textarea
+                        <textarea id="task-reference-input"
                           value={taskReferenceInput}
                           onChange={(event) => setTaskReferenceInput(event.target.value)}
                           className="min-h-24 w-full rounded-md border border-input bg-white px-3 py-2 text-sm"
@@ -1034,10 +1062,10 @@ function DashboardTasksPageContent() {
                     </div>
 
                     <div>
-                      <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">
+                      <label htmlFor="task-attachment-notes" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">
                         Ek Açıklama / Belge Notu
                       </label>
-                      <textarea
+                      <textarea id="task-attachment-notes"
                         value={taskAttachmentNotes}
                         onChange={(event) => setTaskAttachmentNotes(event.target.value)}
                         className="min-h-20 w-full rounded-md border border-input bg-white px-3 py-2 text-sm"
@@ -1133,7 +1161,7 @@ function DashboardTasksPageContent() {
               >
                 Vazgeç
               </Button>
-              <Button type="submit" disabled={isSubmitting || taskTitle.trim().length < 3}>
+              <Button type="submit" disabled={isSubmitting}>
                 {isSubmitting ? 'Kaydediliyor…' : 'Görevi kaydet'}
               </Button>
             </div>

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useRef, type KeyboardEvent } from 'react';
 import { useGuest, WorkspaceLink as Link } from '@/components/guest/context';
 import { usePathname } from 'next/navigation';
 import type { Route } from 'next';
@@ -26,17 +26,43 @@ export function DashboardSidebar() {
     return () => mobile.removeEventListener('change', apply);
   }, [setSidebarOpen, safePathname]);
 
+  // Telefonda menü bir pencere gibi davranır: odak içeri girer, içeride döner, kapanınca açan düğmeye gelir.
+  const opener = useRef<HTMLButtonElement>(null);
+  const drawer = useRef<HTMLElement>(null);
+  const closeDrawer = () => {
+    setSidebarOpen(false);
+    requestAnimationFrame(() => opener.current?.focus());
+  };
+  const openDrawer = () => {
+    setSidebarOpen(true);
+    requestAnimationFrame(() => drawer.current?.querySelector<HTMLElement>('button[aria-expanded]')?.focus());
+  };
+  const drawerKeys = (event: KeyboardEvent<HTMLElement>) => {
+    if (!isSidebarOpen || !window.matchMedia('(max-width: 767px)').matches || event.defaultPrevented) return;
+    if (event.key === 'Escape') closeDrawer();
+    if (event.key !== 'Tab') return;
+    const items = [...event.currentTarget.querySelectorAll<HTMLElement>('a[href],button:not(:disabled),select,input,summary')].filter(
+      // Kapalı "Görünüm" bölümündeki alanlar sekme sırasında değildir.
+      (item) => item.getClientRects().length && (item.tagName === 'SUMMARY' || !item.closest('details:not([open])')),
+    );
+    const edge = event.shiftKey ? items[0] : items.at(-1);
+    if (document.activeElement !== edge) return;
+    event.preventDefault();
+    (event.shiftKey ? items.at(-1) : items[0])?.focus();
+  };
+
   return (
     <>
-    <button type="button" className="fixed left-2 top-2 z-[25] rounded-lg border bg-white p-2 md:hidden"
-      aria-label="Menüyü aç" aria-expanded={isSidebarOpen} aria-controls="workspace-sidebar" onClick={()=>setSidebarOpen(true)}>
+    <button ref={opener} type="button" className="fixed left-2 top-3 z-[25] rounded-lg border bg-white p-2 md:hidden"
+      aria-label="Menüyü aç" aria-expanded={isSidebarOpen} aria-controls="workspace-sidebar" onClick={openDrawer}>
       <Menu size={20}/>
     </button>
-    {isSidebarOpen && <button type="button" aria-label="Menüyü kapat" className="fixed inset-0 z-[29] bg-black/35 md:hidden" onClick={()=>setSidebarOpen(false)}/>}
-    <aside id="workspace-sidebar"
-      onKeyDown={event=>{if(event.key==='Escape')setSidebarOpen(false);}}
+    {isSidebarOpen && <button type="button" aria-label="Menüyü kapat" className="fixed inset-0 z-[29] bg-black/35 md:hidden" onClick={closeDrawer}/>}
+    <aside id="workspace-sidebar" ref={drawer}
+      onKeyDown={drawerKeys}
       className={cn(
-        'relative !z-30 self-stretch shrink-0 border-r motion-safe:transition-[width] duration-200',
+        // Genişlik geçişinde içerik sıkışmaz, kenardan kırpılır (clip, sticky davranışını bozmaz).
+        'relative !z-30 self-stretch shrink-0 border-r md:overflow-x-clip motion-safe:transition-[width] duration-200',
         'border-[var(--sidebar-border,var(--border))]',
         '[background:linear-gradient(180deg,var(--sidebar-bg-1,var(--surface))_0%,var(--sidebar-bg-2,color-mix(in_srgb,var(--surface),var(--bg)_20%))_100%)]',
         isSidebarOpen
@@ -44,7 +70,7 @@ export function DashboardSidebar() {
           : 'hidden md:block md:w-[var(--sidebar-collapsed-width)]',
       )}
     >
-      <div className="app-glass-sidebar sticky top-0 flex h-[100dvh] max-h-[100dvh] min-h-0 flex-col overflow-hidden">
+      <div className={cn('app-glass-sidebar sticky top-0 flex h-[100dvh] max-h-[100dvh] min-h-0 flex-col overflow-hidden', isSidebarOpen && 'md:w-[calc(var(--sidebar-width)-1px)]')}>
         {/* Dekoratif katmanlar */}
         <div className="pointer-events-none absolute inset-0 opacity-70 [background:radial-gradient(80%_40%_at_0%_0%,var(--sidebar-glow-1,color-mix(in_srgb,var(--primary),transparent_82%))_0%,transparent_60%),radial-gradient(70%_35%_at_100%_15%,var(--sidebar-glow-2,color-mix(in_srgb,var(--accent),transparent_86%))_0%,transparent_60%)]" />
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-48 opacity-70 [background:linear-gradient(180deg,transparent_0%,color-mix(in_srgb,var(--sidebar-bg-2,var(--surface)),var(--primary)_8%)_100%)]" />
@@ -80,7 +106,8 @@ export function DashboardSidebar() {
               <button
                 type="button"
                 aria-expanded={isSidebarOpen}
-                onClick={toggleSidebar}
+                aria-label={isSidebarOpen ? 'Kenar çubuğunu daralt' : 'Kenar çubuğunu genişlet'}
+                onClick={() => (window.innerWidth < 768 ? closeDrawer() : toggleSidebar())}
                 title={isSidebarOpen ? 'Kenar çubuğunu daralt' : 'Kenar çubuğunu genişlet'}
                 className={cn(
                   'inline-flex items-center justify-center rounded-xl border transition-all duration-200',

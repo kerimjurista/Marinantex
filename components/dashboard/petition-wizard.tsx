@@ -167,8 +167,8 @@ export function PetitionWizard({ caseId }: PetitionWizardProps) {
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
-          <Input placeholder="Uyuşmazlık konusu (örn: Kira tespit davası)" value={disputeTopic} onChange={(event) => setDisputeTopic(event.target.value)} />
-          <textarea
+          <Input aria-label="Uyuşmazlık konusu" placeholder="Uyuşmazlık konusu (örn: Kira tespit davası)" value={disputeTopic} onChange={(event) => setDisputeTopic(event.target.value)} />
+          <textarea aria-label="Olay özetini detaylı yazın"
             className="min-h-40 w-full rounded-md border border-input bg-white px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             placeholder="Olay özetini detaylı yazın..."
             value={caseFacts}
@@ -234,8 +234,8 @@ export function PetitionWizard({ caseId }: PetitionWizardProps) {
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-2">
-            <Input placeholder="Hukuki iddia (örn: Kusur)" value={legalClaim} onChange={(event) => setLegalClaim(event.target.value)} />
-            <textarea
+            <Input aria-label="Hukuki iddia" placeholder="Hukuki iddia (örn: Kusur)" value={legalClaim} onChange={(event) => setLegalClaim(event.target.value)} />
+            <textarea aria-label="Güçlendirilecek metin"
               className="min-h-24 w-full rounded-md border border-input bg-white px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               placeholder="Güçlendirilecek metin"
               value={selectedText}

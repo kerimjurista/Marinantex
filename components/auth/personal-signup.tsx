@@ -5,9 +5,11 @@ import Image from 'next/image';
 import { BotCheck, needsCheck } from './bot-check';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { useFieldErrors } from '@/components/ui/field-errors';
 import { joinPersonal } from '@/app/(auth)/actions';
 
 export function PersonalSignup({ next }: { next: string }) {
+  const problems = useFieldErrors();
   const [email, setEmail] = useState('');
   const [proof, setProof] = useState('');
   const [busy, setBusy] = useState(false);
@@ -53,9 +55,11 @@ export function PersonalSignup({ next }: { next: string }) {
     );
   return (
     <form
+      noValidate
       className="space-y-4"
       onSubmit={(e) => {
         e.preventDefault();
+        if (problems.check({ email: !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && 'Geçerli bir e-posta adresi girin.' })) return;
         void join('email');
       }}
     >
@@ -64,6 +68,7 @@ export function PersonalSignup({ next }: { next: string }) {
         <Input
           className="mt-1"
           name="email"
+          {...problems.field('email')}
           autoComplete="email"
           type="email"
           required
@@ -74,19 +79,18 @@ export function PersonalSignup({ next }: { next: string }) {
           placeholder="ad@ornek.com"
         />
       </label>
-      <div className="flex flex-wrap items-center gap-3">
-        {needsCheck && (
-          <div className="min-w-0 flex-[1_1_300px]">
-            {!proof && <p className="mb-2 text-sm" role="status">E-postayla devam etmek için doğrulamayı tamamlayın.</p>}
-            <BotCheck action="signup" onToken={setProof} cycle={cycle} />
-          </div>
-        )}
-        <Button type="submit" className="auth-cta flex-[1_0_6rem]" disabled={disabled}>
-          {busy ? 'Bekleyin…' : 'Üye ol'}
-        </Button>
-      </div>
+      {problems.message('email')}
+      {needsCheck && (
+        <div>
+          {!proof && <p className="mb-2 text-sm" role="status">E-postayla devam etmek için doğrulamayı tamamlayın.</p>}
+          <BotCheck action="signup" onToken={setProof} cycle={cycle} />
+        </div>
+      )}
+      <Button type="submit" className="auth-cta w-full" disabled={disabled}>
+        {busy ? 'Bekleyin…' : 'Üye ol'}
+      </Button>
       {message && (
-        <p role="alert" className="text-sm text-red-700">
+        <p role="alert" className="field-error text-sm">
           {message}
         </p>
       )}

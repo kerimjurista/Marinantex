@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { AnswerCard } from './answer';
+import { exportText } from '@/lib/hukuk-ai/export';
 
 type Saved = { id: string; title: string; text: string };
 const key = (owner: string) => 'lexlieu.noblerai.documents.' + owner;
@@ -84,7 +85,7 @@ function Collection({ owner }: { owner: string }) {
             type="button"
             className="my-2 rounded-lg border p-2"
             onClick={async () => {
-              await (await import('@/lib/hukuk-ai/files')).download(row.text, 'docx', row.title);
+              await (await import('@/lib/hukuk-ai/files')).download(exportText(row.text), 'docx', row.title);
             }}
           >
             Word indir

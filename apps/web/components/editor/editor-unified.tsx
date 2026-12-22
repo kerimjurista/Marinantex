@@ -20,6 +20,7 @@ import TextStyle from "@tiptap/extension-text-style";
 import Typography from "@tiptap/extension-typography";
 import Underline from "@tiptap/extension-underline";
 import { Extension, Node, mergeAttributes } from "@tiptap/core";
+import { Slice } from "@tiptap/pm/model";
 import {
   BubbleMenu,
   EditorContent,
@@ -34,9 +35,11 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as R
 import { createPortal } from "react-dom";
 import { LAW_DATA } from "@/lib/laws";
 import {
+  cleanPastedHtml,
   copyInternalUdfFragment,
   copyUyapCompatible,
   pasteInternalUdfFragment,
+  slicePlainText,
 } from "../../lib/editor/clipboard";
 import {
   buildTableOfContentsContent,
@@ -79,7 +82,18 @@ import {
   listLegalStylePresets,
   type LegalStylePresetId,
 } from "../../lib/editor/style-presets";
-import { downloadUdfFromEditorJson, importUdfFile } from "../../lib/editor/udf";
+import {
+  downloadUdfFromEditorJson,
+  firstTabStopPt,
+  hasParenthesis,
+  numberTypeStyle,
+  parseListAttrs,
+  isUdfFileName,
+  importUdfFile,
+  mapEditorJsonToDocModel,
+  ptToPx,
+  uniqueWarningMessages,
+} from "../../lib/editor/udf";
 
 type Layout = "embedded" | "full";
 type DocStatus = "DRAFT" | "REVIEW" | "FINAL" | "ARCHIVED";
@@ -93,7 +107,7 @@ type OrderedListStyleValue =
   | "lower-roman"
   | "upper-roman";
 type TextDirectionValue = "ltr" | "rtl";
-type TableStylePresetValue = "grid" | "compact" | "airy";
+type TableStylePresetValue = "grid" | "compact" | "airy" | "borderless";
 type ImageAlignValue = "left" | "center" | "right";
 type PageOrientationValue = "portrait" | "landscape";
 type PageMarginPresetValue = "normal" | "narrow" | "wide";
@@ -189,7 +203,7 @@ interface FindSelectionWindow {
   to: number;
 }
 
-interface DocumentPageMeta {
+export interface DocumentPageMeta {
   headerText: string;
   footerText: string;
   showPageNumbers: boolean;
@@ -317,6 +331,8 @@ export interface EditorUnifiedProps {
   enableLegacyEvents?: boolean;
   onReady?: (editor: Editor) => void;
   onChange?: (data: { json: JSONContent; html: string; text: string }) => void;
+  /** Üst bilgi, yön ve kenar boşluğu gibi belge gövdesinde olmayan ayarlar. */
+  onPageMetaChange?: (pageMeta: DocumentPageMeta | null) => void;
 }
 
 const DEFAULT_DOC_ID = "local-draft-document";
@@ -379,7 +395,7 @@ const ORDERED_LIST_STYLE_VALUES = [
   "lower-roman",
   "upper-roman",
 ] as const;
-const TABLE_STYLE_PRESET_VALUES = ["grid", "compact", "airy"] as const;
+const TABLE_STYLE_PRESET_VALUES = ["grid", "compact", "airy", "borderless"] as const;
 const IMAGE_ALIGN_VALUES = ["left", "center", "right"] as const;
 const PAGE_ORIENTATION_VALUES = ["portrait", "landscape"] as const;
 const PAGE_MARGIN_PRESET_VALUES = ["normal", "narrow", "wide"] as const;
@@ -802,6 +818,10 @@ function snippetHtml(title: string, content: string): string {
   return `<blockquote><strong>${esc(title || "Alıntı")}</strong><br/>${esc(content).replaceAll("\n", "<br/>")}</blockquote><p></p>`;
 }
 
+function findUdfFile(data: DataTransfer | null): File | null {
+  return Array.from(data?.files ?? []).find((file) => isUdfFileName(file.name)) ?? null;
+}
+
 function downloadBlob(filename: string, blob: Blob) {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
@@ -1095,6 +1115,22 @@ const BlockLayout = Extension.create({
             renderHTML: (attrs: { marginLeft?: string | null }) =>
               attrs.marginLeft ? { style: `margin-left:${attrs.marginLeft}` } : {},
           },
+          textIndent: {
+            default: null,
+            parseHTML: (el: HTMLElement) => el.style.textIndent || null,
+            renderHTML: (attrs: { textIndent?: string | null }) =>
+              attrs.textIndent ? { style: `text-indent:${attrs.textIndent}` } : {},
+          },
+          tabStops: {
+            default: null,
+            parseHTML: (el: HTMLElement) => el.getAttribute("data-tab-stops"),
+            renderHTML: (attrs: { tabStops?: string | null }) => {
+              const firstStop = firstTabStopPt(attrs.tabStops ?? undefined);
+              return firstStop
+                ? { "data-tab-stops": attrs.tabStops, style: `tab-size:${firstStop}pt` }
+                : {};
+            },
+          },
         },
       },
     ];
@@ -1128,6 +1164,26 @@ const OrderedListStyle = Extension.create({
   name: "orderedListStyle",
   addGlobalAttributes() {
     return [
+      {
+        // Açılan UDF'nin liste biçimi; belge yeniden yazılırken korunur.
+        types: ["orderedList", "bulletList"],
+        attributes: {
+          udfList: {
+            default: null,
+            parseHTML: (el: HTMLElement) => el.getAttribute("data-udf-list"),
+            renderHTML: (attrs: { udfList?: string | null; listStyleType?: string | null }) => {
+              if (!attrs.udfList) return {};
+              const { NumberType } = parseListAttrs(attrs.udfList);
+              const parenthesis =
+                hasParenthesis(NumberType) && numberTypeStyle(NumberType) === (attrs.listStyleType ?? "decimal");
+              return {
+                "data-udf-list": attrs.udfList,
+                ...(parenthesis ? { "data-list-parenthesis": numberTypeStyle(NumberType) } : {}),
+              };
+            },
+          },
+        },
+      },
       {
         types: ["orderedList"],
         attributes: {
@@ -1200,13 +1256,14 @@ const ImageLayout = Extension.create({
             renderHTML: (attrs: {
               align?: string | null;
               widthPercent?: string | number | null;
+              widthPt?: number | null;
             }) => {
               const align = normalizeImageAlign(attrs.align);
               const widthPercent = normalizeImageWidthPercent(attrs.widthPercent);
               return {
                 "data-align": align,
                 "data-width-percent": String(widthPercent),
-                style: imageLayoutCss(align, widthPercent),
+                style: `${attrs.widthPt && widthPercent === 100 ? `width:${ptToPx(attrs.widthPt)}px;` : ""}${imageLayoutCss(align, widthPercent)}`,
               };
             },
           },
@@ -1220,6 +1277,9 @@ const ImageLayout = Extension.create({
               ),
             renderHTML: () => ({}),
           },
+          // Açılan UDF dosyasındaki görsel boyutu (punto).
+          widthPt: { default: null, rendered: false },
+          heightPt: { default: null, rendered: false },
           caption: {
             default: null,
             parseHTML: (el: HTMLElement) => el.getAttribute("data-caption"),
@@ -1473,7 +1533,9 @@ export default function EditorUnified({
   enableLegacyEvents = true,
   onReady,
   onChange,
+  onPageMetaChange,
 }: EditorUnifiedProps) {
+  const initialPageMeta = extractPageMetaFromContent(initialContent);
   const docId = documentId?.trim() || DEFAULT_DOC_ID;
   const draftKey = `editor-unified:draft:${docId}`;
   const [mode, setMode] = useState<"edit" | "preview">("edit");
@@ -1517,11 +1579,11 @@ export default function EditorUnified({
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [wordGoal, setWordGoal] = useState(900);
   const [zoomLevel, setZoomLevel] = useState(100);
-  const [headerText, setHeaderText] = useState("");
-  const [footerText, setFooterText] = useState("");
-  const [showPageNumbers, setShowPageNumbers] = useState(false);
-  const [pageOrientation, setPageOrientation] = useState<PageOrientationValue>("portrait");
-  const [pageMarginPreset, setPageMarginPreset] = useState<PageMarginPresetValue>("normal");
+  const [headerText, setHeaderText] = useState(initialPageMeta?.headerText ?? "");
+  const [footerText, setFooterText] = useState(initialPageMeta?.footerText ?? "");
+  const [showPageNumbers, setShowPageNumbers] = useState(initialPageMeta?.showPageNumbers ?? false);
+  const [pageOrientation, setPageOrientation] = useState<PageOrientationValue>(initialPageMeta?.pageOrientation ?? "portrait");
+  const [pageMarginPreset, setPageMarginPreset] = useState<PageMarginPresetValue>(initialPageMeta?.pageMarginPreset ?? "normal");
   const [outlineItems, setOutlineItems] = useState<OutlineItem[]>([]);
   const [findQuery, setFindQuery] = useState("");
   const [replaceQuery, setReplaceQuery] = useState("");
@@ -1608,6 +1670,9 @@ export default function EditorUnified({
       }),
     [footerText, headerText, pageMarginPreset, pageOrientation, showPageNumbers],
   );
+  useEffect(() => {
+    onPageMetaChange?.(canonicalPageMeta);
+  }, [canonicalPageMeta, onPageMetaChange]);
   const canonicalComments = useMemo(
     () => normalizeDocumentComments(documentComments),
     [documentComments],
@@ -2034,7 +2099,7 @@ export default function EditorUnified({
       LinkExtension.configure({ openOnClick: false, autolink: true, defaultProtocol: "https" }), TextAlign.configure({ types: ["heading", "paragraph"] }), CharacterCount,
       Typography, Placeholder.configure({ placeholder: "Belge metnini yazın veya @ ile kanun maddesi ekleyin..." }), Footnote, LawMention, DynamicField,
     ],
-    content: initialContent ?? INITIAL_CONTENT,
+    content: stripEditorMetaFromContent(initialContent) ?? INITIAL_CONTENT,
     editorProps: {
       attributes: { class: "focus:outline-none max-w-none text-slate-900", style: "font-family:'Times New Roman',serif;" },
       handleKeyDown: (_view, event) => {
@@ -2111,20 +2176,34 @@ export default function EditorUnified({
         }
         return false;
       },
+      transformPastedHTML: cleanPastedHtml,
+      clipboardTextSerializer: slicePlainText,
+      // Boş satıra yapıştırınca ilk paragrafın ortalaması ve girintisi kaybolmasın.
+      transformPasted: (slice, view, plain) => {
+        const { $from, empty } = view.state.selection;
+        const first = slice.content.firstChild;
+        const keepsFirstBlock =
+          !plain && empty && slice.openStart === 1 && first?.isTextblock &&
+          $from.parent.type.name === "paragraph" && $from.parent.content.size === 0;
+        return keepsFirstBlock ? new Slice(slice.content, 0, slice.openEnd) : slice;
+      },
       handlePaste: (_view, event) => {
         const clipboardData = event.clipboardData;
+        const udfFile = findUdfFile(clipboardData);
+        if (udfFile) {
+          window.dispatchEvent(new CustomEvent("editor:insert-udf-file", { detail: { file: udfFile } }));
+          event.preventDefault();
+          return true;
+        }
         if (clipboardData && editor) {
           const internalPaste = pasteInternalUdfFragment(editor, clipboardData);
           if (internalPaste.handled) {
-            const modeLabel =
-              internalPaste.mode === "custom"
-                ? "UDF iç yapıştırma"
-                : internalPaste.mode === "html"
-                  ? "HTML fallback yapıştırma"
-                  : "text fallback yapıştırma";
+            const modeLabel = internalPaste.mode === "custom" ? "UDF iç yapıştırma" : "HTML fallback yapıştırma";
             const firstWarning = internalPaste.warnings[0];
             setMessage(
-              firstWarning
+              internalPaste.mode === "text"
+                ? "Düz metin olarak yapıştırıldı."
+                : firstWarning
                 ? `${modeLabel} uygulandi. ${firstWarning}`
                 : `${modeLabel} uygulandi.`,
             );
@@ -2200,6 +2279,12 @@ export default function EditorUnified({
         if (moved) return false;
         const dt = event.dataTransfer;
         if (!dt) return false;
+        const udfFile = findUdfFile(dt);
+        if (udfFile) {
+          window.dispatchEvent(new CustomEvent("editor:insert-udf-file", { detail: { file: udfFile } }));
+          event.preventDefault();
+          return true;
+        }
         const imageFile = Array.from(dt.files ?? []).find((file) => file.type.startsWith("image/"));
         if (imageFile) {
           window.dispatchEvent(new CustomEvent("editor:insert-image-file", { detail: { file: imageFile } }));
@@ -2798,8 +2883,16 @@ export default function EditorUnified({
           downloadBlob(`belge-${docId}.doc`, new Blob([html], { type: "application/msword;charset=utf-8" }));
           setMessage("Yerel Word (.doc) çıktısı oluşturuldu.");
         } else {
-          setMode("preview");
-          setMessage("PDF export API bağlantısı olmadan kullanılamıyor. Tarayıcıdan yazdır seçeneğini kullanın.");
+          if (!editor) return;
+          try {
+            const { createUdfPdf } = await import("../../lib/editor/udf/renderPdf");
+            const model = mapEditorJsonToDocModel({ ...editor.getJSON(), pageMeta: canonicalPageMeta } as JSONContent);
+            downloadBlob(`belge-${docId}.pdf`, await createUdfPdf(model, deriveDocumentTitle(editor.getText(), docId)));
+            const notes = uniqueWarningMessages(model.warnings);
+            setMessage(["PDF indirildi.", ...notes].join(" "));
+          } catch {
+            setMessage("PDF oluşturulamadı. Tarayıcıdan yazdır seçeneğini kullanın.");
+          }
         }
         return;
       }
@@ -2822,7 +2915,7 @@ export default function EditorUnified({
     } finally {
       setRequestingExportFormat(null);
     }
-  }, [apiAvailable, docId, editor, readOnly, refreshExports, requestingExportFormat, syncCanonicalBeforePreviewOrExport]);
+  }, [apiAvailable, canonicalPageMeta, docId, editor, readOnly, refreshExports, requestingExportFormat, syncCanonicalBeforePreviewOrExport]);
 
   const refreshLinks = useCallback(async () => {
     if (!apiAvailable) {
@@ -3378,7 +3471,9 @@ export default function EditorUnified({
           ? "Kompakt"
           : normalized === "airy"
             ? "Ferah"
-            : "Standart";
+            : normalized === "borderless"
+              ? "Kenarlıksız"
+              : "Standart";
       setMessage(`Tablo stili: ${label}`);
     },
     [editor],
@@ -4277,7 +4372,7 @@ export default function EditorUnified({
       return;
     }
     if (result.mode === "html") {
-      setMessage(warning ? `UYAP uyumlu kopyala tamamlandı. ${warning}` : "UYAP uyumlu kopyala tamamlandı.");
+      setMessage(`Kopyalandı. UYAP Editör yalnız metni alır, biçim için UDF indirin.${warning ? ` ${warning}` : ""}`);
       return;
     }
     setMessage(warning ? `UYAP uyumlu kopyala text fallback ile tamamlandı. ${warning}` : "UYAP uyumlu kopyala text fallback ile tamamlandı.");
@@ -4286,7 +4381,7 @@ export default function EditorUnified({
   const downloadUdf = useCallback(() => {
     if (!editor) return;
     try {
-      const result = downloadUdfFromEditorJson(editor.getJSON() as JSONContent, {
+      const result = downloadUdfFromEditorJson({ ...editor.getJSON(), pageMeta: canonicalPageMeta } as JSONContent, {
         documentId: docId,
         fileBaseName: `belge-${docId}`,
       });
@@ -4298,14 +4393,14 @@ export default function EditorUnified({
           `UDF indirildi fakat ${validationErrorCount} doğrulama hatası bulundu. Arşivi hedef ortamda kontrol edin.`,
         );
       } else if (result.warnings.length) {
-        setMessage(`UDF indirildi (best effort). ${result.warnings.length} uyarı var.`);
+        setMessage(["UDF indirildi.", ...uniqueWarningMessages(result.warnings)].join(" "));
       } else {
         setMessage("UDF indirildi.");
       }
     } catch {
       setMessage("UDF dosyası oluşturulamadı.");
     }
-  }, [docId, editor]);
+  }, [canonicalPageMeta, docId, editor]);
 
   const importUdf = useCallback(
     async (file: File) => {
@@ -4318,27 +4413,37 @@ export default function EditorUnified({
           return;
         }
 
-        if (imported.parserWarnings.length) {
-          setMessage(
-            `UDF yüklendi fakat ${imported.parserWarnings.length} parser uyarısı var.`,
-          );
-          return;
+        const notes = [...imported.parserWarnings, ...uniqueWarningMessages(imported.docModel.warnings)];
+        if (imported.docModel.source?.page.headerText) {
+          notes.push("Antetin biçimi burada korunmaz. Korumak için UDF Editörü'nü kullanın.");
         }
-
-        if (imported.docModel.warnings.length) {
-          setMessage(
-            `UDF yüklendi (best effort). ${imported.docModel.warnings.length} model uyarısı var.`,
-          );
-          return;
+        if (imported.signed) {
+          notes.unshift("Dosya imzalı; buradan indireceğiniz kopya imzasız olur.");
         }
-
-        setMessage("UDF başarıyla yüklendi.");
-      } catch {
-        setMessage("UDF dosyası yüklenemedi.");
+        setMessage(["UDF yüklendi.", ...notes].join(" "));
+      } catch (error) {
+        setMessage(error instanceof Error ? error.message : "UDF dosyası yüklenemedi.");
       }
     },
     [applyEditorContent, editor],
   );
+
+  useEffect(() => {
+    if (!editor) return;
+    const insertUdf = async (event: Event) => {
+      const file = (event as CustomEvent<{ file?: File }>).detail?.file;
+      if (!file || !editor.isEditable) return;
+      try {
+        const imported = await importUdfFile(file);
+        editor.chain().focus().insertContent(imported.editorJson.content ?? []).run();
+        setMessage(["UDF içeriği imlecin olduğu yere eklendi.", ...imported.parserWarnings].join(" "));
+      } catch (error) {
+        setMessage(error instanceof Error ? error.message : "UDF dosyası eklenemedi.");
+      }
+    };
+    window.addEventListener("editor:insert-udf-file", insertUdf);
+    return () => window.removeEventListener("editor:insert-udf-file", insertUdf);
+  }, [editor]);
 
   const importDocx = useCallback(
     async (file: File) => {
@@ -5016,6 +5121,7 @@ export default function EditorUnified({
           <option value="grid">Standart</option>
           <option value="compact">Kompakt</option>
           <option value="airy">Ferah</option>
+          <option value="borderless">Kenarlıksız</option>
         </select>
       </div>
     </div>
@@ -5642,7 +5748,7 @@ export default function EditorUnified({
           ) : null}
         </div>
 
-        <div className="flex w-full items-center gap-2 md:ml-auto md:w-auto">
+        <div className="flex w-full flex-wrap items-center gap-2 md:ml-auto md:w-auto md:flex-nowrap">
           <div className="inline-flex h-9 shrink-0 overflow-hidden rounded-lg border border-slate-300 bg-white md:h-8">
             <button
               type="button"
@@ -7352,6 +7458,18 @@ export default function EditorUnified({
         .ProseMirror h1, .ProseMirror h2, .ProseMirror h3 { color: #020617; letter-spacing: -0.01em; }
         .ProseMirror p { margin: 0.4rem 0; }
         .ProseMirror blockquote { border-left: 4px solid #475569; margin-left: 0; margin-right: 0; padding: 0.65rem 1rem; background-color: #f8fafc; color: #334155; border-radius: 0 8px 8px 0; }
+        .ProseMirror ul:not([data-type="taskList"]) { list-style-type: disc; padding-left: 1.6rem; }
+        .ProseMirror ol { list-style-type: decimal; padding-left: 1.6rem; }
+        @counter-style udf-parenthesis-decimal { system: extends decimal; suffix: ") "; }
+        .ProseMirror ol[data-list-parenthesis="decimal"] { list-style-type: udf-parenthesis-decimal !important; }
+        @counter-style udf-parenthesis-lower-alpha { system: extends lower-alpha; suffix: ") "; }
+        .ProseMirror ol[data-list-parenthesis="lower-alpha"] { list-style-type: udf-parenthesis-lower-alpha !important; }
+        @counter-style udf-parenthesis-upper-alpha { system: extends upper-alpha; suffix: ") "; }
+        .ProseMirror ol[data-list-parenthesis="upper-alpha"] { list-style-type: udf-parenthesis-upper-alpha !important; }
+        @counter-style udf-parenthesis-lower-roman { system: extends lower-roman; suffix: ") "; }
+        .ProseMirror ol[data-list-parenthesis="lower-roman"] { list-style-type: udf-parenthesis-lower-roman !important; }
+        @counter-style udf-parenthesis-upper-roman { system: extends upper-roman; suffix: ") "; }
+        .ProseMirror ol[data-list-parenthesis="upper-roman"] { list-style-type: udf-parenthesis-upper-roman !important; }
         .ProseMirror ol[data-legal-hierarchy="true"] { list-style: none !important; counter-reset: legal-item; margin-left: 0; padding-left: 1.5rem; }
         .ProseMirror ol[data-legal-hierarchy="true"] > li { display: block; position: relative; counter-increment: legal-item; }
         .ProseMirror ol[data-legal-hierarchy="true"] > li::before { content: counters(legal-item, ".") ". "; position: absolute; left: -1.5rem; top: 0; min-width: 1.25rem; color: #334155; font-weight: 600; }
@@ -7359,6 +7477,7 @@ export default function EditorUnified({
         .ProseMirror ol[data-legal-hierarchy="true"] ol[data-legal-hierarchy="true"] { margin-top: 0.25rem; padding-left: 1.8rem; }
         .ProseMirror table { border-collapse: collapse; width: 100%; border: 1px solid #64748b; }
         .ProseMirror td, .ProseMirror th { border: 1px solid #64748b; padding: 8px; vertical-align: top; }
+        .ProseMirror table[data-table-style="borderless"], .ProseMirror [data-table-style="borderless"] td, .ProseMirror [data-table-style="borderless"] th { border: 1px dashed #cbd5e1; }
         .law-mention-node { background: #e2e8f0; border: 1px solid #64748b; border-radius: 8px; color: #0f172a; padding: 2px 6px; font-size: 12px; font-weight: 700; }
         .dynamic-field-node { background: #f1f5f9; border: 1px solid #94a3b8; border-radius: 8px; color: #1e293b; padding: 2px 6px; font-size: 12px; font-weight: 700; }
         sup[data-footnote] { color: #334155; font-weight: 700; font-size: 11px; background: #e2e8f0; border: 1px solid #94a3b8; border-radius: 5px; padding: 1px 4px; margin: 0 2px; counter-increment: footnote-counter; }

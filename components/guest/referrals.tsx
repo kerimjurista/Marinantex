@@ -49,7 +49,7 @@ export function Referrals({ owner }: { owner: string }) {
         <button>Davet oluştur</button>
       </form>
       <p role="status">{msg}</p>
-      <h3 className="font-semibold">Bağlantılarım ({list.length})</h3>
+      <h2 className="folio-sub font-semibold">Bağlantılarım ({list.length})</h2>
       {!list.length && <span>Henüz davet oluşturmadınız.</span>}
       {list.map((r) => {
         const url = location.origin + '/signup?' + new URLSearchParams({ intro: r.topic, ref: r.id });

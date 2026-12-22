@@ -1,5 +1,8 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { WorkspaceDialog } from '@/components/ui/workspace-dialog';
+import { useFieldErrors } from '@/components/ui/field-errors';
 import { formatDateTR } from '@/lib/date';
 import type { guestSource } from './data';
 import { useGuest } from './context';
@@ -34,17 +37,19 @@ export function FocusedRecord({ route }: { route: string }) {
 export function LocalNote({ caseId }: { caseId?: string }) {
   const g = useGuest()!;
   const [msg, set] = useState('');
+  const problems = useFieldErrors();
   return (
     <details className="rounded-xl border p-4">
       <summary className="cursor-pointer font-semibold">{caseId ? 'Not ekle' : 'Duruşma Notu'}</summary>
       <form
+        noValidate
         onSubmit={(e) => {
           e.preventDefault();
           const fields = new FormData(e.currentTarget),
             message = String(fields.get('message') || '').trim();
           const f = g.data.cases.find((x) => x.id === (caseId || fields.get('file')));
-          if (!f || !message) {
-            set('Dosya seçin ve not yazın.');
+          if (problems.check({ file: !f && 'Dosya seçin.', message: !message && 'Not metnini yazın.' }) || !f) {
+            set('');
             return;
           }
           f.updatedAt = f.lastNoteAt = new Date().toISOString();
@@ -60,7 +65,7 @@ export function LocalNote({ caseId }: { caseId?: string }) {
         className="grid gap-2 py-2"
       >
         {!caseId && (
-          <select name="file" aria-label="Dosya" required defaultValue="">
+          <select name="file" aria-label="Dosya" {...problems.field('file')} required defaultValue="">
             <option value="">Dosya seçin</option>
             {g.files().map((f) => (
               <option key={f.id} value={f.id}>
@@ -69,8 +74,10 @@ export function LocalNote({ caseId }: { caseId?: string }) {
             ))}
           </select>
         )}
-        <textarea className="rounded border p-2" required name="message" aria-label="Not metni" />
-        <button className="rounded bg-slate-900 p-2 text-white">Notu kaydet</button>
+        {problems.message('file')}
+        <textarea className="rounded border p-2" {...problems.field('message')} required name="message" aria-label="Not metni" />
+        {problems.message('message')}
+        <button className="rounded bg-[var(--ink-accent,#1a4447)] p-2 text-white">Notu kaydet</button>
         <p role="status">{msg}</p>
       </form>
     </details>
@@ -81,8 +88,10 @@ export function CaseFile({ file: f }: { file: FileItem }) {
   const g = useGuest()!,
     r = g.data.cases.find((x) => x.id === f.id)!,
     d = f.details;
-  const [error, fail] = useState(''),
-    [msg, set] = useState('');
+  const [error, fail] = useState<{ field?: 'name' | 'body'; text: string } | null>(null),
+    [msg, set] = useState(''),
+    [deleting, askDelete] = useState(false);
+  const deleteButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     // Rota metadata'sı ("Dosya ayrıntıları") hidrasyondan sonra yazılır; dosya açıkken dosya adı korunur.
     const want = f.title + ' | Dosyalar | Lexlieu';
@@ -101,12 +110,44 @@ export function CaseFile({ file: f }: { file: FileItem }) {
   const events = g.events().filter((e) => e.caseId === f.id),
     notes = g.data.notes.filter((n) => n.caseId === f.id);
   const query = 'caseId=' + encodeURIComponent(f.id);
+  function keep() {
+    askDelete(false);
+    requestAnimationFrame(() => deleteButton.current?.focus());
+  }
+  function remove() {
+    const old = { ...g.data };
+    g.data.cases = g.data.cases.filter((x) => x.id !== f.id);
+    g.data.events = g.data.events.filter((x) => x.caseId !== f.id);
+    g.data.notes = g.data.notes.filter((x) => x.caseId !== f.id);
+    if (g.save() === false) {
+      Object.assign(g.data, old);
+      keep();
+      return;
+    }
+    location.assign('/dashboard/cases');
+  }
   return (
+    <>
+    {/* Klasik stil kuralları pencereye sızmasın diye .folio dışında durur. */}
+    {deleting && (
+      <WorkspaceDialog label="Dosyayı sil" close={keep}>
+        <div className="w-full max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 text-[var(--text)]">
+          <h2 className="text-lg font-semibold">Dosyayı sil</h2>
+          <p className="my-4">
+            {f.caseCode + ' dosyası, belgeleri, notları ve ilgili görev ve etkinlikler bu sekmeden silinsin mi?'}
+          </p>
+          <div className="flex flex-wrap justify-end gap-3">
+            <Button autoFocus variant="outline" onClick={keep}>Vazgeç</Button>
+            <Button variant="destructive" onClick={remove}>Dosyayı sil</Button>
+          </div>
+        </div>
+      </WorkspaceDialog>
+    )}
     <section className="folio break-words">
       <a href="/dashboard/cases">← Dosyalar</a>
       <div className="flex flex-wrap items-center gap-3">
         <span>Dosya kodu · {f.caseCode}</span>
-        <strong className="rounded-full bg-blue-50 px-3 py-1 text-blue-900">{labels[f.status]}</strong>
+        <strong className="rounded-full bg-[color-mix(in_srgb,var(--primary)_14%,var(--surface))] px-3 py-1 text-[var(--text)]">{labels[f.status]}</strong>
       </div>
       <h1>{f.title}</h1>
       <a href={f.clientIds.length ? '/dashboard/clients/' + f.clientIds[0] : '/dashboard/clients'}>
@@ -118,7 +159,7 @@ export function CaseFile({ file: f }: { file: FileItem }) {
           Avukat: f.lawyer,
           Etiket: f.tags?.join(', '),
           'Taraf tipi':
-            d?.partyType && { plaintiff: 'Davacı', defendant: 'Davalı', consultant: 'Danışman' }[d.partyType],
+            d?.partyType && { plaintiff: 'Davacı', defendant: 'Davalı', consultant: 'Danışan' }[d.partyType],
           'Ad veya unvan': d?.fullName,
           'İlgili kişi': d?.contactName,
           Telefon: d?.phone,
@@ -141,29 +182,11 @@ export function CaseFile({ file: f }: { file: FileItem }) {
                 save();
               }}
             >
-              {{ open: 'Aç', in_progress: 'İlerlet', closed: 'Kapat', archived: 'Arşivle' }[k]}
+              {{ open: 'Açık yap', in_progress: 'İlerlet', closed: 'Kapat', archived: 'Arşivle' }[k]}
             </button>
           ))}
         <a href={'/dashboard/time-billing?' + query}>Zaman ve Tahsilat</a>
-        <button
-          onClick={() => {
-            if (
-              !confirm(
-                f.caseCode + ' dosyası, belgeleri, notları ve ilgili görev ve etkinlikler bu sekmeden silinsin mi?',
-              )
-            )
-              return;
-            const old = { ...g.data };
-            g.data.cases = g.data.cases.filter((x) => x.id !== f.id);
-            g.data.events = g.data.events.filter((x) => x.caseId !== f.id);
-            g.data.notes = g.data.notes.filter((x) => x.caseId !== f.id);
-            if (g.save() === false) {
-              Object.assign(g.data, old);
-              return;
-            }
-            location.assign('/dashboard/cases');
-          }}
-        >
+        <button type="button" ref={deleteButton} className="file-delete" aria-haspopup="dialog" onClick={() => askDelete(true)}>
           Dosyayı sil
         </button>
       </nav>
@@ -217,7 +240,7 @@ export function CaseFile({ file: f }: { file: FileItem }) {
           path = task ? '/dashboard/tasks' : '/dashboard/calendar';
         return (
           <section key={source} className="grid gap-2 border-t pt-4">
-            <h3 className="font-semibold">{task ? 'Görevler' : 'Duruşmalar ve etkinlikler'}</h3>
+            <h2 className="folio-sub font-semibold">{task ? 'Görevler' : 'Duruşmalar ve etkinlikler'}</h2>
             {items.map((e) => (
               <a key={e.id} href={path + '?record=' + encodeURIComponent(e.id)}>
                 {e.title} · {e.undated ? 'Tarih belirtilmedi' : formatDateTR(e.when)} {e.status === 'done' ? '✓' : ''}
@@ -232,12 +255,12 @@ export function CaseFile({ file: f }: { file: FileItem }) {
           </section>
         );
       })}
-      <h3 className="border-t pt-4 font-semibold">Notlar</h3>
+      <h2 className="folio-sub border-t pt-4 font-semibold">Notlar</h2>
       {notes.length ? notes.map((n) => <p key={n.id}>{n.message}</p>) : <p>Henüz not yok.</p>}
       <LocalNote caseId={f.id} />
       </div>
       <div className="min-w-0">
-      <h3 className="border-t pt-4 font-semibold">Belgeler</h3>
+      <h2 className="folio-sub border-t pt-4 font-semibold">Belgeler</h2>
       {[...(f.document ? [{ id: 'main', document: f.document, note: f.note }] : []), ...(f.documents || [])].map(
         (doc) => (
           <details key={doc.id}>
@@ -256,17 +279,19 @@ export function CaseFile({ file: f }: { file: FileItem }) {
             document = String(fields.get('name')).trim(),
             note = String(fields.get('body')).trim();
           if (!document || !note) {
-            fail(!document ? 'Belge adı gerekli.' : 'Belge metni gerekli.');
+            const field = document ? 'body' : 'name';
+            fail({ field, text: document ? 'Belge metni gerekli.' : 'Belge adı gerekli.' });
+            (e.currentTarget.elements.namedItem(field) as HTMLElement).focus();
             return;
           }
           r.documents ??= [];
           r.documents.unshift({ id: crypto.randomUUID(), document, note });
           if (!save()) {
             r.documents.shift();
-            fail('Belge saklanamadı. Sekme depolamasını kontrol edin.');
+            fail({ text: 'Belge saklanamadı. Sekme depolamasını kontrol edin.' });
             return;
           }
-          fail('');
+          fail(null);
           e.currentTarget.reset();
           set('Belge bu sekmeye kaydedildi.');
         }}
@@ -274,20 +299,20 @@ export function CaseFile({ file: f }: { file: FileItem }) {
         <h3>Yeni belge</h3>
         <label>
           Belge adı
-          <input required name="name" />
+          <input required name="name" aria-invalid={error?.field === 'name'} aria-describedby={error?.field === 'name' ? 'new-doc-error' : undefined} />
         </label>
-        {error.startsWith('Belge adı') && (
-          <p role="alert" className="text-sm text-red-700">
-            {error}
+        {error?.field === 'name' && (
+          <p id="new-doc-error" role="alert" className="text-sm text-red-700">
+            {error.text}
           </p>
         )}
         <label>
           Belge metni
-          <textarea required name="body" />
+          <textarea required name="body" aria-invalid={error?.field === 'body'} aria-describedby={error?.field === 'body' ? 'new-doc-error' : undefined} />
         </label>
-        {error && !error.startsWith('Belge adı') && (
-          <p role="alert" className="text-sm text-red-700">
-            {error}
+        {error && error.field !== 'name' && (
+          <p id="new-doc-error" role="alert" className="text-sm text-red-700">
+            {error.text}
           </p>
         )}
         <button>Belgeyi kaydet</button>
@@ -296,5 +321,6 @@ export function CaseFile({ file: f }: { file: FileItem }) {
       </div>
       </div>
     </section>
+    </>
   );
 }

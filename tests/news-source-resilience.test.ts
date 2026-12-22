@@ -43,3 +43,16 @@ it('does not invent publication times for malformed feeds',()=>{
  expect(publicationDate('tarih yok')).toBeNull();
  expect(publicationDate('2026-12-20T01:00:00+03:00')).toBe('2026-12-19T22:00:00.000Z');
 });
+import { outdatedPage } from '../lib/news/publication';
+it('rejects old pages that the search service dates as new',()=>{
+ const page={title:'7599 sayılı Kanun',link:'https://www.resmigazete.gov.tr/eskiler/2026/12/20261210-1.htm',publishedAt:'2026-12-21T15:27:45Z'};
+ expect(outdatedPage(page)).toBe(false);
+ expect(outdatedPage({...page,link:'https://www.resmigazete.gov.tr/08.01.2026'})).toBe(true);
+ expect(outdatedPage({...page,title:'Şiir yarışması 2016',link:'https://barobirlik.org.tr/a'})).toBe(true);
+ expect(outdatedPage({...page,title:'2027 bütçe kanunu',link:'https://www.tbmm.gov.tr/a'})).toBe(false);
+});
+it('shows the new badge for one day only',()=>{
+ const now=Date.parse('2026-12-22T12:00:00Z');
+ expect(isRecentPublication('2026-12-21T13:00:00Z',now,1)).toBe(true);
+ expect(isRecentPublication('2026-12-21T11:00:00Z',now,1)).toBe(false);
+});

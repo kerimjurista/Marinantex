@@ -68,7 +68,7 @@ export async function POST(request: Request) {
     .maybeSingle();
 
   if (membershipResult.error || !membershipResult.data) {
-    return Response.json({ error: 'Bu sohbette gorev olusturma yetkiniz yok.' }, { status: 403 });
+    return Response.json({ error: 'Bu sohbette görev oluşturma yetkiniz yok.' }, { status: 403 });
   }
 
   const admin = createAdminClient();

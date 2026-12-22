@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 
 import { Skeleton } from '@/components/ui/skeleton';
+import { useFieldErrors } from '@/components/ui/field-errors';
 import { Badge } from '@/components/ui/badge';
 import { formatDateTR } from '@/lib/date';
 
@@ -50,9 +51,9 @@ type ClientMessage = {
 };
 
 function partyTypeLabel(value: ClientDetail['partyType']) {
-  if (value === 'plaintiff') return 'Davaci';
-  if (value === 'defendant') return 'Davali';
-  if (value === 'consultant') return 'Danisan';
+  if (value === 'plaintiff') return 'Davacı';
+  if (value === 'defendant') return 'Davalı';
+  if (value === 'consultant') return 'Danışan';
   return '-';
 }
 
@@ -100,7 +101,7 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
       const payload = (await response.json()) as { messages?: ClientMessage[]; error?: string };
 
       if (!response.ok) {
-        throw new Error(payload.error ?? 'Mesaj gecmisi alınamadı.');
+        throw new Error(payload.error ?? 'Mesaj geçmişi alınamadı.');
       }
 
       return {
@@ -111,11 +112,9 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
 
   const messages = useMemo(() => messagePayload?.messages ?? [], [messagePayload]);
 
+  const problems = useFieldErrors();
   async function sendMessage() {
-    if (!messageBody.trim()) {
-      setActionMessage('Mesaj metni boş olamaz.');
-      return;
-    }
+    if (problems.check({ message: !messageBody.trim() && 'Mesaj metni boş olamaz.' })) return;
 
     setIsSending(true);
     setActionMessage(null);
@@ -144,7 +143,7 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
       const status = payload.message?.status ?? 'pending';
       setActionMessage(
         status === 'failed'
-          ? `Mesaj kaydı oluştu ancak teslim basarisiz: ${payload.message?.emailError ?? '-'}`
+          ? `Mesaj kaydı oluştu ancak teslim başarısız: ${payload.message?.emailError ?? '-'}`
           : status === 'sent'
             ? 'Mesaj gönderildi.'
             : 'Mesaj beklemede.',
@@ -154,7 +153,7 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
       setMessageCaseId('');
       await refetchMessages();
     } catch {
-      setActionMessage('Mesaj gonderimi sırasında ag hatasi oluştu.');
+      setActionMessage('Mesaj gönderimi sırasında ağ hatası oluştu.');
     } finally {
       setIsSending(false);
     }
@@ -261,21 +260,22 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
                   <select aria-label="Bağlı dosya" className="w-full rounded-lg border bg-transparent p-2" value={messageCaseId} onChange={event=>setMessageCaseId(event.target.value)}><option value="">Dosya seçilmedi</option>{data.linkedCases.map(c=><option key={c.id} value={c.id}>{c.title}</option>)}</select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Mesaj</label>
-                  <textarea
+                  <label htmlFor="message-body" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Mesaj</label>
+                  <textarea id="message-body" {...problems.field('message')}
                     value={messageBody}
                     onChange={(event) => setMessageBody(event.target.value)}
                     className="min-h-[130px] w-full rounded-md border border-input px-3 py-2 text-sm"
                     placeholder="Müvekkile iletilecek mesajı yazın..."
                   />
+                  {problems.message('message')}
                 </div>
                 <label className="flex items-center gap-2 text-sm text-slate-700">
                   <input type="checkbox" checked={sendEmailAlso} onChange={(event) => setSendEmailAlso(event.target.checked)} />
-                  E-posta olarak da gonder
+                  E-posta olarak da gönder
                 </label>
-                {actionMessage ? <p className="text-xs text-slate-600">{actionMessage}</p> : null}
+                {actionMessage ? <p role="status" className="text-xs text-slate-600">{actionMessage}</p> : null}
                 <div className="flex justify-end">
-                  <Button type="button" disabled={isSending || !messageBody.trim()} onClick={sendMessage}>
+                  <Button type="button" disabled={isSending} onClick={sendMessage}>
                     {isSending ? 'Gönderiliyor...' : 'Mesaj Gönder'}
                   </Button>
                 </div>
@@ -299,7 +299,7 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
                   <Skeleton className="h-16 w-full" />
                 </div>
               ) : messageIsError ? (
-                <p className="text-sm text-orange-600">{messageError instanceof Error ? messageError.message : 'Mesaj gecmisi alınamadı.'}</p>
+                <p className="text-sm text-orange-600">{messageError instanceof Error ? messageError.message : 'Mesaj geçmişi alınamadı.'}</p>
               ) : messages.length === 0 ? (
                 <p className="text-sm text-slate-500">Henüz mesaj yok.</p>
               ) : (
@@ -308,7 +308,7 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
                     <li key={message.id} className="rounded-md border border-slate-200 bg-slate-50 p-3">
                       <div className="mb-1 flex flex-wrap items-center gap-2">
                         <Badge variant={message.status === 'sent' ? 'blue' : message.status === 'failed' ? 'orange' : 'muted'}>
-                          {message.status === 'sent' ? 'gonderildi' : message.status === 'failed' ? 'basarisiz' : 'beklemede'}
+                          {message.status === 'sent' ? 'gönderildi' : message.status === 'failed' ? 'başarısız' : 'beklemede'}
                         </Badge>
                         <span className="text-xs text-slate-500">{message.publicRefCode}</span>
                         <span className="text-xs text-slate-500" suppressHydrationWarning>

@@ -7,6 +7,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Badge } from '@/components/ui/badge';
 import type { BadgeVariant } from '@/components/ui/badge';
+import { timeZone } from '@/lib/date';
+import { isRecentPublication, publicationLabel } from '@/lib/news/publication';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -28,15 +30,6 @@ const NEWS_MUTED_TAGS_STORAGE_KEY = 'dashboard.news.mutedTags.v1';
 const TAG_MUTE_WINDOW_DAYS = 30;
 const ALL_FILTER = 'all';
 
-const ACTION_TEMPLATE_SENTENCE_HINTS = [
-  'kaynakmetniacvedegisikliginkapsaminidogrula',
-  'etkilenendosyalardagorevacipsorumlukisiyeata',
-  'emsalkararilgili',
-  'yururluktarihinidosyatakvimineislevesontarihleri',
-  'muvekkilveriuyumlistesinderisktaramasiniyenile',
-  'muvekkilebilgilendirmetaslagihazirlayiponayagonder',
-] as const;
-
 const WORKSPACE_LABELS: Record<WorkspaceTag, string> = {
   icra: 'İcra',
   is: 'İş',
@@ -52,7 +45,7 @@ const CATEGORY_LABELS: Record<NewsCategory, string> = {
   Mevzuat: 'Mevzuat',
   Duyuru: 'Duyuru',
   Ictihat: 'İçtihat',
-  Sektorel: 'Sektörel',
+  Sektorel: 'Genel',
 };
 
 const CATEGORY_VARIANTS: Record<NewsCategory, BadgeVariant> = {
@@ -74,7 +67,7 @@ const CATEGORY_CHIPS: Array<{ id: NewsCategory | typeof ALL_FILTER; label: strin
   { id: 'Mevzuat', label: 'Mevzuat' },
   { id: 'Ictihat', label: 'İçtihat' },
   { id: 'Duyuru', label: 'Duyuru' },
-  { id: 'Sektorel', label: 'Sektörel' },
+  { id: 'Sektorel', label: 'Genel' },
 ];
 
 type NewsInteractionAction = 'mark_read' | 'mark_unread' | 'mark_saved' | 'mark_unsaved' | 'mark_shared';
@@ -122,7 +115,7 @@ function normalize(text: string) {
 
 function formatDateTime(value: string | null | undefined) {
   if (!value) {
-    return '-';
+    return '—';
   }
 
   const date = new Date(value);
@@ -131,6 +124,7 @@ function formatDateTime(value: string | null | undefined) {
   }
 
   return new Intl.DateTimeFormat('tr-TR', {
+    timeZone,
     dateStyle: 'medium',
     timeStyle: 'short',
   }).format(date);
@@ -151,52 +145,6 @@ function severityLabel(severity: NewsSeverity) {
     return 'Orta';
   }
   return 'Bilgi';
-}
-
-function splitSentences(text: string) {
-  return text
-    .split(/(?<=[.!?])\s+/)
-    .map((sentence) => sentence.trim())
-    .filter((sentence) => sentence.length > 0);
-}
-
-function compactTextForCompare(text: string) {
-  return normalize(text).replace(/[^a-z0-9]+/gi, '');
-}
-
-function isTemplateActionSentence(sentence: string) {
-  const compact = compactTextForCompare(sentence);
-  if (!compact) {
-    return false;
-  }
-  return ACTION_TEMPLATE_SENTENCE_HINTS.some((hint) => compact.includes(hint));
-}
-
-function buildAiPanelSummary(item: LiveNewsItem) {
-  const candidates = [
-    ...splitSentences(item.summary),
-    ...item.highlights.slice(0, 3),
-    ...splitSentences(item.detailText).slice(0, 2),
-  ];
-  const seen = new Set<string>();
-  const selected: string[] = [];
-
-  for (const candidate of candidates) {
-    if (isTemplateActionSentence(candidate)) {
-      continue;
-    }
-    const compact = normalize(candidate).replace(/[^a-z0-9]+/gi, '');
-    if (!compact || seen.has(compact)) {
-      continue;
-    }
-    seen.add(compact);
-    selected.push(candidate);
-    if (selected.length >= 4) {
-      break;
-    }
-  }
-
-  return selected.join(' ');
 }
 
 function truncateText(text: string, maxLength = 240) {
@@ -297,7 +245,6 @@ export default function DashboardNewsPage() {
   const [categoryFilter, setCategoryFilter] = useState<NewsCategory | typeof ALL_FILTER>(ALL_FILTER);
   const [workspaceFilter, setWorkspaceFilter] = useState<WorkspaceTag | typeof ALL_FILTER>(ALL_FILTER);
   const [severityFilter, setSeverityFilter] = useState<NewsSeverity | typeof ALL_FILTER>(ALL_FILTER);
-  const [trustedOnly, setTrustedOnly] = useState(false);
   const [keywordFilter, setKeywordFilter] = useState<string | typeof ALL_FILTER>(ALL_FILTER);
   const [readIds, setReadIds] = useState<string[]>([]);
   const [savedIds, setSavedIds] = useState<string[]>([]);
@@ -360,7 +307,7 @@ export default function DashboardNewsPage() {
         });
         const payload = (await response.json()) as NewsInteractionsPostPayload;
         if (!response.ok || !payload.state) {
-          throw new Error(payload.error ?? 'Etkilesim kaydedilemedi.');
+          throw new Error(payload.error ?? 'Etkileşim kaydedilemedi.');
         }
         applyInteractionState(newsId, {
           isRead: payload.state.isRead,
@@ -497,10 +444,6 @@ export default function DashboardNewsPage() {
 
   const filteredItems = useMemo(() => {
     return items.filter((item) => {
-      if (trustedOnly && !item.isWhitelistedSource) {
-        return false;
-      }
-
       if (categoryFilter !== ALL_FILTER && item.category !== categoryFilter) {
         return false;
       }
@@ -538,7 +481,7 @@ export default function DashboardNewsPage() {
       const haystack = `${item.title} ${item.summary} ${item.detailText} ${item.source} ${item.tags.join(' ')}`;
       return normalize(haystack).includes(q);
     });
-  }, [items, categoryFilter, keywordFilter, mutedTagSet, search, severityFilter, trustedOnly, workspaceFilter]);
+  }, [items, categoryFilter, keywordFilter, mutedTagSet, search, severityFilter, workspaceFilter]);
 
   const healthySourceCount = useMemo(() => sources.filter((source) => source.success).length, [sources]);
   const totalSourceCount = sources.length;
@@ -603,7 +546,7 @@ export default function DashboardNewsPage() {
           sourceUrl: item.sourceUrl,
           summary: item.summary,
           detailText: item.detailText,
-          publishedAt: item.publishedAt,
+          publishedAt: publicationLabel(item),
           category: item.category,
           severity: item.severity,
           workspaces: item.workspaces,
@@ -663,7 +606,7 @@ export default function DashboardNewsPage() {
       const timelineDescription = [
         `Haber başlığı: ${item.title}`,
         `Kaynak: ${item.source}`,
-        `Yayın zamanı: ${formatDateTime(item.publishedAt)}`,
+        `Yayın tarihi: ${publicationLabel(item)}`,
         '',
         detail,
         '',
@@ -795,16 +738,16 @@ export default function DashboardNewsPage() {
             <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)]/70 px-3 py-2">
               <p className="text-[11px] uppercase tracking-[0.08em] text-[var(--secondary)]">Kaynak</p>
               <p className="text-sm font-medium text-[var(--text)]">
-                {healthySourceCount} / {totalSourceCount}
+                {lastSyncedAt ? `${healthySourceCount} / ${totalSourceCount}` : '—'}
               </p>
             </div>
             <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)]/70 px-3 py-2">
               <p className="text-[11px] uppercase tracking-[0.08em] text-[var(--secondary)]">Görünen</p>
-              <p className="text-sm font-medium text-[var(--text)]">{filteredItems.length}</p>
+              <p className="text-sm font-medium text-[var(--text)]">{lastSyncedAt ? filteredItems.length : '—'}</p>
             </div>
             <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)]/70 px-3 py-2">
               <p className="text-[11px] uppercase tracking-[0.08em] text-[var(--secondary)]">Okunmamış</p>
-              <p className="text-sm font-medium text-[var(--text)]">{unreadCount}</p>
+              <p className="text-sm font-medium text-[var(--text)]">{lastSyncedAt ? unreadCount : '—'}</p>
             </div>
             <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)]/70 px-3 py-2">
               <p className="text-[11px] uppercase tracking-[0.08em] text-[var(--secondary)]">Son güncelleme</p>
@@ -816,14 +759,14 @@ export default function DashboardNewsPage() {
 
       <Card className="border-[var(--border)] shadow-sm">
         <CardContent className="space-y-3 p-4">
-          <Input
+          <Input aria-label="Ara: kanun, tebliğ, KVKK, Yargıtay"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Ara: kanun, tebliğ, KVKK, Yargıtay..."
           />
 
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-            <select
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            <select aria-label="Çalışma alanı"
               value={workspaceFilter}
               onChange={(event) => setWorkspaceFilter(event.target.value as WorkspaceTag | typeof ALL_FILTER)}
               className="h-10 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)]"
@@ -836,7 +779,7 @@ export default function DashboardNewsPage() {
               ))}
             </select>
 
-            <select
+            <select aria-label="Önem seviyesi"
               value={severityFilter}
               onChange={(event) => setSeverityFilter(event.target.value as NewsSeverity | typeof ALL_FILTER)}
               className="h-10 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)]"
@@ -847,7 +790,7 @@ export default function DashboardNewsPage() {
               <option value="bilgi">Bilgi</option>
             </select>
 
-            <select
+            <select aria-label="Anahtar kelime"
               value={keywordFilter}
               onChange={(event) => setKeywordFilter(event.target.value)}
               className="h-10 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)]"
@@ -859,16 +802,6 @@ export default function DashboardNewsPage() {
                 </option>
               ))}
             </select>
-
-            <Button
-              type="button"
-              size="sm"
-              variant={trustedOnly ? 'default' : 'outline'}
-              onClick={() => setTrustedOnly((prev) => !prev)}
-              className="h-10"
-            >
-              {trustedOnly ? 'Sadece güvenilir' : 'Tüm kaynaklar'}
-            </Button>
           </div>
 
           <div className="flex flex-wrap gap-2">
@@ -920,11 +853,19 @@ export default function DashboardNewsPage() {
       ) : null}
 
       {isLoading ? (
-        <Card className="border-[var(--border)]">
-          <CardContent className="pt-6">
-            <div role="status"><span className="sr-only">Haberler yükleniyor…</span>{[1,2,3].map(i=><div key={i} className="mb-3 h-16 rounded-xl bg-slate-100 motion-safe:animate-pulse"/>)}</div>
-          </CardContent>
-        </Card>
+        <div role="status" className="space-y-3">
+          <span className="sr-only">Haberler yükleniyor…</span>
+          {[1, 2, 3].map((i) => (
+            <Card key={i} aria-hidden="true" className="border-[var(--border)] bg-[var(--surface)] shadow-sm">
+              <CardContent className="space-y-3 pt-6 motion-safe:animate-pulse">
+                <div className="h-5 w-32 rounded-full bg-[var(--border)]" />
+                <div className="h-5 w-3/4 rounded bg-[var(--border)]" />
+                <div className="h-3 w-28 rounded bg-[var(--border)]" />
+                <div className="h-16 rounded-xl bg-[var(--border)]" />
+              </CardContent>
+            </Card>
+          ))}
+        </div>
       ) : (
         <div className="space-y-3">
           {filteredItems.length === 0 ? (
@@ -937,7 +878,7 @@ export default function DashboardNewsPage() {
                       <a href="https://www.resmigazete.gov.tr/" target="_blank" rel="noopener noreferrer">Resmî Gazete</a>
                       <a href="https://www.anayasa.gov.tr/" target="_blank" rel="noopener noreferrer">Anayasa Mahkemesi</a>
                       <a href="https://www.kvkk.gov.tr/" target="_blank" rel="noopener noreferrer">KVKK</a>
-                      <a href="https://www.tcmb.gov.tr/wps/wcm/connect/TR/TCMB+TR/Main+Menu/Duyurular/Basin/" target="_blank" rel="noopener noreferrer">TCMB</a>
+                      <a href="https://www.barobirlik.org.tr/" target="_blank" rel="noopener noreferrer">Türkiye Barolar Birliği</a>
                     </div>
                   </nav>
                 )}
@@ -949,7 +890,7 @@ export default function DashboardNewsPage() {
               const isSaved = savedIds.includes(item.id);
               const isBusy = busyItemIds.includes(item.id);
               const isSummaryExpanded = expandedSummaryId === item.id;
-              const aiPanelSummary = buildAiPanelSummary(item);
+              const isNew = !isRead && item.dateVerified && isRecentPublication(item.publishedAt, Date.now(), 1);
               const detailText = item.detailText;
 
               return (
@@ -959,11 +900,12 @@ export default function DashboardNewsPage() {
                       <div className="flex flex-wrap items-center gap-2">
                         <Badge variant={CATEGORY_VARIANTS[item.category]}>{CATEGORY_LABELS[item.category]}</Badge>
                         <Badge variant={SEVERITY_VARIANTS[item.severity]}>{severityLabel(item.severity)}</Badge>
+                        {isNew&&<Badge variant="success">Yeni</Badge>}
                         {isRead&&<Badge variant="outline">Okundu</Badge>}
                       </div>
-                      <p className="text-[11px] text-[var(--secondary)]">{formatDateTime(item.publishedAt)}</p>
+                      <p className="text-[11px] text-[var(--secondary)]">{publicationLabel(item)}</p>
                     </div>
-                    <CardTitle className="text-[17px] leading-snug">{item.title}</CardTitle>
+                    <CardTitle as="h3" className="text-[17px] leading-snug">{item.title}</CardTitle>
                     <CardDescription>{item.source}</CardDescription>
                   </CardHeader>
 
@@ -1001,11 +943,6 @@ export default function DashboardNewsPage() {
 
                     {isSummaryExpanded ? (
                       <div className="space-y-3 rounded-xl border border-[var(--border)] bg-[color-mix(in_srgb,var(--surface),var(--primary)_3%)] p-3">
-                        <div>
-                          <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[var(--secondary)]">Yapay Özet</p>
-                          <p className="mt-1 text-sm leading-6 text-[var(--text)]">{aiPanelSummary}</p>
-                        </div>
-
                         {item.tags.length > 0 ? (
                           <div className="flex flex-wrap gap-1.5">
                             {item.tags.slice(0, 6).map((tag) => (

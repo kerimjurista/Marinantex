@@ -65,3 +65,20 @@ it('keeps case codes stable, preserves wizard fields, and resolves timestamp tie
  await g.request('/api/dashboard/cases/create',{method:'POST',body:JSON.stringify({title:'Deneme',lawyerId:'staff',tags:['kira'],clientDetails:details})});
  expect(data.cases[0]).toMatchObject({id:'D-105',caseCode:'D-105',details,lawyer:'Deniz Örnek',tags:['kira'],fileNo:'ABC'});
 });
+
+import {relativeDayTR} from '../lib/date';
+it('counts relative days on the Istanbul calendar',()=>{
+ const now='2026-12-22T21:30:00Z'; // İstanbul'da 23 Aralık 00:30
+ expect(relativeDayTR('2026-12-22T21:05:00Z',now)).toBe('Bugün');
+ expect(relativeDayTR('2026-12-22T20:59:00Z',now)).toBe('Dün');
+ expect(relativeDayTR('2026-12-20T09:00:00Z',now)).toBe('3 gün önce');
+ expect(relativeDayTR('2026-10-01T09:00:00Z',now)).toBe('01.10.2026');
+ expect(relativeDayTR('bozuk',now)).toBe('—');
+});
+it('fills every identity field of the sample files with clearly fictional values',()=>{
+ for(const f of sample().cases){
+  const d=f.details!;
+  for(const v of [f.fileNo,f.lawyer,f.tags?.join(),d.partyType,d.fullName,d.contactName])expect(v).toBeTruthy();
+  expect(d.email).toMatch(/@example\.com$/);expect(d.phone).toMatch(/^0555 000 00 0\d$/);
+ }
+});

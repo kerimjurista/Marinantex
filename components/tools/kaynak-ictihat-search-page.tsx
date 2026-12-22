@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
+import { legalSources } from '@/lib/legal-sources';
 import type {
   DocumentRecord,
   SearchFilters,
@@ -185,14 +186,15 @@ function sourceBadgeClass(type: SearchTab): string {
   return 'border-slate-200 bg-slate-100 text-slate-900';
 }
 
-function AdapterBadge({ mode }: { mode: SourceAdapterStatus['mode'] }) {
+// ACTIVE: sorgu burada çalışır. Diğer iki kodda sorgu çalışmaz; REDIRECT_ONLY_MVP kurumun kendi arama sayfasını gösterir.
+function AdapterBadge({ mode, url }: { mode: SourceAdapterStatus['mode']; url?: string }) {
   if (mode === 'ACTIVE') {
-    return <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-900">ACTIVE</span>;
+    return <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-900">Arama destekleniyor</span>;
   }
   if (mode === 'REDIRECT_ONLY_MVP') {
-    return <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900">REDIRECT_ONLY_MVP</span>;
+    return <a href={url} target="_blank" rel="noopener noreferrer" className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900 underline">Kurum sitesinde açılır ↗</a>;
   }
-  return <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-semibold text-rose-900">NOT_IMPLEMENTED_YET</span>;
+  return <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-semibold text-rose-900">Henüz desteklenmiyor</span>;
 }
 
 export function KaynakIctihatSearchPage() {
@@ -359,10 +361,20 @@ export function KaynakIctihatSearchPage() {
               placeholder={TAB_PLACEHOLDERS[uiState.tab]}
               className="pl-10"
               aria-label="Arama sorgusu"
+              aria-describedby={queryInput.trim() ? undefined : 'source-search-hint'}
             />
           </div>
-          <Button type="submit" disabled={!queryInput.trim() || isLoading}>Ara</Button>
+          <Button
+            type="submit"
+            disabled={!queryInput.trim() || isLoading}
+            aria-describedby={queryInput.trim() ? undefined : 'source-search-hint'}
+          >
+            Ara
+          </Button>
         </form>
+        {!queryInput.trim() && (
+          <p id="source-search-hint" className="text-sm text-[var(--secondary)]">Aramak için bir ifade yazın</p>
+        )}
 
         <div role="tablist" aria-label="Arama sekmeleri" className="flex flex-wrap gap-2">
           {TAB_ORDER.map((tab) => (
@@ -469,7 +481,7 @@ export function KaynakIctihatSearchPage() {
                 {result.adapters.map((adapter) => (
                   <div key={adapter.adapter_id} className="flex items-center justify-between rounded-xl border border-[var(--border)] p-2 text-xs">
                     <span className="font-medium text-[var(--text)]">{adapter.source_name}</span>
-                    <AdapterBadge mode={adapter.mode} />
+                    <AdapterBadge mode={adapter.mode} url={adapter.fallback_url} />
                   </div>
                 ))}
               </div>
@@ -499,7 +511,7 @@ export function KaynakIctihatSearchPage() {
             {!isLoading && error ? (
               <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900">
                 <p className="font-medium">{error}</p>
-                {uiState.tab === 'ictihat' && <a className="block mt-2 underline" target="_blank" rel="noopener noreferrer" href="https://karararama.yargitay.gov.tr/">Yargıtay Karar Arama’yı aç ↗</a>}
+                {uiState.tab === 'ictihat' && <a className="block mt-2 underline" target="_blank" rel="noopener noreferrer" href={legalSources.yargitay.url}>Yargıtay Karar Arama’yı aç ↗</a>}
                 <Button variant="outline" size="sm" className="mt-3" onClick={() => setReloadToken((old) => old + 1)}>
                   Tekrar dene
                 </Button>
@@ -540,7 +552,7 @@ export function KaynakIctihatSearchPage() {
                           rel="noreferrer noopener"
                           className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-[var(--border)] px-3 py-1.5 text-xs text-[var(--text)]"
                         >
-                          Kaynaga git
+                          Kaynağa git
                           <ExternalLink className="h-3.5 w-3.5" />
                         </a>
                         <Button

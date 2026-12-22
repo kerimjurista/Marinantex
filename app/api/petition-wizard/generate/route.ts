@@ -206,7 +206,7 @@ export async function POST(request: Request) {
       extraMissingFields: [...structured.missing_fields, ...variableBlocks.missing_fields],
       extraConfidenceNotes: [
         ...variableBlocks.confidence_notes,
-        'AI destekli iyilestirme uygulandi.',
+        'AI destekli iyileştirme uygulandı.',
       ],
     });
 

@@ -1,4 +1,6 @@
 'use client';
+import { googleSearchUrl, legalSources, type LegalSource } from '@/lib/legal-sources';
+import { useFieldErrors } from '@/components/ui/field-errors';
 import { laws,appealLaw } from '@/lib/hukuk-ai/laws';
 import {todayKey} from '@/lib/date';
 import {Referrals} from './referrals';
@@ -16,6 +18,7 @@ export function Personal({ route }: { route: string }) {
   const g = useGuest()!;
   const id = 'lexlieu.tab.' + route + '.' + (g.memberId || 'guest');
   const [kind,setKind]=useState("Ücret");
+  const problems=useFieldErrors();
   const [rows, setRows] = useState<Row[]>(() => {
     try {
       return JSON.parse(sessionStorage.getItem(id) || '[]');
@@ -72,7 +75,8 @@ export function Personal({ route }: { route: string }) {
           <form noValidate className={billing?'grid gap-x-4 sm:grid-cols-2':''}
             onSubmit={(e) => {
               e.preventDefault();
-              const f = new FormData(e.currentTarget);
+              const form=e.currentTarget;
+              const f = new FormData(form);
               const row = {
                 label: String(f.get('label')).trim(),
                 minutes: Number(f.get('minutes')),
@@ -80,17 +84,21 @@ export function Personal({ route }: { route: string }) {
                 date:String(f.get('date')||''),kind,
                 caseId: String(f.get('caseId') || ''),
               };
-              if (!row.label) {setMessage('Lütfen bir ad veya açıklama girin.');return;}
-              if(billing && (!row.date || (kind==='Ücret'&&(!Number.isInteger(row.minutes)||row.minutes<1)) || !f.get('amount') || !e.currentTarget.checkValidity())){
-                setMessage('Tarihi, tutarı ve ücret için çalışma süresini kontrol edin.');return;
-              }
+              const valid=(name:string)=>{const el=form.elements.namedItem(name);return el instanceof HTMLInputElement&&el.validity.valid};
+              if(problems.check({
+                label:!row.label&&(billing?'İş açıklamasını yazın.':profile?'Görünen adı yazın.':'Notunuzu yazın.'),
+                date:billing&&(!row.date||!valid('date'))&&'İşlem tarihini eksiksiz girin.',
+                minutes:billing&&kind==='Ücret'&&(!Number.isInteger(row.minutes)||row.minutes<1||!valid('minutes'))&&'Çalışma süresini dakika olarak, tam sayı girin.',
+                amount:billing&&(!f.get('amount')||!valid('amount'))&&'Tutarı girin.',
+              })){setMessage('');return;}
               if(!save(profile ? [row] : [row, ...rows]))return;setKind("Ücret");if(billing)setMessage("Kayıt bu sekmeye eklendi.");
               e.currentTarget.reset();
             }}
           >
             <label>
               {billing ? 'İş açıklaması' : profile ? 'Görünen ad' : 'Ofis notu'}
-              <input name="label" required maxLength={300} />
+              <input name="label" {...problems.field('label')} required maxLength={300} />
+              {problems.message('label')}
             </label>
             {billing && (
               <>
@@ -104,20 +112,22 @@ export function Personal({ route }: { route: string }) {
                   Kayıt türü
                   <select name="kind" value={kind} onChange={e=>setKind(e.target.value)}>{entryTypes.map(kind=><option key={kind}>{kind}</option>)}</select>
                 </label>
-                <label>İşlem tarihi<input type="date" required name="date" defaultValue={todayKey()}/></label>
+                <label>İşlem tarihi<input type="date" {...problems.field('date')} required name="date" defaultValue={todayKey()}/>{problems.message('date')}</label>
                 {kind==='Ücret'&&<label>
                   Süre (dk)
-                  <input type="number" min={1} name="minutes" required />
+                  <input type="number" {...problems.field('minutes')} min={1} name="minutes" required />
+                  {problems.message('minutes')}
                 </label>}
                 <label>
                   Tutar (₺)
-                  <input type="number" min={0} step="0.01" name="amount" required />
+                  <input type="number" {...problems.field('amount')} min={0} step="0.01" name="amount" required />
+                  {problems.message('amount')}
                 </label>
               </>
             )}
             <button className={billing?"mt-3 sm:col-span-2":""}>Kaydet</button>
           </form>
-          {billing&&<><h3 className="mt-6 font-semibold">İşlem geçmişi · {rows.length}</h3>{!rows.length&&<p>Henüz işlem kaydedilmedi.</p>}</>}
+          {billing&&<><h2 className="folio-sub mt-6 font-semibold">İşlem geçmişi · {rows.length}</h2>{!rows.length&&<p>Henüz işlem kaydedilmedi.</p>}</>}
           {rows.map((r, i) => (
             <div className="flex flex-wrap items-center justify-between gap-2 border-b py-3" key={i}>
               <span className="min-w-0 grow basis-48">
@@ -141,38 +151,34 @@ export function Personal({ route }: { route: string }) {
     </div>
   );
 }
-const portals = [
-  ['Yargıtay','karararama.yargitay.gov.tr'],
-  ['Anayasa Mahkemesi','kararlarbilgibankasi.anayasa.gov.tr'],
-  ['Mevzuat','mevzuat.gov.tr'],
-  ['Danıştay','karararama.danistay.gov.tr'],
-];
+const portals = Object.values(legalSources);
 const excerpts = [...laws,appealLaw];
 export function PublicSearch() {
   const [query,setQuery] = useState(()=>new URLSearchParams(location.search).get('q')?.slice(0,180) || '');
-  const [host,setHost] = useState(portals[0][1]);
+  const [portal,setPortal] = useState<string>(portals[0].url);
   const term=query.trim();
-  const link=(site:string)=>'https://www.google.com/search?q='+encodeURIComponent('site:'+site+' '+term);
+  const link=(site:LegalSource)=>googleSearchUrl(site,term);
   const matches=excerpts.filter(item=>term && (item.title+' '+item.snippet).toLocaleLowerCase('tr-TR').includes(term.toLocaleLowerCase('tr-TR')));
   return (
     <section className="folio">
       <p>Seçtiğiniz kurumun Google tarafından dizine eklenen sayfalarında arama yapılır. Arama ifadesi Google’a iletilir. Kişisel bilgi girmeyin.</p>
-      <form onSubmit={e=>{e.preventDefault(); if(term) window.open(link(host),'_blank','noopener,noreferrer')}}>
-        <label>Aranacak ifade<input type="search" placeholder="Örn. kira bedelinin tespiti" required maxLength={180} value={query} onChange={e=>setQuery(e.target.value)}/></label>
+      <form onSubmit={e=>{e.preventDefault(); if(term) window.open(link(portals.find(site=>site.url===portal)||portals[0]),'_blank','noopener,noreferrer')}}>
+        <label>Aranacak ifade<input type="search" placeholder="Örn. kira bedelinin tespiti" required maxLength={180} aria-describedby={term?undefined:"arama-ipucu"} value={query} onChange={e=>setQuery(e.target.value)}/></label>
         <div className="flex flex-wrap items-center gap-3 py-4">
-          <select className="rounded-lg border bg-[var(--surface)] p-3" value={host} aria-label="Kurum" onChange={e=>setHost(e.target.value)}>
-            {portals.map(([name,site])=><option key={site} value={site}>{name}</option>)}
+          <select className="rounded-lg border bg-[var(--surface)] p-3" value={portal} aria-label="Kurum" onChange={e=>setPortal(e.target.value)}>
+            {portals.map(site=><option key={site.url} value={site.url}>{site.name}</option>)}
           </select>
-          <button disabled={!term} type="submit">Ara ↗</button>
+          <button disabled={!term} aria-describedby={term?undefined:"arama-ipucu"} type="submit">Ara ↗</button>
+          {!term&&<span id="arama-ipucu" className="text-sm">Aramak için bir ifade yazın</span>}
         </div>
       </form>
-      {!term&&<div className="flex flex-wrap gap-2 py-3">{excerpts.map(item=><button key={item.url} onClick={()=>setQuery(item.title)}>{item.title}</button>)}</div>}
+      {!term&&<div className="flex flex-wrap items-center gap-2 py-3"><span className="text-sm">Örnek aramalar:</span>{excerpts.map(item=><button type="button" className="folio-secondary" key={item.url} onClick={()=>setQuery(item.title)}>{item.title}</button>)}</div>}
       {term && <>
-        <h3 className="font-semibold">Yerel mevzuat kesitleri · {matches.length} sonuç</h3>
+        <h2 className="folio-sub font-semibold">Yerel mevzuat kesitleri · {matches.length} sonuç</h2>
         {!matches.length && <p>Yerel kesitlerde eşleşme bulunamadı. Kurum aramasını deneyin.</p>}
         {matches.map(item=><a key={item.url} target="_blank" rel="noreferrer" href={item.url}>{item.title} · {item.snippet}</a>)}
-        <h3 className="mt-6 font-semibold">Kurum sitelerinde ara</h3>
-        {portals.map(([name,site])=><a key={site} target="_blank" rel="noopener noreferrer" href={link(site)}>{name} · “{term}” ↗</a>)}
+        <h2 className="folio-sub mt-6 font-semibold">Kurum sitelerinde ara</h2>
+        {portals.map(site=><a key={site.url} target="_blank" rel="noopener noreferrer" href={link(site)}>{site.name} · “{term}” ↗</a>)}
       </>}
     </section>
   );

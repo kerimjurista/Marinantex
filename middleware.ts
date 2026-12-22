@@ -103,6 +103,7 @@ export async function middleware(request: NextRequest) {
       '/tools/hukuk-ai',
       '/tools/dilekce-sihirbazi',
       '/tools/kaynak-ictihat-arama',
+      '/tools/udf',
     ].includes(pathname);
   const visitorApi =
     pathname === '/api/visitor/noblerai' ||
@@ -198,7 +199,7 @@ export async function middleware(request: NextRequest) {
 
     if (isApiRoute(pathname)) {
       return withSecurityHeaders(
-        NextResponse.json({ error: 'Profil bulunamadi.', error_code: 'PROFILE_REQUIRED' }, { status: 401 }),
+        NextResponse.json({ error: 'Profil bulunamadı.', error_code: 'PROFILE_REQUIRED' }, { status: 401 }),
       );
     }
 

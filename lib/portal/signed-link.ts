@@ -27,7 +27,7 @@ function resolveSigningSecret(): string {
   }
 
   if (isProduction()) {
-    throw new Error('PORTAL_SIGNED_URL_SECRET tanimli olmalidir.');
+    throw new Error('PORTAL_SIGNED_URL_SECRET tanımlı olmalıdır.');
   }
 
   if (!devSigningSecret) {

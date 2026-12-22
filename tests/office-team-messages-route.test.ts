@@ -67,7 +67,7 @@ describe('/api/office/team/messages membership checks', () => {
     const payload = (await response.json()) as { error?: string };
 
     expect(response.status).toBe(403);
-    expect(payload.error).toBe('Bu sohbeti goruntuleme yetkiniz yok.');
+    expect(payload.error).toBe('Bu sohbeti görüntüleme yetkiniz yok.');
   });
 
   it('POST rejects users without thread membership', async () => {
@@ -100,6 +100,6 @@ describe('/api/office/team/messages membership checks', () => {
     const payload = (await response.json()) as { error?: string };
 
     expect(response.status).toBe(403);
-    expect(payload.error).toBe('Bu sohbete mesaj gonderme yetkiniz yok.');
+    expect(payload.error).toBe('Bu sohbete mesaj gönderme yetkiniz yok.');
   });
 });

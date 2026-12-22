@@ -74,7 +74,7 @@ Bilinen sınırlar:
 
 Geçici olarak kapatmak için bayrağı kaldırıp yeniden derlemek yeterlidir. Kalıcı kaldırma için:
 
-Silinecekler: `app/(dashboard)/tools/arac-sihirbazi/`, `lib/arac-sihirbazi/`, `tests/arac-sihirbazi/`, `docs/arac-sihirbazi/`, `public/fonts/LiberationSans-Bold.ttf`.
+Silinecekler: `app/(dashboard)/tools/arac-sihirbazi/`, `lib/arac-sihirbazi/`, `tests/arac-sihirbazi/`, `docs/arac-sihirbazi/`, `public/fonts/arac-sihirbazi/LiberationSans-Bold.ttf`.
 
 Geri alınacak satırlar:
 

@@ -39,7 +39,7 @@ it('uses one scoped request for home and keeps counts for the full list', async 
   expect(urls[0].searchParams.get('case_clients.clients.deleted_at')).toBe('is.null');
   expect(home.items[0]).toMatchObject({ clientName: 'Fixture', lastNoteAt: '2026-01-01', lastTaskAt: null });
   const full = await (await GET(new Request('https://example.org/'))).json();
-  expect(urls).toHaveLength(6);
+  expect(urls).toHaveLength(7);
   expect(full.stats.total).toBe(4);
   expect(full.items).toEqual(home.items);
   expect(urls.every((u) => u.searchParams.get('lawyer_id') === 'eq.lawyer1')).toBe(true);

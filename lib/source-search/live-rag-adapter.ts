@@ -1,3 +1,4 @@
+import { legalSources } from '@/lib/legal-sources';
 import {
   SEARCH_PAGE_SIZE,
   registerLiveSearchAdapter,
@@ -132,9 +133,9 @@ async function searchLiveDocuments(input: SearchRequestInput): Promise<SearchRes
   const warnings = Array.from(
     new Set([
       ...(response.warnings ?? []),
-      ...(response.status === 'no_answer' ? ['Canli retrieval no_answer dondu; arama sonucu kisitli olabilir.'] : []),
-      ...(input.page > 2 ? ['Canli backend top_k=20 siniri nedeniyle 2. sayfa sonrasi sonuc kisitli olabilir.'] : []),
-      ...(total === 0 ? ['Canli retrieval sonucunda filtreye uygun dokuman bulunamadi.'] : []),
+      ...(response.status === 'no_answer' ? ['Canlı retrieval no_answer döndü; arama sonucu kısıtlı olabilir.'] : []),
+      ...(input.page > 2 ? ['Canlı backend top_k=20 sınırı nedeniyle 2. sayfa sonrası sonuç kısıtlı olabilir.'] : []),
+      ...(total === 0 ? ['Canlı retrieval sonucunda filtreye uygun doküman bulunamadı.'] : []),
     ]),
   );
 
@@ -154,7 +155,7 @@ function resolveTabAdapter(tab: SearchTab): LiveAdapterDescriptor {
   if (!adapter) {
     throw new SearchBackendContractError(
       'LIVE_SEARCH_TAB_UNAVAILABLE',
-      `Canli arama adaptoru bu sekme icin hazir degil: ${tab}.`,
+      `Canlı arama adaptörü bu sekme için hazır değil: ${tab}.`,
       503,
     );
   }
@@ -169,9 +170,9 @@ function activeAdapterStatus(adapter: LiveAdapterDescriptor): SourceAdapterStatu
     source_name: adapter.sourceName,
     mode: 'ACTIVE',
     verification_required: true,
-    assumption: 'Canli arama sonuclari RAG v3 retrieval ve kaynakli cevap izinden uretilir.',
-    validation_step: 'Upstream response contracti ve source_documents/citations alanlari dogrulandi.',
-    fallback_action: 'Fail-closed: upstream hata durumunda sonuc uretme, hata dondur.',
+    assumption: 'Canlı arama sonuçları RAG v3 retrieval ve kaynaklı cevap izinden üretilir.',
+    validation_step: 'Upstream response contract’ı ve source_documents/citations alanları doğrulandı.',
+    fallback_action: 'Fail-closed: upstream hata durumunda sonuç üretme, hata döndür.',
   };
 }
 
@@ -321,7 +322,7 @@ function resolveRagBackendCandidates(): string[] {
   if (isProductionSearchRuntime()) {
     throw new SearchBackendContractError(
       'LIVE_SEARCH_BACKEND_MISCONFIGURED',
-      'Uretim ortaminda canli backend URL tanimi zorunlu (SEARCH_LIVE_RAG_BACKEND_URL[S]).',
+      'Üretim ortamında canlı backend URL tanımı zorunlu (SEARCH_LIVE_RAG_BACKEND_URL[S]).',
       503,
     );
   }
@@ -384,7 +385,7 @@ async function callRagBackend(payload: Record<string, unknown>): Promise<RagV3Qu
       if (response.ok) {
         return normalizeRagV3Response(body);
       }
-      const message = pickErrorMessage(body) || `Canli backend ${response.status} ile hata dondu.`;
+      const message = pickErrorMessage(body) || `Canlı backend ${response.status} ile hata döndü.`;
       if (response.status >= 500 && index < candidates.length - 1) {
         lastError = new Error(message);
         continue;
@@ -406,7 +407,7 @@ async function callRagBackend(payload: Record<string, unknown>): Promise<RagV3Qu
   const reason = lastError instanceof Error ? lastError.message : 'unknown error';
   throw new SearchBackendContractError(
     'LIVE_SEARCH_BACKEND_UNAVAILABLE',
-    `Canli arama backendine baglanilamadi: ${reason}`,
+    `Canlı arama backendine bağlanılamadı: ${reason}`,
     503,
   );
 }
@@ -450,7 +451,7 @@ function pickErrorMessage(body: unknown): string {
 function normalizeRagV3Response(body: unknown): RagV3QueryResponse {
   const obj = asObject(body);
   if (!obj) {
-    throw new SearchBackendContractError('LIVE_SEARCH_BACKEND_INVALID_RESPONSE', 'Canli backend cevabi JSON obje degil.', 502);
+    throw new SearchBackendContractError('LIVE_SEARCH_BACKEND_INVALID_RESPONSE', 'Canlı backend cevabı JSON obje değil.', 502);
   }
   const sourceDocuments = Array.isArray(obj.source_documents)
     ? obj.source_documents.map((item) => normalizeSourceDocument(item)).filter((item): item is RagV3SourceDocument => item !== null)
@@ -590,7 +591,7 @@ function buildLiveCandidates(params: {
     const parsedDecision = parseDecisionNumbers(decisionNo ?? doc.source_id ?? doc.title ?? '');
     const dateValue = doc.citation_date ?? bestCitation?.citation_date;
     const snippet = (bestCitation?.evidence_text ?? answerText).trim() || (doc.title ?? '').trim();
-    const title = (doc.title ?? bestCitation?.title ?? doc.source_id ?? `Canli Kaynak ${index + 1}`).trim();
+    const title = (doc.title ?? bestCitation?.title ?? doc.source_id ?? `Canlı Kaynak ${index + 1}`).trim();
     const idSeedBase = `${doc.document_id ?? ''}|${doc.source_id ?? ''}|${title}`;
     const idSeed = idSeedBase.replace(/\|/g, '').trim().length > 0 ? idSeedBase : `fallback|${index}`;
     const id = buildDocumentId(idSeed);
@@ -685,10 +686,10 @@ function inferSourceName(params: {
       // noop
     }
   }
-  if (params.inferredTab === 'ictihat') return 'Mahkeme Kaynagi';
-  if (params.inferredTab === 'mevzuat') return 'Mevzuat Kaynagi';
+  if (params.inferredTab === 'ictihat') return 'Mahkeme Kaynağı';
+  if (params.inferredTab === 'mevzuat') return 'Mevzuat Kaynağı';
   if (params.inferredTab === 'akademik') return 'Akademik Kaynak';
-  return 'Web Kaynagi';
+  return 'Web Kaynağı';
 }
 
 function inferTab(params: {
@@ -794,13 +795,13 @@ function inferSourceUrl(tab: SearchTab, sourceId: string | undefined, sourceName
   }
   const normalizedName = sourceName.toLowerCase();
   if (tab === 'ictihat') {
-    if (normalizedName.includes('yargitay')) return 'https://karararama.yargitay.gov.tr/';
-    if (normalizedName.includes('danistay')) return 'https://www.danistay.gov.tr/';
-    if (normalizedName.includes('aym')) return 'https://kararlarbilgibankasi.anayasa.gov.tr/';
+    if (normalizedName.includes('yargitay')) return legalSources.yargitay.url;
+    if (normalizedName.includes('danistay')) return legalSources.danistay.url;
+    if (normalizedName.includes('aym')) return legalSources.anayasa.url;
     return 'https://www.turkiye.gov.tr/';
   }
   if (tab === 'mevzuat') {
-    return 'https://www.mevzuat.gov.tr/';
+    return legalSources.mevzuat.url;
   }
   if (tab === 'akademik') {
     return 'https://dergipark.org.tr/';

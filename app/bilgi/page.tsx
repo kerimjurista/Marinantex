@@ -13,7 +13,7 @@ export default function Info() {
         21 Aralık 2026 · Bu uygulamada yalnız anonim örnekler kullanın. Gerçek müvekkil bilgisi,
         özel nitelikli veri veya meslek sırrı girmeyin.
       </p>
-      <div className="sticky top-0 z-10 mb-5 overflow-x-auto rounded-xl border bg-[var(--surface)] px-4 shadow-sm [&_nav]:w-max [&_nav]:min-w-full [&_nav]:flex-nowrap">
+      <div className="z-10 mb-5 rounded-xl border bg-[var(--surface)] px-4 shadow-sm sm:sticky sm:top-0 [&_nav]:gap-x-4 [&_nav]:gap-y-1 [&_nav]:py-3">
         <PrivacyLinks />
       </div>
       <Card className="mb-5 p-5 sm:p-8">

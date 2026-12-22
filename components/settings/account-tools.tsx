@@ -3,6 +3,7 @@ import {AccountIdentity} from './account-identity';
 import {useState} from 'react';
 import {createClient} from '@/utils/supabase/client';
 import {useGuest} from '@/components/guest/context';
+import {ConfirmDialog} from '@/components/ui/confirm-dialog';
 import {csv} from '@/lib/workspace-export';
 const tour=[
  ['Dosyalar','Bir dosya oluşturup kişileri ve belgeleri ilişkilendirin.'],
@@ -12,12 +13,11 @@ const tour=[
 ];
 export function AccountTools(){
  const guest=useGuest();
- const [message,set]=useState(''),[step,go]=useState(0),[factor,id]=useState('');
+ const [message,set]=useState(''),[step,go]=useState(0),[factor,id]=useState(''),[leaving,setLeaving]=useState(false);
  async function security(op:string,code=''){
   try{
    const auth=createClient().auth;
    if(op==='signout'){
-    if(!confirm('Bu cihaz dışındaki oturumlar kapatılsın mı?'))return;
     const {error}=await auth.signOut({scope:'others'});if(error)throw error;
     set('Diğer oturumlar için çıkış istendi. Mevcut erişim belirteçleri süreleri dolana dek geçerli olabilir.');
    }else if(op==='check'){
@@ -53,9 +53,11 @@ export function AccountTools(){
  return <section className="space-y-4 rounded-xl border p-5">
  <h2 className="font-semibold">Hesap ve çalışma alanı</h2>
  <AccountIdentity member={!guest||guest.signedIn}/>
+ {leaving&&<ConfirmDialog title="Diğer oturumları kapat" action="Oturumları kapat" cancel={()=>setLeaving(false)} confirm={()=>{setLeaving(false);void security('signout')}}>
+ <p>Bu cihaz dışındaki oturumlar kapatılsın mı?</p></ConfirmDialog>}
  {(!guest||guest.signedIn)&&<details><summary>Oturum güvenliği</summary>
  <div className="flex flex-wrap gap-4 py-3"><button onClick={()=>security('check')}>İki adımlı doğrulamayı kontrol et</button>
- <button onClick={()=>security('signout')}>Diğer oturumları kapat</button></div>
+ <button onClick={()=>setLeaving(true)}>Diğer oturumları kapat</button></div>
  {factor&&<form onSubmit={e=>{e.preventDefault();void security('verify',String(new FormData(e.currentTarget).get('code')));e.currentTarget.reset()}}>
  <label>Uygulama kodu<input name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={6}/></label><button>Doğrula</button></form>}</details>}
  <details><summary>Bildirim merkezi</summary><p>Şu anki yaklaşan {guest?'takvim kayıtlarını':'görevleri'} sayar. Bildirimde yalnız sayı gösterilir.</p><button onClick={notify}>Şimdi kontrol et ve bildir</button></details>

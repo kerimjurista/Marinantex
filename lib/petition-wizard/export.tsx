@@ -1,4 +1,5 @@
-import { Document, Page, Text, Font, pdf } from '@react-pdf/renderer';
+import { Document, Page, Text, Link, Font, pdf } from '@react-pdf/renderer';
+import { sourceLink } from '@/lib/hukuk-ai/export';
 
 export async function createPetitionPdf(title: string, content: string, formatted = false) {
   Font.register({
@@ -24,11 +25,14 @@ export async function createPetitionPdf(title: string, content: string, formatte
             render={({ pageNumber, totalPages }) => 'Lexlieu   /   ' + pageNumber + '   /   ' + totalPages}
           />
         )}
-        {content.split(/\r?\n/).map((line, index) => (
-          <Text key={index} orphans={2} widows={2}>
-            {line || ' '}
-          </Text>
-        ))}
+        {content.split(/\r?\n/).map((line, index) => {
+          const link = formatted ? sourceLink(line) : null;
+          return (
+            <Text key={index} orphans={2} widows={2}>
+              {link ? <Link src={link.url}>{link.label}</Link> : line || ' '}
+            </Text>
+          );
+        })}
       </Page>
     </Document>,
   ).toBlob();

@@ -3,19 +3,29 @@ import type { DocWarning } from "./types";
 import type { UdfValidationResult } from "./validateUdf";
 import { exportUdfFromEditorJson } from "./exportUdf";
 
-function sanitizeBaseName(value: string): string {
+export function sanitizeBaseName(value: string): string {
   const normalized = value
     .trim()
-    .replaceAll(/[^a-zA-Z0-9-_]+/g, "-")
+    .replaceAll(/[^\p{L}\p{N}_-]+/gu, "-")
     .replaceAll(/-{2,}/g, "-")
     .replaceAll(/^-+|-+$/g, "");
 
   return normalized || "belge";
 }
 
-function triggerDownload(filename: string, payload: Uint8Array) {
-  const bytes = new Uint8Array(payload);
-  const blob = new Blob([bytes], { type: "application/octet-stream" });
+/** macOS, UDF'yi ZIP sanıp adının sonuna ".zip" ekleyebilir; içerik yine UDF'dir. */
+export function isUdfFileName(name: string): boolean {
+  return /\.udf(\.zip)?$/i.test(name);
+}
+
+export function stripUdfExtension(name: string): string {
+  return name.replace(/\.udf(\.zip)?$/i, "");
+}
+
+export function triggerDownload(filename: string, payload: Uint8Array | Blob) {
+  const blob = payload instanceof Blob
+    ? payload
+    : new Blob([new Uint8Array(payload)], { type: "application/octet-stream" });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
@@ -41,9 +51,7 @@ export function downloadUdfFromEditorJson(
     options?.fileBaseName ?? options?.documentId ?? "belge",
   );
   const filename = `${baseName}.udf`;
-  const exported = exportUdfFromEditorJson(content, {
-    sourceDocumentId: options?.documentId,
-  });
+  const exported = exportUdfFromEditorJson(content);
 
   triggerDownload(filename, exported.archive);
 

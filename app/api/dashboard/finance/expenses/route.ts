@@ -70,7 +70,7 @@ const updateSchema = createSchema
     id: z.string().uuid(),
   })
   .refine((payload) => Object.keys(payload).length > 1, {
-    message: 'Guncellenecek en az bir alan gereklidir.',
+    message: 'Güncellenecek en az bir alan gereklidir.',
   });
 
 const deleteSchema = z.object({
@@ -121,7 +121,7 @@ function computeVatBreakdown(input: { amount: number; vatRate: number; vatInclud
 async function ensureTableAvailable(admin: ReturnType<typeof createAdminClient>) {
   const probe = await admin.from('finance_expenses').select('id').limit(1);
   if (probe.error?.code === '42P01') {
-    throw new Error('Finance tablolari hazir degil. rag_v2_step33_finance_ops_core.sql migrationini calistirin.');
+    throw new Error('Finance tabloları hazır değil. rag_v2_step33_finance_ops_core.sql migrationını çalıştırın.');
   }
 }
 
@@ -174,7 +174,7 @@ export async function GET(request: Request) {
     });
 
     if (!parsed.success) {
-      return Response.json({ error: 'Gecersiz filtre parametreleri.' }, { status: 400 });
+      return Response.json({ error: 'Geçersiz filtre parametreleri.' }, { status: 400 });
     }
 
     const scope = buildAccessContext({
@@ -214,7 +214,7 @@ export async function GET(request: Request) {
 
     const result = await query;
     if (result.error) {
-      return Response.json({ error: 'Masraf kayitlari alinamadi.' }, { status: 500 });
+      return Response.json({ error: 'Masraf kayıtları alınamadı.' }, { status: 500 });
     }
 
     const rows = (result.data ?? []) as Array<Record<string, unknown>>;
@@ -233,7 +233,7 @@ export async function GET(request: Request) {
     const payload: FinanceListResponse<FinanceExpense> = { items };
     return Response.json(payload);
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Masraf servis hatasi.';
+    const message = error instanceof Error ? error.message : 'Masraf servis hatası.';
     return Response.json({ error: message }, { status: 500 });
   }
 }
@@ -247,7 +247,7 @@ export async function POST(request: Request) {
   try {
     const payload = createSchema.safeParse(await request.json());
     if (!payload.success) {
-      return Response.json({ error: 'Gecersiz masraf verisi.' }, { status: 400 });
+      return Response.json({ error: 'Geçersiz masraf verisi.' }, { status: 400 });
     }
 
     const admin = createAdminClient();
@@ -293,12 +293,12 @@ export async function POST(request: Request) {
       .single();
 
     if (insertResult.error || !insertResult.data) {
-      return Response.json({ error: 'Masraf kaydi olusturulamadi.' }, { status: 500 });
+      return Response.json({ error: 'Masraf kaydı oluşturulamadı.' }, { status: 500 });
     }
 
     return Response.json({ item: mapExpenseRow(insertResult.data as Record<string, unknown>) }, { status: 201 });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Masraf servis hatasi.';
+    const message = error instanceof Error ? error.message : 'Masraf servis hatası.';
     return Response.json({ error: message }, { status: 500 });
   }
 }
@@ -312,7 +312,7 @@ export async function PATCH(request: Request) {
   try {
     const payload = updateSchema.safeParse(await request.json());
     if (!payload.success) {
-      return Response.json({ error: 'Gecersiz guncelleme verisi.' }, { status: 400 });
+      return Response.json({ error: 'Geçersiz güncelleme verisi.' }, { status: 400 });
     }
 
     const admin = createAdminClient();
@@ -329,7 +329,7 @@ export async function PATCH(request: Request) {
       .maybeSingle();
 
     if (currentResult.error || !currentResult.data) {
-      return Response.json({ error: 'Masraf kaydi bulunamadi.' }, { status: 404 });
+      return Response.json({ error: 'Masraf kaydı bulunamadı.' }, { status: 404 });
     }
 
     const next = {
@@ -392,12 +392,12 @@ export async function PATCH(request: Request) {
       .single();
 
     if (updateResult.error || !updateResult.data) {
-      return Response.json({ error: 'Masraf kaydi guncellenemedi.' }, { status: 500 });
+      return Response.json({ error: 'Masraf kaydı güncellenemedi.' }, { status: 500 });
     }
 
     return Response.json({ item: mapExpenseRow(updateResult.data as Record<string, unknown>) });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Masraf kaydi guncellenemedi.';
+    const message = error instanceof Error ? error.message : 'Masraf kaydı güncellenemedi.';
     return Response.json({ error: message }, { status: 500 });
   }
 }
@@ -411,7 +411,7 @@ export async function DELETE(request: Request) {
   try {
     const payload = deleteSchema.safeParse(await request.json());
     if (!payload.success) {
-      return Response.json({ error: 'Gecersiz silme istegi.' }, { status: 400 });
+      return Response.json({ error: 'Geçersiz silme isteği.' }, { status: 400 });
     }
 
     const admin = createAdminClient();
@@ -427,12 +427,12 @@ export async function DELETE(request: Request) {
       .maybeSingle();
 
     if (deleteResult.error || !deleteResult.data) {
-      return Response.json({ error: 'Masraf kaydi silinemedi.' }, { status: 404 });
+      return Response.json({ error: 'Masraf kaydı silinemedi.' }, { status: 404 });
     }
 
     return Response.json({ success: true });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Masraf kaydi silinemedi.';
+    const message = error instanceof Error ? error.message : 'Masraf kaydı silinemedi.';
     return Response.json({ error: message }, { status: 500 });
   }
 }

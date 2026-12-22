@@ -32,7 +32,7 @@ export function LoginRoleSwitcher({ nextPath, errorMessage }: LoginRoleSwitcherP
         <p className="mt-1 text-sm">Büronuzun çalışma alanına erişin.</p>
       </div>
       {errorMessage ? (
-        <div className="rounded-[var(--radius-xs)] border border-[color-mix(in_srgb,var(--warning),white_62%)] bg-[color-mix(in_srgb,var(--warning),white_90%)] p-3 text-sm text-[var(--warning)]">
+        <div className="rounded-[var(--radius-xs)] border border-[color-mix(in_srgb,var(--warning),white_62%)] bg-[color-mix(in_srgb,var(--warning),var(--surface)_90%)] p-3 text-sm text-[color-mix(in_srgb,var(--warning),var(--text)_35%)]">
           {errorMessage}
         </div>
       ) : null}
@@ -75,7 +75,7 @@ export function LoginRoleSwitcher({ nextPath, errorMessage }: LoginRoleSwitcherP
           Kayıt için davet kodunu girin ve <span className="font-semibold">Kayıt Ol</span> seçeneğine geçin.
         </p>
         <div className="flex gap-2">
-          <Input
+          <Input aria-label="Davet kodu"
             value={inviteToken}
             onChange={(event) => setInviteToken(event.target.value)}
             placeholder="Davet kodu"

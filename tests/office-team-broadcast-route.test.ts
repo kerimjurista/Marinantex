@@ -58,7 +58,7 @@ describe('POST /api/office/team/broadcast', () => {
     const payload = (await response.json()) as { error?: string };
 
     expect(response.status).toBe(403);
-    expect(payload.error).toBe('Tum ofis duyurusu icin avukat yetkisi gerekir.');
+    expect(payload.error).toBe('Tüm ofis duyurusu için avukat yetkisi gerekir.');
   });
 
   it('rejects when bureau scope cannot be resolved', async () => {

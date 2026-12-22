@@ -30,7 +30,7 @@ export async function POST(request: Request) {
     .maybeSingle();
 
   if (postCheck.error || !postCheck.data) {
-    return Response.json({ error: 'Yorum yapilacak gönderi bulunamadi.' }, { status: 404 });
+    return Response.json({ error: 'Yorum yapılacak gönderi bulunamadı.' }, { status: 404 });
   }
 
   const insertResult = await admin

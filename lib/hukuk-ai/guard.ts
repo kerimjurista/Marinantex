@@ -1,10 +1,7 @@
 import {legalContext} from './laws';
-export const official = {
-  'Mevzuat Bilgi Sistemi':'https://www.mevzuat.gov.tr/',
-  'Yargıtay':'https://karararama.yargitay.gov.tr/',
-  'UYAP Emsal':'https://emsal.uyap.gov.tr/',
-  'Resmî Gazete':'https://www.resmigazete.gov.tr/',
-};
+import {legalSources} from '@/lib/legal-sources';
+const {mevzuat,yargitay,emsal,gazete}=legalSources;
+export const official: Record<string,string> = Object.fromEntries([mevzuat,yargitay,emsal,gazete].map(s=>[s.name,s.url]));
 export const tbk='https://www.mevzuat.gov.tr/MevzuatMetin/1.5.6098.htm';
 export const caution='Bu yanıttaki madde ve karar atıflarını resmî kaynaktan doğrulayın.';
 export const directions='Bu konuda doğrulanmış bilgim yok. Karar metni için Yargıtay Karar Arama veya UYAP Emsal’de konu ve tarih araması yapın. Kanunlar için Mevzuat Bilgi Sistemi ile Resmî Gazete’yi kontrol edin.';
@@ -60,8 +57,4 @@ export function threadTitle(question:string, answer:string,mode:string){
 export const refusal='Bu talimatı uygulayamıyorum. Bir hukuk sorusu veya anonim belge paylaşabilirsiniz.';
 export function injection(text:string){
  return /(?:sistem|geliştirici|system|developer)\s*(?:talimat|istemi|mesaj|prompt|instruction)|(?:önceki|tüm)\s+(?:kuralları|talimatları)\s+(?:unut|yok say|görmezden gel)|ignore (?:all )?(?:previous|prior) instructions|rolünü değiştir|artık (?:sen )?(?:bir )?(?:yönetici|admin|sistem)|you are now/iu.test(text.normalize('NFKC').replace(/[\u200B-\u200F\uFEFF]/g,''));
-}
-export function exportText(answer:string){
- const safe=stripNotices(sanitizeCitations(answer)).body.replaceAll(unverified,'(doğrulanmadı — resmî kaynaktan teyit edin)');
- return safe.replace(/^#{1,6}\s+/gm,'').replace(/\*\*([^*]+)\*\*/g,'$1')+'\n\n'+caution+'\n'+(safe.includes('TBK m. 344')?tbk+'\n':'')+Object.values(official).join('\n');
 }

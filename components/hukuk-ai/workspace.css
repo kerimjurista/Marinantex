@@ -137,7 +137,7 @@
   max-width: 100%;
   font-size: 13px;
 }
-.hai h4 {
+.hai :is(h4, .hai-h) {
   font-weight: 600;
   margin: 18px 0 6px;
 }
@@ -349,6 +349,13 @@
   background: #fff6e0;
   color: #7a4b00;
   border: 1px solid #f0c66b;
+}
+.hai-markdown .hai-cite-mark {
+  padding: 0 1px;
+  color: #7a4b00;
+}
+html[data-theme='dark-mode'] .hai-markdown .hai-cite-mark {
+  color: #f0c66b;
 }
 .hai-markdown blockquote,
 .hai-markdown pre {
@@ -961,12 +968,19 @@ html[data-reduce-motion='true'] .hai :is(.hai-nib, .hai-stroke) {
   .hai .hai-upgrade { font-size: 11px; line-height: 1.35; }
 }
 body:has(.noblerai-dialog[open]) section[aria-label="Çerez tercihleri"] {display:none}
-.hai .hai-tools :is(button,a),.hai .hai-reading-tools button {
+.hai .hai-tools > :is(button,a),.hai .hai-more-items > :is(button,a),.hai .hai-more-open,.hai .hai-tools [role='group'] > button,.hai .hai-reading-tools button {
  display:inline-flex;align-items:center;justify-content:center;min-height:36px;
  font:500 13px/1.35 var(--font-sans,system-ui);padding:7px 10px;
  border:1px solid var(--line);border-radius:10px;text-decoration:none;background:var(--surface);color:var(--text);
 }
-.hai .hai-tools :is(button,a):hover,.hai .hai-reading-tools button:hover {background:var(--wash);border-color:var(--primary)}
+.hai .hai-tools > :is(button,a):hover,.hai .hai-more-items > :is(button,a):hover,.hai .hai-tools [role='group'] > button:hover,.hai .hai-reading-tools button:hover {background:var(--wash);border-color:var(--primary)}
+.hai .hai-tools button[aria-pressed='true'],.hai .hai-side nav button[aria-pressed='true'],.hai .hai-bar button[aria-pressed='true'] {
+ background:var(--wash);color:var(--primary);border-color:var(--primary);box-shadow:inset 0 0 0 1px var(--primary);
+}
+.hai .hai-side.right ul {list-style:disc;padding-inline-start:1.2em}
+.hai .hai-side.right li a {display:inline}
+.hai .hai-reading .hai-markdown {font-size:17px;line-height:1.6}
+.hai .hai-reading .hai-markdown :is(p,ul,ol) {margin-block:6px}
 .hai .hai-bottom form .hai-formats {margin:0;white-space:normal;line-height:1.25;font-size:11px}
 .hai .hai-markdown ul {list-style:disc;padding-inline-start:1.35em}
 .hai .hai-markdown ol {list-style:decimal;padding-inline-start:1.35em}
@@ -1003,7 +1017,7 @@ body:has(.noblerai-dialog[open]) section[aria-label="Çerez tercihleri"] {displa
   border-radius: 18px;
   background: color-mix(in srgb, var(--primary) 8%, var(--surface));
 }
-.hai .hai-limit h3 {
+.hai .hai-limit h2 {
   font-size: 1.05rem;
   font-weight: 650;
 }
@@ -1050,3 +1064,54 @@ body:has(.noblerai-dialog[open]) section[aria-label="Çerez tercihleri"] {displa
   border: 1px solid var(--line);
   border-radius: 10px;
 }
+
+/* Yanıt aksiyonları: telefonda ilk üçü ve "Diğer" */
+.hai .hai-more, .hai .hai-more-items { display: contents; }
+.hai .hai-tools .hai-more-open { display: none; }
+@media (max-width: 767px) {
+  .hai .hai-tools .hai-more-open { display: inline-flex; }
+  .hai .hai-more-items { display: none; }
+  .hai .hai-more-items.is-open {
+    display: grid;
+    flex-basis: 100%;
+    gap: 4px;
+    margin-top: 4px;
+    padding: 6px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--surface);
+  }
+  .hai .hai-more-items.is-open > :is(button, a) { justify-content: flex-start; min-height: 42px; }
+  /* Üst çubuk ile sohbet başlığı en fazla iki satırdır. */
+  .lex-workspace:has(.hai:not(.hai-compact)) .app-glass-topbar > div { flex-wrap: nowrap; }
+  .lex-workspace:has(.hai:not(.hai-compact)) .app-glass-topbar h1 { white-space: nowrap; }
+}
+@media (max-width: 1024px) {
+  html[data-keyboard] .lex-workspace:has(.hai:not(.hai-compact)),
+  html[data-keyboard] .lex-workspace .app-main-content .hai.hai-full { height: var(--hai-visible); }
+  html[data-keyboard] :is(.lex-workspace:has(.hai:not(.hai-compact)) > nav.fixed, .issue-open) { display: none; }
+  html[data-keyboard] .lex-workspace .app-main-content:has(.hai:not(.hai-compact)) { padding-bottom: 0 !important; }
+  /* Küçük telefonda üst çubuk da yerini yazma alanına bırakır. */
+  html[data-keyboard='narrow'] .lex-workspace:has(.hai:not(.hai-compact)) :is(.app-glass-topbar, button[aria-controls='workspace-sidebar']) { display: none; }
+  /* Kısa alanda önce tanıtım ve notlar çekilir. */
+  html[data-keyboard] .hai :is(.hai-consent, .hai-upgrade) { display: none; }
+}
+
+/* Uyarı kutuları koyu temada krem kalmaz. */
+html[data-theme='dark-mode'] :is(.hai-failed, .hai-markdown .hai-cite-warn) {
+  border-color: color-mix(in srgb, var(--warning) 45%, var(--surface));
+  background: color-mix(in srgb, var(--warning) 14%, var(--surface));
+  color: color-mix(in srgb, var(--warning), var(--text) 35%);
+}
+html[data-theme='dark-mode'] .hai-markdown .hai-cite-ok {
+  border-color: color-mix(in srgb, var(--success) 45%, var(--surface));
+  background: color-mix(in srgb, var(--success) 14%, var(--surface));
+  color: color-mix(in srgb, var(--success), var(--text) 35%);
+}
+
+/* Yazma alanının odağı çevresindeki kutuda görünür. */
+.hai .hai-bottom form:has(textarea:focus-visible) { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* Soluk yardımcı metinler 4,5:1 karşıtlığı tutturur. */
+.hai .hai-bottom form textarea::placeholder,
+.hai .hai-grid small { color: color-mix(in srgb, var(--text) 72%, var(--surface)); opacity: 1; }

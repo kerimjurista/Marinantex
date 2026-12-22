@@ -1,3 +1,4 @@
+import { useReturnFocus } from '@/components/ui/workspace-dialog';
 import { useEffect, useRef, useState } from 'react';
 
 export function Permission({
@@ -16,6 +17,7 @@ export function Permission({
   initial: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  useReturnFocus();
   const [allow, setAllow] = useState(initial);
   useEffect(() => {
     dialog.current?.showModal();
@@ -38,7 +40,7 @@ export function Permission({
       <p>
         {visitor
           ? 'Misafir sohbetiniz sayfadan ayrılınca silinir.'
-          : 'Sohbet ve belge metinleri hesabınıza kaydedilir. Saklama süresi henüz belirlenmedi. Geçmişten silebilirsiniz.'}{' '}
+          : 'Sohbet ve belge metinleri hesabınıza kaydedilir. Geçmişten silebilirsiniz.'}{' '}
         <a className="underline" href="/bilgi#kvkk" target="_blank" rel="noreferrer">
           Veri işleme ve silme talebi
         </a>
@@ -69,6 +71,7 @@ export function Permission({
 
 export function PdfEditor({ initial, close }: { initial: string; close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  useReturnFocus();
   const [title, setTitle] = useState('Noblerai');
   const [text, setText] = useState(() =>
     initial

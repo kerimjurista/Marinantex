@@ -1,6 +1,7 @@
 ﻿'use client';
 import { displayPortalText } from '@/lib/portal/display-text';
 import { WorkspaceDialog } from '@/components/ui/workspace-dialog';
+import { useFieldErrors } from '@/components/ui/field-errors';
 
 
 import { Suspense, useEffect, useRef, useState } from 'react';
@@ -10,11 +11,11 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { formatDateTR, istanbulDate } from '@/lib/date';
+import { formatDateTR, istanbulDate, relativeDayTR } from '@/lib/date';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
-import { fetchDashboardCases } from '@/lib/queries';
+import { fetchDashboardCases, type DashboardCaseStats } from '@/lib/queries';
 import type { CaseStatus } from '@/types';
 
 type CaseNoteItem = {
@@ -151,7 +152,9 @@ function CasesPageContent() {
 
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | CaseStatus>('all');
-  const [quickView, setQuickView] = useState<'all' | 'open' | 'active' | 'updated_this_week' | 'high_risk'>('all');
+  const [quickView, setQuickView] = useState<'all' | 'open' | 'active' | 'updated_this_week' | 'high_risk'>(
+    () => (searchParams?.get('view') === 'high_risk' ? 'high_risk' : 'all'),
+  );
   const [sortBy, setSortBy] = useState<'updated_desc' | 'updated_asc' | 'title_asc'>('updated_desc');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
@@ -193,6 +196,7 @@ function CasesPageContent() {
   const [createCaseModalOpen, setCreateCaseModalOpen] = useState(false);
   const [createCaseStep, setCreateCaseStep] = useState<1 | 2 | 3>(1);
   const [titleError, setTitleError] = useState(false);
+  const problems = useFieldErrors();
   function invalidTitle() {
     setCreateCaseStep(1);
     setTitleError(true);
@@ -316,15 +320,12 @@ function CasesPageContent() {
   });
 
   const filteredCases = data?.items ?? [];
-  const stats = data?.stats ?? { total: 0, open: 0, inProgress: 0, closed: 0, archived: 0 };
+  const stats: DashboardCaseStats = data?.stats ?? { total: 0, open: 0, inProgress: 0, closed: 0, archived: 0 };
   const pagination = data?.pagination ?? { page: 1, pageSize, total: 0, totalPages: 1 };
 
   const allFilteredSelected = filteredCases.some(item=>!item.inTrash) && filteredCases.every((item) => item.inTrash||selectedCaseIds.includes(item.id));
   const taskCaseOptions = filteredCases.map((item) => ({ id: item.id, title: item.title }));
   const resolvedTaskCaseId = taskModal?.mode === 'single' ? taskModal.caseId ?? '' : taskCaseId;
-  const canSubmitTask =
-    taskTitle.trim().length >= 3 &&
-    (taskModal?.mode === 'bulk' ? selectedCaseIds.length > 0 : resolvedTaskCaseId.length > 0);
 
   function resetTaskDraft(options?: { assigneeId?: string; mode?: TaskEntryMode }) {
     setTaskEntryMode(options?.mode ?? 'quick');
@@ -571,15 +572,13 @@ function CasesPageContent() {
   }
 
   async function submitTask() {
-    if (!taskModal || taskTitle.trim().length < 3) {
-      setActionMessage('Görev başlangıcı en az 3 karakter olmalı.');
-      return;
-    }
-
-    if (taskModal.mode !== 'bulk' && !resolvedTaskCaseId) {
-      setActionMessage('Görev için dosya seçimi zorunludur.');
-      return;
-    }
+    if (!taskModal) return;
+    if (
+      problems.check({
+        taskCase: taskModal.mode !== 'bulk' && !resolvedTaskCaseId && 'Görev için dosya seçimi zorunludur.',
+        taskTitle: taskTitle.trim().length < 3 && 'Görev başlığı en az 3 karakter olmalı.',
+      })
+    ) return;
 
     if (taskModal.mode === 'bulk' && selectedCaseIds.length === 0) {
       setActionMessage('Toplu görev için önce en az bir dosya seçin.');
@@ -650,7 +649,7 @@ function CasesPageContent() {
           ? `${payload.createdCount ?? selectedCaseIds.length} dosya için görev oluşturuldu.`
           : 'Dosya için görev oluşturuldu.'
       );
-      setActionLink({ href: '/dashboard/tasks', label: 'Görevler sayfasina git' });
+      setActionLink({ href: '/dashboard/tasks', label: 'Görevler sayfasına git' });
       setTaskModal(null);
       resetTaskDraft({ assigneeId: getPreferredTaskAssigneeId(), mode: 'quick' });
       if (taskModal.mode === 'bulk') {
@@ -670,10 +669,7 @@ function CasesPageContent() {
       return;
     }
 
-    if (createInitialTask && initialTaskTitle.trim().length < 3) {
-      setActionMessage('İlk görev başlığı en az 3 karakter olmalı.');
-      return;
-    }
+    if (problems.check({ initialTask: createInitialTask && initialTaskTitle.trim().length < 3 && 'İlk görev başlığı en az 3 karakter olmalı.' })) return;
 
     setIsApplyingAction(true);
     setActionMessage(null);
@@ -808,20 +804,13 @@ function CasesPageContent() {
   }
 
   async function submitClientInviteFromCases() {
-    if (clientInviteFullName.trim().length < 3) {
-      setActionMessage('Müvekkil adı en az 3 karakter olmalı.');
-      return;
-    }
-
-    if (clientInviteEmail.trim().length < 5) {
-      setActionMessage('Müvekkil daveti için geçerli e-posta girin.');
-      return;
-    }
-
-    if (!isClientInviteUsernameValid) {
-      setActionMessage('Kullanıcı adı sadece a-z, 0-9, . ve _ içerebilir; girildiyse en az 3 karakter olmalı.');
-      return;
-    }
+    if (
+      problems.check({
+        inviteName: clientInviteFullName.trim().length < 3 && 'Müvekkil adı en az 3 karakter olmalı.',
+        inviteEmail: clientInviteEmail.trim().length < 5 && 'Müvekkil daveti için geçerli e-posta girin.',
+        inviteUsername: !isClientInviteUsernameValid && 'Kullanıcı adı sadece a-z, 0-9, . ve _ içerebilir; girildiyse en az 3 karakter olmalı.',
+      })
+    ) return;
 
     setIsApplyingAction(true);
     setActionMessage(null);
@@ -861,10 +850,8 @@ function CasesPageContent() {
   }
 
   async function submitQuickNote() {
-    if (!noteModalCase || noteText.trim().length < 3) {
-      setActionMessage('Not metni en az 3 karakter olmalı.');
-      return;
-    }
+    if (!noteModalCase) return;
+    if (problems.check({ note: noteText.trim().length < 3 && 'Not metni en az 3 karakter olmalı.' })) return;
 
     setIsApplyingAction(true);
     setActionMessage(null);
@@ -1051,11 +1038,12 @@ function CasesPageContent() {
             <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
               <p className="text-xs text-slate-600">Kapalı / Arşiv</p>
               <p className="text-xl font-semibold text-slate-900">{isLoading ? '...' : stats.closed + stats.archived}</p>
+              {!isLoading && !!stats.trashed && <p className="text-xs text-slate-600">+ {stats.trashed} çöp kutusunda</p>}
             </div>
           </div>
 
           <div className="grid gap-3 md:grid-cols-[1fr_15rem]">
-            <Input
+            <Input aria-label="Dosya veya müvekkil adına göre ara"
               placeholder="Dosya veya müvekkil adına göre ara"
               value={query}
               onChange={(event) => {
@@ -1161,10 +1149,10 @@ function CasesPageContent() {
           ) : (
             <>
               <div className="overflow-x-auto rounded-md border border-border">
-                <table className="min-w-full text-sm">
+                <table className="card-table min-w-full text-sm">
                   <thead className="bg-slate-50 text-left">
                     <tr>
-                      <th className="px-4 py-3">
+                      <th className="card-select-all px-4 py-3">
                         <input type="checkbox" aria-label="Filtrelenen tüm dosyaları seç" checked={allFilteredSelected} onChange={toggleSelectAllFiltered} />
                       </th>
                       <th className="px-4 py-3">Dosya Adı</th>
@@ -1178,14 +1166,14 @@ function CasesPageContent() {
                   <tbody>
                     {filteredCases.length === 0 ? (
                       <tr>
-                        <td colSpan={7} className="px-4 py-8 text-center text-sm text-slate-500">
+                        <td colSpan={6} className="px-4 py-8 text-center text-sm text-slate-500">
                           Filtreye uygun dosya bulunamadı. <button type="button" className="underline" onClick={()=>setCreateCaseModalOpen(true)}>Dosya ekle</button>
                         </td>
                       </tr>
                     ) : (
                       filteredCases.map((item) => (
                         <tr key={item.id} className="border-t border-border hover:bg-slate-50/60">
-                          <td className="px-4 py-3">
+                          <td className="card-check px-4 py-3">
                             <input
                               type="checkbox"
                               disabled={item.inTrash} aria-label={item.title + " dosyasını seç"} checked={selectedCaseIds.includes(item.id)}
@@ -1208,7 +1196,7 @@ function CasesPageContent() {
                               ) : null}
                             </div>
                           </td>
-                          <td className="px-4 py-3">
+                          <td data-label="Müvekkil" className="px-4 py-3">
                             {item.clients && item.clients.length > 0 ? (
                               <div className="flex flex-wrap gap-1">
                                 {item.clients.map((client) => (
@@ -1225,18 +1213,18 @@ function CasesPageContent() {
                               item.clientName || "Müvekkil atanmadı"
                             )}
                           </td>
-                          <td className="px-4 py-3">
+                          <td data-label="Durum" className="card-auto px-4 py-3">
                             <Badge variant={getStatusVariant(item.status)}>{getStatusLabel(item.status)}</Badge>
                           </td>
-                          <td className="px-4 py-3">
-                            {formatDateTR(item.updatedAt)}
+                          <td data-label="Son güncelleme" className="card-auto px-4 py-3">
+                            <time className="whitespace-nowrap" dateTime={item.updatedAt} title={formatDateTR(item.updatedAt)} suppressHydrationWarning>{relativeDayTR(item.updatedAt)}</time>
                           </td>
                           <td className="px-4 py-3">
-                            <div className="flex flex-wrap gap-1">
+                            <div className="flex flex-wrap gap-1 xl:min-w-[12.5rem]">
                               {item.inTrash?<Link href={('/dashboard/cases/'+item.id) as Route}>Çöp kutusunda · Ayrıntılar</Link>:<>{item.status === 'closed' ? (
                                 <Button type="button" size="sm" variant="outline" disabled={isApplyingAction || isFetching}
                                   onClick={() => applyStatusUpdate([item.id], 'open')}>Yeniden aç</Button>
-                              ) : <><Button
+                              ) : <>{item.status !== 'in_progress' && <Button
                                 type="button"
                                 size="sm"
                                 variant="outline"
@@ -1244,7 +1232,7 @@ function CasesPageContent() {
                                 onClick={() => applyStatusUpdate([item.id], 'in_progress')}
                               >
                                 İlerlet
-                              </Button>
+                              </Button>}
                               <Button
                                 type="button"
                                 size="sm"
@@ -1297,7 +1285,7 @@ function CasesPageContent() {
                   Sayfa {pagination.page} / {pagination.totalPages} · Toplam {pagination.total} kayıt
                 </div>
                 <div className="flex items-center gap-2">
-                  <select
+                  <select aria-label="Sayfa başına kayıt"
                     value={pageSize}
                     onChange={(event) => {
                       setPageSize(Number(event.target.value));
@@ -1337,21 +1325,23 @@ function CasesPageContent() {
       {noteModalCase ? (
         <WorkspaceDialog label="Hızlı not" close={() => setNoteModalCase(null)} busy={isApplyingAction}>
           <div className="w-full max-w-lg rounded-xl border border-slate-200 bg-white p-4 shadow-xl">
-            <h3 className="text-base font-semibold text-slate-900">Hızlı Not Ekle</h3>
+            <h2 className="text-base font-semibold text-slate-900">Hızlı Not Ekle</h2>
             <p className="mt-1 text-sm text-slate-600">{noteModalCase.title}</p>
 
-            <textarea
+            <textarea aria-label="Not metni" {...problems.field('note')}
               value={noteText}
               onChange={(event) => setNoteText(event.target.value)}
               placeholder="Dosya için kısa notunuzu yazın..."
               className="mt-3 min-h-28 w-full rounded-md border border-input bg-white px-3 py-2 text-sm"
             />
+            {problems.message('note')}
 
             <label className="mt-2 flex items-center gap-2 text-sm text-slate-700">
               <input type="checkbox" checked={notePublic} onChange={(event) => setNotePublic(event.target.checked)} />
               Müvekkile görünür not olarak işaretle
             </label>
 
+            {actionMessage ? <p role="alert" className="field-error mt-3 text-sm">{actionMessage}</p> : null}
             <div className="sticky bottom-0 z-10 mt-4 flex flex-wrap justify-end gap-2 border-t bg-white py-3">
               <Button
                 type="button"
@@ -1364,7 +1354,7 @@ function CasesPageContent() {
               >
                 Vazgeç
               </Button>
-              <Button type="button" disabled={isApplyingAction || noteText.trim().length < 3} onClick={submitQuickNote}>
+              <Button type="button" disabled={isApplyingAction} onClick={submitQuickNote}>
                 Kaydet
               </Button>
             </div>
@@ -1398,7 +1388,7 @@ function CasesPageContent() {
       {createCaseModalOpen ? (
         <WorkspaceDialog label="Gelişmiş dosya ekle" close={() => setCreateCaseModalOpen(false)} busy={isApplyingAction}>
           <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-xl border border-slate-200 bg-white p-4 shadow-xl">
-            <h3 className="text-base font-semibold text-slate-900">Gelişmiş Dosya Ekle</h3>
+            <h2 className="text-base font-semibold text-slate-900">Gelişmiş Dosya Ekle</h2>
             <p className="mt-1 text-sm text-slate-600">Başlık, durum, atama ve onay adımlarıyla yeni dosya oluşturun.</p>
 
             <div className="mt-3 grid grid-cols-3 gap-2">
@@ -1481,20 +1471,20 @@ function CasesPageContent() {
                     <Input
                       id="new-case-title"
                       aria-invalid={titleError && newCaseTitle.trim().length < 3}
-                      aria-describedby="new-case-title-error"
+                      aria-describedby={titleError ? 'new-case-title-error' : undefined}
                       value={newCaseTitle}
                       onChange={(event) => setNewCaseTitle(event.target.value)}
                       placeholder="Örn. İş hukuku davası"
                     />
-                    <p id="new-case-title-error" aria-live="polite" className="text-sm text-[var(--error)]">
+                    <p id="new-case-title-error" role="alert" className="field-error text-sm">
                       {titleError && newCaseTitle.trim().length < 3 && 'Dosya başlığı en az 3 karakter olmalı.'}
                     </p>
                   </div>
 
                   <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
                     <div>
-                      <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Etiket (Opsiyonel)</label>
-                      <Input
+                      <label htmlFor="new-case-tag" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Etiket (Opsiyonel)</label>
+                      <Input id="new-case-tag"
                         value={newCaseTag}
                         onChange={(event) => setNewCaseTag(event.target.value)}
                         placeholder="Örn: İş Hukuku"
@@ -1511,8 +1501,8 @@ function CasesPageContent() {
                   </div>
 
                   <div>
-                    <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Durum</label>
-                    <select
+                    <label htmlFor="new-case-status" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Durum</label>
+                    <select id="new-case-status"
                       value={newCaseStatus}
                       onChange={(event) => setNewCaseStatus(event.target.value as CaseStatus)}
                       className="h-10 w-full rounded-md border border-input bg-white px-3 text-sm"
@@ -1530,8 +1520,8 @@ function CasesPageContent() {
                 <div className="space-y-3">
                   <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
                     <div>
-                      <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Avukat</label>
-                      <select
+                      <label htmlFor="new-case-lawyer-id" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Avukat</label>
+                      <select id="new-case-lawyer-id"
                         value={newCaseLawyerId}
                         onChange={(event) => setNewCaseLawyerId(event.target.value)}
                         className="h-10 w-full rounded-md border border-input bg-white px-3 text-sm"
@@ -1546,8 +1536,8 @@ function CasesPageContent() {
                     </div>
 
                     <div>
-                      <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Müvekkil Ara / Seç</label>
-                      <Input
+                      <label htmlFor="client-search" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Müvekkil Ara / Seç</label>
+                      <Input id="client-search"
                         value={clientSearch}
                         onChange={(event) => setClientSearch(event.target.value)}
                         placeholder="Ad soyad, kullanıcı adı veya e-posta"
@@ -1628,29 +1618,31 @@ function CasesPageContent() {
                     {clientInviteFormOpen ? (
                       <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
                         <div className="md:col-span-2">
-                          <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Ad Soyad</label>
-                          <Input value={clientInviteFullName} onChange={(event) => setClientInviteFullName(event.target.value)} placeholder="Örn: Ahmet Yılmaz" />
+                          <label htmlFor="client-invite-full-name" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Ad Soyad</label>
+                          <Input id="client-invite-full-name" {...problems.field('inviteName')} value={clientInviteFullName} onChange={(event) => setClientInviteFullName(event.target.value)} placeholder="Örn: Ahmet Yılmaz" />
+                          {problems.message('inviteName')}
                         </div>
                         <div>
-                          <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">E-Posta</label>
-                          <Input value={clientInviteEmail} onChange={(event) => setClientInviteEmail(event.target.value)} placeholder="ornek@domain.com" />
+                          <label htmlFor="client-invite-email" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">E-Posta</label>
+                          <Input id="client-invite-email" {...problems.field('inviteEmail')} value={clientInviteEmail} onChange={(event) => setClientInviteEmail(event.target.value)} placeholder="ornek@domain.com" />
+                          {problems.message('inviteEmail')}
                         </div>
                         <div>
-                          <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Kullanıcı Adı (Opsiyonel)</label>
-                          <Input
+                          <label htmlFor="client-invite-username" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Kullanıcı Adı (Opsiyonel)</label>
+                          <Input id="client-invite-username" {...problems.field('inviteUsername')}
                             value={clientInviteUsername}
                             onChange={(event) => setClientInviteUsername(event.target.value.toLowerCase())}
                             placeholder="ahmety"
                           />
-                          {isClientInviteUsernameProvided && !isClientInviteUsernameValid ? (
+                          {problems.message('inviteUsername') ?? (isClientInviteUsernameProvided && !isClientInviteUsernameValid ? (
                             <p className="mt-1 text-xs text-orange-600">Sadece a-z, 0-9, . ve _ kullanın; minimum 3 karakter.</p>
-                          ) : null}
+                          ) : null)}
                         </div>
                         <div className="md:col-span-2 flex justify-end">
                           <Button
                             type="button"
                             size="sm"
-                            disabled={isApplyingAction || clientInviteFullName.trim().length < 3 || clientInviteEmail.trim().length < 5 || !isClientInviteUsernameValid}
+                            disabled={isApplyingAction}
                             onClick={submitClientInviteFromCases}
                           >
                             Müvekkil Daveti Oluştur
@@ -1668,29 +1660,29 @@ function CasesPageContent() {
 
                     <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
                       <div>
-                        <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Ad Soyad</label>
-                        <Input value={clientDetailFullName} onChange={(event) => setClientDetailFullName(event.target.value)} placeholder="Örn: Ayşe Kaya" />
+                        <label htmlFor="client-detail-full-name" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Ad Soyad</label>
+                        <Input id="client-detail-full-name" value={clientDetailFullName} onChange={(event) => setClientDetailFullName(event.target.value)} placeholder="Örn: Ayşe Kaya" />
                       </div>
 
                       <div>
-                        <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">İletişim Kişisi</label>
-                        <Input value={clientDetailContactName} onChange={(event) => setClientDetailContactName(event.target.value)} placeholder="Örn: Ali Kaya" />
+                        <label htmlFor="client-detail-contact-name" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">İletişim Kişisi</label>
+                        <Input id="client-detail-contact-name" value={clientDetailContactName} onChange={(event) => setClientDetailContactName(event.target.value)} placeholder="Örn: Ali Kaya" />
                       </div>
                       <div>
-                        <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">E-Posta</label>
-                        <Input value={clientDetailEmail} onChange={(event) => setClientDetailEmail(event.target.value)} placeholder="ornek@domain.com" />
+                        <label htmlFor="client-detail-email" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">E-Posta</label>
+                        <Input id="client-detail-email" value={clientDetailEmail} onChange={(event) => setClientDetailEmail(event.target.value)} placeholder="ornek@domain.com" />
                       </div>
                       <div>
-                        <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Telefon</label>
-                        <Input value={clientDetailPhone} onChange={(event) => setClientDetailPhone(event.target.value)} placeholder="Örn: 05xx xxx xx xx" />
+                        <label htmlFor="client-detail-phone" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Telefon</label>
+                        <Input id="client-detail-phone" value={clientDetailPhone} onChange={(event) => setClientDetailPhone(event.target.value)} placeholder="Örn: 05xx xxx xx xx" />
                       </div>
                       <div>
-                        <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Dosya No</label>
-                        <Input value={clientDetailFileNo} onChange={(event) => setClientDetailFileNo(event.target.value)} placeholder="Örn: 2026/145" />
+                        <label htmlFor="client-detail-file-no" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Dosya No</label>
+                        <Input id="client-detail-file-no" value={clientDetailFileNo} onChange={(event) => setClientDetailFileNo(event.target.value)} placeholder="Örn: 2026/145" />
                       </div>
                       <div>
-                        <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Taraf Tipi</label>
-                        <select
+                        <label htmlFor="client-detail-party-type" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Taraf Tipi</label>
+                        <select id="client-detail-party-type"
                           value={clientDetailPartyType}
                           onChange={(event) => setClientDetailPartyType(event.target.value as '' | 'plaintiff' | 'defendant' | 'consultant')}
                           className="h-10 w-full rounded-md border border-input bg-white px-3 text-sm"
@@ -1753,12 +1745,13 @@ function CasesPageContent() {
                     {createInitialTask ? (
                       <div className="mt-3 grid grid-cols-1 gap-2 md:grid-cols-2">
                         <div className="md:col-span-2">
-                          <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">İlk Görev Başlığı</label>
-                          <Input value={initialTaskTitle} onChange={(event) => setInitialTaskTitle(event.target.value)} />
+                          <label htmlFor="initial-task-title" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">İlk Görev Başlığı</label>
+                          <Input id="initial-task-title" {...problems.field('initialTask')} value={initialTaskTitle} onChange={(event) => setInitialTaskTitle(event.target.value)} />
+                          {problems.message('initialTask')}
                         </div>
                         <div>
-                          <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Öncelik</label>
-                          <select
+                          <label htmlFor="initial-task-priority" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Öncelik</label>
+                          <select id="initial-task-priority"
                             value={initialTaskPriority}
                             onChange={(event) => setInitialTaskPriority(event.target.value as 'low' | 'normal' | 'high')}
                             className="h-10 w-full rounded-md border border-input bg-white px-3 text-sm"
@@ -1769,8 +1762,8 @@ function CasesPageContent() {
                           </select>
                         </div>
                         <div>
-                          <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Atanan</label>
-                          <select
+                          <label htmlFor="initial-task-assigned-to" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Atanan</label>
+                          <select id="initial-task-assigned-to"
                             value={initialTaskAssignedTo}
                             onChange={(event) => setInitialTaskAssignedTo(event.target.value)}
                             className="h-10 w-full rounded-md border border-input bg-white px-3 text-sm"
@@ -1784,8 +1777,8 @@ function CasesPageContent() {
                           </select>
                         </div>
                         <div className="md:col-span-2">
-                          <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Bitiş Tarihi</label>
-                          <Input type="datetime-local" value={initialTaskDueAt} onChange={(event) => setInitialTaskDueAt(event.target.value)} />
+                          <label htmlFor="initial-task-due-at" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Bitiş Tarihi</label>
+                          <Input id="initial-task-due-at" type="datetime-local" value={initialTaskDueAt} onChange={(event) => setInitialTaskDueAt(event.target.value)} />
                         </div>
                       </div>
                     ) : null}
@@ -1794,6 +1787,7 @@ function CasesPageContent() {
               ) : null}
             </div>
 
+            {actionMessage ? <p role="alert" className="field-error mt-3 text-sm">{actionMessage}</p> : null}
             <div className="sticky bottom-0 z-10 mt-4 flex flex-wrap justify-between gap-2 border-t bg-white py-3">
               <div className="flex gap-2">
                 {createCaseStep > 1 ? (
@@ -1866,9 +1860,9 @@ function CasesPageContent() {
       {taskModal ? (
         <WorkspaceDialog label="Görev ekle" close={() => setTaskModal(null)} busy={isApplyingAction}>
           <div className="w-full max-w-4xl rounded-xl border border-slate-200 bg-white p-4 shadow-xl">
-            <h3 className="text-base font-semibold text-slate-900">
+            <h2 className="text-base font-semibold text-slate-900">
               {taskModal.mode === 'bulk' ? 'Toplu Görev Aç' : taskModal.mode === 'general' ? 'Görev Ekle' : 'Dosya Görevi Oluştur'}
-            </h3>
+            </h2>
             <p className="mt-1 text-sm text-slate-600">
               {taskModal.mode === 'bulk'
                 ? `${selectedCaseIds.length} seçili dosya için görev oluşturulacak.`
@@ -1921,8 +1915,8 @@ function CasesPageContent() {
 
               {taskModal.mode === 'general' ? (
                 <div>
-                  <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Bağlı Dosya / Dava</label>
-                  <select
+                  <label htmlFor="task-case-id" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Bağlı Dosya / Dava</label>
+                  <select id="task-case-id" {...problems.field('taskCase')}
                     value={taskCaseId}
                     onChange={(event) => {
                       const nextCaseId = event.target.value;
@@ -1944,6 +1938,7 @@ function CasesPageContent() {
                       </option>
                     ))}
                   </select>
+                  {problems.message('taskCase')}
                   {taskCaseOptions.length === 0 ? (
                     <p className="mt-1 text-xs text-orange-600">Dosya listesi boş görünüyor. Önce filtreleri gevşetip tekrar deneyin.</p>
                   ) : null}
@@ -1978,14 +1973,15 @@ function CasesPageContent() {
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Görev Başlığı</label>
-                <Input value={taskTitle} onChange={(event) => setTaskTitle(event.target.value)} placeholder="Örn: Dava dilekçesi hazırla" />
+                <label htmlFor="task-title" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Görev Başlığı</label>
+                <Input id="task-title" {...problems.field('taskTitle')} value={taskTitle} onChange={(event) => setTaskTitle(event.target.value)} placeholder="Örn: Dava dilekçesi hazırla" />
+                {problems.message('taskTitle')}
               </div>
 
               <div className="grid grid-cols-1 gap-2 md:grid-cols-4">
                 <div>
-                  <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Öncelik</label>
-                  <select
+                  <label htmlFor="task-priority" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Öncelik</label>
+                  <select id="task-priority"
                     value={taskPriority}
                     onChange={(event) => setTaskPriority(event.target.value as 'low' | 'normal' | 'high')}
                     className="h-10 w-full rounded-md border border-input bg-white px-3 text-sm"
@@ -1997,8 +1993,8 @@ function CasesPageContent() {
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Sorumlu</label>
-                  <select
+                  <label htmlFor="task-assigned-to" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Sorumlu</label>
+                  <select id="task-assigned-to"
                     value={taskAssignedTo}
                     onChange={(event) => setTaskAssignedTo(event.target.value)}
                     className="h-10 w-full rounded-md border border-input bg-white px-3 text-sm"
@@ -2013,8 +2009,8 @@ function CasesPageContent() {
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Yasal Tarih Türü</label>
-                  <select
+                  <label htmlFor="task-deadline-type" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Yasal Tarih Türü</label>
+                  <select id="task-deadline-type"
                     value={taskDeadlineType}
                     onChange={(event) => setTaskDeadlineType(event.target.value as TaskDeadlineType)}
                     className="h-10 w-full rounded-md border border-input bg-white px-3 text-sm"
@@ -2028,8 +2024,8 @@ function CasesPageContent() {
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Son Tarih / Termin</label>
-                  <Input type="datetime-local" value={taskDueAt} onChange={(event) => setTaskDueAt(event.target.value)} />
+                  <label htmlFor="task-due-at" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Son Tarih / Termin</label>
+                  <Input id="task-due-at" type="datetime-local" value={taskDueAt} onChange={(event) => setTaskDueAt(event.target.value)} />
                 </div>
               </div>
 
@@ -2037,8 +2033,8 @@ function CasesPageContent() {
                 <>
                   <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
                     <div>
-                      <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Görev Tipi</label>
-                      <select
+                      <label htmlFor="task-type" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Görev Tipi</label>
+                      <select id="task-type"
                         value={taskType}
                         onChange={(event) => setTaskType(event.target.value as TaskType)}
                         className="h-10 w-full rounded-md border border-input bg-white px-3 text-sm"
@@ -2051,8 +2047,8 @@ function CasesPageContent() {
                       </select>
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Risk Seviyesi</label>
-                      <select
+                      <label htmlFor="task-risk-level" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Risk Seviyesi</label>
+                      <select id="task-risk-level"
                         value={taskRiskLevel}
                         onChange={(event) => setTaskRiskLevel(event.target.value as TaskRiskLevel)}
                         className="h-10 w-full rounded-md border border-input bg-white px-3 text-sm"
@@ -2063,8 +2059,8 @@ function CasesPageContent() {
                       </select>
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Gizlilik</label>
-                      <select
+                      <label htmlFor="task-confidentiality" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Gizlilik</label>
+                      <select id="task-confidentiality"
                         value={taskConfidentiality}
                         onChange={(event) => setTaskConfidentiality(event.target.value as TaskConfidentiality)}
                         className="h-10 w-full rounded-md border border-input bg-white px-3 text-sm"
@@ -2077,23 +2073,23 @@ function CasesPageContent() {
 
                   <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
                     <div>
-                      <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Mahkeme</label>
-                      <Input value={taskCourt} onChange={(event) => setTaskCourt(event.target.value)} placeholder="Örn: İstanbul 4. Asliye Hukuk" />
+                      <label htmlFor="task-court" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Mahkeme</label>
+                      <Input id="task-court" value={taskCourt} onChange={(event) => setTaskCourt(event.target.value)} placeholder="Örn: İstanbul 4. Asliye Hukuk" />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Dosya No</label>
-                      <Input value={taskCourtFileNo} onChange={(event) => setTaskCourtFileNo(event.target.value)} placeholder="Örn: 2025/217 E." />
+                      <label htmlFor="task-court-file-no" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Dosya No</label>
+                      <Input id="task-court-file-no" value={taskCourtFileNo} onChange={(event) => setTaskCourtFileNo(event.target.value)} placeholder="Örn: 2025/217 E." />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Karşı Taraf</label>
-                      <Input value={taskOpponent} onChange={(event) => setTaskOpponent(event.target.value)} placeholder="Örn: ABC A.Ş." />
+                      <label htmlFor="task-opponent" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Karşı Taraf</label>
+                      <Input id="task-opponent" value={taskOpponent} onChange={(event) => setTaskOpponent(event.target.value)} placeholder="Örn: ABC A.Ş." />
                     </div>
                   </div>
 
                   <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
                     <div>
-                      <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Açıklama</label>
-                      <textarea
+                      <label htmlFor="task-description" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Açıklama</label>
+                      <textarea id="task-description"
                         value={taskDescription}
                         onChange={(event) => setTaskDescription(event.target.value)}
                         className="min-h-24 w-full rounded-md border border-input bg-white px-3 py-2 text-sm"
@@ -2101,8 +2097,8 @@ function CasesPageContent() {
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">İlgili Not / Konuşma / Delil Referansları</label>
-                      <textarea
+                      <label htmlFor="task-reference-input" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">İlgili Not / Konuşma / Delil Referansları</label>
+                      <textarea id="task-reference-input"
                         value={taskReferenceInput}
                         onChange={(event) => setTaskReferenceInput(event.target.value)}
                         className="min-h-24 w-full rounded-md border border-input bg-white px-3 py-2 text-sm"
@@ -2112,8 +2108,8 @@ function CasesPageContent() {
                   </div>
 
                   <div>
-                    <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Ek Açıklama / Belge Notu</label>
-                    <textarea
+                    <label htmlFor="task-attachment-notes" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Ek Açıklama / Belge Notu</label>
+                    <textarea id="task-attachment-notes"
                       value={taskAttachmentNotes}
                       onChange={(event) => setTaskAttachmentNotes(event.target.value)}
                       className="min-h-20 w-full rounded-md border border-input bg-white px-3 py-2 text-sm"
@@ -2179,6 +2175,7 @@ function CasesPageContent() {
               ) : null}
             </div>
 
+            {actionMessage ? <p role="alert" className="field-error mt-3 text-sm">{actionMessage}</p> : null}
             <div className="sticky bottom-0 z-10 mt-4 flex flex-wrap justify-end gap-2 border-t bg-white py-3">
               <Button
                 type="button"
@@ -2190,7 +2187,7 @@ function CasesPageContent() {
               >
                 Vazgeç
               </Button>
-              <Button type="button" disabled={isApplyingAction || !canSubmitTask} onClick={submitTask}>
+              <Button type="button" disabled={isApplyingAction} onClick={submitTask}>
                 Görev Oluştur
               </Button>
             </div>

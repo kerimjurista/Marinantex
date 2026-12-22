@@ -7,6 +7,7 @@ import { DashboardHeader } from '@/components/layout/dashboard-header';
 import { DashboardSidebar } from '@/components/layout/dashboard-sidebar';
 
 import { CommandPalette } from '@/components/ui/command-palette';
+import { cn } from '@/lib/utils';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -34,6 +35,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   return (
     <div className="app-glass-shell lex-workspace flex min-h-screen">
+      <a href="#icerik" className="skip-link">İçeriğe geç</a>
       {/* Global Ctrl+K command palette — tüm dashboard sayfalarında aktif */}
       <CommandPalette />
 
@@ -41,15 +43,15 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <DashboardSidebar />
       </Suspense>
 
-      <div className="app-main-pane max-md:pt-14 flex min-w-0 flex-1 flex-col">
+      <div className={cn('app-main-pane flex min-w-0 flex-1 flex-col', isImmersiveRoute && 'max-md:pt-14')}>
         {isImmersiveRoute ? (
-          <main className="app-main-content flex min-h-0 flex-1 p-0">
+          <main id="icerik" tabIndex={-1} className="app-main-content flex min-h-0 flex-1 p-0">
             <div className="h-full min-h-0 w-full">{children}</div>
           </main>
         ) : (
           <>
             <DashboardHeader />
-            <main className="app-main-content min-w-0 flex-1 space-y-6 p-3 sm:p-4 md:p-6 lg:p-7 !pb-28">
+            <main id="icerik" tabIndex={-1} className="app-main-content min-w-0 flex-1 space-y-6 p-3 sm:p-4 md:p-6 lg:p-7 !pb-28">
               <div className="mx-auto w-full max-w-[1400px]">
                 <RecordContent>{children}</RecordContent>
               </div>
@@ -57,7 +59,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </>
         )}
       </div>
-      {!isImmersiveRoute&&<nav aria-label="Hızlı gezinme" className="fixed inset-x-0 bottom-0 z-20 flex justify-around border-t bg-[var(--surface)] py-3 text-xs md:hidden print:hidden">
+      {!isImmersiveRoute&&<nav aria-label="Hızlı gezinme" className="quick-nav fixed inset-x-0 bottom-0 z-20 flex justify-around border-t bg-[var(--surface)] py-3 pr-24 text-xs md:hidden print:hidden">
         <a href="/dashboard">Özet</a><a href="/dashboard/calendar">Takvim</a><a href="/dashboard/tasks">Görevler</a><a href="/tools/hukuk-ai">Noblerai</a>
       </nav>}
     </div>

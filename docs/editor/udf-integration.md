@@ -10,6 +10,28 @@ This integration adds three new actions to the existing `editor` page:
 
 The editor core model is unchanged. UDF support is implemented as a separate adapter layer.
 
+A separate page, `/tools/udf` (`components/tools/udf-workspace.tsx`), opens and writes UDF files, converts them to PDF in the browser and saves them to a case.
+
+## File format
+
+A UYAP `.udf` file is a ZIP archive. `content.xml` has a `template` root:
+
+- `content`: the whole text in one CDATA block. Order is header, body, footer, and every paragraph ends with `\n`.
+- `elements`: paragraphs, tables, `header` and `footer`. Runs point into the text with `startOffset` and `length`.
+- UYAP Editör draws the page number in the middle of the footer's own text line, not below it. `placeBesidePageNumber` therefore moves our footer text to the left with `RightIndent`. A numbered footer that came from a file is left as it is.
+- `properties/pageFormat`: page margins in points.
+- `styles`: named styles that runs and paragraphs inherit through `resolver`.
+- `sign.sgn`, when present, is the electronic signature. Signed files open read-only, and an edited copy is unsigned.
+
+UYAP compresses entries and writes their sizes after the data, so `openZip` reads the central directory. Files made by older versions of this app (`udfContent` root) can still be opened, but are no longer written.
+
+- `image`: base64 data with `width` and `height` in points. Its place in the text is held by `U+00B8`. Without a size, one pixel counts as one point.
+- `page-break`: written around an empty paragraph. This form was opened in UYAP and moved the next line to a new page.
+
+Images that share a line with text are moved to their own line, with a warning.
+
+`borderNone` tables and landscape pages follow public descriptions of the format. They have not been checked against files saved by UYAP Editör.
+
 ## Integration point in editor page
 
 Main UI integration is done in:
@@ -32,10 +54,38 @@ The existing toolbar and export/menu behavior remain in place. New actions are a
 - `apps/web/lib/editor/udf/font-normalization.ts`
 - `apps/web/lib/editor/udf/mapEditorToDocModel.ts`
 - `apps/web/lib/editor/udf/importUdf.ts`
+- `apps/web/lib/editor/udf/readZip.ts`
+- `apps/web/lib/editor/udf/xmlParser.ts`
+- `apps/web/lib/editor/udf/readTemplate.ts`
+- `apps/web/lib/editor/udf/renderPdf.tsx`
+- `apps/web/lib/editor/udf/units.ts`
 - `apps/web/lib/editor/udf/xmlBuilder.ts`
 - `apps/web/lib/editor/udf/zip.ts`
 - `apps/web/lib/editor/udf/exportUdf.ts`
 - `apps/web/lib/editor/udf/downloadUdf.ts`
+
+- `apps/web/lib/editor/udf/listFormat.ts`: UYAP list attributes (`NumberType`, `ListId`, `Hanging`)
+- `apps/web/lib/editor/udf/letterhead.ts`: builds and replaces the letterhead, footer and page number
+
+### Other modules used by `/tools/udf`
+
+- `apps/web/lib/editor/docx/readDocx.ts`: reads `.docx` in the browser with the same ZIP and XML readers. `.doc` and password protected files are refused with an explanation.
+- `apps/web/lib/editor/review/`: pre-send check, masking of personal data, text comparison. Pure functions, no network.
+- `lib/udf/templates.ts`: petition templates and `{{field}}` filling
+- `components/tools/udf/`: the dialogs. The draft and the office letterhead are always kept in the browser (`lexlieu:udf-draft:<user>`, `lexlieu:udf-letterhead:<user>`).
+
+### Signatures, scans and bulk upload
+- `apps/web/lib/editor/udf/readSignatures.ts`: reads `sign.sgn`, a detached CMS/PKCS#7 signature over the raw bytes of `content.xml`. It returns the name, title, issuer and claimed signing time, and checks the content digest and the RSA signature with WebCrypto. It does not check the certificate chain, expiry or revocation, so the page never calls a signature "valid". Elliptic curve signatures are reported as not checked. The identity number in the certificate is not returned.
+- `components/tools/udf/scan-reader.ts` and `lib/udf/scan-layout.ts`: open a PDF, JPG or PNG as text in the browser. Pages with real text use that text; scanned pages use the Turkish OCR files in `public/hukuk-ai`. Only text and alignment are kept. pdf.js does not load under `next dev` (webpack `eval` source maps), so try PDFs with `next build` and `next start`.
+- `lib/udf/bulk-files.ts` and `components/tools/udf/bulk-upload-dialog.tsx`: add many files or a ZIP to a case, one request per file. A file with the same name and size as an existing document is skipped.
+- `lib/hukuk-ai/files.ts` `extract()` accepts `.udf`; the text goes through the same masking, preview and consent as other attachments.
+
+### Account storage
+
+- `supabase/migrations/20261222100000_udf_account_storage.sql`: drafts, versions and letterhead. It must be applied by hand. Until then the API answers `STORAGE_OFF` and the page works with the browser copy only.
+- `app/api/udf/drafts`, `app/api/udf/letterhead`: every query is limited to the signed-in user and their current office. The tables are closed to the browser.
+- `components/tools/udf/account-drafts.ts`: sends the open draft 2.5 seconds after the last change. If the draft was changed elsewhere, the local text becomes a separate copy instead of overwriting.
+- Signed documents are never stored as drafts. Guests have browser storage only.
 
 ### Clipboard modules
 
@@ -45,15 +95,16 @@ The existing toolbar and export/menu behavior remain in place. New actions are a
 - `apps/web/lib/editor/clipboard/copyInternalUdfFragment.ts`
 - `apps/web/lib/editor/clipboard/copyUyapCompatible.ts`
 - `apps/web/lib/editor/clipboard/pasteInternalUdfFragment.ts`
+- `apps/web/lib/editor/clipboard/cleanPastedHtml.ts`
 
 ## How `UDF indir` works
 
 1. Read editor internal JSON (`editor.getJSON()`).
 2. Convert JSON to `DocModel`.
 3. Normalize fonts and collect compatibility warnings.
-4. Build `content.xml` with a global content buffer and offset references.
-5. Run structural validation on generated XML/ZIP (`validateUdfContentXml`, `validateUdfArchive`).
-6. Package files as ZIP (`content.xml`, `document.xml`, `META-INF/manifest.xml`, `manifest.json`, `warnings.txt`).
+4. Build `content.xml` in the UYAP `template` structure.
+5. Run structural validation on generated XML (`validateUdfContentXml`).
+6. Package files as ZIP (`content.xml` only).
 7. Download with `.udf` extension.
 
 ## How `UDF iç kopyala` works
@@ -76,6 +127,7 @@ The existing toolbar and export/menu behavior remain in place. New actions are a
 3. Render simplified inline-style HTML (no class-based styles).
 4. Prefer safe font fallback (`Times New Roman`) for compatibility.
 5. Write both `text/html` + `text/plain` to clipboard.
+   UYAP Editör 5.4.21 on macOS was tried with both: it ignores `text/html` and pastes only the plain text. It also copies out plain text only. So list numbers and table columns are written into the plain text, and formatting needs the `.udf` file.
 6. If modern Clipboard API is unavailable, copy falls back to legacy `execCommand("copy")` path.
 
 This mode is intentionally best-effort, not strict round-trip fidelity.
@@ -104,7 +156,9 @@ This mode is intentionally best-effort, not strict round-trip fidelity.
 
 ## Degraded/unsupported behaviors
 
-- Nested tables are flattened to text fallback with warning.
+- A table that only wraps another table is removed and the inner table is kept, with a warning. Other nested tables become text, with a warning.
+- Level 1 numbered (`1.`, `1)`) and bulleted lists stay real lists in both directions. Nested levels, letters, roman numerals and a new list that does not start at 1 are written as plain text.
+- Images on the same line as text move to their own line, with a warning.
 - Complex row/col spans are exported with degradation warnings.
 - Unknown fonts are normalized to safe fallback.
 - Complex advanced border combinations are simplified.

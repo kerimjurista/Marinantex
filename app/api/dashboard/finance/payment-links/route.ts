@@ -39,7 +39,7 @@ const updateSchema = z
     markWebhookTouched: z.boolean().optional(),
   })
   .refine((payload) => Object.keys(payload).length > 1, {
-    message: 'Guncellenecek en az bir alan gereklidir.',
+    message: 'Güncellenecek en az bir alan gereklidir.',
   });
 
 function buildAccessContext(input: { userId: string; role: FinanceAccessContext['role']; bureauId: string }): FinanceAccessContext {
@@ -53,7 +53,7 @@ function buildAccessContext(input: { userId: string; role: FinanceAccessContext[
 async function ensureTableAvailable(admin: ReturnType<typeof createAdminClient>) {
   const probe = await admin.from('finance_payment_links').select('id').limit(1);
   if (probe.error?.code === '42P01') {
-    throw new Error('Finance tablolari hazir degil. rag_v2_step33_finance_ops_core.sql migrationini calistirin.');
+    throw new Error('Finance tabloları hazır değil. rag_v2_step33_finance_ops_core.sql migrationını çalıştırın.');
   }
 }
 
@@ -76,7 +76,7 @@ export async function GET(request: Request) {
     });
 
     if (!parsed.success) {
-      return Response.json({ error: 'Gecersiz filtre parametreleri.' }, { status: 400 });
+      return Response.json({ error: 'Geçersiz filtre parametreleri.' }, { status: 400 });
     }
 
     const scope = buildAccessContext({ userId: access.userId, role: access.role, bureauId: access.bureauId });
@@ -107,7 +107,7 @@ export async function GET(request: Request) {
 
     const result = await query;
     if (result.error) {
-      return Response.json({ error: 'Odeme linkleri alinamadi.' }, { status: 500 });
+      return Response.json({ error: 'Ödeme linkleri alınamadı.' }, { status: 500 });
     }
 
     const items = ((result.data ?? []) as Array<Record<string, unknown>>).map((row) => mapPaymentLinkRow(row));
@@ -115,7 +115,7 @@ export async function GET(request: Request) {
 
     return Response.json(payload);
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Odeme linki servis hatasi.';
+    const message = error instanceof Error ? error.message : 'Ödeme linki servis hatası.';
     return Response.json({ error: message }, { status: 500 });
   }
 }
@@ -129,7 +129,7 @@ export async function POST(request: Request) {
   try {
     const payload = createSchema.safeParse(await request.json());
     if (!payload.success) {
-      return Response.json({ error: 'Gecersiz odeme linki verisi.' }, { status: 400 });
+      return Response.json({ error: 'Geçersiz ödeme linki verisi.' }, { status: 400 });
     }
 
     const admin = createAdminClient();
@@ -169,14 +169,14 @@ export async function POST(request: Request) {
 
     if (insertResult.error || !insertResult.data) {
       if (insertResult.error?.code === '23505') {
-        return Response.json({ error: 'Odeme link kodu cakisti. Tekrar deneyin.' }, { status: 409 });
+        return Response.json({ error: 'Ödeme link kodu çakıştı. Tekrar deneyin.' }, { status: 409 });
       }
-      return Response.json({ error: 'Odeme linki olusturulamadi.' }, { status: 500 });
+      return Response.json({ error: 'Ödeme linki oluşturulamadı.' }, { status: 500 });
     }
 
     return Response.json({ item: mapPaymentLinkRow(insertResult.data as Record<string, unknown>) }, { status: 201 });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Odeme linki olusturulamadi.';
+    const message = error instanceof Error ? error.message : 'Ödeme linki oluşturulamadı.';
     return Response.json({ error: message }, { status: 500 });
   }
 }
@@ -190,7 +190,7 @@ export async function PATCH(request: Request) {
   try {
     const payload = updateSchema.safeParse(await request.json());
     if (!payload.success) {
-      return Response.json({ error: 'Gecersiz odeme linki guncelleme verisi.' }, { status: 400 });
+      return Response.json({ error: 'Geçersiz ödeme linki güncelleme verisi.' }, { status: 400 });
     }
 
     const admin = createAdminClient();
@@ -207,7 +207,7 @@ export async function PATCH(request: Request) {
       .maybeSingle();
 
     if (currentResult.error || !currentResult.data) {
-      return Response.json({ error: 'Odeme linki bulunamadi.' }, { status: 404 });
+      return Response.json({ error: 'Ödeme linki bulunamadı.' }, { status: 404 });
     }
 
     const scope = buildAccessContext({ userId: access.userId, role: access.role, bureauId: access.bureauId });
@@ -245,12 +245,12 @@ export async function PATCH(request: Request) {
       .single();
 
     if (updateResult.error || !updateResult.data) {
-      return Response.json({ error: 'Odeme linki guncellenemedi.' }, { status: 500 });
+      return Response.json({ error: 'Ödeme linki güncellenemedi.' }, { status: 500 });
     }
 
     return Response.json({ item: mapPaymentLinkRow(updateResult.data as Record<string, unknown>) });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Odeme linki guncellenemedi.';
+    const message = error instanceof Error ? error.message : 'Ödeme linki güncellenemedi.';
     return Response.json({ error: message }, { status: 500 });
   }
 }
