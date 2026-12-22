@@ -373,6 +373,7 @@ function blockToTiptapNode(block: BlockNode): JSONContent {
     attrs: {
       src: `data:${block.mime};base64,${block.base64}`,
       align: block.alignment === "justify" ? "left" : block.alignment,
+      ...(block.widthPt && block.heightPt ? { widthPt: block.widthPt, heightPt: block.heightPt } : {}),
     },
   };
 }

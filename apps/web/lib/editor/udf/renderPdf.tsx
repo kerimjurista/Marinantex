@@ -9,8 +9,9 @@ import type {
   TableNode,
   UdfPagePart,
 } from "./types";
+import { resolveImageSize } from "./imageSize";
 import { firstTabStopPt, pxToPt } from "./units";
-import { DEFAULT_FONT_SIZE_PT, PAGE_MARGINS_PT, resolvePagePart } from "./xmlBuilder";
+import { DEFAULT_FONT_SIZE_PT, contentWidthPt, pageMarginsPt, resolvePagePart } from "./xmlBuilder";
 
 const SERIF = "UdfSerif";
 const SANS = "UdfSans";
@@ -191,27 +192,27 @@ function Table({ node }: { node: TableNode }) {
   );
 }
 
-function Picture({ node }: { node: ImageNode }) {
+function Picture({ node, maxWidth }: { node: ImageNode; maxWidth: number }) {
   if (node.mime === "image/gif") {
     return <Text style={{ fontFamily: SERIF, fontSize: 10 }}>[GIF görseli PDF’e aktarılamadı]</Text>;
   }
   const alignItems = { left: "flex-start", justify: "flex-start", center: "center", right: "flex-end" } as const;
   return (
-    <View style={{ alignItems: alignItems[node.alignment], marginVertical: 4 }}>
+    <View style={{ alignItems: alignItems[node.alignment] }}>
       {/* eslint-disable-next-line jsx-a11y/alt-text */}
       <Image
         src={`data:${node.mime};base64,${node.base64}`}
-        style={{ maxWidth: "100%", maxHeight: 600, ...(node.widthPercent ? { width: `${node.widthPercent}%` } : {}) }}
+        style={{ maxWidth: "100%", maxHeight: 600, objectFit: "contain", ...resolveImageSize(node, maxWidth) }}
       />
     </View>
   );
 }
 
-function Blocks({ blocks }: { blocks: BlockNode[] }) {
+function Blocks({ blocks, width }: { blocks: BlockNode[]; width: number }) {
   return blocks.map((block, index) => {
     if (block.kind === "paragraph") return <Paragraph key={index} node={block} />;
     if (block.kind === "table") return <Table key={index} node={block} />;
-    if (block.kind === "image") return <Picture key={index} node={block} />;
+    if (block.kind === "image") return <Picture key={index} node={block} maxWidth={width} />;
     return <View key={index} break />;
   });
 }
@@ -220,27 +221,18 @@ function hasContent(part: UdfPagePart | null): part is UdfPagePart {
   return Boolean(part?.blocks.some((block) => block.kind !== "paragraph" || block.inlines.length));
 }
 
-/** Açılan dosyanın tam kenar boşlukları, yoksa editördeki hazır ayar (pt). */
-function pageMargins({ page, source }: DocModel) {
-  const preset = PAGE_MARGINS_PT[page?.marginPreset ?? "normal"];
-  const unchanged = source && (!page || page.marginPreset === source.page.marginPreset);
-  const read = (name: string) => {
-    const value = Number(unchanged ? source.pageFormat[name] : undefined);
-    return value >= 10 && value <= 250 ? value : preset;
-  };
-  return {
-    paddingTop: read("topMargin"),
-    paddingBottom: read("bottomMargin"),
-    paddingLeft: read("leftMargin"),
-    paddingRight: read("rightMargin"),
-  };
-}
-
 /** Belge modelinden, tarayıcıda seçilebilir metinli bir PDF üretir. */
 export function createUdfPdfDocument(docModel: DocModel, title: string, fontBase: string) {
   registerFonts(fontBase);
   const { page } = docModel;
-  const margins = pageMargins(docModel);
+  const edges = pageMarginsPt(docModel);
+  const margins = {
+    paddingTop: edges.top,
+    paddingBottom: edges.bottom,
+    paddingLeft: edges.left,
+    paddingRight: edges.right,
+  };
+  const width = contentWidthPt(docModel);
   const header = resolvePagePart(docModel, "header");
   const footer = resolvePagePart(docModel, "footer");
   const headerFrom = Number(header?.attrs.startPage) || 1;
@@ -253,13 +245,13 @@ export function createUdfPdfDocument(docModel: DocModel, title: string, fontBase
           <View
             fixed
             style={{ marginBottom: docModel.source ? 0 : 12 }}
-            render={({ pageNumber }) => (pageNumber >= headerFrom && pageNumber <= headerUntil ? <Blocks blocks={header.blocks} /> : null)}
+            render={({ pageNumber }) => (pageNumber >= headerFrom && pageNumber <= headerUntil ? <Blocks blocks={header.blocks} width={width} /> : null)}
           />
         ) : null}
-        <Blocks blocks={docModel.blocks} />
+        <Blocks blocks={docModel.blocks} width={width} />
         {hasFooter ? (
           <View fixed style={[styles.footer, { left: margins.paddingLeft, right: margins.paddingRight }]}>
-            {hasContent(footer) ? <Blocks blocks={footer.blocks} /> : null}
+            {hasContent(footer) ? <Blocks blocks={footer.blocks} width={width} /> : null}
             {page?.showPageNumbers ? (
               <Text
                 style={styles.pageNumber}

@@ -1,5 +1,8 @@
 import { defaultFontFamily, normalizeFontFamily } from "../udf/font-normalization";
 import { docModelToPlainText } from "../udf/mapEditorToDocModel";
+import { resolveImageSize } from "../udf/imageSize";
+import { ptToPx } from "../udf/units";
+import { contentWidthPt } from "../udf/xmlBuilder";
 import type { DocModel, InlineStyle, ParagraphNode, TableCellNode } from "../udf/types";
 
 export type ClipboardRenderProfile = "uyap" | "internal";
@@ -100,7 +103,9 @@ function renderTable(docModel: DocModel, profile: ClipboardRenderProfile): strin
       continue;
     }
     if (block.kind === "image") {
-      output.push(`<p style="text-align:${block.alignment}"><img src="data:${block.mime};base64,${block.base64}" /></p>`);
+      const size = resolveImageSize(block, contentWidthPt(docModel));
+      const sizeAttrs = size ? ` width="${Math.round(ptToPx(size.width))}" height="${Math.round(ptToPx(size.height))}"` : "";
+      output.push(`<p style="text-align:${block.alignment}"><img src="data:${block.mime};base64,${block.base64}"${sizeAttrs} /></p>`);
       continue;
     }
     if (block.kind === "pageBreak") {

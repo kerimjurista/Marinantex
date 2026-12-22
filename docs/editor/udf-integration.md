@@ -24,7 +24,12 @@ A UYAP `.udf` file is a ZIP archive. `content.xml` has a `template` root:
 
 UYAP compresses entries and writes their sizes after the data, so `openZip` reads the central directory. Files made by older versions of this app (`udfContent` root) can still be opened, but are no longer written.
 
-`borderNone` tables, landscape pages, page breaks and images follow public descriptions of the format. They have not been checked against files saved by UYAP Editör.
+- `image`: base64 data with `width` and `height` in points. Its place in the text is held by `U+00B8`. Without a size, one pixel counts as one point.
+- `page-break`: written around an empty paragraph. This form was opened in UYAP and moved the next line to a new page.
+
+Images that share a line with text are moved to their own line, with a warning.
+
+`borderNone` tables and landscape pages follow public descriptions of the format. They have not been checked against files saved by UYAP Editör.
 
 ## Integration point in editor page
 

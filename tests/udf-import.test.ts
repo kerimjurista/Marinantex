@@ -168,4 +168,37 @@ describe("UYAP dosya yapısı", () => {
     await expect(importUdfArchive(zipLikeUyap({ "content.xml": "<baska />" }))).rejects.toThrow("yapısı tanınmadı");
     await expect(importUdfArchive(zipLikeUyap({ "baska.xml": xml }))).rejects.toThrow("UDF içeriği bulunamadı");
   });
+
+  it("sayfa sonunu ve görsel boyutunu yazar, açınca aynısını okur", async () => {
+    // 2x1 piksellik PNG başlığı; boyut yalnızca başlıktan okunur.
+    const png = Buffer.from("89504e470d0a1a0a0000000d49484452000000020000000108060000", "hex").toString("base64");
+    const saved = exportUdfFromEditorJson({
+      type: "doc",
+      content: [
+        { type: "paragraph", content: [{ type: "text", text: "Birinci sayfa" }] },
+        { type: "horizontalRule" },
+        { type: "image", attrs: { src: `data:image/png;base64,${png}`, widthPt: 120, heightPt: 60, widthPercent: 100 } },
+        { type: "image", attrs: { src: `data:image/png;base64,${png}`, widthPt: 120, heightPt: 60, widthPercent: 50 } },
+      ],
+    });
+    expect(saved.warnings).toEqual([]);
+    expect(saved.contentXml).toMatch(/<page-break><paragraph [^>]*><content startOffset="14" length="1" \/><\/paragraph><\/page-break>/);
+    expect(saved.contentXml).toContain('width="120" height="60"');
+
+    const { docModel } = await importUdfArchive(saved.archive);
+    expect(docModel.blocks.map((block) => block.kind)).toEqual(["paragraph", "pageBreak", "image", "image"]);
+    expect(docModel.blocks[2]).toMatchObject({ widthPt: 120, heightPt: 60 });
+    // Normal kenar boşluğunda metin genişliği 453,53 puntodur.
+    const half = docModel.blocks[3] as { widthPt: number; heightPt: number };
+    expect(half.widthPt).toBeCloseTo(226.8, 0);
+    expect(half.widthPt / half.heightPt).toBeCloseTo(2, 1);
+  });
+
+  it("boyutu yazılmamış görselin her pikselini bir punto sayar", async () => {
+    const png = Buffer.from("89504e470d0a1a0a0000000d494844520000005e0000001d08060000", "hex").toString("base64");
+    const contentXml = `<template format_id="1.8"><content><![CDATA[Ad¸\n\n]]></content><elements><paragraph><content startOffset="0" length="2" /><image imageData="${png}" startOffset="2" length="1" /><content startOffset="3" length="1" /></paragraph></elements></template>`;
+    const imported = await importUdfArchive(zipLikeUyap({ "content.xml": contentXml }));
+    expect(imported.docModel.blocks[1]).toMatchObject({ kind: "image", widthPt: 94, heightPt: 29 });
+    expect(imported.parserWarnings.join()).toContain("ayrı satıra alındı");
+  });
 });

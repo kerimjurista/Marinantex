@@ -11,6 +11,7 @@ import type {
   ParagraphNode,
   UdfPagePart,
 } from "./types";
+import { readImagePixels } from "./imageSize";
 import { isTabStops, javaColorToHex, ptToPx } from "./units";
 import { DEFAULT_FONT_SIZE_PT } from "./xmlBuilder";
 import { childrenByName, firstChild, type XmlNode } from "./xmlParser";
@@ -189,7 +190,17 @@ class TemplateReader {
         if (mime && /^[a-z0-9+/=]+$/i.test(base64)) {
           if (inlines.length) flush();
           hasImage = true;
-          blocks.push({ kind: "image", alignment, mime, base64 });
+          // Boyut yazılmamışsa UYAP Editör görselin her pikselini bir punto sayar.
+          const pixels = readImagePixels({ mime, base64 });
+          const widthPt = toNumber(run.attrs.width) ?? pixels?.width;
+          const heightPt = toNumber(run.attrs.height) ?? pixels?.height;
+          blocks.push({
+            kind: "image",
+            alignment,
+            mime,
+            base64,
+            ...(widthPt && heightPt ? { widthPt, heightPt } : {}),
+          });
         } else {
           this.warnings.add("Bir görsel okunamadı.");
         }
@@ -203,6 +214,12 @@ class TemplateReader {
       addText(this.slice(run), this.inlineStyle(node, run));
     }
     flush();
+    const hasText = blocks.some(
+      (block) => block.kind === "paragraph" && block.inlines.some((inline) => inline.kind === "text" && inline.text.trim()),
+    );
+    if (hasImage && hasText) {
+      this.warnings.add("Yazıyla aynı satırdaki görseller ayrı satıra alındı. Örneğin e-imza işaretlerinin yeri değişebilir.");
+    }
     return blocks;
   }
 
@@ -263,7 +280,12 @@ class TemplateReader {
       if (node.name === "paragraph") return this.paragraph(node);
       if (node.name === "table") return node.children.length ? this.table(node) : [];
       if (node.name === "header" || node.name === "footer") return [];
-      if (node.name === "page-break") return [{ kind: "pageBreak" }, ...this.blocks(node)];
+      if (node.name === "page-break") {
+        const inner = this.blocks(node);
+        // Sayfa sonunun içindeki boş paragraf biçimin gereğidir, belgede satır değildir.
+        const onlyEmpty = inner.length === 1 && inner[0]?.kind === "paragraph" && !inner[0].inlines.length;
+        return [{ kind: "pageBreak" }, ...(onlyEmpty ? [] : inner)];
+      }
       if (node.attrs.startOffset !== undefined) {
         return this.paragraph({ ...node, name: "paragraph", attrs: {}, children: [node] });
       }

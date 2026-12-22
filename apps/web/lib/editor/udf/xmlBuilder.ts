@@ -11,10 +11,14 @@ import type {
   UdfPagePart,
   UdfSource,
 } from "./types";
+import { resolveImageSize } from "./imageSize";
 import { hexToJavaColor, pxToPt } from "./units";
 
 /** Eski uygulama biçiminde boş paragrafı gösteren karakter; yalnızca okurken kullanılır. */
 export const EMPTY_PARAGRAPH_PLACEHOLDER = "\u200B";
+
+/** UYAP Editör, metinde görselin yerini bu karakterle tutar. */
+const IMAGE_CHARACTER = "\u00B8";
 
 export const DEFAULT_FONT_SIZE_PT = 12;
 
@@ -187,6 +191,27 @@ function rawAttrs(attrs: Record<string, string>): string {
     .join("");
 }
 
+/** Açılan dosyanın tam kenar boşlukları, yoksa editördeki hazır ayar (pt). */
+export function pageMarginsPt({ page, source }: DocModel) {
+  const preset = PAGE_MARGINS_PT[page?.marginPreset ?? "normal"];
+  const unchanged = source && (!page || page.marginPreset === source.page.marginPreset);
+  const read = (name: string) => {
+    const value = Number(unchanged ? source.pageFormat[name] : undefined);
+    return value >= 10 && value <= 250 ? value : preset;
+  };
+  return {
+    top: read("topMargin"),
+    bottom: read("bottomMargin"),
+    left: read("leftMargin"),
+    right: read("rightMargin"),
+  };
+}
+
+export function contentWidthPt(docModel: DocModel): number {
+  const { left, right } = pageMarginsPt(docModel);
+  return (docModel.page?.orientation === "landscape" ? 841.89 : 595.28) - left - right;
+}
+
 function pageXml(page: DocPage | undefined, source: UdfSource | undefined): string {
   if (
     source &&
@@ -249,26 +274,25 @@ export function buildUdfContentXml(docModel: DocModel): UdfXmlBuildResult {
   const writer = createWriter();
   const warnings: DocWarning[] = [];
   let tableIndex = 0;
+  const imageMaxWidth = contentWidthPt(docModel);
 
   function warn(code: DocWarning["code"], message: string, path: string) {
     warnings.push({ code, message, path });
   }
 
-  function block(node: BlockNode, index: number): string {
+  function block(node: BlockNode): string {
     if (node.kind === "paragraph") return writer.paragraph(node);
     if (node.kind === "table") {
       tableIndex += 1;
       return writer.table(node, tableIndex);
     }
     if (node.kind === "image") {
-      if (node.widthPercent) {
-        warn("IMAGE_SIZE", "Görsel boyutu UYAP Editör'de farklı görünebilir.", `block/${index}`);
-      }
-      const image = `<image ${writer.append(" ")} imageData="${node.base64}" />`;
+      const size = resolveImageSize(node, imageMaxWidth);
+      const sizeAttrs = size ? `width="${formatNumber(size.width)}" height="${formatNumber(size.height)}" ` : "";
+      const image = `<image imageData="${node.base64}" ${sizeAttrs}${writer.append(IMAGE_CHARACTER)} />`;
       return `<paragraph Alignment="${ALIGNMENT_CODES[node.alignment]}">${image}<content ${writer.append("\n")} /></paragraph>`;
     }
-    warn("PAGE_BREAK_DROPPED", "Sayfa sonu UDF'ye aktarılamadı, yerine boş satır kondu.", `block/${index}`);
-    return writer.paragraph(EMPTY_PARAGRAPH);
+    return `<page-break>${writer.paragraph(EMPTY_PARAGRAPH)}</page-break>`;
   }
 
   function pagePart(name: "header" | "footer"): string[] {

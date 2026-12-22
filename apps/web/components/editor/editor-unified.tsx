@@ -87,6 +87,7 @@ import {
   isUdfFileName,
   importUdfFile,
   mapEditorJsonToDocModel,
+  ptToPx,
   uniqueWarningMessages,
 } from "../../lib/editor/udf";
 
@@ -1231,13 +1232,14 @@ const ImageLayout = Extension.create({
             renderHTML: (attrs: {
               align?: string | null;
               widthPercent?: string | number | null;
+              widthPt?: number | null;
             }) => {
               const align = normalizeImageAlign(attrs.align);
               const widthPercent = normalizeImageWidthPercent(attrs.widthPercent);
               return {
                 "data-align": align,
                 "data-width-percent": String(widthPercent),
-                style: imageLayoutCss(align, widthPercent),
+                style: `${attrs.widthPt && widthPercent === 100 ? `width:${ptToPx(attrs.widthPt)}px;` : ""}${imageLayoutCss(align, widthPercent)}`,
               };
             },
           },
@@ -1251,6 +1253,9 @@ const ImageLayout = Extension.create({
               ),
             renderHTML: () => ({}),
           },
+          // Açılan UDF dosyasındaki görsel boyutu (punto).
+          widthPt: { default: null, rendered: false },
+          heightPt: { default: null, rendered: false },
           caption: {
             default: null,
             parseHTML: (el: HTMLElement) => el.getAttribute("data-caption"),

@@ -77,6 +77,10 @@ export interface ImageNode {
   alignment: DocAlignment;
   mime: "image/png" | "image/jpeg" | "image/gif";
   base64: string;
+  /** UDF dosyasındaki boyut. */
+  widthPt?: number;
+  heightPt?: number;
+  /** Editörde seçilen, sayfa genişliğine oranlı boyut. Varsa diğerinin yerine geçer. */
   widthPercent?: number;
 }
 
@@ -103,8 +107,6 @@ export interface DocWarning {
     | "FONT_FALLBACK"
     | "EMPTY_DOCUMENT"
     | "PAGE_ORIENTATION"
-    | "PAGE_BREAK_DROPPED"
-    | "IMAGE_SIZE"
     | "FOOTNOTE_INLINED"
     | "SIGNATURE_REMOVED";
   message: string;

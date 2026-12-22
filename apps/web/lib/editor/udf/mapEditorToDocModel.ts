@@ -620,6 +620,9 @@ function mapImageNode(node: JSONContent): ImageNode | null {
     alignment: toAlignment(attrs.align),
     mime: (match[1] ?? "").toLowerCase() as ImageNode["mime"],
     base64: (match[2] ?? "").replaceAll(/\s+/g, ""),
+    ...(Number(attrs.widthPt) > 0 && Number(attrs.heightPt) > 0
+      ? { widthPt: Number(attrs.widthPt), heightPt: Number(attrs.heightPt) }
+      : {}),
     ...(widthPercent > 0 && widthPercent < 100 ? { widthPercent } : {}),
   };
 }
