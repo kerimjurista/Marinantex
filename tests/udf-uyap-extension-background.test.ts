@@ -16,7 +16,7 @@ beforeAll(async () => {
 });
 
 const ask = (message: unknown, tabId = 1) => new Promise<unknown>((resolve) => handler(message, { tab: { id: tabId } }, resolve));
-const connect = (caseId: string, tabId: number) => ask({ type: "connect", caseId, title: caseId, fileNames: [] }, tabId);
+const connect = (caseId: string, tabId: number) => ask({ type: "connect", connection: `baglanti-${caseId}`, caseId, title: caseId, fileNames: [] }, tabId);
 
 it("yükleme sürerken bağlanan yeni dava korunur, eski aktarım durur", async () => {
   await connect("A", 1);
@@ -31,6 +31,15 @@ it("yükleme sürerken bağlanan yeni dava korunur, eski aktarım durur", async 
   expect(await ask({ type: "target" })).toMatchObject({ caseId: "B", fileNames: [] });
   expect(await ask({ type: "file", targetId: first.id, file: { name: "ek.udf" } })).toMatchObject({ state: "stopped" });
   expect(sendToTab).toHaveBeenCalledTimes(1);
+});
+
+it("eski pencerenin kapanması yeni bağlantıyı düşürmez", async () => {
+  await connect("A", 1);
+  await connect("B", 1);
+  await ask({ type: "disconnect", connection: "baglanti-A" }, 1);
+  expect(await ask({ type: "target" })).toMatchObject({ caseId: "B" });
+  await ask({ type: "disconnect" }, 1);
+  expect(await ask({ type: "target" })).toBeNull();
 });
 
 it("eklenen belgenin adını hedefe yazar", async () => {

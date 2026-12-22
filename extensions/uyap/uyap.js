@@ -13,6 +13,8 @@ let running = false;
 let stopRequested = false;
 let message = '';
 const selected = new Set();
+/** İşlem sürerken portalda açılan listeler; işlem bitince uygulanır. */
+const queued = [];
 
 class PortalError extends Error {}
 
@@ -114,6 +116,9 @@ async function run(work) {
     message = cause instanceof PortalError ? cause.message : 'Bağlantı koptu, işlem durdu.';
   }
   running = false;
+  const result = message;
+  queued.splice(0).forEach(applyList);
+  message = result;
   render();
 }
 
@@ -247,8 +252,16 @@ element('pages').addEventListener('click', (event) => {
 
 window.addEventListener('message', (event) => {
   if (event.source !== window || event.origin !== location.origin || event.data?.source !== 'lexlieu-uyap-list') return;
-  const { dosyaId, page, data } = event.data;
-  if (typeof dosyaId !== 'string' || running) return;
+  if (typeof event.data.dosyaId !== 'string') return;
+  if (running) {
+    queued.push(event.data);
+    return;
+  }
+  applyList(event.data);
+  void refreshTarget();
+});
+
+function applyList({ dosyaId, page, data }) {
   if (opened?.dosyaId !== dosyaId) {
     opened = { dosyaId, pages: new Map(), total: 1 };
     message = '';
@@ -256,8 +269,7 @@ window.addEventListener('message', (event) => {
   }
   opened.pages.set(Number(page) || 1, readList(data));
   opened.total = Math.max(opened.total, pageTotal(data));
-  void refreshTarget();
-});
+}
 
 async function refreshTarget() {
   if (running) return;

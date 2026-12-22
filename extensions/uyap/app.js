@@ -14,12 +14,12 @@ const toExtension = async (message) => {
 
 window.addEventListener('message', async (event) => {
   if (event.source !== window || event.origin !== location.origin || event.data?.source !== 'lexlieu-app') return;
-  const { type } = event.data;
+  const { type, connection } = event.data;
   if (type === 'connect') {
-    const answer = await toExtension({ type, caseId: String(event.data.caseId), title: String(event.data.title), fileNames: event.data.fileNames });
-    if (answer?.ok) toPage({ type: 'connected' });
+    const answer = await toExtension({ type, connection: String(connection), caseId: String(event.data.caseId), title: String(event.data.title), fileNames: event.data.fileNames });
+    if (answer?.ok) toPage({ type: 'connected', connection });
   } else if (type === 'disconnect') {
-    await toExtension({ type });
+    await toExtension({ type, connection });
   } else if (type === 'result') {
     waiting.get(event.data.id)?.({ state: event.data.state, note: event.data.note });
     waiting.delete(event.data.id);
@@ -37,7 +37,7 @@ chrome.runtime.onMessage.addListener((message, _sender, respond) => {
     clearTimeout(timer);
     respond(result);
   });
-  toPage({ type: 'file', id, file: message.file });
+  toPage({ type: 'file', id, connection: message.connection, file: message.file });
   return true;
 });
 

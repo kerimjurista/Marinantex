@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { BulkRows } from './bulk-upload-dialog';
 import { DialogError, DialogFrame } from './dialog-frame';
@@ -8,7 +8,7 @@ import { useCaseRows } from './use-case-rows';
 
 const EXTENSION_FILE = '/assets/uyap-eklentisi.zip';
 
-type ExtensionMessage = { source?: string; type?: string; id?: string; file?: { name: string; base64: string } };
+type ExtensionMessage = { source?: string; type?: string; id?: string; connection?: string; file?: { name: string; base64: string } };
 
 const send = (message: Record<string, unknown>) => window.postMessage({ source: 'lexlieu-app', ...message }, window.location.origin);
 
@@ -27,11 +27,15 @@ export function UyapExtensionDialog({ caseId, caseTitle, close, onUploaded }: {
   const [accepted, setAccepted] = useState(false);
   const [status, setStatus] = useState<'idle' | 'connecting' | 'connected' | 'missing'>('idle');
   const [error, setError] = useState('');
+  // Başka bir davanın penceresine ait geç kalmış yanıt veya belge bu davaya karışmasın.
+  const [connection] = useState(() => crypto.randomUUID());
+  const closed = useRef(false);
   const { rows, busy, failed, prepare, addFiles, retry } = useCaseRows(caseId, onUploaded);
 
   useEffect(() => {
     async function receive(event: MessageEvent<ExtensionMessage>) {
       if (event.source !== window || event.origin !== window.location.origin || event.data?.source !== 'lexlieu-uyap-extension') return;
+      if (event.data.connection !== connection) return;
       if (event.data.type === 'connected') setStatus('connected');
       if (event.data.type !== 'file' || !event.data.file) return;
       const { id, file } = event.data;
@@ -45,9 +49,15 @@ export function UyapExtensionDialog({ caseId, caseTitle, close, onUploaded }: {
     }
     window.addEventListener('message', receive);
     return () => window.removeEventListener('message', receive);
-  }, [addFiles]);
+  }, [addFiles, connection]);
 
-  useEffect(() => () => send({ type: 'disconnect' }), []);
+  useEffect(() => {
+    closed.current = false;
+    return () => {
+      closed.current = true;
+      send({ type: 'disconnect', connection });
+    };
+  }, [connection]);
 
   useEffect(() => {
     if (status !== 'connecting') return;
@@ -59,12 +69,13 @@ export function UyapExtensionDialog({ caseId, caseTitle, close, onUploaded }: {
     setError('');
     try {
       const fileNames = await prepare();
+      if (closed.current) return;
       setStatus('connecting');
-      send({ type: 'connect', caseId, title: caseTitle, fileNames });
+      send({ type: 'connect', connection, caseId, title: caseTitle, fileNames });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Davanın belge listesi alınamadı.');
     }
-  }, [caseId, caseTitle, prepare]);
+  }, [caseId, caseTitle, connection, prepare]);
 
   return (
     <DialogFrame title="Chrome eklentisiyle UYAP’tan çek" close={close} busy={busy} wide>

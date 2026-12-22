@@ -6,11 +6,12 @@ const readTarget = async () => (await chrome.storage.session.get('target')).targ
 async function handle(message, sender) {
   const target = await readTarget();
   if (message.type === 'connect') {
-    await chrome.storage.session.set({ target: { id: crypto.randomUUID(), tabId: sender.tab.id, caseId: message.caseId, title: message.title, fileNames: message.fileNames } });
+    await chrome.storage.session.set({ target: { id: message.connection, tabId: sender.tab.id, caseId: message.caseId, title: message.title, fileNames: message.fileNames } });
     return { ok: true };
   }
   if (message.type === 'disconnect') {
-    if (target?.tabId === sender.tab.id) await chrome.storage.session.remove('target');
+    // Sayfa yenilenince bağlantı kimliği gelmez; o zaman sekmenin bağlantısı kapanır.
+    if (target?.tabId === sender.tab.id && (!message.connection || message.connection === target.id)) await chrome.storage.session.remove('target');
     return { ok: true };
   }
   if (message.type === 'target') {
@@ -19,7 +20,7 @@ async function handle(message, sender) {
   if (message.type === 'file') {
     if (!target || target.id !== message.targetId) return { state: 'stopped', note: 'Lexlieu’da seçili dava değişti veya pencere kapandı.' };
     try {
-      const result = await chrome.tabs.sendMessage(target.tabId, { type: 'file', file: message.file });
+      const result = await chrome.tabs.sendMessage(target.tabId, { type: 'file', connection: target.id, file: message.file });
       // UYAP sekmesi yenilense de eklenmiş evrak yeniden indirilmesin.
       // Yükleme sürerken başka dava bağlandıysa yeni hedefin üzerine yazılmaz.
       const current = await readTarget();
