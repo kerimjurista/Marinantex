@@ -1,4 +1,4 @@
-import { degrees, type PDFDocument } from 'pdf-lib';
+import { degrees, PDFObjectCopier, PDFPage, type PDFDocument } from 'pdf-lib';
 import { assertInputLimits, assertPageLimit, LIMITS } from './limits';
 import { createPdf, loadPdf, normalizeRotation, savePdf } from './load';
 import { parsePageRangeGroups } from './range';
@@ -23,9 +23,20 @@ async function output(doc: PDFDocument): Promise<PdfOutput> {
   return { bytes: await savePdf(doc), pageCount };
 }
 
-async function copyInto(target: PDFDocument, source: PDFDocument, pages: readonly number[]) {
-  const copied = await target.copyPages(source, pages.map((page) => page - 1));
-  for (const page of copied) target.addPage(page);
+/**
+ * Sayfaları parça parça kopyalamak için. target.copyPages her çağrıda yeni bir kopyalayıcı açar ve
+ * ortak yazı tipi/görselleri her parçada yeniden kopyalar (çıktı şişer). Burada kaynak başına TEK
+ * kopyalayıcı vardır; ortak kaynaklar bir kez kopyalanır.
+ */
+function createPageCopier(target: PDFDocument, source: PDFDocument) {
+  const copier = PDFObjectCopier.for(source.context, target.context);
+  const sourcePages = source.getPages();
+  return (pages: readonly number[]) => {
+    for (const page of pages) {
+      const node = copier.copy(sourcePages[page - 1].node);
+      target.addPage(PDFPage.of(node, target.context.register(node), target));
+    }
+  };
 }
 
 export interface MergeOptions {
@@ -45,10 +56,11 @@ export async function mergePdfs(inputs: Uint8Array[], options: MergeOptions, ctx
     totalPages += source.getPageCount();
     assertPageLimit(totalPages);
     const pageCount = source.getPageCount();
+    const copyPages = createPageCopier(target, source);
     for (let start = 0; start < pageCount; start += 10) {
       const chunk: number[] = [];
       for (let page = start + 1; page <= Math.min(start + 10, pageCount); page++) chunk.push(page);
-      await copyInto(target, source, chunk);
+      copyPages(chunk);
       await checkpoint(percentOf(i + (start + chunk.length) / pageCount, inputs.length, 0, 90));
     }
     if (options.insertBlankBetween && i < inputs.length - 1) {
@@ -90,7 +102,7 @@ export async function splitPdf(input: Uint8Array, options: SplitOptions, ctx: En
   const files: PdfOutput[] = [];
   for (let i = 0; i < groups.length; i++) {
     const target = await createPdf();
-    await copyInto(target, source, groups[i]);
+    createPageCopier(target, source)(groups[i]);
     files.push(await output(target));
     await checkpoint(percentOf(i + 1, groups.length));
   }
@@ -106,7 +118,7 @@ export async function extractPages(input: Uint8Array, options: { pages: number[]
   const pages = [...new Set(options.pages)].sort((a, b) => a - b);
   if (pages.length === 0) throw new PdfEngineError('EMPTY_RESULT');
   const target = await createPdf();
-  await copyInto(target, source, pages);
+  createPageCopier(target, source)(pages);
   await checkpoint(80);
   const result = await output(target);
   await checkpoint(100);
@@ -125,7 +137,7 @@ export async function removePages(input: Uint8Array, options: { pages: number[] 
   for (let page = 1; page <= pageCount; page++) if (!removed.has(page)) kept.push(page);
   if (kept.length === 0) throw new PdfEngineError('EMPTY_RESULT');
   const target = await createPdf();
-  await copyInto(target, source, kept);
+  createPageCopier(target, source)(kept);
   await checkpoint(80);
   const result = await output(target);
   await checkpoint(100);

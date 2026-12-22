@@ -1,0 +1,51 @@
+import { messages } from '../messages';
+
+/** Arayüzde taşınan hata: motor kodu ya da arayüz kodu (FILE_UNREADABLE) + ayrıntı. */
+export interface WizardError {
+  code: string;
+  details?: Record<string, string | number | boolean>;
+}
+
+const t = messages.errors;
+
+function num(value: unknown): number {
+  return typeof value === 'number' ? value : Number(value) || 0;
+}
+
+/** Hata kodunu eylem odaklı Türkçe mesaja çevirir. Bilinmeyen kodlar yedek mesaja düşer. */
+export function describeError(error: WizardError | null | undefined, context: { pageCount?: number | null } = {}): string {
+  if (!error) return t.fallback;
+  const details = error.details ?? {};
+  switch (error.code) {
+    case 'TOO_LARGE': {
+      const limit = details.limit;
+      if (limit === 'fileCount' || limit === 'fileSize' || limit === 'totalSize') {
+        return t.TOO_LARGE[limit](num(details.max), num(details.actual));
+      }
+      return t.TOO_LARGE.fallback;
+    }
+    case 'TOO_MANY_PAGES':
+      return t.TOO_MANY_PAGES(num(details.max), details.actual === undefined ? null : num(details.actual));
+    case 'INVALID_RANGE': {
+      const reason = details.reason;
+      if (reason === 'outOfBounds') return t.INVALID_RANGE.outOfBounds(context.pageCount ?? null);
+      if (reason === 'empty' || reason === 'syntax' || reason === 'zero' || reason === 'reversed') return t.INVALID_RANGE[reason];
+      return t.INVALID_RANGE.fallback;
+    }
+    default: {
+      const message = (t as Record<string, unknown>)[error.code];
+      return typeof message === 'string' ? message : t.fallback;
+    }
+  }
+}
+
+/** Herhangi bir yakalanmış hatayı WizardError'a çevirir (PdfEngineError, DOMException, Error). */
+export function toWizardError(error: unknown): WizardError {
+  if (error && typeof error === 'object' && 'code' in error && typeof (error as { code: unknown }).code === 'string') {
+    const { code, details } = error as { code: string; details?: WizardError['details'] };
+    return details ? { code, details } : { code };
+  }
+  if (error instanceof DOMException && error.name === 'AbortError') return { code: 'ABORTED' };
+  if (error instanceof DOMException && (error.name === 'NotReadableError' || error.name === 'NotFoundError')) return { code: 'FILE_UNREADABLE' };
+  return { code: 'INTERNAL' };
+}

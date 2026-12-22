@@ -10,7 +10,8 @@ export const LIMITS = {
 
 export type Limits = { readonly [K in keyof typeof LIMITS]: number };
 
-export function assertInputLimits(inputs: readonly Uint8Array[], limits: Limits = LIMITS): void {
+/** Yalnızca boyutlara bakar: Uint8Array da, tarayıcıdaki File ({ size }) özeti de verilebilir. */
+export function assertInputLimits(inputs: readonly { byteLength: number }[], limits: Limits = LIMITS): void {
   if (inputs.length > limits.maxFiles) {
     throw new PdfEngineError('TOO_LARGE', { limit: 'fileCount', max: limits.maxFiles, actual: inputs.length });
   }

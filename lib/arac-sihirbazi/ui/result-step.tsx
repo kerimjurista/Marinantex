@@ -1,0 +1,86 @@
+'use client';
+
+import { Download } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+import type { WizardResult } from '../hooks/wizard-machine';
+import { formatBytes, messages } from '../messages';
+import { mutedText, primaryLinkButton } from './styles';
+
+const t = messages.wizard.result;
+const pages = messages.wizard.badges.pages;
+
+export function ResultStep({ result, onNew }: { result: WizardResult; onNew: () => void }) {
+  return (
+    <div className="space-y-5">
+      <p className="font-medium">{t.ready}</p>
+      <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[max-content_1fr]">
+        <dt className={mutedText}>{t.fileName}</dt>
+        <dd className="break-all font-medium">{result.fileName}</dd>
+        <dt className={mutedText}>{t.size}</dt>
+        <dd>{formatBytes(result.size)}</dd>
+        {result.pageCount !== null ? (
+          <>
+            <dt className={mutedText}>{t.pageCount}</dt>
+            <dd>{result.pageCount}</dd>
+          </>
+        ) : null}
+      </dl>
+
+      {/* Genel stil (.lex-workspace table) telefonda 560px en az genişlik verir; bu küçük tablo sığar. */}
+      <table className="w-full max-w-md text-left text-sm" style={{ minWidth: 0 }}>
+        <caption className={cn('mb-2 text-left font-semibold')}>{t.comparison}</caption>
+        <thead>
+          <tr className={mutedText}>
+            <th scope="col" className="py-1 pr-4 font-normal">
+              <span className="sr-only">{t.comparison}</span>
+            </th>
+            <th scope="col" className="py-1 pr-4 font-normal">
+              {t.before}
+            </th>
+            <th scope="col" className="py-1 font-normal">
+              {t.after}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr className="border-t border-[var(--main-border,var(--border))]">
+            <th scope="row" className={cn('py-1 pr-4 font-normal', mutedText)}>
+              {t.size}
+            </th>
+            <td className="py-1 pr-4">
+              {formatBytes(result.before.size)} <span className={mutedText}>({t.inputSummary(result.before.files)})</span>
+            </td>
+            <td className="py-1">{formatBytes(result.size)}</td>
+          </tr>
+          <tr className="border-t border-[var(--main-border,var(--border))]">
+            <th scope="row" className={cn('py-1 pr-4 font-normal', mutedText)}>
+              {t.pageCount}
+            </th>
+            <td className="py-1 pr-4">{pages(result.before.pageCount)}</td>
+            <td className="py-1">{result.pageCount !== null ? pages(result.pageCount) : '—'}</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <p className={cn('text-sm', mutedText)}>{t.original}</p>
+
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+        <a href={result.url} download={result.fileName} className={primaryLinkButton}>
+          <Download className="h-4 w-4" aria-hidden />
+          {t.download}
+        </a>
+        <Button variant="outline" onClick={onNew}>
+          {t.newRun}
+        </Button>
+        <span className="inline-flex items-center gap-2">
+          <Button variant="ghost" disabled>
+            {t.saveToDocuments}
+          </Button>
+          <Badge variant="muted">{t.saveSoon}</Badge>
+        </span>
+      </div>
+    </div>
+  );
+}

@@ -94,6 +94,14 @@ describe('birleştir', () => {
     expect(await pageTexts(result.bytes)).toEqual(['Sayfa 1', 'Sayfa 2', 'Sayfa 3', 'Sayfa 1', 'Sayfa 1', 'Sayfa 2']);
   });
 
+  it('ortak yazı tipi ve görseller sayfa gruplarında çoğalmaz: çıktı girdiler kadar büyük', async () => {
+    const large = await makeLarge();
+    const result = await mergePdfs([large, large], {}, ctx());
+    expect(result.pageCount).toBe(100);
+    expect(result.bytes.byteLength).toBeLessThan(large.byteLength * 2 * 1.2);
+    expect((await pageTexts(result.bytes))[99]).toBe('Sayfa 50');
+  });
+
   it('dosyalar arasına boş sayfa ekler', async () => {
     const result = await mergePdfs([await makeA4(1), await makeA4(1), await makeA4(1)], { insertBlankBetween: true }, ctx());
     expect(result.pageCount).toBe(5);

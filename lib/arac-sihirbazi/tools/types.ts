@@ -1,0 +1,52 @@
+import type { ComponentType } from 'react';
+import type { PdfInspection } from '../engine/inspect';
+import type { CallOptions, createEngineClient } from '../worker/client';
+
+// Bir aracın kabuğa taktığı modül: seçenekler, doğrulama ve motor çağrısı.
+
+export type EngineClient = ReturnType<typeof createEngineClient>;
+
+/** Kontrolden geçmiş, işlenmeye hazır dosya. */
+export interface ReadyFile {
+  id: string;
+  name: string;
+  size: number;
+  info: PdfInspection;
+}
+
+export interface ToolOptionsProps<O> {
+  options: O;
+  onChange: (options: O) => void;
+  files: readonly ReadyFile[];
+  /** Kabuğun doğrulama mesajını gösterdiği öğenin id'si (aria-describedby için). */
+  issueId: string;
+  issue: string | null;
+}
+
+export interface ToolRunArgs<O> {
+  files: readonly ReadyFile[];
+  /** Dosyaların bu çalıştırma için okunmuş baytları. İşlem bitince referans düşer. */
+  inputs: Uint8Array[];
+  options: O;
+  client: EngineClient;
+  call: CallOptions;
+}
+
+export interface ToolOutput {
+  bytes: Uint8Array;
+  pageCount: number | null;
+  /** Dosya adının işlem kısmı (ASCII'ye çevrilir): "birlestirilmis". */
+  operation: string;
+  extension: 'pdf' | 'zip' | 'txt' | 'png' | 'jpg';
+  mimeType: string;
+}
+
+export interface ToolModule<O> {
+  initialOptions: O;
+  Options: ComponentType<ToolOptionsProps<O>>;
+  /** Başlatmayı engelleyen sorunun Türkçe mesajı; yoksa null. */
+  validate: (options: O, files: readonly ReadyFile[]) => string | null;
+  /** Önizlemede vurgulanacak sayfalar (1 tabanlı), ilk dosya için. */
+  highlightPages?: (options: O, files: readonly ReadyFile[]) => ReadonlySet<number> | null;
+  run: (args: ToolRunArgs<O>) => Promise<ToolOutput>;
+}
