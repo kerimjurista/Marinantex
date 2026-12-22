@@ -31,6 +31,7 @@ import {
   maskSensitiveText,
   normalizePetitionInput,
 } from '@/lib/petition-wizard/engine';
+import { petitionFromAnswer, readTransfer, transferKey, transferLabels, transferText } from '@/lib/petition-wizard/from-noblerai';
 import {
   petitionWorkspaceSchema,
   petitionGenerateOutputSchema,
@@ -38,6 +39,8 @@ import {
   type PetitionGenerateOutput,
   type PetitionPartyRole,
 } from '@/lib/petition-wizard/types';
+
+const TRANSFER_DATE = new Intl.DateTimeFormat('tr-TR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Istanbul' });
 
 const STEP_TITLES = [
   'Mahkeme ve Tür',
@@ -260,7 +263,9 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
   const [stepErrors, setStepErrors] = useState<string[]>([]);
   const [result, setResult] = useState<PetitionGenerateOutput | null>(null);
   const [editableDraftText, setEditableDraftText] = useState<string | null>(null);
-  const [imported,setImported]=useState('');
+  const [imported,setImported]=useState<{text:string;at:number;fields:string[]}|null>(null);
+  // Eksik bilgi listesi ilk açılışta gizlidir; İleri veya Hızlı Taslak sonrasında görünür.
+  const [showMissing,setShowMissing]=useState(false);
   const [draftInput, setDraftInput] = useState<string | null>(null);
   const [draftDoc, setDraftDoc] = useState<JSONContent | null>(null);
   const [previousText, setPreviousText] = useState<string | null>(null);
@@ -475,8 +480,8 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
     normalized.signer_name,
   ]);
   const visibleMissing = useMemo(
-    () => combinedMissing.filter((item) => !ignoredIssues.includes(`missing:${item}`)),
-    [combinedMissing, ignoredIssues],
+    () => (showMissing ? combinedMissing : []).filter((item) => !ignoredIssues.includes(`missing:${item}`)),
+    [combinedMissing, ignoredIssues, showMissing],
   );
   const visibleWarnings = useMemo(
     () => combinedWarnings.filter((item) => !ignoredIssues.includes(`warning:${item}`)),
@@ -501,6 +506,7 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
           savedAt: nowIso,
         }),
       );
+      window.sessionStorage.removeItem(transferKey);
       baselineSnapshotRef.current = currentSnapshot;
       setHasUnsavedChanges(false);
       setLastSavedAt(new Date(nowIso));
@@ -536,6 +542,7 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
 
   async function handleAssistantAction(actionId: AssistantActionId | 'show_missing') {
     if (actionId === 'show_missing') {
+      setShowMissing(true);
       setRightTab('control');
       return;
     }
@@ -701,6 +708,7 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
   }
 
   function nextStep() {
+    setShowMissing(true);
     const errors = formatStepErrors(stepIndex, form);
     setStepErrors(errors);
     if (errors.length > 0) {
@@ -792,6 +800,7 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
 
   const replaceDialog = useRef<HTMLDialogElement>(null);
   async function generateDraft(confirmed = false) {
+    setShowMissing(true);
     setActionMessage(null);
     const blocking = allBlockingErrors(form);
     if (blocking.length > 0) {
@@ -904,12 +913,12 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
     try {
       const transfer=new URLSearchParams(location.search).get('from');
       if(transfer==='noblerai'){
-        const item=JSON.parse(sessionStorage.getItem('lex.transfer.wizard')||'null');
-        sessionStorage.removeItem('lex.transfer.wizard');
-        if(typeof item?.text==='string' && Date.now()-item.at<120000){
-          setImported(item.text);
-          setForm(previous=>({...previous,event_summary:item.text.slice(0,3000),subject:item.title.slice(0,150)}));
-          changeStep(2);
+        // Kayıt, taslak kaydedilene kadar bu sekmede kalır; sayfa yenilenirse alanlar yeniden dolar.
+        const item=readTransfer(sessionStorage.getItem(transferKey),new URLSearchParams(location.search).get('aktarim'));
+        if(item){
+          const fields=petitionFromAnswer(item.text,item.title);
+          setImported({text:item.text,at:item.at,fields:(Object.keys(fields) as Array<keyof typeof fields>).map(key=>transferLabels[key])});
+          setForm(previous=>({...previous,...fields}));
           return;
         }
       }
@@ -995,7 +1004,11 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
 
   return (
     <section className="min-w-0 space-y-4 [overflow-wrap:anywhere] [&_button]:whitespace-nowrap">
-      {imported && <details className="rounded-xl border p-3"><summary>Noblerai’den aktarılan metin · Tamamını göster</summary><p className="whitespace-pre-wrap">{imported}</p></details>}
+      {imported && <details className="rounded-xl border border-[var(--border)] bg-[color-mix(in_srgb,var(--surface),var(--primary)_8%)] px-3 py-2 text-sm">
+        <summary className="cursor-pointer">Noblerai yanıtından aktarıldı · {TRANSFER_DATE.format(imported.at)} · Doldurulan alanlar: {imported.fields.join(', ')}</summary>
+        <p className="mt-2">Aktarılan bilgileri ve atıfları kontrol edin. Yanıtın tamamı:</p>
+        <p className="whitespace-pre-wrap">{transferText(imported.text)}</p>
+      </details>}
       <dialog ref={replaceDialog} aria-labelledby="draft-replace-heading" className="m-auto w-[min(92vw,26rem)] rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 text-[var(--text)] backdrop:bg-black/50">
         <h2 id="draft-replace-heading" className="text-lg font-semibold">Taslağı yenilemek istiyor musunuz?</h2>
         <p className="my-4">Yeni taslak, düzenlediğiniz metnin yerine geçecek.</p>
@@ -1352,7 +1365,6 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
                 <div className="space-y-3">
                   <label className="space-y-1 text-sm">
                     <span>Olay Özeti (zorunlu)</span>
-                    {imported && <span className="block">Noblerai metni aktarıldı. {imported.length>3000?'İlk 3000 karakter kullanıldı. ':''}Bilgileri ve önceki adımları kontrol edin.</span>}
                     <Textarea
                       className="min-h-[180px]"
                       value={form.event_summary}
@@ -1598,8 +1610,8 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
                 </div>
               ) : null}
 
-              <div className="grid gap-3 xl:grid-cols-2">
-                <Card className="border-[var(--border)]">
+              <div className={cn('grid gap-3', showMissing && 'xl:grid-cols-2')}>
+                {showMissing && <Card className="border-[var(--border)]">
                   <CardHeader className="pb-2">
                     <CardTitle className="text-base">Eksik Bilgi Uyarıları</CardTitle>
                   </CardHeader>
@@ -1617,7 +1629,7 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
                       </ul>
                     )}
                   </CardContent>
-                </Card>
+                </Card>}
 
                 <Card className="border-[var(--border)]">
                   <CardHeader className="pb-2">

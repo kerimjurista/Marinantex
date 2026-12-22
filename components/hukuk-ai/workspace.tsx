@@ -5,6 +5,7 @@ import {legalContext} from '@/lib/hukuk-ai/laws';
 import {historyLabels} from '@/lib/hukuk-ai/local-tools';
 import {sanitizeCitations,exportText} from '@/lib/hukuk-ai/guard';
 import {ReadAnswer} from './local-tools';
+import {readTransfer,transferKey,type Transfer} from '@/lib/petition-wizard/from-noblerai';
 import {redactDocument} from '@/lib/hukuk-ai/local-tools';
 import {caseSearchUrl} from '@/lib/hukuk-ai/review';
 import {Review,AnswerCard} from './answer';
@@ -95,14 +96,16 @@ function Icon({
   children,
   run,
   disabled = false,
+  pressed,
 }: {
   name: string;
   children: ReactNode;
   run: () => void;
   disabled?: boolean;
+  pressed?: boolean;
 }) {
   return (
-    <button type="button" title={name} aria-label={name} disabled={disabled} onClick={run}>
+    <button type="button" title={name} aria-label={name} aria-pressed={pressed} disabled={disabled} onClick={run}>
       {children}
     </button>
   );
@@ -257,9 +260,13 @@ export function Workspace({
   },[hasGuestWork]);
   function transfer(t:Turn){
     try{
-      sessionStorage.setItem('lex.transfer.wizard',JSON.stringify({text:t.answer,title:t.question,at:Date.now()}));
-      const tab=window.open('/tools/dilekce-sihirbazi?from=noblerai','_blank');
-      sessionStorage.removeItem('lex.transfer.wizard');
+      const id=crypto.randomUUID();
+      sessionStorage.setItem(transferKey,JSON.stringify({id,text:t.answer,title:t.question,at:Date.now()} satisfies Transfer));
+      const tab=window.open('/tools/dilekce-sihirbazi?from=noblerai&aktarim='+id,'_blank');
+      // Yeni sekme oturum kaydının kopyasını alır. Hemen silmek aktarımı boşa düşürüyordu.
+      window.setTimeout(()=>{
+        if(readTransfer(sessionStorage.getItem(transferKey),id))sessionStorage.removeItem(transferKey);
+      },15000);
       if(tab)tab.opener=null;
       else setNote('Sihirbazı açmak için yeni sekmelere izin verin.');
     }catch{setNote('Metin aktarılamadı. Tarayıcı depolamasını kontrol edin.')}
@@ -662,7 +669,7 @@ export function Workspace({
     <h2 className="text-xl font-semibold">Gizlilik ve veri</h2>
     <h3 className="font-semibold">Saklama</h3>
     <ul className="list-disc pl-5">
-      <li>{visitor?'Misafir sohbeti sayfadan ayrıldığınızda temizlenir. Deneme sayacı ayrıca tutulur.':'Sorular, yanıtlar ve çıkarılan belge metinleri hesabınıza kaydedilir. Geçmişten silebilirsiniz. Saklama süresi kesinleşmedi.'}</li>
+      <li>{visitor?'Misafir sohbeti sayfadan ayrıldığınızda temizlenir. Deneme sayacı ayrıca tutulur.':'Sorular, yanıtlar ve çıkarılan belge metinleri hesabınıza kaydedilir. Geçmişten silebilirsiniz.'}{!visitor && <> Saklama süreleri için <a className="underline" href="/bilgi#kvkk" target="_blank" rel="noreferrer">kişisel veriler sayfasına</a> bakın.</>}</li>
       <li>{visitor?'Yedek tercihleri bu tarayıcıda saklanır.':'Yedek tercihi hesabınızda saklanır.'}</li>
     </ul>
     <h3 className="font-semibold">Dış hizmette inceleme</h3>
@@ -766,7 +773,8 @@ export function Workspace({
           </Icon>
         )}
         <Icon
-          name={panel==='review'?'İncelemeyi kapat':'İnceleme'}
+          name="İnceleme"
+          pressed={panel === 'review'}
           run={() => {
             select('');
             toggle('review');
@@ -1013,6 +1021,8 @@ export function Workspace({
                         </>
                       )}
                       <button
+                        type="button"
+                        aria-pressed={panel==='review' && review?.id===t.id}
                         onClick={() => {
                           select(t.id);
                           setPanel(panel==='review' && review?.id===t.id ? '' : 'review');

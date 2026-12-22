@@ -40,7 +40,7 @@ export default function Tour() {
           <TourImage key={index} name={steps[index][0]} alt={steps[index][1] + ' ekranını aç'} />
         </a>
         <figcaption aria-live="polite">
-          {steps[index][1]} ekranı · Kurgusal kayıtlar{' '}
+          {steps[index][1]} ekranı{' '}
           <a href={steps[index][0] === 'editor' ? '/editor' : '/dashboard/' + steps[index][0]}>Uygulamada aç ↗</a>
         </figcaption>
       </figure>

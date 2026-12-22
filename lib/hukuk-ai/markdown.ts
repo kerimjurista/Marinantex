@@ -56,16 +56,31 @@ export function citations(text: string): Citation[] {
   return [...found.values()];
 }
 
-type Env = { seen: Set<string> };
+// Karar künyeleri: yalnız mahkeme adı ve numara listelenir, cümle tekrarlanmaz.
+export function rulings(text: string): Citation[] {
+  const found = new Map<string, Citation>();
+  for (const line of text.split('\n')) {
+    const name = line.match(court)?.[0];
+    const number = line.match(/\d{4}\s*\/\s*\d+\s*(?:[EK]\b\.?|esas|karar)?/giu)?.map((n) => n.trim()).join(', ');
+    if (!number && !/dairesi|genel kurulu|\d+\.\s*daire/iu.test(name || '')) continue;
+    const label = [name, number].filter(Boolean).join(' · ');
+    if (!found.has(label)) found.set(label, { label, url: courtUrl(name || ''), verified: false });
+  }
+  return [...found.values()];
+}
+
+// labels: yalnız "Dayanak" listesinde açık. Diğer yerlerde etiket yerine açıklamalı küçük işaret kullanılır.
+type Env = { seen: Set<string>; labels: boolean };
 const badge = (env: Env, key: string, ok: boolean, url: string) => {
   const first = !env.seen.has(key);
   env.seen.add(key);
+  if (ok && !env.labels) return '';
   if (ok) return ' <span class="hai-cite hai-cite-ok">✓ doğrulandı</span>';
   return (
-    ' <a class="hai-cite hai-cite-warn" rel="noopener noreferrer" target="_blank" href="' +
+    ' <a class="hai-cite ' + (env.labels ? 'hai-cite-warn' : 'hai-cite-mark') + '" aria-label="Doğrulanmadı — resmî kaynaktan teyit edin" rel="noopener noreferrer" target="_blank" href="' +
     url.replaceAll('&', '&amp;') +
     '" title="Doğrulanmadı — resmî kaynaktan teyit edin">' +
-    (first ? '⚠ Doğrulanmadı — resmî kaynaktan teyit edin' : '⚠') +
+    (env.labels && first ? '⚠ Doğrulanmadı — resmî kaynaktan teyit edin' : '⚠') +
     '</a>'
   );
 };
@@ -90,4 +105,4 @@ md.renderer.rules.text = (tokens, index, _options, env: Env) => {
     })
     .replaceAll(unverified, () => badge(env, 'karar', false, courtSeen || 'https://karararama.yargitay.gov.tr/'));
 };
-export const renderAnswer = (text: string) => md.render(text, { seen: new Set<string>() } satisfies Env);
+export const renderAnswer = (text: string, labels = false) => md.render(text, { seen: new Set<string>(), labels } satisfies Env);

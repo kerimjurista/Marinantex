@@ -227,7 +227,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       </section>
       <section className="spread reveal">
         <div><h2>Verileriniz nasıl korunur?</h2>
-        <p>Misafir sohbeti sayfadan ayrıldığınızda temizlenir. Deneme sayacı ayrıca tutulur. Üye sohbetleri ve çıkarılan belge metinleri hesabınızda saklanır. Saklama süreleri henüz kesinleşmedi.</p>
+        <p>Misafir sohbeti sayfadan ayrıldığınızda temizlenir. Deneme sayacı ayrıca tutulur. Üye sohbetleri ve çıkarılan belge metinleri hesabınızda saklanır. Saklama süreleri için <a href="/bilgi#kvkk">kişisel veriler sayfasına</a> bakın.</p>
         <p>Noblerai, soruyu ve ilgili bağlamı dış yapay zekâ hizmetine iletir. İçerik incelenebilir ve model geliştirmek için saklanabilir. Gerçek müvekkil bilgisi veya büro sırrı paylaşmayın.</p>
         <a href="/bilgi#kvkk">Veri işleme bilgileri →</a></div>
       </section>

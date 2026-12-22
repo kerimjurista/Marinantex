@@ -20,6 +20,23 @@ export function formatReview(raw:string){
     }).filter(Boolean).join('\n\n');
   }catch{return directions;}
 }
+// Yanıtın bütün görünümlerinde aynı bölüm adları aynı sırayla kullanılır.
+export const answerSections = ['Kısa cevap','Dayanak','Riskler','Sonraki adım'] as const;
+export function structuredReview(text:string){
+ return text.split('\n').some(line=>/^#{2,4}\s/.test(line)&&sections.includes(line.replace(/^#{2,4}\s+/,'').trim()));
+}
+// Yanıtta geçen tarih ve süreler; cümle tekrarlanmaz, yalnız ifadenin kendisi listelenir.
+const months='Ocak|Şubat|Mart|Nisan|Mayıs|Haziran|Temmuz|Ağustos|Eylül|Ekim|Kasım|Aralık';
+const count='\\d+|bir|iki|üç|dört|beş|altı|yedi|sekiz|dokuz|on(?:\\s?(?:bir|iki|üç|dört|beş))?|yirmi|otuz|kırk|altmış|doksan';
+const moment=new RegExp('(?<![\\p{L}\\d])(?:\\d{1,2}[./]\\d{1,2}[./]\\d{4}|\\d{1,2}\\s+(?:'+months+')(?:\\s+\\d{4})?|(?:'+count+')\\s+(?:iş günü|gün|hafta|ay|yıl)(?=(?:l[iıuü]k|d[ıiuü]r|[ıiuü]n?|d[ae]n?|[ae])?(?:\\P{L}|$)))','giu');
+export function detectedDates(text:string){
+ const seen=new Map<string,string>();
+ for(const m of text.matchAll(moment)){
+   const value=m[0].replace(/\s+/g,' ').trim(),key=value.toLocaleLowerCase('tr-TR');
+   if(!seen.has(key))seen.set(key,value);
+ }
+ return [...seen.values()];
+}
 export function readReview(text:string){
  const values=sections.map(()=>[] as string[]);
  let current=0;
