@@ -121,6 +121,7 @@ The existing toolbar and export/menu behavior remain in place. New actions are a
 3. Render simplified inline-style HTML (no class-based styles).
 4. Prefer safe font fallback (`Times New Roman`) for compatibility.
 5. Write both `text/html` + `text/plain` to clipboard.
+   UYAP Editör 5.4.21 on macOS was tried with both: it ignores `text/html` and pastes only the plain text. It also copies out plain text only. So list numbers and table columns are written into the plain text, and formatting needs the `.udf` file.
 6. If modern Clipboard API is unavailable, copy falls back to legacy `execCommand("copy")` path.
 
 This mode is intentionally best-effort, not strict round-trip fidelity.

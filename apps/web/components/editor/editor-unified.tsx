@@ -39,6 +39,7 @@ import {
   copyInternalUdfFragment,
   copyUyapCompatible,
   pasteInternalUdfFragment,
+  slicePlainText,
 } from "../../lib/editor/clipboard";
 import {
   buildTableOfContentsContent,
@@ -2176,6 +2177,7 @@ export default function EditorUnified({
         return false;
       },
       transformPastedHTML: cleanPastedHtml,
+      clipboardTextSerializer: slicePlainText,
       // Boş satıra yapıştırınca ilk paragrafın ortalaması ve girintisi kaybolmasın.
       transformPasted: (slice, view, plain) => {
         const { $from, empty } = view.state.selection;
@@ -2196,15 +2198,12 @@ export default function EditorUnified({
         if (clipboardData && editor) {
           const internalPaste = pasteInternalUdfFragment(editor, clipboardData);
           if (internalPaste.handled) {
-            const modeLabel =
-              internalPaste.mode === "custom"
-                ? "UDF iç yapıştırma"
-                : internalPaste.mode === "html"
-                  ? "HTML fallback yapıştırma"
-                  : "text fallback yapıştırma";
+            const modeLabel = internalPaste.mode === "custom" ? "UDF iç yapıştırma" : "HTML fallback yapıştırma";
             const firstWarning = internalPaste.warnings[0];
             setMessage(
-              firstWarning
+              internalPaste.mode === "text"
+                ? "Düz metin olarak yapıştırıldı."
+                : firstWarning
                 ? `${modeLabel} uygulandi. ${firstWarning}`
                 : `${modeLabel} uygulandi.`,
             );
@@ -4373,7 +4372,7 @@ export default function EditorUnified({
       return;
     }
     if (result.mode === "html") {
-      setMessage(warning ? `UYAP uyumlu kopyala tamamlandı. ${warning}` : "UYAP uyumlu kopyala tamamlandı.");
+      setMessage(`Kopyalandı. UYAP Editör yalnız metni alır, biçim için UDF indirin.${warning ? ` ${warning}` : ""}`);
       return;
     }
     setMessage(warning ? `UYAP uyumlu kopyala text fallback ile tamamlandı. ${warning}` : "UYAP uyumlu kopyala text fallback ile tamamlandı.");

@@ -359,7 +359,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
   async function copyForUyap() {
     if (!editorRef.current) return;
     const result = await copyUyapCompatible(editorRef.current);
-    if (result.ok) setStatus(result.mode === 'html' ? 'Biçimiyle birlikte kopyalandı' : 'Düz metin olarak kopyalandı');
+    if (result.ok) setStatus(result.mode === 'html' ? 'Kopyalandı. Word biçimi de alır, UYAP Editör yalnız metni alır. Biçim için UDF indirin.' : 'Düz metin olarak kopyalandı');
     else setError('Kopyalanamadı. Tarayıcının pano iznini kontrol edin.');
   }
 
