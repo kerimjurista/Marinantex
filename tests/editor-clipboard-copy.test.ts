@@ -1,7 +1,11 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { getSchema } from "@tiptap/core";
+import { TextSelection, EditorState } from "@tiptap/pm/state";
 import type { Editor } from "@tiptap/react";
+import StarterKit from "@tiptap/starter-kit";
 import { copyInternalUdfFragment } from "@/apps/web/lib/editor/clipboard/copyInternalUdfFragment";
 import { copyUyapCompatible } from "@/apps/web/lib/editor/clipboard/copyUyapCompatible";
+import { slicePlainText } from "@/apps/web/lib/editor/clipboard/selection";
 import { INTERNAL_UDF_FRAGMENT_MIME } from "@/apps/web/lib/editor/clipboard/types";
 
 function createCopyEditor(): Editor {
@@ -160,5 +164,37 @@ describe("Clipboard copy legacy fallback", () => {
     expect(installed.clipboardStore.get("text/plain")).toContain("Ilk satir");
     expect(installed.clipboardStore.get("text/html")).toContain("<div");
     expect(installed.clipboardStore.has(INTERNAL_UDF_FRAGMENT_MIME)).toBe(false);
+  });
+});
+
+describe("Panoya yazılan düz metin", () => {
+  const paragraph = (text?: string) => ({ type: "paragraph", ...(text ? { content: [{ type: "text", text }] } : {}) });
+  const item = (text: string) => ({ type: "listItem", content: [paragraph(text)] });
+  const doc = getSchema([StarterKit]).nodeFromJSON({
+    type: "doc",
+    content: [
+      paragraph("Başlık"),
+      paragraph(),
+      { type: "orderedList", attrs: { start: 1 }, content: [item("Birinci açıklama"), item("İkinci açıklama")] },
+      { type: "bulletList", content: [item("Delil")] },
+    ],
+  });
+  const select = (from: number, to: number) =>
+    slicePlainText(EditorState.create({ doc, selection: TextSelection.create(doc, from, to) }).selection.content());
+  const at = (text: string) => {
+    let found = -1;
+    doc.descendants((node, position) => {
+      if (node.isText && node.text === text) found = position;
+    });
+    return found;
+  };
+
+  it("liste numaralarını, madde işaretlerini ve boş satırları yazar", () => {
+    expect(select(1, at("Delil") + 5)).toBe("Başlık\n\n1. Birinci açıklama\n2. İkinci açıklama\n• Delil");
+  });
+
+  it("listenin içinden seçilen sözcüğe numara eklemez", () => {
+    const start = at("İkinci açıklama");
+    expect(select(start, start + 6)).toBe("İkinci");
   });
 });

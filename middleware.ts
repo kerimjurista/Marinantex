@@ -103,6 +103,7 @@ export async function middleware(request: NextRequest) {
       '/tools/hukuk-ai',
       '/tools/dilekce-sihirbazi',
       '/tools/kaynak-ictihat-arama',
+      '/tools/udf',
     ].includes(pathname);
   const visitorApi =
     pathname === '/api/visitor/noblerai' ||
