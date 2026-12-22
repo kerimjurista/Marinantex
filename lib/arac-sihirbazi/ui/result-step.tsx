@@ -1,19 +1,22 @@
 'use client';
 
+import { useState } from 'react';
 import { Download } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { sizeChange } from '../hooks/size-change';
 import type { WizardResult } from '../hooks/wizard-machine';
 import { formatBytes, messages } from '../messages';
+import { ResultActions } from './result-actions';
 import { infoBox, mutedText, outlineLinkButton, primaryLinkButton, warningBox } from './styles';
 import { TextResult } from './text-result';
 
 const t = messages.wizard.result;
 const pages = messages.wizard.badges.pages;
 
-export function ResultStep({ result, onNew }: { result: WizardResult; onNew: () => void }) {
+export function ResultStep({ result, sourceCaseId, onNew }: { result: WizardResult; sourceCaseId: string | null; onNew: () => void }) {
+  // Kaydederken yeni işleme geçilirse kullanıcı sonucu göremez; o sırada kilitlenir. İndirme hep açıktır.
+  const [busy, setBusy] = useState(false);
   const { original } = result;
   const change = original ? sizeChange(result.before.size, result.size) : null;
   const keepOriginal = change !== null && !change.smaller;
@@ -95,16 +98,12 @@ export function ResultStep({ result, onNew }: { result: WizardResult; onNew: () 
           <Download className="h-4 w-4" aria-hidden />
           {keepOriginal ? t.downloadAnyway : t.download}
         </a>
-        <Button variant="outline" onClick={onNew}>
+        <Button variant="outline" disabled={busy} onClick={onNew}>
           {t.newRun}
         </Button>
-        <span className="inline-flex items-center gap-2">
-          <Button variant="ghost" disabled>
-            {t.saveToDocuments}
-          </Button>
-          <Badge variant="muted">{t.saveSoon}</Badge>
-        </span>
       </div>
+
+      <ResultActions result={result} sourceCaseId={sourceCaseId} busy={busy} onBusy={setBusy} />
     </div>
   );
 }

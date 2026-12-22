@@ -8,6 +8,7 @@ import {ReadAnswer} from './local-tools';
 import {redactDocument} from '@/lib/hukuk-ai/local-tools';
 import {caseSearchUrl} from '@/lib/hukuk-ai/review';
 import {Review,AnswerCard} from './answer';
+import { takeNobleraiFile } from '@/lib/arac-sihirbazi/noblerai-handoff';
 import { useEffect, useRef, useState, useMemo, useCallback, type ReactNode } from 'react';
 import {
   Plus,
@@ -476,6 +477,14 @@ export function Workspace({
       setReading(false);
     }
   }
+  // Araç Sihirbazı'ndan gönderilen dosya, elle eklenmiş gibi ve bir kez okunur.
+  const received = useRef(false);
+  useEffect(() => {
+    if (received.current || historyStatus === 'loading' || locked) return;
+    const incoming = takeNobleraiFile();
+    received.current = !!incoming;
+    void attach(incoming);
+  });
   async function save(text: string, format: string) {
     if (format === 'pdf') {
       setPdfText(text);

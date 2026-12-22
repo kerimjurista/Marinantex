@@ -37,7 +37,7 @@ export interface ToolRunArgs<O> {
 export interface ToolOutput {
   bytes: Uint8Array;
   pageCount: number | null;
-  /** Dosya adının işlem kısmı (ASCII'ye çevrilir): "birlestirilmis". */
+  /** İşlemin adı: "birleştirilmiş". İndirilen dosyada ASCII'ye çevrilir, belge adında olduğu gibi kullanılır. */
   operation: string;
   extension: 'pdf' | 'zip' | 'txt' | 'png' | 'jpg';
   mimeType: string;

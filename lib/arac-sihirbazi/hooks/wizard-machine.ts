@@ -21,6 +21,10 @@ export interface WizardFile {
 
 export interface WizardResult {
   fileName: string;
+  /** Belgeler'e kaydederken önerilen ad, uzantısız: "sozlesme (birleştirilmiş)". */
+  documentName: string;
+  extension: string;
+  mimeType: string;
   url: string;
   size: number;
   pageCount: number | null;

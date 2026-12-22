@@ -1,5 +1,6 @@
 ﻿'use client';
 
+import { DocumentToolLink } from '@/lib/arac-sihirbazi/ui/document-tool-link';
 import {OfficeFile,NewCaseDocument,type OfficeFields} from './office-file';
 import {OfficeCaseActions} from './office-case-actions';
 import { displayPortalText } from '@/lib/portal/display-text';
@@ -515,13 +516,19 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
                           <p className="text-xs text-slate-600">{item.publicRefCode} · {item.mimeType}</p>
                           <p className="text-xs text-slate-500" suppressHydrationWarning>{formatDateTR(item.createdAt)}</p>
                         </div>
-                        <div className="flex gap-2">
+                        <div className="flex flex-wrap gap-2">
                           <a
                             href={`/api/dashboard/cases/documents/download?caseId=${encodeURIComponent(caseId)}&documentId=${encodeURIComponent(item.id)}`}
                             className="inline-flex h-9 items-center justify-center rounded-md border border-border bg-white px-3 text-xs font-medium text-slate-700 hover:bg-muted"
                           >
                             İndir
                           </a>
+                          <DocumentToolLink
+                            caseId={caseId}
+                            documentId={item.id}
+                            mimeType={item.mimeType}
+                            className="inline-flex h-9 items-center justify-center rounded-md border border-border bg-white px-3 text-xs font-medium text-slate-700 hover:bg-muted"
+                          />
                           <Button type="button" size="sm" variant="outline" onClick={() => deleteDocument(item.id)}>
                             Sil
                           </Button>

@@ -10,6 +10,7 @@ import type { ToolDefinition } from '../registry';
 import type { ReadyFile, ToolModule } from '../tools/types';
 import { getEngineClient } from '../worker/client';
 import { toWizardError } from './errors';
+import { suggestDocumentName } from './documents';
 import { outputFileName } from './file-name';
 import { createWizardReducer, hasSignedFile, initialWizardState, isSelectionStep, type WizardFile, type WizardState } from './wizard-machine';
 
@@ -172,6 +173,9 @@ export function useWizard<O>(definition: ToolDefinition, tool: ToolModule<O>) {
         runId,
         result: {
           fileName: outputFileName(output.operation, output.extension),
+          documentName: suggestDocumentName(files[0].name, output.operation),
+          extension: output.extension,
+          mimeType: output.mimeType,
           url,
           size: blob.size,
           pageCount: output.pageCount,

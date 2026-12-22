@@ -7,6 +7,7 @@ import { ArrowLeft, Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { describeError } from '../hooks/errors';
+import { useDocumentLink, useSourceDocument } from '../hooks/use-document-source';
 import { useWizard } from '../hooks/use-wizard';
 import { hasSignedFile, selectionBlocker, type WizardStep } from '../hooks/wizard-machine';
 import { messages } from '../messages';
@@ -61,6 +62,13 @@ function Stepper({ current }: { current: number }) {
 export function WizardShell<O>({ definition, tool }: { definition: ToolDefinition; tool: ToolModule<O> }) {
   const wizard = useWizard(definition, tool);
   const { state, ready } = wizard;
+  const link = useDocumentLink();
+  // Belge tek dosyalık araçta doğrudan 2. adımı açar; araç daha fazla dosya istiyorsa ya da belge kullanılamıyorsa seçim adımında kalır.
+  const incoming = useSourceDocument(link.source, async (file) => {
+    await wizard.addFiles([file]);
+    wizard.configure();
+  });
+  const waiting = incoming.state.status !== 'none';
   const current = stepIndex(state.step);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const mounted = useRef(false);
@@ -110,12 +118,12 @@ export function WizardShell<O>({ definition, tool }: { definition: ToolDefinitio
   const highlight = state.step === 'configuring' && tool.highlightPages ? tool.highlightPages(state.options, ready) : null;
   const firstPageCount = ready[0]?.info.pageCount ?? null;
   const recovered = tool.recovery && state.error?.code === tool.recovery.code ? tool.recovery.apply(state.options) : null;
-  const heading = state.step === 'error' ? t.error.heading : t.stepStatus(current + 1, t.steps.length, t.steps[current]);
+  const heading = incoming.state.status === 'failed' ? t.source.heading : state.step === 'error' ? t.error.heading : t.stepStatus(current + 1, t.steps.length, t.steps[current]);
 
   return (
     <div className="space-y-5">
       <div className="space-y-3">
-        <Link href={'/tools/arac-sihirbazi' as Route} className={cn('inline-flex min-h-[44px] items-center gap-1 text-sm underline-offset-2 hover:underline', mutedText, focusRing)}>
+        <Link href={`/tools/arac-sihirbazi${link.query}` as Route} className={cn('inline-flex min-h-[44px] items-center gap-1 text-sm underline-offset-2 hover:underline', mutedText, focusRing)}>
           <ArrowLeft className="h-4 w-4" aria-hidden />
           {t.back}
         </Link>
@@ -137,7 +145,27 @@ export function WizardShell<O>({ definition, tool }: { definition: ToolDefinitio
           {heading}
         </h2>
 
-        {state.step === 'idle' || state.step === 'selecting' ? (
+        {incoming.state.status === 'loading' ? (
+          <p role="status" className={cn('text-sm', mutedText)}>
+            {t.source.loading}
+          </p>
+        ) : null}
+
+        {incoming.state.status === 'failed' ? (
+          <div className="space-y-4">
+            <p role="alert" className={errorBox}>
+              {describeError(incoming.state.error)}
+            </p>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              {incoming.retry ? <Button onClick={incoming.retry}>{t.source.retry}</Button> : null}
+              <Button variant="outline" onClick={incoming.dismiss}>
+                {t.source.choose}
+              </Button>
+            </div>
+          </div>
+        ) : null}
+
+        {!waiting && (state.step === 'idle' || state.step === 'selecting') ? (
           <SelectStep
             definition={definition}
             files={state.files}
@@ -178,7 +206,7 @@ export function WizardShell<O>({ definition, tool }: { definition: ToolDefinitio
 
         {state.step === 'processing' ? <ProcessStep progress={state.progress} onCancel={wizard.cancel} /> : null}
 
-        {state.step === 'done' && state.result ? <ResultStep result={state.result} onNew={wizard.reset} /> : null}
+        {state.step === 'done' && state.result ? <ResultStep result={state.result} sourceCaseId={link.source && link.source !== 'invalid' ? link.source.caseId : null} onNew={wizard.reset} /> : null}
 
         {state.step === 'error' ? (
           <div className="space-y-4">

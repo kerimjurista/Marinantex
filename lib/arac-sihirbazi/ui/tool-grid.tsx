@@ -6,16 +6,21 @@ import type { Route } from 'next';
 import { Search } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
+import { describeError } from '../hooks/errors';
+import { useDocumentLink } from '../hooks/use-document-source';
 import { messages } from '../messages';
-import { CATEGORY_ORDER, searchTools, type ToolDefinition } from '../registry';
-import { focusRing, mutedText } from './styles';
+import { CATEGORY_ORDER, searchTools, TOOLS, type ToolDefinition } from '../registry';
+import { errorBox, focusRing, infoBox, mutedText } from './styles';
 
 const t = messages.grid;
 
 const card =
   'flex h-full items-start gap-3 rounded-[var(--radius-md)] border border-[var(--main-border,var(--border))] bg-[color-mix(in_srgb,var(--main-surface-3,var(--surface)),transparent_4%)] p-4 text-left shadow-[var(--shadow-elev-0)]';
 
-function ToolCard({ tool }: { tool: ToolDefinition }) {
+/** Belgeyle açılınca yalnızca PDF alan araçlar listelenir. */
+const PDF_TOOLS = TOOLS.filter((tool) => tool.accepts === 'pdf');
+
+function ToolCard({ tool, query }: { tool: ToolDefinition; query: string }) {
   const Icon = tool.icon;
   const body = (
     <>
@@ -43,7 +48,7 @@ function ToolCard({ tool }: { tool: ToolDefinition }) {
   }
   return (
     <Link
-      href={`/tools/arac-sihirbazi/${tool.slug}` as Route}
+      href={`/tools/arac-sihirbazi/${tool.slug}${query}` as Route}
       className={cn(card, 'transition-[border-color,box-shadow] hover:border-[color-mix(in_srgb,var(--primary),var(--main-border,var(--border))_50%)] hover:shadow-[var(--shadow-elev-1)]', focusRing)}
     >
       {body}
@@ -55,11 +60,19 @@ export function ToolGrid() {
   const [query, setQuery] = useState('');
   const inputId = useId();
   const statusId = useId();
-  const results = useMemo(() => searchTools(query), [query]);
+  const link = useDocumentLink();
+  const results = useMemo(() => searchTools(query, link.query ? PDF_TOOLS : TOOLS), [query, link.query]);
   const searching = query.trim().length > 0;
 
   return (
     <div className="space-y-6">
+      {link.source === 'invalid' ? (
+        <p role="alert" className={errorBox}>
+          {describeError({ code: 'DOC_BAD_LINK' })}
+        </p>
+      ) : link.query ? (
+        <p className={infoBox}>{t.fromDocument}</p>
+      ) : null}
       <div className="max-w-xl space-y-1">
         <label htmlFor={inputId} className="text-sm font-medium">
           {t.searchLabel}
@@ -91,7 +104,7 @@ export function ToolGrid() {
           <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {results.map((tool) => (
               <li key={tool.slug}>
-                <ToolCard tool={tool} />
+                <ToolCard tool={tool} query={link.query} />
               </li>
             ))}
           </ul>
@@ -108,7 +121,7 @@ export function ToolGrid() {
               <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 {tools.map((tool) => (
                   <li key={tool.slug}>
-                    <ToolCard tool={tool} />
+                    <ToolCard tool={tool} query={link.query} />
                   </li>
                 ))}
               </ul>
