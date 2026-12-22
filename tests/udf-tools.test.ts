@@ -117,7 +117,11 @@ describe("antet ve şablon", () => {
     const reopened = readLetterhead((await importUdfArchive(archive)).editorJson);
     expect(reopened.numbering).toBe("total");
     expect(reopened.header?.blocks).toHaveLength(4);
-    expect(reopened.footer?.blocks[0]).toMatchObject({ inlines: [{ text: "Alt metin" }] });
+    expect(reopened.footer?.blocks[0]).toMatchObject({ alignment: "left", inlines: [{ text: "Alt metin" }] });
+    // UYAP Editör numarayı aynı satırın ortasına çizer; yazı ona ulaşmamalı.
+    expect(contentXml).toMatch(/<footer [^>]*><paragraph Alignment="0" RightIndent="2[5-6]\d/);
+    const again = exportUdfFromEditorJson((await importUdfArchive(archive)).editorJson);
+    expect(again.contentXml).toMatch(/<footer [^>]*><paragraph Alignment="0" RightIndent="2[5-6]\d/);
   });
 
   it("editörün sayfa ayarlarında değişen anteti ve numarayı okur", () => {
@@ -126,6 +130,18 @@ describe("antet ve şablon", () => {
     expect(current.numbering).toBe("current");
     expect(current.header?.blocks[0]).toMatchObject({ inlines: [{ text: "Menüden yazılan" }] });
     expect(exportUdfFromEditorJson(applyLetterhead(doc("yeni"), current)).contentXml).toContain("Menüden yazılan");
+  });
+
+  it("numarasız altbilgi ortada kalır, dosyadaki numaralı altbilginin yeri değişmez", () => {
+    const form = { officeName: "", details: "", alignment: "left" as const, logo: null, firstPageOnly: false, footerText: "Alt metin" };
+    const plain = applyLetterhead(doc("gövde"), buildLetterhead({ ...form, numbering: "none" }));
+    expect(exportUdfFromEditorJson(plain).contentXml).toMatch(/<footer ><paragraph Alignment="1">/);
+    const menu = { ...doc("gövde"), pageMeta: { headerText: "", footerText: "Alt metin", showPageNumbers: true } };
+    expect(exportUdfFromEditorJson(menu).contentXml).toMatch(/<footer [^>]*><paragraph Alignment="0" RightIndent=/);
+
+    const own = readLetterhead(applyLetterhead(doc("gövde"), buildLetterhead({ ...form, numbering: "total" })));
+    const centered = { ...own, footer: { attrs: own.footer?.attrs ?? {}, blocks: buildLetterhead({ ...form, numbering: "none" }).footer?.blocks ?? [] } };
+    expect(exportUdfFromEditorJson(applyLetterhead(doc("yeni"), centered)).contentXml).toMatch(/<footer [^>]*><paragraph Alignment="1">/);
   });
 
   it("anteti kaldırınca dosyada iz kalmaz", () => {

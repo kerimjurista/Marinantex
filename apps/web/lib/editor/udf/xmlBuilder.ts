@@ -13,7 +13,7 @@ import type {
 } from "./types";
 import { resolveImageSize } from "./imageSize";
 import { defaultListAttrs } from "./listFormat";
-import { hexToJavaColor, pxToPt } from "./units";
+import { hexToJavaColor, ptToPx, pxToPt } from "./units";
 
 /** Eski uygulama biçiminde boş paragrafı gösteren karakter; yalnızca okurken kullanılır. */
 export const EMPTY_PARAGRAPH_PLACEHOLDER = "\u200B";
@@ -86,6 +86,7 @@ function paragraphAttrs(paragraph: ParagraphNode, isFirst: boolean, isLast: bool
   const hanging = isFirst ? Math.max(0, -(paragraph.firstLineIndent ?? 0)) : 0;
   const indentLeft = Math.max(0, (paragraph.indentLeft ?? 0) - hanging);
   if (indentLeft) attrs.push(`LeftIndent="${formatNumber(pxToPt(indentLeft))}"`);
+  if (paragraph.indentRight) attrs.push(`RightIndent="${formatNumber(pxToPt(paragraph.indentRight))}"`);
   if (hanging) attrs.push(`Hanging="${formatNumber(pxToPt(hanging))}"`);
   else if (paragraph.firstLineIndent && paragraph.firstLineIndent > 0 && isFirst) {
     attrs.push(`FirstLineIndent="${formatNumber(pxToPt(paragraph.firstLineIndent))}"`);
@@ -286,6 +287,20 @@ const PAGE_NUMBER_ATTRS: Record<string, string> = {
   "pageNumber-pageStartNumStr": "",
 };
 
+const PAGE_NUMBER_HALF_WIDTH_PT = 30;
+
+/**
+ * UYAP Editör sayfa numarasını altbilgi yazısının altına değil, aynı satırın
+ * ortasına çizer. Üst üste binmesinler diye yazı numaranın soluna alınır.
+ */
+export function placeBesidePageNumber(blocks: BlockNode[], widthPt: number): BlockNode[] {
+  return blocks.map((block) =>
+    block.kind === "paragraph" && block.inlines.length
+      ? { ...block, alignment: "left", indentRight: ptToPx(widthPt / 2 + PAGE_NUMBER_HALF_WIDTH_PT) }
+      : block,
+  );
+}
+
 /** Kullanıcı değiştirmediyse açılan dosyadaki biçimli antet, değiştirdiyse yeni düz metin. */
 export function resolvePagePart(model: DocModel, name: "header" | "footer"): UdfPagePart | null {
   const { page, source } = model;
@@ -299,17 +314,14 @@ export function resolvePagePart(model: DocModel, name: "header" | "footer"): Udf
   const attrs = Object.fromEntries(
     Object.entries(original?.attrs ?? {}).filter(([key]) => numbered || !key.startsWith("pageNumber-")),
   );
+  const blocks: BlockNode[] = kept
+    ? original.blocks
+    : [{ ...EMPTY_PARAGRAPH, alignment: "center", inlines: text ? [{ kind: "text", text, style: {} }] : [] }];
+  // Numarası da yazısı da dosyadan gelen altbilginin yerleşimi olduğu gibi kalır.
+  const placedByAuthor = kept && attrs["pageNumber-spec"];
   return {
     attrs: numbered && !attrs["pageNumber-spec"] ? { ...attrs, ...PAGE_NUMBER_ATTRS } : attrs,
-    blocks: kept
-      ? original.blocks
-      : [
-          {
-            ...EMPTY_PARAGRAPH,
-            alignment: "center",
-            inlines: text ? [{ kind: "text", text, style: {} }] : [],
-          },
-        ],
+    blocks: numbered && !placedByAuthor ? placeBesidePageNumber(blocks, contentWidthPt(model)) : blocks,
   };
 }
 

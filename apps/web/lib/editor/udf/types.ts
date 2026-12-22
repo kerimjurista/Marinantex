@@ -50,6 +50,8 @@ export interface ParagraphNode {
   sourceNodeType: string;
   /** Ölçüler piksel cinsindendir. */
   indentLeft?: number;
+  /** Yalnızca antet ve altbilgide korunur; editör gövdede sağ girinti göstermez. */
+  indentRight?: number;
   /** Eksi değer asılı girintidir: ilk satır diğerlerinden solda başlar. */
   firstLineIndent?: number;
   /** UDF'deki sekme durakları, "konum:hizalama:dolgu" listesi (pt). */

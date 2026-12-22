@@ -18,6 +18,7 @@ A UYAP `.udf` file is a ZIP archive. `content.xml` has a `template` root:
 
 - `content`: the whole text in one CDATA block. Order is header, body, footer, and every paragraph ends with `\n`.
 - `elements`: paragraphs, tables, `header` and `footer`. Runs point into the text with `startOffset` and `length`.
+- UYAP Editör draws the page number in the middle of the footer's own text line, not below it. `placeBesidePageNumber` therefore moves our footer text to the left with `RightIndent`. A numbered footer that came from a file is left as it is.
 - `properties/pageFormat`: page margins in points.
 - `styles`: named styles that runs and paragraphs inherit through `resolver`.
 - `sign.sgn`, when present, is the electronic signature. Signed files open read-only, and an edited copy is unsigned.

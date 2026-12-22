@@ -130,6 +130,8 @@ class TemplateReader {
     return { marker };
   }
 
+  private inPagePart = false;
+
   /** Bir UDF paragrafı, içinde görsel varsa birden fazla bölüme ayrılır. */
   paragraph(node: XmlNode): Array<ParagraphNode | ImageNode> {
     const { attrs } = node;
@@ -156,6 +158,7 @@ class TemplateReader {
         const left = (positivePx(attrs.LeftIndent) ?? 0) + hanging;
         const layout = {
           indentLeft: left || undefined,
+          indentRight: this.inPagePart ? positivePx(attrs.RightIndent) : undefined,
           firstLineIndent: Math.round(first * 100) / 100 || undefined,
           ...(marker ? listLayout(pickListAttrs(attrs)) : {}),
           tabStops: isTabStops(attrs.TabSet) ? attrs.TabSet : undefined,
@@ -177,7 +180,7 @@ class TemplateReader {
       inlines = [];
     };
 
-    if ((toNumber(attrs.RightIndent) ?? 0) > 5) {
+    if (!this.inPagePart && (toNumber(attrs.RightIndent) ?? 0) > 5) {
       this.warnings.add("Sağ girinti gösterilemiyor.");
     }
     if (marker) {
@@ -298,7 +301,11 @@ class TemplateReader {
 
   pagePart(elements: XmlNode, name: "header" | "footer"): UdfPagePart | undefined {
     const node = firstChild(elements, name);
-    return node ? { attrs: node.attrs, blocks: this.blocks(node) } : undefined;
+    if (!node) return undefined;
+    this.inPagePart = true;
+    const blocks = this.blocks(node);
+    this.inPagePart = false;
+    return { attrs: node.attrs, blocks };
   }
 
   /** Hiçbir öğenin göstermediği metin sessizce kaybolmasın. */

@@ -45,6 +45,7 @@ const styles = StyleSheet.create({
   cell: { padding: 4 },
   footer: { position: "absolute", bottom: FOOTER_BOTTOM_PT },
   pageNumber: { fontFamily: SANS, fontSize: 9, textAlign: "center" },
+  numberBeside: { position: "absolute", left: 0, right: 0, bottom: 0 },
 });
 
 function isSans(fontFamily: string | undefined): boolean {
@@ -96,9 +97,20 @@ function splitAtTabStop(node: ParagraphNode): { label: InlineNode[]; rest: Inlin
   return { label, rest: node.inlines.slice(restStart), width };
 }
 
+/** Madde imi, UYAP Editör'deki gibi metnin solundaki boşluğa yazılır. */
+function splitAtListMarker(node: ParagraphNode): { label: InlineNode[]; rest: InlineNode[]; width: number } | null {
+  const [marker, ...rest] = node.inlines;
+  const hanging = -pxToPt(node.firstLineIndent ?? 0);
+  if (!node.list || marker?.kind !== "text" || hanging <= 0) return null;
+  const available = pxToPt(node.indentLeft ?? 0);
+  const width = Math.min(Math.max(hanging, estimateWidthPt([marker])), Math.max(hanging, available));
+  return { label: [marker], rest, width };
+}
+
 function Paragraph({ node }: { node: ParagraphNode }) {
-  const columns = splitAtTabStop(node);
-  const hanging = Math.max(0, -pxToPt(node.firstLineIndent ?? 0));
+  const listColumns = splitAtListMarker(node);
+  const columns = listColumns ?? splitAtTabStop(node);
+  const hanging = listColumns?.width ?? Math.max(0, -pxToPt(node.firstLineIndent ?? 0));
   const spacing = {
     marginTop: pxToPt(node.spaceBefore ?? 0),
     marginBottom: pxToPt(node.spaceAfter ?? 0),
@@ -143,6 +155,7 @@ function Paragraph({ node }: { node: ParagraphNode }) {
         ...text,
         ...spacing,
         marginLeft: pxToPt(node.indentLeft ?? 0),
+        marginRight: pxToPt(node.indentRight ?? 0),
         textIndent: pxToPt(node.firstLineIndent ?? 0),
       }}
     >
@@ -255,7 +268,7 @@ const PAGE_NUMBER_HEIGHT_PT = 12;
 
 function paragraphHeightPt(node: ParagraphNode, width: number): number {
   const sizes = node.inlines.flatMap((inline) => (inline.kind === "text" && inline.style.fontSize ? [pxToPt(inline.style.fontSize)] : []));
-  const available = Math.max(20, width - pxToPt(node.indentLeft ?? 0));
+  const available = Math.max(20, width - pxToPt((node.indentLeft ?? 0) + (node.indentRight ?? 0)));
   const lines: InlineNode[][] = [[]];
   for (const inline of node.inlines) {
     if (inline.kind === "lineBreak") lines.push([]);
@@ -304,8 +317,10 @@ export function createUdfPdfDocument(docModel: DocModel, title: string, fontBase
   const headerFrom = Number(header?.attrs.startPage) || 1;
   const headerUntil = Number(header?.attrs.stopPage) || Infinity;
   const hasFooter = hasContent(footer) || page?.showPageNumbers;
+  // Yazı numaranın soluna alınmışsa ikisi UYAP Editör'deki gibi aynı satırdadır.
+  const numberBeside = hasContent(footer) && footer.blocks.every((block) => block.kind === "paragraph" && (!block.inlines.length || block.indentRight));
   const footerHeight =
-    (hasContent(footer) ? estimateBlocksHeightPt(footer.blocks, width) : 0) + (page?.showPageNumbers ? PAGE_NUMBER_HEIGHT_PT : 0);
+    (hasContent(footer) ? estimateBlocksHeightPt(footer.blocks, width) : 0) + (page?.showPageNumbers && !numberBeside ? PAGE_NUMBER_HEIGHT_PT : 0);
   const footerSpace = hasFooter ? Math.max(48, FOOTER_BOTTOM_PT + footerHeight + 6) : 0;
   return (
     <Document title={title} language="tr">
@@ -323,7 +338,7 @@ export function createUdfPdfDocument(docModel: DocModel, title: string, fontBase
             {hasContent(footer) ? <Blocks blocks={footer.blocks} width={width} /> : null}
             {page?.showPageNumbers ? (
               <Text
-                style={styles.pageNumber}
+                style={numberBeside ? [styles.pageNumber, styles.numberBeside] : styles.pageNumber}
                 render={({ pageNumber, totalPages }) => formatPageNumber(footer?.attrs ?? {}, pageNumber, totalPages)}
               />
             ) : null}

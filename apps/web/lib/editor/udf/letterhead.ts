@@ -3,7 +3,7 @@ import { mapEditorJsonToDocModel } from "./mapEditorToDocModel";
 import { plainText } from "./readTemplate";
 import type { DocAlignment, DocPage, ImageNode, InlineStyle, ParagraphNode, UdfPagePart, UdfSource } from "./types";
 import { ptToPx } from "./units";
-import { resolvePagePart } from "./xmlBuilder";
+import { contentWidthPt, placeBesidePageNumber, resolvePagePart } from "./xmlBuilder";
 
 export type PageNumbering = "none" | "current" | "total";
 
@@ -95,24 +95,28 @@ export function applyLetterhead(content: JSONContent, { header, footer, numberin
   const meta = root.pageMeta ?? {};
   const kept = Object.entries(footer?.attrs ?? {}).filter(([name]) => !name.startsWith("pageNumber-"));
   const numberAttrs = numbering === "none" ? {} : { ...COMMON_NUMBER_ATTRS, ...NUMBER_ATTRS[numbering] };
-  const footerPart: UdfPagePart | undefined =
-    footer || numbering !== "none"
-      ? {
-          attrs: { ...Object.fromEntries(kept), ...numberAttrs },
-          blocks: footer?.blocks ?? [line("", "center", 9)],
-        }
-      : undefined;
   const page: DocPage = {
     orientation: meta.pageOrientation === "landscape" ? "landscape" : "portrait",
     marginPreset: meta.pageMarginPreset === "narrow" || meta.pageMarginPreset === "wide" ? meta.pageMarginPreset : "normal",
     headerText: plainText(header ?? undefined),
-    footerText: plainText(footerPart),
+    footerText: plainText(footer ?? undefined),
     showPageNumbers: numbering !== "none",
   };
   const previous = root.udfSource;
   // Dosyanın tam kenar boşlukları, ancak kullanıcı hazır ayarı değiştirmediyse geçerlidir.
   const samePage =
     previous && previous.page.marginPreset === page.marginPreset && previous.page.orientation === page.orientation;
+  const pageFormat = samePage ? previous.pageFormat : {};
+  const width = contentWidthPt({ schemaVersion: 1, blocks: [], warnings: [], page, source: { pageFormat, page } });
+  const footerBlocks = footer?.blocks ?? [line("", "center", 9)];
+  const addsNumber = numbering !== "none" && !footer?.attrs["pageNumber-spec"];
+  const footerPart: UdfPagePart | undefined =
+    footer || numbering !== "none"
+      ? {
+          attrs: { ...Object.fromEntries(kept), ...numberAttrs },
+          blocks: addsNumber ? placeBesidePageNumber(footerBlocks, width) : footerBlocks,
+        }
+      : undefined;
   return {
     ...content,
     pageMeta: {
@@ -124,7 +128,7 @@ export function applyLetterhead(content: JSONContent, { header, footer, numberin
       pageMarginPreset: page.marginPreset,
     },
     udfSource: {
-      pageFormat: samePage ? previous.pageFormat : {},
+      pageFormat,
       page,
       ...(header ? { header } : {}),
       ...(footerPart ? { footer: footerPart } : {}),
