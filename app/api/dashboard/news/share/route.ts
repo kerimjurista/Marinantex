@@ -1,3 +1,4 @@
+import { splitSentences } from '@/lib/news/sentences';
 import { z } from 'zod';
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
 import { createAdminClient } from '@/utils/supabase/admin';
@@ -12,7 +13,7 @@ const CATEGORY_LABELS: Record<'Mevzuat' | 'Duyuru' | 'Ictihat' | 'Sektorel', str
   Mevzuat: 'Mevzuat',
   Duyuru: 'Duyuru',
   Ictihat: 'İçtihat',
-  Sektorel: 'Sektörel',
+  Sektorel: 'Genel',
 };
 
 const SEVERITY_LABELS: Record<'kritik' | 'orta' | 'bilgi', string> = {
@@ -80,8 +81,7 @@ function ensureSentencePunctuation(text: string) {
 }
 
 function splitIntoSentences(text: string) {
-  return normalizeWhitespace(text)
-    .split(/(?<=[.!?])\s+/)
+  return splitSentences(normalizeWhitespace(text))
     .map((sentence) => normalizeWhitespace(sentence))
     .filter((sentence) => sentence.length > 0);
 }

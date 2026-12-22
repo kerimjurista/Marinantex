@@ -1,13 +1,15 @@
 import {caution, sanitizeCitations, stripNotices, unverified} from '@/lib/hukuk-ai/guard';
 import { renderAnswer, citations, rulings, type Citation } from '@/lib/hukuk-ai/markdown';
 import {appealLaw,laws} from '@/lib/hukuk-ai/laws';
+import { legalSources } from '@/lib/legal-sources';
 import { memo, useMemo, useState } from 'react';
 import type { Source } from '@/lib/hukuk-ai/context';
+const { mevzuat, yargitay, danistay, anayasa, emsal, gazete, rekabet, kvkk } = legalSources;
 const verify = [
-  ['Mevzuat Bilgi Sistemi', 'https://www.mevzuat.gov.tr/'],
-  ['Yargıtay Karar Arama', 'https://karararama.yargitay.gov.tr/'],
-  ['UYAP Emsal', 'https://emsal.uyap.gov.tr/'],
-  ['Resmî Gazete', 'https://www.resmigazete.gov.tr/'],
+  [mevzuat.name, mevzuat.url],
+  [yargitay.name + ' Karar Arama', yargitay.url],
+  [emsal.name, emsal.url],
+  [gazete.name, gazete.url],
 ];
 // Sistem notları yanıt metnine gömülmez; bu ayrı bilgi kutusunda gösterilir.
 export function Notice({ missing = false }: { missing?: boolean }) {
@@ -41,17 +43,7 @@ export function Sources({ items }: { items: Source[] }) {
         <p>Arama sonucu tek başına doğrulama değildir.</p>
       )}
       <h4>Bağımsız doğrulama</h4>
-      {Object.entries({
-        'Mevzuat Bilgi Sistemi': 'https://www.mevzuat.gov.tr/',
-        'Resmî Gazete': 'https://www.resmigazete.gov.tr/',
-        Yargıtay: 'https://karararama.yargitay.gov.tr/',
-        Danıştay: 'https://karararama.danistay.gov.tr/',
-        'Anayasa Mahkemesi': 'https://kararlarbilgibankasi.anayasa.gov.tr/',
-        'UYAP Emsal': 'https://emsal.uyap.gov.tr/',
-        'Rekabet Kurumu': 'https://www.rekabet.gov.tr/',
-        KVKK: 'https://www.kvkk.gov.tr/',
-
-      }).map(([label, url]) => (
+      {[mevzuat, gazete, yargitay, danistay, anayasa, emsal, rekabet, kvkk].map(({ name: label, url }) => (
         <a key={url} href={url} target="_blank" rel="noreferrer">
           {label} ↗
         </a>

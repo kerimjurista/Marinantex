@@ -1,3 +1,4 @@
+import { legalSources } from '@/lib/legal-sources';
 import {
   SEARCH_PAGE_SIZE,
   registerLiveSearchAdapter,
@@ -794,13 +795,13 @@ function inferSourceUrl(tab: SearchTab, sourceId: string | undefined, sourceName
   }
   const normalizedName = sourceName.toLowerCase();
   if (tab === 'ictihat') {
-    if (normalizedName.includes('yargitay')) return 'https://karararama.yargitay.gov.tr/';
-    if (normalizedName.includes('danistay')) return 'https://www.danistay.gov.tr/';
-    if (normalizedName.includes('aym')) return 'https://kararlarbilgibankasi.anayasa.gov.tr/';
+    if (normalizedName.includes('yargitay')) return legalSources.yargitay.url;
+    if (normalizedName.includes('danistay')) return legalSources.danistay.url;
+    if (normalizedName.includes('aym')) return legalSources.anayasa.url;
     return 'https://www.turkiye.gov.tr/';
   }
   if (tab === 'mevzuat') {
-    return 'https://www.mevzuat.gov.tr/';
+    return legalSources.mevzuat.url;
   }
   if (tab === 'akademik') {
     return 'https://dergipark.org.tr/';
