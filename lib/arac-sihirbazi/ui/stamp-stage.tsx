@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { PDFPageProxy, RenderTask } from 'pdfjs-dist';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -15,6 +15,26 @@ import { focusRing, mutedText } from './styles';
 const t = messages.options.stamp;
 const MAX_WIDTH = 640;
 const MAX_HEIGHT = 760;
+const MIN_HEIGHT = 320;
+/** Üst çubuk ile alttaki düğmelerin (actionBar) yüksekliği ve aralarındaki boşluk. */
+const TOP_BAR = 80;
+const BOTTOM_BAR = 94;
+/** Ayarların önizlemenin soluna geçtiği genişlik (StampLayout, lg). Altında sayfa tam genişlikte kalır. */
+const SIDE_BY_SIDE = 1024;
+
+/**
+ * Geniş ekranda kart ekranın üstüne geldiğinde sayfanın tamamı düğmelerin üstünde kalsın. Kartın
+ * üstünde uyarı kutusu varsa sayfa o kadar küçülür. Önizleme sütunu yapışkan olduğu için yeri
+ * kaydırmadan bağımsız ölçülür.
+ */
+function maxHeight(box: HTMLElement): number {
+  const layout = box.closest('[data-stamp-layout]');
+  const card = box.closest('[data-wizard-card]');
+  if (window.innerWidth < SIDE_BY_SIDE || !layout?.lastElementChild || !card) return MAX_HEIGHT;
+  const top = (el: Element) => el.getBoundingClientRect().top;
+  const offset = top(layout) - top(card) + (top(box) - top(layout.lastElementChild));
+  return Math.max(MIN_HEIGHT, Math.min(MAX_HEIGHT, Math.floor(window.innerHeight - TOP_BAR - offset - BOTTOM_BAR)));
+}
 
 /** Sayfanın görünen boyutu (punto) ve önizleme ölçeği. Ölçek YALNIZCA burada hesaplanır. */
 export interface StageView extends Size {
@@ -44,6 +64,7 @@ export function StampStage({ file, pageCount, page, onPageChange, onView, childr
   const boxRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [boxWidth, setBoxWidth] = useState(0);
+  const [limit, setLimit] = useState(MAX_HEIGHT);
   const [sheet, setSheet] = useState<Sheet | null>(null);
 
   useEffect(() => {
@@ -52,6 +73,16 @@ export function StampStage({ file, pageCount, page, onPageChange, onView, childr
     const observer = new ResizeObserver(([entry]) => setBoxWidth(Math.floor(entry.contentRect.width)));
     observer.observe(box);
     return () => observer.disconnect();
+  }, []);
+
+  // Kabuk kartı ekranın üstüne kaydırmadan önce yer belli olsun diye boyama öncesinde ölçülür.
+  useLayoutEffect(() => {
+    const update = () => {
+      if (boxRef.current) setLimit(maxHeight(boxRef.current));
+    };
+    update();
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
   }, []);
 
   useEffect(() => {
@@ -77,7 +108,7 @@ export function StampStage({ file, pageCount, page, onPageChange, onView, childr
   }, [doc, page]);
 
   const current = sheet?.number === page ? sheet : null;
-  const cssWidth = current && boxWidth > 0 ? Math.floor(Math.min(boxWidth, MAX_WIDTH, (MAX_HEIGHT * current.width) / current.height)) : 0;
+  const cssWidth = current && boxWidth > 0 ? Math.floor(Math.min(boxWidth, MAX_WIDTH, (limit * current.width) / current.height)) : 0;
   const view: StageView | null = current && cssWidth > 0 ? { width: current.width, height: current.height, scale: previewScale(cssWidth, current.width) } : null;
 
   useEffect(() => {
@@ -131,7 +162,8 @@ export function StampStage({ file, pageCount, page, onPageChange, onView, childr
           <ChevronRight className="h-4 w-4" aria-hidden />
         </Button>
       </div>
-      <div ref={boxRef} className="w-full">
+      {/* Sayfa çizilene kadar yeri ayrılır; yoksa adım açılırken kart yukarı kayamaz, içerik sonradan zıplar. */}
+      <div ref={boxRef} className="w-full" style={failed || view ? undefined : { minHeight: limit }}>
         {failed ? <p className={cn('text-sm', mutedText)}>{messages.wizard.configure.previewFailed}</p> : null}
         {!failed && !view ? (
           <p role="status" className={cn('text-sm', mutedText)}>

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { messages } from '@/lib/arac-sihirbazi/messages';
-import { loadPdfJs } from '@/lib/arac-sihirbazi/pdfjs-loader';
+import { loadPdfJs, sharedPdfWorker } from '@/lib/arac-sihirbazi/pdfjs-loader';
 
 // Geçici duman testi (Aşama 1). Aşama 3'te araç ızgarasıyla değiştirilecek.
 const t = messages.smoke;
@@ -64,7 +64,7 @@ export function SmokeTest() {
       setStep(t.stepOpen);
       const pdfjs = await loadPdfJs();
       // pdf.js verilen buffer'ın sahipliğini alır; her zaman kopya verilir.
-      const doc = await pdfjs.getDocument({ data: new Uint8Array(bytes), isEvalSupported: false }).promise;
+      const doc = await pdfjs.getDocument({ data: new Uint8Array(bytes), worker: sharedPdfWorker(pdfjs), isEvalSupported: false }).promise;
       try {
         const first = await doc.getPage(1);
         const content = await first.getTextContent();

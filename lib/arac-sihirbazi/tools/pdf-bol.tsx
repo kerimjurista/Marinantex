@@ -7,7 +7,7 @@ import { describeError, toWizardError } from '../hooks/errors';
 import { messages } from '../messages';
 import type { ToolDefinition } from '../registry';
 import { CheckboxField } from '../ui/checkbox-field';
-import { warningBox } from '../ui/styles';
+import { choiceInput, warningBox } from '../ui/styles';
 import { TextField } from '../ui/text-field';
 import { WizardShell } from '../ui/wizard-shell';
 import type { ReadyFile, ToolModule, ToolOptionsProps } from './types';
@@ -66,7 +66,7 @@ function SplitOptionsForm({ options, onChange, files, issueId }: ToolOptionsProp
             <input
               type="radio"
               name={`${id}-mod`}
-              className="h-5 w-5 shrink-0"
+              className={choiceInput}
               checked={options.mode === mode}
               onChange={() => onChange({ ...options, mode })}
             />

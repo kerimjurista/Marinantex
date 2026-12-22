@@ -20,7 +20,7 @@ import { PrivacyNote } from './privacy-note';
 import { ProcessStep } from './process-step';
 import { ResultStep } from './result-step';
 import { SelectStep } from './select-step';
-import { errorBox, focusRing, infoBox, mutedText, panel } from './styles';
+import { errorBox, focusRing, iconTile, infoBox, mutedText, onPrimary, panel } from './styles';
 
 const t = messages.wizard;
 
@@ -42,7 +42,7 @@ function Stepper({ current }: { current: number }) {
             <span
               className={cn(
                 'flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-xs font-semibold',
-                active && 'border-[var(--primary)] bg-[var(--primary)] text-white',
+                active && 'border-[var(--primary)] bg-[var(--primary)]', active && onPrimary,
                 done && 'border-[var(--primary)] text-[var(--primary)]',
                 !active && !done && 'border-[var(--main-border,var(--border))]',
               )}
@@ -75,6 +75,7 @@ export function WizardShell<O>({ definition, tool }: { definition: ToolDefinitio
   const waiting = incoming.state.status !== 'none';
   const current = stepIndex(state.step);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const sectionRef = useRef<HTMLElement>(null);
   const mounted = useRef(false);
   const lastMilestone = useRef(-1);
   const [announcement, setAnnouncement] = useState('');
@@ -82,13 +83,14 @@ export function WizardShell<O>({ definition, tool }: { definition: ToolDefinitio
   const Icon = definition.icon;
   const Options = tool.Options;
 
-  // Adım değişince odak yeni adımın başlığına gider (klavye ve ekran okuyucu kullanıcıları için).
+  // Adım değişince kart ekranın üstüne gelir, odak yeni adımın başlığına gider (klavye ve ekran okuyucu kullanıcıları için).
   useEffect(() => {
     if (!mounted.current) {
       mounted.current = true;
       return;
     }
-    headingRef.current?.focus();
+    headingRef.current?.focus({ preventScroll: true });
+    sectionRef.current?.scrollIntoView({ block: 'start' });
   }, [current, state.step]);
 
   // İlerleme her %25'te bir duyurulur; her yüzdeyi okumak ekran okuyucuyu boğar.
@@ -127,14 +129,15 @@ export function WizardShell<O>({ definition, tool }: { definition: ToolDefinitio
   const heading = incoming.state.status === 'failed' ? t.source.heading : state.step === 'error' ? t.error.heading : t.stepStatus(current + 1, t.steps.length, t.steps[current]);
 
   return (
-    <div className="space-y-5">
+    // Koyu temada ana renk açık mavidir; üstündeki beyaz yazı okunmaz, yüzey rengi okunur.
+    <div className="space-y-5 [&_.text-white]:!text-[var(--surface)]">
       <div className="space-y-3">
         <Link href={`/tools/arac-sihirbazi${link.query}` as Route} className={cn('inline-flex min-h-[44px] items-center gap-1 text-sm underline-offset-2 hover:underline', mutedText, focusRing)}>
           <ArrowLeft className="h-4 w-4" aria-hidden />
           {t.back}
         </Link>
         <div className="flex items-start gap-3">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-[color-mix(in_srgb,var(--primary),white_88%)] text-[var(--primary)]">
+          <span className={cn(iconTile, 'h-11 w-11')}>
             <Icon className="h-6 w-6" aria-hidden />
           </span>
           <div className="min-w-0">
@@ -146,7 +149,7 @@ export function WizardShell<O>({ definition, tool }: { definition: ToolDefinitio
 
       <Stepper current={current} />
 
-      <section className={panel} aria-labelledby={`${issueId}-adim`}>
+      <section ref={sectionRef} data-wizard-card className={cn(panel, 'scroll-mt-20')} aria-labelledby={`${issueId}-adim`}>
         <h2 id={`${issueId}-adim`} ref={headingRef} tabIndex={-1} className="mb-4 text-base font-semibold focus:outline-none">
           {heading}
         </h2>

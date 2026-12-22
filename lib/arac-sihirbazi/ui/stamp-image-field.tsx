@@ -20,10 +20,10 @@ export function StampImageField({ label, image, onChange }: { label: string; ima
         {label}
       </p>
       {image && url ? (
-        <div className="flex items-center gap-3 rounded-[var(--radius-sm)] border border-[var(--main-border,var(--border))] bg-white p-2">
+        <div className="flex items-center gap-3 rounded-[var(--radius-sm)] border border-[var(--main-border,var(--border))] p-2" style={{ backgroundColor: '#fff' }}>
           {/* eslint-disable-next-line @next/next/no-img-element -- tarayıcıdaki yerel dosya; sunucuya gitmez */}
           <img src={url} alt={t.alt} className="h-14 max-w-[9rem] object-contain" />
-          <span className="min-w-0 break-all text-xs text-slate-700">{image.file.name}</span>
+          <span className="min-w-0 break-all text-xs" style={{ color: '#334155' }}>{image.file.name}</span>
         </div>
       ) : null}
       <div className="flex flex-wrap items-center gap-2">

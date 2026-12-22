@@ -128,6 +128,8 @@ export const messages = {
       dropTitle: (multiple: boolean) => (multiple ? 'PDF dosyalarını buraya sürükleyin' : 'PDF dosyasını buraya sürükleyin'),
       dropTitleImage: 'Görselleri buraya sürükleyin',
       dropOr: 'ya da',
+      moreTitle: (multiple: boolean) => (multiple ? 'Başka dosya eklemek için buraya sürükleyin' : 'Dosyayı değiştirmek için yenisini buraya sürükleyin'),
+      more: (multiple: boolean) => (multiple ? 'Dosya ekle' : 'Dosyayı değiştir'),
       choose: (multiple: boolean) => (multiple ? 'Dosyaları seçin' : 'Dosya seçin'),
       limits: (maxFiles: number, maxFile: number) =>
         maxFiles > 1 ? `En fazla ${maxFiles} dosya, dosya başına ${formatBytes(maxFile)}.` : `En fazla ${formatBytes(maxFile)}.`,
@@ -157,9 +159,7 @@ export const messages = {
     badges: {
       pages,
       encrypted: 'Parolalı',
-      notEncrypted: 'Parola yok',
       signed: 'E-imzalı',
-      notSigned: 'İmza yok',
       invalid: 'Kullanılamaz',
       pixels: (width: number, height: number) => `${width} × ${height} piksel`,
     },
@@ -192,7 +192,6 @@ export const messages = {
     result: {
       heading: 'Sonuç',
       ready: 'Dosyanız hazır.',
-      fileName: 'Dosya adı',
       size: 'Boyut',
       pageCount: 'Sayfa sayısı',
       before: 'Önce',

@@ -26,7 +26,7 @@ export function ProcessStep({ progress, onCancel }: { progress: number; onCancel
         aria-valuemax={100}
         aria-valuenow={value}
         aria-valuetext={t.percent(value)}
-        className="h-3 w-full overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--primary),white_85%)]"
+        className="h-3 w-full overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--primary)_15%,var(--surface))]"
       >
         <div className="h-full rounded-full bg-[var(--primary)] transition-[width] duration-200" style={{ width: `${value}%` }} />
       </div>

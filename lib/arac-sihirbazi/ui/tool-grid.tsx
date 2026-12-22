@@ -10,7 +10,7 @@ import { describeError } from '../hooks/errors';
 import { useDocumentLink } from '../hooks/use-document-source';
 import { messages } from '../messages';
 import { CATEGORY_ORDER, searchTools, TOOLS, type ToolDefinition } from '../registry';
-import { errorBox, focusRing, infoBox, mutedText } from './styles';
+import { errorBox, focusRing, iconTile, infoBox, mutedText } from './styles';
 
 const t = messages.grid;
 
@@ -20,11 +20,12 @@ const card =
 /** Belgeyle açılınca yalnızca PDF alan araçlar listelenir. */
 const PDF_TOOLS = TOOLS.filter((tool) => tool.accepts === 'pdf');
 
-function ToolCard({ tool, query }: { tool: ToolDefinition; query: string }) {
+/** Kategori yalnızca arama sonucunda yazar; normal görünümde başlık zaten söyler. */
+function ToolCard({ tool, query, showCategory = false }: { tool: ToolDefinition; query: string; showCategory?: boolean }) {
   const Icon = tool.icon;
   const body = (
     <>
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-[color-mix(in_srgb,var(--primary),white_88%)] text-[var(--primary)]">
+      <span className={cn(iconTile, 'h-10 w-10')}>
         <Icon className="h-5 w-5" aria-hidden />
       </span>
       <span className="min-w-0 flex-1 space-y-1">
@@ -33,9 +34,11 @@ function ToolCard({ tool, query }: { tool: ToolDefinition; query: string }) {
           {tool.status === 'soon' ? <Badge variant="muted">{t.soon}</Badge> : null}
         </span>
         <span className={cn('block text-sm', mutedText)}>{tool.description}</span>
-        <Badge variant="outline" className="mt-1">
-          {t.categories[tool.category]}
-        </Badge>
+        {showCategory ? (
+          <Badge variant="outline" className="mt-1">
+            {t.categories[tool.category]}
+          </Badge>
+        ) : null}
       </span>
     </>
   );
@@ -104,7 +107,7 @@ export function ToolGrid() {
           <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {results.map((tool) => (
               <li key={tool.slug}>
-                <ToolCard tool={tool} query={link.query} />
+                <ToolCard tool={tool} query={link.query} showCategory />
               </li>
             ))}
           </ul>

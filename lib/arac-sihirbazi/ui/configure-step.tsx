@@ -7,7 +7,7 @@ import { messages } from '../messages';
 import type { ToolDefinition } from '../registry';
 import type { ReadyFile } from '../tools/types';
 import { PageThumbnails } from './page-thumbnails';
-import { focusRing, infoBox, mutedText, warningBox } from './styles';
+import { actionBar, choiceInput, focusRing, infoBox, mutedText, warningBox } from './styles';
 
 const t = messages.wizard.configure;
 
@@ -69,7 +69,7 @@ export function ConfigureStep({
             <input
               id={consentId}
               type="checkbox"
-              className="mt-0.5 h-5 w-5 shrink-0"
+              className={cn(choiceInput, 'mt-0.5')}
               checked={consent}
               onChange={(event) => onConsent(event.target.checked)}
             />
@@ -118,20 +118,18 @@ export function ConfigureStep({
         </section>
       )}
 
-      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
+      <div className={actionBar}>
+        <Button onClick={onStart} disabled={blocked} aria-describedby={reason ? issueId : undefined}>
+          {t.start}
+        </Button>
         <Button variant="outline" onClick={onBack}>
           {t.backToFiles}
         </Button>
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          {reason ? (
-            <p id={issueId} className={cn('text-sm', mutedText)}>
-              {reason}
-            </p>
-          ) : null}
-          <Button onClick={onStart} disabled={blocked} aria-describedby={reason ? issueId : undefined}>
-            {t.start}
-          </Button>
-        </div>
+        {reason ? (
+          <p id={issueId} className={cn('text-sm max-sm:order-first', mutedText)}>
+            {reason}
+          </p>
+        ) : null}
       </div>
     </div>
   );

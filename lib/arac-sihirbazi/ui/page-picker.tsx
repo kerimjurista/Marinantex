@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { messages } from '../messages';
 import { createRenderSchedule, gridBox, gridClass, gridColumns, gridTarget, PageCanvas, usePdfPreview, type RenderSchedule } from './page-canvas';
-import { focusRing, mutedText } from './styles';
+import { focusRing, mutedText, onPrimary } from './styles';
 
 // Ortak sayfa seçici (Sayfa Çıkar ve Sayfa Sil). Seçimin sahibi araçtır; burada yalnızca
 // tıklama, Shift ile aralık ve klavye davranışı vardır.
@@ -45,7 +45,7 @@ const PickerTile = memo(function PickerTile({ doc, page, selected, focusable, to
       <PageCanvas doc={doc} pageNumber={page} root={root} schedule={schedule} />
       <span className={cn('text-xs', selected ? 'font-semibold' : mutedText)}>{page}</span>
       {selected ? (
-        <span className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full text-white" style={{ backgroundColor: accent }}>
+        <span className={cn('absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full', onPrimary)} style={{ backgroundColor: accent }}>
           <Icon className="h-4 w-4" aria-hidden />
         </span>
       ) : null}
