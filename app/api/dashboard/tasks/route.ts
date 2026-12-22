@@ -208,20 +208,37 @@ export async function POST(request: Request) {
   return Response.json({ id: data.id }, { status: 201 });
 }
 
+// Öncelik burada varsayılan almaz: gönderilmeyen alan olduğu gibi kalmalı.
+const personalUpdate = z
+  .object({
+    id: z.string().uuid(),
+    title: personalTask.shape.title.optional(),
+    dueAt: z.string().datetime().nullable().optional(),
+    priority: z.enum(['low', 'normal', 'high']).optional(),
+  })
+  .strict()
+  .refine((value) => value.title !== undefined || value.dueAt !== undefined || value.priority !== undefined);
+
 export async function PATCH(request: Request) {
   const access = await requireInternalOfficeUser();
   if (!access.ok) return Response.json({ error: access.message }, { status: access.status });
   const body = z
     .union([
       z.object({ id: z.string().uuid(), done: z.boolean() }).strict(),
-      z.object({ id: z.string().uuid(), title: personalTask.shape.title }).strict(),
+      personalUpdate,
     ])
     .safeParse(await request.json().catch(() => null));
   if (!body.success) return Response.json({ error: 'Geçersiz görev.' }, { status: 400 });
   const { data, error } = await createAdminClient()
     .from('office_tasks')
     .update({
-      ...('title' in body.data ? { title: body.data.title } : { status: body.data.done ? 'done' : 'open' }),
+      ...('done' in body.data
+        ? { status: body.data.done ? 'done' : 'open' }
+        : {
+            ...(body.data.title !== undefined && { title: body.data.title }),
+            ...(body.data.dueAt !== undefined && { due_at: body.data.dueAt }),
+            ...(body.data.priority !== undefined && { priority: body.data.priority }),
+          }),
       updated_at: new Date().toISOString(),
     })
     .eq('id', body.data.id)

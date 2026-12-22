@@ -20,8 +20,9 @@ interface BadgeProps extends React.HTMLAttributes<HTMLDivElement> {
 
 const variantClasses: Record<BadgeVariant, string> = {
   blue: 'border border-[color-mix(in_srgb,var(--primary),white_55%)] bg-[color-mix(in_srgb,var(--primary),white_88%)] text-[var(--primary)]',
+  // --badge-base koyu temada yüzey rengidir; açık temalarda beyaz kalır.
   orange:
-    'border border-[color-mix(in_srgb,var(--warning),white_52%)] bg-[color-mix(in_srgb,var(--warning),white_88%)] text-[var(--warning)]',
+    'border border-[color-mix(in_srgb,var(--warning),var(--badge-base,white)_52%)] bg-[color-mix(in_srgb,var(--warning),var(--badge-base,white)_88%)] text-[var(--warning)]',
   muted: 'border border-[var(--main-border,var(--border))] bg-[color-mix(in_srgb,var(--main-surface-2,var(--surface)),var(--border)_28%)] text-[var(--main-muted,var(--secondary))]',
   outline: 'border border-[var(--main-border,var(--border))] bg-[color-mix(in_srgb,var(--main-surface-3,var(--surface)),transparent_4%)] text-[var(--main-text,var(--text))]',
   success:

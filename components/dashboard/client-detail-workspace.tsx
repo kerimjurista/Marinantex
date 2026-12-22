@@ -52,7 +52,7 @@ type ClientMessage = {
 function partyTypeLabel(value: ClientDetail['partyType']) {
   if (value === 'plaintiff') return 'Davaci';
   if (value === 'defendant') return 'Davali';
-  if (value === 'consultant') return 'Danisan';
+  if (value === 'consultant') return 'Danışan';
   return '-';
 }
 

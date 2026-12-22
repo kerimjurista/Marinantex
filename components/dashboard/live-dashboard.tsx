@@ -2,7 +2,7 @@
 
 import {OfficeCaseActions} from './office-case-actions';
 import {LocalNote} from '@/components/guest/case-file';
-import { todayKey as istanbulKey, calendarLabel, timeZone } from '@/lib/date';
+import { todayKey as istanbulKey, calendarLabel, dayRecordsLabel, timeZone } from '@/lib/date';
 import {useGuest,WorkspaceLink as Link} from '@/components/guest/context';
 import type { Route } from 'next';
 import { useEffect, useMemo, useState } from 'react';
@@ -635,6 +635,8 @@ export function LiveDashboard() {
                     type="button"
                     onClick={() => setSelectedMiniDayKey(dayKey)}
                     key={dayKey}
+                    aria-label={dayRecordsLabel(dayKey, miniCalendarData && (miniCalendarData.itemsByDay.get(dayKey) ?? []))}
+                    aria-pressed={isSelected}
                     className={cn(
                       'relative flex h-8 items-center justify-center rounded-lg text-xs transition-colors',
                       isCurrentMonth ? 'text-slate-700' : 'text-slate-600',

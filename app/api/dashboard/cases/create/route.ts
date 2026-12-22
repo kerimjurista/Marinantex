@@ -324,7 +324,7 @@ export async function POST(request: Request) {
         : normalizedClientDetails?.partyType === 'defendant'
           ? 'Davali'
           : normalizedClientDetails?.partyType === 'consultant'
-            ? 'Danisan'
+            ? 'Danışan'
             : null;
 
     const detailLines = [

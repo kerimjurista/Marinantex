@@ -2263,7 +2263,7 @@ body:has(.lex-workspace main .fixed.inset-0){overflow:hidden}
 html[data-theme=light-mode] .lex-workspace{--bg:#f3f6f4;--primary:#195653;--border:#dce6e2;--secondary:#516661}
 html[data-theme=young-mode] .lex-workspace{--ink-accent:#324d83;--soft-accent:#e8efff}
 html[data-theme=reading-mode] .lex-workspace{--ink-accent:#645034;--soft-accent:#f7edd7}
-html[data-theme=dark-mode] .lex-workspace{--ink-accent:#194943;--soft-accent:#183532}
+html[data-theme=dark-mode] .lex-workspace{--badge-base:var(--surface);--ink-accent:#194943;--soft-accent:#183532}
 .lex-workspace .app-glass-sidebar {box-shadow:none}
 .lex-workspace aside nav section{margin-bottom:12px}
 .lex-workspace aside nav section>p{font-size:10.5px;letter-spacing:.13em;margin-bottom:7px;color:var(--secondary)}
@@ -2304,11 +2304,13 @@ html[data-theme=dark-mode] .lex-workspace{--ink-accent:#194943;--soft-accent:#18
 .agenda-counts>div p:last-child{font-weight:550}
 .agenda-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:7px}
 .agenda-week section{min-height:168px;overflow-wrap:anywhere}
-.agenda-week section[data-today=true]{border-color:#38877c}
+.agenda-week section[data-today=true]{border-color:var(--ink-accent)}
 .agenda-week section>header{background:var(--surface);color:var(--text)}
-.agenda-week section[data-today=true]>header{background:#194943!important;color:#fff!important}
+.agenda-week section[data-today=true]>header{background:var(--ink-accent)!important;color:#fff!important}
 .agenda-week section[data-today=true]>header :is(time,span){color:#fff!important}
 .agenda-week li summary::-webkit-details-marker{display:none}
+/* Koyu temada kart zemini gridir; vurgu rengi orada okunmuyor. */
+html[data-theme=dark-mode] .agenda-week li summary>span:last-child{color:var(--text)}
 .agenda-week li button{max-width:100%;white-space:normal;height:auto;padding:7px}
 .agenda-week li:only-child.border-dashed{color:#506362;border:0;background:none}
 @media(max-width:1180px){.agenda-week{grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr))}.agenda-week section{min-height:0}}

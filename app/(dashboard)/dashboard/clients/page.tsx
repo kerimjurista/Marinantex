@@ -643,7 +643,7 @@ export default function ClientsPage() {
                                   ? 'Davaci'
                                   : invite.partyType === 'defendant'
                                     ? 'Davali'
-                                    : 'Danisan'
+                                    : 'Danışan'
                                 : null}
                             </p>
                           ) : null}

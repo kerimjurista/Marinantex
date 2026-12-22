@@ -72,7 +72,7 @@ export function LocalNote({ caseId }: { caseId?: string }) {
           </select>
         )}
         <textarea className="rounded border p-2" required name="message" aria-label="Not metni" />
-        <button className="rounded bg-slate-900 p-2 text-white">Notu kaydet</button>
+        <button className="rounded bg-[var(--ink-accent,#1a4447)] p-2 text-white">Notu kaydet</button>
         <p role="status">{msg}</p>
       </form>
     </details>
@@ -142,7 +142,7 @@ export function CaseFile({ file: f }: { file: FileItem }) {
       <a href="/dashboard/cases">← Dosyalar</a>
       <div className="flex flex-wrap items-center gap-3">
         <span>Dosya kodu · {f.caseCode}</span>
-        <strong className="rounded-full bg-blue-50 px-3 py-1 text-blue-900">{labels[f.status]}</strong>
+        <strong className="rounded-full bg-[color-mix(in_srgb,var(--primary)_14%,var(--surface))] px-3 py-1 text-[var(--text)]">{labels[f.status]}</strong>
       </div>
       <h1>{f.title}</h1>
       <a href={f.clientIds.length ? '/dashboard/clients/' + f.clientIds[0] : '/dashboard/clients'}>

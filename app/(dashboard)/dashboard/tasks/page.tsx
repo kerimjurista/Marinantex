@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
-import { formatDateTR, istanbulDate } from '@/lib/date';
+import { dateTimeInputTR, formatDateTR, istanbulDate } from '@/lib/date';
 import { fetchDashboardCases } from '@/lib/queries';
 
 type TaskType =
@@ -100,18 +100,6 @@ const TASK_DEADLINE_TYPE_OPTIONS: Array<{ value: TaskDeadlineType; label: string
   { value: 'service_control', label: 'Tebligat Kontrol Tarihi' },
 ];
 
-function getStatusLabel(status: TaskListItem['status']) {
-  if (status === 'open') return 'Açık';
-  if (status === 'in_progress') return 'Devam Ediyor';
-  return 'Tamamlandı';
-}
-
-function getStatusVariant(status: TaskListItem['status']): 'blue' | 'orange' | 'muted' {
-  if (status === 'open') return 'blue';
-  if (status === 'in_progress') return 'orange';
-  return 'muted';
-}
-
 function getPriorityLabel(priority: TaskListItem['priority']) {
   if (priority === 'high') return 'Acil';
   if (priority === 'low') return 'Düşük';
@@ -159,7 +147,7 @@ function DashboardTasksPageContent() {
   const [overdueOnly, setOverdueOnly] = useState(false);
   const [entryMode, setEntryMode] = useState<TaskEntryMode>('quick');
   const [modalOpen, setModalOpen] = useState(false);
-  const [change, setChange] = useState<{task: TaskListItem; remove: boolean; title:string} | null>(null);
+  const [change, setChange] = useState<{task: TaskListItem; remove: boolean; title:string; dueAt:string; priority:TaskListItem['priority']} | null>(null);
   const [changeError,setChangeError] = useState('');
   const [updating, setUpdating] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -442,23 +430,32 @@ function DashboardTasksPageContent() {
     if(!change || updating)return;
     const {task,remove}=change;
     const title=change.title.trim();
+    const calendar=!remove && (guest || task.caseId);
+    // Yalnız değişen alanlar gönderilir; dokunulmayan son tarih saniyesine kadar aynı kalır.
+    const dateChanged=change.dueAt!==(task.dueAt?dateTimeInputTR(task.dueAt):'');
+    const dueAt=change.dueAt?istanbulDate(change.dueAt).toISOString():null;
     if(!remove && title.length<3){setChangeError('En az üç karakter yazın.');return;}
+    if(!remove && !guest && task.caseId && dateChanged && !dueAt){setChangeError('Dosyaya bağlı görevde son tarih boş bırakılamaz.');return;}
+    const edits={
+      ...(title!==task.title && {title}),
+      ...(change.priority!==task.priority && {priority:change.priority}),
+      ...(dateChanged && (calendar?{scheduledAt:dueAt}:{dueAt})),
+    };
+    if(!remove && !Object.keys(edits).length){setChange(null);return;}
     setUpdating(task.id);
     setChangeError('');
     try{
       let warning='';
-      if(guest){
+      if(guest && remove){
         const entry=guest.data.events.find(e=>e.id===task.id && e.source==='task_deadline');
         if(!entry)throw Error();
-        if(remove)guest.data.events=guest.data.events.filter(e=>e!==entry);
-        else entry.title=title;
+        guest.data.events=guest.data.events.filter(e=>e!==entry);
         guest.save();
       }else{
-        const calendar=!remove && task.caseId;
         const response=await request(calendar?'/api/dashboard/calendar':'/api/dashboard/tasks',{
           method:remove?'DELETE':'PATCH',headers:{'Content-Type':'application/json'},
           body:JSON.stringify(remove?{id:task.id,caseId:task.caseId}:calendar?
-            {itemId:task.id,caseId:task.caseId,source:'task_deadline',title}:{id:task.id,title})
+            {itemId:task.id,caseId:task.caseId,source:'task_deadline',...edits}:{id:task.id,...edits})
         });
         const payload=await response.json();
         if(!response.ok){setChangeError(payload.error || 'İşlem tamamlanamadı.');return;}
@@ -582,12 +579,14 @@ function DashboardTasksPageContent() {
 
           <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_190px]">
             <Input
+              aria-label="Görev, dosya veya sorumlu ara"
               placeholder="Görev, dosya veya sorumlu adına göre ara"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />
 
             <select
+              aria-label="Öncelik filtresi"
               value={priorityFilter}
               onChange={(event) => setPriorityFilter(event.target.value as 'all' | TaskListItem['priority'])}
               className="h-10 rounded-md border border-input bg-white px-3 text-sm"
@@ -677,7 +676,7 @@ function DashboardTasksPageContent() {
                           </td>
                           <td className="px-4 py-3">
                             <label className="inline-flex items-center whitespace-nowrap text-xs font-medium">
-                            {!guest && !task.caseId && (
+                            {!guest && (
                               <input
                                 type="checkbox"
                                 className="mr-2 h-4 w-4 align-middle accent-[#1a4447]"
@@ -688,11 +687,18 @@ function DashboardTasksPageContent() {
                                   const done = event.target.checked;
                                   setUpdating(task.id);
                                   try {
-                                    const res = await request('/api/dashboard/tasks', {
+                                    // Dosya görevi takvim yolundan güncellenir; dosya erişimini sunucu denetler.
+                                    const res = await request(task.caseId ? '/api/dashboard/calendar' : '/api/dashboard/tasks', {
                                       method: 'PATCH',
                                       headers: { 'Content-Type': 'application/json' },
-                                      body: JSON.stringify({ id: task.id, done }),
+                                      body: JSON.stringify(task.caseId
+                                        ? { itemId: task.id, caseId: task.caseId, source: 'task_deadline', status: done ? 'done' : 'open' }
+                                        : { id: task.id, done }),
                                     });
+                                    if (res.status === 403) {
+                                      setStatusMessage('Bu dosyadaki görevi güncelleme yetkiniz yok.');
+                                      return;
+                                    }
                                     if (!res.ok) throw Error();
                                     setStatusMessage(done ? 'Görev tamamlandı.' : 'Görev yeniden açıldı.');
                                     await refetchTasks();
@@ -720,7 +726,7 @@ function DashboardTasksPageContent() {
                                 }}
                               />
                             )}
-                            {(guest||!task.caseId)?(task.status==='done'?'Tamamlandı':task.status==='in_progress'?'Devam ediyor · Tamamla':'Açık · Tamamla'):<Badge variant={getStatusVariant(task.status)}>{getStatusLabel(task.status)}</Badge>}
+                            {task.status==='done'?'Tamamlandı':task.status==='in_progress'?'Devam ediyor · Tamamla':'Açık · Tamamla'}
                             </label>
                           </td>
                           <td className="px-4 py-3">
@@ -736,7 +742,7 @@ function DashboardTasksPageContent() {
                           <td className="px-4 py-3" suppressHydrationWarning>
                             {task.dueAt ? (
                               <div className="flex flex-col gap-1">
-                                <span>{formatDateTR(task.dueAt)}</span>
+                                <span>{formatDateTR(task.dueAt)} · {dateTimeInputTR(task.dueAt).slice(11)}</span>
                                 {taskOverdue ? <Badge variant="critical">Gecikti</Badge> : null}
                               </div>
                             ) : (
@@ -745,7 +751,7 @@ function DashboardTasksPageContent() {
                           </td>
                           <td className="px-4 py-3">
                             <div className="flex">{[false,true].map(remove=><button key={String(remove)} type="button"
-                             className={'mr-2 rounded-lg border px-3 py-2 text-xs font-semibold '+(remove?'border-red-200 bg-red-50 text-red-800':'border-slate-300 bg-white text-slate-800')} onClick={()=>{setChangeError('');setChange({task,remove,title:task.title});}}>
+                             className={'mr-2 rounded-lg border px-3 py-2 text-xs font-semibold '+(remove?'border-red-200 bg-red-50 text-red-800':'border-slate-300 bg-white text-slate-800')} onClick={()=>{setChangeError('');setChange({task,remove,title:task.title,priority:task.priority,dueAt:task.dueAt?dateTimeInputTR(task.dueAt):''});}}>
                               {remove?'Sil':'Düzenle'}</button>)}</div>
                           </td>
                         </tr>
@@ -760,10 +766,25 @@ function DashboardTasksPageContent() {
       </Card>
 
       {change && <WorkspaceDialog label={change.remove?'Görevi sil':'Görevi düzenle'} close={()=>setChange(null)} busy={!!updating}>
-        <form noValidate className="w-full max-w-md rounded-xl bg-white p-5" onSubmit={e=>{e.preventDefault();void changeTask();}}>
+        <form noValidate className="w-full max-w-md rounded-xl bg-white p-5" onSubmit={e=>{
+          e.preventDefault();
+          // Yarım girilmiş tarih boş değer verir; son tarih silinmiş sayılmasın.
+          const due=e.currentTarget.elements.namedItem('dueAt');
+          if(due instanceof HTMLInputElement && due.validity.badInput){setChangeError('Tarih ve saati eksiksiz girin.');due.focus();return;}
+          void changeTask();
+        }}>
           {change.remove?<p>“{change.task.title}” görevi kalıcı olarak silinsin mi?</p>:
-          <label>Görev başlığı<Input maxLength={180} value={change.title} onChange={e=>setChange({...change,title:e.target.value})}/></label>}
-          {changeError && <p role="alert">{changeError}</p>}
+          <div className="space-y-3 text-sm">
+            <label className="block">Görev başlığı<Input maxLength={180} value={change.title} onChange={e=>setChange({...change,title:e.target.value})}/></label>
+            <label className="block">Son tarih ve saat (İstanbul)<Input type="datetime-local" lang="tr" name="dueAt" value={change.dueAt} onChange={e=>setChange({...change,dueAt:e.target.value})}/></label>
+            <label className="block">Öncelik
+              <select className="h-10 w-full rounded-md border border-input bg-white px-3 text-sm" value={change.priority}
+                onChange={e=>setChange({...change,priority:e.target.value as TaskListItem['priority']})}>
+                <option value="high">Acil</option><option value="normal">Normal</option><option value="low">Düşük</option>
+              </select>
+            </label>
+          </div>}
+          {changeError && <p role="alert" className="mt-3 text-sm text-red-700">{changeError}</p>}
           <div className="mt-4 flex justify-end gap-2">
             <Button type="button" variant="outline" disabled={!!updating} onClick={()=>setChange(null)}>Vazgeç</Button>
             <Button type="submit" disabled={!!updating}>{change.remove?'Görevi sil':'Kaydet'}</Button>

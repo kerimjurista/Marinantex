@@ -15,6 +15,7 @@ type Entry = {
   undated?: boolean;
   workflowStatus?: string;
   description?: string;
+  assignedTo?: string | null;
   source: 'task_deadline' | 'timeline_event';
   eventKind: 'deadline' | 'hearing' | 'service' | 'delivery' | 'reminder';
   status: string;
@@ -33,6 +34,7 @@ export type Sample = {
 };
 const lower = (s: string) => s.normalize('NFC').toLocaleLowerCase('tr');
 const staff = { id: 'staff', fullName: 'Deniz Örnek', role: 'lawyer', isCurrentUser: true };
+const team = [staff, { id: 'staff-2', fullName: 'Selin Örnek', role: 'assistant', isCurrentUser: false }];
 const date = () => new Date().toISOString();
 const uid = () => crypto.randomUUID();
 
@@ -98,17 +100,26 @@ export function sample(): Sample {
       lastTaskAt: null,
       lastNoteAt: null,
     });
+    // Çizelge duruşmaya yetişmeli; diğer görevlerin süresi genel son tarihtir.
+    const work = [
+      { taskType: 'follow_up', deadlineType: 'due_date', assignedTo: team[0].id },
+      { taskType: 'contract_review', deadlineType: 'due_date', assignedTo: team[1].id },
+      { taskType: 'follow_up', deadlineType: 'due_date', assignedTo: team[1].id },
+      { taskType: 'hearing_preparation', deadlineType: 'hearing_date', assignedTo: team[0].id },
+    ][i];
+    const beforeHearing = work.deadlineType === 'hearing_date';
     for (const hearing of [true, false])
       data.events.push({
         id: id + (hearing ? '-h' : '-t'),
         caseId: id,
         title: hearing ? ['Ön inceleme duruşması','Lisans uyuşmazlığı duruşması','Kira uyuşmazlığı duruşması','İşçilik alacağı duruşması'][i] : task,
         when:
-          format(addBusinessDays(now, i + (hearing ? 0 : 1)), "yyyy-MM-dd'T'") + (hearing ? ['10:30','14:00','09:30','11:00'][i]+':00+03:00' : '15:00:00+03:00'),
+          format(addBusinessDays(now, i + (hearing || beforeHearing ? 0 : 1)), "yyyy-MM-dd'T'") + (hearing ? ['10:30','14:00','09:30','11:00'][i]+':00+03:00' : beforeHearing ? '09:00:00+03:00' : '15:00:00+03:00'),
         eventKind: hearing ? 'hearing' : 'deadline',
         source: hearing ? 'timeline_event' : 'task_deadline',
         status: 'open',
         priority: i ? 'normal' : 'high',
+        ...(!hearing && work),
       });
   });
   return data;
@@ -163,6 +174,8 @@ export function guestSource(data: Sample, save: () => void | boolean) {
       const f = data.cases.find((f) => f.id === e.caseId);
       const day = todayKey(e.when),
         today = todayKey();
+      // Üye takviminde olduğu gibi yalnız görevlerin sorumlusu vardır; sorumlusu yazılmamış eski görevler oturum sahibinindir.
+      const assignee = e.source === 'task_deadline' ? team.find((m) => m.id === (e.assignedTo === undefined ? staff.id : e.assignedTo)) : undefined;
       return {
         ...e,
         sourceId: e.id,
@@ -172,10 +185,10 @@ export function guestSource(data: Sample, save: () => void | boolean) {
         dueAt: e.undated?null:istanbulDate(e.when).toISOString(),
         taskStatus: e.status,
         workflowStatus: e.workflowStatus || (e.status === 'done' ? 'completed' : e.status === 'in_progress' ? 'prepared' : 'planned'),
-        assignedName: staff.fullName,
-        assigneeName: staff.fullName,
-        assigneeId: staff.id,
-        assignedTo: staff.id,
+        assignedName: assignee?.fullName ?? null,
+        assigneeName: assignee?.fullName ?? null,
+        assigneeId: assignee?.id ?? null,
+        assignedTo: assignee?.id ?? null,
         canEdit: true,
         canDelete: true,
         createdAt: date(),
@@ -199,9 +212,9 @@ export function guestSource(data: Sample, save: () => void | boolean) {
       save();
       return json(value);
     };
-    const matches = (name: string, value: string) => !q.get(name) || q.get(name) === value;
+    const matches = (name: string, value: string | null) => !q.get(name) || q.get(name) === value;
     if (method === 'GET') {
-      if (route === '/api/office/team/members') return json({ members: [staff] });
+      if (route === '/api/office/team/members') return json({ members: team });
       if (route === '/cases/create') return json({ clients: data.clients, lawyers: [staff] });
       if (route === '/calendar/holidays') return fetch('/api/dashboard/calendar/holidays'+url.search);
       if (route === '/clients/drafts') return json({ items: [], drafts: [] });
@@ -235,29 +248,33 @@ export function guestSource(data: Sample, save: () => void | boolean) {
         });
       if (route === '/tasks') return json({ items: events().filter((e) => e.source === 'task_deadline') });
       if (route === '/calendar') {
-        const items = events().filter((e) => {
+        const inScope = events().filter((e) => {
           if(e.undated)return false;
           const day = todayKey(e.when);
           return (
             day >= (q.get('from') || '') &&
             day <= (q.get('to') || '9999') &&
             matches('caseId', e.caseId) &&
-            matches('eventType', e.eventKind) &&
-            matches('status', e.workflowStatus) &&
-            matches('assigneeId', e.assigneeId) &&
             matches('taskType', e.taskType) &&
             matches('deadlineType', e.deadlineType) &&
             matches('riskLevel', e.riskLevel) &&
-            matches('confidentiality', e.confidentiality) &&
-            lower(e.title + ' ' + e.caseTitle).includes(lower(q.get('q') || ''))
+            matches('confidentiality', e.confidentiality)
           );
         });
+        const items = inScope.filter(
+          (e) =>
+            matches('eventType', e.eventKind) &&
+            matches('status', e.workflowStatus) &&
+            matches('assigneeId', e.assigneeId) &&
+            lower([e.title, e.caseTitle, e.assigneeName].join(' ')).includes(lower(q.get('q')?.trim() || '')),
+        );
         const count = (s: string) => items.filter((e) => e.temporalStatus === s).length;
         return json({
           items,
           cases: files(),
           range: { from: q.get('from'), to: q.get('to') },
-          assignees: [{ ...staff, itemCount: items.length }],
+          // Sorumlu seçiliyken de iki kişinin yükü görünür; sayım üye API'sindeki gibi görev üzerindendir.
+          assignees: team.map((m) => ({ ...m, itemCount: inScope.filter((e) => e.assigneeId === m.id).length })),
           summary: {
             total: items.length,
             overdue: count('overdue'),
@@ -306,7 +323,11 @@ export function guestSource(data: Sample, save: () => void | boolean) {
     }
     if (route === '/calendar' && method !== 'POST') {
       const e = data.events.find((e) => e.id === body.itemId);
-      if (e && method === 'PATCH') Object.assign(e, body, { when: body.scheduledAt });
+      if (e && method === 'PATCH') {
+        Object.assign(e, body);
+        if (body.scheduledAt) Object.assign(e, { when: body.scheduledAt, undated: false });
+        if (body.scheduledAt === null) e.undated = true;
+      }
       if (e && method === 'DELETE') {
         if(e.source==='task_deadline') e.undated=true;
         else data.events = data.events.filter((item) => item !== e);
