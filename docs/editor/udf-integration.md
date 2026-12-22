@@ -72,7 +72,14 @@ The existing toolbar and export/menu behavior remain in place. New actions are a
 - `apps/web/lib/editor/docx/readDocx.ts`: reads `.docx` in the browser with the same ZIP and XML readers. `.doc` and password protected files are refused with an explanation.
 - `apps/web/lib/editor/review/`: pre-send check, masking of personal data, text comparison. Pure functions, no network.
 - `lib/udf/templates.ts`: petition templates and `{{field}}` filling
-- `components/tools/udf/`: the dialogs. The office letterhead is stored in the browser (`lexlieu:udf-letterhead:<user>`), not in the database.
+- `components/tools/udf/`: the dialogs. The draft and the office letterhead are always kept in the browser (`lexlieu:udf-draft:<user>`, `lexlieu:udf-letterhead:<user>`).
+
+### Account storage
+
+- `supabase/migrations/20261222100000_udf_account_storage.sql`: drafts, versions and letterhead. It must be applied by hand. Until then the API answers `STORAGE_OFF` and the page works with the browser copy only.
+- `app/api/udf/drafts`, `app/api/udf/letterhead`: every query is limited to the signed-in user and their current office. The tables are closed to the browser.
+- `components/tools/udf/account-drafts.ts`: sends the open draft 2.5 seconds after the last change. If the draft was changed elsewhere, the local text becomes a separate copy instead of overwriting.
+- Signed documents are never stored as drafts. Guests have browser storage only.
 
 ### Clipboard modules
 

@@ -1,9 +1,10 @@
 'use client';
 
-import { useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import { buildLetterhead, type Letterhead, type LetterheadForm, type PageNumbering } from '@/apps/web/lib/editor/udf';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { fetchLetterhead, saveLetterheadToAccount } from './account-drafts';
 import { DialogError, DialogFrame } from './dialog-frame';
 
 const MAX_LOGO_BYTES = 300 * 1024;
@@ -49,11 +50,13 @@ async function readLogo(file: File): Promise<LetterheadForm['logo']> {
   return { mime: file.type, base64: url.slice(url.indexOf(',') + 1), widthPt, heightPt: widthPt / ratio };
 }
 
-export function LetterheadDialog({ owner, current, close, onApply }: {
+export function LetterheadDialog({ owner, account, current, close, onApply }: {
   owner: string;
+  /** Antet tarayıcının yanında hesapta da saklanır. */
+  account: boolean;
   current: Letterhead;
   close: () => void;
-  onApply: (letterhead: Letterhead) => void;
+  onApply: (letterhead: Letterhead, warning?: string) => void;
 }) {
   const storageKey = `lexlieu:udf-letterhead:${owner}`;
   const [form, setForm] = useState<LetterheadForm>(() => ({ ...EMPTY_FORM, numbering: current.numbering }));
@@ -61,8 +64,33 @@ export function LetterheadDialog({ owner, current, close, onApply }: {
   const [remember, setRemember] = useState(true);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
   const set = <Key extends keyof LetterheadForm>(key: Key, value: LetterheadForm[Key]) => setForm((previous) => ({ ...previous, [key]: value }));
   const hasCurrent = Boolean(current.header || current.footer);
+
+  useEffect(() => {
+    if (!account) return;
+    let active = true;
+    fetchLetterhead()
+      .then((stored) => {
+        if (active && stored) setSaved(stored);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [account]);
+
+  /** Hesaba yazılamadıysa uyarı metnini, sorun yoksa boş metni döndürür. */
+  async function storeInAccount(letterhead: Letterhead): Promise<string> {
+    if (!account) return '';
+    try {
+      await saveLetterheadToAccount(letterhead);
+      return '';
+    } catch (cause) {
+      return `${cause instanceof Error ? cause.message : 'Antet hesaba kaydedilemedi.'} Antet yalnızca bu tarayıcıda saklandı.`;
+    }
+  }
 
   function store(letterhead: Letterhead): boolean {
     try {
@@ -87,15 +115,20 @@ export function LetterheadDialog({ owner, current, close, onApply }: {
     }
   }
 
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault();
     const letterhead = buildLetterhead(form);
-    if (remember && (letterhead.header || letterhead.footer) && !store(letterhead)) return;
-    onApply(letterhead);
+    if (!remember || (!letterhead.header && !letterhead.footer)) {
+      onApply(letterhead);
+      return;
+    }
+    if (!store(letterhead)) return;
+    setBusy(true);
+    onApply(letterhead, await storeInAccount(letterhead));
   }
 
   return (
-    <DialogFrame title="Antet ve altbilgi" close={close}>
+    <DialogFrame title="Antet ve altbilgi" close={close} busy={busy}>
       <div className="flex flex-wrap gap-2">
         {saved && (
           <Button type="button" onClick={() => onApply(saved)}>
@@ -108,7 +141,11 @@ export function LetterheadDialog({ owner, current, close, onApply }: {
               type="button"
               variant="outline"
               onClick={() => {
-                if (store(current)) setMessage('Bu belgenin anteti büro anteti olarak saklandı.');
+                if (!store(current)) return;
+                void storeInAccount(current).then((warning) => {
+                  setError(warning);
+                  if (!warning) setMessage('Bu belgenin anteti büro anteti olarak saklandı.');
+                });
               }}
             >
               Bu belgenin antetini sakla
@@ -120,7 +157,7 @@ export function LetterheadDialog({ owner, current, close, onApply }: {
         )}
       </div>
       {message && <p role="status" className="text-sm text-[var(--secondary)]">{message}</p>}
-      <form onSubmit={submit} className="space-y-4 border-t border-[var(--border)] pt-4">
+      <form onSubmit={(event) => void submit(event)} className="space-y-4 border-t border-[var(--border)] pt-4">
         <p className="text-sm font-medium">Yeni antet yaz</p>
         <label className="block space-y-1 text-sm">
           <span>Büro adı</span>
@@ -187,14 +224,14 @@ export function LetterheadDialog({ owner, current, close, onApply }: {
         </label>
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} />
-          Bu tarayıcıda büro anteti olarak sakla
+          {account ? 'Hesabımda büro anteti olarak sakla' : 'Bu tarayıcıda büro anteti olarak sakla'}
         </label>
         <DialogError>{error}</DialogError>
         <div className="flex justify-end gap-2">
           <Button type="button" variant="outline" onClick={close}>
             Vazgeç
           </Button>
-          <Button type="submit">Belgeye uygula</Button>
+          <Button type="submit" disabled={busy}>Belgeye uygula</Button>
         </div>
       </form>
     </DialogFrame>
