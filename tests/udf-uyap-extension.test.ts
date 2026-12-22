@@ -8,6 +8,8 @@ type Evrak = {
   pageTotal: (data: unknown) => number;
   nameAll: (items: Item[]) => Array<Item & { unique: boolean }>;
   isPresent: (item: Item, names: string[]) => boolean;
+  refusal: (usage: { count: number; locked: boolean; last: number; dosyaId?: string }, dosyaId: string, now: number) => string;
+  isSignedOut: (status: number, redirected: boolean, code: string | null) => boolean;
   extension: (disposition: string | null, bytes: Uint8Array) => string;
 };
 let evrak: Evrak;
@@ -43,6 +45,21 @@ describe("UYAP eklentisi evrak listesi", () => {
     expect(evrak.extension(null, bytes("%PDF-1.7"))).toBe("pdf");
     expect(evrak.extension(null, bytes("PK\x03\x04"))).toBe("udf");
     expect(evrak.extension(null, bytes("<html>"))).toBe("bin");
+  });
+
+  it("sınır, kilit ve dosya molasında istek göndermez", () => {
+    const usage = { count: 59, locked: false, last: 0, dosyaId: "A" };
+    expect(evrak.refusal(usage, "A", 1000)).toBe("");
+    expect(evrak.refusal({ ...usage, count: 60 }, "A", 1000)).toContain("60 istek sınırı");
+    expect(evrak.refusal({ ...usage, locked: true }, "A", 1000)).toContain("yarına kadar");
+    expect(evrak.refusal(usage, "B", 60_000)).toContain("9 dakika");
+    expect(evrak.refusal(usage, "B", 600_000)).toBe("");
+  });
+
+  it("oturum kapanmasını retten ayırır", () => {
+    expect(evrak.isSignedOut(200, false, "PRTL_GNL_10000-2")).toBe(true);
+    expect(evrak.isSignedOut(200, true, null)).toBe(true);
+    expect(evrak.isSignedOut(200, false, "PRTL_GNL_1-1")).toBe(false);
   });
 });
 

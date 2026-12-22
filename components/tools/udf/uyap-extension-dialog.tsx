@@ -77,7 +77,7 @@ export function UyapExtensionDialog({ caseId, caseTitle, close, onUploaded }: {
           <ol className="list-decimal space-y-1 pl-5">
             <li>UYAP Avukat Portal sekmesine geçin. Sekme eklentiden önce açıldıysa yenileyin.</li>
             <li>Bu davanın dosyasını açıp evrak listesini görüntüleyin.</li>
-            <li>Sağ alttaki “Lexlieu’ya aktar” kutusunda “Evrakı aktar” düğmesine basın.</li>
+            <li>Sağ alttaki “Lexlieu’ya aktar” kutusunda gereken evrakı seçip aktarın. Bir seferde en çok 20 evrak seçilir.</li>
           </ol>
         </div>
       ) : (
@@ -85,8 +85,9 @@ export function UyapExtensionDialog({ caseId, caseTitle, close, onUploaded }: {
           <div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
             <p className="font-medium">UYAP erişiminiz kapatılabilir</p>
             <p>
-              UYAP, 8 Ekim 2026 tarihli duyurusunda otomatik ve yoğun işlem yapan kullanıcıların portala erişimini engelleyebileceğini bildirdi. Eklenti evrakı tek tek ve bekleyerek indirir, ancak bu da otomatik işlemdir ve engellenmeyeceğiniz garanti edilemez.
+              UYAP, 8 Ekim 2026 tarihli duyurusunda otomatik ve yoğun işlem yapan kullanıcıların portala erişimini engelleyebileceğini bildirdi. Eklenti yalnızca seçtiğiniz evrakı, tek tek ve bekleyerek indirir. Ancak bu da otomatik işlemdir ve engellenmeyeceğiniz garanti edilemez.
             </p>
+            <p>E-imzanızı paylaşmayın, aynı anda farklı yerlerden giriş yapmayın ve UYAP’ta çalışan başka eklentileri kapatın.</p>
             <label className="flex items-start gap-2 font-medium">
               <input type="checkbox" className="mt-1" checked={accepted} onChange={(event) => setAccepted(event.target.checked)} />
               Bu riski biliyorum, eklentiyi kendi UYAP hesabımla kullanmak istiyorum.

@@ -62,5 +62,20 @@
     return 'bin';
   }
 
-  globalThis.LexlieuEvrak = { readList, pageTotal, nameAll, isPresent, extension };
+  const DAILY_LIMIT = 60;
+  const FILE_BREAK_MS = 10 * 60_000;
+
+  /** İsteğin neden gönderilemeyeceğini söyler; engel yoksa boş döner. */
+  function refusal(usage, dosyaId, now) {
+    if (usage.locked) return 'UYAP bugün bir isteği kabul etmediği için eklenti yarına kadar çalışmaz. Evrakı elle indirebilirsiniz.';
+    if (usage.count >= DAILY_LIMIT) return `Eklentinin günlük ${DAILY_LIMIT} istek sınırı doldu. Yarın devam edin veya evrakı elle indirin.`;
+    const left = usage.last + FILE_BREAK_MS - now;
+    if (usage.dosyaId && usage.dosyaId !== dosyaId && left > 0) return `Başka bir dosyaya geçmeden önce ${Math.ceil(left / 60_000)} dakika bekleyin.`;
+    return '';
+  }
+
+  /** Oturumun kapanması bir ret değildir, günlük kilit koymaz. */
+  const isSignedOut = (status, redirected, code) => redirected || status === 401 || ['PRTL_GNL_10000-2', 'PRTL_GNL_10002'].includes(code);
+
+  globalThis.LexlieuEvrak = { readList, pageTotal, nameAll, isPresent, extension, refusal, isSignedOut };
 })();

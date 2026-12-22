@@ -7,7 +7,9 @@ Dava detayında Belgeler sekmesindeki "UYAP'tan evrak al" düğmesi kullanıcıy
 
 ## Eklentide korunması gereken kurallar
 
-- UYAP'ın 8 Ekim 2026 duyurusu otomatik ve yoğun işlemde portal erişiminin kapatılabileceğini söyler. İstekler tek sıradadır, aralarında 4 saniye beklenir, günde en çok 150 istek gönderilir ve ilk portal hatasında aktarım durur. Bu sınırları gevşetmeyin.
+- UYAP'ın 8 Ekim 2026 duyurusu otomatik ve yoğun işlemde portal erişiminin kapatılabileceğini söyler. İstekler tek sıradadır ve aralarında 4 saniye beklenir. Bir seferde en çok 20 evrak seçilir, günde en çok 60 istek gönderilir, başka dosyaya geçmeden 10 dakika beklenir. UYAP bir isteği reddederse eklenti o gün yeniden çalışmaz; oturumun kapanması ret sayılmaz. Sayılar bizim seçimimizdir, UYAP sınır yayımlamamıştır. Gevşetmeyin.
+- Evrak listesi işaretsiz gelir, "tümünü seç" yoktur.
+- İsteği insan kullanımı gibi gösteren gizleme (rastgele bekleme, kimlik değiştirme) eklenmez.
 - Aktarım yalnızca kullanıcının tıklamasıyla başlar. Arka planda tarama yoktur.
 - Kullanıcı risk uyarısını onaylamadan eklentiye bağlanılmaz.
 - Eklenti şifre, e-imza veya çerez okumaz.
