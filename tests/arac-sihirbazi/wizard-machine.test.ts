@@ -144,7 +144,7 @@ describe('sihirbaz durum makinesi', () => {
 });
 
 describe('araç modülleri', () => {
-  const ready = (pageCount: number): ReadyFile[] => [{ id: 'a', name: 'a.pdf', size: 1, info: info({ pageCount }) }];
+  const ready = (pageCount: number): ReadyFile[] => [{ id: 'a', name: 'a.pdf', size: 1, info: info({ pageCount }), file: new File([], 'a.pdf') }];
 
   it('birleştir en az iki dosya ister', () => {
     expect(mergeTool.validate(mergeTool.initialOptions, ready(3))).not.toBeNull();

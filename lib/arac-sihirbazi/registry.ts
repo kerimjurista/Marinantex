@@ -55,10 +55,10 @@ const MAX_FILES = 20;
 
 const rows: Row[] = [
   { slug: 'pdf-birlestir', icon: Combine, category: 'duzenle', accepts: 'pdf', status: 'active', minFiles: 2, maxFiles: MAX_FILES, warnings: ['pageOps'] },
-  { slug: 'pdf-bol', icon: Scissors, category: 'duzenle', accepts: 'pdf', status: 'soon', warnings: ['pageOps'] },
+  { slug: 'pdf-bol', icon: Scissors, category: 'duzenle', accepts: 'pdf', status: 'active', warnings: ['pageOps'] },
   { slug: 'sayfa-cikar', icon: FileOutput, category: 'duzenle', accepts: 'pdf', status: 'active', warnings: ['pageOps'] },
-  { slug: 'sayfa-sil', icon: FileMinus, category: 'duzenle', accepts: 'pdf', status: 'soon', warnings: ['pageOps'] },
-  { slug: 'sayfa-duzenle', icon: LayoutGrid, category: 'duzenle', accepts: 'pdf', status: 'soon', warnings: ['pageOps'] },
+  { slug: 'sayfa-sil', icon: FileMinus, category: 'duzenle', accepts: 'pdf', status: 'active', warnings: ['pageOps'] },
+  { slug: 'sayfa-duzenle', icon: LayoutGrid, category: 'duzenle', accepts: 'pdf', status: 'active', warnings: ['pageOps'] },
   { slug: 'gorsel-pdf', icon: ImagePlus, category: 'donustur', accepts: 'image', status: 'soon', minFiles: 1, maxFiles: MAX_FILES },
   { slug: 'pdf-gorsel', icon: FileImage, category: 'donustur', accepts: 'pdf', status: 'soon' },
   { slug: 'metin-cikar', icon: ScanText, category: 'donustur', accepts: 'pdf', status: 'soon' },

@@ -6,6 +6,8 @@ export const LIMITS = {
   maxFiles: 20,
   maxTotalBytes: 200 * 1024 * 1024,
   maxPages: 1000,
+  /** Bölünen parçaların toplamı. Ortak görseller her parçaya kopyalandığı için girdiden büyük olabilir. */
+  maxArchiveBytes: 400 * 1024 * 1024,
 } as const;
 
 export type Limits = { readonly [K in keyof typeof LIMITS]: number };

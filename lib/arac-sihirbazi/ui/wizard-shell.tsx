@@ -49,7 +49,7 @@ function Stepper({ current }: { current: number }) {
             </span>
             <span className={cn('truncate text-xs sm:text-sm', active ? 'font-semibold' : mutedText)}>
               {name}
-              {done ? <span className="sr-only"> (tamamlandı)</span> : null}
+              {done ? <span className="sr-only"> {t.stepDone}</span> : null}
             </span>
           </li>
         );
@@ -168,6 +168,7 @@ export function WizardShell<O>({ definition, tool }: { definition: ToolDefinitio
             consent={state.consent}
             cancelled={state.cancelled}
             highlight={highlight}
+            ownPreview={tool.ownPreview}
             onConsent={wizard.setConsent}
             onBack={wizard.back}
             onStart={() => void wizard.start()}

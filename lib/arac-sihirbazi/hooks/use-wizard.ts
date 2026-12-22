@@ -15,7 +15,7 @@ import { createWizardReducer, hasSignedFile, initialWizardState, isSelectionStep
 
 export function readyFiles(files: readonly WizardFile[]): ReadyFile[] {
   return files.flatMap((file) =>
-    file.status === 'ready' && file.info ? [{ id: file.id, name: file.name, size: file.size, info: file.info }] : [],
+    file.status === 'ready' && file.info ? [{ id: file.id, name: file.name, size: file.size, info: file.info, file: file.file }] : [],
   );
 }
 

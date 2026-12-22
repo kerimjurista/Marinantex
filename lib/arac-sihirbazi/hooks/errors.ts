@@ -19,7 +19,7 @@ export function describeError(error: WizardError | null | undefined, context: { 
   switch (error.code) {
     case 'TOO_LARGE': {
       const limit = details.limit;
-      if (limit === 'fileCount' || limit === 'fileSize' || limit === 'totalSize') {
+      if (limit === 'fileCount' || limit === 'fileSize' || limit === 'totalSize' || limit === 'archiveSize') {
         return t.TOO_LARGE[limit](num(details.max), num(details.actual));
       }
       return t.TOO_LARGE.fallback;

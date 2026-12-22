@@ -23,6 +23,8 @@ export interface ConfigureStepProps {
   consent: boolean;
   cancelled: boolean;
   highlight: ReadonlySet<number> | null;
+  /** Araç kendi önizlemesini çiziyor; kabuğunki gösterilmez. */
+  ownPreview?: boolean;
   onConsent: (value: boolean) => void;
   onBack: () => void;
   onStart: () => void;
@@ -39,6 +41,7 @@ export function ConfigureStep({
   consent,
   cancelled,
   highlight,
+  ownPreview = false,
   onConsent,
   onBack,
   onStart,
@@ -77,41 +80,43 @@ export function ConfigureStep({
 
       <div className="space-y-3">{options}</div>
 
-      <section aria-labelledby={`${selectId}-baslik`} className="space-y-3">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-          <h3 id={`${selectId}-baslik`} className="text-sm font-semibold">
-            {t.previewHeading}
-          </h3>
-          {files.length > 1 ? (
-            <label className="flex flex-col gap-1 text-sm sm:flex-row sm:items-center sm:gap-2">
-              <span className={mutedText}>{t.previewFile}</span>
-              <select
-                id={selectId}
-                value={previewFile?.id}
-                onChange={(event) => setPreviewId(event.target.value)}
-                className={cn(
-                  'min-h-[44px] max-w-full rounded-[var(--radius-sm)] border border-[var(--main-border,var(--border))] bg-[var(--main-surface-3,var(--surface))] px-3 text-sm sm:max-w-xs',
-                  focusRing,
-                )}
-              >
-                {files.map((file, index) => (
-                  <option key={file.id} value={file.id}>
-                    {index + 1}. {file.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+      {ownPreview ? null : (
+        <section aria-labelledby={`${selectId}-baslik`} className="space-y-3">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+            <h3 id={`${selectId}-baslik`} className="text-sm font-semibold">
+              {t.previewHeading}
+            </h3>
+            {files.length > 1 ? (
+              <label className="flex flex-col gap-1 text-sm sm:flex-row sm:items-center sm:gap-2">
+                <span className={mutedText}>{t.previewFile}</span>
+                <select
+                  id={selectId}
+                  value={previewFile?.id}
+                  onChange={(event) => setPreviewId(event.target.value)}
+                  className={cn(
+                    'min-h-[44px] max-w-full rounded-[var(--radius-sm)] border border-[var(--main-border,var(--border))] bg-[var(--main-surface-3,var(--surface))] px-3 text-sm sm:max-w-xs',
+                    focusRing,
+                  )}
+                >
+                  {files.map((file, index) => (
+                    <option key={file.id} value={file.id}>
+                      {index + 1}. {file.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+          </div>
+          {previewFile && previewHandle ? (
+            <PageThumbnails
+              key={previewFile.id}
+              file={previewHandle}
+              pageSizes={previewFile.info.pageSizes}
+              highlight={previewFile.id === files[0]?.id ? highlight : null}
+            />
           ) : null}
-        </div>
-        {previewFile && previewHandle ? (
-          <PageThumbnails
-            key={previewFile.id}
-            file={previewHandle}
-            pageSizes={previewFile.info.pageSizes}
-            highlight={previewFile.id === files[0]?.id ? highlight : null}
-          />
-        ) : null}
-      </section>
+        </section>
+      )}
 
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
         <Button variant="outline" onClick={onBack}>

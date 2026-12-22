@@ -1,9 +1,13 @@
 import { degrees, PDFObjectCopier, PDFPage, type PDFDocument } from 'pdf-lib';
+import { zipFiles } from './archive';
+import { fitPageToA4 } from './fit-page';
 import { assertInputLimits, assertPageLimit, LIMITS } from './limits';
 import { createPdf, loadPdf, normalizeRotation, savePdf } from './load';
-import { parsePageRangeGroups } from './range';
 import { createCheckpoint, percentOf } from './runtime';
+import { partFileName, planSplit, type SplitOptions } from './split-plan';
 import { PdfEngineError, type EngineContext, type PdfOutput } from './types';
+
+export { planSplit, type SplitOptions } from './split-plan';
 
 // Sayfa işlemleri: birleştir, böl, çıkar, sil, döndür, düzenle.
 // Her işlem yeni bir PDF üretir; girdi baytları değiştirilmez (K8).
@@ -31,17 +35,36 @@ async function output(doc: PDFDocument): Promise<PdfOutput> {
 function createPageCopier(target: PDFDocument, source: PDFDocument) {
   const copier = PDFObjectCopier.for(source.context, target.context);
   const sourcePages = source.getPages();
-  return (pages: readonly number[]) => {
-    for (const page of pages) {
+  return (pages: readonly number[]): PDFPage[] =>
+    pages.map((page) => {
       const node = copier.copy(sourcePages[page - 1].node);
-      target.addPage(PDFPage.of(node, target.context.register(node), target));
-    }
-  };
+      return target.addPage(PDFPage.of(node, target.context.register(node), target));
+    });
 }
+
+const COPY_CHUNK = 10;
+
+/** Sayfaları gruplar halinde kopyalar; her grupta ilerleme yayınlar ve iptali kontrol eder. */
+async function copyInChunks(
+  copyPages: ReturnType<typeof createPageCopier>,
+  pages: readonly number[],
+  onChunk: (done: number) => Promise<void>,
+  onPage?: (page: PDFPage, index: number) => void | Promise<void>,
+): Promise<void> {
+  for (let start = 0; start < pages.length; start += COPY_CHUNK) {
+    const copied = copyPages(pages.slice(start, start + COPY_CHUNK));
+    if (onPage) for (let i = 0; i < copied.length; i++) await onPage(copied[i], start + i);
+    await onChunk(start + copied.length);
+  }
+}
+
+const allPages = (count: number) => Array.from({ length: count }, (_, index) => index + 1);
 
 export interface MergeOptions {
   /** Çift taraflı baskı için dosyalar arasına boş sayfa ekler. */
   insertBlankBetween?: boolean;
+  /** Her sayfayı oranını koruyarak A4'e sığdırır. Kapalıyken sayfa boyutları aynen kalır. */
+  scaleToA4?: boolean;
 }
 
 export async function mergePdfs(inputs: Uint8Array[], options: MergeOptions, ctx: EngineContext): Promise<PdfOutput> {
@@ -56,13 +79,12 @@ export async function mergePdfs(inputs: Uint8Array[], options: MergeOptions, ctx
     totalPages += source.getPageCount();
     assertPageLimit(totalPages);
     const pageCount = source.getPageCount();
-    const copyPages = createPageCopier(target, source);
-    for (let start = 0; start < pageCount; start += 10) {
-      const chunk: number[] = [];
-      for (let page = start + 1; page <= Math.min(start + 10, pageCount); page++) chunk.push(page);
-      copyPages(chunk);
-      await checkpoint(percentOf(i + (start + chunk.length) / pageCount, inputs.length, 0, 90));
-    }
+    await copyInChunks(
+      createPageCopier(target, source),
+      allPages(pageCount),
+      (done) => checkpoint(percentOf(i + done / pageCount, inputs.length, 0, 90)),
+      options.scaleToA4 ? (page) => fitPageToA4(target, page) : undefined,
+    );
     if (options.insertBlankBetween && i < inputs.length - 1) {
       // Boş sayfa, bir önceki dosyanın son sayfasıyla aynı boyutta olur.
       const last = target.getPage(target.getPageCount() - 1).getSize();
@@ -74,39 +96,58 @@ export async function mergePdfs(inputs: Uint8Array[], options: MergeOptions, ctx
   return result;
 }
 
-export type SplitOptions =
-  | { mode: 'ranges'; ranges: string }
-  | { mode: 'everyN'; n: number }
-  | { mode: 'single' };
-
-/** Bölme sonucunda oluşacak sayfa gruplarını hesaplar (arayüz "200+ parça" uyarısı için). */
-export function planSplit(pageCount: number, options: SplitOptions): number[][] {
-  if (options.mode === 'ranges') return parsePageRangeGroups(options.ranges, pageCount);
-  const size = options.mode === 'single' ? 1 : options.n;
-  if (!Number.isInteger(size) || size < 1) throw new PdfEngineError('INVALID_OPTIONS', { reason: 'n' });
-  const groups: number[][] = [];
-  for (let start = 1; start <= pageCount; start += size) {
-    const group: number[] = [];
-    for (let page = start; page < start + size && page <= pageCount; page++) group.push(page);
-    groups.push(group);
+async function splitDocument(
+  input: Uint8Array,
+  options: SplitOptions,
+  checkpoint: (percent: number) => Promise<void>,
+  maxTotalBytes = Infinity,
+): Promise<PdfOutput[]> {
+  const source = await loadPdf(input);
+  const groups = planSplit(source.getPageCount(), options);
+  const files: PdfOutput[] = [];
+  let totalBytes = 0;
+  for (let i = 0; i < groups.length; i++) {
+    const target = await createPdf();
+    await copyInChunks(createPageCopier(target, source), groups[i], (done) =>
+      checkpoint(percentOf(i + (done / groups[i].length) * 0.9, groups.length)),
+    );
+    const file = await output(target);
+    totalBytes += file.bytes.byteLength;
+    if (totalBytes > maxTotalBytes) throw new PdfEngineError('TOO_LARGE', { limit: 'archiveSize', max: maxTotalBytes, actual: totalBytes });
+    files.push(file);
+    await checkpoint(percentOf(i + 1, groups.length));
   }
-  return groups;
+  return files;
 }
 
 export async function splitPdf(input: Uint8Array, options: SplitOptions, ctx: EngineContext): Promise<{ files: PdfOutput[] }> {
   assertInputLimits([input]);
   const checkpoint = createCheckpoint(ctx);
   await checkpoint(0);
-  const source = await loadPdf(input);
-  const groups = planSplit(source.getPageCount(), options);
-  const files: PdfOutput[] = [];
-  for (let i = 0; i < groups.length; i++) {
-    const target = await createPdf();
-    createPageCopier(target, source)(groups[i]);
-    files.push(await output(target));
-    await checkpoint(percentOf(i + 1, groups.length));
+  return { files: await splitDocument(input, options, checkpoint) };
+}
+
+export interface SplitDownload extends PdfOutput {
+  /** Tek parça çıkarsa doğrudan PDF, birden fazlaysa zip. */
+  kind: 'pdf' | 'zip';
+  parts: number;
+}
+
+/** PDF Böl aracının çıktısı: parçalar worker'da zip'lenir, arayüze tek dosya döner. */
+export async function splitPdfForDownload(input: Uint8Array, options: SplitOptions, ctx: EngineContext): Promise<SplitDownload> {
+  assertInputLimits([input]);
+  const checkpoint = createCheckpoint(ctx);
+  await checkpoint(0);
+  const files = await splitDocument(input, options, (percent) => checkpoint(percent * 0.9), LIMITS.maxArchiveBytes);
+  const pageCount = files.reduce((sum, file) => sum + file.pageCount, 0);
+  if (files.length === 1) {
+    await checkpoint(100);
+    return { ...files[0], kind: 'pdf', parts: 1 };
   }
-  return { files };
+  const entries = files.map((file, index) => ({ name: partFileName(index, files.length), bytes: file.bytes }));
+  const bytes = await zipFiles(entries, { signal: ctx.signal, onProgress: (percent) => ctx.onProgress(Math.round(90 + percent * 0.09)) });
+  await checkpoint(100);
+  return { bytes, pageCount, kind: 'zip', parts: files.length };
 }
 
 export async function extractPages(input: Uint8Array, options: { pages: number[] }, ctx: EngineContext): Promise<PdfOutput> {
@@ -118,8 +159,7 @@ export async function extractPages(input: Uint8Array, options: { pages: number[]
   const pages = [...new Set(options.pages)].sort((a, b) => a - b);
   if (pages.length === 0) throw new PdfEngineError('EMPTY_RESULT');
   const target = await createPdf();
-  createPageCopier(target, source)(pages);
-  await checkpoint(80);
+  await copyInChunks(createPageCopier(target, source), pages, (done) => checkpoint(percentOf(done, pages.length, 0, 80)));
   const result = await output(target);
   await checkpoint(100);
   return result;
@@ -137,8 +177,7 @@ export async function removePages(input: Uint8Array, options: { pages: number[] 
   for (let page = 1; page <= pageCount; page++) if (!removed.has(page)) kept.push(page);
   if (kept.length === 0) throw new PdfEngineError('EMPTY_RESULT');
   const target = await createPdf();
-  createPageCopier(target, source)(kept);
-  await checkpoint(80);
+  await copyInChunks(createPageCopier(target, source), kept, (done) => checkpoint(percentOf(done, kept.length, 0, 80)));
   const result = await output(target);
   await checkpoint(100);
   return result;
@@ -194,14 +233,17 @@ export async function organizePages(input: Uint8Array, options: { steps: Organiz
   assertPages(options.steps.map((step) => step.page), source.getPageCount());
   assertPageLimit(options.steps.length, LIMITS);
   const target = await createPdf();
-  const copied = await target.copyPages(source, options.steps.map((step) => step.page - 1));
-  for (let i = 0; i < copied.length; i++) {
-    const page = target.addPage(copied[i]);
-    const delta = options.steps[i].rotate ?? 0;
-    assertQuarterTurn(delta);
-    if (delta !== 0) page.setRotation(degrees(normalizeRotation(page.getRotation().angle + delta)));
-    await checkpoint(percentOf(i + 1, copied.length, 0, 80));
-  }
+  const { steps } = options;
+  for (const step of steps) assertQuarterTurn(step.rotate ?? 0);
+  await copyInChunks(
+    createPageCopier(target, source),
+    steps.map((step) => step.page),
+    (done) => checkpoint(percentOf(done, steps.length, 0, 80)),
+    (page, index) => {
+      const delta = steps[index].rotate ?? 0;
+      if (delta !== 0) page.setRotation(degrees(normalizeRotation(page.getRotation().angle + delta)));
+    },
+  );
   const result = await output(target);
   await checkpoint(100);
   return result;

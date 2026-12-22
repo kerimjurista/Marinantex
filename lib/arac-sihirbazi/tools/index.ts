@@ -7,5 +7,8 @@ export type ToolComponent = ComponentType<{ definition: ToolDefinition }>;
 
 export const toolModules: Partial<Record<ToolSlug, () => Promise<{ default: ToolComponent }>>> = {
   'pdf-birlestir': () => import('./pdf-birlestir'),
+  'pdf-bol': () => import('./pdf-bol'),
   'sayfa-cikar': () => import('./sayfa-cikar'),
+  'sayfa-sil': () => import('./sayfa-sil'),
+  'sayfa-duzenle': () => import('./sayfa-duzenle'),
 };

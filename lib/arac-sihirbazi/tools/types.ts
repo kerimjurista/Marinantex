@@ -12,6 +12,8 @@ export interface ReadyFile {
   name: string;
   size: number;
   info: PdfInspection;
+  /** Yalnızca önizleme için dosya tutamacı. PDF işi buradan yapılmaz, worker'a gider. */
+  file: File;
 }
 
 export interface ToolOptionsProps<O> {
@@ -48,5 +50,7 @@ export interface ToolModule<O> {
   validate: (options: O, files: readonly ReadyFile[]) => string | null;
   /** Önizlemede vurgulanacak sayfalar (1 tabanlı), ilk dosya için. */
   highlightPages?: (options: O, files: readonly ReadyFile[]) => ReadonlySet<number> | null;
+  /** Araç kendi (tıklanabilir) önizlemesini çiziyorsa kabuk salt-okunur önizlemeyi göstermez. */
+  ownPreview?: boolean;
   run: (args: ToolRunArgs<O>) => Promise<ToolOutput>;
 }

@@ -10,7 +10,7 @@ import { toolModules } from '@/lib/arac-sihirbazi/tools';
 import { knownPage } from '@/lib/page-routes';
 
 describe('araç kaydı (registry)', () => {
-  it('katalogdaki 15 araç, benzersiz slug, geçerli kategori; yalnızca ikisi aktif', () => {
+  it('katalogdaki 15 araç, benzersiz slug, geçerli kategori; yalnızca sayfa işlemleri aktif', () => {
     expect(TOOLS).toHaveLength(15);
     expect(new Set(TOOLS.map((tool) => tool.slug)).size).toBe(15);
     for (const tool of TOOLS) {
@@ -20,13 +20,19 @@ describe('araç kaydı (registry)', () => {
       expect(tool.minFiles).toBeLessThanOrEqual(tool.maxFiles);
       expect(tool.status === 'active', tool.slug).toBe(Boolean(toolModules[tool.slug]));
     }
-    expect(TOOLS.filter((tool) => tool.status === 'active').map((tool) => tool.slug)).toEqual(['pdf-birlestir', 'sayfa-cikar']);
+    expect(TOOLS.filter((tool) => tool.status === 'active').map((tool) => tool.slug)).toEqual([
+      'pdf-birlestir',
+      'pdf-bol',
+      'sayfa-cikar',
+      'sayfa-sil',
+      'sayfa-duzenle',
+    ]);
     expect(getTool('pdf-birlestir')).toMatchObject({ multiple: true, minFiles: 2, maxFiles: 20 });
     expect(getTool('sayfa-cikar')).toMatchObject({ multiple: false, minFiles: 1, maxFiles: 1 });
   });
 
   it('yakında olan ve bilinmeyen araç açılamaz', () => {
-    expect(getActiveTool('pdf-bol')).toBeUndefined();
+    expect(getActiveTool('filigran')).toBeUndefined();
     expect(getActiveTool('olmayan-arac')).toBeUndefined();
     expect(getActiveTool('sayfa-cikar')?.slug).toBe('sayfa-cikar');
   });
@@ -85,7 +91,7 @@ describe('rota kuralı', () => {
 describe('katman kuralı (K3)', () => {
   const root = path.resolve(__dirname, '../../lib/arac-sihirbazi');
   // Arayüz tarafı yalnızca saf yardımcılara dokunabilir; PDF işi worker üzerinden gider.
-  const allowedEngine = new Set(['range', 'limits', 'signature', 'types']);
+  const allowedEngine = new Set(['range', 'limits', 'signature', 'types', 'split-plan']);
 
   // Aşama 1'in duman testi artık hiçbir sayfada kullanılmıyor; dosya silinmediği için listeden çıkarılır.
   const retired = new Set(['smoke-test.tsx', 'smoke-loader.tsx']);
@@ -99,6 +105,14 @@ describe('katman kuralı (K3)', () => {
 
   it('registry araç modüllerine referans vermez (sunucu sayfası ilk paketi şişmesin)', async () => {
     expect(await readFile(path.join(root, 'registry.ts'), 'utf8')).not.toMatch(/import\(/);
+  });
+
+  it('arayüzün dokunabildiği motor dosyaları pdf-lib ve jszip içermez', async () => {
+    for (const name of allowedEngine) {
+      const text = await readFile(path.join(root, 'engine', `${name}.ts`), 'utf8');
+      expect(text, name).not.toMatch(/from '(pdf-lib|jszip|pdfjs-dist)'/);
+      for (const match of text.matchAll(/^import (?!type )[^;]*from '\.\/([\w-]+)'/gm)) expect(allowedEngine.has(match[1]), `${name} -> ${match[1]}`).toBe(true);
+    }
   });
 
   it('duman testi hiçbir sayfadan içe aktarılmıyor', async () => {

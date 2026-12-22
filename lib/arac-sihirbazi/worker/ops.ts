@@ -1,6 +1,6 @@
 import { inspect } from '../engine/inspect';
 import { clearMetadata, readMetadata, writeMetadata } from '../engine/optimize';
-import { extractPages, mergePdfs, organizePages, removePages, rotatePages, splitPdf } from '../engine/pages';
+import { extractPages, mergePdfs, organizePages, removePages, rotatePages, splitPdf, splitPdfForDownload } from '../engine/pages';
 import { extractText } from '../engine/text';
 import { PdfEngineError, type EngineContext } from '../engine/types';
 
@@ -20,6 +20,7 @@ export const engineOps = {
   inspect: inputOnly(inspect),
   mergePdfs,
   splitPdf,
+  splitPdfForDownload,
   extractPages,
   removePages,
   rotatePages,
