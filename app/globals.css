@@ -1723,6 +1723,11 @@ html[data-theme='reading-mode'] body :where(p, li) {
   z-index: 2;
 }
 
+/* Üstteki genel kural mobil alt menünün "fixed" sınıfını ezmesin; yoksa menü sütun olup içeriği sıkıştırır. */
+.app-glass-shell > nav.fixed {
+  position: fixed;
+}
+
 .app-glass-sidebar,
 .app-glass-topbar {
   backdrop-filter: blur(var(--blur-heavy)) saturate(125%);
