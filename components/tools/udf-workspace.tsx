@@ -234,6 +234,16 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
   const [savingToCase, setSavingToCase] = useState(false);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
   const closeContextMenu = useCallback(() => setContextMenu(null), []);
+  const focusEditor = useCallback(() => editorRef.current?.view.focus(), []);
+  // Pencere kapanınca Ctrl+Z ve yazı doğrudan belgeye gitsin. Dokunmatik ekranda klavye açılmasın diye yapılmaz.
+  const toolWasOpen = useRef(false);
+  useEffect(() => {
+    if (!tool && toolWasOpen.current && !window.matchMedia('(pointer: coarse)').matches) {
+      const { activeElement } = window.document;
+      if (!activeElement || activeElement === window.document.body || activeElement.closest('[role=menubar]')) focusEditor();
+    }
+    toolWasOpen.current = Boolean(tool);
+  }, [tool, focusEditor]);
   /** Noblerai kartı; `key` değişince seçim yeniden okunur. */
   const [assistant, setAssistant] = useState<{ key: number; start: AiAction | null } | null>(null);
   const exhibitRows = useRef<ExhibitRow[]>([]);
@@ -703,15 +713,22 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  /** macOS sağ tıkta sözcüğü kendisi seçer, Ctrl ile tıklama da seçimi bozar; menü açılırken seçim yerinde kalsın. */
+  function keepSelection(event: MouseEvent<HTMLDivElement>) {
+    const secondary = event.button === 2 || (MOD === '⌘' && event.button === 0 && event.ctrlKey);
+    if (!secondary || event.shiftKey || !editorRef.current?.view.dom.contains(event.target as Node)) return;
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
   /** Yazının üzerinde sağ tık. Shift basılıyken ve dokunmatik ekranda tarayıcının kendi menüsü açılır. */
   function handleContextMenu(event: MouseEvent<HTMLDivElement>) {
     const editor = editorRef.current;
     if (!editor || event.shiftKey || !editor.view.dom.contains(event.target as Node) || window.matchMedia('(pointer: coarse)').matches) return;
     event.preventDefault();
     const at = editor.view.posAtCoords({ left: event.clientX, top: event.clientY });
-    const { from, to } = editor.state.selection;
-    // Seçimin dışına tıklanınca imleç oraya gider; seçimin içindeyse seçim kalır.
-    if (at && (at.pos < from || at.pos > to)) editor.chain().focus().setTextSelection(at.pos).run();
+    // Seçimin dışına tıklanınca imleç oraya gider; seçimin içindeyse seçim kalır. Tabloda seçili her hücre ayrı aralıktır.
+    if (at && !editor.state.selection.ranges.some(({ $from, $to }) => at.pos >= $from.pos && at.pos <= $to.pos)) editor.chain().focus().setTextSelection(at.pos).run();
     else editor.view.focus();
     setContextMenu({ x: event.clientX, y: event.clientY });
   }
@@ -1093,7 +1110,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
         }}
       />
       {document && (
-        <div className={EDITOR_CLASS} onContextMenu={handleContextMenu}>
+        <div className={EDITOR_CLASS} onMouseDownCapture={keepSelection} onContextMenu={handleContextMenu}>
           <EditorUnified
             key={document.key}
             documentId="udf-workspace"
@@ -1256,7 +1273,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
           }}
         />
       )}
-      {contextMenu && editorRef.current && <ContextMenu {...contextMenu} items={buildContextMenu(editorRef.current)} close={closeContextMenu} />}
+      {contextMenu && editorRef.current && <ContextMenu {...contextMenu} items={buildContextMenu(editorRef.current)} close={closeContextMenu} onEscape={focusEditor} />}
       {assistant && editorRef.current && (
         <AiCard
           key={assistant.key}
@@ -1264,7 +1281,11 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
           owner={owner}
           start={assistant.start}
           guest={Boolean(guest && !guest.signedIn)}
-          close={() => setAssistant(null)}
+          close={() => {
+            setAssistant(null);
+            // Karttan çıkınca yazmaya kalınan yerden devam edilsin.
+            focusEditor();
+          }}
           onDone={(message) => {
             setAssistant(null);
             setStatus(message);

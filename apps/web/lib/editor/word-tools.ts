@@ -1,6 +1,6 @@
 import type { Editor } from "@tiptap/core";
 import type { Mark, Node as ProseMirrorNode } from "@tiptap/pm/model";
-import { TextSelection, type EditorState } from "@tiptap/pm/state";
+import { Selection, TextSelection, type EditorState } from "@tiptap/pm/state";
 import { changeTextCase, nextTextCase, type TextCase } from "./text-case";
 import { cssLengthToPx, ptToPx } from "./udf/units";
 
@@ -48,7 +48,25 @@ export function selectedBlocks({ selection, doc }: EditorState): TextBlock[] {
       return false;
     });
   }
-  return [...blocks.values()];
+  // Tabloda seçilen hücreler belge sırasıyla gelmez.
+  return [...blocks.values()].sort((a, b) => a.pos - b.pos);
+}
+
+interface TextPart extends TextBlock {
+  from: number;
+  to: number;
+}
+
+/** Her paragrafın seçime giren bölümü. Hücre seçiminde her hücre ayrı bir aralıktır; `selection.from` ve `to` yalnız birini verir. */
+export function selectedParts(state: EditorState): TextPart[] {
+  const { ranges } = state.selection;
+  return selectedBlocks(state).flatMap((block) => {
+    const start = block.pos + 1;
+    const end = start + block.node.content.size;
+    return ranges
+      .filter(({ $from, $to }) => $from.pos <= end && $to.pos >= start)
+      .map(({ $from, $to }) => ({ ...block, from: Math.max(start, $from.pos), to: Math.min(end, $to.pos) }));
+  });
 }
 
 /** Listenin girintisi listeden gelir; maddeye ayrıca yazılmaz. */
@@ -69,30 +87,30 @@ export function formatBlocks(editor: Editor, format: BlockFormat): void {
   view.focus();
 }
 
-/** Seçim yoksa imlecin içinde durduğu sözcük. */
-function wordRange(state: EditorState): { from: number; to: number } | null {
-  const { $from, from, to, empty } = state.selection;
-  if (!empty) return { from, to };
-  if (!$from.parent.isTextblock) return null;
+/** Seçili bölümler; seçim yoksa imlecin içinde durduğu sözcük. */
+function wordParts(state: EditorState): TextPart[] {
+  const { $from, from, empty } = state.selection;
+  if (!empty) return selectedParts(state);
+  const [block] = selectedBlocks(state);
+  if (!block) return [];
   const text = $from.parent.textBetween(0, $from.parent.content.size, undefined, "\ufffc");
   const before = /[\p{L}\p{M}\p{N}'’]*$/u.exec(text.slice(0, $from.parentOffset))?.[0].length ?? 0;
   const after = /^[\p{L}\p{M}\p{N}'’]*/u.exec(text.slice($from.parentOffset))?.[0].length ?? 0;
-  return before + after ? { from: from - before, to: from + after } : null;
+  return before + after ? [{ ...block, from: from - before, to: from + after }] : [];
 }
 
 /** Seçili metnin, seçim yoksa imleçteki sözcüğün harf düzenini değiştirir; yazı biçimi korunur. */
 export function changeSelectedCase(editor: Editor, to?: TextCase): boolean {
   const { state, view } = editor;
-  const range = wordRange(state);
-  if (!range) return false;
+  const parts = wordParts(state);
+  if (!parts.length) return false;
   const { tr } = state;
   let target = to;
-  state.doc.nodesBetween(range.from, range.to, (block, pos) => {
-    if (!block.isTextblock) return true;
+  for (const { node: block, pos, from: partFrom, to: partTo } of parts) {
     const start = pos + 1;
-    const from = Math.max(range.from, start) - start;
-    const until = Math.min(range.to, start + block.content.size) - start;
-    if (until <= from) return false;
+    const from = partFrom - start;
+    const until = partTo - start;
+    if (until <= from) continue;
     // Sözcük birden çok biçim parçasına bölünmüş olabilir; dönüşüm paragrafın bütününe bakarak yapılır.
     const text = block.textBetween(from, until, "\ufffc", "\ufffc");
     target ??= nextTextCase(text);
@@ -106,10 +124,10 @@ export function changeSelectedCase(editor: Editor, to?: TextCase): boolean {
         tr.replaceWith(start + left, start + right, state.schema.text(next, child.marks));
       }
     });
-    return false;
-  });
+  }
   if (tr.docChanged) {
-    tr.setSelection(TextSelection.create(tr.doc, state.selection.from, state.selection.to));
+    // Harf sayısı değişmediği için seçim aynı yerde kalır.
+    tr.setSelection(Selection.fromJSON(tr.doc, state.selection.toJSON()));
     view.dispatch(tr);
   }
   view.focus();
@@ -121,11 +139,11 @@ export function clearFormatting(editor: Editor): void {
   const { state, view } = editor;
   const { tr, selection } = state;
   const { paragraph } = state.schema.nodes;
-  for (const block of selectedBlocks(state)) {
+  for (const block of selectedParts(state)) {
     const from = block.pos + 1;
     const to = from + block.node.content.size;
-    const whole = selection.empty || (selection.from <= from && selection.to >= to);
-    tr.removeMark(whole ? from : Math.max(from, selection.from), whole ? to : Math.min(to, selection.to));
+    const whole = selection.empty || (block.from === from && block.to === to);
+    tr.removeMark(whole ? from : block.from, whole ? to : block.to);
     if (whole && paragraph) tr.setNodeMarkup(block.pos, paragraph, { ...block.node.attrs, level: undefined, ...NO_LAYOUT });
   }
   view.dispatch(tr.setStoredMarks([]));
@@ -176,14 +194,13 @@ export function copyFormat({ selection, storedMarks, doc }: EditorState): Copied
 /** Kopyalanan biçimi seçime uygular. Paragrafın tamamı seçiliyse paragraf biçimi de geçer. */
 export function applyFormat(editor: Editor, format: CopiedFormat): boolean {
   const { state, view } = editor;
-  const range = wordRange(state);
-  if (!range) return false;
+  const parts = wordParts(state);
+  if (!parts.length) return false;
   const { tr, schema } = state;
-  for (const block of selectedBlocks(state)) {
+  for (const block of parts) {
+    const { from, to } = block;
     const start = block.pos + 1;
     const end = start + block.node.content.size;
-    const from = Math.max(start, range.from);
-    const to = Math.min(end, range.to);
     if (to > from) {
       block.node.forEach((child, offset) => {
         if (!child.isInline) return;
@@ -194,7 +211,7 @@ export function applyFormat(editor: Editor, format: CopiedFormat): boolean {
       });
       for (const mark of format.marks) tr.addMark(from, to, mark);
     }
-    if (range.from > start || range.to < end) continue;
+    if (from > start || to < end) continue;
     const type = format.level && !block.inList ? schema.nodes.heading : schema.nodes.paragraph;
     if (type) tr.setNodeMarkup(block.pos, type, { ...block.node.attrs, ...formatFor(block, format.block), level: format.level ?? undefined });
   }
@@ -351,6 +368,19 @@ export function textStats(doc: ProseMirrorNode, from = 0, to = doc.content.size)
     charactersWithoutSpaces: flat.replace(/\s/g, "").length,
     paragraphs: text.split("\n").filter((line) => line.trim()).length,
   };
+}
+
+/** Seçili metnin sayımı; tabloda seçilen bütün hücreler sayılır. */
+export function selectionStats({ doc, selection }: EditorState): TextStats | null {
+  if (selection.empty) return null;
+  return selection.ranges
+    .map(({ $from, $to }) => textStats(doc, $from.pos, $to.pos))
+    .reduce((total, part) => ({
+      words: total.words + part.words,
+      characters: total.characters + part.characters,
+      charactersWithoutSpaces: total.charactersWithoutSpaces + part.charactersWithoutSpaces,
+      paragraphs: total.paragraphs + part.paragraphs,
+    }));
 }
 
 /** Paragraf ölçüsünün piksel karşılığı. */

@@ -8,7 +8,7 @@ const WIDTH = 288;
 const EDGE = 8;
 
 /** Sağ tıklanan yerde açılan menü. Metindeki seçim ve odak yerinde kalır. */
-export function ContextMenu({ x, y, items, close }: { x: number; y: number; items: Menu["items"]; close: () => void }) {
+export function ContextMenu({ x, y, items, close, onEscape }: { x: number; y: number; items: Menu["items"]; close: () => void; /** Odak yazıya döner. */ onEscape: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState({ left: x, top: y });
 
@@ -28,6 +28,7 @@ export function ContextMenu({ x, y, items, close }: { x: number; y: number; item
       if (event.key === "Escape") {
         event.stopPropagation();
         close();
+        onEscape();
       } else if ((event.key === "ArrowDown" || event.key === "ArrowUp") && !ref.current?.contains(document.activeElement)) {
         // Odak yazıdayken ok tuşu imleci değil menüyü yürütür.
         event.preventDefault();
@@ -48,7 +49,7 @@ export function ContextMenu({ x, y, items, close }: { x: number; y: number; item
       window.removeEventListener("resize", close);
       window.removeEventListener("blur", close);
     };
-  }, [close]);
+  }, [close, onEscape]);
 
   const move = (event: KeyboardEvent) => {
     const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;

@@ -3,7 +3,7 @@ import { Fragment, type Mark, type Node as ProseMirrorNode } from "@tiptap/pm/mo
 import { Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { compareWords } from "./review/compareDocuments";
-import { selectedBlocks } from "./word-tools";
+import { selectedBlocks, selectedParts } from "./word-tools";
 
 const FIRST_OBJECT = 0xe000;
 const MAX_OBJECTS = 6000;
@@ -78,13 +78,8 @@ function readLines(doc: ProseMirrorNode, ranges: Range[]): PassageLine[] {
 }
 
 function lineRanges(state: EditorState): Range[] {
-  const { selection } = state;
-  return selectedBlocks(state)
-    .map(({ node, pos }) => {
-      const start = pos + 1;
-      const end = start + node.content.size;
-      return selection.empty ? { from: start, to: end } : { from: Math.max(start, selection.from), to: Math.min(end, selection.to) };
-    })
+  return (state.selection.empty ? selectedBlocks(state).map(({ node, pos }) => ({ from: pos + 1, to: pos + 1 + node.content.size })) : selectedParts(state))
+    .map(({ from, to }) => ({ from, to }))
     .filter(({ from, to }) => to > from && state.doc.textBetween(from, to, "\n", "").trim());
 }
 
@@ -222,9 +217,11 @@ export function applyPassage(editor: Editor, passage: Passage, next: string[], b
 /** Seçimi, seçim yoksa imleçteki paragrafı biçimiyle ayrı bir belge olarak verir. */
 export function copyBlocks(state: EditorState): ProseMirrorNode | null {
   const { selection, doc } = state;
-  const { $from, from, to, empty } = selection;
+  const { $from, from, to, empty, ranges } = selection;
   if (empty && !$from.depth) return null;
-  const cut = empty ? doc.type.create(null, $from.parent) : doc.cut(from, to);
+  // Hücre seçiminde tablo değil, hücrelerin paragrafları alınır.
+  const whole = empty || ranges.length > 1;
+  const cut = whole ? doc.type.create(null, selectedBlocks(state).map(({ node }) => node)) : doc.cut(from, to);
   return cut.textContent.trim() ? cut : null;
 }
 

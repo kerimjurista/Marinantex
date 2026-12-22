@@ -5,12 +5,13 @@ import TableHeader from "@tiptap/extension-table-header";
 import TableRow from "@tiptap/extension-table-row";
 import TextAlign from "@tiptap/extension-text-align";
 import StarterKit from "@tiptap/starter-kit";
+import { CellSelection } from "@tiptap/pm/tables";
 import { EditorState, TextSelection, type Plugin, type PluginKey, type Transaction } from "@tiptap/pm/state";
 import JSZip from "jszip";
 import { describe, expect, it } from "vitest";
 import { findExhibits, missingExhibits, writeExhibits } from "@/apps/web/lib/editor/exhibits";
 import { applyPassage, copyBlocks, insertBlocks, markPassage, textAround } from "@/apps/web/lib/editor/passage";
-import { addTotalRow, parseTurkishNumber, sortTable } from "@/apps/web/lib/editor/word-tools";
+import { addTotalRow, applyFormat, changeSelectedCase, clearFormatting, parseTurkishNumber, selectionStats, sortTable } from "@/apps/web/lib/editor/word-tools";
 import { cleanAnswer, hideDetails, passageWarnings, restoreDetails, revealsDetails } from "@/lib/udf/ai-edit";
 import { STARTER_PARAGRAPHS, matches, starterContent, suggestedName } from "@/lib/udf/paragraphs";
 import { cellsIn, formatNumber, parseRange, rangeName, readCsv, readNumberFormat, readSpreadsheet, toTable, usedRange } from "@/lib/udf/spreadsheet";
@@ -54,6 +55,61 @@ function open(content: JSONContent[], find?: string | [string, string]) {
   };
   return { editor: editor as unknown as Editor & typeof editor, lines };
 }
+
+/** Tabloda ilk hücreden son hücreye sürüklenmiş seçim. */
+function openCells(first: string, last: string) {
+  const opened = open([p("önce"), table(["aa", "bb", "cc"], ["dd", "ee", "ff"], ["gg", "hh", "ii"])]);
+  const { editor } = opened;
+  const cell = (part: string) => {
+    let found = -1;
+    editor.state.doc.descendants((node, pos) => {
+      if (/^table(Cell|Header)$/.test(node.type.name) && node.textContent === part) found = pos;
+    });
+    return found;
+  };
+  editor.view.dispatch(editor.state.tr.setSelection(CellSelection.create(editor.state.doc, cell(first), cell(last)) as never));
+  return opened;
+}
+
+describe("tabloda seçilen hücreler", () => {
+  const bold = (editor: Editor) => {
+    const found: string[] = [];
+    editor.state.doc.descendants((node) => {
+      if (node.isText && node.marks.some((mark) => mark.type.name === "bold")) found.push(node.text!);
+    });
+    return found;
+  };
+
+  it("harf düzeni bütün seçili hücrelere uygulanır ve seçim kalır", () => {
+    const { editor, lines } = openCells("bb", "ff");
+    changeSelectedCase(editor, "upper");
+    expect(lines()).toEqual(["önce", "aa", "BB", "CC", "dd", "EE", "FF", "gg", "hh", "ii"]);
+    expect(editor.state.selection.ranges).toHaveLength(4);
+  });
+
+  it("biçim boyanır ve temizlenir, seçilmeyen hücreye dokunulmaz", () => {
+    const { editor } = openCells("bb", "ee");
+    applyFormat(editor, { marks: [schema.marks.bold!.create()], block: {}, level: null });
+    expect(bold(editor)).toEqual(["bb", "ee"]);
+    clearFormatting(editor);
+    expect(bold(editor)).toEqual([]);
+  });
+
+  it("Noblerai seçili hücreleri belge sırasıyla alır ve yerine yazar", () => {
+    // Aşağıdan yukarı sürüklenen seçimde aralıklar ters sırada gelir.
+    const { editor, lines } = openCells("ee", "bb");
+    const passage = markPassage(editor);
+    expect(passage.lines.map((line) => line.text)).toEqual(["bb", "ee"]);
+    expect(applyPassage(editor, passage, ["birinci", "ikinci"])).toBe(true);
+    expect(lines()).toEqual(["önce", "aa", "birinci", "cc", "dd", "ikinci", "ff", "gg", "hh", "ii"]);
+  });
+
+  it("sayım ve hazır paragraf bütün hücreleri içerir", () => {
+    const { editor } = openCells("aa", "ff");
+    expect(selectionStats(editor.state)?.words).toBe(6);
+    expect(copyBlocks(editor.state)?.childCount).toBe(6);
+  });
+});
 
 describe("Noblerai'ye giden metin", () => {
   const source = "Müvekkilimiz Ahmet Yılmaz, 12345678901 kimlik numarasıyla 2024/123 sayılı dosyada TR33 0006 1005 1978 6457 8413 26 hesabına 12.500,00 TL yatırmıştır.\nAhmet Yılmaz ödemeyi 0532 123 45 67 numarasından bildirmiştir…";
