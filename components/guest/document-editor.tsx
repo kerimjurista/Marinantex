@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useGuest } from './context';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import type { Sample } from './data';
 
 export function DocumentEditor({ file,docId,create }: { create?:()=>void; docId?:string;file: Sample['cases'][number] }) {
@@ -9,13 +10,18 @@ export function DocumentEditor({ file,docId,create }: { create?:()=>void; docId?
   const [name, setName] = useState(create?'':file.document || file.title);
   const [text, setText] = useState(file.note);
   const [reading, setReading] = useState(false);
+  const [replacing, setReplacing] = useState<File | null>(null);
   const [message, setMessage] = useState('');
   const dirty = create?Boolean(name||text):text !== file.note || name !== (file.document || file.title);
 
-  async function read(input: HTMLInputElement) {
+  function choose(input: HTMLInputElement) {
     const upload = input.files?.[0];
     input.value = '';
-    if (!upload || (text && !confirm('Düzenleme alanındaki metin değiştirilsin mi? Kaydetmeden kayıtlı belge değişmez.'))) return;
+    if (!upload) return;
+    if (text) setReplacing(upload);
+    else void read(upload);
+  }
+  async function read(upload: File) {
     setReading(true);
     try {
       setText(await (await import('@/lib/hukuk-ai/files')).extract(upload));
@@ -43,11 +49,15 @@ export function DocumentEditor({ file,docId,create }: { create?:()=>void; docId?
   }
   return (
     <div className="border-b py-4">
+      {replacing && <ConfirmDialog title="Belge metnini değiştir" action="Metni değiştir" cancel={()=>setReplacing(null)} confirm={()=>{setReplacing(null);void read(replacing)}}>
+        <p className="break-words font-medium">{replacing.name}</p>
+        <p>Düzenleme alanındaki metin değiştirilsin mi? Kaydetmeden kayıtlı belge değişmez.</p>
+      </ConfirmDialog>}
       <details open={create?true:undefined}>
         <summary className="cursor-pointer font-semibold">{create?'Yeni belge':file.document || 'Belge ekle'} · {file.title}</summary>
         <fieldset disabled={reading} className="mt-3 min-w-0">
           <label>Belge adı<input maxLength={160} value={name} onChange={e=>{setName(e.target.value);setMessage('')}}/></label>
-          <label>Dosyadan metin al<input type="file" accept=".pdf,.docx,.txt" onChange={e=>void read(e.currentTarget)}/></label>
+          <label>Dosyadan metin al<input type="file" accept=".pdf,.docx,.txt" onChange={e=>choose(e.currentTarget)}/></label>
           <label>Belge metni<textarea rows={13} maxLength={100000} className="resize-y font-serif leading-7"
             value={text} onChange={e=>{setText(e.target.value);setMessage('')}}/></label>
           <div className="flex flex-wrap items-center gap-3 py-3">

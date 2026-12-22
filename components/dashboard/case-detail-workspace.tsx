@@ -233,14 +233,14 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
 
       const payload = (await response.json()) as { error?: string; updatedAt?: string };
       if (!response.ok) {
-        setOverviewAction(payload.error ?? 'Genel bakis notu kaydedilemedi.');
+        setOverviewAction(payload.error ?? 'Genel bakış notu kaydedilemedi.');
         return;
       }
 
-      setOverviewAction('Genel bakis notu kaydedildi.');
+      setOverviewAction('Genel bakış notu kaydedildi.');
       await refetch();
     } catch {
-      setOverviewAction('Genel bakis notu kaydedilirken ag hatasi oluştu.');
+      setOverviewAction('Genel bakış notu kaydedilirken ağ hatası oluştu.');
     } finally {
       setIsSavingOverview(false);
     }
@@ -297,13 +297,13 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
       setUploadAction('Belge silindi.');
       await Promise.all([refetchDocuments(), refetchTimeline()]);
     } catch {
-      setUploadAction('Belge silme sırasında ag hatasi oluştu.');
+      setUploadAction('Belge silme sırasında ağ hatası oluştu.');
     }
   }
 
   async function addTimelineEvent() {
     if (!timelineTitle.trim()) {
-      setTimelineAction('Event basligi zorunlu.');
+      setTimelineAction('Event başlığı zorunlu.');
       return;
     }
 
@@ -343,7 +343,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
       setEditingTimelineEventId(null);
       await refetchTimeline();
     } catch {
-      setTimelineAction('Etkinlik eklenirken ag hatasi oluştu.');
+      setTimelineAction('Etkinlik eklenirken ağ hatası oluştu.');
     } finally {
       setIsTimelineSubmitting(false);
     }
@@ -368,7 +368,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
       setTimelineAction('Etkinlik silindi.');
       await refetchTimeline();
     } catch {
-      setTimelineAction('Etkinlik silinirken ag hatasi oluştu.');
+      setTimelineAction('Etkinlik silinirken ağ hatası oluştu.');
     }
   }
 
@@ -387,14 +387,14 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
 
       const payload = (await response.json()) as { error?: string };
       if (!response.ok) {
-        setSummaryAction(payload.error ?? 'AI ozet oluşturulamadı.');
+        setSummaryAction(payload.error ?? 'AI özet oluşturulamadı.');
         return;
       }
 
       setSummaryAction('AI dosya özeti güncellendi.');
       await Promise.all([refetchSummary(), refetchTimeline()]);
     } catch {
-      setSummaryAction('AI ozet olusturulurken ag hatasi oluştu.');
+      setSummaryAction('AI özet oluşturulurken ağ hatası oluştu.');
     } finally {
       setIsRegeneratingSummary(false);
     }
@@ -414,7 +414,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
               <Textarea
                 value={overviewText}
                 onChange={(event) => setOverviewDraft(event.target.value)}
-                placeholder="Bu dosya için serbest notlarinizi yazın..."
+                placeholder="Bu dosya için serbest notlarınızı yazın..."
                 className="min-h-[220px]"
               />
               {overviewAction ? <p className="text-xs text-slate-600">{overviewAction}</p> : null}
@@ -504,7 +504,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
               ) : documentsError ? (
                 <p className="text-sm text-orange-600">{documentsErrorMessage instanceof Error ? documentsErrorMessage.message : 'Belge listesi alınamadı.'}</p>
               ) : documents.length === 0 ? (
-                <p className="text-sm text-slate-500">Henüz belge yuklenmedi.</p>
+                <p className="text-sm text-slate-500">Henüz belge yüklenmedi.</p>
               ) : (
                 <ul className="space-y-2">
                   {documents.map((item) => (
@@ -562,7 +562,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
                 <Input
                   value={timelineTitle}
                   onChange={(event) => setTimelineTitle(event.target.value)}
-                  placeholder="Event basligi"
+                  placeholder="Event başlığı"
                 />
                 <Button type="button" disabled={isTimelineSubmitting} onClick={addTimelineEvent}>
                   {isTimelineSubmitting ? 'Kaydediliyor...' : editingTimelineEventId ? 'Güncelle' : 'Etkinlik Ekle'}
@@ -660,7 +660,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
             <div className="flex items-center justify-between">
               <CardTitle>Dosya Özeti</CardTitle>
               <Button type="button" disabled={isRegeneratingSummary} onClick={regenerateSummary}>
-                {isRegeneratingSummary ? 'Uretiliyor...' : 'Ozeti Yeniden Oluştur'}
+                {isRegeneratingSummary ? 'Üretiliyor...' : 'Özeti Yeniden Oluştur'}
               </Button>
             </div>
           </CardHeader>
@@ -669,7 +669,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
             {summaryLoading ? (
               <Skeleton className="h-40 w-full" />
             ) : summaryIsError ? (
-              <p className="text-sm text-orange-600">{summaryError instanceof Error ? summaryError.message : 'AI ozet alınamadı.'}</p>
+              <p className="text-sm text-orange-600">{summaryError instanceof Error ? summaryError.message : 'AI özet alınamadı.'}</p>
             ) : (
               <>
                 <p className="whitespace-pre-wrap text-sm text-slate-800">{summaryPayload?.summary.summaryText}</p>

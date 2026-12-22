@@ -27,7 +27,7 @@ export async function GET() {
     .limit(150);
 
   if (postsResult.error) {
-    return Response.json({ error: 'Ana akis gönderileri alinamadi.' }, { status: 500 });
+    return Response.json({ error: 'Ana akış gönderileri alınamadı.' }, { status: 500 });
   }
 
   const posts = postsResult.data ?? [];
@@ -84,7 +84,7 @@ export async function GET() {
     current.push({
       id: row.id,
       authorId: row.author_id,
-      authorName: author?.fullName ?? 'Kullanici',
+      authorName: author?.fullName ?? 'Kullanıcı',
       body: row.body,
       createdAt: row.created_at,
     });
@@ -105,7 +105,7 @@ export async function GET() {
         updatedAt: item.updated_at,
         author: {
           id: item.author_id,
-          fullName: author?.fullName ?? 'Kullanici',
+          fullName: author?.fullName ?? 'Kullanıcı',
           role: author?.role ?? 'assistant',
         },
         comments: commentsByPostId.get(item.id) ?? [],
@@ -122,7 +122,7 @@ export async function POST(request: Request) {
 
   const parsed = createPostSchema.safeParse(await request.json());
   if (!parsed.success) {
-    return Response.json({ error: 'Geçersiz ana akis gönderisi.' }, { status: 400 });
+    return Response.json({ error: 'Geçersiz ana akış gönderisi.' }, { status: 400 });
   }
 
   const payload = parsed.data;
@@ -147,7 +147,7 @@ export async function POST(request: Request) {
     .single();
 
   if (insertResult.error || !insertResult.data) {
-    return Response.json({ error: 'Gönderi paylasilamadi.' }, { status: 500 });
+    return Response.json({ error: 'Gönderi paylaşılamadı.' }, { status: 500 });
   }
 
   await logDashboardAudit(admin, {

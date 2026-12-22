@@ -11,7 +11,7 @@ export async function GET() {
   const admin = createAdminClient();
   const scope = await resolveInternalUserBureauScope(admin, access.userId);
   if (!scope) {
-    return Response.json({ error: 'Büro kapsamı doğrulanamadi.' }, { status: 403 });
+    return Response.json({ error: 'Büro kapsamı doğrulanamadı.' }, { status: 403 });
   }
 
   const { data, error } = await admin
@@ -40,7 +40,7 @@ export async function GET() {
   return Response.json({
     members: (data ?? []).map((item) => ({
       id: item.id,
-      fullName: item.full_name ?? 'Isimsiz Kullanici',
+      fullName: item.full_name ?? 'İsimsiz Kullanıcı',
       role: item.role,
       isCurrentUser: item.id === access.userId,
       isOnline: onlineMemberIdSet.has(item.id),

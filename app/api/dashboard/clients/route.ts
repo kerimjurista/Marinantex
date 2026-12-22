@@ -128,7 +128,7 @@ export async function GET(request: Request) {
     const admin = createAdminClient();
     const scope = await resolveInternalUserBureauScope(admin, access.userId);
     if (!scope) {
-      return Response.json({ error: 'Büro kapsamı doğrulanamadi.' }, { status: 403 });
+      return Response.json({ error: 'Büro kapsamı doğrulanamadı.' }, { status: 403 });
     }
 
     const url = new URL(request.url);
@@ -156,7 +156,7 @@ export async function GET(request: Request) {
         .limit(300);
 
       if (legacyClientsResult.error) {
-        return Response.json({ error: 'Müvekkil listesi alinamadi.' }, { status: 500 });
+        return Response.json({ error: 'Müvekkil listesi alınamadı.' }, { status: 500 });
       }
 
       const legacyClients = legacyClientsResult.data ?? [];
@@ -170,7 +170,7 @@ export async function GET(request: Request) {
         : { data: [], error: null };
 
       if (casesResult.error) {
-        return Response.json({ error: 'Müvekkil dosya istatistikleri alinamadi.' }, { status: 500 });
+        return Response.json({ error: 'Müvekkil dosya istatistikleri alınamadı.' }, { status: 500 });
       }
 
       const countsByClientId = new Map<string, { total: number; open: number }>();
@@ -259,7 +259,7 @@ export async function GET(request: Request) {
     }
 
     if (clientsResult.error) {
-      return Response.json({ error: 'Müvekkil listesi alinamadi.' }, { status: 500 });
+      return Response.json({ error: 'Müvekkil listesi alınamadı.' }, { status: 500 });
     }
 
     const clients = (clientsResult.data ?? []) as Array<{
@@ -295,7 +295,7 @@ export async function GET(request: Request) {
       : { data: [], error: null };
 
     if (caseClientsResult.error) {
-      return Response.json({ error: 'Müvekkil dosya iliskileri alinamadi.' }, { status: 500 });
+      return Response.json({ error: 'Müvekkil dosya ilişkileri alınamadı.' }, { status: 500 });
     }
 
     const caseIds = [...new Set((caseClientsResult.data ?? []).map((item) => item.case_id))];
@@ -308,7 +308,7 @@ export async function GET(request: Request) {
       : { data: [], error: null };
 
     if (casesResult.error) {
-      return Response.json({ error: 'Müvekkil dosya istatistikleri alinamadi.' }, { status: 500 });
+      return Response.json({ error: 'Müvekkil dosya istatistikleri alınamadı.' }, { status: 500 });
     }
 
     const caseStatusById = new Map((casesResult.data ?? []).map((item) => [item.id, item.status]));
@@ -407,7 +407,7 @@ export async function GET(request: Request) {
       ],
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Müvekkil verileri islenemedi.';
+    const message = error instanceof Error ? error.message : 'Müvekkil verileri işlenemedi.';
     return Response.json({ error: message }, { status: 500 });
   }
 }
@@ -421,7 +421,7 @@ export async function POST(request: Request) {
     const admin = createAdminClient();
     const scope = await resolveInternalUserBureauScope(admin, access.userId);
     if (!scope) {
-      return Response.json({ error: 'Büro kapsamı doğrulanamadi.' }, { status: 403 });
+      return Response.json({ error: 'Büro kapsamı doğrulanamadı.' }, { status: 403 });
     }
 
     const parsed = createClientInviteSchema.safeParse(await request.json());
@@ -451,7 +451,7 @@ export async function POST(request: Request) {
       .limit(1);
 
     if (activeInviteResult.error) {
-      return Response.json({ error: 'Müvekkil daveti olusturulamadi.' }, { status: 500 });
+      return Response.json({ error: 'Müvekkil daveti oluşturulamadı.' }, { status: 500 });
     }
 
     if ((activeInviteResult.data ?? []).length > 0) {
@@ -470,7 +470,7 @@ export async function POST(request: Request) {
         .limit(20);
 
       if (existingClientsResult.error) {
-        return Response.json({ error: 'Müvekkil kaydi olusturulamadi.' }, { status: 500 });
+        return Response.json({ error: 'Müvekkil kaydı oluşturulamadı.' }, { status: 500 });
       }
 
       const existingClients = (existingClientsResult.data ?? []) as Array<{
@@ -521,14 +521,14 @@ export async function POST(request: Request) {
             if (atomicCreateResult.error.code === '23505') {
               return Response.json({ error: duplicateAccountOrInviteMessage }, { status: 409 });
             }
-            return Response.json({ error: 'Müvekkil kaydi olusturulamadi.' }, { status: 500 });
+            return Response.json({ error: 'Müvekkil kaydı oluşturulamadı.' }, { status: 500 });
           }
         } else {
           const atomicRows = (atomicCreateResult.data ?? []) as AtomicClientInviteRow[];
           const atomicRow = atomicRows[0];
 
           if (!atomicRow) {
-            return Response.json({ error: 'Müvekkil kaydi olusturulamadi.' }, { status: 500 });
+            return Response.json({ error: 'Müvekkil kaydı oluşturulamadı.' }, { status: 500 });
           }
 
           clientId = atomicRow.client_id;
@@ -576,7 +576,7 @@ export async function POST(request: Request) {
             if (clientInsert.error?.code === '23505') {
               return Response.json({ error: duplicateAccountOrInviteMessage }, { status: 409 });
             }
-            return Response.json({ error: 'Müvekkil kaydi olusturulamadi.' }, { status: 500 });
+            return Response.json({ error: 'Müvekkil kaydı oluşturulamadı.' }, { status: 500 });
           }
 
           clientId = clientInsert.data.id;
@@ -650,14 +650,14 @@ export async function POST(request: Request) {
             .eq('id', createdClientId)
             .is('deleted_at', null);
         }
-        return Response.json({ error: 'Müvekkil daveti olusturulamadi.' }, { status: 500 });
+        return Response.json({ error: 'Müvekkil daveti oluşturulamadı.' }, { status: 500 });
       }
 
       invitePayload = data;
     }
 
     if (!invitePayload) {
-      return Response.json({ error: 'Müvekkil daveti olusturulamadi.' }, { status: 500 });
+      return Response.json({ error: 'Müvekkil daveti oluşturulamadı.' }, { status: 500 });
     }
 
     if (clientId && !usedAtomicCreate) {
@@ -705,7 +705,7 @@ export async function POST(request: Request) {
       inviteUrl,
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Müvekkil daveti olusturulamadi.';
+    const message = error instanceof Error ? error.message : 'Müvekkil daveti oluşturulamadı.';
     return Response.json({ error: message }, { status: 500 });
   }
 }

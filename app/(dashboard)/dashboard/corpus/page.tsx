@@ -90,9 +90,9 @@ const DEFAULT_REVIEW_DRAFT: ReviewDraft = {
 
 const SOURCE_TYPE_LABEL: Record<CorpusSourceType, string> = {
   legislation: 'Mevzuat',
-  case_law: 'Ictihat',
+  case_law: 'İçtihat',
   article: 'Makale',
-  internal_note: 'Ic Not',
+  internal_note: 'İç Not',
 };
 
 function isUuid(value: string): boolean {
@@ -100,12 +100,12 @@ function isUuid(value: string): boolean {
 }
 
 function getErrorMessage(payload: unknown): string {
-  if (!payload || typeof payload !== 'object') return 'Islem basarisiz oldu.';
+  if (!payload || typeof payload !== 'object') return 'İşlem başarısız oldu.';
   const body = payload as Record<string, unknown>;
   if (typeof body.error === 'string') return body.error;
   if (typeof body.detail === 'string') return body.detail;
   if (typeof body.message === 'string') return body.message;
-  return 'Islem basarisiz oldu.';
+  return 'İşlem başarısız oldu.';
 }
 
 export default function CorpusPage() {
@@ -148,7 +148,7 @@ export default function CorpusPage() {
       });
       const payload = (await response.json()) as CorpusListResponse & { error?: string };
       if (!response.ok) {
-        throw new Error(payload.error ?? 'Corpus listesi yuklenemedi.');
+        throw new Error(payload.error ?? 'Corpus listesi yüklenemedi.');
       }
       return {
         ingestion_mode: payload.ingestion_mode ?? 'rag_indexing',
@@ -191,7 +191,7 @@ export default function CorpusPage() {
       });
       const payload = (await response.json()) as ReviewQueueResponse & { error?: string };
       if (!response.ok) {
-        throw new Error(payload.error ?? 'Review queue okunamadi.');
+        throw new Error(payload.error ?? 'Review queue okunamadı.');
       }
       return {
         items: Array.isArray(payload.items) ? payload.items : [],
@@ -220,7 +220,7 @@ export default function CorpusPage() {
     const slaRaw = draft.sla_minutes.trim();
     const slaMinutes = slaRaw ? Number(slaRaw) : Number.NaN;
     if (slaRaw && (!Number.isFinite(slaMinutes) || slaMinutes <= 0)) {
-      setReviewActionError('SLA dakika alani pozitif tam sayi olmalidir.');
+      setReviewActionError('SLA dakika alanı pozitif tam sayı olmalıdır.');
       setReviewActionSuccess(null);
       return;
     }
@@ -243,11 +243,11 @@ export default function CorpusPage() {
         setReviewActionError(getErrorMessage(payload));
         return;
       }
-      setReviewActionSuccess(`Ticket atandi: ${String(payload?.id ?? ticketId).slice(0, 8)}`);
+      setReviewActionSuccess(`Ticket atandı: ${String(payload?.id ?? ticketId).slice(0, 8)}`);
       await queryClient.invalidateQueries({ queryKey: ['dashboard', 'corpus', 'reviewQueue'] });
       await refetchReviewQueue();
     } catch {
-      setReviewActionError('Review assign istegi basarisiz oldu.');
+      setReviewActionError('Review assign isteği başarısız oldu.');
     } finally {
       setReviewActionTicketId(null);
     }
@@ -289,12 +289,12 @@ export default function CorpusPage() {
         return;
       }
       setReviewActionSuccess(
-        `Ticket kapatildi: ${String(payload?.id ?? ticketId).slice(0, 8)} (${String(payload?.status ?? status)})`,
+        `Ticket kapatıldı: ${String(payload?.id ?? ticketId).slice(0, 8)} (${String(payload?.status ?? status)})`,
       );
       await queryClient.invalidateQueries({ queryKey: ['dashboard', 'corpus', 'reviewQueue'] });
       await refetchReviewQueue();
     } catch {
-      setReviewActionError('Review close istegi basarisiz oldu.');
+      setReviewActionError('Review close isteği başarısız oldu.');
     } finally {
       setReviewActionTicketId(null);
     }
@@ -307,18 +307,18 @@ export default function CorpusPage() {
     setLastIngestResult(null);
 
     if (!sourceTitle.trim()) {
-      setSubmitError('Kaynak basligi zorunludur.');
+      setSubmitError('Kaynak başlığı zorunludur.');
       return;
     }
 
     const normalizedCaseId = caseId.trim();
     if (normalizedCaseId && !isUuid(normalizedCaseId)) {
-      setSubmitError('case_id UUID formatinda olmalidir.');
+      setSubmitError('case_id UUID formatında olmalıdır.');
       return;
     }
 
     if (!rawText.trim() && !selectedFile) {
-      setSubmitError('raw_text veya file alanindan en az biri dolu olmalidir.');
+      setSubmitError('raw_text veya file alanından en az biri dolu olmalıdır.');
       return;
     }
 
@@ -349,7 +349,7 @@ export default function CorpusPage() {
 
       setLastIngestResult(payload);
       setSubmitSuccess(
-        `Ingest tamamlandi: ${payload.ingest_result.doc_id ?? 'n/a'} | segment=${payload.ingest_result.segments_created}`,
+        `Ingest tamamlandı: ${payload.ingest_result.doc_id ?? 'n/a'} | segment=${payload.ingest_result.segments_created}`,
       );
       setSourceTitle('');
       setCitation('');
@@ -361,7 +361,7 @@ export default function CorpusPage() {
       setSelectedFile(null);
       await refetch();
     } catch {
-      setSubmitError('Corpus ingest istegi basarisiz oldu.');
+      setSubmitError('Corpus ingest isteği başarısız oldu.');
     } finally {
       setIsSubmitting(false);
     }
@@ -371,9 +371,9 @@ export default function CorpusPage() {
     <main className="space-y-4">
       <Card className="border-slate-200 shadow-sm">
         <CardHeader>
-          <CardTitle>Corpus Yonetimi (Admin)</CardTitle>
+          <CardTitle>Corpus Yönetimi (Admin)</CardTitle>
           <p className="text-sm text-slate-600">
-            Bu ekran model egitimi yapmaz. Yalnizca buro bazli RAG indexing yapar.
+            Bu ekran model eğitimi yapmaz. Yalnızca büro bazlı RAG indexing yapar.
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant="muted" className="text-xs">
@@ -391,7 +391,7 @@ export default function CorpusPage() {
           <form onSubmit={handleSubmit} className="space-y-3">
             <div className="grid gap-3 md:grid-cols-2">
               <Input
-                placeholder="Kaynak basligi (zorunlu)"
+                placeholder="Kaynak başlığı (zorunlu)"
                 value={sourceTitle}
                 onChange={(event) => setSourceTitle(event.target.value)}
                 disabled={isSubmitting}
@@ -405,19 +405,19 @@ export default function CorpusPage() {
                 className="flex h-10 w-full rounded-md border border-input bg-white px-3 py-2 text-sm text-slate-700"
               >
                 <option value="legislation">Mevzuat</option>
-                <option value="case_law">Ictihat</option>
+                <option value="case_law">İçtihat</option>
                 <option value="article">Makale</option>
-                <option value="internal_note">Ic Not</option>
+                <option value="internal_note">İç Not</option>
               </select>
 
               <Input
-                placeholder="Atif (opsiyonel)"
+                placeholder="Atıf (opsiyonel)"
                 value={citation}
                 onChange={(event) => setCitation(event.target.value)}
                 disabled={isSubmitting}
               />
               <Input
-                placeholder="Norm hiyerarsi (opsiyonel)"
+                placeholder="Norm hiyerarşisi (opsiyonel)"
                 value={normHierarchy}
                 onChange={(event) => setNormHierarchy(event.target.value)}
                 disabled={isSubmitting}
@@ -456,13 +456,13 @@ export default function CorpusPage() {
               onChange={(event) => setRawText(event.target.value)}
               rows={8}
               disabled={isSubmitting}
-              placeholder="Raw text (opsiyonel, dosya secmediysen zorunlu)"
+              placeholder="Raw text (opsiyonel, dosya seçmediysen zorunlu)"
               className="w-full resize-y rounded-xl border border-[var(--color-legal-border)] bg-[var(--color-legal-surface)] px-4 py-2.5 text-sm text-[var(--color-legal-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-legal-action)] focus-visible:ring-offset-2"
             />
 
             {selectedFile && (
               <p className="text-xs text-slate-600">
-                Secilen dosya: {selectedFile.name}
+                Seçilen dosya: {selectedFile.name}
               </p>
             )}
 
@@ -491,7 +491,7 @@ export default function CorpusPage() {
       <Card className="border-slate-200 shadow-sm">
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <CardTitle>Corpus Kayitlari</CardTitle>
+            <CardTitle>Corpus Kayıtları</CardTitle>
             <div className="flex items-center gap-2">
               <Input
                 placeholder="Kayıt ara..."
@@ -507,16 +507,16 @@ export default function CorpusPage() {
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <Badge variant="muted">Toplam: {items.length}</Badge>
             <Badge variant="muted">Mevzuat: {sourceTypeStats.legislation}</Badge>
-            <Badge variant="muted">Ictihat: {sourceTypeStats.case_law}</Badge>
+            <Badge variant="muted">İçtihat: {sourceTypeStats.case_law}</Badge>
             <Badge variant="muted">Makale: {sourceTypeStats.article}</Badge>
-            <Badge variant="muted">Ic Not: {sourceTypeStats.internal_note}</Badge>
+            <Badge variant="muted">İç Not: {sourceTypeStats.internal_note}</Badge>
           </div>
         </CardHeader>
         <CardContent>
           {isLoading ? (
             <p className="text-sm text-slate-600">Yükleniyor...</p>
           ) : isError ? (
-            <p className="text-sm text-red-700">{error?.message ?? 'Corpus listesi okunamadi.'}</p>
+            <p className="text-sm text-red-700">{error?.message ?? 'Corpus listesi okunamadı.'}</p>
           ) : items.length === 0 ? (
             <p className="text-sm text-slate-600">Kayıt bulunamadı.</p>
           ) : (
@@ -531,7 +531,7 @@ export default function CorpusPage() {
                   <p className="text-sm font-medium text-slate-800">{item.citation ?? item.source_url ?? 'Corpus kaydı'}</p>
                   <p className="mt-1 break-all text-xs text-slate-600">{item.source_url ?? 'n/a'}</p>
                   <p className="mt-1 text-xs text-slate-500">
-                    {item.latest_created_at ? `Guncelleme: ${formatDateTR(item.latest_created_at)}` : 'Guncelleme: n/a'}
+                    {item.latest_created_at ? `Güncelleme: ${formatDateTR(item.latest_created_at)}` : 'Güncelleme: n/a'}
                     {' | '}
                     {item.first_collected_at ? `Toplanma: ${formatDateTR(item.first_collected_at)}` : 'Toplanma: n/a'}
                   </p>
@@ -572,9 +572,9 @@ export default function CorpusPage() {
           {reviewActionError && <p className="mb-2 text-sm text-red-700">{reviewActionError}</p>}
           {reviewActionSuccess && <p className="mb-2 text-sm text-green-700">{reviewActionSuccess}</p>}
           {isReviewQueueLoading ? (
-            <p className="text-sm text-slate-600">Queue yukleniyor...</p>
+            <p className="text-sm text-slate-600">Queue yükleniyor...</p>
           ) : isReviewQueueError ? (
-            <p className="text-sm text-red-700">{reviewQueueError?.message ?? 'Review queue okunamadi.'}</p>
+            <p className="text-sm text-red-700">{reviewQueueError?.message ?? 'Review queue okunamadı.'}</p>
           ) : reviewItems.length === 0 ? (
             <p className="text-sm text-slate-600">Review queue kaydı bulunamadı.</p>
           ) : (

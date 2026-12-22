@@ -59,7 +59,7 @@ export async function GET(request: Request) {
   });
 
   if (!allowed) {
-    return Response.json({ error: 'Bu dosyadaki belgelere erisim yetkiniz yok.' }, { status: 403 });
+    return Response.json({ error: 'Bu dosyadaki belgelere erişim yetkiniz yok.' }, { status: 403 });
   }
 
   const documentsResult = await admin
@@ -70,7 +70,7 @@ export async function GET(request: Request) {
     .order('created_at', { ascending: false });
 
   if (documentsResult.error) {
-    return Response.json({ error: 'Belge listesi alinamadi.' }, { status: 500 });
+    return Response.json({ error: 'Belge listesi alınamadı.' }, { status: 500 });
   }
 
   return Response.json({
@@ -101,7 +101,7 @@ export async function POST(request: Request) {
   }
 
   if (!(fileEntry instanceof File)) {
-    return Response.json({ error: 'Yüklenecek dosya bulunamadi.' }, { status: 400 });
+    return Response.json({ error: 'Yüklenecek dosya bulunamadı.' }, { status: 400 });
   }
 
   const admin = createAdminClient();
@@ -123,18 +123,18 @@ export async function POST(request: Request) {
 
   if (!hasAllowedExtension || (mimeType.length > 0 && !hasAllowedMimeType)) {
     return Response.json({
-      error: 'Desteklenmeyen dosya formati. Desteklenenler: PDF, DOCX, XLSX, JPG, PNG.',
+      error: 'Desteklenmeyen dosya formatı. Desteklenenler: PDF, DOCX, XLSX, JPG, PNG.',
     }, { status: 400 });
   }
 
   const fileBuffer = Buffer.from(await fileEntry.arrayBuffer());
 
   if (fileBuffer.length === 0) {
-    return Response.json({ error: 'Bos dosya yüklenemez.' }, { status: 400 });
+    return Response.json({ error: 'Boş dosya yüklenemez.' }, { status: 400 });
   }
 
   if (fileBuffer.length > 20 * 1024 * 1024) {
-    return Response.json({ error: 'Dosya boyutu 20MB sinirini asiyor.' }, { status: 400 });
+    return Response.json({ error: 'Dosya boyutu 20MB sınırını aşıyor.' }, { status: 400 });
   }
 
   const fileName = normalizeFileName(fileEntry.name || 'document');
@@ -157,7 +157,7 @@ export async function POST(request: Request) {
     .single();
 
   if (insertResult.error || !insertResult.data) {
-    return Response.json({ error: 'Belge yükleme basarisiz oldu.' }, { status: 500 });
+    return Response.json({ error: 'Belge yükleme başarısız oldu.' }, { status: 500 });
   }
 
   await admin.from('case_timeline_events').insert({
@@ -206,7 +206,7 @@ export async function DELETE(request: Request) {
   }
 
   if (access.role !== 'lawyer') {
-    return Response.json({ error: 'Belge silme islemi için avukat yetkisi gerekir.' }, { status: 403 });
+    return Response.json({ error: 'Belge silme işlemi için avukat yetkisi gerekir.' }, { status: 403 });
   }
 
   const parsed = deleteSchema.safeParse(await request.json());
@@ -236,7 +236,7 @@ export async function DELETE(request: Request) {
     .maybeSingle();
 
   if (existingResult.error || !existingResult.data) {
-    return Response.json({ error: 'Belge bulunamadi.' }, { status: 404 });
+    return Response.json({ error: 'Belge bulunamadı.' }, { status: 404 });
   }
 
   const deleteResult = await admin

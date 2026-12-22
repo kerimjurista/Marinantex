@@ -41,7 +41,7 @@ const updateSchema = createSchema
   .partial()
   .extend({ id: z.string().uuid() })
   .refine((payload) => Object.keys(payload).length > 1, {
-    message: 'Guncellenecek en az bir alan gereklidir.',
+    message: 'Güncellenecek en az bir alan gereklidir.',
   });
 
 const deleteSchema = z.object({
@@ -59,7 +59,7 @@ function buildAccessContext(input: { userId: string; role: FinanceAccessContext[
 async function ensureTableAvailable(admin: ReturnType<typeof createAdminClient>) {
   const probe = await admin.from('finance_contracts').select('id').limit(1);
   if (probe.error?.code === '42P01') {
-    throw new Error('Finance tablolari hazir degil. rag_v2_step33_finance_ops_core.sql migrationini calistirin.');
+    throw new Error('Finance tabloları hazır değil. rag_v2_step33_finance_ops_core.sql migrationını çalıştırın.');
   }
 }
 
@@ -82,7 +82,7 @@ export async function GET(request: Request) {
     });
 
     if (!parsed.success) {
-      return Response.json({ error: 'Gecersiz filtre parametreleri.' }, { status: 400 });
+      return Response.json({ error: 'Geçersiz filtre parametreleri.' }, { status: 400 });
     }
 
     const scope = buildAccessContext({ userId: access.userId, role: access.role, bureauId: access.bureauId });
@@ -113,7 +113,7 @@ export async function GET(request: Request) {
 
     const result = await query;
     if (result.error) {
-      return Response.json({ error: 'Sozlesmeler alinamadi.' }, { status: 500 });
+      return Response.json({ error: 'Sözleşmeler alınamadı.' }, { status: 500 });
     }
 
     const items: FinanceContract[] = ((result.data ?? []) as Array<Record<string, unknown>>).map((row) => mapContractRow(row));
@@ -121,7 +121,7 @@ export async function GET(request: Request) {
 
     return Response.json(payload);
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Sozlesme servis hatasi.';
+    const message = error instanceof Error ? error.message : 'Sözleşme servis hatası.';
     return Response.json({ error: message }, { status: 500 });
   }
 }
@@ -135,7 +135,7 @@ export async function POST(request: Request) {
   try {
     const payload = createSchema.safeParse(await request.json());
     if (!payload.success) {
-      return Response.json({ error: 'Gecersiz sozlesme verisi.' }, { status: 400 });
+      return Response.json({ error: 'Geçersiz sözleşme verisi.' }, { status: 400 });
     }
 
     const admin = createAdminClient();
@@ -175,14 +175,14 @@ export async function POST(request: Request) {
 
     if (insertResult.error || !insertResult.data) {
       if (insertResult.error?.code === '23505') {
-        return Response.json({ error: 'Sozlesme numarasi cakisti. Tekrar deneyin.' }, { status: 409 });
+        return Response.json({ error: 'Sözleşme numarası çakıştı. Tekrar deneyin.' }, { status: 409 });
       }
-      return Response.json({ error: 'Sozlesme olusturulamadi.' }, { status: 500 });
+      return Response.json({ error: 'Sözleşme oluşturulamadı.' }, { status: 500 });
     }
 
     return Response.json({ item: mapContractRow(insertResult.data as Record<string, unknown>) }, { status: 201 });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Sozlesme servis hatasi.';
+    const message = error instanceof Error ? error.message : 'Sözleşme servis hatası.';
     return Response.json({ error: message }, { status: 500 });
   }
 }
@@ -196,7 +196,7 @@ export async function PATCH(request: Request) {
   try {
     const payload = updateSchema.safeParse(await request.json());
     if (!payload.success) {
-      return Response.json({ error: 'Gecersiz sozlesme guncelleme verisi.' }, { status: 400 });
+      return Response.json({ error: 'Geçersiz sözleşme güncelleme verisi.' }, { status: 400 });
     }
 
     const admin = createAdminClient();
@@ -213,7 +213,7 @@ export async function PATCH(request: Request) {
       .maybeSingle();
 
     if (currentResult.error || !currentResult.data) {
-      return Response.json({ error: 'Sozlesme bulunamadi.' }, { status: 404 });
+      return Response.json({ error: 'Sözleşme bulunamadı.' }, { status: 404 });
     }
 
     const nextCaseId = payload.data.caseId ?? currentResult.data.case_id;
@@ -250,12 +250,12 @@ export async function PATCH(request: Request) {
       .single();
 
     if (updateResult.error || !updateResult.data) {
-      return Response.json({ error: 'Sozlesme guncellenemedi.' }, { status: 500 });
+      return Response.json({ error: 'Sözleşme güncellenemedi.' }, { status: 500 });
     }
 
     return Response.json({ item: mapContractRow(updateResult.data as Record<string, unknown>) });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Sozlesme guncellenemedi.';
+    const message = error instanceof Error ? error.message : 'Sözleşme güncellenemedi.';
     return Response.json({ error: message }, { status: 500 });
   }
 }
@@ -269,7 +269,7 @@ export async function DELETE(request: Request) {
   try {
     const payload = deleteSchema.safeParse(await request.json());
     if (!payload.success) {
-      return Response.json({ error: 'Gecersiz silme istegi.' }, { status: 400 });
+      return Response.json({ error: 'Geçersiz silme isteği.' }, { status: 400 });
     }
 
     const admin = createAdminClient();
@@ -285,12 +285,12 @@ export async function DELETE(request: Request) {
       .maybeSingle();
 
     if (deleteResult.error || !deleteResult.data) {
-      return Response.json({ error: 'Sozlesme silinemedi.' }, { status: 404 });
+      return Response.json({ error: 'Sözleşme silinemedi.' }, { status: 404 });
     }
 
     return Response.json({ success: true });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Sozlesme silinemedi.';
+    const message = error instanceof Error ? error.message : 'Sözleşme silinemedi.';
     return Response.json({ error: message }, { status: 500 });
   }
 }

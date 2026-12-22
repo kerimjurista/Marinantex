@@ -491,7 +491,7 @@ function formatConflictWarningText(conflictWarning: CalendarConflictWarning | nu
     return null;
   }
 
-  const assigneeLabel = conflictWarning.assigneeName ?? 'atanan kullanici';
+  const assigneeLabel = conflictWarning.assigneeName ?? 'atanan kullanıcı';
   const sample = conflictWarning.conflicts.slice(0, 2).map((item) => `${formatTimeTR(item.when)} ${item.title}`);
   return `${assigneeLabel} için +/-${conflictWarning.windowMinutes} dakikada ${conflictWarning.conflictCount} çakışma bulundu${
     sample.length > 0 ? ` (${sample.join(', ')})` : ''
@@ -1141,7 +1141,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
             <p className="mt-3 text-sm font-medium">{editingItem.title}</p>
             <p className="my-4 text-sm">
               {editingItem.source === 'task_deadline'
-                ? 'Görev silinmez, ancak son tarihi ve takvim kaydı kaldırılır.' + (guest ? '' : ' Görev ayrıca tamamlandı olarak işaretlenir.')
+                ? 'Görev silinmez, ancak son tarihi ve takvim kaydı kaldırılır.'
                 : 'Bu takvim kaydı silinsin mi? Bu işlem geri alınamaz.'}
             </p>
             <div className="flex flex-wrap justify-end gap-3">

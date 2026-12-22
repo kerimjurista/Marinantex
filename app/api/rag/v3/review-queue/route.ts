@@ -19,13 +19,13 @@ function asObject(value: unknown): Record<string, unknown> | null {
 
 function pickErrorMessage(body: unknown): string {
   const bodyObj = asObject(body);
-  if (!bodyObj) return 'RAG v3 review queue istegi basarisiz oldu.';
+  if (!bodyObj) return 'RAG v3 review queue isteği başarısız oldu.';
   if (typeof bodyObj.detail === 'string') return bodyObj.detail;
   if (typeof bodyObj.error === 'string') return bodyObj.error;
   if (typeof bodyObj.message === 'string') return bodyObj.message;
   const detailObj = asObject(bodyObj.detail);
   if (typeof detailObj?.message === 'string') return detailObj.message;
-  return 'RAG v3 review queue istegi basarisiz oldu.';
+  return 'RAG v3 review queue isteği başarısız oldu.';
 }
 
 export async function GET(request: Request) {
@@ -57,20 +57,20 @@ export async function GET(request: Request) {
         return ragProxyErrorResponse({
           status: 403,
           errorCode: 'TENANT_CLAIM_MISMATCH',
-          message: 'Oturum tenant bilgisi ile profil tenant bilgisi uyusmuyor. Lutfen tekrar giris yapin.',
+          message: 'Oturum tenant bilgisi ile profil tenant bilgisi uyuşmuyor. Lütfen tekrar giriş yapın.',
         });
       }
       if (reason === 'BUREAU_CONTEXT_MISSING') {
         return ragProxyErrorResponse({
           status: 401,
           errorCode: 'BUREAU_CONTEXT_MISSING',
-          message: 'Buro baglami bulunamadi. Lutfen tekrar giris yapin.',
+          message: 'Büro bağlamı bulunamadı. Lütfen tekrar giriş yapın.',
         });
       }
       return ragProxyErrorResponse({
         status: 401,
         errorCode: 'AUTH_REQUIRED',
-        message: 'Oturum bulunamadi.',
+        message: 'Oturum bulunamadı.',
       });
     }
 
@@ -79,7 +79,7 @@ export async function GET(request: Request) {
       return ragProxyErrorResponse({
         status: 401,
         errorCode: 'BUREAU_CONTEXT_MISSING',
-        message: 'Buro baglami bulunamadi. Lutfen tekrar giris yapin.',
+        message: 'Büro bağlamı bulunamadı. Lütfen tekrar giriş yapın.',
       });
     }
     const rateLimit = await enforceRagRouteRateLimit({
@@ -131,8 +131,8 @@ export async function GET(request: Request) {
   } catch (err) {
     const timedOut = isTimeoutError(err);
     const message = timedOut
-      ? 'RAG v3 review queue istegi zaman asimina ugradi.'
-      : 'RAG v3 review queue servisine baglanilamadi.';
+      ? 'RAG v3 review queue isteği zaman aşımına uğradı.'
+      : 'RAG v3 review queue servisine bağlanılamadı.';
     console.error('[RAG v3 review queue proxy]', err, { backendCandidates: getRagBackendForLogs() });
     return ragProxyErrorResponse({
       status: 502,

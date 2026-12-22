@@ -80,7 +80,7 @@ async function ensureTablesAvailable(admin: ReturnType<typeof createAdminClient>
   ]);
 
   if (paymentProbe.error?.code === '42P01' || invoiceProbe.error?.code === '42P01') {
-    throw new Error('Finance tablolari hazir degil. rag_v2_step33_finance_ops_core.sql migrationini calistirin.');
+    throw new Error('Finance tabloları hazır değil. rag_v2_step33_finance_ops_core.sql migrationını çalıştırın.');
   }
 }
 
@@ -154,7 +154,7 @@ export async function GET(request: Request) {
     });
 
     if (!parsed.success) {
-      return Response.json({ error: 'Gecersiz filtre parametreleri.' }, { status: 400 });
+      return Response.json({ error: 'Geçersiz filtre parametreleri.' }, { status: 400 });
     }
 
     const scope = buildAccessContext({ userId: access.userId, role: access.role, bureauId: access.bureauId });
@@ -189,14 +189,14 @@ export async function GET(request: Request) {
 
     const result = await query;
     if (result.error) {
-      return Response.json({ error: 'Tahsilat listesi alinamadi.' }, { status: 500 });
+      return Response.json({ error: 'Tahsilat listesi alınamadı.' }, { status: 500 });
     }
 
     const items = ((result.data ?? []) as Array<Record<string, unknown>>).map((row) => mapPaymentRow(row));
     const payload: FinanceListResponse<FinancePayment> = { items };
     return Response.json(payload);
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Tahsilat servis hatasi.';
+    const message = error instanceof Error ? error.message : 'Tahsilat servis hatası.';
     return Response.json({ error: message }, { status: 500 });
   }
 }
@@ -210,7 +210,7 @@ export async function POST(request: Request) {
   try {
     const payload = createSchema.safeParse(await request.json());
     if (!payload.success) {
-      return Response.json({ error: 'Gecersiz tahsilat verisi.' }, { status: 400 });
+      return Response.json({ error: 'Geçersiz tahsilat verisi.' }, { status: 400 });
     }
 
     const admin = createAdminClient();
@@ -229,7 +229,7 @@ export async function POST(request: Request) {
         .maybeSingle();
 
       if (invoiceResult.error || !invoiceResult.data) {
-        return Response.json({ error: 'Bagli fatura bulunamadi.' }, { status: 404 });
+        return Response.json({ error: 'Bağlı fatura bulunamadı.' }, { status: 404 });
       }
 
       resolvedCaseId = invoiceResult.data.case_id ?? resolvedCaseId;
@@ -269,7 +269,7 @@ export async function POST(request: Request) {
 
     if (insertResult.error || !insertResult.data) {
       if (insertResult.error?.code === '23505') {
-        return Response.json({ error: 'Tahsilat numarasi cakisti. Tekrar deneyin.' }, { status: 409 });
+        return Response.json({ error: 'Tahsilat numarası çakıştı. Tekrar deneyin.' }, { status: 409 });
       }
       return Response.json({ error: 'Tahsilat kaydedilemedi.' }, { status: 500 });
     }
@@ -296,7 +296,7 @@ export async function POST(request: Request) {
 
     return Response.json({ item: mapPaymentRow(insertResult.data as Record<string, unknown>) }, { status: 201 });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Tahsilat servis hatasi.';
+    const message = error instanceof Error ? error.message : 'Tahsilat servis hatası.';
     return Response.json({ error: message }, { status: 500 });
   }
 }
@@ -310,7 +310,7 @@ export async function DELETE(request: Request) {
   try {
     const payload = deleteSchema.safeParse(await request.json());
     if (!payload.success) {
-      return Response.json({ error: 'Gecersiz silme istegi.' }, { status: 400 });
+      return Response.json({ error: 'Geçersiz silme isteği.' }, { status: 400 });
     }
 
     const admin = createAdminClient();
@@ -325,7 +325,7 @@ export async function DELETE(request: Request) {
       .maybeSingle();
 
     if (currentResult.error || !currentResult.data) {
-      return Response.json({ error: 'Tahsilat kaydi bulunamadi.' }, { status: 404 });
+      return Response.json({ error: 'Tahsilat kaydı bulunamadı.' }, { status: 404 });
     }
 
     const deleteResult = await admin
@@ -338,7 +338,7 @@ export async function DELETE(request: Request) {
       .maybeSingle();
 
     if (deleteResult.error || !deleteResult.data) {
-      return Response.json({ error: 'Tahsilat kaydi silinemedi.' }, { status: 500 });
+      return Response.json({ error: 'Tahsilat kaydı silinemedi.' }, { status: 500 });
     }
 
     if (currentResult.data.invoice_id) {
@@ -350,7 +350,7 @@ export async function DELETE(request: Request) {
 
     return Response.json({ success: true });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Tahsilat kaydi silinemedi.';
+    const message = error instanceof Error ? error.message : 'Tahsilat kaydı silinemedi.';
     return Response.json({ error: message }, { status: 500 });
   }
 }

@@ -868,7 +868,7 @@ export async function GET(request: Request) {
   });
 
   if (!parsed.success) {
-    return Response.json({ error: 'Gecersiz takvim sorgusu.' }, { status: 400 });
+    return Response.json({ error: 'Geçersiz takvim sorgusu.' }, { status: 400 });
   }
 
   const from = parsed.data.from ?? today;
@@ -880,7 +880,7 @@ export async function GET(request: Request) {
   const requestedEventType = parsed.data.eventType;
 
   if (from > to) {
-    return Response.json({ error: 'Tarih araligi gecersiz.' }, { status: 400 });
+    return Response.json({ error: 'Tarih aralığı geçersiz.' }, { status: 400 });
   }
 
   const taskFilters = {
@@ -908,7 +908,7 @@ export async function GET(request: Request) {
   }
   const casesResult = await casesQuery;
   if (casesResult.error) {
-    return Response.json({ error: 'Takvim dosyalari alinamadi.' }, { status: 500 });
+    return Response.json({ error: 'Takvim dosyaları alınamadı.' }, { status: 500 });
   }
 
   const availableCases = (casesResult.data ?? []).map((row) => ({
@@ -929,7 +929,7 @@ export async function GET(request: Request) {
   );
 
   if (requestedCaseId && !caseMap.has(requestedCaseId)) {
-    return Response.json({ error: 'Bu dosya takvimine erisim yetkiniz yok.' }, { status: 403 });
+    return Response.json({ error: 'Bu dosya takvimine erişim yetkiniz yok.' }, { status: 403 });
   }
 
   const caseIds = requestedCaseId ? [requestedCaseId] : availableCases.map((item) => item.id);
@@ -947,7 +947,7 @@ export async function GET(request: Request) {
   try {
     taskRows = await fetchCaseTasks(admin, caseIds, from, to, requestedStatus === 'completed');
   } catch {
-    return Response.json({ error: 'Takvim gorev verisi alinamadi.' }, { status: 500 });
+    return Response.json({ error: 'Takvim görev verisi alınamadı.' }, { status: 500 });
   }
 
   const [timelineResult, limitationResult] = await Promise.all([
@@ -970,10 +970,10 @@ export async function GET(request: Request) {
   ]);
 
   if (timelineResult.error && getErrorCode(timelineResult.error) !== '42P01') {
-    return Response.json({ error: 'Takvim event verisi alinamadi.' }, { status: 500 });
+    return Response.json({ error: 'Takvim event verisi alınamadı.' }, { status: 500 });
   }
   if (limitationResult.error && getErrorCode(limitationResult.error) !== '42P01') {
-    return Response.json({ error: 'Sure kabul verisi alinamadi.' }, { status: 500 });
+    return Response.json({ error: 'Süre kabul verisi alınamadı.' }, { status: 500 });
   }
 
   const filteredTasks = taskRows.filter((task) => taskMatchesFilters(task, taskFilters));
@@ -1001,7 +1001,7 @@ export async function GET(request: Request) {
     const assigneeResult = await admin.from('profiles').select('id, full_name').in('id', assigneeIdsToFetch);
 
     if (assigneeResult.error) {
-      return Response.json({ error: 'Sorumlu bilgileri alinamadi.' }, { status: 500 });
+      return Response.json({ error: 'Sorumlu bilgileri alınamadı.' }, { status: 500 });
     }
 
     assigneeNameById = new Map((assigneeResult.data ?? []).map((item) => [item.id, item.full_name]));
@@ -1160,7 +1160,7 @@ export async function GET(request: Request) {
       eventKind: 'deadline',
       temporalStatus: resolveTemporalStatus(whenIso),
       when: whenIso,
-      title: 'Onayli sure kaydi',
+      title: 'Onaylı süre kaydı',
       description: `Kabul tarihi: ${row.accepted_at}`,
       caseId: row.case_id,
       caseTitle: relatedCase.title,
@@ -1221,7 +1221,7 @@ export async function POST(request: Request) {
 
   const parsed = createCalendarEventSchema.safeParse(await request.json());
   if (!parsed.success) {
-    return Response.json({ error: 'Gecersiz takvim event verisi.' }, { status: 400 });
+    return Response.json({ error: 'Geçersiz takvim event verisi.' }, { status: 400 });
   }
 
   const payload = parsed.data;
@@ -1234,7 +1234,7 @@ export async function POST(request: Request) {
   });
 
   if (!allowed) {
-    return Response.json({ error: 'Bu dosyada takvim event olusturma yetkiniz yok.' }, { status: 403 });
+    return Response.json({ error: 'Bu dosyada takvim event oluşturma yetkiniz yok.' }, { status: 403 });
   }
 
   if (payload.createTask) {
@@ -1295,7 +1295,7 @@ export async function POST(request: Request) {
         : extendedTaskInsertResult;
 
     if (taskInsertResult.error || !taskInsertResult.data) {
-      return Response.json({ error: 'Takvimden gorev olusturulamadi.' }, { status: 500 });
+      return Response.json({ error: 'Takvimden görev oluşturulamadı.' }, { status: 500 });
     }
 
     const taskRow = taskInsertResult.data as {
@@ -1334,7 +1334,7 @@ export async function POST(request: Request) {
     await admin.from('case_timeline_events').insert({
       case_id: payload.caseId,
       event_type: 'user_action',
-      title: 'Takvimden gorev olusturuldu',
+      title: 'Takvimden görev oluşturuldu',
       description: payload.title,
       metadata: {
         taskId: taskRow.id,
@@ -1424,7 +1424,7 @@ export async function PATCH(request: Request) {
 
   const parsed = updateCalendarItemSchema.safeParse(await request.json());
   if (!parsed.success) {
-    return Response.json({ error: 'Gecersiz takvim guncelleme verisi.' }, { status: 400 });
+    return Response.json({ error: 'Geçersiz takvim güncelleme verisi.' }, { status: 400 });
   }
 
   const payload = parsed.data;
@@ -1437,7 +1437,7 @@ export async function PATCH(request: Request) {
   });
 
   if (!allowed) {
-    return Response.json({ error: 'Bu dosyada takvim duzenleme yetkiniz yok.' }, { status: 403 });
+    return Response.json({ error: 'Bu dosyada takvim düzenleme yetkiniz yok.' }, { status: 403 });
   }
 
   if (payload.source === 'task_deadline') {
@@ -1451,11 +1451,11 @@ export async function PATCH(request: Request) {
       .maybeSingle();
 
     if (existingTask.error) {
-      return Response.json({ error: 'Gorev kaydi alinamadi.' }, { status: 500 });
+      return Response.json({ error: 'Görev kaydı alınamadı.' }, { status: 500 });
     }
 
     if (!existingTask.data) {
-      return Response.json({ error: 'Gorev kaydi bulunamadi.' }, { status: 404 });
+      return Response.json({ error: 'Görev kaydı bulunamadı.' }, { status: 404 });
     }
 
     const conflictAssigneeId = payload.assignedTo === undefined ? existingTask.data.assigned_to : payload.assignedTo;
@@ -1536,7 +1536,7 @@ export async function PATCH(request: Request) {
         : extendedUpdateResult;
 
     if (updateResult.error || !updateResult.data) {
-      return Response.json({ error: 'Gorev takvim kaydi guncellenemedi.' }, { status: 500 });
+      return Response.json({ error: 'Görev takvim kaydı güncellenemedi.' }, { status: 500 });
     }
 
     const updatedTask = updateResult.data as {
@@ -1602,15 +1602,15 @@ export async function PATCH(request: Request) {
     .maybeSingle();
 
   if (existingEvent.error) {
-    return Response.json({ error: 'Takvim event kaydi alinamadi.' }, { status: 500 });
+    return Response.json({ error: 'Takvim event kaydı alınamadı.' }, { status: 500 });
   }
 
   if (!existingEvent.data) {
-    return Response.json({ error: 'Takvim event kaydi bulunamadi.' }, { status: 404 });
+    return Response.json({ error: 'Takvim event kaydı bulunamadı.' }, { status: 404 });
   }
 
   if (isTaskLinkedReminder(existingEvent.data.metadata)) {
-    return Response.json({ error: 'Bu kayit gorev senkronu ile olustu. Duzenleme icin gorevi guncelleyin.' }, { status: 409 });
+    return Response.json({ error: 'Bu kayıt görev senkronu ile oluştu. Düzenleme için görevi güncelleyin.' }, { status: 409 });
   }
 
   const metadataAssigneeId = getAssigneeIdFromMetadata(existingEvent.data.metadata);
@@ -1651,7 +1651,7 @@ export async function PATCH(request: Request) {
     .single();
 
   if (timelineUpdateResult.error || !timelineUpdateResult.data) {
-    return Response.json({ error: 'Takvim event guncellenemedi.' }, { status: 500 });
+    return Response.json({ error: 'Takvim event güncellenemedi.' }, { status: 500 });
   }
 
   await logDashboardAudit(admin, {
@@ -1681,7 +1681,7 @@ export async function DELETE(request: Request) {
 
   const parsed = deleteCalendarItemSchema.safeParse(await request.json());
   if (!parsed.success) {
-    return Response.json({ error: 'Gecersiz takvim silme verisi.' }, { status: 400 });
+    return Response.json({ error: 'Geçersiz takvim silme verisi.' }, { status: 400 });
   }
 
   const payload = parsed.data;
@@ -1706,17 +1706,16 @@ export async function DELETE(request: Request) {
       .maybeSingle();
 
     if (existingTask.error) {
-      return Response.json({ error: 'Gorev kaydi alinamadi.' }, { status: 500 });
+      return Response.json({ error: 'Görev kaydı alınamadı.' }, { status: 500 });
     }
 
     if (!existingTask.data) {
-      return Response.json({ error: 'Gorev kaydi bulunamadi.' }, { status: 404 });
+      return Response.json({ error: 'Görev kaydı bulunamadı.' }, { status: 404 });
     }
 
     const clearResult = await admin
       .from('office_tasks')
       .update({
-        status: 'done',
         due_at: null,
         updated_at: new Date().toISOString(),
       })
@@ -1724,7 +1723,7 @@ export async function DELETE(request: Request) {
       .eq('case_id', payload.caseId);
 
     if (clearResult.error) {
-      return Response.json({ error: 'Gorev takvimden kaldirilamadi.' }, { status: 500 });
+      return Response.json({ error: 'Görev takvimden kaldırılamadı.' }, { status: 500 });
     }
 
     try {
@@ -1769,15 +1768,15 @@ export async function DELETE(request: Request) {
     .maybeSingle();
 
   if (existingEvent.error) {
-    return Response.json({ error: 'Takvim event kaydi alinamadi.' }, { status: 500 });
+    return Response.json({ error: 'Takvim event kaydı alınamadı.' }, { status: 500 });
   }
 
   if (!existingEvent.data) {
-    return Response.json({ error: 'Takvim event kaydi bulunamadi.' }, { status: 404 });
+    return Response.json({ error: 'Takvim event kaydı bulunamadı.' }, { status: 404 });
   }
 
   if (isTaskLinkedReminder(existingEvent.data.metadata)) {
-    return Response.json({ error: 'Bu kayit gorev senkronu ile olustu. Silme icin gorevi duzenleyin.' }, { status: 409 });
+    return Response.json({ error: 'Bu kayıt görev senkronu ile oluştu. Silme için görevi düzenleyin.' }, { status: 409 });
   }
 
   const deleteResult = await admin

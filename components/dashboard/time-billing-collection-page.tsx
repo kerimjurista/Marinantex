@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlarmClockPlus,
   BellRing,
@@ -20,6 +20,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -88,52 +89,52 @@ const CURRENCY = new Intl.NumberFormat('tr-TR', {
 });
 
 const WORK_TYPE_LABELS: Record<FinanceWorkType, string> = {
-  hearing: 'Durusma',
-  petition: 'Dilekce',
-  consulting: 'Danismanlik',
-  research: 'Arastirma',
+  hearing: 'Duruşma',
+  petition: 'Dilekçe',
+  consulting: 'Danışmanlık',
+  research: 'Araştırma',
   travel: 'Yol',
   waiting: 'Bekleme',
-  other: 'Diger',
+  other: 'Diğer',
 };
 
 const EXPENSE_CATEGORY_LABELS: Record<FinanceExpenseCategory, string> = {
-  harc: 'Harc',
+  harc: 'Harç',
   tebligat: 'Tebligat',
-  bilirkisi: 'Bilirkisi',
-  kesif: 'Kesif',
+  bilirkisi: 'Bilirkişi',
+  kesif: 'Keşif',
   uyap_noter_baro: 'UYAP/Noter/Baro',
   travel_accommodation: 'Yol/Konaklama',
   courier_post: 'Kurye/Posta',
-  translation: 'Tercume',
+  translation: 'Tercüme',
   office_expense: 'Ofis Gideri',
-  external_consultant: 'Dis Danisman',
-  other: 'Diger',
+  external_consultant: 'Dış Danışman',
+  other: 'Diğer',
 };
 
 const INVOICE_STATUS_LABELS: Record<FinanceInvoiceStatus, string> = {
   draft: 'Taslak',
   issued: 'Kesildi',
-  partially_paid: 'Kismi Odendi',
-  paid: 'Odendi',
+  partially_paid: 'Kısmi Ödendi',
+  paid: 'Ödendi',
   overdue: 'Gecikti',
-  cancelled: 'Iptal',
+  cancelled: 'İptal',
 };
 
 const PAYMENT_METHOD_LABELS: Record<FinancePaymentMethod, string> = {
   wire: 'Havale',
   eft: 'EFT',
   cash: 'Nakit',
-  credit_card: 'Kredi Karti',
+  credit_card: 'Kredi Kartı',
   online_link: 'Online Link',
 };
 
 const PAYMENT_LINK_STATUS_LABELS: Record<FinancePaymentLinkStatus, string> = {
   pending: 'Bekliyor',
-  paid: 'Odendi',
-  failed: 'Basarisiz',
-  expired: 'Suresi Doldu',
-  cancelled: 'Iptal',
+  paid: 'Ödendi',
+  failed: 'Başarısız',
+  expired: 'Süresi Doldu',
+  cancelled: 'İptal',
 };
 
 type Notice = {
@@ -345,6 +346,7 @@ export function TimeBillingCollectionPage() {
   const [bootstrap, setBootstrap] = useState<FinanceBootstrapResponse | null>(null);
   const [overview, setOverview] = useState<FinanceOverviewResponse | null>(null);
 
+  const [deleting, setDeleting] = useState<{ title: string; details: Array<[string, string | null]>; run: () => Promise<void> } | null>(null);
   const [timeEntries, setTimeEntries] = useState<FinanceTimeEntry[]>([]);
   const [expenses, setExpenses] = useState<FinanceExpense[]>([]);
   const [invoices, setInvoices] = useState<FinanceInvoice[]>([]);
@@ -640,7 +642,7 @@ export function TimeBillingCollectionPage() {
 
         await loadAll(initialFilters);
       } catch (error) {
-        const message = error instanceof Error ? error.message : 'Finans paneli baslatilamadi.';
+        const message = error instanceof Error ? error.message : 'Finans paneli başlatılamadı.';
         if (active) {
           notify(message, 'error');
         }
@@ -674,7 +676,7 @@ export function TimeBillingCollectionPage() {
     setBusy(true);
     try {
       await loadAll(filters);
-      notify('Filtreler uygulandi.');
+      notify('Filtreler uygulandı.');
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Filtreleme başarısız.';
       notify(message, 'error');
@@ -687,7 +689,7 @@ export function TimeBillingCollectionPage() {
     async (source: 'manual' | 'timer', durationOverride?: number, startedAt?: string | null, endedAt?: string | null) => {
       const duration = durationOverride ?? parseAmount(timeForm.durationMinutes);
       if (!Number.isFinite(duration) || duration <= 0) {
-        notify('Süre dakika degeri geçersiz.', 'error');
+        notify('Süre dakika değeri geçersiz.', 'error');
         return;
       }
 
@@ -738,7 +740,6 @@ export function TimeBillingCollectionPage() {
 
   const handleDeleteTime = useCallback(
     async (id: string) => {
-      if (!window.confirm('Süre kaydini silmek istediginize emin misiniz?')) return;
       setBusy(true);
       try {
         await deleteTimeEntry(id);
@@ -762,7 +763,7 @@ export function TimeBillingCollectionPage() {
       return;
     }
     if (!Number.isFinite(vatRate) || vatRate < 0) {
-      notify('KDV orani geçersiz.', 'error');
+      notify('KDV oranı geçersiz.', 'error');
       return;
     }
 
@@ -807,7 +808,6 @@ export function TimeBillingCollectionPage() {
 
   const handleDeleteExpense = useCallback(
     async (id: string) => {
-      if (!window.confirm('Masraf kaydini silmek istediginize emin misiniz?')) return;
       setBusy(true);
       try {
         await deleteExpense(id);
@@ -947,7 +947,7 @@ export function TimeBillingCollectionPage() {
         await updateInvoice({
           id: invoiceId,
           recordReminder: true,
-          reminderNote: 'Panel uzerinden otomatik hatirlatma kaydı',
+          reminderNote: 'Panel üzerinden otomatik hatırlatma kaydı',
         });
         notify('Hatırlatma kaydı oluşturuldu.');
         await loadAll(filters);
@@ -998,7 +998,6 @@ export function TimeBillingCollectionPage() {
 
   const handleDeletePayment = useCallback(
     async (id: string) => {
-      if (!window.confirm('Tahsilat kaydini silmek istediginize emin misiniz?')) return;
       setBusy(true);
       try {
         await deletePayment(id);
@@ -1119,7 +1118,7 @@ export function TimeBillingCollectionPage() {
           note: retainerAllocationForm.note.trim() || null,
         },
       });
-      notify('Avans mahsup islemi kaydedildi.');
+      notify('Avans mahsup işlemi kaydedildi.');
       setRetainerAllocationForm((prev) => ({
         ...prev,
         amount: '',
@@ -1147,10 +1146,10 @@ export function TimeBillingCollectionPage() {
         billingRoundingMinutes: parseAmount(taxConfigForm.billingRoundingMinutes),
         defaultCurrency: taxConfigForm.defaultCurrency.trim() || 'TRY',
       });
-      notify('Vergi ayarlari güncellendi.');
+      notify('Vergi ayarları güncellendi.');
       await loadAll(filters);
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Vergi ayarlari güncellenemedi.';
+      const message = error instanceof Error ? error.message : 'Vergi ayarları güncellenemedi.';
       notify(message, 'error');
     } finally {
       setBusy(false);
@@ -1192,6 +1191,29 @@ export function TimeBillingCollectionPage() {
 
   return (
     <section className="space-y-4">
+      {deleting ? (
+        <ConfirmDialog
+          title={deleting.title}
+          action="Sil"
+          cancel={() => setDeleting(null)}
+          confirm={() => {
+            setDeleting(null);
+            void deleting.run();
+          }}
+        >
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+            {deleting.details.map(([name, value]) =>
+              value ? (
+                <Fragment key={name}>
+                  <dt className="text-[var(--secondary)]">{name}</dt>
+                  <dd className="break-words font-medium">{value}</dd>
+                </Fragment>
+              ) : null,
+            )}
+          </dl>
+          <p>Bu kaydı silmek istediğinize emin misiniz?</p>
+        </ConfirmDialog>
+      ) : null}
       <Card glass className="overflow-hidden">
         <CardHeader className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1288,7 +1310,7 @@ export function TimeBillingCollectionPage() {
           tone="blue"
         />
         <MetricCard
-          label="Faturalanmamis Emek"
+          label="Faturalanmamış Emek"
           value={formatMoney(overview?.cards.unbilledTimeAmount ?? 0)}
           detail={formatDuration(totalTrackedMinutes)}
           icon={Clock3}
@@ -1297,7 +1319,7 @@ export function TimeBillingCollectionPage() {
         <MetricCard
           label="Bekleyen Tahsilat"
           value={formatMoney(overview?.cards.pendingCollection ?? pendingCollection)}
-          detail={`${invoices.filter((row) => row.status === 'overdue').length} gecikmis`}
+          detail={`${invoices.filter((row) => row.status === 'overdue').length} gecikmiş`}
           icon={ReceiptText}
           tone="muted"
         />
@@ -1382,12 +1404,12 @@ export function TimeBillingCollectionPage() {
               <Input
                 value={timeForm.internalHourlyCost}
                 onChange={(event) => setTimeForm((prev) => ({ ...prev, internalHourlyCost: event.target.value }))}
-                placeholder="Saatlik ic maliyet"
+                placeholder="Saatlik iç maliyet"
               />
               <Input
                 value={timeForm.salesHourlyRate}
                 onChange={(event) => setTimeForm((prev) => ({ ...prev, salesHourlyRate: event.target.value }))}
-                placeholder="Saatlik satis bedeli"
+                placeholder="Saatlik satış bedeli"
               />
               <div className="flex items-center gap-2 rounded-xl border border-[var(--main-border,var(--border))] px-3">
                 <input
@@ -1417,12 +1439,12 @@ export function TimeBillingCollectionPage() {
               rows={2}
               value={timeForm.note}
               onChange={(event) => setTimeForm((prev) => ({ ...prev, note: event.target.value }))}
-              placeholder="Calisma notu"
+              placeholder="Çalışma notu"
             />
             <div className="flex flex-wrap gap-2">
               <Button onClick={() => void handleSaveTime('manual')} disabled={busy}>
                 <AlarmClockPlus className="h-4 w-4" />
-                {timeForm.id ? 'Kaydi Güncelle' : 'Manuel Süre Ekle'}
+                {timeForm.id ? 'Kaydı Güncelle' : 'Manuel Süre Ekle'}
               </Button>
               {timeForm.id ? (
                 <Button
@@ -1485,7 +1507,7 @@ export function TimeBillingCollectionPage() {
             </div>
 
             <div className="space-y-2">
-              <p className="text-sm font-medium text-[var(--text)]">Son Süre Kayitlari</p>
+              <p className="text-sm font-medium text-[var(--text)]">Son Süre Kayıtları</p>
               {timeEntries.length === 0 ? (
                 <p className="text-sm text-[var(--secondary)]">Süre kaydı bulunmuyor.</p>
               ) : (
@@ -1526,11 +1548,11 @@ export function TimeBillingCollectionPage() {
                         >
                           Düzenle
                         </Button>
-                        <Button size="sm" variant="outline" onClick={() => void handleDeleteTime(entry.id)}>
+                        <Button size="sm" variant="outline" onClick={() => setDeleting({ title: 'Süre kaydını sil', details: [['İş türü', WORK_TYPE_LABELS[entry.workType]], ['Açıklama', entry.note], ['Tarih', formatDate(entry.workDate)], ['Süre', formatDuration(entry.durationMinutes)], ['Tutar', entry.billableAmount > 0 ? formatMoney(entry.billableAmount) : null]], run: () => handleDeleteTime(entry.id) })}>
                           <Trash2 className="h-3.5 w-3.5" />
                           Sil
                         </Button>
-                        {entry.invoiceId ? <Badge variant="blue">Faturaya Bağlı</Badge> : <Badge variant="muted">Faturalanmamis</Badge>}
+                        {entry.invoiceId ? <Badge variant="blue">Faturaya Bağlı</Badge> : <Badge variant="muted">Faturalanmamış</Badge>}
                       </div>
                     </li>
                   ))}
@@ -1647,7 +1669,7 @@ export function TimeBillingCollectionPage() {
                   checked={expenseForm.billableToClient}
                   onChange={(event) => setExpenseForm((prev) => ({ ...prev, billableToClient: event.target.checked }))}
                 />
-                Müvekkile yansit
+                Müvekkile yansıt
               </label>
               <label className="flex items-center gap-2 rounded-xl border border-[var(--main-border,var(--border))] px-3 py-2 text-sm">
                 <input
@@ -1655,12 +1677,12 @@ export function TimeBillingCollectionPage() {
                   checked={expenseForm.coveredByRetainer}
                   onChange={(event) => setExpenseForm((prev) => ({ ...prev, coveredByRetainer: event.target.checked }))}
                 />
-                Avanstan karsilandi
+                Avanstan karşılandı
               </label>
             </div>
             <Button onClick={() => void handleSaveExpense()} disabled={busy}>
               <Save className="h-4 w-4" />
-              {expenseForm.id ? 'Masrafi Güncelle' : 'Masraf Ekle'}
+              {expenseForm.id ? 'Masrafı Güncelle' : 'Masraf Ekle'}
             </Button>
 
             <div className="space-y-2">
@@ -1708,11 +1730,11 @@ export function TimeBillingCollectionPage() {
                         >
                           Düzenle
                         </Button>
-                        <Button size="sm" variant="outline" onClick={() => void handleDeleteExpense(entry.id)}>
+                        <Button size="sm" variant="outline" onClick={() => setDeleting({ title: 'Masraf kaydını sil', details: [['Kategori', EXPENSE_CATEGORY_LABELS[entry.category]], ['Açıklama', entry.description], ['Tarih', formatDate(entry.expenseDate)], ['Tutar', formatMoney(entry.grossAmount)]], run: () => handleDeleteExpense(entry.id) })}>
                           <Trash2 className="h-3.5 w-3.5" />
                           Sil
                         </Button>
-                        {entry.invoiceId ? <Badge variant="blue">Faturaya Eklendi</Badge> : <Badge variant="muted">Yansitilmadi</Badge>}
+                        {entry.invoiceId ? <Badge variant="blue">Faturaya Eklendi</Badge> : <Badge variant="muted">Yansıtılmadı</Badge>}
                       </div>
                     </li>
                   ))}
@@ -1755,12 +1777,12 @@ export function TimeBillingCollectionPage() {
                 <Input
                   value={proposalForm.fixedFeeAmount}
                   onChange={(event) => setProposalForm((prev) => ({ ...prev, fixedFeeAmount: event.target.value }))}
-                  placeholder="Sabit ucret"
+                  placeholder="Sabit ücret"
                 />
                 <Input
                   value={proposalForm.hourlyRate}
                   onChange={(event) => setProposalForm((prev) => ({ ...prev, hourlyRate: event.target.value }))}
-                  placeholder="Saatlik ucret"
+                  placeholder="Saatlik ücret"
                 />
               </div>
               <Button onClick={() => void handleCreateProposal()} disabled={busy}>
@@ -1872,7 +1894,7 @@ export function TimeBillingCollectionPage() {
                 <Input
                   value={invoiceForm.discountTotal}
                   onChange={(event) => setInvoiceForm((prev) => ({ ...prev, discountTotal: event.target.value }))}
-                  placeholder="Indirim"
+                  placeholder="İndirim"
                 />
               </div>
               <div className="grid gap-3 md:grid-cols-2">
@@ -1884,7 +1906,7 @@ export function TimeBillingCollectionPage() {
                 <Input
                   value={invoiceForm.manualItemDescription}
                   onChange={(event) => setInvoiceForm((prev) => ({ ...prev, manualItemDescription: event.target.value }))}
-                  placeholder="Manuel kalem aciklamasi"
+                  placeholder="Manuel kalem açıklaması"
                 />
               </div>
               <div className="grid gap-2 sm:grid-cols-2">
@@ -1896,7 +1918,7 @@ export function TimeBillingCollectionPage() {
                       setInvoiceForm((prev) => ({ ...prev, autoIncludeUnbilledTime: event.target.checked }))
                     }
                   />
-                  Faturalanmamis sureleri ekle
+                  Faturalanmamış süreleri ekle
                 </label>
                 <label className="flex items-center gap-2 rounded-xl border border-[var(--main-border,var(--border))] px-3 py-2 text-sm">
                   <input
@@ -1906,14 +1928,14 @@ export function TimeBillingCollectionPage() {
                       setInvoiceForm((prev) => ({ ...prev, autoIncludeUnbilledExpenses: event.target.checked }))
                     }
                   />
-                  Yansitilabilir masraflari ekle
+                  Yansıtılabilir masrafları ekle
                 </label>
               </div>
               <Textarea
                 rows={2}
                 value={invoiceForm.description}
                 onChange={(event) => setInvoiceForm((prev) => ({ ...prev, description: event.target.value }))}
-                placeholder="Fatura aciklamasi"
+                placeholder="Fatura açıklaması"
               />
               <Button onClick={() => void handleCreateInvoice()} disabled={busy}>
                 Fatura Oluştur
@@ -1995,13 +2017,13 @@ export function TimeBillingCollectionPage() {
               </Button>
               {selectedInvoice ? (
                 <p className="text-xs text-[var(--secondary)]">
-                  Açık bakiye: {formatMoney(selectedInvoice.amountDue)} | Son odeme: {formatDate(selectedInvoice.dueDate)}
+                  Açık bakiye: {formatMoney(selectedInvoice.amountDue)} | Son ödeme: {formatDate(selectedInvoice.dueDate)}
                 </p>
               ) : null}
             </div>
 
             <div className="space-y-3 rounded-xl border border-[var(--main-border,var(--border))] p-3">
-              <p className="text-sm font-semibold text-[var(--text)]">Ödeme Linki Uret</p>
+              <p className="text-sm font-semibold text-[var(--text)]">Ödeme Linki Üret</p>
               <div className="grid gap-3 md:grid-cols-2">
                 <select
                   value={paymentLinkForm.invoiceId}
@@ -2045,12 +2067,12 @@ export function TimeBillingCollectionPage() {
               </div>
               <Button onClick={() => void handleCreatePaymentLink()} disabled={busy}>
                 <Link2 className="h-4 w-4" />
-                Link Uret
+                Link Üret
               </Button>
             </div>
 
             <div className="space-y-2">
-              <p className="text-sm font-medium text-[var(--text)]">Fatura Durumlari</p>
+              <p className="text-sm font-medium text-[var(--text)]">Fatura Durumları</p>
               {invoices.length === 0 ? (
                 <p className="text-sm text-[var(--secondary)]">Fatura kaydı yok.</p>
               ) : (
@@ -2085,7 +2107,7 @@ export function TimeBillingCollectionPage() {
             </div>
 
             <div className="space-y-2">
-              <p className="text-sm font-medium text-[var(--text)]">Tahsilat Kayitlari</p>
+              <p className="text-sm font-medium text-[var(--text)]">Tahsilat Kayıtları</p>
               {payments.length === 0 ? (
                 <p className="text-sm text-[var(--secondary)]">Tahsilat kaydı yok.</p>
               ) : (
@@ -2099,7 +2121,7 @@ export function TimeBillingCollectionPage() {
                     </div>
                     <div className="flex items-center gap-2">
                       <p className="text-sm font-semibold text-[var(--text)]">{formatMoney(payment.amount)}</p>
-                      <Button size="sm" variant="outline" onClick={() => void handleDeletePayment(payment.id)}>
+                      <Button size="sm" variant="outline" onClick={() => setDeleting({ title: 'Tahsilat kaydını sil', details: [['Tahsilat no', payment.paymentNo], ['Açıklama', payment.note], ['Tarih', formatDate(payment.paymentDate)], ['Tutar', formatMoney(payment.amount)]], run: () => handleDeletePayment(payment.id) })}>
                         <Trash2 className="h-3.5 w-3.5" />
                       </Button>
                     </div>
@@ -2145,7 +2167,7 @@ export function TimeBillingCollectionPage() {
                               await navigator.clipboard.writeText(link.url ?? '');
                               notify('Ödeme linki kopyalandı.');
                             } catch {
-                              notify('Link kopyalanamadi.', 'error');
+                              notify('Link kopyalanamadı.', 'error');
                             }
                           }}
                         >
@@ -2284,7 +2306,7 @@ export function TimeBillingCollectionPage() {
                       <Badge variant={retainer.status === 'exhausted' ? 'warning' : 'success'}>{retainer.status}</Badge>
                     </div>
                     <p className="mt-2 text-xs text-[var(--secondary)]">
-                      Toplam: {formatMoney(retainer.amount)} | Kullanilan: {formatMoney(retainer.usedAmount)} | Kalan:{' '}
+                      Toplam: {formatMoney(retainer.amount)} | Kullanılan: {formatMoney(retainer.usedAmount)} | Kalan:{' '}
                       {formatMoney(retainer.remainingAmount)}
                     </p>
                   </div>
@@ -2333,19 +2355,19 @@ export function TimeBillingCollectionPage() {
             </div>
             <Button onClick={() => void handleSaveTaxConfig()} disabled={busy}>
               <Scale className="h-4 w-4" />
-              Vergi Ayarlarini Kaydet
+              Vergi Ayarlarını Kaydet
             </Button>
 
             <div className="grid gap-3 sm:grid-cols-2">
               <MetricCard
                 label="Net KDV Pozisyonu"
                 value={formatMoney(overview?.tax.netVatPosition ?? 0)}
-                detail={`Cikacak KDV ${formatMoney(overview?.tax.outputVat ?? 0)}`}
+                detail={`Çıkacak KDV ${formatMoney(overview?.tax.outputVat ?? 0)}`}
                 icon={Scale}
                 tone="orange"
               />
               <MetricCard
-                label="Vergi Sonrasi Net Kar"
+                label="Vergi Sonrası Net Kâr"
                 value={formatMoney(overview?.tax.netProfitAfterTax ?? 0)}
                 detail={`Tahmini gelir vergisi ${formatMoney(overview?.tax.estimatedIncomeTax ?? 0)}`}
                 icon={PieChart}
@@ -2354,7 +2376,7 @@ export function TimeBillingCollectionPage() {
             </div>
 
             <div className="space-y-3 rounded-xl border border-[var(--main-border,var(--border))] p-3">
-              <p className="text-sm font-semibold text-[var(--text)]">Donemsel Vergi Ozeti Uret</p>
+              <p className="text-sm font-semibold text-[var(--text)]">Dönemsel Vergi Özeti Üret</p>
               <div className="grid gap-3 md:grid-cols-3">
                 <select
                   value={taxSummaryForm.periodType}
@@ -2379,7 +2401,7 @@ export function TimeBillingCollectionPage() {
                 />
               </div>
               <Button onClick={() => void handleCreateTaxSummary()} disabled={busy}>
-                Vergi Ozeti Uret
+                Vergi Özeti Üret
               </Button>
             </div>
           </CardContent>
@@ -2402,7 +2424,7 @@ export function TimeBillingCollectionPage() {
                       <th className="px-3 py-2">Gelir</th>
                       <th className="px-3 py-2">Gider</th>
                       <th className="px-3 py-2">Emek Maliyeti</th>
-                      <th className="px-3 py-2">Net Kar</th>
+                      <th className="px-3 py-2">Net Kâr</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -2433,13 +2455,13 @@ export function TimeBillingCollectionPage() {
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-2">
-              <p className="text-sm font-medium text-[var(--text)]">Gecikmis Alacaklar</p>
+              <p className="text-sm font-medium text-[var(--text)]">Gecikmiş Alacaklar</p>
               {overview?.riskyReceivables.length ? (
                 overview.riskyReceivables.map((row) => (
                   <div key={row.invoiceId} className="rounded-lg border px-3 py-2">
                     <div className="flex items-center justify-between gap-2">
                       <p className="text-sm font-medium text-[var(--text)]">{row.invoiceNo}</p>
-                      <Badge variant="critical">{row.delayDays} gun gecikme</Badge>
+                      <Badge variant="critical">{row.delayDays} gün gecikme</Badge>
                     </div>
                     <p className="text-xs text-[var(--secondary)]">
                       {row.clientName ?? 'Müvekkil yok'} - Açık bakiye {formatMoney(row.amountDue)}
@@ -2447,12 +2469,12 @@ export function TimeBillingCollectionPage() {
                   </div>
                 ))
               ) : (
-                <p className="text-sm text-[var(--secondary)]">Gecikmis alacak yok.</p>
+                <p className="text-sm text-[var(--secondary)]">Gecikmiş alacak yok.</p>
               )}
             </div>
 
             <div className="space-y-2">
-              <p className="text-sm font-medium text-[var(--text)]">Vergi Ozetleri</p>
+              <p className="text-sm font-medium text-[var(--text)]">Vergi Özetleri</p>
               {taxSummaries.length ? (
                 taxSummaries.slice(0, 6).map((summary) => (
                   <div key={summary.id} className="rounded-lg border px-3 py-2">
@@ -2468,7 +2490,7 @@ export function TimeBillingCollectionPage() {
                   </div>
                 ))
               ) : (
-                <p className="text-sm text-[var(--secondary)]">Vergi özeti henüz uretilmedi.</p>
+                <p className="text-sm text-[var(--secondary)]">Vergi özeti henüz üretilmedi.</p>
               )}
             </div>
           </CardContent>

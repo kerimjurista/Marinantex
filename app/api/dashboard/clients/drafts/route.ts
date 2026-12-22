@@ -94,12 +94,12 @@ export async function GET(request: Request) {
       limit: url.searchParams.get('limit') ?? undefined,
     });
     if (!parsedQuery.success) {
-      return Response.json({ error: 'Gecersiz draft sorgusu.' }, { status: 400 });
+      return Response.json({ error: 'Geçersiz draft sorgusu.' }, { status: 400 });
     }
 
     const bureauId = await resolveBureauId(access.userId);
     if (!bureauId) {
-      return Response.json({ error: 'Buro baglami bulunamadi.' }, { status: 401 });
+      return Response.json({ error: 'Büro bağlamı bulunamadı.' }, { status: 401 });
     }
 
     const admin = createAdminClient();
@@ -121,7 +121,7 @@ export async function GET(request: Request) {
 
     const { data: draftsData, error: draftsError } = await draftQuery;
     if (draftsError) {
-      return Response.json({ error: 'Muvekkil taslaklari okunamadi.' }, { status: 500 });
+      return Response.json({ error: 'Müvekkil taslakları okunamadı.' }, { status: 500 });
     }
 
     const draftRows = (draftsData ?? []) as ClientDraftRow[];
@@ -142,16 +142,16 @@ export async function GET(request: Request) {
     ]);
 
     if (ownerResult.error || clientResult.error || caseResult.error) {
-      return Response.json({ error: 'Taslak iliski verileri okunamadi.' }, { status: 500 });
+      return Response.json({ error: 'Taslak ilişki verileri okunamadı.' }, { status: 500 });
     }
 
     const ownerNameById = new Map<string, string>();
     for (const item of ownerResult.data ?? []) {
-      ownerNameById.set(item.id, item.full_name ?? 'Ofis Kullanici');
+      ownerNameById.set(item.id, item.full_name ?? 'Ofis Kullanıcısı');
     }
     const clientNameById = new Map<string, string>();
     for (const item of clientResult.data ?? []) {
-      clientNameById.set(item.id, item.full_name ?? 'Muvekkil');
+      clientNameById.set(item.id, item.full_name ?? 'Müvekkil');
     }
     const caseTitleById = new Map<string, string>();
     for (const item of caseResult.data ?? []) {
@@ -172,7 +172,7 @@ export async function GET(request: Request) {
       summary,
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Muvekkil taslaklari alinmadi.';
+    const message = error instanceof Error ? error.message : 'Müvekkil taslakları alınamadı.';
     return Response.json({ error: message }, { status: 500 });
   }
 }
@@ -186,19 +186,19 @@ export async function PATCH(request: Request) {
 
     const parsed = updateSchema.safeParse(await request.json());
     if (!parsed.success) {
-      return Response.json({ error: 'Gecersiz draft guncelleme payload.' }, { status: 400 });
+      return Response.json({ error: 'Geçersiz draft güncelleme payload.' }, { status: 400 });
     }
 
     if (parsed.data.status === 'approved' && access.role !== 'lawyer') {
       return Response.json(
-        { error: 'Muvekkil taslagini sadece avukat role sahip kullanici onaylayabilir.' },
+        { error: 'Müvekkil taslağını sadece avukat role sahip kullanıcı onaylayabilir.' },
         { status: 403 },
       );
     }
 
     const bureauId = await resolveBureauId(access.userId);
     if (!bureauId) {
-      return Response.json({ error: 'Buro baglami bulunamadi.' }, { status: 401 });
+      return Response.json({ error: 'Büro bağlamı bulunamadı.' }, { status: 401 });
     }
 
     const admin = createAdminClient();
@@ -209,13 +209,13 @@ export async function PATCH(request: Request) {
       .maybeSingle();
 
     if (existingError) {
-      return Response.json({ error: 'Taslak bulunamadi.' }, { status: 404 });
+      return Response.json({ error: 'Taslak bulunamadı.' }, { status: 404 });
     }
     if (!existingDraft || existingDraft.bureau_id !== bureauId) {
-      return Response.json({ error: 'Taslak bulunamadi veya bu buroya ait degil.' }, { status: 404 });
+      return Response.json({ error: 'Taslak bulunamadı veya bu büroya ait değil.' }, { status: 404 });
     }
     if (access.role !== 'lawyer' && existingDraft.user_id !== access.userId) {
-      return Response.json({ error: 'Bu taslagi guncelleme yetkiniz yok.' }, { status: 403 });
+      return Response.json({ error: 'Bu taslağı güncelleme yetkiniz yok.' }, { status: 403 });
     }
 
     const nowIso = new Date().toISOString();
@@ -254,7 +254,7 @@ export async function PATCH(request: Request) {
       .single();
 
     if (updateError || !updatedDraft) {
-      return Response.json({ error: 'Taslak durumu guncellenemedi.' }, { status: 500 });
+      return Response.json({ error: 'Taslak durumu güncellenemedi.' }, { status: 500 });
     }
 
     return Response.json({
@@ -265,7 +265,7 @@ export async function PATCH(request: Request) {
       },
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Taslak guncellenemedi.';
+    const message = error instanceof Error ? error.message : 'Taslak güncellenemedi.';
     return Response.json({ error: message }, { status: 500 });
   }
 }

@@ -198,7 +198,7 @@ export async function middleware(request: NextRequest) {
 
     if (isApiRoute(pathname)) {
       return withSecurityHeaders(
-        NextResponse.json({ error: 'Profil bulunamadi.', error_code: 'PROFILE_REQUIRED' }, { status: 401 }),
+        NextResponse.json({ error: 'Profil bulunamadı.', error_code: 'PROFILE_REQUIRED' }, { status: 401 }),
       );
     }
 

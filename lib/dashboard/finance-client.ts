@@ -32,7 +32,7 @@ async function apiRequest<T>(path: string, options: RequestOptions = {}): Promis
 
   const payload = (await response.json().catch(() => ({}))) as { error?: string } & T;
   if (!response.ok) {
-    throw new Error(payload.error || 'API istegi basarisiz.');
+    throw new Error(payload.error || 'API isteği başarısız.');
   }
 
   return payload;

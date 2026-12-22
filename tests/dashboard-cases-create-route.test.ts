@@ -45,7 +45,7 @@ describe('/api/dashboard/cases/create scope checks', () => {
     const payload = (await response.json()) as { error?: string };
 
     expect(response.status).toBe(403);
-    expect(payload.error).toBe('Büro kapsamı doğrulanamadi.');
+    expect(payload.error).toBe('Büro kapsamı doğrulanamadı.');
   });
 
   it('POST returns 403 when bureau scope cannot be resolved', async () => {
@@ -72,6 +72,6 @@ describe('/api/dashboard/cases/create scope checks', () => {
     const payload = (await response.json()) as { error?: string };
 
     expect(response.status).toBe(403);
-    expect(payload.error).toBe('Büro kapsamı doğrulanamadi.');
+    expect(payload.error).toBe('Büro kapsamı doğrulanamadı.');
   });
 });

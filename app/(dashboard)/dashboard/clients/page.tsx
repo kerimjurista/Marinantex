@@ -266,7 +266,7 @@ export default function ClientsPage() {
         status === 'approved'
           ? 'Avukat taslağı onayladı.'
           : status === 'archived'
-            ? 'Taslak arsivlendi.'
+            ? 'Taslak arşivlendi.'
             : 'Taslak yeniden düzenleme moduna alındı.',
       );
       await refetchDrafts();
@@ -453,13 +453,12 @@ export default function ClientsPage() {
                   setActionMessage(null);
                   setInviteUrl(null);
                 }}
-                className="group h-12 w-full justify-between rounded-xl border border-blue-700 bg-gradient-to-r from-blue-600 to-blue-700 px-4 text-sm font-semibold text-white shadow-sm transition hover:from-blue-700 hover:to-blue-800"
+                className="h-12 w-full justify-center rounded-xl border border-blue-700 bg-gradient-to-r from-blue-600 to-blue-700 px-4 text-sm font-semibold text-white shadow-sm transition hover:from-blue-700 hover:to-blue-800"
               >
                 <span className="inline-flex items-center gap-2">
                   <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-white/20 text-sm font-bold">+</span>
                   Yeni Müvekkil Ekle
                 </span>
-                <span className="text-white/70 transition group-hover:translate-x-0.5">→</span>
               </Button>
             </div>
           </div>
@@ -561,7 +560,7 @@ export default function ClientsPage() {
                             </div>
                           </td>
                           <td className="px-4 py-3">
-                            <div className="flex flex-col gap-1">
+                            <div className="flex flex-col items-start gap-1">
                               <Badge variant={item.status === 'invited' ? 'orange' : item.status === 'inactive' ? 'muted' : 'blue'}>
                                 {item.status === 'invited' ? 'Davet Gönderildi' : item.status === 'inactive' ? 'Pasif' : 'Aktif müvekkil'}
                               </Badge>
@@ -582,7 +581,7 @@ export default function ClientsPage() {
                   <span>
                     Gösterilen: {paginatedClients.length} / {filteredClients.length}
                   </span>
-                  <div className="flex items-center gap-2">
+                  {totalClientPages > 1 ? <div className="flex items-center gap-2">
                     <Button
                       type="button"
                       size="sm"
@@ -604,7 +603,7 @@ export default function ClientsPage() {
                     >
                       Sonraki
                     </Button>
-                  </div>
+                  </div> : null}
                 </div>
               ) : null}
               {invites.length>0&&<details className="rounded-lg border p-3"><summary className="cursor-pointer font-semibold">Müvekkil davetleri · {invites.length}</summary>
@@ -640,9 +639,9 @@ export default function ClientsPage() {
                               {invite.phone && invite.partyType ? ' - ' : null}
                               {invite.partyType
                                 ? invite.partyType === 'plaintiff'
-                                  ? 'Davaci'
+                                  ? 'Davacı'
                                   : invite.partyType === 'defendant'
-                                    ? 'Davali'
+                                    ? 'Davalı'
                                     : 'Danışan'
                                 : null}
                             </p>
@@ -721,7 +720,7 @@ export default function ClientsPage() {
                           <div>
                             <p className="font-medium text-slate-900">{draft.title ?? 'Müvekkil Taslağı'}</p>
                             <p className="text-slate-600">
-                              {draft.clientName ?? 'Müvekkil baglanmamis'}{' '}
+                              {draft.clientName ?? 'Müvekkil bağlanmamış'}{' '}
                               {draft.caseTitle ? ` - ${draft.caseTitle}` : ''}
                             </p>
                           </div>
@@ -784,7 +783,7 @@ export default function ClientsPage() {
                               disabled={isUpdatingDraftId === draft.id}
                               onClick={() => updateDraftStatus(draft.id, 'archived')}
                             >
-                              Arsivle
+                              Arşivle
                             </Button>
                           )}
                         </div>
@@ -1023,7 +1022,7 @@ export default function ClientsPage() {
             <div className="mt-3 space-y-3">
               <div>
                 <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Case ID (opsiyonel)</label>
-                <Input value={messageCaseId} onChange={(event) => setMessageCaseId(event.target.value)} placeholder="Orn: 07992d5c-b38d..." />
+                <Input value={messageCaseId} onChange={(event) => setMessageCaseId(event.target.value)} placeholder="Örn: 07992d5c-b38d..." />
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Mesaj</label>

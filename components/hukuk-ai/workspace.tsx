@@ -1,5 +1,6 @@
 'use client';
 import {WorkspaceDialog} from '@/components/ui/workspace-dialog';
+import {ConfirmDialog} from '@/components/ui/confirm-dialog';
 import {threadTitle} from '@/lib/hukuk-ai/guard';
 import {legalContext} from '@/lib/hukuk-ai/laws';
 import {historyLabels} from '@/lib/hukuk-ai/local-tools';
@@ -242,6 +243,7 @@ export function Workspace({
     else feed.current?.scrollTo(0, 0);
   }
   const [pendingChange,setPendingChange]=useState<{t:Thread;op:string}|null>(null);
+  const [asking,setAsking]=useState<{t:Thread;op:string}|null>(null);
   const [negative,setNegative]=useState('');
   const [leaving,leave]=useState('');
   const [leaveNote,setLeaveNote]=useState('');
@@ -436,7 +438,7 @@ export function Workspace({
   async function change(t: Thread, op: string, confirmed=false) {
     if (locked&&!confirmed) return;
     if(!confirmed && ['archive','delete'].includes(op)){
-      if(confirm(op==='delete'?'Sohbet ve ekleri kalıcı olarak silinsin mi?':t.archived?'Arşivden çıkarılsın mı?':'Sohbet arşivlensin mi?'))setPendingChange({t,op});
+      setAsking({t,op});
       return;
     }
     const changes: Record<string, unknown> = {};
@@ -737,6 +739,12 @@ export function Workspace({
         />
       )}
       {pdfText !== null && <PdfEditor initial={pdfText} close={() => setPdfText(null)} />}
+      {asking && <ConfirmDialog title={asking.op==='delete'?'Sohbeti sil':asking.t.archived?'Arşivden çıkar':'Sohbeti arşivle'}
+        action={asking.op==='delete'?'Sil':asking.t.archived?'Arşivden çıkar':'Arşivle'} destructive={asking.op==='delete'}
+        cancel={()=>setAsking(null)} confirm={()=>{setPendingChange(asking);setAsking(null)}}>
+        <p className="break-words font-medium">{asking.t.title}</p>
+        <p>{asking.op==='delete'?'Sohbet ve ekleri kalıcı olarak silinsin mi?':asking.t.archived?'Arşivden çıkarılsın mı?':'Sohbet arşivlensin mi?'}</p>
+      </ConfirmDialog>}
       {pendingChange && <div role="status" className="flex justify-between p-3">İşlem 6 saniye sonra uygulanacak.<button type="button" onClick={()=>setPendingChange(null)}>Geri al</button></div>}
       <header className="hai-bar">
         {!visitor && (

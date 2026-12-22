@@ -55,7 +55,7 @@ export async function GET(request: Request) {
   if (!rateLimit.allowed) {
     return errorJson(
       429,
-      'Oneri limiti asildi. Lutfen daha sonra tekrar deneyin.',
+      'Öneri limiti aşıldı. Lütfen daha sonra tekrar deneyin.',
       correlationId,
       { code: 'RATE_LIMIT_EXCEEDED' },
       rateLimit,
@@ -65,7 +65,7 @@ export async function GET(request: Request) {
   if (!backendMode) {
     return errorJson(
       500,
-      'SEARCH_BACKEND_MODE yalnizca mock veya live olabilir.',
+      'SEARCH_BACKEND_MODE yalnızca mock veya live olabilir.',
       correlationId,
       { code: 'SEARCH_MODE_MISCONFIGURED' },
       rateLimit,
@@ -75,7 +75,7 @@ export async function GET(request: Request) {
   if (isProduction && backendMode !== 'live') {
     return errorJson(
       503,
-      'Uretim ortaminda mock suggest devre disi; yalnizca canli arama kullanilabilir.',
+      'Üretim ortamında mock suggest devre dışı; yalnızca canlı arama kullanılabilir.',
       correlationId,
       { code: 'PRODUCTION_REQUIRES_LIVE_SEARCH' },
       rateLimit,
@@ -85,7 +85,7 @@ export async function GET(request: Request) {
   if (requireLive && backendMode !== 'live') {
     return errorJson(
       503,
-      'Bu ortamda canli arama zorunlu; mock suggest kapali.',
+      'Bu ortamda canlı arama zorunlu; mock suggest kapalı.',
       correlationId,
       { code: 'LIVE_SEARCH_REQUIRED' },
       rateLimit,
@@ -95,7 +95,7 @@ export async function GET(request: Request) {
   if (backendMode === 'mock' && !allowMock) {
     return errorJson(
       503,
-      'Mock suggest bu ortamda kapali. Acmak icin SEARCH_ALLOW_MOCK=true ayarlayin.',
+      'Mock suggest bu ortamda kapalı. Açmak için SEARCH_ALLOW_MOCK=true ayarlayın.',
       correlationId,
       { code: 'MOCK_SEARCH_DISABLED' },
       rateLimit,
@@ -109,7 +109,7 @@ export async function GET(request: Request) {
   if (q.length < 2) {
     return errorJson(
       422,
-      'q parametresi en az 2 karakter olmali.',
+      'q parametresi en az 2 karakter olmalı.',
       correlationId,
       { code: 'QUERY_TOO_SHORT' },
       rateLimit,
@@ -119,7 +119,7 @@ export async function GET(request: Request) {
   if (tab && !isSearchTab(tab)) {
     return errorJson(
       400,
-      'tab parametresi gecersiz.',
+      'tab parametresi geçersiz.',
       correlationId,
       { code: 'INVALID_TAB' },
       rateLimit,

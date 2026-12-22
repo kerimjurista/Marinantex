@@ -16,7 +16,7 @@ export async function GET(_: Request, context: RouteContext) {
   if (!id || id.length > 120) {
     return errorJson(
       400,
-      'id parametresi gecersiz.',
+      'id parametresi geçersiz.',
       correlationId,
       { code: 'INVALID_DOCUMENT_ID' },
     );
@@ -26,7 +26,7 @@ export async function GET(_: Request, context: RouteContext) {
   if (!item) {
     return errorJson(
       404,
-      'Dokuman bulunamadi.',
+      'Doküman bulunamadı.',
       correlationId,
       { code: 'DOCUMENT_NOT_FOUND' },
     );

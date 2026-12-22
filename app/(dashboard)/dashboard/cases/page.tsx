@@ -650,7 +650,7 @@ function CasesPageContent() {
           ? `${payload.createdCount ?? selectedCaseIds.length} dosya için görev oluşturuldu.`
           : 'Dosya için görev oluşturuldu.'
       );
-      setActionLink({ href: '/dashboard/tasks', label: 'Görevler sayfasina git' });
+      setActionLink({ href: '/dashboard/tasks', label: 'Görevler sayfasına git' });
       setTaskModal(null);
       resetTaskDraft({ assigneeId: getPreferredTaskAssigneeId(), mode: 'quick' });
       if (taskModal.mode === 'bulk') {

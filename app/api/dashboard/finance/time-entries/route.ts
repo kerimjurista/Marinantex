@@ -42,7 +42,7 @@ const updateSchema = createSchema
     id: z.string().uuid(),
   })
   .refine((payload) => Object.keys(payload).length > 1, {
-    message: 'Guncellenecek en az bir alan gereklidir.',
+    message: 'Güncellenecek en az bir alan gereklidir.',
   });
 
 const deleteSchema = z.object({
@@ -82,7 +82,7 @@ function computeAmounts(input: {
 async function ensureTableAvailable(admin: ReturnType<typeof createAdminClient>) {
   const probe = await admin.from('finance_time_entries').select('id').limit(1);
   if (probe.error?.code === '42P01') {
-    throw new Error('Finance tablolari hazir degil. rag_v2_step33_finance_ops_core.sql migrationini calistirin.');
+    throw new Error('Finance tabloları hazır değil. rag_v2_step33_finance_ops_core.sql migrationını çalıştırın.');
   }
 }
 
@@ -142,7 +142,7 @@ export async function GET(request: Request) {
     });
 
     if (!parsed.success) {
-      return Response.json({ error: 'Gecersiz filtre parametreleri.' }, { status: 400 });
+      return Response.json({ error: 'Geçersiz filtre parametreleri.' }, { status: 400 });
     }
 
     const scope = buildAccessContext({
@@ -179,7 +179,7 @@ export async function GET(request: Request) {
 
     const result = await query;
     if (result.error) {
-      return Response.json({ error: 'Sure kayitlari alinamadi.' }, { status: 500 });
+      return Response.json({ error: 'Süre kayıtları alınamadı.' }, { status: 500 });
     }
 
     const rows = (result.data ?? []) as Array<Record<string, unknown>>;
@@ -199,7 +199,7 @@ export async function GET(request: Request) {
     const payload: FinanceListResponse<FinanceTimeEntry> = { items };
     return Response.json(payload);
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Sure kaydi servis hatasi.';
+    const message = error instanceof Error ? error.message : 'Süre kaydı servis hatası.';
     return Response.json({ error: message }, { status: 500 });
   }
 }
@@ -213,7 +213,7 @@ export async function POST(request: Request) {
   try {
     const payload = createSchema.safeParse(await request.json());
     if (!payload.success) {
-      return Response.json({ error: 'Gecersiz sure kaydi verisi.' }, { status: 400 });
+      return Response.json({ error: 'Geçersiz süre kaydı verisi.' }, { status: 400 });
     }
 
     const admin = createAdminClient();
@@ -267,12 +267,12 @@ export async function POST(request: Request) {
       .single();
 
     if (insertResult.error || !insertResult.data) {
-      return Response.json({ error: 'Sure kaydi olusturulamadi.' }, { status: 500 });
+      return Response.json({ error: 'Süre kaydı oluşturulamadı.' }, { status: 500 });
     }
 
     return Response.json({ item: mapTimeEntryRow(insertResult.data as Record<string, unknown>) }, { status: 201 });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Sure kaydi servis hatasi.';
+    const message = error instanceof Error ? error.message : 'Süre kaydı servis hatası.';
     return Response.json({ error: message }, { status: 500 });
   }
 }
@@ -286,7 +286,7 @@ export async function PATCH(request: Request) {
   try {
     const payload = updateSchema.safeParse(await request.json());
     if (!payload.success) {
-      return Response.json({ error: 'Gecersiz guncelleme verisi.' }, { status: 400 });
+      return Response.json({ error: 'Geçersiz güncelleme verisi.' }, { status: 400 });
     }
 
     const admin = createAdminClient();
@@ -303,7 +303,7 @@ export async function PATCH(request: Request) {
       .maybeSingle();
 
     if (currentResult.error || !currentResult.data) {
-      return Response.json({ error: 'Sure kaydi bulunamadi.' }, { status: 404 });
+      return Response.json({ error: 'Süre kaydı bulunamadı.' }, { status: 404 });
     }
 
     const next = {
@@ -367,12 +367,12 @@ export async function PATCH(request: Request) {
       .single();
 
     if (updateResult.error || !updateResult.data) {
-      return Response.json({ error: 'Sure kaydi guncellenemedi.' }, { status: 500 });
+      return Response.json({ error: 'Süre kaydı güncellenemedi.' }, { status: 500 });
     }
 
     return Response.json({ item: mapTimeEntryRow(updateResult.data as Record<string, unknown>) });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Sure kaydi guncellenemedi.';
+    const message = error instanceof Error ? error.message : 'Süre kaydı güncellenemedi.';
     return Response.json({ error: message }, { status: 500 });
   }
 }
@@ -386,7 +386,7 @@ export async function DELETE(request: Request) {
   try {
     const payload = deleteSchema.safeParse(await request.json());
     if (!payload.success) {
-      return Response.json({ error: 'Gecersiz silme istegi.' }, { status: 400 });
+      return Response.json({ error: 'Geçersiz silme isteği.' }, { status: 400 });
     }
 
     const admin = createAdminClient();
@@ -402,12 +402,12 @@ export async function DELETE(request: Request) {
       .maybeSingle();
 
     if (deleteResult.error || !deleteResult.data) {
-      return Response.json({ error: 'Sure kaydi silinemedi.' }, { status: 404 });
+      return Response.json({ error: 'Süre kaydı silinemedi.' }, { status: 404 });
     }
 
     return Response.json({ success: true });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Sure kaydi silinemedi.';
+    const message = error instanceof Error ? error.message : 'Süre kaydı silinemedi.';
     return Response.json({ error: message }, { status: 500 });
   }
 }

@@ -39,7 +39,7 @@ async function attemptEmailDelivery(input: {
   if (!webhook) {
     return {
       ok: false,
-      reason: 'E-posta kanali tanimli degil (CLIENT_EMAIL_WEBHOOK_URL yok).',
+      reason: 'E-posta kanalı tanımlı değil (CLIENT_EMAIL_WEBHOOK_URL yok).',
     } as const;
   }
 
@@ -60,7 +60,7 @@ async function attemptEmailDelivery(input: {
       const errorText = await response.text();
       return {
         ok: false,
-        reason: errorText.slice(0, 240) || 'E-posta servisi hata dondurdu.',
+        reason: errorText.slice(0, 240) || 'E-posta servisi hata döndürdü.',
       } as const;
     }
 
@@ -68,7 +68,7 @@ async function attemptEmailDelivery(input: {
   } catch (error) {
     return {
       ok: false,
-      reason: error instanceof Error ? error.message : 'E-posta istegi basarisiz oldu.',
+      reason: error instanceof Error ? error.message : 'E-posta isteği başarısız oldu.',
     } as const;
   }
 }
@@ -100,7 +100,7 @@ export async function GET(
   });
 
   if (!allowed) {
-    return Response.json({ error: 'Bu müvekkilin mesajlarini görüntüleme yetkiniz yok.' }, { status: 403 });
+    return Response.json({ error: 'Bu müvekkilin mesajlarını görüntüleme yetkiniz yok.' }, { status: 403 });
   }
 
   const clientCheck = await admin
@@ -111,7 +111,7 @@ export async function GET(
     .maybeSingle();
 
   if (clientCheck.error || !clientCheck.data) {
-    return Response.json({ error: 'Müvekkil bulunamadi.' }, { status: 404 });
+    return Response.json({ error: 'Müvekkil bulunamadı.' }, { status: 404 });
   }
 
   const messagesResult = await admin
@@ -123,7 +123,7 @@ export async function GET(
     .limit(200);
 
   if (messagesResult.error) {
-    return Response.json({ error: 'Mesaj geçmisi alinamadi.' }, { status: 500 });
+    return Response.json({ error: 'Mesaj geçmişi alınamadı.' }, { status: 500 });
   }
 
   const messages = messagesResult.data ?? [];
@@ -137,7 +137,7 @@ export async function GET(
     : { data: [], error: null };
 
   if (deliveriesResult.error) {
-    return Response.json({ error: 'Mesaj teslim kayitlari alinamadi.' }, { status: 500 });
+    return Response.json({ error: 'Mesaj teslim kayıtları alınamadı.' }, { status: 500 });
   }
 
   const deliveriesByMessageId = new Map<string, Array<{
@@ -233,7 +233,7 @@ export async function POST(
     let caseLinkedToClient = (clientCaseLinkResult.data ?? []).length > 0;
 
     if (clientCaseLinkResult.error && clientCaseLinkResult.error.code !== '42P01') {
-      return Response.json({ error: 'Dosya-müvekkil iliskisi dogrulanamadi.' }, { status: 500 });
+      return Response.json({ error: 'Dosya-müvekkil ilişkisi doğrulanamadı.' }, { status: 500 });
     }
 
     if (!caseLinkedToClient && clientCaseLinkResult.error?.code === '42P01') {
@@ -245,7 +245,7 @@ export async function POST(
         .maybeSingle<{ profile_id: string | null }>();
 
       if (legacyClientResult.error) {
-        return Response.json({ error: 'Dosya-müvekkil iliskisi dogrulanamadi.' }, { status: 500 });
+        return Response.json({ error: 'Dosya-müvekkil ilişkisi doğrulanamadı.' }, { status: 500 });
       }
 
       if (legacyClientResult.data?.profile_id) {
@@ -257,7 +257,7 @@ export async function POST(
           .limit(1);
 
         if (legacyCaseResult.error) {
-          return Response.json({ error: 'Dosya-müvekkil iliskisi dogrulanamadi.' }, { status: 500 });
+          return Response.json({ error: 'Dosya-müvekkil ilişkisi doğrulanamadı.' }, { status: 500 });
         }
 
         caseLinkedToClient = (legacyCaseResult.data ?? []).length > 0;
@@ -265,7 +265,7 @@ export async function POST(
     }
 
     if (!caseLinkedToClient) {
-      return Response.json({ error: 'Secilen dosya bu müvekkil ile iliskili degil.' }, { status: 400 });
+      return Response.json({ error: 'Seçilen dosya bu müvekkil ile ilişkili değil.' }, { status: 400 });
     }
   }
 
@@ -288,7 +288,7 @@ export async function POST(
     .single();
 
   if (messageInsert.error || !messageInsert.data) {
-    return Response.json({ error: 'Mesaj olusturulamadi.' }, { status: 500 });
+    return Response.json({ error: 'Mesaj oluşturulamadı.' }, { status: 500 });
   }
 
   const message = messageInsert.data;
@@ -310,11 +310,11 @@ export async function POST(
   if (payload.sendEmailAlso) {
     if (!clientEmail) {
       emailDeliveryStatus = 'failed';
-      emailDeliveryError = 'Müvekkil e-posta adresi bulunamadi.';
+      emailDeliveryError = 'Müvekkil e-posta adresi bulunamadı.';
     } else {
       const emailResult = await attemptEmailDelivery({
         to: clientEmail,
-        subject: payload.subject?.trim() || 'Ofis Mesaji',
+        subject: payload.subject?.trim() || 'Ofis Mesajı',
         body: payload.body,
         messageId: message.id,
         clientId,

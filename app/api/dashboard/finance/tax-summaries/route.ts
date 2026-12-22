@@ -32,13 +32,13 @@ async function ensureTablesAvailable(admin: ReturnType<typeof createAdminClient>
     expenseProbe.error?.code === '42P01' ||
     timeProbe.error?.code === '42P01'
   ) {
-    throw new Error('Finance tablolari hazir degil. rag_v2_step33_finance_ops_core.sql migrationini calistirin.');
+    throw new Error('Finance tabloları hazır değil. rag_v2_step33_finance_ops_core.sql migrationını çalıştırın.');
   }
 }
 
 function normalizePeriod(payload: z.infer<typeof createSchema>) {
   if (payload.periodStart > payload.periodEnd) {
-    throw new Error('Donem baslangici donem bitisinden sonra olamaz.');
+    throw new Error('Dönem başlangıcı dönem bitişinden sonra olamaz.');
   }
 
   return {
@@ -90,7 +90,7 @@ async function computeAndPersistSummary(
   ]);
 
   if (invoicesResult.error || expensesResult.error || timeEntriesResult.error) {
-    throw new Error('Vergi ozeti icin gerekli veriler hesaplanamadi.');
+    throw new Error('Vergi özeti için gerekli veriler hesaplanamadı.');
   }
 
   const outputVat = ((invoicesResult.data ?? []) as Array<{ vat_total: number }>).reduce(
@@ -169,7 +169,7 @@ async function computeAndPersistSummary(
     .single();
 
   if (upsertResult.error || !upsertResult.data) {
-    throw new Error('Vergi ozeti kaydedilemedi.');
+    throw new Error('Vergi özeti kaydedilemedi.');
   }
 
   return mapTaxSummaryRow(upsertResult.data as Record<string, unknown>);
@@ -193,7 +193,7 @@ export async function GET(request: Request) {
     });
 
     if (!parsed.success) {
-      return Response.json({ error: 'Gecersiz filtre parametreleri.' }, { status: 400 });
+      return Response.json({ error: 'Geçersiz filtre parametreleri.' }, { status: 400 });
     }
 
     let query = admin
@@ -217,14 +217,14 @@ export async function GET(request: Request) {
 
     const result = await query;
     if (result.error) {
-      return Response.json({ error: 'Vergi ozetleri alinamadi.' }, { status: 500 });
+      return Response.json({ error: 'Vergi özetleri alınamadı.' }, { status: 500 });
     }
 
     const items: FinanceTaxSummary[] = ((result.data ?? []) as Array<Record<string, unknown>>).map((row) => mapTaxSummaryRow(row));
     const payload: FinanceListResponse<FinanceTaxSummary> = { items };
     return Response.json(payload);
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Vergi ozetleri alinamadi.';
+    const message = error instanceof Error ? error.message : 'Vergi özetleri alınamadı.';
     return Response.json({ error: message }, { status: 500 });
   }
 }
@@ -238,7 +238,7 @@ export async function POST(request: Request) {
   try {
     const payload = createSchema.safeParse(await request.json());
     if (!payload.success) {
-      return Response.json({ error: 'Gecersiz vergi ozet istegi.' }, { status: 400 });
+      return Response.json({ error: 'Geçersiz vergi özet isteği.' }, { status: 400 });
     }
 
     const admin = createAdminClient();
@@ -256,7 +256,7 @@ export async function POST(request: Request) {
 
     return Response.json({ item }, { status: 201 });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Vergi ozeti olusturulamadi.';
+    const message = error instanceof Error ? error.message : 'Vergi özeti oluşturulamadı.';
     return Response.json({ error: message }, { status: 500 });
   }
 }

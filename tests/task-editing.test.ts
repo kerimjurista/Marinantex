@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { PATCH as patchTask } from '../app/api/dashboard/tasks/route';
+import { GET as getTasks, PATCH as patchTask } from '../app/api/dashboard/tasks/route';
 import { DELETE as removeCalendar, GET as getCalendar, PATCH as patchCalendar } from '../app/api/dashboard/calendar/route';
 import { guestSource, sample } from '../components/guest/data';
 import { dateTimeInputTR, dayRecordsLabel, istanbulDate } from '../lib/date';
@@ -38,6 +38,7 @@ function memoryDb(tables: Record<string, Row[]>) {
         insert: (value: Row | Row[]) => ((added = [value].flat().map((row) => ({ id: crypto.randomUUID(), ...row }))), query),
         eq: (key: string, value: unknown) => where((row) => row[key] === value),
         is: (key: string, value: unknown) => where((row) => (row[key] ?? null) === value),
+        or: (list: string) => where((row) => list.split(',').some((part) => row[part.split('.eq.')[0]] === part.split('.eq.')[1])),
         in: (key: string, values: unknown[]) => where((row) => values.includes(row[key])),
         not: (key: string) => where((row) => row[key] != null),
         gte: (key: string, value: string) => where((row) => Date.parse(String(row[key])) >= Date.parse(value)),
@@ -150,11 +151,19 @@ it('refuses calendar changes to a case of another lawyer, also when the case id 
   expect(row).toEqual(before);
 });
 
-it('documents that removing a member task from the calendar clears its date and completes it', async () => {
-  const row = task({ case_id: myCase });
+it.each(['open', 'in_progress'])('keeps a member task %s and lists it undated after removing it from the calendar', async (status) => {
+  const row = task({ case_id: myCase, status, created_at: due });
+  const reminder: Row = { id: 'r1', case_id: myCase, event_type: 'reminder', metadata: { taskId: row.id, reminderType: 'task_due' } };
   tables.office_tasks.push(row);
+  tables.case_timeline_events = [reminder];
+  const before = { ...row };
   expect((await send(removeCalendar, { source: 'task_deadline', itemId: row.id, caseId: myCase })).status).toBe(200);
-  expect(row).toMatchObject({ due_at: null, status: 'done', title: 'Eski başlık' });
+  expect(row).toEqual({ ...before, due_at: null, updated_at: expect.any(String) });
+  // Hatırlatma senkronu ve denetim kaydı aynen çalışır.
+  expect(reminder.deleted_at).toEqual(expect.any(String));
+  expect(tables.app_audit_logs).toEqual([expect.objectContaining({ action: 'calendar_task_removed', entity_id: row.id })]);
+  const list = (await (await getTasks()).json()) as { items: Row[] };
+  expect(list.items).toEqual([expect.objectContaining({ id: row.id, dueAt: null, status })]);
 });
 
 it('finds member calendar records by assignee name', async () => {
