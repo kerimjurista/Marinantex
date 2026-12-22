@@ -7525,7 +7525,7 @@ export default function EditorUnified({
         {editor ? <BubbleMenu editor={editor} tippyOptions={{ duration: 120 }} className="flex gap-1 rounded-lg border border-slate-300 bg-white p-1 shadow-[0_10px_28px_rgba(15,23,42,0.16)]"><Button label={<Bold size={16} aria-hidden />} ariaLabel="Seçimi kalın yap" title="Kalın" onClick={() => editor.chain().focus().toggleBold().run()} active={editor.isActive("bold")} /><Button label={<Italic size={16} aria-hidden />} ariaLabel="Seçimi italik yap" title="İtalik" onClick={() => editor.chain().focus().toggleItalic().run()} active={editor.isActive("italic")} /></BubbleMenu> : null}
         <div
           data-simple-page
-          className="mx-auto flex min-h-[70vh] w-full cursor-text flex-col border border-slate-200 bg-white px-4 py-6 text-slate-900 shadow-md md:px-[min(var(--page-margin),12%)] md:py-16"
+          className="mx-auto flex min-h-[70vh] w-full cursor-text flex-col border border-slate-200 bg-white px-4 py-6 text-slate-900 shadow-md md:px-[min(var(--page-margin),17%)] md:py-16"
           style={pageStyle}
           onMouseDown={(event) => {
             // Metnin altındaki boşluğa tıklayınca da yazılabilsin.
