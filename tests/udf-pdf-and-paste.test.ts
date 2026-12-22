@@ -1,7 +1,7 @@
 import path from "node:path";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { describe, expect, it } from "vitest";
-import { cleanBlockStyle, cleanInlineStyle } from "@/apps/web/lib/editor/clipboard";
+import { cleanBlockStyle, cleanListStyle, cleanInlineStyle } from "@/apps/web/lib/editor/clipboard";
 import { isUdfFileName, sanitizeBaseName, stripUdfExtension } from "@/apps/web/lib/editor/udf";
 import { importUdfArchive } from "@/apps/web/lib/editor/udf/importUdf";
 import { applyLetterhead, buildLetterhead } from "@/apps/web/lib/editor/udf/letterhead";
@@ -70,5 +70,13 @@ describe("UDF dosya adları", () => {
     expect(isUdfFileName("arsiv.zip")).toBe(false);
     expect(stripUdfExtension("dilekce.UDF")).toBe("dilekce");
     expect(stripUdfExtension("dilekce.udf.zip")).toBe("dilekce");
+  });
+
+  it("yapıştırılan listenin harfli ve Roma rakamlı numarasını korur", () => {
+    expect(cleanListStyle("lower-roman")).toEqual({ "list-style-type": "lower-roman" });
+    expect(cleanListStyle(undefined, "A")).toEqual({ "list-style-type": "upper-alpha" });
+    expect(cleanListStyle(undefined, null, "lower-latin")).toEqual({ "list-style-type": "lower-alpha" });
+    expect(cleanListStyle("decimal", "a")).toEqual({});
+    expect(cleanListStyle("url(x)")).toEqual({});
   });
 });

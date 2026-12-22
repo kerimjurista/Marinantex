@@ -7,6 +7,25 @@ const ALIGNMENTS = new Set(["left", "center", "right", "justify"]);
 const BLOCK_ELEMENTS = "p,h1,h2,h3,h4,h5,h6,div,ul,ol,li,table,blockquote,pre,hr";
 const REMOVED_ELEMENTS = "style,script,meta,link,title,xml,iframe,object";
 
+/** Editörün tanıdığı harfli ve Roma rakamlı numaralar; latin adları alpha ile aynıdır. */
+const LIST_STYLES: Record<string, string> = {
+  "lower-alpha": "lower-alpha",
+  "lower-latin": "lower-alpha",
+  "upper-alpha": "upper-alpha",
+  "upper-latin": "upper-alpha",
+  "lower-roman": "lower-roman",
+  "upper-roman": "upper-roman",
+};
+/** <ol type="a"> yazımının karşılığı; büyük ve küçük harf farklıdır. */
+const LIST_TYPES: Record<string, string> = { a: "lower-alpha", A: "upper-alpha", i: "lower-roman", I: "upper-roman" };
+
+/** Google Dokümanlar numara biçimini listeye değil maddelerine yazar. */
+export function cleanListStyle(listStyle?: string, type?: string | null, itemStyle?: string): Record<string, string> {
+  const own = listStyle?.trim().toLowerCase();
+  const value = own ? LIST_STYLES[own] : LIST_TYPES[type ?? ""] ?? LIST_STYLES[itemStyle?.trim().toLowerCase() ?? ""];
+  return value ? { "list-style-type": value } : {};
+}
+
 /** Bir öğenin yalnızca editörün taşıyabildiği biçimlerini bırakır. */
 export function cleanBlockStyle(style: Record<string, string>): Record<string, string> {
   const output: Record<string, string> = {};
@@ -133,6 +152,9 @@ export function cleanPastedHtml(html: string): string {
     if (/^(p|h[1-6]|div|li)$/.test(tag)) {
       moveTextStyleInside(element, cleanInlineStyle(style), doc);
       writeStyle(element, cleanBlockStyle({ ...(align ? { "text-align": align } : {}), ...style }));
+    } else if (tag === "ol") {
+      const item = element.querySelector<HTMLElement>(":scope > li");
+      writeStyle(element, cleanListStyle(style["list-style-type"], element.getAttribute("type"), item?.style.listStyleType));
     } else if (tag !== "img") {
       writeStyle(element, cleanInlineStyle(style));
     }
