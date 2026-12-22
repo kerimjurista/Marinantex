@@ -4,6 +4,7 @@ import { calendarDates,dateTimeInputTR as toDateTimeLocal,formatDateTR } from '@
 import { todayKey, timeZone, istanbulDate } from '@/lib/date';
 import {useGuest,WorkspaceLink} from '@/components/guest/context';
 import { WorkspaceDialog } from '@/components/ui/workspace-dialog';
+import { useFieldErrors } from '@/components/ui/field-errors';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Route } from 'next';
@@ -958,21 +959,19 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
     setEditMessage(null);
   }
 
+  const problems = useFieldErrors();
   async function updateCalendarItem() {
     if (!editingItem) {
       return;
     }
 
-    if (editTitle.trim().length < 3) {
-      setEditMessage('Başlık en az 3 karakter olmalı.');
-      return;
-    }
-
     const scheduledAtIso = toIsoFromDatetimeLocal(editWhen);
-    if (!scheduledAtIso) {
-      setEditMessage('Tarih formatı geçersiz.');
-      return;
-    }
+    if (
+      problems.check({
+        editTitle: editTitle.trim().length < 3 && 'Başlık en az 3 karakter olmalı.',
+        editWhen: !scheduledAtIso && 'Tarih ve saati eksiksiz girin.',
+      })
+    ) return;
 
     setIsEditing(true);
     setEditMessage(null);
@@ -1066,26 +1065,14 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
   }
 
   async function createCalendarEvent() {
-    if (!newCaseId) {
-      setFormMessage('Lütfen bir dosya seçin.');
-      return;
-    }
-
-    if (newTitle.trim().length < 3) {
-      setFormMessage('Başlık en az 3 karakter olmalı.');
-      return;
-    }
-
-    if (!newScheduledAt) {
-      setFormMessage('Tarih ve saat seçiniz.');
-      return;
-    }
-
-    const scheduledAtIso = toIsoFromDatetimeLocal(newScheduledAt);
-    if (!scheduledAtIso) {
-      setFormMessage('Tarih formatı geçersiz.');
-      return;
-    }
+    const scheduledAtIso = newScheduledAt ? toIsoFromDatetimeLocal(newScheduledAt) : null;
+    if (
+      problems.check({
+        newCase: !newCaseId && 'Lütfen bir dosya seçin.',
+        newWhen: !scheduledAtIso && 'Tarih ve saat seçiniz.',
+        newTitle: newTitle.trim().length < 3 && 'Başlık en az 3 karakter olmalı.',
+      })
+    ) return;
 
     setIsSubmitting(true);
     setFormMessage(null);
@@ -1207,7 +1194,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                   Liste
                 </button>
               </div>
-              <button className="calendar-new" aria-expanded={adding} onClick={()=>setAdding(!adding)}>{adding?'Formu kapat':'+ Etkinlik ekle'}</button>
+              <button className="calendar-new" aria-expanded={adding} onClick={()=>{setAdding(!adding);if(!adding)requestAnimationFrame(()=>document.getElementById('new-hearing-case')?.focus())}}>{adding?'Formu kapat':'+ Etkinlik ekle'}</button>
             </div>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -1486,7 +1473,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                 <Button type="button" variant="outline" size="sm" className="rounded-lg" onClick={() => movePeriod(1)}>
                   Sonraki
                 </Button>
-                <Input
+                <Input aria-label="Ay seç"
                   type="month"
                   value={toMonthInputValue(monthStartDate)}
                   onChange={(event) => {
@@ -1595,7 +1582,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
             <div>
               <label htmlFor="new-hearing-case" className="mb-1 block text-xs text-slate-500">Dosya</label>
               <select
-                id="new-hearing-case" value={newCaseId}
+                id="new-hearing-case" {...problems.field('newCase')} value={newCaseId}
                 onChange={(event) => setNewCaseId(event.target.value)}
                 className={SELECT_CLASS_NAME}
               >
@@ -1606,6 +1593,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                   </option>
                 ))}
               </select>
+              {problems.message('newCase')}
             </div>
 
             <div>
@@ -1627,21 +1615,23 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
           <div className="grid gap-3 md:grid-cols-2">
             <div>
               <label htmlFor="takvim-new-scheduled-at" className="mb-1 block text-xs text-slate-500">Tarih-Saat</label>
-              <Input id="takvim-new-scheduled-at"
+              <Input id="takvim-new-scheduled-at" {...problems.field('newWhen')}
                 type="datetime-local"
                 value={newScheduledAt}
                 onChange={(event) => setNewScheduledAt(event.target.value)}
                 className="h-11"
               />
+              {problems.message('newWhen')}
             </div>
             <div>
               <label htmlFor="takvim-new-title" className="mb-1 block text-xs text-slate-500">Başlık</label>
-              <Input id="takvim-new-title"
+              <Input id="takvim-new-title" {...problems.field('newTitle')}
                 value={newTitle}
                 onChange={(event) => setNewTitle(event.target.value)}
                 placeholder="Örn. Duruşma hazırlığı"
                 className="h-11"
               />
+              {problems.message('newTitle')}
             </div>
           </div>
 
@@ -1739,7 +1729,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
             </div>
           ) : null}
 
-          {formMessage ? <p className="text-xs text-slate-600">{formMessage}</p> : null}
+          {formMessage ? <p role="status" className="text-xs text-slate-600">{formMessage}</p> : null}
 
           <div className="flex justify-end">
             <Button type="button" onClick={createCalendarEvent} disabled={isSubmitting} className="rounded-xl px-6" size="sm">
@@ -1772,11 +1762,13 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
             <div className="grid gap-3 md:grid-cols-2">
               <div>
                 <label htmlFor="takvim-edit-title" className="mb-1 block text-xs text-slate-500">Başlık</label>
-                <Input id="takvim-edit-title" value={editTitle} onChange={(event) => setEditTitle(event.target.value)} className="h-11" />
+                <Input id="takvim-edit-title" {...problems.field('editTitle')} value={editTitle} onChange={(event) => setEditTitle(event.target.value)} className="h-11" />
+                {problems.message('editTitle')}
               </div>
               <div>
                 <label htmlFor="takvim-edit-when" className="mb-1 block text-xs text-slate-500">Tarih-Saat</label>
-                <Input id="takvim-edit-when" type="datetime-local" value={editWhen} onChange={(event) => setEditWhen(event.target.value)} className="h-11" />
+                <Input id="takvim-edit-when" type="datetime-local" {...problems.field('editWhen')} value={editWhen} onChange={(event) => setEditWhen(event.target.value)} className="h-11" />
+                {problems.message('editWhen')}
               </div>
             </div>
 
@@ -1894,7 +1886,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
               </div>
             ) : null}
 
-            {editMessage ? <p className="text-xs text-slate-600">{editMessage}</p> : null}
+            {editMessage ? <p role="status" className="text-xs text-slate-600">{editMessage}</p> : null}
 
             <div className="flex flex-wrap justify-end gap-2">
               <Button type="button" variant="outline" onClick={cancelEditing} size="sm" className="rounded-lg">

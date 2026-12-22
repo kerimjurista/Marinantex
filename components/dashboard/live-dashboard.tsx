@@ -272,14 +272,17 @@ export function LiveDashboard() {
     queryFn: () => (guest?.list ?? fetchDashboardCases)({ quickView: 'high_risk', page: 1, pageSize: 1 }),
   });
   const staleCaseCount = staleCases?.pagination.total;
+  // Rozetler bütün açık ve devam eden dosyalardan hesaplanır; yukarıdaki kart listesi yalnız ilk altısını taşır.
+  const { data: activeFiles } = useQuery({
+    queryKey: [scope, 'active-cases', localRecords?.cases],
+    queryFn: () => (guest?.list ?? fetchDashboardCases)({ quickView: 'active', page: 1, pageSize: 100 }),
+  });
   const agendaRecords = localRecords?.events ?? liveAgenda;
   // Sayaçlar ile "Dikkat gerektiren işler" aynı kayıtlardan hesaplanır.
   const overviewData = useMemo(()=>agendaRecords ? { deadlines: attentionItems(agendaRecords).upcoming.map(({id,title,when}) => ({id,title,date:when})) } : liveOverview,[agendaRecords,liveOverview]);
   const casesData = useMemo(()=>localRecords ? { items: localRecords.cases } : liveCases,[localRecords,liveCases]);
   const summary = useMemo(() => {
     const deadlines = overviewData?.deadlines ?? [];
-    const caseItems = casesData?.items ?? [];
-    const activeCases = caseItems.filter((item) => item.status === 'open' || item.status === 'in_progress');
 
     const criticalDeadlineCount = deadlines.filter((item) => {
       const days = toDaysUntil(item.date);
@@ -291,13 +294,17 @@ export function LiveDashboard() {
       return days >= 0 && days <= 7;
     }).length;
 
-    const missingContextCount = activeCases.filter((item) => !item.lastNoteAt && !item.lastTaskAt).length;
+    // Dosyaların tamamı tek yanıtta gelmediyse eksik sayı gösterilmez.
+    const missingContextCount =
+      activeFiles && activeFiles.items.length === activeFiles.pagination.total
+        ? activeFiles.items.filter((item) => !item.lastNoteAt && !item.lastTaskAt).length
+        : 0;
     const nextDeadline = deadlines
       .filter((item) => toDaysUntil(item.date) >= 0)
       .sort((left, right) => new Date(left.date).getTime() - new Date(right.date).getTime())[0];
 
     return {
-      activeCaseCount: activeCases.length,
+      activeCaseCount: activeFiles?.pagination.total,
       criticalDeadlineCount,
       upcomingDeadlineCount,
       missingContextCount,
@@ -324,7 +331,7 @@ export function LiveDashboard() {
         },
       ],
     };
-  }, [overviewData, casesData, staleCaseCount, isStaleError]);
+  }, [overviewData, activeFiles, staleCaseCount, isStaleError]);
 
   const monthGridDays = useMemo(() => {
     const monthStart = new Date(monthAnchor.getFullYear(), monthAnchor.getMonth(), 1);
@@ -542,7 +549,7 @@ export function LiveDashboard() {
                   </div>
                 ))}</div>
                 <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3">
-                  <Badge variant="blue">{summary.activeCaseCount} aktif dosya</Badge>
+                  {summary.activeCaseCount !== undefined && <Badge variant="blue">{summary.activeCaseCount} aktif dosya</Badge>}
                   <Badge variant={summary.criticalDeadlineCount > 0 ? 'critical' : 'success'}>
                     {summary.criticalDeadlineCount} yaklaşan kayıt
                   </Badge>

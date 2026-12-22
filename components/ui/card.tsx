@@ -24,9 +24,10 @@ export function CardHeader({ className, ...props }: HTMLAttributes<HTMLDivElemen
   return <div className={cn('p-5 pb-2 md:p-6 md:pb-3', className)} {...props} />;
 }
 
-export function CardTitle({ className, ...props }: HTMLAttributes<HTMLHeadingElement>) {
+// Sayfanın h1'i üst çubuktadır; kart başlığı bir alt düzeydir. İç içe başlıkta as="h3" verin.
+export function CardTitle({ className, as: Tag = 'h2', ...props }: HTMLAttributes<HTMLHeadingElement> & { as?: 'h2' | 'h3' }) {
   return (
-    <h3 className={cn('text-lg font-semibold leading-tight tracking-[-0.01em] text-[var(--main-text,var(--text))]', className)} {...props} />
+    <Tag data-card-title="" className={cn('text-lg font-semibold leading-tight tracking-[-0.01em] text-[var(--main-text,var(--text))]', className)} {...props} />
   );
 }
 

@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 
 import { Skeleton } from '@/components/ui/skeleton';
+import { useFieldErrors } from '@/components/ui/field-errors';
 import { Badge } from '@/components/ui/badge';
 import { formatDateTR } from '@/lib/date';
 
@@ -111,11 +112,9 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
 
   const messages = useMemo(() => messagePayload?.messages ?? [], [messagePayload]);
 
+  const problems = useFieldErrors();
   async function sendMessage() {
-    if (!messageBody.trim()) {
-      setActionMessage('Mesaj metni boş olamaz.');
-      return;
-    }
+    if (problems.check({ message: !messageBody.trim() && 'Mesaj metni boş olamaz.' })) return;
 
     setIsSending(true);
     setActionMessage(null);
@@ -261,21 +260,22 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
                   <select aria-label="Bağlı dosya" className="w-full rounded-lg border bg-transparent p-2" value={messageCaseId} onChange={event=>setMessageCaseId(event.target.value)}><option value="">Dosya seçilmedi</option>{data.linkedCases.map(c=><option key={c.id} value={c.id}>{c.title}</option>)}</select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Mesaj</label>
-                  <textarea
+                  <label htmlFor="message-body" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Mesaj</label>
+                  <textarea id="message-body" {...problems.field('message')}
                     value={messageBody}
                     onChange={(event) => setMessageBody(event.target.value)}
                     className="min-h-[130px] w-full rounded-md border border-input px-3 py-2 text-sm"
                     placeholder="Müvekkile iletilecek mesajı yazın..."
                   />
+                  {problems.message('message')}
                 </div>
                 <label className="flex items-center gap-2 text-sm text-slate-700">
                   <input type="checkbox" checked={sendEmailAlso} onChange={(event) => setSendEmailAlso(event.target.checked)} />
                   E-posta olarak da gönder
                 </label>
-                {actionMessage ? <p className="text-xs text-slate-600">{actionMessage}</p> : null}
+                {actionMessage ? <p role="status" className="text-xs text-slate-600">{actionMessage}</p> : null}
                 <div className="flex justify-end">
-                  <Button type="button" disabled={isSending || !messageBody.trim()} onClick={sendMessage}>
+                  <Button type="button" disabled={isSending} onClick={sendMessage}>
                     {isSending ? 'Gönderiliyor...' : 'Mesaj Gönder'}
                   </Button>
                 </div>

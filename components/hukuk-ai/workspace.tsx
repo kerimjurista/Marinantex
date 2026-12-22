@@ -11,7 +11,7 @@ import {readTransfer,transferKey,type Transfer} from '@/lib/petition-wizard/from
 import {redactDocument} from '@/lib/hukuk-ai/local-tools';
 import {caseSearchUrl} from '@/lib/hukuk-ai/review';
 import {Review,AnswerCard} from './answer';
-import { useEffect, useRef, useState, useMemo, useCallback, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, useMemo, useCallback, type ReactNode } from 'react';
 import {
   Plus,
   PanelLeft,
@@ -124,6 +124,7 @@ export function Workspace({
   initial?: Promise<HistoryState | null>;
 }) {
   const [prefs, setPrefs] = useState(defaults);
+  useKeyboardFit(!compact);
   const [historyStatus, setHistoryStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const revision = useRef(0);
   const [privacy,setPrivacy]=useState(false);
@@ -705,7 +706,7 @@ export function Workspace({
     >
       {leaving && <WorkspaceDialog label="Sohbetiniz silinecek" close={()=>{leave('');setLeaveNote('')}}>
         <div className="hai-leave rounded-xl bg-[var(--surface)] p-5">
-          <h3>Sohbetiniz silinecek. Devam edilsin mi?</h3>
+          <h2 className="hai-h">Sohbetiniz silinecek. Devam edilsin mi?</h2>
           <p className="my-4">Misafir sohbetleri kaydedilmez; bu sohbeti daha sonra geri getiremezsiniz.</p>
           {leaveNote && <p role="status" className="mb-4">{leaveNote}</p>}
           <div className="hai-leave-actions">
@@ -864,7 +865,7 @@ export function Workspace({
               const items = buckets[i];
               return items.length ? (
                 <div key={label}>
-                  <h4>{label}</h4>
+                  <h2 className="hai-h">{label}</h2>
                   {items.map((t) => (
                     <div key={t.id} className={'hai-thread ' + (t.id === thread ? 'is-active' : '')}>
                       <button disabled={locked} onClick={() => open(t.id)}>
@@ -1006,39 +1007,43 @@ export function Workspace({
                         <RotateCcw />
                       </Icon>
                       {t.answer && <ReadAnswer answer={t.answer}/>}
-                      {t.answer && <button type="button" onClick={()=>transfer(t)}>Dilekçe Sihirbazı’nda aç ↗</button>}
-                      {t.answer && /\d+\s*(gün|ay|hafta)|süre/i.test(t.answer) && <a target="_blank" rel="noopener noreferrer" href="/dashboard/tasks?openTask=1&from=noblerai">Görev ve takvim tarihi seç ↗</a>}
-                      {!visitor && t.state === 'done' && (
-                        <>
-                          <button
-                            aria-label="Faydalı"
-                            aria-pressed={t.feedback === 1}
-                            onClick={() => feedback(t, 1)}
-                          >
-                            <ThumbsUp />
-                          </button>
-                          <button
-                            aria-label="Faydalı değil"
-                            aria-pressed={t.feedback === -1}
-                            onClick={() => t.feedback===-1?void feedback(t,-1):setNegative(negative===t.id?"":t.id)}
-                          >
-                            <ThumbsDown />
-                          </button>
-                          {negative===t.id&&<div role="group" aria-label="Geri bildirim nedeni">
-                            {['Yanlış bilgi','Kaynak yok','Yazım','Yanlış karar numarası','Diğer'].map(reason=><button key={reason} type="button" onClick={()=>void feedback(t,-1,reason)}>{reason}</button>)}
-                          </div>}
-                        </>
-                      )}
-                      <button
-                        type="button"
-                        aria-pressed={panel==='review' && review?.id===t.id}
-                        onClick={() => {
-                          select(t.id);
-                          setPanel(panel==='review' && review?.id===t.id ? '' : 'review');
-                        }}
-                      >
-                        İnceleme
-                      </button>
+                      <MoreActions plain={!t.answer}>
+                        {t.answer && <button type="button" onClick={()=>transfer(t)}>Dilekçe Sihirbazı’nda aç ↗</button>}
+                        {t.answer && /\d+\s*(gün|ay|hafta)|süre/i.test(t.answer) && <a target="_blank" rel="noopener noreferrer" href="/dashboard/tasks?openTask=1&from=noblerai">Görev ve takvim tarihi seç ↗</a>}
+                        {!visitor && t.state === 'done' && (
+                          <>
+                            <button
+                              aria-label="Faydalı"
+                              aria-pressed={t.feedback === 1}
+                              onClick={() => feedback(t, 1)}
+                            >
+                              <ThumbsUp />
+                            </button>
+                            <button
+                              aria-label="Faydalı değil"
+                              aria-pressed={t.feedback === -1}
+                              data-keep-open=""
+                              aria-expanded={t.feedback === -1 ? undefined : negative === t.id}
+                              onClick={() => t.feedback===-1?void feedback(t,-1):setNegative(negative===t.id?"":t.id)}
+                            >
+                              <ThumbsDown />
+                            </button>
+                            {negative===t.id&&<div role="group" aria-label="Geri bildirim nedeni">
+                              {['Yanlış bilgi','Kaynak yok','Yazım','Yanlış karar numarası','Diğer'].map(reason=><button key={reason} type="button" onClick={()=>void feedback(t,-1,reason)}>{reason}</button>)}
+                            </div>}
+                          </>
+                        )}
+                        <button
+                          type="button"
+                          aria-pressed={panel==='review' && review?.id===t.id}
+                          onClick={() => {
+                            select(t.id);
+                            setPanel(panel==='review' && review?.id===t.id ? '' : 'review');
+                          }}
+                        >
+                          İnceleme
+                        </button>
+                      </MoreActions>
                     </div>
                   )}
                 </article>
@@ -1059,7 +1064,7 @@ export function Workspace({
           <div className="hai-bottom">
             {visitor && exhausted && !joined && (
               <div className="hai-limit" role="status">
-                <h3>Üç deneme hakkınızı kullandınız.</h3>
+                <h2>Üç deneme hakkınızı kullandınız.</h2>
                 <p>Ücretsiz üye olun, günde 10 soru sorun.</p>
                 <a className="hai-limit-cta" href="/signup?switch=1&next=/tools/hukuk-ai" target="_blank" rel="noopener noreferrer">
                   Ücretsiz üye ol<span className="sr-only"> (yeni sekmede açılır; bu sohbet korunur)</span>
@@ -1143,7 +1148,7 @@ export function Workspace({
                 ))}
               </select>
             )}
-            {hits.length>0 && <div role="alert" className="max-h-32 overflow-auto rounded-lg border p-2 text-sm">
+            {hits.length>0 && <div id="noblerai-soru-uyari" role="alert" className="max-h-32 overflow-auto rounded-lg border p-2 text-sm">
               {hits.some(h=>h.high)?'Kişisel veya gizli bilgiyi kaldırın.':'Kişi adı olabilecek ifadeleri kontrol edin.'}
               {hits.map(h=><button type="button" key={h.start} onClick={()=>{input.current?.focus();input.current?.setSelectionRange(h.start,h.end);}}>
                 <mark>{h.high?'Bölümü seç ('+(h.start+1)+'–'+h.end+')':draft.slice(h.start,h.end)}</mark>
@@ -1165,6 +1170,8 @@ export function Workspace({
                 disabled={locked||unavailable}
                 maxLength={4000}
                 aria-label="Hukuki soru"
+                aria-invalid={hits.length > 0 || undefined}
+                aria-describedby={hits.length > 0 ? 'noblerai-soru-uyari' : undefined}
                 placeholder="Sorunuzu yazın veya bir belge ekleyin…"
                 onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={(e) => {
@@ -1241,6 +1248,87 @@ export function Workspace({
       </div>
     </section>
   );
+}
+
+/** Telefonda ilk üç aksiyondan sonrası "Diğer" altındadır; geniş ekranda hepsi aynı satırda kalır. */
+function MoreActions({ plain, children }: { plain: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const box = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    box.current?.querySelector<HTMLElement>('.hai-more-items :is(button,a)')?.focus({ preventScroll: true });
+    box.current?.querySelector('.hai-more-items')?.scrollIntoView({ block: 'nearest' });
+    const outside = (event: Event) => {
+      if (event.target instanceof Node && !box.current?.contains(event.target)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', outside);
+    return () => document.removeEventListener('pointerdown', outside);
+  }, [open]);
+  if (plain) return children;
+  const close = () => {
+    trigger.current?.focus();
+    setOpen(false);
+  };
+  return (
+    <div
+      ref={box}
+      className="hai-more"
+      onKeyDown={(event) => {
+        if (!open || event.key !== 'Escape') return;
+        event.stopPropagation();
+        close();
+      }}
+    >
+      <button ref={trigger} type="button" className="hai-more-open" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
+        Diğer
+      </button>
+      <div
+        id={id}
+        className={open ? 'hai-more-items is-open' : 'hai-more-items'}
+        onClick={(event) => {
+          const item = event.target instanceof Element ? event.target.closest('button,a') : null;
+          if (open && item && !item.hasAttribute('data-keep-open')) close();
+        }}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** Telefonda klavye açılınca çalışma alanı görünen bölüme sığar; yazma alanı ve Gönder klavyenin üstünde kalır. */
+function useKeyboardFit(enabled: boolean) {
+  useEffect(() => {
+    const view = window.visualViewport;
+    if (!enabled || !view) return;
+    const root = document.documentElement;
+    let full = view.height, width = view.width;
+    const fit = () => {
+      if (Math.abs(view.width - width) > 40) {
+        full = view.height;
+        width = view.width;
+      }
+      const typing = document.activeElement?.matches('.hai textarea,.hai input') && view.scale < 1.05;
+      if (!typing) full = Math.max(full, view.height);
+      if (typing && full - view.height > 120) {
+        root.style.setProperty('--hai-visible', view.height + 'px');
+        root.dataset.keyboard = view.height < 320 ? 'narrow' : 'open';
+        if (window.scrollY || view.offsetTop) window.scrollTo(0, 0);
+      } else {
+        delete root.dataset.keyboard;
+      }
+    };
+    view.addEventListener('resize', fit);
+    view.addEventListener('scroll', fit);
+    return () => {
+      view.removeEventListener('resize', fit);
+      view.removeEventListener('scroll', fit);
+      delete root.dataset.keyboard;
+      root.style.removeProperty('--hai-visible');
+    };
+  }, [enabled]);
 }
 
 function WritingPen() {

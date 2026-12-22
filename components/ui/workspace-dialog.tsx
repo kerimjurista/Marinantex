@@ -1,6 +1,26 @@
 'use client';
 
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+
+/** Pencere kapanınca odağı açan düğmeye verir; düğme kalktıysa (ör. satır silindi) odak sayfa içeriğinde kalır. */
+export function useReturnFocus() {
+  // autoFocus pencere açılmadan odağı taşır; açan düğme bu yüzden ilk çizimde saklanır.
+  const [opener] = useState(() => (typeof document === 'undefined' ? null : document.activeElement));
+  useEffect(
+    () => () => {
+      requestAnimationFrame(() => {
+        if (document.querySelector('dialog[open]')) return;
+        const target =
+          opener instanceof HTMLElement && opener !== document.body && opener.isConnected
+            ? opener
+            : document.getElementById('icerik');
+        const active = document.activeElement;
+        if (!active || active === document.body) target?.focus({ preventScroll: target !== opener });
+      });
+    },
+    [opener],
+  );
+}
 
 export function WorkspaceDialog({ label, close, busy, children }: {
   label: string;
@@ -9,6 +29,7 @@ export function WorkspaceDialog({ label, close, busy, children }: {
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  useReturnFocus();
   useEffect(() => {
     const dialog = ref.current!;
     const overflow = document.body.style.overflow;
@@ -27,7 +48,7 @@ export function WorkspaceDialog({ label, close, busy, children }: {
         event.preventDefault();
         if (!busy) close();
       }}
-      className="m-auto max-h-[90vh] w-fit max-w-[96vw] overflow-y-auto overscroll-contain rounded-2xl border-0 bg-transparent p-0 backdrop:bg-black/45 open:grid open:w-[min(96vw,56rem)] open:justify-items-center"
+      className="m-auto max-h-[90vh] w-fit max-w-[96vw] overflow-y-auto overscroll-contain rounded-2xl border-0 bg-transparent p-0 text-[var(--text)] backdrop:bg-black/45 open:grid open:w-[min(96vw,56rem)] open:justify-items-center"
     >
       {children}
     </dialog>

@@ -42,7 +42,7 @@ export function Sources({ items }: { items: Source[] }) {
       ) : (
         <p>Arama sonucu tek başına doğrulama değildir.</p>
       )}
-      <h4>Bağımsız doğrulama</h4>
+      <h2 className="hai-h">Bağımsız doğrulama</h2>
       {[mevzuat, gazete, yargitay, danistay, anayasa, emsal, rekabet, kvkk].map(({ name: label, url }) => (
         <a key={url} href={url} target="_blank" rel="noreferrer">
           {label} ↗
@@ -62,12 +62,12 @@ export function Review({text,items,documents}:{text:string;items:Source[];docume
  return <>
  <nav className="flex flex-wrap gap-2" aria-label="İnceleme bölümleri">{[basisName,nextName].map(name=><button type="button" aria-pressed={tab===name} key={name} onClick={()=>setTab(name)}>{name}</button>)}</nav>
  {tab===basisName?<section aria-label={basisName}>
-   <h4>Mevzuat</h4>{statutes.length?<ul>{statutes.map(row)}</ul>:<p>Bu yanıtta madde atfı yok.</p>}
-   <h4>İçtihat</h4>{decisions.length?<ul>{decisions.map(row)}</ul>:<p>Bu yanıtta karar atfı yok.</p>}
-   {documents.length>0&&<><h4>İncelenen belgeler</h4><ul>{documents.map((name,i)=><li key={i}>{name}</li>)}</ul></>}
+   <h2 className="hai-h">Mevzuat</h2>{statutes.length?<ul>{statutes.map(row)}</ul>:<p>Bu yanıtta madde atfı yok.</p>}
+   <h2 className="hai-h">İçtihat</h2>{decisions.length?<ul>{decisions.map(row)}</ul>:<p>Bu yanıtta karar atfı yok.</p>}
+   {documents.length>0&&<><h2 className="hai-h">İncelenen belgeler</h2><ul>{documents.map((name,i)=><li key={i}>{name}</li>)}</ul></>}
    <Sources items={items}/>
  </section>:<section aria-label={nextName}>
-   <h4>Tespit edilen tarih ve süreler</h4>{dates.length?<ul>{dates.map(d=><li key={d}>{d}</li>)}</ul>:<p>Bu yanıtta tarih veya süre yok.</p>}
+   <h2 className="hai-h">Tespit edilen tarih ve süreler</h2>{dates.length?<ul>{dates.map(d=><li key={d}>{d}</li>)}</ul>:<p>Bu yanıtta tarih veya süre yok.</p>}
  </section>}
  </>;
 }
@@ -79,9 +79,9 @@ export function AnswerCard({text}:{text:string}){
  const notes=stripNotices(text).found||cited(sanitizeCitations(text));
  return <div className="space-y-3">
    {notes&&<Notice missing={!summary.trim()}/>}
-   {summary.trim()&&<section><h4>{shortName}</h4><Answer bare text={summary}/>{detail.length>0&&<Answer bare text={detail.join('\n\n')}/>}</section>}
-   {(law||decisions)&&<section><h4>{basisName}</h4><Answer bare labels text={[law,decisions].filter(Boolean).join('\n')}/></section>}
-   <section><h4>{riskName}</h4><Answer bare text={risks||'Bu yanıtta belirtilmedi.'}/></section>
-   <section><h4>{nextName}</h4><Answer bare text={[missing&&'Eksik bilgileri tamamlayın.\n'+missing,dates&&'Tarihleri kontrol edin.\n'+dates].filter(Boolean).join('\n\n')||'Atıfları resmî kaynaklardan kontrol edin.'}/></section>
+   {summary.trim()&&<section><h2 className="hai-h">{shortName}</h2><Answer bare text={summary}/>{detail.length>0&&<Answer bare text={detail.join('\n\n')}/>}</section>}
+   {(law||decisions)&&<section><h2 className="hai-h">{basisName}</h2><Answer bare labels text={[law,decisions].filter(Boolean).join('\n')}/></section>}
+   <section><h2 className="hai-h">{riskName}</h2><Answer bare text={risks||'Bu yanıtta belirtilmedi.'}/></section>
+   <section><h2 className="hai-h">{nextName}</h2><Answer bare text={[missing&&'Eksik bilgileri tamamlayın.\n'+missing,dates&&'Tarihleri kontrol edin.\n'+dates].filter(Boolean).join('\n\n')||'Atıfları resmî kaynaklardan kontrol edin.'}/></section>
  </div>;
 }

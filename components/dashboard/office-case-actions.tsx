@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { useFieldErrors } from '@/components/ui/field-errors';
 export function OfficeCaseActions({
   files,
   status,
@@ -11,6 +12,7 @@ export function OfficeCaseActions({
 }) {
   const [msg, set] = useState(''),
     [busy, lock] = useState(false);
+  const problems = useFieldErrors();
   async function send(action: 'status' | 'notes', body: object) {
     lock(true);
     set('');
@@ -49,14 +51,20 @@ export function OfficeCaseActions({
       <details className="w-full">
         <summary className="cursor-pointer font-semibold">{status ? 'Not ekle' : 'Duruşma Notu'}</summary>
         <form
+          noValidate
           className="grid gap-2 py-2"
           onSubmit={async (e) => {
             e.preventDefault();
             const form = e.currentTarget,
               f = new FormData(form),
               message = String(f.get('message')).trim();
-            if (message.length < 3) {
-              set('En az üç karakter yazın.');
+            if (
+              problems.check({
+                file: !status && !f.get('file') && 'Dosya seçin.',
+                message: message.length < 3 && 'Not metni en az 3 karakter olmalı.',
+              })
+            ) {
+              set('');
               return;
             }
             if (await send('notes', { caseId: status ? files[0].id : f.get('file'), message, isPublicToClient: false }))
@@ -64,7 +72,7 @@ export function OfficeCaseActions({
           }}
         >
           {!status && (
-            <select required name="file" aria-label="Dosya" defaultValue="">
+            <select required name="file" aria-label="Dosya" {...problems.field('file')} defaultValue="">
               <option value="">Dosya seçin</option>
               {files.map((f) => (
                 <option key={f.id} value={f.id}>
@@ -73,7 +81,9 @@ export function OfficeCaseActions({
               ))}
             </select>
           )}
+          {problems.message('file')}
           <textarea
+            {...problems.field('message')}
             className="rounded border p-2"
             required
             name="message"
@@ -81,6 +91,7 @@ export function OfficeCaseActions({
             maxLength={4000}
             aria-label="Not metni"
           />
+          {problems.message('message')}
           <button className="rounded bg-slate-900 p-2 text-white" disabled={busy}>
             Notu kaydet
           </button>

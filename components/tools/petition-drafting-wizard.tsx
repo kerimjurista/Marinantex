@@ -149,6 +149,9 @@ function createInitialForm(): PetitionGenerateInput {
   };
 }
 
+const CLAIMANT_ROLES = ['davaci', 'sikayetci', 'magdur', 'katilan'];
+const DEFENDANT_ROLES = ['davali', 'supheli'];
+
 function formatStepErrors(step: number, input: PetitionGenerateInput): string[] {
   const normalized = normalizePetitionInput(input);
 
@@ -165,7 +168,7 @@ function formatStepErrors(step: number, input: PetitionGenerateInput): string[] 
 
   if (step === 1) {
     const errors: string[] = [];
-    if (!normalized.parties.some((p) => ['davaci', 'sikayetci', 'magdur', 'katilan'].includes(p.role)))
+    if (!normalized.parties.some((p) => CLAIMANT_ROLES.includes(p.role)))
       errors.push('Başvurucu tarafın adını girin.');
     if (!normalized.parties.some((party) => party.role === 'davali' || party.role === 'supheli')) {
       errors.push('Karşı tarafın adını girin.');
@@ -262,6 +265,16 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
   }
   const [form, setForm] = useState<PetitionGenerateInput>(() => createInitialForm());
   const [stepErrors, setStepErrors] = useState<string[]>([]);
+  // Hatalı alan, uyarı kutusundaki kendi satırına bağlanır; gönderimde odak ilk hatalı alana gider.
+  function stepField(invalid: boolean, ...words: string[]) {
+    const at = stepErrors.findIndex((error) => words.some((word) => error.startsWith(word)));
+    return at >= 0 && invalid
+      ? { 'aria-invalid': true, 'aria-describedby': `step-error-${at}`, 'data-step-invalid': '' }
+      : {};
+  }
+  useEffect(() => {
+    if (stepErrors.length > 0) document.querySelector<HTMLElement>('[data-step-invalid]')?.focus();
+  }, [stepErrors]);
   const [result, setResult] = useState<PetitionGenerateOutput | null>(null);
   const [editableDraftText, setEditableDraftText] = useState<string | null>(null);
   const [imported,setImported]=useState<{text:string;at:number;fields:string[]}|null>(null);
@@ -1038,7 +1051,7 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
               <ChevronLeft className="h-4 w-4" />
               Geri
             </Button>
-            <Input
+            <Input aria-label="Belge adı"
               value={documentTitle}
               onChange={(event) => {
                 setDocumentTitle(event.target.value);
@@ -1288,6 +1301,7 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
                   <label className="space-y-1 text-sm">
                     <span>Dilekçe Türü (zorunlu)</span>
                     <select
+                      {...stepField(!form.petition_type, 'Dilekçe türü')}
                       value={form.petition_type}
                       onChange={(event) => setField('petition_type', event.target.value)}
                       className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm"
@@ -1302,11 +1316,12 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
                   </label>
                   <label className="space-y-1 text-sm">
                     <span>Konu (zorunlu)</span>
-                    <Input required maxLength={300} value={form.subject ?? ''} placeholder="Örn. Alacak davası" onChange={(event) => setField('subject', event.target.value)} />
+                    <Input {...stepField(!form.subject?.trim(), 'Konu')} required maxLength={300} value={form.subject ?? ''} placeholder="Örn. Alacak davası" onChange={(event) => setField('subject', event.target.value)} />
                   </label>
                   <label className="space-y-1 text-sm">
                     <span>Mahkeme Adı (zorunlu)</span>
                     <Input
+                      {...stepField(form.court_name.trim().length < 5, 'Mahkeme')}
                       value={form.court_name}
                       onChange={(event) => setField('court_name', event.target.value)}
                       placeholder="Örn. 5. İş Mahkemesi"
@@ -1316,6 +1331,7 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
                     <span>Tarih (zorunlu)</span>
                     <Input
                       type="date"
+                      {...stepField(!form.date, 'Tarih')}
                       value={form.date}
                       onChange={(event) => setField('date', event.target.value)}
                     />
@@ -1338,7 +1354,7 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
                       key={`party-${index}`}
                       className="grid gap-2 rounded-xl border border-[var(--border)] p-3 md:grid-cols-12"
                     >
-                      <select
+                      <select aria-label={`${index + 1}. taraf rolü`}
                         value={party.role}
                         onChange={(event) =>
                           updateParty(index, { role: event.target.value as PetitionPartyRole })
@@ -1351,13 +1367,18 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
                           </option>
                         ))}
                       </select>
-                      <Input
+                      <Input aria-label={`${index + 1}. taraf adı`}
+                        {...stepField(
+                          !party.name.trim(),
+                          ...(CLAIMANT_ROLES.includes(party.role) ? ['Başvurucu'] : []),
+                          ...(DEFENDANT_ROLES.includes(party.role) ? ['Karşı'] : []),
+                        )}
                         className="md:col-span-4"
                         value={party.name}
                         onChange={(event) => updateParty(index, { name: event.target.value })}
                         placeholder="Örn. Ahmet Y."
                       />
-                      <Input
+                      <Input aria-label={`${index + 1}. taraf vekili`}
                         className="md:col-span-4"
                         value={party.representative ?? ''}
                         onChange={(event) => updateParty(index, { representative: event.target.value })}
@@ -1386,6 +1407,7 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
                     <span>Olay Özeti (zorunlu)</span>
                     <Textarea
                       className="min-h-[180px]"
+                      {...stepField(form.event_summary.trim().length < 100, 'Olay')}
                       value={form.event_summary}
                       onChange={(event) => setField('event_summary', event.target.value)}
                       placeholder="Örn. 12.01.2026 tarihinde ... Kronolojiyi net ve tarih sırasıyla yazın."
@@ -1398,19 +1420,19 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
                         key={`chronology-${index}`}
                         className="grid gap-2 rounded-xl border border-[var(--border)] p-3 md:grid-cols-12"
                       >
-                        <Input
+                        <Input aria-label={`${index + 1}. olay tarihi`}
                           className="md:col-span-3"
                           type="date"
                           value={item.date}
                           onChange={(event) => updateChronology(index, { date: event.target.value })}
                         />
-                        <Input
+                        <Input aria-label={`${index + 1}. olay`}
                           className="md:col-span-5"
                           value={item.event}
                           onChange={(event) => updateChronology(index, { event: event.target.value })}
                           placeholder="Olay"
                         />
-                        <Input
+                        <Input aria-label={`${index + 1}. olayın delili`}
                           className="md:col-span-3"
                           value={item.related_evidence ?? ''}
                           onChange={(event) =>
@@ -1441,7 +1463,8 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
                   <p className="text-sm font-medium">Talepler (zorunlu)</p>
                   {form.requests.map((request, index) => (
                     <div key={`request-${index}`} className="flex gap-2">
-                      <Input
+                      <Input aria-label={`${index + 1}. talep`}
+                        {...stepField(request.trim().length < 10, 'En az bir talep', 'Her talep')}
                         value={request}
                         onChange={(event) => updateStringList('requests', index, event.target.value)}
                         placeholder="Örn. Yargılama giderlerinin davalıya yükletilmesi"
@@ -1477,7 +1500,7 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
                     <p className="text-sm font-medium">Deliller</p>
                     {form.evidence.map((evidenceItem, index) => (
                       <div key={`evidence-${index}`} className="flex gap-2">
-                        <Input
+                        <Input aria-label={`${index + 1}. delil`}
                           value={evidenceItem}
                           onChange={(event) => updateStringList('evidence', index, event.target.value)}
                           placeholder="Örn. WhatsApp yazışması ekran görüntüsü"
@@ -1501,7 +1524,7 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
                     <p className="text-sm font-medium">Ekler</p>
                     {form.attachments.map((attachment, index) => (
                       <div key={`attachment-${index}`} className="flex gap-2">
-                        <Input
+                        <Input aria-label={`${index + 1}. ek`}
                           value={attachment}
                           onChange={(event) => updateStringList('attachments', index, event.target.value)}
                           placeholder="Örn. Vekâletname sureti"
@@ -1616,14 +1639,14 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
               ) : null}
 
               {stepErrors.length > 0 ? (
-                <div className="rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800">
+                <div role="alert" className="rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800">
                   <div className="mb-1 inline-flex items-center gap-2 font-medium">
                     <AlertTriangle className="h-4 w-4" />
                     Zorunlu Alan Uyarıları
                   </div>
                   <ul className="list-disc pl-5">
-                    {stepErrors.map((error) => (
-                      <li key={error}>{error}</li>
+                    {stepErrors.map((error, index) => (
+                      <li key={error} id={`step-error-${index}`}>{error}</li>
                     ))}
                   </ul>
                 </div>
@@ -1710,7 +1733,7 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
                     className={cn(
                       'rounded-md border px-1 py-1 text-[11px]',
                       rightTab === tab.id
-                        ? 'border-[var(--primary)] bg-[color-mix(in_srgb,var(--surface),var(--primary)_14%)] text-[var(--primary)]'
+                        ? 'border-[var(--primary)] bg-[color-mix(in_srgb,var(--surface),var(--primary)_10%)] text-[var(--primary)]'
                         : 'border-[var(--border)] text-[var(--secondary)] hover:bg-[color-mix(in_srgb,var(--surface),var(--primary)_7%)]',
                     )}
                   >
@@ -1757,7 +1780,7 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
                           ))}
                         </ul>
                       ) : (
-                        <Textarea
+                        <Textarea aria-label="Asistan sonucu"
                           className="min-h-[120px] text-xs"
                           value={assistantResult.outputText ?? ''}
                           readOnly

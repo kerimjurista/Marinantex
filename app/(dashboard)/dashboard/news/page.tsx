@@ -759,14 +759,14 @@ export default function DashboardNewsPage() {
 
       <Card className="border-[var(--border)] shadow-sm">
         <CardContent className="space-y-3 p-4">
-          <Input
+          <Input aria-label="Ara: kanun, tebliğ, KVKK, Yargıtay"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Ara: kanun, tebliğ, KVKK, Yargıtay..."
           />
 
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            <select
+            <select aria-label="Çalışma alanı"
               value={workspaceFilter}
               onChange={(event) => setWorkspaceFilter(event.target.value as WorkspaceTag | typeof ALL_FILTER)}
               className="h-10 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)]"
@@ -779,7 +779,7 @@ export default function DashboardNewsPage() {
               ))}
             </select>
 
-            <select
+            <select aria-label="Önem seviyesi"
               value={severityFilter}
               onChange={(event) => setSeverityFilter(event.target.value as NewsSeverity | typeof ALL_FILTER)}
               className="h-10 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)]"
@@ -790,7 +790,7 @@ export default function DashboardNewsPage() {
               <option value="bilgi">Bilgi</option>
             </select>
 
-            <select
+            <select aria-label="Anahtar kelime"
               value={keywordFilter}
               onChange={(event) => setKeywordFilter(event.target.value)}
               className="h-10 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)]"
@@ -905,7 +905,7 @@ export default function DashboardNewsPage() {
                       </div>
                       <p className="text-[11px] text-[var(--secondary)]">{publicationLabel(item)}</p>
                     </div>
-                    <CardTitle className="text-[17px] leading-snug">{item.title}</CardTitle>
+                    <CardTitle as="h3" className="text-[17px] leading-snug">{item.title}</CardTitle>
                     <CardDescription>{item.source}</CardDescription>
                   </CardHeader>
 

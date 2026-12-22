@@ -46,10 +46,10 @@ export function AppearanceSettingsPanel() {
       <CardContent className="space-y-4">
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           <div>
-            <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--main-muted,var(--secondary))]">
+            <label htmlFor="settings-font-family" className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--main-muted,var(--secondary))]">
               Yazı tipi
             </label>
-            <Select
+            <Select id="settings-font-family"
               value={settings.fontFamily}
               onChange={(event) =>
                 setFontFamily(event.target.value as (typeof FONT_FAMILY_OPTIONS)[number]['value'])
@@ -64,8 +64,8 @@ export function AppearanceSettingsPanel() {
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--main-muted,var(--secondary))]">Yazı boyutu</label>
-            <Select
+            <label htmlFor="settings-font-size" className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--main-muted,var(--secondary))]">Yazı boyutu</label>
+            <Select id="settings-font-size"
               value={settings.fontSize}
               onChange={(event) => setFontSize(event.target.value as (typeof FONT_SIZE_OPTIONS)[number]['value'])}
             >
@@ -78,8 +78,8 @@ export function AppearanceSettingsPanel() {
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--main-muted,var(--secondary))]">Satır yüksekliği</label>
-            <Select
+            <label htmlFor="settings-line-height" className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--main-muted,var(--secondary))]">Satır yüksekliği</label>
+            <Select id="settings-line-height"
               value={settings.lineHeight}
               onChange={(event) =>
                 setLineHeight(event.target.value as (typeof LINE_HEIGHT_OPTIONS)[number]['value'])
@@ -94,8 +94,8 @@ export function AppearanceSettingsPanel() {
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--main-muted,var(--secondary))]">Kenar çubuğu yoğunluğu</label>
-            <Select
+            <label htmlFor="settings-sidebar-density" className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--main-muted,var(--secondary))]">Kenar çubuğu yoğunluğu</label>
+            <Select id="settings-sidebar-density"
               value={settings.sidebarDensity}
               onChange={(event) =>
                 setSidebarDensity(event.target.value as (typeof SIDEBAR_DENSITY_OPTIONS)[number]['value'])
@@ -110,10 +110,10 @@ export function AppearanceSettingsPanel() {
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--main-muted,var(--secondary))]">
+            <label htmlFor="settings-contrast-level" className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--main-muted,var(--secondary))]">
               Kontrast Seviyesi
             </label>
-            <Select
+            <Select id="settings-contrast-level"
               value={settings.contrastLevel}
               onChange={(event) =>
                 setContrastLevel(event.target.value as (typeof CONTRAST_LEVEL_OPTIONS)[number]['value'])
@@ -134,7 +134,7 @@ export function AppearanceSettingsPanel() {
               <p className="text-sm font-medium text-[var(--main-text,var(--text))]">Animasyonları azalt</p>
               <p className="text-xs text-[var(--main-muted,var(--secondary))]">Hareketli geçişleri azaltır.</p>
             </div>
-            <Toggle checked={settings.reduceMotion} onCheckedChange={setReduceMotion} />
+            <Toggle aria-label="Animasyonları azalt" checked={settings.reduceMotion} onCheckedChange={setReduceMotion} />
           </div>
         </div>
       </CardContent>

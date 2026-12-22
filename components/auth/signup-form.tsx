@@ -5,6 +5,7 @@ import { useActionState, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { Route } from 'next';
 import { Input } from '@/components/ui/input';
+import { useFieldErrors } from '@/components/ui/field-errors';
 import { Button } from '@/components/ui/button';
 import { signupAction } from '@/app/(auth)/actions';
 import type { ActionResult } from '@/types';
@@ -46,7 +47,7 @@ export function SignupForm({ inviteToken, prefilledEmail, prefilledFullName, pre
   const [state, formAction, isPending] = useActionState(signupAction, initialState);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [localError, setLocalError] = useState<string | null>(null);
+  const problems = useFieldErrors();
 
   const normalizedPrefilledUsername = (prefilledUsername ?? '').trim().toLowerCase();
   const hasPrefilledUsername = normalizedPrefilledUsername.length > 0;
@@ -62,31 +63,29 @@ export function SignupForm({ inviteToken, prefilledEmail, prefilledFullName, pre
   return (
     <form
       action={formAction}
+      noValidate
       className="space-y-3"
       onSubmit={(event) => {
-        setLocalError(null);
-
         const formData = new FormData(event.currentTarget);
         const phoneValue = String(formData.get('phone') ?? '');
-        if (!PHONE_PATTERN.test(phoneValue)) {
-          event.preventDefault();
-          setLocalError('Telefon alanını +90 5XX XXX XX XX formatında girin.');
-          return;
-        }
-        const phoneDigits = phoneValue.replace(/\D/g, '');
-        if (phoneDigits.length < 10) {
-          event.preventDefault();
-          setLocalError('Telefon numarası en az 10 rakam içermelidir.');
-          return;
-        }
-
-        if (password !== confirmPassword) {
-          event.preventDefault();
-          setLocalError('Şifre tekrarı uyuşmuyor.');
-        }
+        const username = String(formData.get('username') ?? '');
+        if (
+          problems.check({
+            fullName: String(formData.get('fullName') ?? '').trim().length < 2 && 'Ad soyad en az 2 karakter olmalı.',
+            email: !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(formData.get('email') ?? '').trim()) && 'Geçerli bir e-posta adresi girin.',
+            username:
+              username && (username.length < 3 || !USERNAME_PATTERN.test(username)) &&
+              'Kullanıcı adı en az 3 karakter olmalı; yalnızca a-z, 0-9, nokta ve alt çizgi içerebilir.',
+            phone: !PHONE_PATTERN.test(phoneValue)
+              ? 'Telefon alanını +90 5XX XXX XX XX formatında girin.'
+              : phoneValue.replace(/\D/g, '').length < 10 && 'Telefon numarası en az 10 rakam içermelidir.',
+            password: password.length < 8 && 'Şifre en az 8 karakter olmalıdır.',
+            confirm: password !== confirmPassword && 'Şifre tekrarı uyuşmuyor.',
+          })
+        ) event.preventDefault();
       }}
     >
-      <Input
+      <Input aria-label="Ad Soyad" {...problems.field('fullName')}
         name="fullName"
         placeholder="Ad Soyad"
         required
@@ -94,7 +93,8 @@ export function SignupForm({ inviteToken, prefilledEmail, prefilledFullName, pre
         maxLength={120}
         defaultValue={prefilledFullName ?? ''}
       />
-      <Input
+      {problems.message('fullName')}
+      <Input aria-label="E-posta" {...problems.field('email')}
         name="email"
         type="email"
         placeholder="E-posta"
@@ -102,8 +102,9 @@ export function SignupForm({ inviteToken, prefilledEmail, prefilledFullName, pre
         defaultValue={prefilledEmail ?? ''}
         readOnly={Boolean(prefilledEmail)}
       />
+      {problems.message('email')}
       {prefilledEmail ? <p className="text-xs text-[var(--main-muted,var(--secondary))]">Davet e-postası otomatik dolduruldu.</p> : null}
-      <Input
+      <Input aria-label="Kullanıcı adı" {...problems.field('username')}
         name="username"
         placeholder="Kullanıcı adı (opsiyonel)"
         minLength={3}
@@ -112,8 +113,9 @@ export function SignupForm({ inviteToken, prefilledEmail, prefilledFullName, pre
         defaultValue={normalizedPrefilledUsername}
         readOnly={hasPrefilledUsername}
       />
+      {problems.message('username')}
       {hasPrefilledUsername ? <p className="text-xs text-[var(--main-muted,var(--secondary))]">Davet kullanıcı adı otomatik dolduruldu.</p> : null}
-      <Input
+      <Input aria-label="Telefon" {...problems.field('phone')}
         name="phone"
         type="tel"
         inputMode="tel"
@@ -124,8 +126,9 @@ export function SignupForm({ inviteToken, prefilledEmail, prefilledFullName, pre
         minLength={10}
         maxLength={40}
       />
+      {problems.message('phone')}
       <p className="text-xs text-[var(--main-muted,var(--secondary))]">Doğrulama ve dosya iletişimi için telefon alanı zorunludur.</p>
-      <Input
+      <Input aria-label="Şifre" {...problems.field('password')}
         name="password"
         type="password"
         placeholder="Şifre"
@@ -134,8 +137,9 @@ export function SignupForm({ inviteToken, prefilledEmail, prefilledFullName, pre
         value={password}
         onChange={(event) => setPassword(event.target.value)}
       />
+      {problems.message('password')}
       {password.length > 0 ? <p className={`text-xs ${passwordStrength.tone}`}>{passwordStrength.label}</p> : null}
-      <Input
+      <Input aria-label="Şifre (tekrar)" {...problems.field('confirm')}
         name="confirmPassword"
         type="password"
         placeholder="Şifre (tekrar)"
@@ -144,10 +148,10 @@ export function SignupForm({ inviteToken, prefilledEmail, prefilledFullName, pre
         value={confirmPassword}
         onChange={(event) => setConfirmPassword(event.target.value)}
       />
+      {problems.message('confirm')}
       <input type="hidden" name="inviteToken" value={inviteToken} />
 
-      {localError ? <p className="text-sm text-[var(--warning)]">{localError}</p> : null}
-      {state.error ? <p className="text-sm text-[var(--warning)]">{state.error}</p> : null}
+      {state.error ? <p role="alert" className="field-error text-sm">{state.error}</p> : null}
 
       <BotCheck action="signup" cycle={state} onToken={setProof} />
       <Button type="submit" className="auth-cta w-full" disabled={isPending || (needsCheck && !proof)}>

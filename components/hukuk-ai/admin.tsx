@@ -44,7 +44,7 @@ export function Admin({ request }: { request: (body: object) => Promise<Stats> }
     done.length ? Math.round(done.reduce((n, r) => n + r[key], 0) / done.length) + ' ms' : '—';
   return (
     <div>
-      <h4>Bugün · En fazla 1000 kayıt</h4>
+      <h2 className="hai-h">Bugün · En fazla 1000 kayıt</h2>
       <p>
         {rows.length} istek · {done.length} başarılı ·{' '}
         {rows.filter((r) => !['active', 'done'].includes(r.state)).length} tamamlanamadı
@@ -58,10 +58,10 @@ export function Admin({ request }: { request: (body: object) => Promise<Stats> }
       </p>
       {data.health.map((h) => (
         <div key={h.provider}>
-          <h4>
+          <h2 className="hai-h">
             {h.provider === 'gemini' ? 'Birincil sağlayıcı' : h.provider} ·{' '}
             {rows.filter((r) => r.provider === h.provider).length} istek
-          </h4>
+          </h2>
           <p>
             {!h.ready
               ? 'Anahtar veya ücretsiz plan doğrulaması eksik'
