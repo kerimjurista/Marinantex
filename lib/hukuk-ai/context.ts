@@ -67,15 +67,19 @@ const secretWords =
 const labelledPerson = /\b(?:davacı|davalı|şüpheli|avukat|vekil|adı|isim)\s*[:=]\s*\p{L}/iu;
 // Numaralı etiketlerin adındaki "tckn", "iban" ve "dosya no" sözcükleri kişisel veri sayılmaz; kural değişmez.
 const maskTags = new RegExp('\\[(?:IBAN-MASKELI|TCKN-MASKELI|PASAPORT)\\]|' + tagPattern, 'g');
+// "125.450.000,00 TL" numara değildir. İstisna dardır: en az iki binlik ayraç ve hemen ardından TL veya ₺ gerekir;
+// önünde başka rakam varsa uygulanmaz. Telefon, IBAN ve kimlik numarası bu biçimde yazılmaz.
+const largeAmount = /(?<![\p{L}\d.,/+-]|\d[ \t])[1-9]\d{0,2}(?:\.\d{3}){2,3}(?:,\d{1,2})?(?=[ \t]?(?:TL|₺)(?![\p{L}\d]))/gu;
+export const withoutAmounts = (s: string) => s.replace(largeAmount, (amount) => ' '.repeat(amount.length));
 function confidential(s: string) {
-  return secretWords.test(withoutHeadings(s.replace(maskTags, ''))) || labelledPerson.test(s);
+  return secretWords.test(withoutHeadings(withoutAmounts(s).replace(maskTags, ''))) || labelledPerson.test(s);
 }
 // Belge önizlemesi aynı kuralları konumlarıyla gösterir; kuralların kendisi burada tek yerde durur.
 export const riskPatterns = {
   words: secretWords,
   labelled: labelledPerson,
   identifiers: /\b\d{4}\s*\/\s*\d+\b(?!\s*[EK]\.)|\b[A-Z]\d{7,9}\b/gi,
-  view: (s: string) => withoutHeadings(s.replace(maskTags, (tag) => ' '.repeat(tag.length))),
+  view: (s: string) => withoutHeadings(withoutAmounts(s).replace(maskTags, (tag) => ' '.repeat(tag.length))),
 };
 export function nameRanges(text: string) {
   return Array.from(protectHeadings(text).matchAll(names), (match) => {
@@ -218,7 +222,7 @@ export function sensitive(s:string){return confidential(s)||protectHeadings(s).s
 export function privacyRanges(text:string){
  const hits:{start:number;end:number;high:boolean}[]=[];
  const pattern=/(?:TR\d{2}(?:\s?\d{4}){5}\s?\d{2}|[\w.+-]+@[\w.-]+\.[a-z]{2,}|\+?\d(?:[\s.-]*\d){8,}|\b\d{4}\s*\/\s*\d+\b(?!\s*[EK]\.)|\b[A-Z]\d{7,9}\b)/gi;
- for(const m of text.matchAll(pattern))hits.push({start:m.index!,end:m.index!+m[0].length,high:true});
+ for(const m of withoutAmounts(text).matchAll(pattern))hits.push({start:m.index!,end:m.index!+m[0].length,high:true});
  if(!hits.length&&(confidential(text)||sanitize(text)!==text)){
    const m=/gizli|müvekkil|adres|tckn|iban|şifre|pasaport|hastalık|kimlik no/i.exec(text);
    hits.push({start:m?.index??0,end:m?m.index+m[0].length:text.length,high:true});

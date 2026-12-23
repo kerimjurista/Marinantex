@@ -1,98 +1,13 @@
-import { blocked, nameRanges, sanitize, sensitive } from './context';
+import { maskAddresses } from './addresses';
+import { blocked, sanitize, sensitive, withoutAmounts } from './context';
+import { fold, inflected, lowerSame } from './names';
+import { maskPersons } from './persons';
+import { leading, placeBeforeCourt } from './phrases';
 import { riskRanges } from './redact';
-import { isSuffix } from './suffix';
+import { opposes, rolesByTag, roleUses, roleWords } from './roles';
 import { kinds, tagPattern, tagsIn, type Kind } from './tags';
-
-/** candidates: kime ait olduğu kesinleşmeyen ad (ortak soyadı, kesmesiz ek). Bağlanmaz, kullanıcıya gösterilir. */
-export type Entity = { tag: string; kind: Kind; key: string; value: string; candidates?: string[] };
-/**
- * Etiketlerin karşılıkları. Yalnız React belleğinde tutulur: isteğe, adrese, günlüğe,
- * localStorage veya sessionStorage'a yazılmaz. Fonksiyonlar tabloyu değiştirmez, yenisini döndürür.
- */
-export type Vault = { entities: Entity[]; last: Record<Kind, number> };
-export const emptyVault = (): Vault => ({ entities: [], last: Object.fromEntries(kinds.map((kind) => [kind, 0])) as Record<Kind, number> });
-/** Açılan eski sohbetteki etiketlerin karşılığı bilinmez; yeni numaralar onlarla çakışmayacak yerden başlar. */
-export function vaultAfter(texts: string[], hasDocuments: boolean): Vault {
-  const vault = emptyVault();
-  for (const tag of tagsIn(texts.join('\n'))) {
-    const at = tag.lastIndexOf('-');
-    const kind = tag.slice(1, at) as Kind;
-    vault.last[kind] = Math.max(vault.last[kind], Number(tag.slice(at + 1, -1)));
-  }
-  // Kayıtlı belgenin içindeki etiketler ekranda görünmez; araya pay bırakılır.
-  if (hasDocuments) for (const kind of kinds) vault.last[kind] = Math.ceil((vault.last[kind] + 1) / 1000) * 1000;
-  return vault;
-}
-
-const lower = (text: string) => text.toLocaleLowerCase('tr-TR').replaceAll('i̇', 'i');
-const compact = (text: string) => lower(text).replace(/[^\p{L}\d]/gu, '');
-const isUpper = (text: string) => text === text.toLocaleUpperCase('tr-TR');
-const companyEnd =
-  'A\\.?\\s?Ş\\.?|Anonim Şirketi|Ltd\\.?\\s*Şti\\.?|Limited Şirketi|Limited Ortaklığı|Şti\\.|Kollektif Şirketi|Komandit Şirketi|Holdingi?|Kooperatifi|T\\.?A\\.?Ş\\.?|T\\.?A\\.?O\\.?|Bankası|Derneği|Vakfı|Sendikası';
-const upperPattern = (pattern: string) => pattern.replace(/\\?\p{L}+/gu, (part) => (part[0] === '\\' ? part : part.toLocaleUpperCase('tr-TR')));
-const trades = 'Sanayi|San\\.|Ticaret|Tic\\.|Pazarlama|Paz\\.|Dış|Hizmetleri|Hiz\\.|Danışmanlık|Turizm|Tur\\.|İnşaat|İnş\\.|Taahhüt|Taah\\.|Nakliyat|Lojistik|Mühendislik|Müh\\.|Mimarlık|Yatırım|Üretim|İthalat|İth\\.|İhracat|İhr\\.|Gıda|Tekstil|Otomotiv|Oto\\.';
-const anyTrade = trades + '|' + upperPattern(trades);
-// "ve" yalnız iş kolu sözcüklerini bağlar; "Ahmet Yılmaz ve Kurgu A.Ş." tek ad sayılmaz.
-const companies = new RegExp(
-  '(?<![\\p{L}\\[])(?:(?:' + anyTrade + '|[\\p{Lu}\\d][\\p{L}\\d&-]*)[ \\t]+(?:(?:ve|VE|&|-)[ \\t]+(?=' + anyTrade + '))?){1,8}(?:' + companyEnd + '|' + upperPattern(companyEnd) + ')(?!\\p{L})',
-  'gu',
-);
-const companyKey = (value: string) => {
-  const core = lower(value).replace(/(?:anonim şirketi|limited şirketi|şirketi|ltd\.?|şti\.?|(?<![\p{L}])[at]?\.?a\.?\s?ş\.?|san(?:ayi)?\.?|tic(?:aret)?\.?|(?<!\p{L})ve(?!\p{L}))/gu, ' ');
-  return compact(core) || compact(value);
-};
-// Aynı adı taşıyan anonim ve limited şirket iki ayrı kişidir.
-const companyForm = (value: string) => (/ltd|limited/u.test(lower(value)) ? '/ltd' : /anonim|a\.?\s?ş\.?$/u.test(lower(value).trim()) ? '/aş' : '');
-function keyOf(kind: Kind, value: string) {
-  if (kind === 'TCKN') return value.replace(/\D/g, '');
-  if (kind === 'TELEFON') return value.replace(/\D/g, '').slice(-10);
-  if (kind === 'KİŞİ') return lower(value).replace(/\s+/g, ' ').trim();
-  return kind === 'ŞİRKET' ? companyKey(value) + companyForm(value) : compact(value);
-}
-function add(vault: Vault, kind: Kind, value: string, candidates?: string[]): { vault: Vault; tag: string } {
-  const clean = value.replace(/\s+/g, ' ').trim();
-  if (kind === 'KİŞİ' && !candidates && clean.includes(' ')) {
-    // "Kurgu Yapı ödeme yapmadı": unvanı belgede geçen şirketin kısa adı kişi sayılmaz.
-    const firms = vault.entities.filter((entity) => entity.kind === 'ŞİRKET' && entity.key.split('/')[0] === companyKey(clean));
-    if (firms.length === 1) return { vault, tag: firms[0].tag };
-  }
-  const key = (candidates ? '?' : '') + keyOf(kind, clean);
-  const old = vault.entities.find((entity) => entity.kind === kind && entity.key === key);
-  if (old) {
-    // Belgede "AHMET YILMAZ" önce geçse de geri yerleştirmede olağan yazım kullanılır.
-    const better = isUpper(old.value) && !isUpper(clean) && ['KİŞİ', 'ŞİRKET'].includes(kind);
-    return { tag: old.tag, vault: better ? { ...vault, entities: vault.entities.map((entity) => (entity === old ? { ...entity, value: clean } : entity)) } : vault };
-  }
-  const number = vault.last[kind] + 1;
-  const tag = '[' + kind + '-' + number + ']';
-  return { tag, vault: { entities: [...vault.entities, { tag, kind, key, value: clean, ...(candidates && { candidates }) }], last: { ...vault.last, [kind]: number } } };
-}
-
-const places =
-  'adana|adıyaman|afyonkarahisar|afyon|ağrı|aksaray|amasya|ankara|antalya|ardahan|artvin|aydın|balıkesir|bartın|batman|bayburt|bilecik|bingöl|bitlis|bolu|burdur|bursa|çanakkale|çankırı|çorum|denizli|diyarbakır|düzce|edirne|elazığ|erzincan|erzurum|eskişehir|gaziantep|giresun|gümüşhane|hakkari|hatay|ığdır|isparta|istanbul|izmir|kahramanmaraş|karabük|karaman|kars|kastamonu|kayseri|kilis|kırıkkale|kırklareli|kırşehir|kocaeli|konya|kütahya|malatya|manisa|mardin|mersin|muğla|muş|nevşehir|niğde|ordu|osmaniye|rize|sakarya|samsun|şanlıurfa|siirt|sinop|sivas|şırnak|tekirdağ|tokat|trabzon|tunceli|uşak|van|yalova|yozgat|zonguldak|anadolu|avrupa|batı|bakırköy|küçükçekmece|büyükçekmece|gaziosmanpaşa|kadıköy|üsküdar|beşiktaş|beyoğlu|şişli|çankaya|keçiören|karşıyaka|bornova|gebze|tarsus|alanya';
-const courts =
-  '(?:icra|asliye|sulh|ağır ceza|iş|aile|idare|vergi|tüketici|kadastro|fikri|bölge)(?: (?:hukuk|ceza|ticaret|adliye|idare|ve|sınai|haklar))*(?: (?:mahkeme|h[âa]kimli|müdürlü|daire))\\p{L}*';
-const offices =
-  '(?:büyükşehir )?belediye(?:si|sine|sinin|sinden|)|valiliği|kaymakamlığı|barosu|adliyesi|(?:il |ilçe )?emniyet müdürlüğü|cumhuriyet (?:baş)?savcılığı|defterdarlığı|ticaret (?:ve sanayi )?odası|ticaret sicili(?: müdürlüğü)?|tapu müdürlüğü|(?:\\d+\\. )?noterliği|bölge müdürlüğü|büyükşehir';
-const publicBodies =
-  '(?:sosyal güvenlik|gelir idaresi|rekabet|türk patent(?: ve marka)?|bilgi teknolojileri(?: ve iletişim)?|kişisel verileri koruma|sermaye piyasası|bankacılık düzenleme(?: ve denetleme)?|türkiye iş|kamu ihale|kamu denetçiliği|arabuluculuk daire) (?:kurumu|kurulu|başkanlığı)\\p{L}*|adli tıp kurumu\\p{L}*|(?:adalet|içişleri|hazine ve maliye|ticaret|çalışma ve sosyal güvenlik|sağlık|milli eğitim|çevre,? şehircilik(?: ve iklim değişikliği)?|sanayi ve teknoloji|ulaştırma(?: ve altyapı)?|tarım ve orman) bakanlığı\\p{L}*|avrupa insan hakları (?:mahkemesi|sözleşmesi)\\p{L}*|türkiye (?:cumhuriyeti|büyük millet meclisi|barolar birliği)\\p{L}*|(?:tüketici|ilçe tüketici|il tüketici) hakem heyet\\p{L}*';
-const statutes =
-  '(?:avukatlık|kooperatifler|tebligat|harçlar|noterlik|kat mülkiyeti|tapu|kadastro|çek|bankacılık|sigortacılık|deniz iş|basın(?: iş)?|fikir ve sanat eserleri|sınai mülkiyet|karayolları trafik|sosyal sigortalar ve genel sağlık sigortası|amme alacaklarının tahsil usulü hakkında|arabuluculuk|iş mahkemeleri|iş sağlığı ve güvenliği|imar|belediye|vergi usul|gelir vergisi|kurumlar vergisi|katma değer vergisi|damga vergisi|elektronik ticaret|türk medeni|türk borçlar|türk ceza|türk ticaret) kanun\\p{L}*';
-// Ad veya soyadı da olabilen sözcükler (Eylül, Kasım, Özel) listeye alınmaz.
-// Bu ifadeler kişi adı değildir. Küçük harfe çevrilir; böylece sunucudaki ad kuralına da takılmaz.
-const words =
-  '(?:ödeme|icra|tahliye) emr\\p{L}*|vergi ceza\\p{L}*|ihbarname\\p{L}*|(?:idari )?para ceza\\p{L}*|idari yaptırım\\p{L}*|bilirkişi\\p{L}*|hakem heyet\\p{L}*|ihtiyati (?:haciz|haczi|tedbir)\\p{L}*|kambiyo senet\\p{L}*|türk lirası|karşı taraf\\p{L}*|itiraz eden\\p{L}*|vekil eden\\p{L}*|kiraya veren\\p{L}*|davacı\\p{L}*|davalı\\p{L}*|alacaklı\\p{L}*|borçlu\\p{L}*|kiracı\\p{L}*|kiralayan\\p{L}*|şüpheli\\p{L}*|sanık|sanığ\\p{L}*|müşteki\\p{L}*|mağdur\\p{L}*|tanık|tanığ\\p{L}*|işçi\\p{L}*|işveren\\p{L}*|kefil\\p{L}*|keşideci\\p{L}*|lehtar\\p{L}*|muhatap|vekil\\p{L}*|avukat\\p{L}*|sayın|taraf(?:lar)?\\p{L}*|konu(?:su)?|delil\\p{L}*|açıklama\\p{L}*|olay\\p{L}*|sonuç|netice|istem|talep\\p{L}*|ek(?:ler)?|tarih\\p{L}*|tebliğ\\p{L}*|karar(?:ı|ın)?|dosya\\p{L}*|esas|no|numara\\p{L}*|tutar\\p{L}*|toplam|bedel\\p{L}*|faiz\\p{L}*|borç|borcu|asıl|alacak|alacağı|takip|takibi|takibin|sözleşme\\p{L}*|fatura\\p{L}*|ek raporu|rapor\\p{L}*|mahkeme\\p{L}*|dilekçe\\p{L}*|itiraz\\p{L}*|cevap|dava|davası|hukuki|sebep\\p{L}*|neden\\p{L}*|tutanak|tutanağı|kira|cezası|kanun\\p{L}*|madde\\p{L}*|tl|telefon\\p{L}*|tel|gsm|cep|faks|adres\\p{L}*|e-posta|iban|tckn|kimlik|ad|adı|soyad|soyadı|unvan|unvanı|imza|sayfa|ayrıca|ancak|bunun|buna|bu|söz|öte|yandan|sonra|önce|daha|eğer|fakat|çünkü|dolayısıyla|nitekim|zira|her|tüm|bütün|ilgili|bay|bayan|av|dr|prof|doç|uzm|bey(?:e|i|in|den|de|le)?|hanım(?:a|ı|ın|dan|da|la)?|genel müdür\\p{L}*|genel kurul\\p{L}*|(?:genel|özel) hükümler|yönetim kurulu\\p{L}*|teslim|kabul|ödeme|ödemeler|ödenen|hesap|banka|vade|gecikme|temerrüt|ilamsız|ilamlı|haciz|noter|ihtarname|protokol|kat|daire|blok|kapıda|peşin|nakit|havale|adet|birim|fiyat\\p{L}*|kdv|ürün\\p{L}*|hizmet\\p{L}*|mal|sipariş\\p{L}*|irsaliye\\p{L}*|ile|ve|veya|için|göre';
-// Soru başlıklarında sık geçen hukuk kavramları.
-const concepts =
-  'avrupa birliği\\p{L}*|avrupa konseyi\\p{L}*|(?:kıdem|ihbar|manevi|maddi|kötü niyet|kötüniyet|destekten yoksun kalma|işe başlatmama) tazminat\\p{L}*|tazminat\\p{L}*|aile konut\\p{L}*|şerh\\p{L}*|(?:anonim|limited|kollektif|komandit|adi) (?:şirket|ortaklı[kğ])\\p{L}*|şirket\\p{L}*|(?:medeni|ceza|idari|özel|kamu|borçlar|eşya|miras|aile|iş|ticaret|icra|vergi|tüketici|sigorta|anayasa|milletlerarası özel)(?: (?:ve iflas|muhakemesi|yargılama|usul[üu]?|genel))? hukuk\\p{L}*|hukuk\\p{L}*|(?:kasten|taksirle) (?:yaralama|öldürme)\\p{L}*|yaralama\\p{L}*|dolandırıcılı\\p{L}*|hırsızlı\\p{L}*|hakaret\\p{L}*|tehdit\\p{L}*|güveni kötüye kullanma\\p{L}*|suç\\p{L}*|(?:anlaşmalı|çekişmeli) boşanma\\p{L}*|boşanma\\p{L}*|velayet\\p{L}*|(?:iştirak|yoksulluk|tedbir) nafakası\\p{L}*|nafaka\\p{L}*|miras(?:çı|ın|ı)?\\p{L}*|tenkis|vasiyetname\\p{L}*|mal rejimi\\p{L}*|mal paylaşımı\\p{L}*|islah|ıslah|istinaf\\p{L}*|temyiz\\p{L}*|(?:zorunlu |dava şartı )?arabulucu\\p{L}*|uzlaştırma\\p{L}*|uzlaşma\\p{L}*|(?:hak düşürücü|zamanaşımı) süre\\p{L}*|zamanaşımı\\p{L}*|süre(?:si|ler)?\\p{L}*|işe iade\\p{L}*|yıllık izin|izin ücret\\p{L}*|fazla (?:mesai|çalışma)\\p{L}*|haklı (?:neden|fesih)\\p{L}*|geçerli (?:neden|fesih)\\p{L}*|fesih|feshi\\p{L}*|feshedilir|tahliye\\p{L}*|artış\\p{L}*|menfi tespit\\p{L}*|istirdat\\p{L}*|tespit\\p{L}*|tasarrufun iptali\\p{L}*|iptal\\p{L}*|ortaklığın giderilmesi\\p{L}*|kat karşılığı inşaat|(?:satış|eser|vekalet|vekâlet|hizmet|iş|kira) sözleşme\\p{L}*|ayıplı (?:mal|hizmet|ifa)\\p{L}*|cezai şart\\p{L}*|sebepsiz zenginleşme\\p{L}*|haksız (?:fiil|rekabet|fesih)\\p{L}*|görevli|yetkili|yetki\\p{L}*|görev\\p{L}*|usul\\p{L}*|nasıl|nedir|nelerdir|hangi|kimdir|neden|hakkında|kapsamında|uyarınca|başvuru\\p{L}*|bireysel başvuru\\p{L}*|ihtarname\\p{L}*|kişisel veri\\p{L}*';
-const known = new RegExp(
-  '(?<![\\p{L}\\[-])(?:(?:(?:' + places + ')[ \\t]+)*(?:' + [publicBodies, statutes, courts, offices, concepts, words].join('|') + '))(?![\\p{L}-])',
-  'gu',
-);
-const placeBeforeCourt = new RegExp('(?<!\\p{L})(?:' + places + ')(?:[ \\t]+(?:' + places + '))*(?=[ \\t]+(?:\\d{1,2}\\.[ \\t]*)?(?:' + courts + '|' + offices + '))', 'gu');
-
-const partyLabels =
-  'davacı(?:lar)?|davalı(?:lar)?|alacaklı(?:lar)?|borçlu(?:lar)?|kiracı|kiraya veren|kiralayan|şüpheli|sanık|müşteki|mağdur|tanık(?:lar)?|bilirkişi|işçi|işveren|kefil|keşideci|lehtar|muhatap|alıcı|satıcı|itiraz eden|karşı taraf|vekil eden|(?:(?:davacı|davalı|alacaklı|borçlu) )?vekil[iı]?|avukat[ıi]?|ad[ıi]?[ \\t]*soyad[ıi]?|adı|isim|hesap sahibi|imza';
+import { add, companies, companyEnd, companyKey, isUpper, lower, type Vault } from './vault';
+export { emptyVault, vaultAfter, type Entity, type Vault } from './vault';
 
 /** Türkçe büyük/küçük harf farkı gözetmeden, uzunluğu bozmadan arar. */
 function each(text: string, pattern: RegExp, write: (match: RegExpMatchArray, original: string) => string | null) {
@@ -109,10 +24,6 @@ function each(text: string, pattern: RegExp, write: (match: RegExpMatchArray, or
   }
   return result + text.slice(at);
 }
-const lowerSame = (text: string) => {
-  const small = text.toLocaleLowerCase('tr-TR');
-  return small.length === text.length ? small : Array.from(text, (letter) => (letter.toLocaleLowerCase('tr-TR').length === letter.length ? letter.toLocaleLowerCase('tr-TR') : letter)).join('');
-};
 
 // Yan yana duran tarih ve tutarlar sunucuda tek uzun numara sayılır; araya noktalama konur.
 const wholeDate = /^\d{1,2}[./]\d{1,2}[./]\d{4}[.,]?$/;
@@ -127,7 +38,8 @@ function separate(text: string) {
   });
 }
 
-export type Masked = { text: string; vault: Vault };
+/** suspects: maskelenmeyen, ad olabilecek sözcükler; onay ekranında gösterilir. */
+export type Masked = { text: string; vault: Vault; suspects?: string[] };
 
 /** Ham metin yalnız bu fonksiyona girer. Çıkan metin etiketlidir, karşılıklar yalnız tablodadır. */
 export function maskText(raw: string, start: Vault): Masked {
@@ -143,15 +55,16 @@ export function maskText(raw: string, start: Vault): Masked {
 
   // 1. Numara ve adres gibi biçimi belli bilgiler.
   text = text
-    .replace(/(?:IBAN(?:\s*no)?\s*[:=]?\s*)?\b(TR\s?\d{2}(?:[ \t]?\d){10,24})(?!\d)/giu, (_a, value: string) => tag('IBAN', value))
-    .replace(/(?:e-?\s?posta|e-?mail)?\s*[:=]?\s*([\p{L}\d._%+-]+@[\p{L}\d.-]+\.\p{L}{2,})/giu, (all: string, value: string) => /^\s*/.exec(all)![0] + tag('E-POSTA', value));
-  text = each(text, /doğum (?:tarihi|yeri)[^\n\S]*[:=]?[^\n\S]*[^\n,;]{2,40}/gu, (_m, value) => tag('BİLGİ', value));
+    .replace(/(?:IBAN(?:\s*no)?\s*[:=]?\s*)?\b(TR\s?[\dO]{2}(?:[ \t]?[\dO]){10,24})(?![\dO])/giu, (_a, value: string) => tag('IBAN', value))
+    .replace(/((?<!\p{L})(?:e-?\s?posta|e-?mail)(?:[^\S\n]*adresi)?\s*[:=]?\s*)?([\p{L}\d._%+-]+@[\p{L}\d.-]+\.\p{L}{2,})/giu, (_all, _label, value: string) => tag('E-POSTA', value));
+  text = each(text, /doğum (?:tarihi|yeri)(?:(?: ve (?:tarihi|yeri|yılı))?[^\n\S]*(?:[:=][^\n\S]*[^\n,;]{2,40}(?:,[^\n\S]*\d[\d./]{3,10})?|\d[\d./]{3,9}\d)|[^\n\S]+(?!ve )\p{L}+(?:[^\n\S]*\d[\d./]{3,9}\d)?)/gu, (_m, value) => tag('BİLGİ', value));
   text = each(text, /plaka(?:sı|lı)?[^\S\n]*[:=]?[^\S\n]*\d{2}[^\S\n]?\p{L}{1,3}[^\S\n]?\d{2,5}/gu, (_m, value) => tag('BİLGİ', value));
   text = each(text, /((?:t\.?\s?c\.?\s*)?(?:kimlik (?:no|numarası)|tckn|t\.?c\.? no)\s*[:=]?\s*)(\d(?:[ ]?\d){10})(?!\d)/gu, (_m, value) => (/^\s*T\.?\s?C\.?\s+k/iu.test(value) ? 'T.C. ' : '') + tag('TCKN', value.replace(/^\D+/u, '')));
   text = text
     .replace(/(?<![\d.,/])(?:\+?90[\s.-]*|0[\s.-]*)\(?[2-5]\d{2}\)?[\s.-]*\d{3}[\s.-]*\d{2}[\s.-]*\d{2}(?![\d]|[.,/]\d)/g, (value) => tag('TELEFON', value))
     .replace(/(?<![\d.,/])\(?[2-5]\d{2}\)?[ .-]\d{3}[ .-]\d{2}[ .-]\d{2}(?![\d]|[.,/]\d)/g, (value) => tag('TELEFON', value));
-  // Kontrol basamağına bakılmaz: 11 haneli her sayı maskelenir.
+  // Kontrol basamağına bakılmaz: 11 haneli her sayı maskelenir. Taramada O ve l harfine dönen rakamlar da sayılır.
+  text = text.replace(/(?<![\p{L}\d])(?=(?:\D?\d){8})[\dOoIıl]{11}(?![\p{L}\d])/gu, (value) => tag('TCKN', value.replace(/[Oo]/g, '0').replace(/[Iıl]/g, '1')));
   text = text.replace(/(?<!\d)\d{11}(?!\d)/g, (value) => tag('TCKN', value));
   text = each(text, /(?:(?:dosya|esas|takip|karar) no(?:su)?\s*[:=]?\s*)?(?<![\d/])(?:19|20)\d{2}[^\S\n]*\/[^\S\n]*\d+(?![\d/])/gu, (match, value) => {
     // Yargıtay, Danıştay ve bölge mahkemesi kararlarının künyesi kamuya açık atıftır.
@@ -160,93 +73,49 @@ export function maskText(raw: string, start: Vault): Masked {
     if (/^\s*[EK]\.?/u.test(after) && /yargıtay|danıştay|anayasa mahkemesi|genel kurulu|bölge adliye|hukuk dairesi|ceza dairesi|\d+\.\s*(?:hd|cd)/u.test(before)) return null;
     return (/^(?:esas|takip|karar)/u.exec(match[0]) ? value.slice(0, 5).trimEnd() + ' ' : '') + tag('DOSYA NO', value.replace(/^\D+/u, ''));
   });
-  text = each(text, /(?:açık |tebligat )?adres(?:i)?[^\S\n]*[:=][^\S\n]*([^\n[]{3,240})/gu, (match, value) => {
-    const address = value.slice(value.search(/[:=]/) + 1).split(/[;]|(?=(?:Telefon|Tel|Gsm|T\.?C\.?|E-?posta|Vergi)\b)/u)[0];
-    return tag('ADRES', address) + value.slice(value.indexOf(address) + address.length);
-  });
-  text = addresses(text, (value) => tag('ADRES', value));
-  text = text.replace(/\b[A-Z]\d{7,9}\b/g, (value) => tag('BİLGİ', value));
+  text = maskAddresses(text, (value) => tag('ADRES', value));
+  // "Pasaport: U12345678": sözcük sunucuda reddedilir ve yanındaki ada yapışır; numarayla birlikte maskelenir.
+  text = each(text, /(?:pasaport(?:u|un)?(?:[^\S\n]*(?:no|numarası|seri))?[^\S\n]*[:=]?[^\S\n]*)?(?<![\p{L}\d])[a-z]\d{7,9}(?![\p{L}\d])/gu, (_m, value) => tag('BİLGİ', value.replace(/^[\s\S]*?(?=\p{L}\d+$)/u, '')));
   text = separate(text);
-  // Sunucu 9 ve üzeri rakamı numara sayar. "125.450.000,00 TL" kayıpsız biçimde "125 milyon 450.000,00 TL" yazılır.
-  text = text.replace(/(?<![\d.,/])(?:(\d{1,3})\.)?(\d{1,3})\.(\d{3}\.\d{3}(?:,\d{1,2})?)(?=\s*(?:TL|₺|TRY|lira|Türk Lirası|USD|EUR|dolar|euro|avro)(?!\p{L}))/giu, (all: string, billions: string | undefined, millions: string, rest: string) =>
+  // TL tutarı aslı gibi kalır. Sunucu diğer para birimlerindeki 9 ve üzeri rakamı numara sayar; onlar "125 milyon 450.000 USD" yazılır.
+  text = text.replace(/(?<=(?<![\d.,])\d{1,3}(?:\.\d{3}){2,3}(?:,\d{1,2})?[ \t]?)tl(?![\p{L}\d])/giu, 'TL');
+  text = text.replace(/(?<![\d.,/])(?:(\d{1,3})\.)?(\d{1,3})\.(\d{3}\.\d{3}(?:,\d{1,2})?)(?=\s*(?:TRY|lira|Türk Lirası|USD|EUR|dolar|euro|avro)(?!\p{L}))/giu, (all: string, billions: string | undefined, millions: string, rest: string) =>
     all.replace(/,.*$/, '').replace(/\D/g, '').length < 9 ? all : (billions ? Number(billions) + ' milyar ' : '') + (Number(millions) ? Number(millions) + ' milyon ' : '') + rest,
   );
-  text = text.replace(/(?<![\d.,/])\d(?:[ \t.-]*\d){8,}(?!\d)/g, (value) => tag('BİLGİ', value));
+  const amounts = withoutAmounts(text);
+  let digits = '',
+    from = 0;
+  for (const match of amounts.matchAll(/(?<![\d.,/])\d(?:[ \t.-]*\d){8,}(?!\d)/g)) {
+    digits += text.slice(from, match.index) + tag('BİLGİ', match[0]);
+    from = match.index + match[0].length;
+  }
+  text = digits + text.slice(from);
 
   // 2. Şirketler. "Davacı Kurgu Yapı A.Ş." içinde sıfat dışarıda kalır.
   text = text.replace(companies, (all: string) => {
-    const lead = leading(all);
+    let lead = all.slice(0, partyEnd(all));
+    if (lead.trim() && leading(lead) !== lead) return lead + firmNames(all.slice(lead.length), vault, tag);
+    lead = leading(all);
+    // "Ödemenin Halk Bankası hesabına": çekimli genel sözcük unvana katılmaz.
+    for (let word; (word = /^(\p{L}+)[ \t]+(?=\S+[ \t])/u.exec(all.slice(lead.length))) && inflected(fold(word[1])); ) lead += word[0];
     return lead.toLocaleLowerCase('tr-TR') + tag('ŞİRKET', all.slice(lead.length));
   });
+
+  text = firmNames(text, vault, tag);
 
   // 3. Mahkeme, kurum ve kanun adları ad sayılmaz.
   text = each(text, placeBeforeCourt, (_m, value) => (value.includes(' ') ? value.toLocaleLowerCase('tr-TR') : null));
 
-  // 4. Kişiler: önce "Davacı: …" satırları, sonra art arda büyük harfli adlar.
-  const persons: string[] = [];
-  text = each(text, new RegExp('(?<!\\p{L})(' + partyLabels + ')([^\\S\\n]*[:=][^\\S\\n]*)([^\\n\\[]{2,120})', 'gu'), (match, value) => {
-    const cut = match[1].length + match[2].length;
-    const label = value.slice(0, match[1].length);
-    let rest = value.slice(cut);
-    // "Vekil: Av." yazımını sunucu ad sayar; iki nokta yerine çizgi kullanılır.
-    const title = /^(?:Av|Avukat|Dr|Prof|Doç|Sayın|Bay|Bayan)\.?[^\S\n]+/iu.exec(rest)?.[0] || '';
-    rest = rest.slice(title.length);
-    const names = rest.replace(
-      /(^|,[^\S\n]*|[^\S\n]+(?:ve|ile|-|–)[^\S\n]+|[^\S\n]*\/[^\S\n]*)(\p{L}[\p{L}.]*(?:[^\S\n]+\p{L}[\p{L}]+){0,4})(?=$|[^\S\n]*[,;/(]|[^\S\n]+(?:ve|ile|-|–)[^\S\n]|[^\S\n]*['’.])/gu,
-      (all: string, gap: string, name: string) => {
-        const plain = lower(name);
-        // Küçük harfli değer yalnız sunucunun ad saydığı etiketlerden sonra maskelenir.
-        const small = !/\p{Lu}/u.test(name[0]);
-        if (new RegExp('^(?:' + known.source + ')$', 'u').test(plain) || (small && !/(?:davacı|davalı|şüpheli|avukat|vekil|adı|isim)$/u.test(match[1]))) return all;
-        const first = leading(name);
-        const own = name.slice(first.length);
-        if (!own) return all;
-        const found = tag('KİŞİ', own);
-        persons.push(found);
-        return gap + first.toLocaleLowerCase('tr-TR') + found;
-      },
-    );
-    if (names === rest && !title) return null;
-    const colon = title && /^\p{L}/u.test(title) ? ' – ' : value.slice(match[1].length, cut);
-    return label + colon + title + names;
-  });
-  text = knownPersons(text, vault, tag);
-  text = chains(text, vault, tag);
-  text = knownPersons(text, vault, tag);
-  text = singles(text, vault, tag);
-  return { text: text.trim(), vault };
-}
-
-/** Ad dizisinin başındaki taraf sıfatı veya genel sözcükler. */
-function leading(name: string) {
-  let end = 0;
-  for (const match of lowerSame(name).matchAll(known)) {
-    if (name.slice(end, match.index).trim()) break;
-    end = match.index! + match[0].length;
-  }
-  return name.slice(0, end + (/^\s*/.exec(name.slice(end))![0].length || 0));
-}
-
-function addresses(text: string, tag: (value: string) => string) {
-  const word = '[\\p{Lu}\\d][\\p{L}\\d]*';
-  const road = '(?:Mah(?:allesi|\\.)?|MAH(?:ALLESİ|\\.)?|Cad(?:desi|\\.)|CAD(?:DESİ|\\.)|Sok(?:ağı|ak|\\.)|SOK(?:AĞI|AK|\\.)|Bulvarı|BULVARI|Blv\\.|Sitesi|SİTESİ)';
-  const stop = '(?!(?:Telefon|Tel|TELEFON|T\\.C|Takip|TAKİP|Vergi|Borçlu|BORÇLU|Alacaklı|ALACAKLI|Davacı|DAVACI|Davalı|DAVALI)\\b)';
-  return text.replace(new RegExp('(?<![\\p{L}\\[])((?:' + word + '[ \\t]+){1,4})' + road + '(?!\\p{L})(?:[ \\t,/.:-]*' + stop + '(?:No|NO|Kat|KAT|Daire|DAİRE|Blok|BLOK|K|D|Apt|APT|' + word + ')(?![\\p{L}\\]-])\\.?)*', 'gu'), (all: string, head: string) => {
-    let lead = leading(head);
-    // "Ayşe Örnek Lale Mah." içindeki ad adrese katılmaz; ad kuralına bırakılır.
-    const own = head.slice(lead.length).trimEnd().split(/[ \t]+/);
-    if (own.length > 2) {
-      const from = head.lastIndexOf(own.at(-1)!);
-      return lead.toLocaleLowerCase('tr-TR') + head.slice(lead.length, from) + addresses(head.slice(from) + all.slice(head.length), tag);
-    }
-    lead = head.slice(0, lead.length);
-    const tail = /[ \t,.:-]*$/.exec(all)![0];
-    return lead.toLocaleLowerCase('tr-TR') + tag(all.slice(lead.length, all.length - tail.length)) + tail;
-  });
+  // 4. Kişiler.
+  const people = maskPersons(text, vault);
+  // Sunucu "soyad" sözcüğünü reddeder; ad maskelendiyse etiketin kısa biçimi yeterlidir.
+  people.text = people.text.replace(/((?<!\p{L})ad[ıi]?)[^\S\n]*(?:ve|\/|,)?[^\S\n]*soyad[ıi]?(?=(?:[^\S\n]*(?:ve|\/|,)?[^\S\n]*adresi)?[^\S\n]*[:=–-]?[^\S\n]*(?:av\.[^\S\n]*)?\[KİŞİ-)/giu, '$1');
+  // "Vekil: Av." yazımını sunucu ad sayar; iki nokta yerine çizgi kullanılır.
+  people.text = each(people.text, /(?<!\p{L})((?:davacı|davalı|şüpheli|avukat|vekil|adı|isim)[^\S\n]*)[:=](?=[^\S\n]*(?:av|avukat|dr|prof|doç|sayın|bay|bayan)(?!\p{L}))/gu, (match, value) => value.slice(0, match[1].length).trimEnd() + ' –');
+  return { text: people.text.trim(), vault: people.vault, suspects: people.suspects };
 }
 
 type Tagger = (kind: Kind, value: string, candidates?: string[]) => string;
-const people = (vault: Vault) => vault.entities.filter((entity) => entity.kind === 'KİŞİ' && !entity.candidates);
 const outside = (text: string, write: (part: string, at: number) => string) => {
   let at = 0;
   return text
@@ -260,100 +129,96 @@ const outside = (text: string, write: (part: string, at: number) => string) => {
 };
 const quote = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** Bilinen ad soyadın diğer geçişleri; büyük harfli, küçük harfli ve kesmesiz ekli yazımlar dahil. */
-function knownPersons(text: string, vault: Vault, tag: Tagger) {
-  const list = people(vault).filter((entity) => entity.key.includes(' ')).sort((a, b) => b.key.length - a.key.length);
-  if (!list.length) return text;
-  const byKey = new Map(list.map((entity) => [entity.key, entity]));
-  const pattern = new RegExp('(?<!\\p{L})(' + list.map((entity) => quote(entity.key).replace(/ /g, '[ \\t]+')).join('|') + ')(\\p{L}{1,5})?(?!\\p{L})', 'gu');
-  return outside(text, (part) =>
-    each(part, pattern, (match, original) => {
-      const suffix = match[2] || '';
-      if (suffix && !isSuffix(suffix)) return null;
-      const entity = byKey.get(match[1].replace(/\s+/g, ' '));
-      if (!entity) return null;
-      return suffix ? tag('KİŞİ', original, [entity.tag]) : tag('KİŞİ', original);
+/** Unvandan önce kalan taraf: "işçi mehmet öz ve işveren Kurgu Ltd. Şti." içinde yalnız "Kurgu Ltd. Şti." unvandır. */
+function partyEnd(value: string) {
+  let end = 0;
+  for (const match of fold(value).matchAll(new RegExp('(?<!\\p{L})(?:' + roleWords + '|ile|ve(?![ \\t]+(?:kredi|tic|san|paz|hiz|dan|tur|ins|taah|nak|loj|muh|mim|yat|ure|ith|ihr|gida|tek|oto|dis)))[ \\t:]+', 'gu'))) end = match.index + match[0].length;
+  return end;
+}
+/** Küçük harfli unvanlar ve unvanı bilinen şirketin kısa adı: "Akça Enerji'nin alacağı". */
+function firmNames(text: string, vault: Vault, tag: Tagger) {
+  text = outside(text, (part) =>
+    each(part, /(?<![\p{L}\d])(?:[\p{L}\d&-]+\.?[ \t]+){1,6}(?:ltd\.?[ \t]*şti\.?|a\.ş\.?|anonim şirketi|limited şirketi|bankası)(?!\p{L})/gu, (_m, value) => {
+      let lead = value.slice(0, partyEnd(value));
+      lead += leading(value.slice(lead.length));
+      const own = value.slice(lead.length);
+      // Yalnız tür yazan ifade ("anonim şirketi") unvan değildir.
+      if (!own || !companyKey(own).replace(/^(?:bir|bu|o|banka|bankası)$/u, '') || /^(?:ltd|a\.ş|anonim|limited|bankası)/u.test(lower(own))) return null;
+      return lead + tag('ŞİRKET', own);
     }),
   );
+  for (const entity of vault.entities) {
+    if (entity.kind !== 'ŞİRKET') continue;
+    const words = entity.value.split(/\s+/);
+    const end = words.findIndex((word) => /^(?:san\.?|sanayi|tic\.?|ticaret|ltd\.?|limited|şti\.?|anonim|a\.ş\.?|aş|t\.?a\.?ş\.?)$/u.test(lower(word)));
+    const core = words.slice(0, end < 0 ? words.length : end);
+    if (core.length < 2) continue;
+    text = outside(text, (part) => each(part, new RegExp('(?<![\\p{L}\\d])' + core.map((word) => quote(lower(word))).join('[ \\t]+') + '(?![\\p{L}\\d])', 'gu'), () => entity.tag));
+  }
+  return text;
 }
 
-/** Sunucudaki ad kuralının yakaladığı diziler: genel ifadeler küçük harfe iner, kalan sözcükler kişi sayılır. */
-function chains(text: string, vault: Vault, tag: Tagger) {
-  type Part = { text: string; name: boolean };
-  const parts: Part[] = [];
-  let at = 0;
-  for (const { start, end } of nameRanges(text)) {
-    parts.push({ text: text.slice(at, start), name: false });
-    const chain = text.slice(start, end);
-    let from = 0;
-    const names = (piece: string) => {
-      const lines = piece.split(/([^\S\n]*\n\s*)/);
-      const single = lines.filter((line, i) => !(i % 2) && line.trim()).every((line) => !line.trim().includes(' '));
-      // Alt alta tek tek yazılmış ad ve soyad aynı kişidir.
-      if (single && piece.trim().split(/\s+/).length === 2) lines.splice(0, lines.length, piece);
-      for (const line of lines) {
-        const [, before, name, after] = /^(\s*)([\s\S]*?)(\s*)$/.exec(line)!;
-        parts.push({ text: before, name: false }, { text: name, name: !!name }, { text: after, name: false });
-      }
-    };
-    for (const match of lowerSame(chain).matchAll(known)) {
-      names(chain.slice(from, match.index));
-      parts.push({ text: match[0] === 'tl' ? '₺' : match[0], name: false });
-      from = match.index! + match[0].length;
+/** Aynı etiketin zıt sıfatlarla geçtiği yerler: büyük olasılıkla iki kişi birleşmiştir. */
+export function roleConflicts(text: string, vault?: Vault): { tag: string; roles: [string, string] }[] {
+  const found: { tag: string; roles: [string, string] }[] = [];
+  const uses = rolesByTag(text);
+  // Belgede davalı olan kişi sonraki soruda davacı diye geçerse de sorulur.
+  for (const entity of vault?.entities ?? []) if (uses.has(entity.tag)) for (const role of entity.roles ?? []) uses.get(entity.tag)!.add(role);
+  for (const [tag, roles] of uses) {
+    if (vault?.entities.some((entity) => entity.tag === tag && entity.same)) continue;
+    const list = [...roles];
+    for (const [i, a] of list.entries()) for (const b of list.slice(i + 1)) if (opposes(a, b)) found.push({ tag, roles: [a, b] });
+  }
+  return found;
+}
+/** Kullanıcının "Aynı kişi mi?" sorusuna yanıtı; sonraki metinlerde yeniden sorulmaz. */
+export const settleTag = (vault: Vault, tag: string, same: boolean): Vault => ({
+  ...vault,
+  entities: vault.entities.map((entity) => (entity.tag !== tag ? entity : same ? { ...entity, same } : { ...entity, candidates: undefined })),
+});
+/** Emin olunamayan sözcüklerin hepsi ad sayılıp maskelenir. */
+export function maskSuspects(text: string, vault: Vault, suspects: string[]): Masked {
+  for (const word of suspects)
+    for (const found of suspectPlaces(text, [word])) ({ text, vault } = maskSelection(text, vault, found.word, 'KİŞİ'));
+  return { text, vault };
+}
+/** Emin olunamayan sözcüklerin metindeki ilk yerleri; büyük/küçük harf yazımları ayrı ayrı. */
+export function suspectPlaces(text: string, suspects: string[]) {
+  const wanted = new Set(suspects.map((word) => lower(word)));
+  const seen = new Set<string>();
+  const found: { word: string; start: number; end: number }[] = [];
+  outside(text, (part, at) => {
+    for (const match of part.matchAll(/[\p{L}\d]+(?:-[\p{L}\d]+)*/gu)) {
+      if (!wanted.has(lower(match[0])) || seen.has(match[0])) continue;
+      seen.add(match[0]);
+      found.push({ word: match[0], start: at + match.index, end: at + match.index + match[0].length });
     }
-    names(chain.slice(from));
-    at = end;
-  }
-  parts.push({ text: text.slice(at), name: false });
-  const keys = new Map(people(vault).map((entity) => [entity.key, entity.tag]));
-  const waiting = parts.filter((part) => part.name && part.text.split(/\s+/).length > 1).map((part) => lower(part.text).replace(/\s+/g, ' '));
-  const stem = (key: string) => {
-    for (let cut = key.length - 1; cut > key.lastIndexOf(' ') + 2; cut--) if (isSuffix(key.slice(cut)) && (keys.has(key.slice(0, cut)) || waiting.includes(key.slice(0, cut)))) return key.slice(0, cut);
-    return '';
-  };
-  // Tam adlar önce numaralanır; tek sözcükler singles() içinde onlara bağlanabilir.
-  return parts
-    .map((part) => {
-      if (!part.name) return part.text;
-      const count = part.text.split(/\s+/).length;
-      if (count > 1) {
-        const key = lower(part.text).replace(/\s+/g, ' ');
-        const base = stem(key);
-        if (base) return tag('KİŞİ', part.text, [keys.get(base) || tag('KİŞİ', part.text.slice(0, base.length))]);
-        const found = tag(count > 4 ? 'BİLGİ' : 'KİŞİ', part.text);
-        keys.set(key, found);
-        return found;
-      }
-      return '\uE001' + part.text + '\uE002';
-    })
-    .join('');
+    return part;
+  });
+  return found;
 }
-
-/** Tek başına geçen ad veya soyad. Tek kişiye uyuyorsa ona, birden çok kişiye uyuyorsa ayrı bir etikete bağlanır. */
-function singles(text: string, vault: Vault, tag: Tagger) {
-  const parts = new Map<string, Entity[]>();
-  for (const entity of people(vault)) {
-    const names = entity.key.split(' ');
-    for (const name of new Set(names)) if (name.length > 2) parts.set(name, [...(parts.get(name) || []), entity]);
+/** Etiketin verilen sıfatla geçtiği yerler ayrı bir kişiye ayrılır; değer aynı kalır. Sıfatsız geçişlerin kime ait olduğu artık belirsizdir, ayrıca sorulur. */
+export function separateTag(text: string, start: Vault, tag: string, role: string): Masked {
+  const entity = start.entities.find((item) => item.tag === tag);
+  const uses = roleUses(text).filter((use) => use.tag === tag && use.roles.includes(role));
+  if (!entity || !uses.length) return { text, vault: start };
+  const next = add(start, entity.kind, entity.value, undefined, '|' + role);
+  const known = new Set(roleUses(text).map((use) => use.start));
+  let bare: ReturnType<typeof add> | undefined;
+  let result = '',
+    at = 0;
+  for (const match of text.matchAll(new RegExp(quote(tag), 'g'))) {
+    if (known.has(match.index) && !uses.some((use) => use.start === match.index)) continue;
+    if (!known.has(match.index)) bare ??= add(next.vault, entity.kind, entity.value, [tag, next.tag]);
+    result += text.slice(at, match.index) + (known.has(match.index) ? next.tag : bare!.tag);
+    at = match.index + tag.length;
   }
-  return outside(text, (part) =>
-    part.replace(/(?<![\p{L}\d@.])(\uE001)?((\p{Lu})\.[ \t]?)?(\p{Lu}\p{L}+)(\uE002)?/gu, (all: string, marked = '', initial = '', letter = '', word: string) => {
-      let key = lower(word),
-        suffix = '';
-      if (!parts.has(key))
-        for (let cut = key.length - 1; cut > 2 && !suffix; cut--)
-          if (parts.has(key.slice(0, cut)) && isSuffix(key.slice(cut))) {
-            suffix = word.slice(cut);
-            key = key.slice(0, cut);
-          }
-      let found = parts.get(key) || [];
-      if (initial && found.length) found = found.filter((entity) => entity.key.startsWith(lower(letter)) && entity.key.split(' ')[0] !== key);
-      if (found.length === 1 && !suffix) return found[0].tag;
-      const candidates = (found.length ? found : parts.get(key) || []).map((entity) => entity.tag);
-      if (candidates.length) return tag('KİŞİ', initial + word, candidates);
-      return marked ? initial + tag('KİŞİ', word) : all;
-    }),
-  ).replace(/[\uE001\uE002]/g, '');
+  text = result + text.slice(at);
+  const vault = {
+    ...(bare ?? next).vault,
+    entities: (bare ?? next).vault.entities.map((item) => (item.tag === next.tag ? { ...item, roles: [role] } : item.tag === tag && item.roles ? { ...item, roles: item.roles.filter((own) => own !== role) } : item)),
+  };
+  return { text, vault };
 }
 
 /** Kullanıcının seçtiği bölüm; metindeki bütün aynı geçişler aynı etiketi alır. */
@@ -406,7 +271,9 @@ export function guessKind(value: string): Kind {
 
 /** "Tümünü maskele": kuralların yeniden uygulanması ve sunucunun reddedeceği kalan bölümlerin etiketlenmesi. */
 export function maskRest(text: string, start: Vault): Masked {
-  let { text: result, vault } = maskText(text, start);
+  const masked = maskText(text, start);
+  let { text: result, vault } = masked;
+  const { suspects } = masked;
   for (let round = 0; round < 6; round++) {
     const risks = riskRanges(result);
     if (!risks.length) break;
@@ -416,5 +283,5 @@ export function maskRest(text: string, start: Vault): Masked {
       result = result.slice(0, from) + next.tag + result.slice(end);
     }
   }
-  return { text: result, vault };
+  return { text: result, vault, suspects };
 }

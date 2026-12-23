@@ -94,9 +94,9 @@ describe('M1 numaralı etiketler', () => {
   it('unvan, hitap ve büyük tutar kişi veya numara sayılmaz', () => {
     expect(mask("Ahmet Kurgusal geldi. Ahmet Bey'in imzası var.").text).toBe("[KİŞİ-1] geldi. [KİŞİ-1] bey'in imzası var.");
     expect(mask('Vekili Av. Deniz Örnekoğlu geldi.').text).toBe('vekili av. [KİŞİ-1] geldi.');
-    for (const [value, expected] of [['1.250.000,00', '1.250.000,00'], ['125.450.000,00', '125 milyon 450.000,00'], ['12.345.678.901', '12 milyar 345 milyon 678.901']]) {
+    for (const value of ['1.250.000,00', '125.450.000,00', '12.345.678.901']) {
       const { text } = mask('Bedel ' + value + ' TL olarak ödendi.');
-      expect(text).toBe('Bedel ' + expected + ' TL olarak ödendi.');
+      expect(text).toBe('Bedel ' + value + ' TL olarak ödendi.');
       expect(accepted(text)).toBe(true);
     }
   });

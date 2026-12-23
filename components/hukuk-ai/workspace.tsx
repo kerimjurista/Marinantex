@@ -9,7 +9,7 @@ import {exportText} from '@/lib/hukuk-ai/export';
 import {ReadAnswer} from './local-tools';
 import {readTransfer,transferKey,type Transfer} from '@/lib/petition-wizard/from-noblerai';
 import {anonymousName} from '@/lib/hukuk-ai/redact';
-import {emptyVault,maskText,vaultAfter,type Masked,type Vault} from '@/lib/hukuk-ai/pseudonyms';
+import {emptyVault,maskText,roleConflicts,vaultAfter,type Masked,type Vault} from '@/lib/hukuk-ai/pseudonyms';
 import {restoreReport,restoreText} from '@/lib/hukuk-ai/restore';
 import {tagPattern,tagsIn} from '@/lib/hukuk-ai/tags';
 import {documentTasks} from '@/lib/hukuk-ai/document-tasks';
@@ -584,7 +584,7 @@ export function Workspace({
       error(e);
     }
   }
-  const reviewFile = (f: ChosenDocument) => setPending({ name: f.name, origin: f.origin, masked: { text: f.content, vault } });
+  const reviewFile = (f: ChosenDocument) => setPending({ name: f.name, origin: f.origin, masked: { text: f.content, vault, suspects: maskText(f.content, vault).suspects } });
   /** approved: önizlemede onaylanan veya daha önce gönderilen soru; sunucunun reddedeceği içerik yine geçmez. */
   async function send(raw = draft, work = mode, approved = false) {
     if (locked || active.current || unavailable || joined) return;
@@ -608,7 +608,8 @@ export function Workspace({
     // Yalnız "Ödeme Emri" gibi büyük harfli genel ifadeler küçültüldüyse gizlenecek bilgi yoktur.
     const plain = !approved && masked.text.toLocaleLowerCase('tr-TR') === q.toLocaleLowerCase('tr-TR') && !privacyRanges(masked.text).length;
     const question = plain ? masked.text : q;
-    if (added || privacyRanges(question).length) {
+    // Ad olabilecek sözcük veya zıt sıfatla geçen kişi varsa da soru önce gösterilir.
+    if (added || privacyRanges(question).length || (!approved && (masked.suspects?.length || roleConflicts(masked.text, masked.vault).length))) {
       setDraft(q);
       setMode(work);
       setMasking(masked);

@@ -1,6 +1,6 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useFieldErrors } from '@/components/ui/field-errors';
-import { guessKind, linkTag, maskRest, maskSelection, maskSummary, openTag, type Masked, type Vault } from '@/lib/hukuk-ai/pseudonyms';
+import { guessKind, linkTag, maskRest, maskSelection, maskSummary, maskSuspects, openTag, roleConflicts, separateTag, settleTag, suspectPlaces, type Masked, type Vault } from '@/lib/hukuk-ai/pseudonyms';
 import { approvalProblem, riskRanges } from '@/lib/hukuk-ai/redact';
 import { restoreReport } from '@/lib/hukuk-ai/restore';
 import { kinds, tagsIn, type Kind } from '@/lib/hukuk-ai/tags';
@@ -32,7 +32,7 @@ export function MaskReview({
   close: () => void;
   approve: (result: Masked) => void;
 }) {
-  const [{ text, vault }, setState] = useState(initial);
+  const [{ text, vault, suspects = [] }, setState] = useState(initial);
   const [kind, setKind] = useState<Kind | ''>('');
   const [said, say] = useState<{ text: string; error?: boolean }>({ text: '' });
   const field = useRef<HTMLTextAreaElement>(null);
@@ -40,9 +40,16 @@ export function MaskReview({
   useEffect(() => field.current?.focus(), []);
   const problems = useFieldErrors();
   const checked = useDeferredValue(text);
+  // Yanıtlanan sorunun düğmesi kalkınca odak metne döner; sayfanın başına düşmez.
+  useEffect(() => {
+    if (document.activeElement === document.body) field.current?.focus();
+  }, [said, checked]);
   const risks = useMemo(() => riskRanges(checked), [checked]);
   const used = useMemo(() => tagsIn(checked), [checked]);
   const entities = vault.entities.filter((entity) => used.has(entity.tag));
+  const doubts = useMemo(() => suspectPlaces(checked, suspects), [checked, suspects]);
+  const conflicts = useMemo(() => roleConflicts(checked, vault), [checked, vault]);
+  const valueOf = (tag: string) => vault.entities.find((entity) => entity.tag === tag)?.value ?? tag;
   const unsure = entities.filter((entity) => entity.candidates?.length);
   function show(start: number, end: number) {
     const node = field.current;
@@ -52,8 +59,8 @@ export function MaskReview({
     // Tarayıcı seçimi kendiliğinden görünür alana kaydırmaz.
     node.scrollTop = Math.max(0, (start / Math.max(1, text.length)) * node.scrollHeight - node.clientHeight / 2);
   }
-  function change(next: { text: string; vault?: Vault }, message: string) {
-    setState({ text: next.text, vault: next.vault ?? vault });
+  function change(next: { text: string; vault?: Vault; suspects?: string[] }, message: string) {
+    setState({ text: next.text, vault: next.vault ?? vault, suspects: next.suspects ?? suspects });
     say({ text: message });
   }
   function maskChosen() {
@@ -71,6 +78,15 @@ export function MaskReview({
       <p className="hai-summary">
         <b role="status">{maskSummary(checked)}</b> Maskeleme bazı bilgileri kaçırabilir; göndermeden önce metni okuyun.
       </p>
+      {conflicts.map(({ tag, roles: [first, second] }) => (
+        <div key={tag + first + second} className="hai-risks hai-ask" role="group" aria-label={'Aynı kişi mi? ' + valueOf(tag)}>
+          <span role="alert">
+            <b>Aynı kişi mi?</b> “{valueOf(tag)}” hem {first} hem {second} olarak geçiyor ve tek etiket aldı: {tag}
+          </span>
+          <button type="button" className="hai-mask" onClick={() => change(separateTag(text, vault, tag, second), second + ' olarak geçen “' + valueOf(tag) + '” ayrı etiketlendi.')}>Farklı kişiler, ayır</button>
+          <button type="button" onClick={() => change({ text, vault: settleTag(vault, tag, true) }, '“' + valueOf(tag) + '” tek kişi olarak bırakıldı.')}>Aynı kişi</button>
+        </div>
+      ))}
       {risks.length > 0 && (
         <div className="hai-risks" role="group" aria-label="Kişisel bilgi olabilecek bölümler">
           <span>{risks.length} bölümde kişisel bilgi olabilir:</span>
@@ -82,21 +98,33 @@ export function MaskReview({
           <button type="button" className="hai-mask" onClick={() => change(maskRest(text, vault), 'İşaretli bölümler maskelendi.')}>Tümünü maskele</button>
         </div>
       )}
+      {doubts.length > 0 && (
+        <div className="hai-risks" role="group" aria-label="Ad olabilecek sözcükler">
+          <span>Ad olabilir, maskelenmedi:</span>
+          {doubts.slice(0, 12).map((doubt) => (
+            <button type="button" key={doubt.start} onClick={() => show(doubt.start, doubt.end)}>{doubt.word}</button>
+          ))}
+          {doubts.length > 12 && <span>ve {doubts.length - 12} sözcük daha</span>}
+          <button type="button" className="hai-mask" onClick={() => change({ ...maskSuspects(text, vault, suspects), suspects: [] }, 'Ad olabilecek sözcükler maskelendi.')}>Hepsini maskele</button>
+          <button type="button" onClick={() => change({ text, suspects: [] }, 'Bu sözcükler metinde bırakıldı.')}>Ad değil</button>
+        </div>
+      )}
       {unsure.map((entity) => (
-        <div key={entity.tag} className="hai-risks" role="group" aria-label={'Kime ait olduğu belirsiz: ' + entity.value}>
+        <div key={entity.tag} className="hai-risks" role="group" aria-label={'Aynı kişi mi? ' + entity.value}>
           <span>
-            “{entity.value}” {entity.candidates!.length > 1 ? 'birden çok kişi olabilir' : 'şu kişi olabilir'}; ayrı etiketlendi: {entity.tag}
+            <b>Aynı kişi mi?</b> “{entity.value}{entity.roles?.length ? '” (' + entity.roles.join(', ') + ')' : '”'} ayrı etiketlendi: {entity.tag}
           </span>
           {entity.candidates!.map((tag) => {
             const person = vault.entities.find((item) => item.tag === tag);
             return (
               person && (
-                <button type="button" key={tag} onClick={() => change({ text: linkTag(text, entity.tag, tag) }, entity.tag + ' yerine ' + tag + ' yazıldı.')}>
-                  {person.value} say
+                <button type="button" key={tag} onClick={() => change({ text: linkTag(text, entity.tag, tag), vault: settleTag(vault, tag, true) }, entity.tag + ' yerine ' + tag + ' yazıldı.')}>
+                  Evet, {person.value}{person.roles?.length ? ' (' + person.roles.join(', ') + ')' : ''}
                 </button>
               )
             );
           })}
+          <button type="button" onClick={() => change({ text, vault: settleTag(vault, entity.tag, false) }, '“' + entity.value + '” ayrı kişi olarak bırakıldı.')}>Hayır, ayrı kişi</button>
         </div>
       ))}
       <label htmlFor="hai-review-text" className="hai-label">{label}</label>
@@ -106,7 +134,7 @@ export function MaskReview({
         rows={rows}
         {...problems.field('content')}
         value={text}
-        onChange={(event) => setState({ text: event.target.value, vault })}
+        onChange={(event) => setState({ text: event.target.value, vault, suspects })}
       />
       {problems.message('content')}
       <div className="hai-pick">
@@ -151,6 +179,7 @@ export function MaskReview({
           type="button"
           className="hai-main"
           onClick={() => {
+            if (conflicts.length) return say({ text: 'Önce yukarıdaki “Aynı kişi mi?” sorusunu yanıtlayın: ' + valueOf(conflicts[0].tag) + '.', error: true });
             if (!problems.check({ content: approvalProblem(text, limit) })) approve({ text: text.trim(), vault });
           }}
         >

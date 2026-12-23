@@ -1,3 +1,5 @@
+import { opposes, rolesByTag, roleUses } from './roles';
+
 // Numaralı etiketlerin ortak biçimi. Sunucu yalnız etiketi tanır; karşılığını hiç görmez.
 export const kinds = ['KİŞİ', 'ŞİRKET', 'TCKN', 'IBAN', 'TELEFON', 'E-POSTA', 'ADRES', 'DOSYA NO', 'BİLGİ'] as const;
 export type Kind = (typeof kinds)[number];
@@ -29,25 +31,13 @@ const spellings: [Kind, string][] = [
 ];
 const loose = spellings.map(([kind, spelling]) => [kind, new RegExp('\\[\\s*' + spelling + '\\s*[-–—_ ]\\s*(\\d{1,4})\\s*\\]', 'giu')] as const);
 
-const roles = 'davacı|davalı|alacaklı|borçlu|kiracı|kiraya veren|kiralayan|şüpheli|sanık|müşteki|işçi|işveren';
-// Yalnız "Borçlu: [KİŞİ-1]" biçimindeki taraf satırları; "Davacının beyanı: …" gibi anlatım değildir.
-const roleLine = () =>
-  new RegExp('^(?![^:\\n]*vekil)([ \\t>*_-]*(?:(?:itiraz eden|cevap veren|karşı taraf|talep eden)[ (/*-]*)?(' + roles + ')(?!\\p{L})(?:[ \\t]*[(/)*,-][^:\\n\\[]{0,30})?[ \\t*_]*:[ \\t*_]*)(\\[(?:KİŞİ|ŞİRKET)-\\d{1,4}\\])(?=[ \\t*_]*(?:$|[,;(–-]))', 'gmu');
-const lower = (text: string) => text.toLocaleLowerCase('tr-TR');
-function roleTags(text: string) {
-  const found = new Map<string, Set<string>>();
-  for (const match of lowerRoles(text).matchAll(roleLine())) {
-    const role = lower(match[2]);
-    found.set(role, (found.get(role) || new Set()).add(match[3]));
-  }
-  return found;
-}
-// "DAVACI" ve "ALACAKLI" büyük/küçük harf eşlemesinde Türkçe ı yüzünden kaçar.
-const lowerRoles = (text: string) => text.replace(/^[^:\n[]{1,60}:/gmu, (label) => (lower(label).length === label.length ? lower(label) : label));
+const quote = (text: string) => text.replace(/[[\]]/g, '\\$&');
+/** Tarafın sıfatı belgeyle uyuşmuyor ve doğrusu kesin değilse eklenir. */
+export const roleMark = ' [taraf sıfatını kontrol edin]';
 
 /**
  * Yanıttaki etiketler yalnız konuşmada geçenler olabilir; diğerleri boşluğa çevrilir.
- * Belgede tek kişiye ait bir taraf sıfatı yanıtta karşı tarafa verilmişse düzeltilir.
+ * Belgede tek kişiye ait bir taraf sıfatı yanıtta karşı tarafa verilmişse düzeltilir; kesin değilse işaretlenir.
  */
 export function groundTags(answer: string, sources: string[]): string {
   // "[KİŞİ-1](borçlu)" Markdown'da bağlantı sayılır ve etiket kaybolur.
@@ -57,17 +47,33 @@ export function groundTags(answer: string, sources: string[]): string {
   const source = sources.join('\n');
   const known = tagsIn(source);
   text = text.replace(new RegExp(tagPattern, 'g'), (tag) => (known.has(tag) ? tag : blanks[tag.slice(1, tag.lastIndexOf('-')) as Kind]));
-  const expected = roleTags(source);
-  if (!expected.size) return text;
-  return text
-    .split('\n')
-    .map((line) => {
-      const match = roleLine().exec(lowerRoles(line));
-      if (!match) return line;
-      const own = expected.get(lower(match[2]));
-      const other = [...expected].some(([role, tags]) => role !== lower(match[2]) && tags.has(match[3]));
-      if (!own || own.has(match[3]) || !other) return line;
-      return line.replace(match[3], own.size === 1 ? [...own][0] : blanks.KİŞİ);
-    })
-    .join('\n');
+  // Sıfatlar önce belgeden, yoksa sorudan, o da yoksa önceki yanıtlardan alınır.
+  const maps = sources.map(rolesByTag);
+  const owners = (role: string) => {
+    for (const map of maps) {
+      const tags = [...map].filter(([, roles]) => roles.has(role)).map(([tag]) => tag);
+      if (tags.length) return { tags, map };
+    }
+    return null;
+  };
+  for (const { tag, start, end, roles, loose } of roleUses(text).reverse()) {
+    if (loose) continue;
+    for (const role of roles) {
+      const own = role === 'vekil' ? null : owners(role);
+      if (own?.tags.includes(tag)) continue;
+      const held = [...(own?.map ?? maps.find((map) => map.has(tag)))?.get(tag) ?? []];
+      // Sıfatın sahibi belgede yazmıyorsa yalnız açık çelişki işaretlenir.
+      if (!own && !held.some((item) => opposes(item, role))) continue;
+      // "Davalılar: A ve B" listesinde düzeltme aynı kişiyi iki kez yazdırmasın.
+      const listed = own && new RegExp('^[ *_]*(?:,|ve|ile)[ *_]*(?:' + own.tags.map(quote).join('|') + ')|(?:' + own.tags.map(quote).join('|') + ')[ *_]*(?:,|ve|ile)[ *_]*$', 'u');
+      const repeated = listed && (listed.test(text.slice(end)) || listed.test(text.slice(0, start)));
+      if (own?.tags.length === 1 && !repeated && held.some((item) => opposes(item, role)) && ![...own.map.get(own.tags[0])!].some((item) => opposes(item, role))) text = text.slice(0, start) + own.tags[0] + text.slice(end);
+      else {
+        const at = end + /^[*_]*(?:['’]\p{L}+)?[*_]*/u.exec(text.slice(end))![0].length;
+        if (!text.startsWith(roleMark, at)) text = text.slice(0, at) + roleMark + text.slice(at);
+      }
+      break;
+    }
+  }
+  return text;
 }

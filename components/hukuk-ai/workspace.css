@@ -1133,6 +1133,7 @@ html[data-theme='dark-mode'] .hai-markdown .hai-cite-ok {
 .hai .hai-find input { padding-left: 38px; }
 .hai .hai-warn { border: 1px solid var(--line); border-left: 4px solid var(--primary); border-radius: 10px; padding: 10px 12px; }
 .hai .hai-risks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 12px; }
+.hai .hai-ask { border: 1px solid var(--error); border-radius: 10px; padding: 8px 10px; }
 .hai .hai-risks button { border: 1px solid var(--error); min-height: 36px; }
 .hai .hai-risks .hai-mask { border-color: var(--primary); font-weight: 600; }
 .hai .hai-document { border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; margin-bottom: 8px; }
