@@ -8,7 +8,7 @@ import {historyLabels} from '@/lib/hukuk-ai/local-tools';
 import {sanitizeCitations} from '@/lib/hukuk-ai/guard';
 import {exportText} from '@/lib/hukuk-ai/export';
 import {ReadAnswer} from './local-tools';
-import { openWithDocument, takeDocument, type DocumentTransfer } from '@/lib/udf/document-transfer';
+import { takeDocument, type DocumentTransfer } from '@/lib/udf/document-transfer';
 import {readTransfer,transferKey,type Transfer} from '@/lib/petition-wizard/from-noblerai';
 import {anonymousName} from '@/lib/hukuk-ai/redact';
 import {emptyVault,maskText,roleConflicts,vaultAfter,type Masked,type Vault} from '@/lib/hukuk-ai/pseudonyms';
@@ -316,13 +316,6 @@ export function Workspace({
   }
   const changeRef = useRef(change);
   useEffect(() => { changeRef.current = change; });
-  function openInEditor(t: Turn) {
-    try {
-      if (!openWithDocument('/tools/udf', t.question.slice(0, 80), t.answer)) setNote('UDF Editörü’nü açmak için yeni sekmelere izin verin.');
-    } catch {
-      setNote('Metin aktarılamadı. Tarayıcı depolamasını kontrol edin.');
-    }
-  }
   const locked = busy || reading || loading || !!pendingChange;
   useEffect(()=>{
     if(!pendingChange)return;
@@ -1256,7 +1249,7 @@ export function Workspace({
                       )}
                       {t.answer && (
                         <>
-                          <button type="button" disabled={!!drafts.busy} onClick={() => withChoice([t], (real) => void drafts.edit(t, origins[t.id], real === null ? undefined : { vault, real }))}>Belgelerde düzenle</button>
+                          <button type="button" disabled={!!drafts.busy} onClick={() => withChoice([t], (real) => void drafts.edit(t, origins[t.id], real === null ? undefined : { vault, real }))}>UDF Editörü’nde düzenle ↗</button>
                           <button type="button" disabled={!!drafts.busy} onClick={() => withChoice([t], (real) => drafts.save(t, origins[t.id], real === null ? undefined : { vault, real }))}>Dosyaya kaydet</button>
                         </>
                       )}
@@ -1265,7 +1258,6 @@ export function Workspace({
                       )}
                       <MoreActions plain={!t.answer}>
                         {t.answer && <button type="button" onClick={()=>transfer(t)}>Dilekçe Sihirbazı’nda aç ↗</button>}
-                        {t.answer && <button type="button" onClick={() => openInEditor(t)}>UDF Editörü’nde aç ↗</button>}
                         {t.answer && /\d+\s*(gün|ay|hafta)|süre/i.test(t.answer) && <a target="_blank" rel="noopener noreferrer" href={calculatorUrl(deadlineHint([deadlineFacts(t.question), facts[t.id]], todayKey()))}>Görev ve takvim tarihi seç ↗</a>}
                         {!visitor && t.state === 'done' && (
                           <>

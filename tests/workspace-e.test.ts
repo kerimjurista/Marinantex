@@ -3,8 +3,6 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Personal, PublicSearch } from '@/components/guest/personal';
 import { AccountIdentity } from '@/components/settings/account-identity';
-import { DocumentEditor } from '@/components/guest/document-editor';
-import { sample } from '@/components/guest/data';
 const testState = vi.hoisted(() => ({ tab: 'notifications' }));
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams({ tab: testState.tab }) }));
 vi.mock('@/components/guest/context', () => ({ useGuest: () => ({ files: () => [], signedIn: false }) }));
@@ -45,13 +43,6 @@ it('separates account requests from guest access', () => {
   expect(view(false)).not.toContain('Silme talebini gönder');
   expect(view(true)).toContain('KVKK veri talebi');
   expect(view(true)).toContain('Şifre yenileme');
-});
-it('offers a blank writable new document', () => {
-  const file = { ...sample().cases[0], note: '', document: '' };
-  const html = renderToStaticMarkup(createElement(DocumentEditor, { file, create: () => {} }));
-  expect(html).toContain('Yeni belge');
-  expect(html).toContain('<textarea');
-  expect(html).toContain('Kaydet');
 });
 it('carries an actual search phrase into institution links', () => {
   vi.stubGlobal('location', { search: '?q=kira' });

@@ -23,11 +23,13 @@ function memoryStore(limit = Infinity) {
 const ids = (store: ReturnType<typeof memoryStore>) => readDocuments(store, KEY).map(({ id }) => id);
 
 describe("tarayıcıda saklanan belgeler", () => {
-  it("son 10 belgeyi tutar, aynı belgeyi iki kez yazmaz", () => {
+  it("son 60 belgeyi tutar, aynı belgeyi iki kez yazmaz", () => {
     const store = memoryStore();
-    for (let index = 1; index <= 12; index += 1) keepRecent(store, KEY, item(`b${index}`));
+    for (let index = 1; index <= 62; index += 1) keepRecent(store, KEY, item(`b${index}`));
     keepRecent(store, KEY, item("b5", "yeni hâli"));
-    expect(ids(store)).toEqual(["b5", "b12", "b11", "b10", "b9", "b8", "b7", "b6", "b4", "b3"]);
+    expect(ids(store)).toHaveLength(60);
+    expect(ids(store).slice(0, 3)).toEqual(["b5", "b62", "b61"]);
+    expect(ids(store)).not.toContain("b2");
     expect(JSON.stringify(readDocuments(store, KEY)[0])).toContain("yeni hâli");
   });
 

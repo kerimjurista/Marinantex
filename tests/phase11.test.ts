@@ -5,7 +5,7 @@ import { loadCaseDocument, openInNoblerai, searchCaseDocuments } from '@/lib/huk
 import { blocked, context, modes, privacyRanges, sanitize, sensitive, writingInstructions, writingTask } from '@/lib/hukuk-ai/context';
 import { documentTasks } from '@/lib/hukuk-ai/document-tasks';
 import { blockText, contentHash, createDraft, draftDocx, draftName, editorContent, plainDraft, withImprint } from '@/lib/hukuk-ai/draft';
-import { editorEntry, openGuestDraft, openInEditor, restoreEditorTitles, saveGuestCopy, saveToCase } from '@/lib/hukuk-ai/draft-store';
+import { saveGuestCopy, saveToCase } from '@/lib/hukuk-ai/draft-store';
 import { documentBlock, extract, unreadable, unreadableReason } from '@/lib/hukuk-ai/files';
 import { askAuthority, askTarget, deadlineNotes, groundPetition, hasServiceDate, objectionMerci, objectionTargets, responseCourt } from '@/lib/hukuk-ai/petition-guard';
 import { emptyVault, maskRest, maskText } from '@/lib/hukuk-ai/pseudonyms';
@@ -226,7 +226,6 @@ describe('M6 aktarma', () => {
     const data = { cases: [{ id: 'a', title: 'x', documents: [], updatedAt: '' }] };
     const guest = { data, save: () => true } as unknown as ReturnType<typeof guestSource>;
     const draft = createDraft(turn(), 'Teslim tutanağı', day);
-    expect(openGuestDraft(guest, draft)).toBe(openGuestDraft(guest, draft));
     const text = plainDraft(withImprint(draft));
     const first = saveGuestCopy(guest, 'a', draft.name, text);
     // Künye silinmiş olsa da içerik aynıdır.
@@ -254,18 +253,5 @@ describe('M6 aktarma', () => {
     expect((await saveToCase('c1', name, blocks)).repeated).toBe(false);
     expect(uploads).toHaveLength(2);
     expect(await contentHash('a\n\nb')).toBe(await contentHash('Noblerai taslağı · 22.12.2026\n\na b'));
-  });
-  it('üyede editör belgesi yerel biçimde bir kez oluşur, listedeki ad korunur', async () => {
-    vi.stubGlobal('fetch', async () => Promise.reject(new Error('kapalı')));
-    const draft = createDraft(turn(), 'Ödeme emri.docx', day);
-    const entry = await openInEditor(draft, { name: 'Ödeme emri.docx', caseId: 'c1' });
-    expect(entry.local).toBe(true);
-    expect((await openInEditor(draft)).id).toBe(entry.id);
-    expect(editorEntry(entry.id)?.caseId).toBe('c1');
-    expect(JSON.parse(localStorage.getItem('editor-unified:draft:' + entry.id)!).canonical.type).toBe('tiptap_doc');
-    const key = 'editor-unified:document-index';
-    localStorage.setItem(key, JSON.stringify([{ id: entry.id, title: draft.imprint }]));
-    restoreEditorTitles();
-    expect(JSON.parse(localStorage.getItem(key)!)[0].title).toBe(draft.name);
   });
 });

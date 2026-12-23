@@ -260,7 +260,7 @@ function buildRouteContext(pathname: string, styleProfile: CommandStyleProfile) 
     };
   }
 
-  if (pathname.startsWith('/editor')) {
+  if (pathname.startsWith('/tools/udf')) {
     return {
       pathname,
       section: 'documents',

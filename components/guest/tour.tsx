@@ -6,7 +6,7 @@ const steps = [
   ['cases', 'Dosya', 'Tasarım bedelinin tahsiline ilişkin dosyayı açın ve notları inceleyin.'],
   ['tasks', 'Görev', 'Teslim tutanağını inceleme görevini takip edin.'],
   ['calendar', 'Takvim', 'Ön inceleme duruşmasını ve teslim tarihlerini aynı takvimde görün.'],
-  ['editor', 'Belge', 'Dosyaya bağlı teslim tutanağını açın.'],
+  ['editor', 'Belge', 'UDF Editörü’nde belgelerinizi açın, düzenleyin ve indirin.'],
 ];
 export default function Tour() {
   const [index, select] = useState(0);
@@ -36,12 +36,12 @@ export default function Tour() {
         ))}
       </div>
       <figure>
-        <a href={steps[index][0] === 'editor' ? '/editor' : '/dashboard/' + steps[index][0]}>
+        <a href={steps[index][0] === 'editor' ? '/tools/udf' : '/dashboard/' + steps[index][0]}>
           <TourImage key={index} name={steps[index][0]} alt={steps[index][1] + ' ekranını aç'} />
         </a>
         <figcaption aria-live="polite">
           {steps[index][1]} ekranı{' '}
-          <a href={steps[index][0] === 'editor' ? '/editor' : '/dashboard/' + steps[index][0]}>Uygulamada aç ↗</a>
+          <a href={steps[index][0] === 'editor' ? '/tools/udf' : '/dashboard/' + steps[index][0]}>Uygulamada aç ↗</a>
         </figcaption>
       </figure>
     </div>

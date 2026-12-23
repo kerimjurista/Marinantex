@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { WorkspaceDialog } from '@/components/ui/workspace-dialog';
 import { useFieldErrors } from '@/components/ui/field-errors';
 import { formatDateTR } from '@/lib/date';
+import { openWithDocument } from '@/lib/udf/document-transfer';
 import { localDocuments, openInNoblerai } from '@/lib/hukuk-ai/case-documents';
 import type { guestSource } from './data';
 import { useGuest } from './context';
@@ -271,11 +272,16 @@ export function CaseFile({ file: f }: { file: FileItem }) {
             <p className="whitespace-pre-wrap">{doc.note}</p>
             <a href={openInNoblerai(f.caseCode, doc.id)}>
               Noblerai’de aç<span className="sr-only">: {doc.document}</span>
-            </a>
+            </a>{' '}
+            {doc.note.trim() && (
+              <button type="button" onClick={() => openWithDocument('/tools/udf', doc.document, doc.note, { plain: true })}>
+                UDF Editörü’nde aç<span className="sr-only">: {doc.document}</span>
+              </button>
+            )}
           </details>
         ),
       )}
-      <NextLink href="/editor">Belge düzenleyiciyi aç</NextLink>
+      <a href="/tools/udf">UDF Editörü’nü aç</a>
       <form
         noValidate
         onSubmit={(e) => {

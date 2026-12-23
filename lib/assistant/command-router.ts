@@ -57,8 +57,8 @@ const ROUTE_COMMANDS: RouteCommand[] = [
   { id: 'route_social_open', phrase: 'sosyal akisi ac', route: '/social', label: 'Sosyal Akış' },
   { id: 'route_messages_open', phrase: 'mesajlari ac', route: '/messages', label: 'Mesajlar' },
   { id: 'route_portal_open', phrase: 'portali ac', route: '/portal', label: 'Portal' },
-  { id: 'route_editor_open', phrase: 'editoru ac', route: '/editor', label: 'Editör' },
-  { id: 'route_documents_open', phrase: 'belge merkezini ac', route: '/editor', label: 'Belge Merkezi' },
+  { id: 'route_editor_open', phrase: 'editoru ac', route: '/tools/udf', label: 'UDF Editörü' },
+  { id: 'route_documents_open', phrase: 'belge merkezini ac', route: '/tools/udf', label: 'Belge Merkezi' },
   { id: 'route_invites_open', phrase: 'davetleri ac', route: '/dashboard/invites', label: 'Davetler' },
   { id: 'route_corpus_open', phrase: 'corpus ac', route: '/dashboard/corpus', label: 'Corpus' },
 ];
@@ -217,7 +217,7 @@ function tryResolveFileOpenCommand(message: string, userName?: string | null): A
       {
         toolName: 'app.navigate',
         params: {
-          route: `/editor?q=${encodedQuery}`,
+          route: `/tools/udf?q=${encodedQuery}`,
           reason: 'Kullanıcı dosya açma komutu verdi',
         },
       },

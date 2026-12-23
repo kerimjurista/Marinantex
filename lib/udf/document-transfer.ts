@@ -2,7 +2,17 @@ import type { JSONContent } from '@tiptap/react';
 import { answerSections } from '@/lib/hukuk-ai/review';
 
 /** UDF editörü ile Noblerai arasında geçen metin. */
-export type DocumentTransfer = { id: string; title: string; text: string };
+export type DocumentTransfer = {
+  id: string;
+  title: string;
+  text: string;
+  /** Biçimli hâli; varsa düz metnin yerine açılır. */
+  content?: JSONContent;
+  /** Belgenin ait olduğu dosya; "Davaya kaydet" bunu seçili getirir. */
+  caseId?: string;
+  /** Kullanıcının kendi belgesi; yanıt uyarısı gösterilmez. */
+  plain?: boolean;
+};
 
 const STORAGE_KEY = 'lex.transfer.document';
 // "belge" adını dosyadan Noblerai’ye geçiş kullanır.
@@ -21,9 +31,9 @@ export function readDocumentTransfer(raw: string | null, id: string | null): Doc
  * Metni yeni sekmede açılan sayfaya verir. Metin yalnız sekme oturumunda (sessionStorage) taşınır;
  * adrese yazılmaz, sunucuya gönderilmez. Tarayıcı yeni sekmeyi engellerse `false` döner.
  */
-export function openWithDocument(path: '/tools/hukuk-ai' | '/tools/udf', title: string, text: string): boolean {
+export function openWithDocument(path: '/tools/hukuk-ai' | '/tools/udf', title: string, text: string, extra: Pick<DocumentTransfer, 'content' | 'caseId' | 'plain'> = {}): boolean {
   const id = crypto.randomUUID();
-  sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ id, title, text } satisfies DocumentTransfer));
+  sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ ...extra, id, title, text } satisfies DocumentTransfer));
   const tab = window.open(`${path}?${QUERY}=${id}`, '_blank');
   // Yeni sekme oturum kaydının kopyasını alır; hemen silinirse aktarım boşa düşer.
   window.setTimeout(() => {
