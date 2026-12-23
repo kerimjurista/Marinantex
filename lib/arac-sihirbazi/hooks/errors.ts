@@ -32,6 +32,7 @@ export function describeError(error: WizardError | null | undefined, context: { 
       if (limit === 'fileCount' || limit === 'fileSize' || limit === 'totalSize' || limit === 'archiveSize' || limit === 'imageOutput' || limit === 'imagePixels') {
         return t.TOO_LARGE[limit](num(details.max), num(details.actual));
       }
+      if (limit === 'sheetSize') return t.TOO_LARGE.sheetSize;
       return limit === 'pagePixels' ? t.TOO_LARGE.pagePixels : t.TOO_LARGE.fallback;
     }
     case 'UNSUPPORTED_IMAGE': {

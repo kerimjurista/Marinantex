@@ -12,6 +12,8 @@ export const ENGINE_ERROR_CODES = [
   'INVALID_RANGE',
   'EMPTY_RESULT',
   'NO_TEXT_LAYER',
+  // PDF → Excel: belgede tablo bulunamadı.
+  'NO_TABLES',
   'UNSUPPORTED_IMAGE',
   'SIGNED_DOCUMENT',
   'OUT_OF_MEMORY',
@@ -23,7 +25,7 @@ export const ENGINE_ERROR_CODES = [
   'RESOURCE_UNAVAILABLE',
   // Worker'dan uzun süre haber gelmedi (worker/client.ts).
   'TIMEOUT',
-  // Word ya da metin dosyası okunamadı (details.reason: doc, locked, rtf, broken, notWord, notText, empty).
+  // Word ya da metin dosyası okunamadı (details.reason: doc, locked, rtf, broken, notWord, notText, notUdf, notExcel, xls, lockedExcel, empty).
   'UNSUPPORTED_DOCUMENT',
   // PDF düzenleyici: sayfadaki yazı güvenle silinemiyor ya da değiştirilemiyor.
   'TEXT_NOT_EDITABLE',

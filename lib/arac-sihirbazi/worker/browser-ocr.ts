@@ -32,9 +32,14 @@ export async function openBrowserOcr(signal: AbortSignal, onActivity: () => void
   }
   return {
     close,
-    async recognize(image) {
-      const { data } = await worker.recognize(new Blob([image as Uint8Array<ArrayBuffer>], { type: 'image/png' }));
-      return { text: data.text, confidence: data.confidence };
+    async recognize(image, layout = false) {
+      const { data } = await worker.recognize(new Blob([image as Uint8Array<ArrayBuffer>], { type: 'image/png' }), {}, { text: true, blocks: layout });
+      const lines = data.blocks?.flatMap((block) => block.paragraphs.flatMap((paragraph) => paragraph.lines));
+      return {
+        text: data.text,
+        confidence: data.confidence,
+        lines: lines?.map((line) => line.words.map(({ text, bbox }) => ({ text, left: bbox.x0, top: bbox.y0, right: bbox.x1, bottom: bbox.y1 }))),
+      };
     },
   };
 }

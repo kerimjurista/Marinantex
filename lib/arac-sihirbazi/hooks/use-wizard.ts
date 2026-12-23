@@ -35,6 +35,10 @@ async function inspectFile(file: File, accepts: ToolDefinition['accepts'], remov
     if (!type) throw new PdfEngineError('UNSUPPORTED_IMAGE');
   } else if (accepts === 'word') {
     if (!sniffWord(head)) throw new PdfEngineError('UNSUPPORTED_DOCUMENT', { reason: 'notWord' });
+  } else if (accepts === 'udf') {
+    if (sniffWord(head) !== 'zip') throw new PdfEngineError('UNSUPPORTED_DOCUMENT', { reason: 'notUdf' });
+  } else if (accepts === 'excel') {
+    if (!['zip', 'ole'].includes(sniffWord(head) ?? '')) throw new PdfEngineError('UNSUPPORTED_DOCUMENT', { reason: 'notExcel' });
   } else if (accepts === 'pdf' && findPdfHeader(head) < 0) throw new PdfEngineError('NOT_A_PDF');
   // Kullanıcı dosyayı bu arada kaldırdıysa tamamı okunmaz.
   if (removed()) return null;
@@ -42,6 +46,8 @@ async function inspectFile(file: File, accepts: ToolDefinition['accepts'], remov
   if (accepts === 'pdf') return getEngineClient().call('inspect', bytes, {});
   const other: PdfInspection = { pageCount: null, encrypted: false, hasSignature: false, hasTextLayer: false, pageSizes: [], pdfVersion: null, fileSize: file.size, metadata: {} };
   if (accepts === 'word') await getEngineClient().call('inspectWord', bytes, {});
+  else if (accepts === 'excel') await getEngineClient().call('inspectExcel', bytes, {});
+  else if (accepts === 'udf') await getEngineClient().call('inspectUdf', bytes, {});
   else if (accepts === 'text') await getEngineClient().call('inspectText', bytes, {});
   else return { ...other, image: await getEngineClient().call('inspectImage', bytes, {}) };
   return other;

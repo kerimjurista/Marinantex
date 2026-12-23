@@ -39,7 +39,7 @@ export interface ToolOutput {
   pageCount: number | null;
   /** İşlemin adı: "birleştirilmiş". İndirilen dosyada ASCII'ye çevrilir, belge adında olduğu gibi kullanılır. */
   operation: string;
-  extension: 'pdf' | 'zip' | 'txt' | 'png' | 'jpg';
+  extension: 'pdf' | 'zip' | 'txt' | 'png' | 'jpg' | 'docx' | 'xlsx' | 'udf';
   mimeType: string;
   /** Sonuç ekranında gösterilecek açıklamalar. */
   notes?: string[];

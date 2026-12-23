@@ -29,7 +29,7 @@ export interface ExtractTextResult {
 const OCR_DPI = 300;
 /** Büyük paftalarda çözünürlük bu piksel sayısına göre düşürülür. */
 const OCR_MAX_PIXELS = 25_000_000;
-const OCR_SURE_CONFIDENCE = 70;
+export const OCR_SURE_CONFIDENCE = 70;
 
 function cleanLines(text: string): string {
   // Bazı PDF'ler "ğ"yi harf + işaret olarak iki parçada saklar; tek harfe birleştirilir.
@@ -47,7 +47,7 @@ async function readTextLayer(page: PDFPageProxy): Promise<string> {
   return cleanLines(text);
 }
 
-function ocrDpi(page: PDFPageProxy): number {
+export function ocrDpi(page: PDFPageProxy): number {
   const { width, height } = page.getViewport({ scale: 1 });
   return Math.max(36, Math.min(OCR_DPI, 72 * Math.sqrt(OCR_MAX_PIXELS / (width * height))));
 }

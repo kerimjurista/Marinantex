@@ -151,6 +151,17 @@ Kabul testi: `İstanbul'da şuğlı öğe ÇARPİŞTI — IıİiĞŞçöü` çı
 | C3 | Metin Çıkar (`metin-cikar`) | PDF'ten metni alır | Sayfa aralığı, .txt indir veya panoya kopyala | Taranmış PDF → boş sonuç → OCR önerisi |
 | C4 | Parola Kaldır (`parola-kaldir`) | Kullanıcının bildiği parolayı kaldırır | Parola girişi | Parola yalnızca bellekte; asla loglanmaz/saklanmaz |
 
+### Sonradan eklenenler (kullanıcı kararı, 22–23 Aralık 2026)
+| Araç (slug) | Ne yapar | Bilinen sınır |
+| --- | --- | --- |
+| PDF Düzenle (`pdf-duzenle`), Word → PDF (`word-pdf`), Metin → PDF (`metin-pdf`) | Sayfaya yazı, çizim, resim ekler; .docx ve .txt dosyasını PDF yapar | .doc açılmaz |
+| Excel → PDF (`excel-pdf`) | .xlsx dosyasını PDF yapar | Grafik ve koşullu biçimlendirme alınmaz |
+| UDF → PDF (`udf-pdf`) | UYAP dosyasını PDF yapar | E-imza PDF'e geçmez |
+| PDF → Word (`pdf-word`), PDF → UDF (`pdf-udf`) | PDF'i düzenlenebilir belgeye çevirir | Düzen, yazının yerinden çıkarılır; kullanıcı aslıyla karşılaştırmalıdır |
+| PDF → Excel (`pdf-excel`) | Tabloları Excel'e aktarır | OCR yok |
+
+Bu kararla aşağıdaki ilk iki kapsam dışı maddesi geçersizdir. Dönüştürme yine tarayıcıda yapılır, sunucuya dosya gitmez.
+
 ### Kapsam dışı (menüde yer almaz, "yakında" diye de konmaz)
 - **Word/Excel ↔ PDF:** Tarayıcıda güvenilir yapılamaz, sunucu veya ücretli servis ister.
 - **PDF → düzenlenebilir Word:** Aynı sebep. Ayrıca sonuç kalitesi hukuki belgede risklidir.

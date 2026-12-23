@@ -10,9 +10,9 @@ import { toolModules } from '@/lib/arac-sihirbazi/tools';
 import { knownPage } from '@/lib/page-routes';
 
 describe('araç kaydı (registry)', () => {
-  it('katalogdaki 18 araç, benzersiz slug, geçerli kategori; aktif olanların modülü var', () => {
-    expect(TOOLS).toHaveLength(18);
-    expect(new Set(TOOLS.map((tool) => tool.slug)).size).toBe(18);
+  it('katalogdaki 23 araç, benzersiz slug, geçerli kategori; aktif olanların modülü var', () => {
+    expect(TOOLS).toHaveLength(23);
+    expect(new Set(TOOLS.map((tool) => tool.slug)).size).toBe(23);
     for (const tool of TOOLS) {
       expect(CATEGORY_ORDER).toContain(tool.category);
       expect(tool.name.length).toBeGreaterThan(0);
@@ -28,8 +28,13 @@ describe('araç kaydı (registry)', () => {
       'sayfa-sil',
       'sayfa-duzenle',
       'word-pdf',
+      'excel-pdf',
+      'udf-pdf',
       'gorsel-pdf',
       'metin-pdf',
+      'pdf-word',
+      'pdf-excel',
+      'pdf-udf',
       'pdf-gorsel',
       'metin-cikar',
       'filigran',
@@ -62,10 +67,13 @@ describe('araç kaydı (registry)', () => {
     expect(searchTools('ıslak')[0].slug).toBe('imza-ekle');
     expect(searchTools('docx')[0].slug).toBe('word-pdf');
     expect(searchTools('jpg')[0].slug).toBe('gorsel-pdf');
+    // Karşılıklı dönüşüm: arayınca iki yön de çıkar, eski ad da bulunur.
+    for (const [query, both] of [['udf', ['udf-pdf', 'pdf-udf']], ['excel', ['excel-pdf', 'pdf-excel']], ['word', ['word-pdf', 'pdf-word']], ['jpg', ['gorsel-pdf', 'pdf-gorsel']], ['metin', ['metin-pdf', 'metin-cikar']]] as const) expect(searchTools(query).map((tool) => tool.slug)).toEqual(expect.arrayContaining([...both]));
+    expect(searchTools('metin çıkar')[0].slug).toBe('metin-cikar');
     expect(searchTools('txt').map((tool) => tool.slug)).toContain('metin-pdf');
     expect(searchTools('kalem')[0].slug).toBe('pdf-duzenle');
     expect(searchTools('qwerty')).toEqual([]);
-    expect(searchTools('  ')).toHaveLength(18);
+    expect(searchTools('  ')).toHaveLength(23);
   });
 });
 
@@ -113,7 +121,7 @@ describe('katman kuralı (K3)', () => {
   const allowedEngine = new Set([
     'range', 'limits', 'signature', 'types', 'split-plan',
     'geometry', 'stamp-layout', 'charset', 'font-paths', 'image-type', 'image-layout', 'raster-plan',
-    'metadata-fields', 'compress-levels', 'font-families', 'document-type', 'text-layout', 'editor-model',
+    'metadata-fields', 'compress-levels', 'font-families', 'document-type', 'text-layout', 'editor-model', 'excel-options',
   ]);
 
   // Aşama 1'in duman testi artık hiçbir sayfada kullanılmıyor; dosya silinmediği için listeden çıkarılır.

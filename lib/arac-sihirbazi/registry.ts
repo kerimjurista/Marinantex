@@ -5,6 +5,7 @@ import {
   FileMinus,
   FileOutput,
   FilePenLine,
+  FileSpreadsheet,
   FileText,
   FileType2,
   Hash,
@@ -14,9 +15,12 @@ import {
   LayoutGrid,
   Minimize2,
   PenLine,
+  Scale,
   Scissors,
   ScanText,
+  ScrollText,
   Stamp,
+  Table2,
   Type,
 } from 'lucide-react';
 import { messages } from './messages';
@@ -29,7 +33,7 @@ import { messages } from './messages';
 export type ToolCategory = keyof typeof messages.grid.categories;
 export type ToolSlug = keyof typeof messages.tools;
 export type ToolStatus = 'active' | 'soon';
-export type AcceptedKind = 'pdf' | 'image' | 'word' | 'text';
+export type AcceptedKind = 'pdf' | 'image' | 'word' | 'excel' | 'udf' | 'text';
 /** K9: işlemden ÖNCE gösterilecek kayıp uyarıları. */
 export type ToolWarning = 'pageOps';
 
@@ -63,11 +67,16 @@ const rows: Row[] = [
   { slug: 'sayfa-cikar', icon: FileOutput, category: 'duzenle', accepts: 'pdf', status: 'active', warnings: ['pageOps'] },
   { slug: 'sayfa-sil', icon: FileMinus, category: 'duzenle', accepts: 'pdf', status: 'active', warnings: ['pageOps'] },
   { slug: 'sayfa-duzenle', icon: LayoutGrid, category: 'duzenle', accepts: 'pdf', status: 'active', warnings: ['pageOps'] },
-  { slug: 'word-pdf', icon: FileType2, category: 'donustur', accepts: 'word', status: 'active' },
-  { slug: 'gorsel-pdf', icon: ImagePlus, category: 'donustur', accepts: 'image', status: 'active', minFiles: 1, maxFiles: MAX_FILES },
-  { slug: 'metin-pdf', icon: FileText, category: 'donustur', accepts: 'text', status: 'active' },
-  { slug: 'pdf-gorsel', icon: FileImage, category: 'donustur', accepts: 'pdf', status: 'active' },
-  { slug: 'metin-cikar', icon: ScanText, category: 'donustur', accepts: 'pdf', status: 'active' },
+  { slug: 'word-pdf', icon: FileType2, category: 'pdfe', accepts: 'word', status: 'active' },
+  { slug: 'excel-pdf', icon: FileSpreadsheet, category: 'pdfe', accepts: 'excel', status: 'active' },
+  { slug: 'udf-pdf', icon: Scale, category: 'pdfe', accepts: 'udf', status: 'active' },
+  { slug: 'gorsel-pdf', icon: ImagePlus, category: 'pdfe', accepts: 'image', status: 'active', minFiles: 1, maxFiles: MAX_FILES },
+  { slug: 'metin-pdf', icon: FileText, category: 'pdfe', accepts: 'text', status: 'active' },
+  { slug: 'pdf-word', icon: FileType2, category: 'pdften', accepts: 'pdf', status: 'active' },
+  { slug: 'pdf-excel', icon: Table2, category: 'pdften', accepts: 'pdf', status: 'active' },
+  { slug: 'pdf-udf', icon: ScrollText, category: 'pdften', accepts: 'pdf', status: 'active' },
+  { slug: 'pdf-gorsel', icon: FileImage, category: 'pdften', accepts: 'pdf', status: 'active' },
+  { slug: 'metin-cikar', icon: ScanText, category: 'pdften', accepts: 'pdf', status: 'active' },
   { slug: 'filigran', icon: Stamp, category: 'isaretle', accepts: 'pdf', status: 'active' },
   { slug: 'sayfa-numarasi', icon: Hash, category: 'isaretle', accepts: 'pdf', status: 'active' },
   { slug: 'metin-ekle', icon: Type, category: 'isaretle', accepts: 'pdf', status: 'active' },
@@ -90,7 +99,7 @@ export const TOOLS: readonly ToolDefinition[] = rows.map((row) => {
   };
 });
 
-export const CATEGORY_ORDER: readonly ToolCategory[] = ['duzenle', 'donustur', 'isaretle', 'optimize'];
+export const CATEGORY_ORDER: readonly ToolCategory[] = ['duzenle', 'pdfe', 'pdften', 'isaretle', 'optimize'];
 
 export function getTool(slug: string): ToolDefinition | undefined {
   return TOOLS.find((tool) => tool.slug === slug);
@@ -131,6 +140,9 @@ export function searchTools(query: string, tools: readonly ToolDefinition[] = TO
 export const ACCEPT_ATTRIBUTE: Record<AcceptedKind, string> = {
   pdf: '.pdf,application/pdf',
   word: '.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  excel: '.xlsx,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  // UDF'nin tanımlı türü yoktur; işletim sistemi yalnızca uzantıdan süzer.
+  udf: '.udf',
   text: '.txt,text/plain',
   image: '.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp',
 };

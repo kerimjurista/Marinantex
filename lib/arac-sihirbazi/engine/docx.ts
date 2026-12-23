@@ -1,10 +1,6 @@
-import JSZip from 'jszip';
-import type { PDFImage } from 'pdf-lib';
-import { sniffWord } from './document-type';
+import type JSZip from 'jszip';
 import {
-  FlowFonts,
   NO_BORDERS,
-  renderFlow,
   type Block,
   type Border,
   type Borders,
@@ -16,12 +12,11 @@ import {
   type TabStop,
   type TextStyle,
 } from './flow';
+import { flowToPdf, type DocumentOutput, type FlowImage } from './flow-document';
 import { matchFamily } from './font-families';
-import { prepareImage, type ImageCrop } from './images';
-import { activeLimits, assertInputLimits } from './limits';
-import { createPdf, savePdf } from './load';
-import type { DocumentOutput } from './plain-text';
-import { createCheckpoint, percentOf } from './runtime';
+import { assertInputLimits } from './limits';
+import { letters, roman } from './numerals';
+import { mainPartPath, openOfficeZip, readEntryBytes, readEntryText, readPart, type Part } from './office-zip';
 import { PdfEngineError, type EngineContext } from './types';
 import { all, child, find, parseXml, type XmlNode } from './xml';
 
@@ -29,7 +24,6 @@ import { all, child, find, parseXml, type XmlNode } from './xml';
 // tablo, görsel, üst/alt bilgi, sayfa numarası, bölüm, dipnot. Birebir taklit edilemeyen her öğe
 // `notes` koduyla kullanıcıya bildirilir; hiçbir metin sessizce atılmaz.
 
-type Note = 'missingGlyphs' | 'images' | 'floating' | 'textBoxes' | 'notes' | 'columns' | 'objects' | 'equations' | 'fonts' | 'revisions' | 'evenHeaders';
 
 const twips = (value: string | undefined, fallback = 0) => {
   const number = Number.parseFloat(value ?? '');
@@ -112,19 +106,12 @@ function readShade(node: XmlNode | undefined): string | null | undefined {
   return node ? hexColor(node.attrs.fill) : undefined;
 }
 
-function roman(value: number): string {
-  const table: readonly [number, string][] = [[1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
-  let rest = value;
-  let text = '';
-  for (const [size, letter] of table) for (; rest >= size; rest -= size) text += letter;
-  return text;
-}
 function formatNumber(value: number, format: string): string {
   switch (format) {
     case 'lowerLetter':
     case 'upperLetter': {
-      const letter = String.fromCharCode(97 + ((value - 1) % 26)).repeat(Math.floor((value - 1) / 26) + 1);
-      return format === 'upperLetter' ? letter.toUpperCase() : letter;
+      const letter = letters(value);
+      return format === 'upperLetter' ? letter : letter.toLowerCase();
     }
     case 'lowerRoman':
       return roman(value).toLowerCase();
@@ -143,32 +130,9 @@ function formatNumber(value: number, format: string): string {
 const SYMBOLS: Record<number, string> = { 0xb7: '•', 0xa7: '▪', 0xa8: '□', 0x6f: '□', 0x71: '□', 0x76: '♦', 0xd8: '►', 0xe0: '→', 0xfc: '√', 0xfe: '■', 0x6e: '■', 0x6c: '●', 0x2d: '-' };
 const readSymbols = (text: string) => text.replace(/[\uf000-\uf0ff]/g, (char) => SYMBOLS[char.charCodeAt(0) - 0xf000] ?? '•');
 
-const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
-
-interface Part {
-  path: string;
-  root: XmlNode;
-  rels: Map<string, string>;
-}
-
-function resolvePath(base: string, target: string): string {
-  if (target.startsWith('/')) return target.slice(1);
-  const parts = base.split('/').slice(0, -1);
-  for (const piece of target.split('/')) {
-    if (piece === '..') parts.pop();
-    else if (piece !== '.' && piece !== '') parts.push(piece);
-  }
-  return parts.join('/');
-}
-
-export interface WordImage {
-  path: string;
-  crop: ImageCrop | null;
-}
-
 class DocxReader {
-  readonly notes = new Set<Note>();
-  readonly images: WordImage[] = [];
+  readonly notes = new Set<string>();
+  readonly images: FlowImage[] = [];
   private readonly styles = new Map<string, Style>();
   private readonly resolved = new Map<string, Style>();
   private readonly levels = new Map<string, Level[]>();
@@ -185,21 +149,12 @@ class DocxReader {
 
   constructor(private readonly zip: JSZip) {}
 
-  private async text(path: string): Promise<string | null> {
-    const file = this.zip.file(path);
-    return file ? file.async('string') : null;
+  private text(path: string): Promise<string | null> {
+    return readEntryText(this.zip, path);
   }
 
-  private async part(path: string): Promise<Part | null> {
-    const text = await this.text(path);
-    if (text === null) return null;
-    const at = path.lastIndexOf('/') + 1;
-    const relText = await this.text(`${path.slice(0, at)}_rels/${path.slice(at)}.rels`);
-    const rels = new Map<string, string>();
-    for (const rel of all(child(parseXml(relText ?? ''), 'Relationships'), 'Relationship')) {
-      if (rel.attrs.TargetMode !== 'External') rels.set(rel.attrs.Id, resolvePath(path, rel.attrs.Target ?? ''));
-    }
-    return { path, root: parseXml(text), rels };
+  private part(path: string): Promise<Part | null> {
+    return readPart(this.zip, path);
   }
 
   // --- Biçemler -------------------------------------------------------------------------------
@@ -414,7 +369,7 @@ class DocxReader {
     const cut = (value: string | undefined) => Math.max(0, Math.min(0.95, (Number(value) || 0) / 100000));
     const crop = src ? { left: cut(src.l), top: cut(src.t), right: cut(src.r), bottom: cut(src.b) } : null;
     const used = crop && crop.left + crop.right < 0.98 && crop.top + crop.bottom < 0.98 && crop.left + crop.right + crop.top + crop.bottom > 0 ? crop : null;
-    this.images.push({ path: target, crop: used });
+    this.images.push({ key: target, load: () => readEntryBytes(this.zip, target), crop: used });
     return [{ kind: 'image', image: this.images.length - 1, width, height, style }];
   }
 
@@ -770,9 +725,7 @@ class DocxReader {
   // --- Belge ----------------------------------------------------------------------------------
 
   async read(): Promise<FlowSection[]> {
-    const rootRels = child(parseXml((await this.text('_rels/.rels')) ?? ''), 'Relationships');
-    const target = all(rootRels, 'Relationship').find((rel) => rel.attrs.Type === `${REL}/officeDocument` || rel.attrs.Type?.endsWith('/officeDocument'))?.attrs.Target;
-    const main = await this.part(target ? resolvePath('', target) : 'word/document.xml');
+    const main = await this.part(await mainPartPath(this.zip, 'word/document.xml'));
     const body = child(child(main?.root, 'document'), 'body');
     if (!main || !body) throw new PdfEngineError('UNSUPPORTED_DOCUMENT', { reason: 'notWord' });
     await this.loadShared(main);
@@ -843,10 +796,6 @@ class DocxReader {
     }
     return sections;
   }
-
-  imageBytes(path: string): Promise<Uint8Array> | null {
-    return this.zip.file(path)?.async('uint8array') ?? null;
-  }
 }
 
 function pageField(instruction: string): 'page' | 'pages' | null {
@@ -854,34 +803,7 @@ function pageField(instruction: string): 'page' | 'pages' | null {
   return name === 'PAGE' ? 'page' : name === 'NUMPAGES' || name === 'SECTIONPAGES' ? 'pages' : null;
 }
 
-const utf16 = (text: string) => [...text].flatMap((char) => [char.charCodeAt(0), 0]);
-function includes(bytes: Uint8Array, needle: readonly number[]): boolean {
-  outer: for (let i = 0; i + needle.length <= bytes.length; i++) {
-    for (let j = 0; j < needle.length; j++) if (bytes[i + j] !== needle[j]) continue outer;
-    return true;
-  }
-  return false;
-}
-
-async function openDocx(bytes: Uint8Array): Promise<JSZip> {
-  const kind = sniffWord(bytes);
-  if (kind === 'ole') throw new PdfEngineError('UNSUPPORTED_DOCUMENT', { reason: includes(bytes, utf16('EncryptedPackage')) ? 'locked' : 'doc' });
-  if (kind === 'rtf') throw new PdfEngineError('UNSUPPORTED_DOCUMENT', { reason: 'rtf' });
-  if (kind !== 'zip') throw new PdfEngineError('UNSUPPORTED_DOCUMENT', { reason: 'notWord' });
-  let zip: JSZip;
-  try {
-    zip = await JSZip.loadAsync(bytes);
-  } catch {
-    throw new PdfEngineError('UNSUPPORTED_DOCUMENT', { reason: 'broken' });
-  }
-  if (!Object.keys(zip.files).some((name) => /(^|\/)document\d*\.xml$/.test(name))) throw new PdfEngineError('UNSUPPORTED_DOCUMENT', { reason: 'notWord' });
-  // Küçük görünüp açılınca belleği dolduran dosya (zip bombası) baştan reddedilir.
-  const { maxTotalBytes } = activeLimits();
-  let total = 0;
-  for (const file of Object.values(zip.files)) total += (file as unknown as { _data?: { uncompressedSize?: number } })._data?.uncompressedSize ?? 0;
-  if (total > maxTotalBytes) throw new PdfEngineError('TOO_LARGE', { limit: 'totalSize', max: maxTotalBytes, actual: total });
-  return zip;
-}
+const openDocx = (bytes: Uint8Array) => openOfficeZip(bytes, { entry: /(^|\/)document\d*\.xml$/, wrong: 'notWord', old: 'doc', locked: 'locked', rtf: 'rtf' });
 
 /** Seçim adımındaki kontrol: gerçekten açılabilen bir Word belgesi mi? */
 export async function inspectWord(bytes: Uint8Array): Promise<{ ok: true }> {
@@ -890,49 +812,9 @@ export async function inspectWord(bytes: Uint8Array): Promise<{ ok: true }> {
   return { ok: true };
 }
 
-/** Görselin PDF'e gömülecek en uzun kenarı; baskı için yeterli, dosyayı şişirmez. */
-const MAX_IMAGE_SIDE = 3000;
-
 export async function docxToPdf(input: Uint8Array, options: Record<string, never>, ctx: EngineContext): Promise<DocumentOutput> {
   void options;
   assertInputLimits([input]);
-  const checkpoint = createCheckpoint(ctx);
-  await checkpoint(0);
   const reader = new DocxReader(await openDocx(input));
-  const sections = await reader.read();
-  await checkpoint(10);
-  const hasContent = (blocks: readonly Block[]): boolean => blocks.some((block) => (block.kind === 'table' ? block.rows.length > 0 : block.inlines.some((inline) => inline.kind === 'image' || (inline.kind === 'text' && inline.text.trim().length > 0))));
-  if (!sections.some((section) => hasContent(section.blocks) || hasContent(section.header) || hasContent(section.footer))) throw new PdfEngineError('UNSUPPORTED_DOCUMENT', { reason: 'empty' });
-
-  const doc = await createPdf();
-  const embedded = new Map<string, PDFImage | null>();
-  const images: (PDFImage | null)[] = [];
-  for (let i = 0; i < reader.images.length; i++) {
-    const { path, crop } = reader.images[i];
-    const key = `${path}|${crop ? Object.values(crop).join() : ''}`;
-    let image = embedded.get(key);
-    if (image === undefined) {
-      try {
-        const bytes = await reader.imageBytes(path);
-        if (!bytes) throw new PdfEngineError('UNSUPPORTED_IMAGE');
-        const prepared = await prepareImage(bytes, { format: 'auto', maxSide: MAX_IMAGE_SIDE, crop: crop ?? undefined });
-        image = prepared.format === 'png' ? await doc.embedPng(prepared.bytes) : await doc.embedJpg(prepared.bytes);
-        await image.embed();
-      } catch (error) {
-        // EMF/WMF gibi tarayıcının açamadığı biçimler: yeri boş kalır ve bildirilir.
-        if (error instanceof PdfEngineError && error.code !== 'UNSUPPORTED_IMAGE' && error.code !== 'TOO_LARGE') throw error;
-        reader.notes.add('images');
-        image = null;
-      }
-      embedded.set(key, image);
-    }
-    images.push(image);
-    await checkpoint(percentOf(i + 1, reader.images.length, 10, 30));
-  }
-  const fonts = new FlowFonts(doc);
-  await renderFlow(sections, { doc, fonts, images, checkpoint, from: 30, to: 90 });
-  if (fonts.missing) reader.notes.add('missingGlyphs');
-  const bytes = await savePdf(doc);
-  await checkpoint(100);
-  return { bytes, pageCount: doc.getPageCount(), notes: [...reader.notes] };
+  return flowToPdf(async () => ({ sections: await reader.read(), images: reader.images }), reader.notes, ctx);
 }

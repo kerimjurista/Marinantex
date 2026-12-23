@@ -48,7 +48,7 @@ export interface TextRun {
   invisible: boolean;
 }
 
-const multiply = (m: Matrix, n: Matrix): Matrix => [
+export const multiply = (m: Matrix, n: Matrix): Matrix => [
   m[0] * n[0] + m[2] * n[1],
   m[1] * n[0] + m[3] * n[1],
   m[0] * n[2] + m[2] * n[3],
@@ -89,10 +89,17 @@ interface PdfJsGlyph {
   isSpace: boolean;
 }
 
+export interface ReadRunsOptions {
+  /** Harf yerlerinin verileceği düzlem; verilmezse ham sayfa düzlemi. */
+  base?: Matrix;
+  /** Form alanlarına ve notlara yazılmış metin de okunur. */
+  annotations?: boolean;
+}
+
 /** `showCount`: listedeki tüm metin komutları (content-stream.ts ile karşılaştırılır). */
-export async function readRuns(pdfjs: PdfJsModule, page: PDFPageProxy): Promise<{ runs: TextRun[]; showCount: number }> {
+export async function readRuns(pdfjs: PdfJsModule, page: PDFPageProxy, { base = [1, 0, 0, 1, 0, 0], annotations = false }: ReadRunsOptions = {}): Promise<{ runs: TextRun[]; showCount: number }> {
   const { OPS } = pdfjs;
-  const { fnArray, argsArray } = await page.getOperatorList({ annotationMode: pdfjs.AnnotationMode.DISABLE });
+  const { fnArray, argsArray } = await page.getOperatorList({ annotationMode: annotations ? pdfjs.AnnotationMode.ENABLE : pdfjs.AnnotationMode.DISABLE });
   const fonts = new Map<string, FontInfo & { matrix: number }>();
   const readFont = (id: string) => {
     const known = fonts.get(id);
@@ -114,7 +121,7 @@ export async function readRuns(pdfjs: PdfJsModule, page: PDFPageProxy): Promise<
     return info;
   };
   const none: FontInfo = { id: '', name: '', family: 'sans', bold: false, italic: false, type3: false, vertical: false };
-  let state: State = { ctm: [1, 0, 0, 1, 0, 0], font: none, fontMatrix: 0.001, fontSize: 0, charSpacing: 0, wordSpacing: 0, horizontal: 1, leading: 0, rise: 0, mode: 0, color: '#000000' };
+  let state: State = { ctm: base, font: none, fontMatrix: 0.001, fontSize: 0, charSpacing: 0, wordSpacing: 0, horizontal: 1, leading: 0, rise: 0, mode: 0, color: '#000000' };
   const stack: State[] = [];
   let textMatrix: Matrix = [1, 0, 0, 1, 0, 0];
   let lineX = 0;
@@ -163,6 +170,13 @@ export async function readRuns(pdfjs: PdfJsModule, page: PDFPageProxy): Promise<
         if (args[0]) state.ctm = multiply(state.ctm, Array.from(args[0] as ArrayLike<number>) as Matrix);
         break;
       case OPS.paintFormXObjectEnd:
+        state = stack.pop() ?? state;
+        break;
+      case OPS.beginAnnotation:
+        stack.push({ ...state });
+        state.ctm = multiply(multiply(base, args[2] as Matrix), args[3] as Matrix);
+        break;
+      case OPS.endAnnotation:
         state = stack.pop() ?? state;
         break;
       case OPS.transform:

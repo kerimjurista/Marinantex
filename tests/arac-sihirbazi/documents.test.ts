@@ -102,6 +102,26 @@ describe('belgelere kaydetme', () => {
     expect(calls).toEqual(['prepare', 'finish']);
   });
 
+  it('uygulamanın tek istekli yükleme ucuyla da kaydeder; ucun açıkladığı reddi yinelemez', async () => {
+    const bodies: unknown[] = [];
+    const answer = (...replies: Response[]) =>
+      vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+        bodies.push(init.body);
+        return replies.shift()!;
+      });
+    answer(new Response(null, { status: 500 }), reply({ document: { id: DOC } }));
+    expect(await saveDocument(input, async () => true)).toBe(DOC);
+    const form = bodies[1] as FormData;
+    expect(form.get('caseId')).toBe(CASE);
+    expect((form.get('file') as File).name).toBe(input.fileName);
+    answer(new Response(null, { status: 500 }), reply({ error: 'Desteklenmeyen dosya formatı.' }, 400));
+    expect((await failure(saveDocument(input, async () => true))).reason).toBe('Desteklenmeyen dosya formatı.');
+    bodies.length = 0;
+    answer(reply({ error: 'Depolama ayarı eksik.' }, 503));
+    expect((await failure(saveDocument(input, async () => true))).reason).toBe('Depolama ayarı eksik.');
+    expect(bodies).toHaveLength(1);
+  });
+
   it('belge adı: önerilen ad Türkçe kalır, uzantı bir kez eklenir', () => {
     expect(suggestDocumentName('Kira sözleşmesi.pdf', messages.options.merge.outputName)).toBe('Kira sözleşmesi (birleştirilmiş)');
     expect(suggestDocumentName('.pdf', 'bölüm')).toBe('bölüm');
@@ -113,6 +133,7 @@ describe('belgelere kaydetme', () => {
   it('kaydedilemeyen tür ve boyut önceden bildirilir', () => {
     expect(saveBlocker({ extension: 'pdf', size: MAX_DOCUMENT_BYTES })).toBeNull();
     expect(saveBlocker({ extension: 'pdf', size: MAX_DOCUMENT_BYTES + 1 })).toBe('size');
+    for (const extension of ['docx', 'xlsx', 'udf']) expect(saveBlocker({ extension, size: 1 })).toBeNull();
     expect(saveBlocker({ extension: 'zip', size: 1 })).toBe('type');
     expect(saveBlocker({ extension: 'txt', size: 1 })).toBe('type');
   });

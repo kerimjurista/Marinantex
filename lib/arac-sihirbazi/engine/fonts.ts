@@ -39,8 +39,38 @@ export function provideFonts(load: (path: string) => Promise<Uint8Array>): void 
   };
 }
 
+interface GlyphSubset {
+  loca: { version?: number };
+  _addGlyph(glyph: number): number;
+}
+
+/**
+ * Kütüphane, küçük yazı tipi alt kümesinde harf konumlarını ikiye bölerek yazar; harf verisi tek sayıda
+ * baytsa (Carlito'da yarısı öyledir) konum kayar ve harf görünmez. Uzun biçimde (1) konumlar aynen yazılır.
+ */
+const exactFontkit: typeof fontkit = {
+  ...fontkit,
+  create(...args: Parameters<typeof fontkit.create>) {
+    const font = fontkit.create(...args);
+    const createSubset = font.createSubset.bind(font);
+    font.createSubset = () => {
+      const subset = createSubset();
+      const inner = subset as unknown as Partial<GlyphSubset>;
+      const add = inner._addGlyph?.bind(subset);
+      if (add) {
+        inner._addGlyph = (glyph) => {
+          if (inner.loca) inner.loca.version = 1;
+          return add(glyph);
+        };
+      }
+      return subset;
+    };
+    return font;
+  },
+};
+
 export async function embedUnicodeFont(doc: PDFDocument, fontBytes: Uint8Array): Promise<PDFFont> {
-  doc.registerFontkit(fontkit);
+  doc.registerFontkit(exactFontkit);
   return doc.embedFont(fontBytes, { subset: true });
 }
 
@@ -71,6 +101,6 @@ export async function embedFace(doc: PDFDocument, face: FontFace): Promise<PDFFo
   } catch {
     throw new PdfEngineError('RESOURCE_UNAVAILABLE');
   }
-  doc.registerFontkit(fontkit);
+  doc.registerFontkit(exactFontkit);
   return doc.embedFont(bytes, { subset: true, features: { liga: false, clig: false, dlig: false } });
 }
