@@ -36,7 +36,7 @@ export function DocumentUsage({ data }: { data: Summary }) {
       </dl>
       <div className="space-y-1 text-sm">
         <p>Büronun ortak alanında {size(data.officeLimit)} üzerinden {size(data.officeRemaining)} kaldı.</p>
-        {data.retained > 0 && <p>Kullanılan alanın {size(data.retained)} kadarı silinmiş ancak saklanmaya devam eden belgelere ait.</p>}
+        {data.retained > 0 && <p>Kullanılan alanın {size(data.retained)} kadarı çöp kutusundaki belgelere ait. Kalıcı silince veya 15 gün dolunca boşalır.</p>}
         {data.reserved > 0 && <p>Bekleyen yüklemeler tamamlandığında yalnızca gerçek dosya boyutu sayılır.</p>}
         {!data.canUpload && <p role="status" className="rounded-lg border border-amber-500 p-3">
           {data.remaining < data.required ? 'Kişisel alanınız' : 'Ortak depolama alanı'} yeni yükleme için yetersiz.
