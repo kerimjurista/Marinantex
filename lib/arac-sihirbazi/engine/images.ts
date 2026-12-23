@@ -76,6 +76,14 @@ export async function inspectImage(bytes: Uint8Array): Promise<ImageInfo> {
   }
 }
 
+/** Her kenardan kesilecek oran (0–1). Kesilen bölge çıktıya HİÇ yazılmaz. */
+export interface ImageCrop {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
 export interface PreparedImage {
   bytes: Uint8Array;
   format: RasterFormat;
@@ -88,14 +96,17 @@ export interface PreparedImage {
  * hiç tanımaz; bu adımdan sonra elimizde her zaman düz RGB JPEG ya da PNG vardır. EXIF yönü piksele
  * işlenir ve EXIF (konum bilgisi dahil) atılır.
  */
-export async function prepareImage(bytes: Uint8Array, options: { format: 'auto' | RasterFormat; maxSide?: number }): Promise<PreparedImage> {
+export async function prepareImage(bytes: Uint8Array, options: { format: 'auto' | RasterFormat; maxSide?: number; crop?: ImageCrop }): Promise<PreparedImage> {
   const { image, type } = await decode(bytes);
   // PNG çoğunlukla ekran görüntüsü ya da tarama: kayıpsız kalsın. Diğerleri zaten kayıplı.
   const format = options.format === 'auto' ? (type === 'png' ? 'png' : 'jpg') : options.format;
   try {
     const scale = Math.min(1, (options.maxSide ?? Infinity) / Math.max(image.width, image.height));
-    const width = Math.max(1, Math.round(image.width * scale));
-    const height = Math.max(1, Math.round(image.height * scale));
+    const crop = options.crop ?? { left: 0, top: 0, right: 0, bottom: 0 };
+    const fullWidth = image.width * scale;
+    const fullHeight = image.height * scale;
+    const width = Math.max(1, Math.round(fullWidth * (1 - crop.left - crop.right)));
+    const height = Math.max(1, Math.round(fullHeight * (1 - crop.top - crop.bottom)));
     const canvas = getRaster().createCanvas(width, height);
     try {
       const context = canvas.getContext('2d');
@@ -106,7 +117,8 @@ export async function prepareImage(bytes: Uint8Array, options: { format: 'auto' 
         context.fillRect(0, 0, width, height);
       }
       context.imageSmoothingQuality = 'high';
-      context.drawImage(image.source, 0, 0, width, height);
+      if (options.crop) context.drawImage(image.source, -crop.left * fullWidth, -crop.top * fullHeight, fullWidth, fullHeight);
+      else context.drawImage(image.source, 0, 0, width, height);
       return { bytes: await getRaster().encode(canvas, format), format, width, height };
     } finally {
       releaseCanvas(canvas);

@@ -38,6 +38,10 @@ export function describeError(error: WizardError | null | undefined, context: { 
       const reason = details.reason;
       return reason === 'heic' || reason === 'broken' ? t.UNSUPPORTED_IMAGE[reason] : t.UNSUPPORTED_IMAGE.fallback;
     }
+    case 'UNSUPPORTED_DOCUMENT': {
+      const reasons: Record<string, string> = t.UNSUPPORTED_DOCUMENT;
+      return reasons[String(details.reason)] ?? t.UNSUPPORTED_DOCUMENT.broken;
+    }
     case 'WRONG_PASSWORD':
       if (details.restrictedOnly) return t.WRONG_PASSWORD.restrictedOnly;
       return num(details.attempts) >= PASSWORD_ATTEMPTS ? t.WRONG_PASSWORD.repeated(num(details.attempts)) : t.WRONG_PASSWORD.wrong;

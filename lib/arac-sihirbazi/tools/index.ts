@@ -6,11 +6,14 @@ import type { ToolDefinition, ToolSlug } from '../registry';
 export type ToolComponent = ComponentType<{ definition: ToolDefinition }>;
 
 export const toolModules: Partial<Record<ToolSlug, () => Promise<{ default: ToolComponent }>>> = {
+  'pdf-duzenle': () => import('./pdf-duzenle'),
   'pdf-birlestir': () => import('./pdf-birlestir'),
   'pdf-bol': () => import('./pdf-bol'),
   'sayfa-cikar': () => import('./sayfa-cikar'),
   'sayfa-sil': () => import('./sayfa-sil'),
   'sayfa-duzenle': () => import('./sayfa-duzenle'),
+  'word-pdf': () => import('./word-pdf'),
+  'metin-pdf': () => import('./metin-pdf'),
   'gorsel-pdf': () => import('./gorsel-pdf'),
   'pdf-gorsel': () => import('./pdf-gorsel'),
   filigran: () => import('./filigran'),

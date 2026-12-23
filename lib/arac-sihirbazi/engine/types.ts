@@ -23,6 +23,10 @@ export const ENGINE_ERROR_CODES = [
   'RESOURCE_UNAVAILABLE',
   // Worker'dan uzun süre haber gelmedi (worker/client.ts).
   'TIMEOUT',
+  // Word ya da metin dosyası okunamadı (details.reason: doc, locked, rtf, broken, notWord, notText, empty).
+  'UNSUPPORTED_DOCUMENT',
+  // PDF düzenleyici: sayfadaki yazı güvenle silinemiyor ya da değiştirilemiyor.
+  'TEXT_NOT_EDITABLE',
   'INTERNAL',
 ] as const;
 

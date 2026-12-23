@@ -15,6 +15,7 @@ import { totalPages, type SelectionBlocker, type WizardFile } from '../hooks/wiz
 import { formatBytes, messages } from '../messages';
 import { ACCEPT_ATTRIBUTE, type ToolDefinition } from '../registry';
 import { FirstPage } from './first-page';
+import { PasteText } from './paste-text';
 import { actionBar, errorBadge, errorBox, focusRing, infoBox, mutedText, warningBadge, warningBox } from './styles';
 
 const t = messages.wizard.select;
@@ -78,7 +79,7 @@ function DropZone({ definition, compact, onFiles }: DropZoneProps) {
     >
       <Upload className={cn('shrink-0 text-[var(--primary)]', compact ? 'h-5 w-5' : 'h-8 w-8')} aria-hidden />
       <p className={compact ? 'min-w-0 flex-1 basis-48 text-sm' : 'font-medium'}>
-        {compact ? t.moreTitle(definition.multiple) : definition.accepts === 'image' ? t.dropTitleImage : t.dropTitle(definition.multiple)}
+        {compact ? t.moreTitle(definition.multiple) : definition.accepts === 'pdf' ? t.dropTitle(definition.multiple) : t.dropTitleOther[definition.accepts]}
       </p>
       {compact ? null : <p className={cn('text-sm', mutedText)}>{t.dropOr}</p>}
       <label
@@ -301,6 +302,7 @@ export function SelectStep({ definition, device, files, selectionError, blocker,
   return (
     <div className="space-y-4">
       <DropZone definition={definition} compact={files.length > 0} onFiles={onFiles} />
+      {definition.accepts === 'text' && files.length === 0 ? <PasteText onFiles={onFiles} /> : null}
       {device !== 'normal' ? <p className={infoBox}>{t.device[device]}</p> : null}
       {selectionError ? (
         <p role="alert" className={errorBox}>
