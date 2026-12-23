@@ -4,7 +4,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import { Briefcase, Gavel, Trophy, Play, ChevronLeft, Scale } from 'lucide-react';
 
-const playSound = (type: 'jump' | 'score' | 'crash' | 'click') => {
+const playSound: (type: 'jump' | 'score' | 'crash' | 'click') => void = () => {
     // Ses efektleri buraya eklenebilir
 };
 

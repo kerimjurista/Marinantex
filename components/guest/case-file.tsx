@@ -1,4 +1,5 @@
 'use client';
+import NextLink from 'next/link';
 import { useEffect, useState } from 'react';
 import { formatDateTR } from '@/lib/date';
 import type { guestSource } from './data';
@@ -103,7 +104,7 @@ export function CaseFile({ file: f }: { file: FileItem }) {
   const query = 'caseId=' + encodeURIComponent(f.id);
   return (
     <section className="folio break-words">
-      <a href="/dashboard/cases">← Dosyalar</a>
+      <NextLink href="/dashboard/cases">← Dosyalar</NextLink>
       <div className="flex flex-wrap items-center gap-3">
         <span>Dosya kodu · {f.caseCode}</span>
         <strong className="rounded-full bg-blue-50 px-3 py-1 text-blue-900">{labels[f.status]}</strong>
@@ -246,7 +247,7 @@ export function CaseFile({ file: f }: { file: FileItem }) {
           </details>
         ),
       )}
-      <a href="/editor">Belge düzenleyiciyi aç</a>
+      <NextLink href="/editor">Belge düzenleyiciyi aç</NextLink>
       <form
         noValidate
         onSubmit={(e) => {

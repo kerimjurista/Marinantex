@@ -24,7 +24,7 @@ export default function WiltedRoseMenu({
   const [isLoading, setIsLoading] = useState(false);
 
   // Fallback: Eğer Sonner yoksa konsola basar, varsa burayı değiştirebilirsiniz.
-  const notifyUser = (message: string, isError = false) => {
+  const notifyUser = (message: string) => {
     // Projenizde başka bir toast varsa buraya ekleyebilirsiniz.
     console.log(`[Bildirim]: ${message}`);
   };
@@ -51,7 +51,7 @@ export default function WiltedRoseMenu({
       console.error("İşlem hatası:", e);
       // Hata olsa bile postu geri getirmek kullanıcıyı şaşırtır,
       // bu yüzden genelde sessiz kalınır veya genel bir hata gösterilir.
-      notifyUser("İşlem sunucuda kaydedilemedi", true);
+      notifyUser("İşlem sunucuda kaydedilemedi");
     } finally {
         setIsLoading(false);
     }

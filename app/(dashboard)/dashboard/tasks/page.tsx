@@ -2,7 +2,7 @@
 import {OfficeRecord} from '@/components/dashboard/office-file';
 import { WorkspaceDialog } from '@/components/ui/workspace-dialog';
 
-import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useGuest, WorkspaceLink as Link } from '@/components/guest/context';
 import type { Route } from 'next';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -203,7 +203,7 @@ function DashboardTasksPageContent() {
     queryFn: () => fetchDashboardTasks(request),
   });
 
-  const { data: teamMembers = [] } = useQuery<TeamMemberItem[], Error>({
+  const { data: fetchedMembers } = useQuery<TeamMemberItem[], Error>({
     queryKey: ['dashboard', 'tasks', 'team-members'],
     queryFn: async () => {
       const response = await request('/api/office/team/members', { cache: 'no-store' });
@@ -215,6 +215,7 @@ function DashboardTasksPageContent() {
     },
     staleTime: 1000 * 60 * 5,
   });
+  const teamMembers = useMemo(() => fetchedMembers ?? [], [fetchedMembers]);
 
   const { data: casesData } = useQuery<Awaited<ReturnType<typeof fetchDashboardCases>>, Error>({
     queryKey: ['dashboard', 'tasks', 'cases'],
@@ -278,12 +279,12 @@ function DashboardTasksPageContent() {
     [tasks],
   );
 
-  function getPreferredTaskAssigneeId(): string {
+  const getPreferredTaskAssigneeId = useCallback((): string => {
     const currentUser = teamMembers.find((member) => member.isCurrentUser);
     return currentUser?.id ?? '';
-  }
+  }, [teamMembers]);
 
-  function resetTaskDraft(options?: { assigneeId?: string; mode?: TaskEntryMode }) {
+  const resetTaskDraft = useCallback((options?: { assigneeId?: string; mode?: TaskEntryMode }) => {
     setEntryMode(options?.mode ?? 'quick');
     documentRequest.current++;
     setIsTaskDocumentsLoading(false);
@@ -309,13 +310,13 @@ function DashboardTasksPageContent() {
     setSelectedTaskDocumentIds([]);
     setTaskDueAt('');
     setTaskAssignedTo(options?.assigneeId ?? '');
-  }
+  }, []);
 
-  function openCreateModal(mode: TaskEntryMode = 'smart') {
+  const openCreateModal = useCallback((mode: TaskEntryMode = 'smart') => {
     resetTaskDraft({ assigneeId: getPreferredTaskAssigneeId(), mode });
     setStatusMessage(null);
     setModalOpen(true);
-  }
+  }, [getPreferredTaskAssigneeId, resetTaskDraft]);
 
   useEffect(() => {
     const params = searchParams ?? new URLSearchParams();
@@ -346,14 +347,14 @@ function DashboardTasksPageContent() {
       router.replace((nextSearch ? `${safePathname}?${nextSearch}` : safePathname) as Route, {
         scroll: false,
       });
-  }, [safePathname, router, searchParams, guest]);
+  }, [safePathname, router, searchParams, guest, openCreateModal]);
 
   useEffect(() => {
     if (teamMembers.length === 0 || taskAssignedTo) {
       return;
     }
     setTaskAssignedTo(getPreferredTaskAssigneeId());
-  }, [teamMembers, taskAssignedTo]);
+  }, [teamMembers, taskAssignedTo, getPreferredTaskAssigneeId]);
 
   const documentRequest = useRef(0);
   async function loadTaskCaseDocuments(caseId: string) {

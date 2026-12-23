@@ -45,7 +45,6 @@ import {
   sanitize,
   privacyRanges,
   sensitive,
-  warning,
   type Turn,
   type Thread,
   type Attachment,
@@ -265,12 +264,14 @@ export function Workspace({
       else setNote('Sihirbazı açmak için yeni sekmelere izin verin.');
     }catch{setNote('Metin aktarılamadı. Tarayıcı depolamasını kontrol edin.')}
   }
+  const changeRef = useRef(change);
+  useEffect(() => { changeRef.current = change; });
   const locked = busy || reading || loading || !!pendingChange;
   useEffect(()=>{
     if(!pendingChange)return;
     const timer=setTimeout(()=>{
       setPendingChange(null);
-      void change(pendingChange.t,pendingChange.op,true);
+      void changeRef.current(pendingChange.t,pendingChange.op,true);
     },6500);
     return ()=>clearTimeout(timer);
   },[pendingChange]);

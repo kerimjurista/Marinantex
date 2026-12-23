@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { X, Loader2, User } from 'lucide-react';
-import { Poll, PollOption } from '@/app/types';
+import { Poll } from '@/app/types';
 import { getPollVoters } from '@/app/actions/poll-actions';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -18,26 +18,20 @@ interface PollVotersModalProps {
 export default function PollVotersModal({ poll, isOpen, onClose, initialOptionId }: PollVotersModalProps) {
   // Varsayılan olarak ilk seçeneği veya tıklanan seçeneği aç
   const [activeTab, setActiveTab] = useState<string>(initialOptionId || poll.options[0]?.id);
-  const [voters, setVoters] = useState<any[]>([]);
+  const [voters, setVoters] = useState<Awaited<ReturnType<typeof getPollVoters>>['data']>([]);
   const [loading, setLoading] = useState(false);
 
   // Modal her açıldığında veya sekme değiştiğinde veriyi çek
   useEffect(() => {
-    if (isOpen && activeTab) {
-      fetchVoters(activeTab);
-    }
-  }, [isOpen, activeTab]);
-
-  const fetchVoters = async (optionId: string) => {
+    if (!isOpen || !activeTab) return;
+    let active = true;
     setLoading(true);
-    const result = await getPollVoters(poll.id, optionId);
-    if (result.success) {
-      setVoters(result.data);
-    } else {
-      setVoters([]); // Hata veya boş durum
-    }
-    setLoading(false);
-  };
+    getPollVoters(poll.id, activeTab)
+      .then(result => { if (active) setVoters(result.success ? result.data : []); })
+      .catch(() => { if (active) setVoters([]); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [isOpen, activeTab, poll.id]);
 
   if (!isOpen) return null;
 

@@ -206,13 +206,13 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
   });
 
   const documents = documentPayload?.items ?? [];
+  const overviewCaseId = data?.case?.id;
+  const overviewNotes = data?.case?.overviewNotes;
   const timelineItems = timelinePayload?.items ?? [];
 
   useEffect(() => {
-    if (data?.case) {
-      setOverviewDraft(data.case.overviewNotes ?? '');
-    }
-  }, [data?.case?.id, data?.case?.overviewNotes]);
+    if (overviewCaseId) setOverviewDraft(overviewNotes ?? '');
+  }, [overviewCaseId, overviewNotes]);
 
   const overviewText = overviewDraft;
 

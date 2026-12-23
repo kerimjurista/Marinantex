@@ -159,7 +159,7 @@ export default function CorpusPage() {
     },
   });
 
-  const items = data?.items ?? [];
+  const items = useMemo(() => data?.items ?? [], [data?.items]);
   const sourceTypeStats = useMemo(() => {
     const stats = {
       legislation: 0,

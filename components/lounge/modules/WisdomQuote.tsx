@@ -307,7 +307,7 @@ export default function WisdomQuote() {
     if (navigator.share) {
       try {
         await navigator.share(shareData);
-      } catch (err) {
+      } catch {
         console.log('Paylaşım iptal edildi');
       }
     } else {

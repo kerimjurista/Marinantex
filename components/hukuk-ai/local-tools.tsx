@@ -37,7 +37,7 @@ export function ReadAnswer({answer}:{answer:string}){
  </section></WorkspaceDialog>}
  </>;
 }
-export function Compare({useText}:{useText:(value:string)=>void}){
+export function Compare({useText: onUseText}:{useText:(value:string)=>void}){
  const [show,set]=useState(false),[a,left]=useState(''),[b,right]=useState('');
  const guest=useGuest();
  const diff=differences(a,b);
@@ -57,7 +57,7 @@ export function Compare({useText}:{useText:(value:string)=>void}){
  const row=guest.data.cases.find(f=>f.id===e.target.value);if(row)right(redactDocument(row.note).slice(0,30000));
  }}><option value="">Seçin</option>{guest.data.cases.filter(f=>f.note).map(f=><option key={f.id} value={f.id}>{f.title}</option>)}</select></label>}
  <div className="flex gap-4"><button onClick={close}>Kapat</button>
- <button disabled={!b.trim()||b.length>4000} onClick={()=>{useText(redactDocument(b));close()}}>Güncel metni soru alanına al</button></div></div>
+ <button disabled={!b.trim()||b.length>4000} onClick={()=>{onUseText(redactDocument(b));close()}}>Güncel metni soru alanına al</button></div></div>
  </WorkspaceDialog>}
  </>;
 }

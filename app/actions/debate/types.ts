@@ -2,7 +2,7 @@ export type VoteResponse = {
   success?: boolean;
   error?: string;
   requiresPersuasion?: boolean;
-  candidates?: any[];
+  candidates?: PersuasionCandidate[];
   newStats?: { a: number, b: number };
   userVote?: 'A' | 'B';
 };
@@ -16,7 +16,7 @@ export type Debate = {
   option_b: string;
   ai_summary?: string | null;
   created_at: string;
-  created_by: any;
+  created_by: Comment['profiles'] | null;
   stats: { a: number; b: number; total: number };
   userVote: 'A' | 'B' | null;
   changeCount: number;
@@ -42,3 +42,9 @@ export type Comment = {
     job_title?: string | null;
   };
 };
+
+export type PersuasionCandidate = Pick<Comment, 'id' | 'content' | 'persuasion_count' | 'profiles'>;
+
+export function singleProfile(profile: Comment['profiles'] | Comment['profiles'][]) {
+  return Array.isArray(profile) ? profile[0] : profile;
+}

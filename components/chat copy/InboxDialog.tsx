@@ -1,5 +1,6 @@
 'use client'
 
+import InlineImage from 'next/image';
 import { useState, useEffect } from 'react';
 import { X, MessageCircle, Loader2, Search, ArrowLeft, User, Edit } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -17,12 +18,12 @@ interface InboxDialogProps {
 
 export default function InboxDialog({ isOpen, onClose, currentUserId }: InboxDialogProps) {
   const [view, setView] = useState<'list' | 'search'>('list');
-  const [conversations, setConversations] = useState<any[]>([]);
+  const [conversations, setConversations] = useState<Awaited<ReturnType<typeof getUserConversations>>>([]);
   const [loading, setLoading] = useState(true);
   
   // Arama State'leri
   const [searchQuery, setSearchQuery] = useState("");
-  const [searchResults, setSearchResults] = useState<any[]>([]);
+  const [searchResults, setSearchResults] = useState<Awaited<ReturnType<typeof searchUsers>>>([]);
   const [isSearching, setIsSearching] = useState(false);
 
   // Seçilen sohbet
@@ -92,7 +93,7 @@ export default function InboxDialog({ isOpen, onClose, currentUserId }: InboxDia
       // Artık sohbet açılınca Inbox'ı tamamen kapatmıyoruz, sadece gizliyoruz.
   };
 
-  const isUnread = (conv: any) => {
+  const isUnread = (conv: (typeof conversations)[number]) => {
     if (!conv.last_read_at) return true;
     return new Date(conv.updated_at) > new Date(conv.last_read_at);
   };
@@ -206,7 +207,7 @@ export default function InboxDialog({ isOpen, onClose, currentUserId }: InboxDia
                                     >
                                         <div className="relative shrink-0">
                                             {otherUser.avatar_url ? (
-                                                <img 
+                                                <InlineImage unoptimized width={96} height={96}
                                                     src={otherUser.avatar_url} 
                                                     className="w-12 h-12 rounded-full object-cover border border-slate-100 shadow-sm" 
                                                     alt="" 
@@ -253,7 +254,7 @@ export default function InboxDialog({ isOpen, onClose, currentUserId }: InboxDia
                                         className="w-full text-left p-3 hover:bg-orange-50 rounded-2xl transition-colors flex items-center gap-3 active:scale-[0.98]"
                                     >
                                         {user.avatar_url ? (
-                                            <img src={user.avatar_url} className="w-12 h-12 rounded-full object-cover border border-slate-200" alt="" />
+                                            <InlineImage unoptimized width={96} height={96} src={user.avatar_url} className="w-12 h-12 rounded-full object-cover border border-slate-200" alt="" />
                                         ) : (
                                             <div className="w-12 h-12 bg-indigo-100 text-indigo-600 rounded-full flex items-center justify-center font-bold text-lg">
                                                 {user.full_name?.[0]?.toUpperCase() || 'U'}

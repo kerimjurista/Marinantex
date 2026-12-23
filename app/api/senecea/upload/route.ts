@@ -138,10 +138,10 @@ type UploadExtraction = {
 async function extractUploadContentFromFile(file: File): Promise<UploadExtraction> {
   if (isPdfFile(file)) {
     const buffer = Buffer.from(await file.arrayBuffer());
-    const module = await import('pdf-parse');
+    const pdfModule = await import('pdf-parse');
     const pdfParseFn =
-      ((module as unknown as { default?: (data: Buffer) => Promise<{ text?: string }> }).default
-      ?? (module as unknown as (data: Buffer) => Promise<{ text?: string }>));
+      ((pdfModule as unknown as { default?: (data: Buffer) => Promise<{ text?: string }> }).default
+      ?? (pdfModule as unknown as (data: Buffer) => Promise<{ text?: string }>));
     const extracted = String((await pdfParseFn(buffer))?.text ?? '')
       .replace(/\u0000/g, ' ')
       .replace(/[\u0001-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, ' ')

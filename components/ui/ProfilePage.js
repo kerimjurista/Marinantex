@@ -1,6 +1,7 @@
+import InlineImage from 'next/image';
 import React, { useState, useEffect } from 'react';
 import { Button } from './Button';
-import { Card, CardHeader, CardTitle, CardContent, CardFooter } from './Card';
+import { Card, CardContent, CardFooter } from './Card';
 import { ProfilePageSkeleton } from './ProfilePageSkeleton';
 import styles from './ProfilePage.module.css';
 
@@ -39,7 +40,7 @@ export function ProfilePage() {
       <Card>
         <CardContent>
           <div className={styles.profileHeader}>
-            <img src={mockUser.avatarUrl} alt={mockUser.name} className={styles.avatar} />
+            <InlineImage unoptimized width={96} height={96} src={mockUser.avatarUrl} alt={mockUser.name} className={styles.avatar} />
             <div className={styles.profileInfo}>
               <h2 className={styles.userName}>{mockUser.name}</h2>
               <p className={styles.userEmail}>{mockUser.email}</p>

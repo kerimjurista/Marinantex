@@ -24,7 +24,7 @@ export default function DailyDebateWidget({ preloadedData }: Props) {
 
   // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [modalCandidates, setModalCandidates] = useState<any[]>([]);
+  const [modalCandidates, setModalCandidates] = useState<import('@/app/actions/debate/types').PersuasionCandidate[]>([]);
   const [pendingChoice, setPendingChoice] = useState<'A' | 'B' | null>(null);
 
   // Veri geldiğinde state'i senkronize et
@@ -88,7 +88,7 @@ export default function DailyDebateWidget({ preloadedData }: Props) {
              // UI'ı geri al (Modalda onaylarsa tekrar güncelleyeceğiz)
              setUserVote(previousVote);
              setStats(previousStats);
-             toast.custom((t) => (
+             toast.custom(() => (
                 <div className="bg-amber-100 text-amber-800 p-3 rounded-lg shadow-lg flex items-center gap-2 text-sm font-medium">
                     <AlertCircle size={18} />
                     Fikir değiştirmek için birini ikna etmelisin!

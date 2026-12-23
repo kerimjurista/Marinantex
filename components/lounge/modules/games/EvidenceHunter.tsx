@@ -7,7 +7,7 @@ import { cn } from '@/utils/cn';
 const CELL_COUNT = 20;
 const GRID_SIZE = CELL_COUNT * CELL_COUNT;
 
-const playSound = (type: string) => {};
+const playSound: (type: string) => void = () => {};
 
 type Point = { x: number; y: number };
 type Direction = 'UP' | 'DOWN' | 'LEFT' | 'RIGHT';

@@ -1,5 +1,6 @@
 'use client';
 
+import InlineImage from 'next/image';
 import React, { useState, memo } from 'react';
 import { Bird, CornerDownRight } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -11,7 +12,7 @@ import { tr } from 'date-fns/locale';
 interface CommentItemProps {
   node: CommentNode;
   currentUserId: string | null;
-  currentUserData?: any; // To check logic instantly
+  currentUserData?: import('@supabase/supabase-js').User | null; // To check logic instantly
   onReply: (parentId: string, content: string) => Promise<void>;
   depth?: number;
 }
@@ -48,7 +49,7 @@ const CommentItem = memo(({ node, currentUserId, currentUserData, onReply, depth
       setAreChildrenVisible(true); // Auto-expand to show new reply
       setVisibleChildCount(prev => prev + 1); // Ensure new item is visible
       toast.success("Yanıt eklendi!");
-    } catch (error) {
+    } catch {
       // Error handled in parent
     } finally {
       setIsSubmitting(false);
@@ -67,7 +68,7 @@ const CommentItem = memo(({ node, currentUserId, currentUserData, onReply, depth
         <div className="flex-shrink-0 mt-1">
           <div className="w-8 h-8 rounded-full bg-white border border-slate-200 shadow-sm overflow-hidden">
             {node.author_avatar ? (
-              <img src={node.author_avatar} alt="" className="w-full h-full object-cover" />
+              <InlineImage unoptimized width={96} height={96} src={node.author_avatar} alt="" className="w-full h-full object-cover" />
             ) : (
               <div className="w-full h-full flex items-center justify-center text-xs font-bold text-slate-400 bg-slate-50">
                 {node.author_name?.charAt(0) || "?"}
