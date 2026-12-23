@@ -14,6 +14,7 @@ export type OfficeFields = {
 type FileData = OfficeFields & {
   id: string;
   updatedAt: string;
+  status: string;
   title: string;
   fileNo: string | null;
   tags: string[];
@@ -24,6 +25,7 @@ export function OfficeFile({ file, refresh }: { file: FileData; refresh: () => v
   const [msg, set] = useState(''),
     [busy, lock] = useState(false);
   const removed = file.tags.includes('__lex_trash__');
+  const active = !removed && ['open', 'in_progress'].includes(file.status);
   const events = useAgenda(file.id);
   async function update(action: string, fields?: FormData) {
     lock(true);
@@ -139,7 +141,14 @@ export function OfficeFile({ file, refresh }: { file: FileData; refresh: () => v
                 : events.isError
                   ? 'Kayıtlar alınamadı.'
                   : !list.length
-                    ? 'Kayıt yok.'
+                    ? <>
+                        Kayıt yok.{' '}
+                        {active && (
+                          <a className="underline" href={'/dashboard/' + (source === 'task_deadline' ? 'tasks?openTask=1' : 'calendar?openHearing=1') + '&caseId=' + encodeURIComponent(file.id)}>
+                            {source === 'task_deadline' ? 'Görev ekle' : 'Duruşma ekle'}
+                          </a>
+                        )}
+                      </>
                     : list.map((e) => (
                         <article
                           key={e.id}
@@ -177,7 +186,10 @@ export function OfficeFile({ file, refresh }: { file: FileData; refresh: () => v
                     {formatDateTR(n.created_at)} · {n.message}
                   </p>
                 ))
-              : 'Henüz not yok.'}
+              : <>
+                  Henüz not yok.{' '}
+                  {active && <a className="underline" href={'/dashboard/cases?openNote=1&caseId=' + encodeURIComponent(file.id)}>Not ekle</a>}
+                </>}
         </div>
       </details>
     </section>

@@ -1,4 +1,5 @@
 import { caution, official, sanitizeCitations, stripNotices, tbk, unverified } from './guard';
+import { readTable, rowText } from './contract';
 import { answerSections, readReview, structuredReview } from './review';
 
 export const plain = (text: string) =>
@@ -11,6 +12,9 @@ export const plain = (text: string) =>
 
 // Yanıtın tamamı, sohbetteki dört başlık ve aynı sırayla düz metin olarak.
 export function answerText(answer: string): string {
+  // Sözleşme tablosu düz metinde satır satır, sütun adlarıyla yazılır; çizgili ham tablo kalmaz.
+  const table = readTable(answer);
+  if (table) return [table.before && answerText(table.before), ...table.rows.map((row) => plain(rowText(row))), table.after && answerText(table.after)].filter(Boolean).join('\n\n');
   const body = stripNotices(sanitizeCitations(answer)).body;
   if (!structuredReview(body)) return plain(body);
   const [analysis, dates, risks, missing, law, rulings] = readReview(body);

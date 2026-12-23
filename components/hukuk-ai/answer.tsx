@@ -5,8 +5,9 @@ import { LawPanel, type LawTarget } from './law-panel';
 import { legalSources } from '@/lib/legal-sources';
 import { createContext, memo, useContext, useMemo, useState, type MouseEvent } from 'react';
 import type { Vault } from '@/lib/hukuk-ai/pseudonyms';
-import { restoreHtml } from '@/lib/hukuk-ai/restore';
 import type { Source } from '@/lib/hukuk-ai/context';
+import { columns, hasProposal, readTable, type Row } from '@/lib/hukuk-ai/contract';
+import { restoreHtml, restoreText } from '@/lib/hukuk-ai/restore';
 const { mevzuat, yargitay, danistay, anayasa, emsal, gazete, rekabet, kvkk } = legalSources;
 const verify = [
   [mevzuat.name, mevzuat.url],
@@ -102,7 +103,60 @@ export function Review({text,items,documents}:{text:string;items:Source[];docume
  </>;
 }
 
+/** Sözleşme inceleme tablosu. Telefonda her satır kart olur; roller, görünüm değişse de tabloyu korur. */
+function ContractTable({ rows }: { rows: Row[] }) {
+  const vault = useContext(RealValues);
+  const [copied, setCopied] = useState<{ row: number; ok: boolean } | null>(null);
+  async function copy(row: number) {
+    const text = rows[row][3].replaceAll(unverified, '').replace(/\*\*/g, '').trim();
+    try {
+      await navigator.clipboard.writeText(vault ? restoreText(text, vault) : text);
+      setCopied({ row, ok: true });
+    } catch {
+      setCopied({ row, ok: false });
+    }
+  }
+  return (
+    <div className="hai-contract">
+      <table role="table" aria-label="Sözleşme inceleme tablosu">
+        <thead role="rowgroup">
+          <tr role="row">{columns.map((name) => <th key={name} role="columnheader" scope="col">{name}</th>)}</tr>
+        </thead>
+        <tbody role="rowgroup">
+          {rows.map((row, i) => (
+            <tr key={i} role="row">
+              {row.map((cell, at) => (
+                <td key={at} role="cell">
+                  <span className="hai-contract-name" aria-hidden="true">{columns[at]}</span>
+                  <Answer bare text={cell} />
+                  {at === 3 && hasProposal(row) && (
+                    <button type="button" onClick={() => void copy(i)}>
+                      {copied?.row === i ? (copied.ok ? 'Kopyalandı' : 'Kopyalanamadı') : 'Metni kopyala'}
+                      <span className="sr-only">: {row[0]} için önerilen metin</span>
+                    </button>
+                  )}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="sr-only" role="status">{copied && (copied.ok ? 'Önerilen metin kopyalandı.' : 'Kopyalama izni verilmedi.')}</p>
+    </div>
+  );
+}
+
 export function AnswerCard({text}:{text:string}){
+ const table=useMemo(()=>readTable(text),[text]);
+ if(table)return <div className="space-y-3">
+   <Notice/>
+   {table.before&&<Answer bare text={table.before}/>}
+   <ContractTable rows={table.rows}/>
+   {table.after&&<Answer bare text={table.after}/>}
+ </div>;
+ return <SectionCard text={text}/>;
+}
+function SectionCard({text}:{text:string}){
  const [analysis,dates,risks,missing,law,decisions]=readReview(text);
  const [summary,...detail]=analysis.split(/\n\s*\n/);
  if(!structuredReview(text))return <Answer text={text}/>;

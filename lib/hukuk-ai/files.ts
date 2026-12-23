@@ -1,4 +1,6 @@
 import { sanitize } from './context';
+import { columns, textParts, type Row } from './contract';
+import { docxTable } from './draft';
 import { sourceLink } from './export';
 
 /** Belgenin neden okunamadığı; kullanıcıya olduğu gibi gösterilir. */
@@ -140,9 +142,13 @@ export async function download(text: string, format: string, title = 'Noblerai')
   if (format === 'pdf')
     blob = await (await import('../petition-wizard/export')).createPetitionPdf(title, text, true);
   else if (format === 'docx') {
-    const { Packer, Document, Paragraph, ExternalHyperlink, TextRun } = await import('docx');
+    const docx = await import('docx');
+    const { Packer, Document, Paragraph, ExternalHyperlink, TextRun } = docx;
+    // Sözleşme inceleme satırları Word'de gerçek tablo olur; diğer satırlar eskisi gibi paragraftır.
+    const lines = textParts(text).flatMap((part): (string | { rows: Row[] })[] => (typeof part === 'string' ? part.split('\n') : [{ rows: part }]));
     blob = await Packer.toBlob(
-      new Document({ sections: [{ children: text.split('\n').map((t) => {
+      new Document({ sections: [{ children: lines.map((t) => {
+        if (typeof t !== 'string') return docxTable(docx, [columns, ...t.rows].map((row) => row.map((cell) => [{ text: cell }])));
         const link = sourceLink(t);
         return new Paragraph(link ? { children: [new ExternalHyperlink({ link: link.url, children: [new TextRun({ text: link.label, style: 'Hyperlink' })] })] } : t);
       }) }] }),

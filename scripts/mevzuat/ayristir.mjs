@@ -90,6 +90,9 @@ function parse(law, { paragraphs, notes }) {
   const articles = [];
   let current = null;
   let titles = [];
+  // Kenar başlığındaki dipnot numaraları da maddenindir ("… elkoyma²⁹ ³⁰ ³¹").
+  let titleMarks = [];
+  const marksOf = (parts) => parts.filter((part) => part.mark).flatMap((part) => (part.mark.length > 3 ? part.mark.match(/\d{1,2}/g) : [part.mark]));
   const reached = () => articles.some((item) => item.id === String(law.last));
   for (const { x, parts } of paragraphs) {
     let text = plain(parts);
@@ -101,9 +104,10 @@ function parse(law, { paragraphs, notes }) {
     const tail = text.search(/(?:\d{1,2}\/\d{1,2}\/\d{4} TARİHLİ [Vv][Ee] )?\d{4} SAYILI KANUNA|İŞLENEMEYEN HÜKÜMLER/u);
     if (reached() && tail >= 0 && !match) break;
     if (match) {
-      current = { id: articleId(match[1], match[2], match[3]), label: tidy((match[1] ? (/^ek/iu.test(match[1]) ? 'Ek ' : 'Geçici ') : '') + 'Madde ' + match[2] + (match[3] ? '/' + match[3] : '')), title: titles.join(' / '), body: [], notes: [], marks: [] };
+      current = { id: articleId(match[1], match[2], match[3]), label: tidy((match[1] ? (/^ek/iu.test(match[1]) ? 'Ek ' : 'Geçici ') : '') + 'Madde ' + match[2] + (match[3] ? '/' + match[3] : '')), title: titles.join(' / '), body: [], notes: [], marks: titleMarks };
       articles.push(current);
       titles = [];
+      titleMarks = [];
       current.body.push((tail > 0 ? text.slice(0, tail) : text).slice(match[0].length));
       current.marks.push(...parts.filter((part) => part.mark).map((part) => part.mark));
       if (tail > 0) break;
@@ -111,13 +115,17 @@ function parse(law, { paragraphs, notes }) {
     }
     if (bold && !/^\(/.test(text)) {
       // Ortalanmış bölüm başlıkları madde başlığı değildir; üst üste gelen kenar başlıkları birleştirilir.
-      if (x > 125) titles = [];
-      else titles.push(tidy(text.replace(change, '')).replace(/\s*:$/, ''));
+      if (x > 125) (titles = []), (titleMarks = []);
+      else {
+        titles.push(tidy(text.replace(change, '')).replace(/\s*:$/, ''));
+        titleMarks.push(...marksOf(parts));
+      }
       continue;
     }
     if (!current) continue;
     // Başlık sanılan kalın satırdan sonra madde gelmediyse o satır metnin parçasıdır.
     if (titles.length) current.body.push(...titles.splice(0));
+    current.marks.push(...titleMarks.splice(0));
     current.body.push(text);
     current.marks.push(...parts.filter((part) => part.mark).map((part) => part.mark));
   }
@@ -157,7 +165,7 @@ function apply7589(articles) {
     item.notes.push((item.status === 'mülga' ? '(Mülga' : '(Değişiklik') + ': 16/7/2026-7589/' + md + ' md.)');
     item.copy = '2026-07-31';
   };
-  edit('107', 19, (item) => Object.assign(item, { status: 'mülga', text: '' }));
+  edit('107', 19, (item) => Object.assign(item, { status: 'mülga', old: item.text, text: '' }));
   // Geçici m. 1/10: madde, kaldırılmadan önce açılan davalarda uygulanmaya devam eder.
   articles.find((article) => article.id === '107').notes.push(tidy(source.slice(source.indexOf('\nGEÇİCİ MADDE 1-')).replace(/^\s*GEÇİCİ MADDE 1- \(10\)/, '7589 sayılı Kanun geçici m. 1/10:')));
   edit('109', 20, (item) => (item.text += '\n' + quoted(20).join('\n')));
@@ -178,12 +186,22 @@ function apply7589(articles) {
   edit('362', 25, (item) => (item.text += '\n' + quoted(25).join('\n')));
 }
 
+/** İleri tarihte yürürlüğe giren iptal kararları: notun kendisi ve tarihi. */
+function annulments(article) {
+  const found = article.notes.flatMap((note) => {
+    const match = /iptal[\s\S]*\((\d{1,2})\/(\d{1,2})\/(\d{4})\)\s*yürürlüğe gir/u.exec(note);
+    return match ? [{ date: [match[3], match[2].padStart(2, '0'), match[1].padStart(2, '0')].join('-'), note }] : [];
+  });
+  if (found.length) article.annulments = found;
+}
+
 const out = path.join(here, '../../lib/mevzuat/data');
 fs.mkdirSync(out, { recursive: true });
 const index = await Promise.all(
   laws.map(async ({ last, ...law }) => {
     const articles = parse({ ...law, last }, await read(path.join(folder, law.tertip + '.' + law.no + '.pdf')));
     if (law.no === '6100') apply7589(articles);
+    articles.forEach(annulments);
     const url = 'https://www.mevzuat.gov.tr/mevzuat?MevzuatNo=' + law.no + '&MevzuatTur=1&MevzuatTertip=' + law.tertip;
     const json = { ...law, url, checked, articles };
     fs.writeFileSync(path.join(out, law.no + '.json'), JSON.stringify(json, null, 1) + '\n');

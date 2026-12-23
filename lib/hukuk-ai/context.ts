@@ -1,6 +1,8 @@
 import { maskSensitiveText } from '../petition-wizard/engine';
 import { documentTask } from './document-tasks';
 import { petitionFacts } from './petition-guard';
+import { contractInstructions } from './contract';
+import { generic } from './generic';
 import { tagPattern } from './tags';
 export const modes = [
   'Hukuki soru sor',
@@ -20,6 +22,8 @@ export const modes = [
 export type Thread = { id: string; title: string; pinned: boolean; archived: boolean; updated_at: string };
 export type Source = { title: string; url: string; snippet: string };
 export type Turn = {
+  /** Misafir yanıtının sunucu imzası; "Müvekkile anlat" isteğinde geri gönderilir. */
+  seal?: string;
   id: string;
   question: string;
   answer: string;
@@ -81,11 +85,12 @@ export const riskPatterns = {
   identifiers: /\b\d{4}\s*\/\s*\d+\b(?!\s*[EK]\.)|\b[A-Z]\d{7,9}\b/gi,
   view: (s: string) => withoutHeadings(withoutAmounts(s).replace(maskTags, (tag) => ' '.repeat(tag.length))),
 };
+/** Art arda büyük harfli sözcükler. Tamamı bilinen kurum, yer veya hukuk terimi olan ifade ad sayılmaz. */
 export function nameRanges(text: string) {
   return Array.from(protectHeadings(text).matchAll(names), (match) => {
     const end = match.index! + match[0].length;
     return { start: end - match[0].trimStart().replace(/^[(:]\s*/u, '').length, end };
-  });
+  }).filter(({ start, end }) => !generic(text.slice(start, end)));
 }
 export function excerpts(text: string, q: string) {
   const parts = text.match(/[\s\S]{1,1250}/g) || [];
@@ -140,7 +145,12 @@ const wholeDocument = 'Belgenin başını, ortasını ve sonunu birlikte değerl
 export const writingInstructions = {
   normal: '',
   petition: 'Çıktı doğrudan düzenlenebilir bir Türkçe dilekçe taslağı olsun ve şu sırayı izlesin: ilk satırda büyük harfle muhatap mahkeme veya makam başlığı (örnek: … SULH CEZA HÂKİMLİĞİNE); TARAFLAR (DAVACI/DAVALI veya İTİRAZ EDEN/KARŞI TARAF, vekil varsa vekil); KONU; AÇIKLAMALAR (1., 2., 3. diye numaralı paragraflar); HUKUKİ SEBEPLER (ilgili kanun ve madde numaralarıyla); DELİLLER; SONUÇ VE TALEP; tarih; imza bloğu (ad soyad ve imza yer tutucusu); EKLER. Bölüm başlıklarını büyük harfle yaz. Bilinmeyen değerler için köşeli parantezli yer tutucular kullan. Olgu, isim, tarih, delil veya hukuki gerekçe uydurma. Kısa cevap veya analiz kartı yazma.',
-  contract: 'Sözleşme maddelerini ayrı ayrı incele. Her madde için yükümlülük, risk ve önerilen değişikliği yaz.',
+  contract: contractInstructions,
+  // "Müvekkile anlat": yalnız verilen yanıt sadeleştirilir.
+  plain:
+    'kaynakYanıt alanındaki yanıtı, hukuk eğitimi olmayan müvekkilin anlayacağı kısa ve sade Türkçeyle yeniden yaz. Yalnız kaynakYanıt içindeki bilgiyi kullan; yeni bilgi, yeni örnek, yeni süre, yeni tutar, yeni madde veya yeni öneri ekleme. ' +
+    'Bütün süreleri, tarihleri, tutarları, oranları ve koşulları rakamıyla ve birimiyle aynen koru. “Ancak”, “yalnız”, “şartıyla” gibi koşulları atlama. Hukuk terimi kullanman gerekirse hemen yanında bir kez açıkla. ' +
+    'Kesin sonuç vaat etme; kaynakYanıt belirsizlik belirtiyorsa bunu da söyle. Başlık, tablo ve giriş cümlesi yazma; kısa paragraflar veya kısa maddeler kullan. [KİŞİ-1] gibi etiketleri aynen koru.',
   legislation: 'Düzenlemenin kapsamını, şartlarını ve uygulanma sınırlarını ayır. Yalnız sağlanan resmî metne dayan.',
   editing: 'Doğrudan düzenlenmiş metni yaz. Anlamı, olguları ve tarafları değiştirme.',
   risk: 'Riskleri önem sırasına koy. Her risk için dayanak, olası etki ve önlem belirt.',
@@ -174,6 +184,7 @@ export function context(
   doc: string,
   sources: Source[],
   law: Source[] = [],
+  procedure: string[] = [],
 ) {
   const task = writingTask(q, mode, !!doc);
   const petition = doc && (task === 'objection' || task === 'response');
@@ -199,6 +210,7 @@ export function context(
       ),
     kaynaklar: law.length ? law : sources,
     maddeKurali: law.length ? lawRule + ' Kırpıldığı yazan maddenin verilmeyen kısmı hakkında kesin konuşma.' : undefined,
+    usulNotlari: procedure.length ? procedure : undefined,
     dayanak: sources.length || law.length?'Önce verilen kesitlere dayan. Kesitlerin kapsamadığı konularda ilgili kanun maddesini numarasıyla belirt.':'Metin incelemesinde soru ve belge içeriğini kullan. Dayanak olarak ilgili kanun ve madde numarasını yaz; karar künyesi ve madde metni alıntısı üretme.',
     belgeTespiti: petition ? petitionFacts(doc, q, task) : undefined,
     belgeKesitleri: !doc ? undefined : task !== 'normal' || /özet|ozet/iu.test(q) ? doc : excerpts(doc, q),
@@ -206,6 +218,9 @@ export function context(
     soru: q,
   });
 }
+
+/** "Müvekkile anlat": modele yalnız sadeleştirilecek yanıt gider; geçmiş, belge ve kaynak eklenmez. */
+export const plainContext = (answer: string) => JSON.stringify({ kaynakYanıt: answer, soru: 'kaynakYanıt metnini müvekkile sade dille anlat.' });
 
 export function introduction(question: string) {
   const text = question
@@ -220,7 +235,7 @@ export function introduction(question: string) {
     : null;
 }
 
-export function sensitive(s:string){return confidential(s)||protectHeadings(s).search(names)!==-1;}
+export function sensitive(s:string){return confidential(s)||nameRanges(s).length>0;}
 export function privacyRanges(text:string){
  const hits:{start:number;end:number;high:boolean}[]=[];
  const pattern=/(?:TR\d{2}(?:\s?\d{4}){5}\s?\d{2}|[\w.+-]+@[\w.-]+\.[a-z]{2,}|\+?\d(?:[\s.-]*\d){8,}|\b\d{4}\s*\/\s*\d+\b(?!\s*[EK]\.)|\b[A-Z]\d{7,9}\b)/gi;
@@ -229,10 +244,7 @@ export function privacyRanges(text:string){
    const m=/gizli|müvekkil|adres|tckn|iban|şifre|pasaport|hastalık|kimlik no/i.exec(text);
    hits.push({start:m?.index??0,end:m?m.index+m[0].length:text.length,high:true});
  }
- if(!hits.length)for(const m of protectHeadings(text).matchAll(names)){
-   const end=m.index!+m[0].length;
-   hits.push({start:end-m[0].trimStart().length,end,high:false});
- }
+ if(!hits.length)for(const range of nameRanges(text))hits.push({...range,high:false});
  return hits;
 }
 export function blocked(text:string,confirmed=false){

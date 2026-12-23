@@ -68,7 +68,7 @@ describe('M1 numaralı etiketler', () => {
   it('tarih, tutar, kanun maddesi, mahkeme ve kurum adı kalır', () => {
     const { text } = mask(raw);
     for (const value of ['12.03.2026', '48.500,00', 'Türk Borçlar Kanunu m. 117', 'İcra ve İflas Kanunu madde 62']) expect(text).toContain(value);
-    expect(text).toMatch(/istanbul anadolu 5\. icra dairesi/iu);
+    expect(text).toContain('İSTANBUL ANADOLU 5. İCRA DAİRESİ');
     for (const value of ['Yargıtay 3. Hukuk Dairesi 2019/1234 E., 2020/567 K.', 'Ankara 2. Asliye Hukuk Mahkemesi', 'Sosyal Güvenlik Kurumu kayıtları', 'İstanbul Büyükşehir Belediyesi', '6100 sayılı Kanun']) {
       const result = mask(value);
       expect(result.vault.entities).toEqual([]);
@@ -81,7 +81,7 @@ describe('M1 numaralı etiketler', () => {
   it('yalnız soyadı tek kişiye uyuyorsa bağlanır, birden çoksa bağlanmaz ve adayları gösterilir', () => {
     expect(mask('Ahmet Yılmaz geldi. Yılmaz imzaladı.').text).toBe('[KİŞİ-1] geldi. [KİŞİ-1] imzaladı.');
     const { text, vault } = mask('Davacı Ahmet Yılmaz, davalı Mehmet Yılmaz. Yılmaz borcunu ödemedi. M. Yılmaz imzaladı.');
-    expect(text).toBe('davacı [KİŞİ-1], davalı [KİŞİ-2]. [KİŞİ-3] borcunu ödemedi. [KİŞİ-2] imzaladı.');
+    expect(text).toBe('Davacı [KİŞİ-1], davalı [KİŞİ-2]. [KİŞİ-3] borcunu ödemedi. [KİŞİ-2] imzaladı.');
     expect(vault.entities.find((entity) => entity.tag === '[KİŞİ-3]')?.candidates).toEqual(['[KİŞİ-1]', '[KİŞİ-2]']);
     expect(linkTag(text, '[KİŞİ-3]', '[KİŞİ-2]')).toContain('[KİŞİ-2] borcunu');
   });
@@ -89,11 +89,11 @@ describe('M1 numaralı etiketler', () => {
     const { text } = mask('Kurgu Yapı San. ve Tic. A.Ş. geldi. KURGU YAPI SANAYİ VE TİCARET ANONİM ŞİRKETİ ödedi.');
     expect(text).toBe('[ŞİRKET-1] geldi. [ŞİRKET-1] ödedi.');
     expect(tagsIn(mask('Kurgu Yapı A.Ş. ile Kurgu Yapı Ltd. Şti. anlaştı.').text).size).toBe(2);
-    expect(mask('Davacı Ahmet Yılmaz ve Kurgu Yapı A.Ş. geldi.').text).toBe('davacı [KİŞİ-1] ve [ŞİRKET-1] geldi.');
+    expect(mask('Davacı Ahmet Yılmaz ve Kurgu Yapı A.Ş. geldi.').text).toBe('Davacı [KİŞİ-1] ve [ŞİRKET-1] geldi.');
   });
   it('unvan, hitap ve büyük tutar kişi veya numara sayılmaz', () => {
-    expect(mask("Ahmet Kurgusal geldi. Ahmet Bey'in imzası var.").text).toBe("[KİŞİ-1] geldi. [KİŞİ-1] bey'in imzası var.");
-    expect(mask('Vekili Av. Deniz Örnekoğlu geldi.').text).toBe('vekili av. [KİŞİ-1] geldi.');
+    expect(mask("Ahmet Kurgusal geldi. Ahmet Bey'in imzası var.").text).toBe("[KİŞİ-1] geldi. [KİŞİ-1] Bey'in imzası var.");
+    expect(mask('Vekili Av. Deniz Örnekoğlu geldi.').text).toBe('Vekili Av. [KİŞİ-1] geldi.');
     for (const value of ['1.250.000,00', '125.450.000,00', '12.345.678.901']) {
       const { text } = mask('Bedel ' + value + ' TL olarak ödendi.');
       expect(text).toBe('Bedel ' + value + ' TL olarak ödendi.');

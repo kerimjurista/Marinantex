@@ -21,21 +21,70 @@ export const deadlineNotes = {
   response: 'Cevap süresini tebliğ tarihine göre kontrol edin.',
 } as const;
 
+// Kambiyo senedi: "gerçek" içindeki "çek", çek- fiili ve sigorta poliçesi sayılmaz.
+const bill = "(?:kambiyo|emre (?:muharrer|yazılı) sene\\p{L}*|bono(?!\\p{L})|bono(?:ya|yu|dan|da|nun|lar|su|suna)\\p{L}*|(?<!\\p{L})çek(?:e|i|in|ten|te|ler\\p{L}*)?(?!\\p{L})|(?<!(?:sigorta|sigortası|kasko|trafik|dask|konut|hayat) )poliçe(?! (?:no|numara))\\p{L}*)";
+const order = '(?:ödeme emr|takib|takip|haciz yol)';
+const near = (a: string, b: string, size: number) => new RegExp(a + '[\\s\\S]{0,' + size + '}' + b + '|' + b + '[\\s\\S]{0,' + size + '}' + a, 'u');
+export const billOrder = 'kambiyo senedine dayanan takipte ödeme emri';
+export const plainOrder = 'ilamsız takipte ödeme emri';
+export const openOrder = 'ödeme emri';
+export const bankruptOrder = 'iflas yoluyla takipte ödeme emri';
+export const billBankruptOrder = 'kambiyo senedine dayanan iflas takibinde ödeme emri';
+export const rentOrder = 'kira alacağı ve tahliye takibinde ödeme emri';
+export const pledgeOrder = 'rehnin paraya çevrilmesi takibinde ödeme emri';
+/** Kamu alacağı takibi; İİK'daki itiraz yolu uygulanmaz. */
+export const publicOrder = '6183 sayılı Kanun kapsamında ödeme emri';
+const publicDebt = '(?:6183|amme alaca|vergi dairesi|sosyal güvenlik|(?<!\\p{L})sgk(?!\\p{L}))';
+const formNo = (text: string) => new Set(Array.from(text.matchAll(/örnek\s*(?:no|numarası|numaralı)?\s*[:.-]?\s*(\d{1,2})(?!\d)/gu), (match) => match[1]));
+/**
+ * Ödeme emrinin takip türü. Boş: ödeme emri yok; "ödeme emri": tür belli değil; birden çok: metin iki türü de anıyor.
+ * Madde eşlemesi de bu tespiti kullanır, ayrı kural yazılmaz.
+ */
+export function paymentOrders(text: string): string[] {
+  const value = lower(text);
+  const forms = formNo(value);
+  const issued = /ödeme emr/u.test(value);
+  const challenged = /takib\p{L}*.{0,40}itiraz|itiraz.{0,40}(?:icra )?takib/u.test(value) && !/icra emr|ilaml[ıi]/u.test(value);
+  if (!issued && !challenged && !forms.has('10')) return [];
+  // Basılı form numarası, metinde geçen diğer sözcüklerden önce gelir.
+  const printed = forms.has('7') !== forms.has('10');
+  if (!printed && near('ödeme emr', publicDebt, 400).test(value)) return [publicOrder];
+  const bills = forms.has('10') || near(bill, order, 600).test(value);
+  if (/ifl[aâ]s\p{L}* (?:yol|takib|takip|ödeme)|ödeme emr.{0,60}ifl[aâ]s|ifl[aâ]s\p{L}*.{0,40}ödeme emr/u.test(value) && !printed) return [bills ? billBankruptOrder : bankruptOrder];
+  if (printed) return [forms.has('7') ? plainOrder : billOrder];
+  if (/ipote[kğ]|taşınır rehn|reh[ni]n\p{L}* paraya çevril/u.test(value)) return [pledgeOrder];
+  const plain = /ilams[ıi]z|genel haciz/u.test(value);
+  // Çeke dayanarak genel haciz yoluyla da takip yapılabilir; açık yazım esas alınır.
+  if (plain && bills) return /kambiyo/u.test(value) ? [plainOrder, billOrder] : [plainOrder];
+  if (bills) return [billOrder];
+  if (/(?<!\p{L})kira(?:sı|sın|yı|ya|dan|lar|cı|lanan|lık)?\p{L}{0,6}(?!\p{L})|tahliye/u.test(value)) return [rentOrder];
+  return [plain ? plainOrder : openOrder];
+}
+
 const targets: [string, RegExp][] = [
-  ['6183 sayılı Kanun kapsamında ödeme emri', /ödeme emr[\s\S]{0,400}(?:6183|amme alaca|vergi dairesi|sosyal güvenlik)|(?:6183|amme alaca|vergi dairesi|sosyal güvenlik)[\s\S]{0,400}ödeme emr/u],
-  ['kambiyo senedine dayanan takipte ödeme emri', /ödeme emr[\s\S]{0,600}(?:kambiyo|bono|çek|poliçe)(?!\p{L})|(?:kambiyo|bono|çek|poliçe)(?!\p{L})[\s\S]{0,600}ödeme emr/u],
-  ['ödeme emri', /ödeme emr/u],
   ['idari para cezası', /idar[iî] (?:para ceza|yaptırım)|trafik (?:para )?ceza/u],
   ['bilirkişi raporu', /bilirkişi (?:ek )?rapor/u],
   ['tüketici hakem heyeti kararı', /hakem heyeti/u],
   ['ihtiyati haciz kararı', /ihtiyat[iî] hac[iı]?z/u],
   ['ihtiyati tedbir kararı', /ihtiyat[iî] tedbir/u],
 ];
-/** Belgede adı geçen itiraza konu işlemler. Özel tür bulunduysa genel "ödeme emri" ayrıca sayılmaz. */
+/** Belgede adı geçen itiraza konu işlemler; ödeme emri varsa takip türüyle birlikte. */
 export function objectionTargets(text: string): string[] {
   const value = lower(text);
-  const found = targets.filter(([, pattern]) => pattern.test(value)).map(([name]) => name);
-  return found.some((name) => name !== 'ödeme emri' && name.endsWith('ödeme emri')) ? found.filter((name) => name !== 'ödeme emri') : found;
+  return [...new Set([...paymentOrders(text), ...targets.filter(([, pattern]) => pattern.test(value)).map(([name]) => name)])];
+}
+/** Takip türünün kanundaki itiraz süresi ve mercii (İİK m. 62, 150, 155, 168, 172, 269). */
+const procedures: Record<string, string> = {
+  [plainOrder]: 'İtiraz süresi ödeme emrinin tebliğinden itibaren 7 gün, merci icra dairesidir (İİK m. 62).',
+  [billOrder]: 'Kambiyo takibinde itiraz süresi ödeme emrinin tebliğinden itibaren 5 gün, merci icra mahkemesidir (İİK m. 168).',
+  [bankruptOrder]: 'İflas yoluyla takipte itiraz süresi 7 gün, merci icra dairesidir (İİK m. 155).',
+  [billBankruptOrder]: 'Kambiyo senedine dayanan iflas takibinde itiraz süresi 5 gün, merci icra dairesidir (İİK m. 172).',
+  [rentOrder]: 'Kira takibinde itiraz süresi kural olarak 7 gün, merci icra dairesidir; süre bazı kira türlerinde 3 gündür (İİK m. 269).',
+  [openOrder]: 'Takip türünü ödeme emrinden kontrol edin: ilamsız takipte itiraz süresi 7 gün, merci icra dairesidir (İİK m. 62). Kambiyo takibinde süre 5 gün, merci icra mahkemesidir (İİK m. 168).',
+};
+export function orderNote(text: string): string | null {
+  const kinds = paymentOrders(text);
+  return kinds.length > 1 ? procedures[openOrder] : (procedures[kinds[0]] ?? null);
 }
 export function hasServiceDate(text: string) {
   const day = '(?:\\d{1,2}\\s*[./-]\\s*\\d{1,2}\\s*[./-]\\s*\\d{4}|\\d{1,2}\\s+(?:' + months.join('|') + ')\\s+\\d{4})';
@@ -48,6 +97,7 @@ export function petitionFacts(doc: string, question: string, task: DocumentTask 
     ...(task === 'objection' && {
       itirazaKonuOlabilecekİşlemler: found.length ? found : 'Belgeden anlaşılmıyor. Merciyi tahmin etme.',
     }),
+    ...(task === 'objection' && orderNote(source) && { süreVeMerci: orderNote(source) }),
     tebliğTarihi: hasServiceDate(source) ? 'Belgede var.' : 'Belgede yok. Süre veya son gün hesaplama.',
   };
 }
@@ -59,9 +109,14 @@ const party =
 
 // Belgedeki işlem türüne göre kabul edilebilecek merciler. Listede olmayan türde mahkeme yeterlidir.
 const authorities: Record<string, RegExp> = {
-  '6183 sayılı Kanun kapsamında ödeme emri': /(?:VERG[İI]|[İI]DARE|[İI]Ş) MAHKEME/u,
-  'kambiyo senedine dayanan takipte ödeme emri': /[İI]CRA (?:HUKUK )?MAHKEME/u,
-  'ödeme emri': /[İI]CRA (?:DA[İI]RE|MÜDÜRLÜ)/u,
+  [publicOrder]: /(?:VERG[İI]|[İI]DARE|[İI]Ş) MAHKEME/u,
+  [billOrder]: /[İI]CRA (?:HUKUK )?MAHKEME/u,
+  [plainOrder]: /[İI]CRA (?:DA[İI]RE|MÜDÜRLÜ)/u,
+  [openOrder]: /[İI]CRA (?:DA[İI]RE|MÜDÜRLÜ)/u,
+  [bankruptOrder]: /[İI]CRA (?:DA[İI]RE|MÜDÜRLÜ)/u,
+  [billBankruptOrder]: /[İI]CRA (?:DA[İI]RE|MÜDÜRLÜ)/u,
+  [rentOrder]: /[İI]CRA (?:DA[İI]RE|MÜDÜRLÜ)/u,
+  [pledgeOrder]: /[İI]CRA (?:DA[İI]RE|MÜDÜRLÜ)/u,
   'idari para cezası': /SULH CEZA|[İI]DARE MAHKEME|VERG[İI] MAHKEME/u,
   'tüketici hakem heyeti kararı': /TÜKET[İI]C[İI] MAHKEME|ASL[İI]YE HUKUK/u,
 };
@@ -114,7 +169,9 @@ export function groundPetition(answer: string, task: string, doc: string, known:
     });
     const title = first < 0 ? '' : bare(lines[first]);
     const kinds = objectionTargets(source);
-    const blank = task === 'objection' ? objectionMerci : responseCourt;
+    // Kambiyo takibinde merci kanunda bellidir (İİK m. 168); yalnız yeri belgeden bilinmeyebilir.
+    const fixed = task === 'objection' && kinds.length === 1 && kinds[0] === billOrder;
+    const blank = fixed ? '[YER] İCRA MAHKEMESİNE' : task === 'objection' ? objectionMerci : responseCourt;
     // Cevapta mahkeme türü belgede geçmelidir; itirazda merci, belgedeki işlem türüyle uyuşmalıdır.
     const fits =
       task === 'objection'
@@ -124,7 +181,7 @@ export function groundPetition(answer: string, task: string, doc: string, known:
       if (first >= 0) lines[first] = '**' + blank + '**';
       else lines.unshift('**' + blank + '**', '');
       const ask = task === 'objection' && !kinds.length ? askTarget : askAuthority;
-      if (!text.includes(ask)) lines.push('', ask);
+      if (!fixed && !text.includes(ask)) lines.push('', ask);
     } else {
       const placed = knownPlace(title, plain);
       if (placed !== title) lines[first] = '**' + placed + '**';
@@ -135,5 +192,8 @@ export function groundPetition(answer: string, task: string, doc: string, known:
     const note = deadlineNotes[task];
     text = '**' + note + '**\n\n' + text.replace(new RegExp('^[\\s>*_]*' + note.replace('.', '\\.') + '[*_]*\\s*$', 'gmu'), '').trimStart();
   }
+  // Ödeme emrinde süre ve merci takip türüne göre değişir; doğru süre taslağın üstünde yazılı kalır.
+  const own = task === 'objection' ? orderNote(source) : null;
+  if (own) text = '**' + own + '**\n\n' + text.replaceAll('**' + own + '**', '').trimStart();
   return text;
 }

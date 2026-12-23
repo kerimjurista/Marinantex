@@ -1,4 +1,5 @@
 import { nameRanges } from './context';
+import { genericWords } from './generic';
 import { homographs, termNames, commonWord, firstNames, fold, ordinary, placeNames, softNames, surnames, verbLike } from './names';
 import { known } from './phrases';
 import { opposes, roleUses, roleWords } from './roles';
@@ -428,8 +429,8 @@ const shares = (a: string[], b: string[]) => a.some((role) => b.includes(role));
 /** Sıfatlardan biri bilinmiyorsa veya ortaksa aynı kişi olabilir. */
 const compatible = (a: string[], b: string[]) => !a.length || !b.length || shares(a, b);
 
-/** Kişileri etiketler. suspects: maskelenmeyen ama ad olabilecek sözcükler. */
-export function maskPersons(text: string, start: Vault): { text: string; vault: Vault; suspects: string[] } {
+/** Kişileri etiketler. source: yazımı korunan asıl metin; text ile aynı uzunluktadır. suspects: maskelenmeyen ama ad olabilecek sözcükler. */
+export function maskPersons(text: string, start: Vault, source = text): { text: string; vault: Vault; suspects: string[] } {
   let vault = start;
   const folded = fold(text);
   const tokens = tokenize(text, folded);
@@ -562,26 +563,29 @@ export function maskPersons(text: string, start: Vault): { text: string; vault: 
   let result = '';
   at = 0;
   for (const span of spans) {
-    result += text.slice(at, span.start) + tags.get(span) + (span.suffix ? "'" + span.suffix : '');
+    result += source.slice(at, span.start) + tags.get(span) + (span.suffix ? "'" + span.suffix : '');
     at = span.end + span.suffix.length;
   }
-  result = quiet(result + text.slice(at));
+  result = quiet(result + source.slice(at));
   const rest = new Set(fold(result.replace(new RegExp(tagPattern, 'g'), ' ')).match(/[\p{L}\d'’-]+/gu) ?? []);
   return { text: result, vault, suspects: [...doubts].filter((word) => rest.has(fold(word)) || [...rest].some((item) => item.startsWith(fold(word) + "'") || item.startsWith(fold(word) + '’'))) };
 }
 
-/** Sunucu art arda büyük harfli sözcükleri ad sayar; ad olmadığı anlaşılanlar küçük harfe iner. */
+/**
+ * Metnin yazımı değişmez. Tek istisna: sunucunun ad saydığı ifadede, adı olmadığı anlaşılamayan sözcük küçük harfe iner;
+ * böyle sözcükler ayrıca kullanıcıya sorulur.
+ */
 function quiet(text: string) {
-  // Adın hemen önündeki sıfat ve unvan: "Davacı [KİŞİ-1]", "Vekili Av. [KİŞİ-1]".
-  text = text.replace(new RegExp('(?<![\\p{L}.])((?:\\p{L}+\\.?[ \\t]+){1,3})(?=\\[KİŞİ-)', 'gu'), (all) =>
-    all.replace(/\p{L}+/gu, (word) => (roleWord.test(fold(word)) || /^(?:av|dr|prof|doc|uzm|sayin)$/.test(fold(word)) ? word.toLocaleLowerCase('tr-TR') : word)),
-  );
-  text = text.replace(new RegExp('(\\[KİŞİ-\\d{1,4}\\][ \\t]+)(\\p{Lu}\\p{L}*)', 'gu'), (all, tag: string, word: string) => (title.test(fold(word)) ? tag + word.toLocaleLowerCase('tr-TR') : all));
-  for (let round = 0; round < 4; round++) {
-    const ranges = nameRanges(text);
-    if (!ranges.length) break;
-    for (const { start, end } of ranges.reverse())
-      text = text.slice(0, start) + text.slice(start, end).replace(/[\p{L}\d]+/gu, (word, offset: number) => (word === 'TL' && !round ? word : word === 'TL' && /\d[ \t]*$/.test(text.slice(0, start + offset)) ? '₺' : word.toLocaleLowerCase('tr-TR'))) + text.slice(end);
+  for (const { start, end } of nameRanges(text).reverse()) {
+    const run = text.slice(start, end);
+    let result = '',
+      at = 0;
+    for (const word of genericWords(run)) {
+      const value = run.slice(word.start, word.end);
+      result += run.slice(at, word.start) + (word.safe ? value : value.toLocaleLowerCase('tr-TR'));
+      at = word.end;
+    }
+    text = text.slice(0, start) + result + run.slice(at) + text.slice(end);
   }
   return text;
 }

@@ -1,8 +1,8 @@
 // FAZ 13: kanun metni, atıf denetimi, maddenin modele verilmesi ve yapay zekâsız madde yanıtı.
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { articleAnswer, articleResponse, clipped, lawContext, onlyArticles, readArticle } from '@/lib/mevzuat/articles.server';
-import { cites, goneArticle, lawNote, missingArticle } from '@/lib/mevzuat/cite';
+import { articleAnswer, articleResponse, clipped, lawContext, readArticle } from '@/lib/mevzuat/articles.server';
+import { onlyArticles, cites, goneArticle, lawNote, missingArticle } from '@/lib/mevzuat/cite';
 import index from '@/lib/mevzuat/index.json';
 import { topicArticles, topicList } from '@/lib/mevzuat/topics';
 import { context, sensitive } from '@/lib/hukuk-ai/context';
@@ -116,7 +116,9 @@ describe('M3 maddeyi modele verme', () => {
   it('eşlemedeki her madde veride ve yürürlüktedir', async () => {
     for (const { topic, articles } of topicList) for (const key of articles) expect(await readArticle(...(key.split(':') as [string, string])), topic).toMatchObject({ state: 'var' });
     expect(topicArticles('kira artışı')).toEqual(['6098:344']);
-    expect(topicArticles('Ödeme emrine itiraz')).toEqual(['2004:62', '2004:66']);
+    // Takip türü yazılmamış: iki süre birlikte verilir (FAZ 15 M0a).
+    expect(topicArticles('Ödeme emrine itiraz')).toEqual(['2004:62', '2004:168']);
+    expect(topicArticles('İlamsız takipte ödeme emrine itiraz')).toEqual(['2004:62', '2004:66']);
     expect(topicArticles('fazla mesai zamanaşımı')).toContain('4857:32');
     expect(topicArticles('Ceza davasında istinaf süresi')).toEqual(['5271:273']);
   });

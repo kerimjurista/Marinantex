@@ -107,6 +107,7 @@ export function RecordContent({ children }: { children: ReactNode }) {
                 {f.title}
               </a>
             ))}
+          {!files.some((f) => f.clientIds.includes(person.id)) && <p>Henüz dosya yok. <a href={'/dashboard/cases?openCase=1&clientId=' + encodeURIComponent(person.id)}>Dosya ekle</a></p>}
           <WorkspaceLink href="/dashboard/cases">Dosya yönetimine git →</WorkspaceLink>
         </section>
       ) : route === 'editor' ? (
