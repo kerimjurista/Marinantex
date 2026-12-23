@@ -580,7 +580,10 @@ function CasesPageContent() {
     const nextParams = new URLSearchParams(currentSearch);
     nextParams.delete('openCase');
     nextParams.delete('clientId');
-    if(!guest) router.replace((nextParams.size ? `${safePathname}?${nextParams}` : safePathname) as Route, { scroll: false });
+    const nextUrl = nextParams.size ? `${safePathname}?${nextParams}` : safePathname;
+    // İşaret adreste kalırsa bağlantıya ikinci tıklama pencereyi açmaz.
+    if(guest) window.history.replaceState(null, '', nextUrl);
+    else router.replace(nextUrl as Route, { scroll: false });
   }, [safePathname, router, searchParams, guest]);
 
   async function handleCreateCaseTask(caseId: string, caseTitle: string) {

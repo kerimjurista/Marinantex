@@ -5,6 +5,7 @@ import type { Route } from 'next';
 import { useRouter } from 'next/navigation';
 import { AssistantBubble } from '@/components/assistant/assistant-bubble';
 import { AssistantCommandWheel } from '@/components/assistant/assistant-command-wheel';
+import { useGuest } from '@/components/guest/context';
 import { AssistantPanel } from '@/components/assistant/assistant-panel';
 import { useAssistantShortcut } from '@/hooks/use-assistant-shortcut';
 import {
@@ -18,6 +19,8 @@ const screenSize = () => ({ width: window.innerWidth, height: window.innerHeight
 
 export function AssistantShell() {
   const router = useRouter();
+  // Uyarılar büro görevlerinden üretilir; misafirin ve bürosuz üyenin sunucuda görevi yoktur.
+  const alerts = !useGuest();
   const {
     isOpen, tab, action, wide, settings, position,
     setOpen, toggleOpen, setTab, setAction, setWide, setSettings, setPosition, setLastSignalId,
@@ -56,7 +59,7 @@ export function AssistantShell() {
   }, [isOpen]);
 
   useEffect(() => {
-    if (!settings.alerts) {
+    if (!alerts || !settings.alerts) {
       setSignal(null);
       return;
     }
@@ -81,7 +84,7 @@ export function AssistantShell() {
       window.clearTimeout(first);
       window.clearInterval(interval);
     };
-  }, [setLastSignalId, settings.alerts]);
+  }, [alerts, setLastSignalId, settings.alerts]);
 
   useAssistantShortcut('Mod+J', toggleOpen);
 
@@ -143,10 +146,6 @@ export function AssistantShell() {
         onSettings={(next: AssistantSettings) => {
           setSettings(next);
           saveSettings(next);
-        }}
-        onFullPage={() => {
-          setOpen(false);
-          router.push('/tools/hukuk-ai');
         }}
       />
 

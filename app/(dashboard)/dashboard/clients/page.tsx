@@ -237,7 +237,9 @@ export default function ClientsPage() {
     setInviteModalOpen(true);
     setActionMessage(null);
     setInviteUrl(null);
-    if (!guest) router.replace('/dashboard/clients', { scroll: false });
+    // İşaret adreste kalırsa bağlantıya ikinci tıklama pencereyi açmaz.
+    if (guest) window.history.replaceState(null, '', '/dashboard/clients');
+    else router.replace('/dashboard/clients', { scroll: false });
   }, [openInvite, guest, router]);
 
   useEffect(() => {

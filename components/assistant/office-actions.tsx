@@ -1,11 +1,11 @@
 'use client';
 
 import { useMemo, useRef, useState } from 'react';
-import Link from 'next/link';
 import type { Route } from 'next';
 import { usePathname } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, CalendarPlus, ListTodo, NotebookPen } from 'lucide-react';
+import { useGuest, WorkspaceLink as Link } from '@/components/guest/context';
 import { useFieldErrors } from '@/components/ui/field-errors';
 import { EVENT_KINDS, planOfficeAction, type OfficeActionKind } from '@/lib/assistant/office-actions';
 import { BUBBLE_SIZES, type AssistantSettings } from '@/lib/assistant/bubble';
@@ -40,6 +40,8 @@ interface OfficeActionsProps {
 
 export function OfficeActions({ active, action, settings, onAction, onSettings, onLeave }: OfficeActionsProps) {
   const openCase = usePathname()?.match(/^\/dashboard\/cases\/([^/]+)$/)?.[1];
+  // Misafir ve bürosuz üyenin kayıtları sekmede durur; büro hesabınınki sunucuya gider.
+  const guest = useGuest();
   const queryClient = useQueryClient();
   const problems = useFieldErrors();
   const [search, setSearch] = useState('');
@@ -50,13 +52,14 @@ export function OfficeActions({ active, action, settings, onAction, onSettings, 
   const [done, setDone] = useState<{ text: string; href: string; label: string } | null>(null);
   const sending = useRef(false);
 
-  const cases = useQuery({
+  const cases = useQuery<CaseOption[]>({
     queryKey: ['assistant', 'case-options', search],
     enabled: active,
-    staleTime: 60_000,
+    staleTime: guest ? 0 : 60_000,
     retry: false,
     placeholderData: (previous) => previous,
     queryFn: async ({ signal }) => {
+      if (guest) return (await guest.list({ quickView: 'active', pageSize: PAGE_SIZE, query: search })).items;
       const params = new URLSearchParams({ itemsOnly: '1', quickView: 'active', pageSize: String(PAGE_SIZE) });
       if (search) params.set('q', search);
       const response = await fetch('/api/dashboard/cases/list?' + params, { cache: 'no-store', signal });
@@ -84,7 +87,7 @@ export function OfficeActions({ active, action, settings, onAction, onSettings, 
 
   async function submit(form: HTMLFormElement) {
     if (sending.current) return;
-    const plan = planOfficeAction(action, { ...Object.fromEntries(new FormData(form)), caseId });
+    const plan = planOfficeAction(action, { ...Object.fromEntries(new FormData(form)), caseId }, Boolean(guest));
     setError('');
     setDone(null);
     if (!plan.ok) {
@@ -97,7 +100,7 @@ export function OfficeActions({ active, action, settings, onAction, onSettings, 
     sending.current = true;
     setBusy(true);
     try {
-      const response = await fetch(plan.url, {
+      const response = await (guest?.request ?? fetch)(plan.url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(plan.body),
@@ -193,7 +196,7 @@ export function OfficeActions({ active, action, settings, onAction, onSettings, 
                 <textarea {...problems.field('note')} name="note" rows={4} maxLength={4000} className={control} />
               </label>
               {problems.message('note')}
-              <p className="mt-1 text-xs text-[var(--secondary)]">Not büro içinde kalır, müvekkile gösterilmez.</p>
+              <p className="mt-1 text-xs text-[var(--secondary)]">{guest ? 'Not yalnız sizin çalışma alanınızda görünür.' : 'Not büro içinde kalır, müvekkile gösterilmez.'}</p>
             </div>
           </>
         ) : (
@@ -254,6 +257,7 @@ export function OfficeActions({ active, action, settings, onAction, onSettings, 
           )}
         </div>
         {error && <p role="alert" className="field-error text-sm font-medium">{error}</p>}
+        {guest && <p className="text-xs text-[var(--secondary)]">Kayıtlar bu sekmede tutulur, sekme kapanınca silinir.</p>}
       </form>
 
       <nav aria-label="Diğer büro işlemleri" className="grid border-t border-[var(--border)] pt-2">
@@ -289,10 +293,12 @@ export function OfficeActions({ active, action, settings, onAction, onSettings, 
             <input type="checkbox" checked={settings.motion} onChange={(event) => onSettings({ ...settings, motion: event.target.checked })} />
             Hareketli simge
           </label>
-          <label className="flex min-h-9 items-center gap-3">
-            <input type="checkbox" checked={settings.alerts} onChange={(event) => onSettings({ ...settings, alerts: event.target.checked })} />
-            Gün sonu ve duruşma günü hava uyarıları
-          </label>
+          {!guest && (
+            <label className="flex min-h-9 items-center gap-3">
+              <input type="checkbox" checked={settings.alerts} onChange={(event) => onSettings({ ...settings, alerts: event.target.checked })} />
+              Gün sonu ve duruşma günü hava uyarıları
+            </label>
+          )}
           <p className="text-xs text-[var(--secondary)]">
             {choice() ? 'Bu tarayıcıda hatırlanır.' : 'Çerez tercihlerinde işlevsel kayıtlar kapalı olduğu için sayfa yenilenince sıfırlanır.'}
           </p>

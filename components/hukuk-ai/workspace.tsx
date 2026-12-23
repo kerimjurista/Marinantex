@@ -297,10 +297,11 @@ export function Workspace({
       e.preventDefault();e.stopPropagation();leave(a.href);
     };
     const unload=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=true};
-    document.addEventListener('click',click,true);
+    // Küçük pencere sayfa değişince açık kalır; yalnız sayfa gerçekten kapanırken tarayıcı sorar.
+    if(!compact)document.addEventListener('click',click,true);
     window.addEventListener('beforeunload',unload);
     return ()=>{document.removeEventListener('click',click,true);window.removeEventListener('beforeunload',unload)};
-  },[hasGuestWork]);
+  },[hasGuestWork,compact]);
   function transfer(t:Turn){
     try{
       const id=crypto.randomUUID();

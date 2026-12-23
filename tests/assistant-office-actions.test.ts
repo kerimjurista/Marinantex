@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { planOfficeAction } from '@/lib/assistant/office-actions';
 import { clampBubble, loadPosition, loadSettings, saveSettings, snapBubble } from '@/lib/assistant/bubble';
+import { guestSource, sample } from '@/components/guest/data';
 import { buildEndOfDaySignal, istanbulHour, summarizeDay } from '@/lib/assistant/proactive';
 
 const caseId = '11111111-1111-4111-8111-111111111111';
@@ -29,6 +30,31 @@ describe('büro işlemleri', () => {
       url: '/api/dashboard/calendar', body: { eventKind: 'hearing', scheduledAt: '2027-01-04T06:00:00.000Z' },
     });
     expect(planOfficeAction('note', { note: 'Müvekkil arandı', caseId })).toMatchObject({ body: { isPublicToClient: false } });
+  });
+});
+
+describe('misafir ve bürosuz üye', () => {
+  it('üç kayıt da sekmedeki verilere eklenir, sunucuya gitmez', async () => {
+    const network = vi.fn();
+    vi.stubGlobal('fetch', network);
+    const data = sample();
+    const guest = guestSource(data, () => {});
+    const file = data.cases[0].id;
+    for (const plan of [
+      planOfficeAction('task', { title: 'Kişisel iş' }, true),
+      planOfficeAction('task', { title: 'Dosya işi', caseId: file, when: '2027-01-04T10:00' }, true),
+      planOfficeAction('event', { title: 'Keşif günü', caseId: file, when: '2027-01-05T10:00' }, true),
+      planOfficeAction('note', { note: 'Tanık arandı', caseId: file }, true),
+    ]) {
+      if (!plan.ok) throw new Error('plan');
+      expect((await guest.request(plan.url, { method: 'POST', body: JSON.stringify(plan.body) })).ok).toBe(true);
+    }
+    const tasks = guest.events().filter((item) => item.source === 'task_deadline');
+    expect(tasks.find((item) => item.title === 'Kişisel iş')).toMatchObject({ dueAt: null, caseTitle: '' });
+    expect(tasks.find((item) => item.title === 'Dosya işi')?.caseId).toBe(file);
+    expect(guest.events().find((item) => item.title === 'Keşif günü')?.eventKind).toBe('hearing');
+    expect(data.notes[0].message).toBe('Tanık arandı');
+    expect(network).not.toHaveBeenCalled();
   });
 });
 

@@ -7,6 +7,7 @@ import { GuestContext, useGuest, WorkspaceLink } from './context';
 import { useFieldErrors } from '@/components/ui/field-errors';
 import { Personal, PublicSearch } from './personal';
 import { guestSource, sample } from './data';
+import { AssistantShellGate } from '@/components/assistant/assistant-shell-gate';
 export function LocalRecords({ children, memberId }: { children: ReactNode; memberId: string | null }) {
   const path = usePathname() || '/dashboard';
   const [ready, setReady] = useState(false);
@@ -49,6 +50,7 @@ function Records({ path, memberId, children }: { path: string; memberId: string 
       <QueryClientProvider client={client}>
         {notice && <p role="status">{notice}</p>}
         {children}
+        <AssistantShellGate />
       </QueryClientProvider>
     </GuestContext.Provider>
   );

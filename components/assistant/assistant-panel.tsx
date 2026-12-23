@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, Maximize2, Minimize2, X } from 'lucide-react';
 import { HukukAiChat } from '@/components/tools/hukuk-ai-chat';
+import { WorkspaceLink } from '@/components/guest/context';
 import { OfficeActions } from '@/components/assistant/office-actions';
 import type { OfficeActionKind } from '@/lib/assistant/office-actions';
 import type { AssistantSettings } from '@/lib/assistant/bubble';
@@ -20,7 +21,6 @@ interface AssistantPanelProps {
   onAction: (action: OfficeActionKind) => void;
   onWide: (wide: boolean) => void;
   onSettings: (settings: AssistantSettings) => void;
-  onFullPage: () => void;
 }
 
 const TABS: Array<{ id: AssistantPanelTab; label: string }> = [
@@ -30,7 +30,7 @@ const TABS: Array<{ id: AssistantPanelTab; label: string }> = [
 const iconButton = 'grid h-9 w-9 shrink-0 place-items-center rounded-lg hover:bg-[var(--bg)]';
 
 export function AssistantPanel({
-  open, tab, action, wide, settings, onClose, onTab, onAction, onWide, onSettings, onFullPage,
+  open, tab, action, wide, settings, onClose, onTab, onAction, onWide, onSettings,
 }: AssistantPanelProps) {
   const root = useRef<HTMLDivElement>(null);
   // Sohbet ilk kez görünür olunca kurulur. Gizliyken kurulursa izin penceresi görünmeden açılır ve sayfanın tamamı tıklanmaz olur.
@@ -79,9 +79,9 @@ export function AssistantPanel({
         </div>
         <div className="flex shrink-0 items-center">
           {tab === 'chat' && (
-            <button type="button" className={iconButton} title="Noblerai’yi tam sayfada aç" aria-label="Noblerai’yi tam sayfada aç" onClick={onFullPage}>
+            <WorkspaceLink href="/tools/hukuk-ai" className={iconButton} title="Noblerai’yi tam sayfada aç" aria-label="Noblerai’yi tam sayfada aç" onClick={onClose}>
               <ArrowUpRight size={16} aria-hidden="true" />
-            </button>
+            </WorkspaceLink>
           )}
           <button
             type="button"

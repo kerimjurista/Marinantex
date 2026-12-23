@@ -30,7 +30,8 @@ function toIso(value: string) {
   return Number.isFinite(date.getTime()) ? date.toISOString() : null;
 }
 
-export function planOfficeAction(kind: OfficeActionKind, values: OfficeActionValues): OfficeActionPlan {
+/** local: misafir ve bürosuz üyenin sekmedeki kayıtları; kişisel görev orada da dosya görevi adresinden eklenir. */
+export function planOfficeAction(kind: OfficeActionKind, values: OfficeActionValues, local = false): OfficeActionPlan {
   const caseId = values.caseId?.trim() ?? '';
   const title = values.title?.trim() ?? '';
   const note = values.note?.trim() ?? '';
@@ -73,9 +74,9 @@ export function planOfficeAction(kind: OfficeActionKind, values: OfficeActionVal
 
   return {
     ok: true,
-    url: caseId ? '/api/dashboard/cases/tasks' : '/api/dashboard/tasks',
+    url: caseId || local ? '/api/dashboard/cases/tasks' : '/api/dashboard/tasks',
     body: {
-      ...(caseId && { caseId }),
+      ...(caseId ? { caseId } : local && { caseId: null }),
       title,
       priority: ['low', 'normal', 'high'].includes(values.priority ?? '') ? values.priority : 'normal',
       ...(when && { dueAt: when }),
