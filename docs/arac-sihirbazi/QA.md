@@ -121,4 +121,4 @@ Büyüme eğilimi yok; araçlardan çıkınca süreç 174–220 MB'a indi, serbe
 
 Yanlış tür, bozuk, parolalı, imzalı ve taranmış dosyalar açık mesaj verir. 375 px'te taşma, dört temada düşük kontrast yok.
 
-Bu turda bulunup düzeltilenler: Calibri benzeri yazı tipinde bazı harflerin çizilmemesi (Word → PDF ve PDF Düzenle de etkileniyordu), "Belgeler'e kaydet"in uygulamanın tek istekli yükleme ucuyla çalışmaması, tablo tutarının yanındaki hücreye kayması, uzaktaki tek hücrenin Excel → PDF'i çökertmesi, hata sırasında eski önizleme notunun kalması.
+Bu turda bulunup düzeltilenler: Calibri benzeri yazı tipinde bazı harflerin çizilmemesi (Word → PDF ve PDF Düzenle de etkileniyordu), "Belgeler'e kaydet"in uygulamanın tek istekli yükleme ucuyla çalışmaması, tablo tutarının yanındaki hücreye kayması, uzaktaki tek hücrenin Excel → PDF'i çökertmesi, yarım kalmış Excel sayfasının uyarısız atlanması, hata sırasında eski önizleme notunun kalması.

@@ -263,9 +263,10 @@ class ExcelReader {
   private async readSheet(name: string, path: string): Promise<Sheet | null> {
     const part = await readPart(this.zip, path);
     const root = child(part?.root, 'worksheet');
+    if (!part) throw new PdfEngineError('UNSUPPORTED_DOCUMENT', { reason: 'broken' });
     // Grafik sayfası (chartsheet) hücre içermez.
-    if (!part || !root) {
-      if (part) this.notes.add('objects');
+    if (!root) {
+      this.notes.add('objects');
       return null;
     }
     const base = child(root, 'sheetFormatPr')?.attrs ?? {};
@@ -342,7 +343,8 @@ class ExcelReader {
         continue;
       }
       const path = main.rels.get(node.attrs.id ?? '');
-      const sheet = path ? await this.readSheet(node.attrs.name ?? '', path) : null;
+      if (!path) throw new PdfEngineError('UNSUPPORTED_DOCUMENT', { reason: 'broken' });
+      const sheet = await this.readSheet(node.attrs.name ?? '', path);
       if (!sheet) continue;
       const area = defined('_xlnm.Print_Area', index);
       // Birden çok parçalı yazdırma alanında hepsini kapsayan bölge alınır.

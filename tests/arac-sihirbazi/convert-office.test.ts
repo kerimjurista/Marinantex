@@ -449,6 +449,15 @@ describe('Excel → PDF', () => {
     for (const part of ['ilk satır', 'ikinci satır', '#REF!']) expect(text).toContain(part);
   });
 
+  it('yarım kalmış ya da eksik sayfa sessizce atlanmaz, dosya bozuk denir', async () => {
+    const whole = { name: 'Tam', xml: `<sheetData><row r="1">${cell('A1', 'Harç')}</row></sheetData>` };
+    const cut = await JSZip.loadAsync(await workbook([whole, whole]));
+    cut.file('xl/worksheets/s2.xml', `<worksheet xmlns="${SHEET}"><sheetData><row r="1">${cell('A1', 'Kesik')}`);
+    const missing = await JSZip.loadAsync(await workbook([whole, whole]));
+    missing.remove('xl/worksheets/s2.xml');
+    for (const zip of [cut, missing]) await expect(xlsxToPdf(await zip.generateAsync({ type: 'uint8array' }), EXCEL, ctx())).rejects.toMatchObject({ code: 'UNSUPPORTED_DOCUMENT', details: { reason: 'broken' } });
+  });
+
   it('eski .xls, Word ve bozuk dosya için ne yapılacağını söyler', async () => {
     const wrongZip = await new JSZip().file('word/document.xml', '<x/>').generateAsync({ type: 'uint8array' });
     await expect(inspectExcel(wrongZip)).rejects.toMatchObject({ code: 'UNSUPPORTED_DOCUMENT', details: { reason: 'notExcel' } });
@@ -497,6 +506,14 @@ describe('UDF → PDF', () => {
     expect(texts[1]).toContain('İkinci sayfa');
     for (const text of texts) expect(text).toContain('ÖRNEK HUKUK BÜROSU');
     expect(output.notes).toEqual(['udfSigned']);
+  });
+
+  it('yarım kalmış UDF bozuk denerek reddedilir', async () => {
+    const zip = await JSZip.loadAsync(await udf((run) => `<paragraph>${run('Birinci\n')}</paragraph><paragraph>${run('İkinci\n')}</paragraph>`));
+    const xml = await zip.file('content.xml')!.async('string');
+    zip.file('content.xml', xml.slice(0, xml.lastIndexOf('<paragraph>') + 14));
+    const bytes = await zip.generateAsync({ type: 'uint8array' });
+    await expect(inspectUdf(bytes)).rejects.toMatchObject({ details: { reason: 'broken' } });
   });
 
   it('UDF olmayan ve boş dosya reddedilir', async () => {
