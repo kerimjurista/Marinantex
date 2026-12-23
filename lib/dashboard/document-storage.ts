@@ -72,19 +72,40 @@ export async function documentDownload(admin: SupabaseClient, caseId: string, ro
 
 type UsageRow = {
   file_size: number;
-  uploaded_by: string;
+  uploaded_by: string | null;
+  deleted_at?: string | null;
   metadata: { office?: string; pending?: boolean };
 };
 
-export function quotaMessage(rows: UsageRow[], userId: string, office: string) {
-  let userBytes = 0, officeBytes = 0, total = 0;
+function totals(rows: UsageRow[], userId: string, office: string) {
+  let used = 0, retained = 0, reserved = 0, officeBytes = 0, total = 0;
   for (const row of rows) {
-    // A signed upload permits any size up to the bucket limit until finalized.
     const size = row.metadata.pending ? MAX_FILE : Number(row.file_size);
+    if (!Number.isSafeInteger(size) || size < 0) throw new Error('Belge boyutu doğrulanamadı.');
     total += size;
-    if (row.uploaded_by === userId) userBytes += size;
     if (row.metadata.office === office) officeBytes += size;
+    if (row.uploaded_by !== userId) continue;
+    if (row.metadata.pending) reserved += size;
+    else {
+      used += size;
+      if (row.deleted_at) retained += size;
+    }
   }
+  return { used, retained, reserved, userBytes: used + reserved, officeBytes, total };
+}
+
+export function storageSummary(rows: UsageRow[], userId: string, office: string) {
+  const { used, retained, reserved, userBytes, officeBytes, total } = totals(rows, userId, office);
+  const remaining = Math.max(0, MAX_USER - userBytes);
+  const officeRemaining = Math.max(0, MAX_OFFICE - officeBytes);
+  const available = Math.max(0, Math.min(remaining, officeRemaining, MAX_BUCKET - total));
+  // A new signed upload reserves a full file slot even for a smaller document.
+  return { used, retained, reserved, remaining, limit: MAX_USER, officeRemaining,
+    officeLimit: MAX_OFFICE, required: MAX_FILE, canUpload: available >= MAX_FILE };
+}
+
+export function quotaMessage(rows: UsageRow[], userId: string, office: string) {
+  const { userBytes, officeBytes, total } = totals(rows, userId, office);
   if (total > MAX_BUCKET) return 'Belge yüklemek için yeterli depolama alanı kalmadı.';
   if (officeBytes > MAX_OFFICE) return 'Büronun belge depolama sınırına ulaşıldı.';
   if (userBytes > MAX_USER) return 'Kişisel belge depolama sınırınıza ulaşıldı.';
@@ -93,12 +114,12 @@ export function quotaMessage(rows: UsageRow[], userId: string, office: string) {
 
 // Include retained files even after soft deletion. Reclaim only abandoned reservations
 // with no object after the two-hour Supabase upload signature has expired.
-export async function checkReservation(admin: SupabaseClient, userId: string, office: string) {
+async function readUsage(admin: SupabaseClient) {
   const rows: UsageRow[] = [];
   const expired: string[] = [];
   for (let start = 0; ; start += 500) {
     const result = await admin.from('case_documents')
-      .select('id,storage_path,file_size,uploaded_by,metadata,created_at')
+      .select('id,storage_path,file_size,uploaded_by,metadata,created_at,deleted_at')
       .not('storage_path', 'is', null)
       .order('created_at').order('id').range(start, start + 499);
     if (result.error) throw new Error('Depolama kotası doğrulanamadı.');
@@ -114,6 +135,16 @@ export async function checkReservation(admin: SupabaseClient, userId: string, of
     }
     if (result.data.length < 500) break;
   }
+  return { rows, expired };
+}
+
+export async function profileStorage(admin: SupabaseClient, userId: string, office: string) {
+  const { rows } = await readUsage(admin);
+  return storageSummary(rows, userId, office);
+}
+
+export async function checkReservation(admin: SupabaseClient, userId: string, office: string) {
+  const { rows, expired } = await readUsage(admin);
   if (expired.length) {
     await admin.from('case_documents').update({ storage_path: null })
       .in('id', expired).eq('metadata->>pending', 'true').not('deleted_at', 'is', null);
