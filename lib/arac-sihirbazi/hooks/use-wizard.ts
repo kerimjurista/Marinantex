@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
 import { IMAGE_HEADER_BYTES, sniffImage } from '../engine/image-type';
+import { sniffWord } from '../engine/document-type';
 import type { PdfInspection } from '../engine/inspect';
 import { activeLimits, assertInputLimits } from '../engine/limits';
 import { findPdfHeader, HEADER_SEARCH_BYTES } from '../engine/signature';
@@ -32,13 +33,18 @@ async function inspectFile(file: File, accepts: ToolDefinition['accepts'], remov
     const type = sniffImage(head);
     if (type === 'heic') throw new PdfEngineError('UNSUPPORTED_IMAGE', { reason: 'heic' });
     if (!type) throw new PdfEngineError('UNSUPPORTED_IMAGE');
-  } else if (findPdfHeader(head) < 0) throw new PdfEngineError('NOT_A_PDF');
+  } else if (accepts === 'word') {
+    if (!sniffWord(head)) throw new PdfEngineError('UNSUPPORTED_DOCUMENT', { reason: 'notWord' });
+  } else if (accepts === 'pdf' && findPdfHeader(head) < 0) throw new PdfEngineError('NOT_A_PDF');
   // Kullanıcı dosyayı bu arada kaldırdıysa tamamı okunmaz.
   if (removed()) return null;
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (accepts === 'pdf') return getEngineClient().call('inspect', bytes, {});
-  const image = await getEngineClient().call('inspectImage', bytes, {});
-  return { pageCount: null, encrypted: false, hasSignature: false, hasTextLayer: false, pageSizes: [], pdfVersion: null, fileSize: file.size, metadata: {}, image };
+  const other: PdfInspection = { pageCount: null, encrypted: false, hasSignature: false, hasTextLayer: false, pageSizes: [], pdfVersion: null, fileSize: file.size, metadata: {} };
+  if (accepts === 'word') await getEngineClient().call('inspectWord', bytes, {});
+  else if (accepts === 'text') await getEngineClient().call('inspectText', bytes, {});
+  else return { ...other, image: await getEngineClient().call('inspectImage', bytes, {}) };
+  return other;
 }
 
 class WizardAbort extends Error {

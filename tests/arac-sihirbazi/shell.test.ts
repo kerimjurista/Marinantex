@@ -10,9 +10,9 @@ import { toolModules } from '@/lib/arac-sihirbazi/tools';
 import { knownPage } from '@/lib/page-routes';
 
 describe('araç kaydı (registry)', () => {
-  it('katalogdaki 15 araç, benzersiz slug, geçerli kategori; aktif olanların modülü var', () => {
-    expect(TOOLS).toHaveLength(15);
-    expect(new Set(TOOLS.map((tool) => tool.slug)).size).toBe(15);
+  it('katalogdaki 18 araç, benzersiz slug, geçerli kategori; aktif olanların modülü var', () => {
+    expect(TOOLS).toHaveLength(18);
+    expect(new Set(TOOLS.map((tool) => tool.slug)).size).toBe(18);
     for (const tool of TOOLS) {
       expect(CATEGORY_ORDER).toContain(tool.category);
       expect(tool.name.length).toBeGreaterThan(0);
@@ -21,12 +21,15 @@ describe('araç kaydı (registry)', () => {
       expect(tool.status === 'active', tool.slug).toBe(Boolean(toolModules[tool.slug]));
     }
     expect(TOOLS.filter((tool) => tool.status === 'active').map((tool) => tool.slug)).toEqual([
+      'pdf-duzenle',
       'pdf-birlestir',
       'pdf-bol',
       'sayfa-cikar',
       'sayfa-sil',
       'sayfa-duzenle',
+      'word-pdf',
       'gorsel-pdf',
+      'metin-pdf',
       'pdf-gorsel',
       'metin-cikar',
       'filigran',
@@ -57,8 +60,12 @@ describe('araç kaydı (registry)', () => {
     expect(searchTools('BİRLEŞ')[0].slug).toBe('pdf-birlestir');
     expect(searchTools('şifre')[0].slug).toBe('parola-kaldir');
     expect(searchTools('ıslak')[0].slug).toBe('imza-ekle');
+    expect(searchTools('docx')[0].slug).toBe('word-pdf');
+    expect(searchTools('jpg')[0].slug).toBe('gorsel-pdf');
+    expect(searchTools('txt').map((tool) => tool.slug)).toContain('metin-pdf');
+    expect(searchTools('kalem')[0].slug).toBe('pdf-duzenle');
     expect(searchTools('qwerty')).toEqual([]);
-    expect(searchTools('  ')).toHaveLength(15);
+    expect(searchTools('  ')).toHaveLength(18);
   });
 });
 
@@ -106,7 +113,7 @@ describe('katman kuralı (K3)', () => {
   const allowedEngine = new Set([
     'range', 'limits', 'signature', 'types', 'split-plan',
     'geometry', 'stamp-layout', 'charset', 'font-paths', 'image-type', 'image-layout', 'raster-plan',
-    'metadata-fields', 'compress-levels',
+    'metadata-fields', 'compress-levels', 'font-families', 'document-type', 'text-layout', 'editor-model',
   ]);
 
   // Aşama 1'in duman testi artık hiçbir sayfada kullanılmıyor; dosya silinmediği için listeden çıkarılır.

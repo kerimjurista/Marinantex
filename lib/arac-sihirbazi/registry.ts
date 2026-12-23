@@ -4,6 +4,9 @@ import {
   FileImage,
   FileMinus,
   FileOutput,
+  FilePenLine,
+  FileText,
+  FileType2,
   Hash,
   ImagePlus,
   Info,
@@ -26,7 +29,7 @@ import { messages } from './messages';
 export type ToolCategory = keyof typeof messages.grid.categories;
 export type ToolSlug = keyof typeof messages.tools;
 export type ToolStatus = 'active' | 'soon';
-export type AcceptedKind = 'pdf' | 'image';
+export type AcceptedKind = 'pdf' | 'image' | 'word' | 'text';
 /** K9: işlemden ÖNCE gösterilecek kayıp uyarıları. */
 export type ToolWarning = 'pageOps';
 
@@ -54,12 +57,15 @@ type Row = Omit<ToolDefinition, 'name' | 'description' | 'synonyms' | 'multiple'
 const MAX_FILES = 20;
 
 const rows: Row[] = [
+  { slug: 'pdf-duzenle', icon: FilePenLine, category: 'duzenle', accepts: 'pdf', status: 'active' },
   { slug: 'pdf-birlestir', icon: Combine, category: 'duzenle', accepts: 'pdf', status: 'active', minFiles: 2, maxFiles: MAX_FILES, warnings: ['pageOps'] },
   { slug: 'pdf-bol', icon: Scissors, category: 'duzenle', accepts: 'pdf', status: 'active', warnings: ['pageOps'] },
   { slug: 'sayfa-cikar', icon: FileOutput, category: 'duzenle', accepts: 'pdf', status: 'active', warnings: ['pageOps'] },
   { slug: 'sayfa-sil', icon: FileMinus, category: 'duzenle', accepts: 'pdf', status: 'active', warnings: ['pageOps'] },
   { slug: 'sayfa-duzenle', icon: LayoutGrid, category: 'duzenle', accepts: 'pdf', status: 'active', warnings: ['pageOps'] },
+  { slug: 'word-pdf', icon: FileType2, category: 'donustur', accepts: 'word', status: 'active' },
   { slug: 'gorsel-pdf', icon: ImagePlus, category: 'donustur', accepts: 'image', status: 'active', minFiles: 1, maxFiles: MAX_FILES },
+  { slug: 'metin-pdf', icon: FileText, category: 'donustur', accepts: 'text', status: 'active' },
   { slug: 'pdf-gorsel', icon: FileImage, category: 'donustur', accepts: 'pdf', status: 'active' },
   { slug: 'metin-cikar', icon: ScanText, category: 'donustur', accepts: 'pdf', status: 'active' },
   { slug: 'filigran', icon: Stamp, category: 'isaretle', accepts: 'pdf', status: 'active' },
@@ -124,5 +130,7 @@ export function searchTools(query: string, tools: readonly ToolDefinition[] = TO
 
 export const ACCEPT_ATTRIBUTE: Record<AcceptedKind, string> = {
   pdf: '.pdf,application/pdf',
+  word: '.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  text: '.txt,text/plain',
   image: '.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp',
 };

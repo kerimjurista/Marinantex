@@ -1,8 +1,11 @@
+import { docxToPdf, inspectWord } from '../engine/docx';
+import { editPdf, isolatePage, readPageLines } from '../engine/editor';
 import { imagesToPdf, inspectImage } from '../engine/images';
 import { inspect } from '../engine/inspect';
 import { clearMetadata, readMetadata, writeMetadata } from '../engine/metadata';
 import { compressPdf } from '../engine/optimize';
 import { extractPages, mergePdfs, organizePages, removePages, rotatePages, splitPdf, splitPdfForDownload } from '../engine/pages';
+import { inspectText, textToPdf } from '../engine/plain-text';
 import { renderPages } from '../engine/render';
 import { addPageNumbers, addSignatureImage, addTexts, addWatermark } from '../engine/stamp';
 import { extractText } from '../engine/text';
@@ -24,6 +27,8 @@ function inputOnly<R>(read: (input: Uint8Array) => Promise<R>) {
 export const engineOps = {
   inspect: inputOnly(inspect),
   inspectImage: inputOnly(inspectImage),
+  inspectWord: inputOnly(inspectWord),
+  inspectText: inputOnly(inspectText),
   mergePdfs,
   splitPdf,
   splitPdfForDownload,
@@ -32,7 +37,12 @@ export const engineOps = {
   rotatePages,
   organizePages,
   imagesToPdf,
+  docxToPdf,
+  textToPdf,
   renderPages,
+  readPageLines,
+  isolatePage,
+  editPdf,
   addWatermark,
   addPageNumbers,
   addTexts,

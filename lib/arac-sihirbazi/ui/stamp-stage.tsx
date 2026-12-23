@@ -1,16 +1,15 @@
 'use client';
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { PDFPageProxy, RenderTask } from 'pdfjs-dist';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { previewScale, type Size } from '../engine/geometry';
 import { LINE_HEIGHT, TEXT_ASCENT } from '../engine/stamp-layout';
 import { STAMP_FONT_FAMILY } from '../hooks/use-stamp-font';
 import { messages } from '../messages';
 import { usePdfPreview } from './page-canvas';
-import { focusRing, mutedText } from './styles';
+import { PageNav } from './page-nav';
+import { mutedText } from './styles';
 
 const t = messages.options.stamp;
 const MAX_WIDTH = 640;
@@ -59,7 +58,6 @@ export interface StampStageProps {
 
 /** Tek sayfalık büyük önizleme: sayfa pdf.js ile çizilir, damga üstüne HTML olarak konur. */
 export function StampStage({ file, pageCount, page, onPageChange, onView, children }: StampStageProps) {
-  const id = useId();
   const { doc, failed } = usePdfPreview(file);
   const boxRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -136,32 +134,7 @@ export function StampStage({ file, pageCount, page, onPageChange, onView, childr
 
   return (
     <section aria-label={t.preview} className="min-w-0 space-y-2">
-      <div className="flex items-center gap-1">
-        <Button variant="ghost" size="icon" aria-label={t.previousPage} disabled={page <= 1} onClick={() => onPageChange(page - 1)}>
-          <ChevronLeft className="h-4 w-4" aria-hidden />
-        </Button>
-        <label htmlFor={id} className="sr-only">
-          {t.page}
-        </label>
-        <select
-          id={id}
-          value={page}
-          onChange={(event) => onPageChange(Number(event.target.value))}
-          className={cn(
-            'min-h-[44px] rounded-[var(--radius-sm)] border border-[var(--main-border,var(--border))] bg-[var(--main-surface-3,var(--surface))] px-3 text-sm',
-            focusRing,
-          )}
-        >
-          {Array.from({ length: pageCount }, (_, index) => (
-            <option key={index} value={index + 1}>
-              {t.pageOption(index + 1, pageCount)}
-            </option>
-          ))}
-        </select>
-        <Button variant="ghost" size="icon" aria-label={t.nextPage} disabled={page >= pageCount} onClick={() => onPageChange(page + 1)}>
-          <ChevronRight className="h-4 w-4" aria-hidden />
-        </Button>
-      </div>
+      <PageNav page={page} pageCount={pageCount} onChange={onPageChange} />
       {/* Sayfa çizilene kadar yeri ayrılır; yoksa adım açılırken kart yukarı kayamaz, içerik sonradan zıplar. */}
       <div ref={boxRef} className="w-full" style={failed || view ? undefined : { minHeight: limit }}>
         {failed ? <p className={cn('text-sm', mutedText)}>{messages.wizard.configure.previewFailed}</p> : null}
@@ -174,7 +147,7 @@ export function StampStage({ file, pageCount, page, onPageChange, onView, childr
           data-stage
           data-scale={view?.scale}
           className={cn('relative overflow-hidden bg-white shadow-[0_0_0_1px_var(--main-border,var(--border))]', !view && 'hidden')}
-          style={view ? { width: cssWidth, height: view.height * view.scale } : undefined}
+          style={view ? { width: cssWidth, height: view.height * view.scale, textShadow: 'none' } : undefined}
         >
           <canvas ref={canvasRef} aria-hidden className="absolute inset-0 h-full w-full" />
           {view ? children(view) : null}

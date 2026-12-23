@@ -67,12 +67,12 @@ export function pageFrame(page: PDFPage): PageFrame {
  * Kaynak adı çalıştırma başına benzersizdir. pdf-lib'in addRandomSuffix'i sabit tohumludur: aynı belgeyi
  * ikinci kez damgalayınca aynı adı üretir ve ilk damganın yazı tipini ezerdi.
  */
-function uniqueName(prefix: string): PDFName {
+export function uniqueName(prefix: string): PDFName {
   return PDFName.of(`${prefix}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`);
 }
 
 /** Çizimin sayfaya eklenecek kaynakları. */
-interface Resources {
+export interface Resources {
   fonts?: Map<PDFName, PDFRef>;
   images?: Map<PDFName, PDFRef>;
   states?: Map<PDFName, PDFRef>;
@@ -93,7 +93,7 @@ function checkPages(pages: readonly number[], pageCount: number): void {
   }
 }
 
-async function applyStamp(doc: PDFDocument, job: StampJob, checkpoint: (percent: number) => Promise<void>, from: number, to: number): Promise<void> {
+export async function applyStamp(doc: PDFDocument, job: StampJob, checkpoint: (percent: number) => Promise<void>, from: number, to: number): Promise<void> {
   checkPages(job.pages, doc.getPageCount());
   const pages = doc.getPages();
   for (let i = 0; i < job.pages.length; i++) {
@@ -131,7 +131,7 @@ async function finish(doc: PDFDocument, checkpoint: (percent: number) => Promise
 }
 
 /** "#rrggbb" → pdf-lib rengi. */
-function parseColor(value: string) {
+export function parseColor(value: string) {
   const match = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(value);
   if (!match) throw new PdfEngineError('INVALID_OPTIONS', { reason: 'color' });
   const [red, green, blue] = match.slice(1).map((part) => Number.parseInt(part, 16) / 255);
@@ -158,7 +158,7 @@ function textOperators(font: PDFFont, name: PDFName, lines: readonly string[], b
   return operators;
 }
 
-const imageOperators = (name: PDFName, box: Box): PDFOperator[] => [
+export const imageOperators = (name: PDFName, box: Box): PDFOperator[] => [
   pushGraphicsState(),
   concatTransformationMatrix(box.width, 0, 0, box.height, box.x, box.y),
   drawObject(name),
