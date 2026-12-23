@@ -103,6 +103,7 @@ export async function middleware(request: NextRequest) {
       '/tools/hukuk-ai',
       '/tools/dilekce-sihirbazi',
       '/tools/kaynak-ictihat-arama',
+      '/tools/sure-hesaplayici',
       '/tools/udf',
     ].includes(pathname);
   const visitorApi =

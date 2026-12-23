@@ -1,5 +1,6 @@
 ﻿'use client';
 import { WorkspaceDialog } from '@/components/ui/workspace-dialog';
+import { ClientCaseSelect } from '@/components/dashboard/client-case-select';
 import { useFieldErrors } from '@/components/ui/field-errors';
 
 import { useEffect, useMemo, useState } from 'react';
@@ -1020,7 +1021,7 @@ export default function ClientsPage() {
             <div className="mt-3 space-y-3">
               <div>
                 <label htmlFor="message-case-id" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Dosya (isteğe bağlı)</label>
-                <Input id="message-case-id" value={messageCaseId} onChange={(event) => setMessageCaseId(event.target.value)} placeholder="Dosya kimliği, örn. 07992d5c-b38d..." />
+                <ClientCaseSelect id="message-case-id" clientId={messageModalClient.clientId} value={messageCaseId} onChange={setMessageCaseId} request={request} />
               </div>
               <div>
                 <label htmlFor="message-body" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Mesaj</label>

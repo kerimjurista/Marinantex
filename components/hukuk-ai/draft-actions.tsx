@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { WorkspaceDialog } from '@/components/ui/workspace-dialog';
 import type { Origin } from '@/lib/hukuk-ai/case-documents';
 import type { Turn } from '@/lib/hukuk-ai/context';
-import { createDraft, plainDraft, withImprint } from '@/lib/hukuk-ai/draft';
+import { createDraft, plainDraft, withImprint, type Values } from '@/lib/hukuk-ai/draft';
 import { openGuestDraft, openInEditor, saveGuestCopy, saveToCase } from '@/lib/hukuk-ai/draft-store';
 
 export type Target = { id: string; title: string };
@@ -71,7 +71,7 @@ export function useDraftActions(visitor: boolean) {
   const running = useRef(false);
   const [busy, setBusy] = useState('');
   const [messages, setMessages] = useState<Record<string, Message>>({});
-  const [asking, setAsking] = useState<{ turn: Turn; origin?: Origin } | null>(null);
+  const [asking, setAsking] = useState<{ turn: Turn; origin?: Origin; values?: Values } | null>(null);
   const say = (id: string, message: Message) => setMessages((old) => ({ ...old, [id]: message }));
   async function run(id: string, work: () => Promise<void> | void) {
     // Çift tıklamada ikinci işlem başlamaz.
@@ -87,9 +87,9 @@ export function useDraftActions(visitor: boolean) {
       setBusy('');
     }
   }
-  const edit = (turn: Turn, origin?: Origin) =>
+  const edit = (turn: Turn, origin?: Origin, values?: Values) =>
     run(turn.id, async () => {
-      const draft = createDraft(turn, origin?.name);
+      const draft = createDraft(turn, origin?.name, undefined, values);
       if (!guest) {
         const entry = await openInEditor(draft, origin);
         location.assign('/editor/' + encodeURIComponent(entry.id));
@@ -110,9 +110,9 @@ export function useDraftActions(visitor: boolean) {
         links: tab ? [] : [['Belgeyi aç', url]],
       });
     });
-  const store = (turn: Turn, target: Target, origin?: Origin) =>
+  const store = (turn: Turn, target: Target, origin?: Origin, values?: Values) =>
     run(turn.id, async () => {
-      const draft = createDraft(turn, origin?.name);
+      const draft = createDraft(turn, origin?.name, undefined, values);
       const blocks = withImprint(draft);
       const saved = guest ? saveGuestCopy(guest, target.id, draft.name, plainDraft(blocks)) : await saveToCase(target.id, draft.name, blocks);
       const file = guest?.files().find((item) => item.id === target.id);
@@ -129,10 +129,10 @@ export function useDraftActions(visitor: boolean) {
     });
   return {
     edit,
-    save(turn: Turn, origin?: Origin) {
+    save(turn: Turn, origin?: Origin, values?: Values) {
       if (running.current) return;
-      if (origin?.caseId) void store(turn, { id: origin.caseId, title: [origin.caseCode, origin.caseTitle].filter(Boolean).join(' · ') }, origin);
-      else setAsking({ turn, origin });
+      if (origin?.caseId) void store(turn, { id: origin.caseId, title: [origin.caseCode, origin.caseTitle].filter(Boolean).join(' · ') }, origin, values);
+      else setAsking({ turn, origin, values });
     },
     busy,
     message(id: string) {
@@ -157,7 +157,7 @@ export function useDraftActions(visitor: boolean) {
         close={() => setAsking(null)}
         choose={(target) => {
           setAsking(null);
-          void store(asking.turn, target, asking.origin);
+          void store(asking.turn, target, asking.origin, asking.values);
         }}
       />
     ),

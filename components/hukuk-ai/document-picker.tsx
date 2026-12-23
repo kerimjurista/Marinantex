@@ -1,41 +1,16 @@
-import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FileText, Search } from 'lucide-react';
-import { useReturnFocus } from '@/components/ui/workspace-dialog';
-import { useFieldErrors } from '@/components/ui/field-errors';
 import type { useGuest } from '@/components/guest/context';
 import { loadCaseDocument, searchCaseDocuments, type CaseGroup, type Origin } from '@/lib/hukuk-ai/case-documents';
-import { approvalProblem, maskRisks, prepareDocument, riskRanges } from '@/lib/hukuk-ai/redact';
+import type { Masked } from '@/lib/hukuk-ai/pseudonyms';
+import { Sheet } from './sheet';
 
-/** Henüz onaylanmamış belge. İçerik her zaman maskelenmiş metindir. */
-export type PendingDocument = { name: string; content: string; origin: Origin };
+/** İçerik her zaman etiketli metindir; ham metin saklanmaz. */
+export type ChosenDocument = { name: string; content: string; origin: Origin };
+export type PendingDocument = { name: string; origin: Origin; masked: Masked };
 type Guest = ReturnType<typeof useGuest>;
 
-function Sheet({ title, close, busy, wide, children }: { title: string; close: () => void; busy?: boolean; wide?: boolean; children: ReactNode }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useReturnFocus();
-  useEffect(() => {
-    const node = dialog.current;
-    node?.showModal();
-    return () => node?.close();
-  }, []);
-  return (
-    <dialog
-      ref={dialog}
-      className={'noblerai-dialog hai-sheet' + (wide ? ' noblerai-pdf' : '')}
-      aria-labelledby="hai-sheet-title"
-      onKeyDown={(event) => event.key === 'Escape' && event.stopPropagation()}
-      onCancel={(event) => {
-        event.preventDefault();
-        if (!busy) close();
-      }}
-    >
-      <h2 id="hai-sheet-title">{title}</h2>
-      {children}
-    </dialog>
-  );
-}
-
-export function DocumentPicker({ guest, close, onPick }: { guest: Guest; close: () => void; onPick: (document: PendingDocument) => void }) {
+export function DocumentPicker({ guest, mask, close, onPick }: { guest: Guest; mask: (text: string) => Masked; close: () => void; onPick: (document: PendingDocument) => void }) {
   const [query, setQuery] = useState('');
   const [groups, setGroups] = useState<CaseGroup[] | null>(null);
   const [page, setPage] = useState(1);
@@ -81,7 +56,7 @@ export function DocumentPicker({ guest, close, onPick }: { guest: Guest; close: 
     setFailure('');
     try {
       const { origin, text } = await loadCaseDocument(local.current, caseId, documentId);
-      if (live.current) onPick({ name: origin.name, origin, content: prepareDocument(text) });
+      if (live.current) onPick({ name: origin.name, origin, masked: mask(text) });
     } catch (error) {
       if (!live.current) return;
       setFailure(error instanceof Error ? error.message : 'Belge okunamadı.');
@@ -145,68 +120,6 @@ export function DocumentPicker({ guest, close, onPick }: { guest: Guest; close: 
           </button>
         )}
         <button type="button" onClick={close}>Vazgeç</button>
-      </footer>
-    </Sheet>
-  );
-}
-
-export function DocumentReview({ document: pending, close, approve }: { document: PendingDocument; close: () => void; approve: (content: string) => void }) {
-  const [content, setContent] = useState(pending.content);
-  const field = useRef<HTMLTextAreaElement>(null);
-  const problems = useFieldErrors();
-  const checked = useDeferredValue(content);
-  const risks = useMemo(() => riskRanges(checked), [checked]);
-  const { origin } = pending;
-  function show(start: number, end: number) {
-    const node = field.current;
-    if (!node) return;
-    node.focus();
-    node.setSelectionRange(start, end);
-    // Tarayıcı seçimi kendiliğinden görünür alana kaydırmaz.
-    node.scrollTop = Math.max(0, (start / Math.max(1, content.length)) * node.scrollHeight - node.clientHeight / 2);
-  }
-  return (
-    <Sheet title="Belgeyi kontrol edin" close={close} wide>
-      <p className="hai-origin">
-        <b>{pending.name}</b>
-        {origin.caseTitle && <> · {[origin.caseCode, origin.caseTitle].filter(Boolean).join(' · ')}</>}
-      </p>
-      <p className="hai-warn">
-        Bu metin Google Gemini’ye gönderilir ve model geliştirmede kullanılabilir. Kalan kişisel bilgileri silin.
-      </p>
-      {risks.length > 0 && (
-        <div className="hai-risks" role="group" aria-label="Kişisel bilgi olabilecek bölümler">
-          <span>{risks.length} bölümde kişisel bilgi olabilir:</span>
-          {risks.slice(0, 6).map((risk) => (
-            <button type="button" key={risk.start} onClick={() => show(risk.start, risk.end)}>
-              {checked.slice(risk.start, risk.end).replace(/\s+/g, ' ').slice(0, 32)}
-            </button>
-          ))}
-          <button type="button" className="hai-mask" onClick={() => setContent(maskRisks(content))}>Tümünü maskele</button>
-        </div>
-      )}
-      <label htmlFor="hai-review-text" className="hai-label">Gönderilecek metin</label>
-      <textarea
-        id="hai-review-text"
-        ref={field}
-        rows={11}
-        {...problems.field('content')}
-        value={content}
-        onChange={(event) => setContent(event.target.value)}
-      />
-      {problems.message('content')}
-      <p>Onayladıktan sonra yapılacak işlemi seçersiniz. Bu pencerede hiçbir şey gönderilmez.</p>
-      <footer>
-        <button type="button" onClick={close}>Vazgeç</button>
-        <button
-          type="button"
-          className="hai-main"
-          onClick={() => {
-            if (!problems.check({ content: approvalProblem(content) })) approve(content.trim());
-          }}
-        >
-          Kontrol ettim, gönder
-        </button>
       </footer>
     </Sheet>
   );

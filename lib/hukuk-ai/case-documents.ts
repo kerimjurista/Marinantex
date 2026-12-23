@@ -70,9 +70,9 @@ export async function loadCaseDocument(local: Local | null, caseId: string, docu
     { cache: 'no-store' },
   );
   if (!response.ok) throw new Error([403, 404].includes(response.status) ? denied : 'Belge alınamadı. Lütfen tekrar deneyin.');
-  const { extract, unreadableReason } = await import('./files');
+  const { extractRaw, unreadableReason } = await import('./files');
   try {
-    const text = await extract(new File([await response.blob()], item.fileName));
+    const text = await extractRaw(new File([await response.blob()], item.fileName));
     return {
       origin: { caseId, caseCode: detail?.case?.caseCode || detail?.case?.fileNo || '', caseTitle: detail?.case?.title || '', documentId, name: item.fileName },
       text,

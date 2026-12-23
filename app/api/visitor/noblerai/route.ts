@@ -1,6 +1,9 @@
-import {appealLaw,appealDeadline,legalContext} from '@/lib/hukuk-ai/laws';
+import {appealDeadline} from '@/lib/hukuk-ai/laws';
+import {articleAnswer,articleResponse,backupPrompt,lawContext} from '@/lib/mevzuat/articles.server';
+import {lawNote} from '@/lib/mevzuat/cite';
 import {formatReview} from '@/lib/hukuk-ai/review';
 import {groundPetition} from '@/lib/hukuk-ai/petition-guard';
+import { groundTags } from '@/lib/hukuk-ai/tags';
 import {injection,refusal,localAnswer} from '@/lib/hukuk-ai/guard';
 import { admitsQuestion } from '@/lib/hukuk-ai/rate.server';
 
@@ -19,6 +22,7 @@ import {
   sensitive,
   warning,
   writingTask,
+  type Source,
 } from '@/lib/hukuk-ai/context';
 import { generate, withRetries } from '@/lib/hukuk-ai/providers';
 import { z } from 'zod';
@@ -40,6 +44,12 @@ const ask = z.object({
 });
 const headers = { 'Cache-Control': 'private, no-store' };
 const fail = (error: string, status = 400) => Response.json({ error }, { status, headers });
+/** Madde metni paneli. Soru hakkı kullanmaz. */
+export async function GET(req: Request) {
+  if (req.headers.get('x-lexlieu-local') !== 'anonymous' || req.headers.get('sec-fetch-site') === 'cross-site')
+    return fail('Oturum değişti. Sayfayı yenileyin.', 403);
+  return articleResponse(req);
+}
 export async function POST(req: Request) {
   if (
     req.headers.get('x-lexlieu-local') !== 'anonymous' ||
@@ -55,6 +65,12 @@ export async function POST(req: Request) {
   const result=await handle(req,f);
   if(cookie)result.headers.append('Set-Cookie',cookie);
   return result;
+}
+function reply(token: string, thread: string, sources: Source[]) {
+  const frames = [{ token }, { thread, state: 'done', sources }];
+  return new Response(frames.map((v) => 'data: ' + JSON.stringify(v) + '\n\n').join(''), {
+    headers: { ...headers, 'Content-Type': 'text/event-stream; charset=utf-8' },
+  });
 }
 async function handle(req:Request,f:string){
   const db = createClient(serverEnv.NEXT_PUBLIC_SUPABASE_URL!, serverEnv.SUPABASE_SERVICE_KEY!, {
@@ -95,6 +111,9 @@ async function handle(req:Request,f:string){
         .join('\n'),
     }));
     if(injection(question+'\n'+doc+JSON.stringify(prior)))return fail(refusal);
+    // Yalnız madde metnini soran soru yapay zekâya gitmez ve deneme hakkından düşmez.
+    const article = doc ? null : await articleAnswer(question);
+    if (article) return reply(article.answer, ticket, article.sources);
     const health = await db.from('hai_health').select('*').throwOnError();
     const n = await slot('take');
     if (typeof n !== 'number' || n < 0)
@@ -104,12 +123,12 @@ async function handle(req:Request,f:string){
     if(gate==='rate')return fail('Dakikalık veya günlük güvenlik sınırına ulaştınız. Daha sonra tekrar deneyin.',429);
     if(gate==='budget')return fail('Noblerai şu an yoğun, lütfen daha sonra deneyin.',503);
     const deadline=!doc && mode!==modes[3] && appealDeadline(question,history.at(-1));
-    const sources=deadline?[appealLaw]:doc?[]:legalContext(question);
+    const {law,sources}=await lawContext(deadline?'Kabahatler Kanunu m. 27':question,doc);
     const identity = deadline || !doc && (mode===modes[0] ? localAnswer(question) || introduction(question) : null);
     const result = identity
       ? { state: 'done', answer: identity }
       : await withRetries((retrySignal) => generate(
-          context(history, question, mode, doc, sources),
+          context(history, question, mode, doc, [], law),
           !!doc,
           health.data || [],
           retrySignal,
@@ -117,7 +136,7 @@ async function handle(req:Request,f:string){
           () => {},
           writingTask(question, mode, !!doc),
           history.at(-1)?.answer.split(/\s+/).length || 0,
-          parsed.data.backup && !doc ? question : null,
+          parsed.data.backup && !doc ? backupPrompt(question, law) : null,
         ), req.signal);
     if (result.state !== 'done' || !result.answer) {
       // Yalnız teknik ayrıntı yazılır; soru ve yanıt metni loglanmaz.
@@ -128,11 +147,8 @@ async function handle(req:Request,f:string){
     }
     if ((await slot('done')) !== n + 1) return fail('Kota doğrulanamadı.', 503);
     reserved = false;
-    const answer = groundPetition(formatReview(result.answer), writingTask(question, mode, !!doc), doc, [question, ...history.map((t) => t.question)]);
-    const frames = [{ token: answer }, { thread: ticket, state: 'done', sources }];
-    return new Response(frames.map((v) => 'data: ' + JSON.stringify(v) + '\n\n').join(''), {
-      headers: { ...headers, 'Content-Type': 'text/event-stream; charset=utf-8' },
-    });
+    const answer = groundPetition(groundTags(formatReview(result.answer.replaceAll(lawNote, '')), [doc, question, ...history.flatMap((t) => [t.question, t.answer])]), writingTask(question, mode, !!doc), doc, [question, ...history.map((t) => t.question)]);
+    return reply(answer, ticket, sources);
   } catch {
     return fail('İstek tamamlanamadı. Lütfen tekrar deneyin.', 503);
   } finally {
