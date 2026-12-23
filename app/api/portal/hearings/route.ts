@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { createAdminClient } from '@/utils/supabase/admin';
+import { isTimelineEventForClient } from '@/lib/portal/timeline-visibility';
 import { extractRequestIp, writePortalAuditEvent } from '@/lib/portal/audit';
 import { listPortalAccessibleCases, requirePortalClientAccess, resolvePortalCaseAccess } from '@/lib/portal/access';
 import { buildGoogleCalendarLink, detectHearingScheduledAt, isHearingLike } from '@/lib/portal/hearing-calendar';
@@ -86,7 +87,7 @@ export async function GET(request: Request) {
 
   const hearings = ((timelineResult.data ?? []) as HearingTimelineRow[])
     .filter((item) =>
-      isHearingLike({
+      isTimelineEventForClient(item.metadata) && isHearingLike({
         eventType: item.event_type,
         title: item.title,
         metadata: item.metadata,

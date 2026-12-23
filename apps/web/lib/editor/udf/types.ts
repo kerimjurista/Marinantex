@@ -15,6 +15,18 @@ export interface InlineStyle {
   color?: string;
   /** #rrggbb */
   background?: string;
+  /** Bağlantı adresi; PDF ve Word'e yazılır, UDF'de karşılığı yoktur. */
+  link?: string;
+}
+
+export interface ImageData {
+  mime: "image/png" | "image/jpeg" | "image/gif";
+  base64: string;
+  /** UDF dosyasındaki boyut. */
+  widthPt?: number;
+  heightPt?: number;
+  /** Editörde seçilen, sayfa genişliğine oranlı boyut. Varsa diğerinin yerine geçer. */
+  widthPercent?: number;
 }
 
 export interface TextInline {
@@ -32,12 +44,19 @@ export interface LineBreakInline {
   kind: "lineBreak";
 }
 
-export type InlineNode = TextInline | TabInline | LineBreakInline;
+/** Yazıyla aynı satırda veya tablo hücresinde duran görsel. */
+export interface ImageInline extends ImageData {
+  kind: "image";
+}
+
+export type InlineNode = TextInline | TabInline | LineBreakInline | ImageInline;
 
 /** Otomatik numaralı veya madde işaretli paragraf. */
 export interface UdfListItem {
   kind: "number" | "bullet";
   value: number;
+  /** İç içe listede düzey; yoksa 1. */
+  level?: number;
   /** UYAP'ın liste öznitelikleri (NumberType, LeftIndent gibi). */
   attrs: Record<string, string>;
 }
@@ -50,7 +69,6 @@ export interface ParagraphNode {
   sourceNodeType: string;
   /** Ölçüler piksel cinsindendir. */
   indentLeft?: number;
-  /** Yalnızca antet ve altbilgide korunur; editör gövdede sağ girinti göstermez. */
   indentRight?: number;
   /** Eksi değer asılı girintidir: ilk satır diğerlerinden solda başlar. */
   firstLineIndent?: number;
@@ -69,11 +87,19 @@ export interface TableCellNode {
   colSpan: number;
   rowSpan: number;
   paragraphs: ParagraphNode[];
+  /** Hücrenin dolgu rengi, #rrggbb. */
+  background?: string;
+  /** Yazının hücredeki dikey yeri; yoksa üstte. */
+  verticalAlign?: "middle" | "bottom";
+  /** Görünen kenarlar ("t", "r", "b", "l" harfleri). Yoksa tablonun kenarlığı geçerlidir. */
+  edges?: string;
 }
 
 export interface TableRowNode {
   kind: "tableRow";
   cells: TableCellNode[];
+  /** Satırın en az yüksekliği (px). */
+  height?: number;
 }
 
 export interface TableNode {
@@ -84,16 +110,9 @@ export interface TableNode {
   columnWidths?: number[];
 }
 
-export interface ImageNode {
+export interface ImageNode extends ImageData {
   kind: "image";
   alignment: DocAlignment;
-  mime: "image/png" | "image/jpeg" | "image/gif";
-  base64: string;
-  /** UDF dosyasındaki boyut. */
-  widthPt?: number;
-  heightPt?: number;
-  /** Editörde seçilen, sayfa genişliğine oranlı boyut. Varsa diğerinin yerine geçer. */
-  widthPercent?: number;
 }
 
 export interface PageBreakNode {
@@ -102,9 +121,18 @@ export interface PageBreakNode {
 
 export type BlockNode = ParagraphNode | TableNode | ImageNode | PageBreakNode;
 
+export interface PageMarginsPt {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
 export interface DocPage {
   orientation: "portrait" | "landscape";
   marginPreset: "normal" | "narrow" | "wide";
+  /** Elle verilen kenar boşlukları; varsa hazır ayarın yerine geçer. */
+  margins?: PageMarginsPt;
   headerText: string;
   footerText: string;
   showPageNumbers: boolean;
@@ -121,7 +149,8 @@ export interface DocWarning {
     | "PAGE_ORIENTATION"
     | "FOOTNOTE_INLINED"
     | "SIGNATURE_REMOVED"
-    | "LIST_AS_TEXT";
+    | "LIST_AS_TEXT"
+    | "SUGGESTIONS_ACCEPTED";
   message: string;
   path: string;
 }

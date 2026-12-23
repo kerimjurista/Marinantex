@@ -1537,6 +1537,7 @@ html[data-theme='light-mode'] {
 
 html[data-theme='dark-mode'] {
   --primary: #7ea7ff;
+  --on-primary: #0b1326;
   --secondary: #9aa7c2;
   --bg: #0b1220;
   --surface: #111a2e;

@@ -5,6 +5,7 @@ import { exportUdfFromEditorJson } from "./exportUdf";
 
 export function sanitizeBaseName(value: string): string {
   const normalized = value
+    .normalize("NFC")
     .trim()
     .replaceAll(/[^\p{L}\p{N}_-]+/gu, "-")
     .replaceAll(/-{2,}/g, "-")

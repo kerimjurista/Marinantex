@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import { createAdminClient } from '@/utils/supabase/admin';
+import { isTimelineEventForClient } from '@/lib/portal/timeline-visibility';
+import { HIDDEN_FROM_CLIENT } from '@/lib/portal/document-visibility';
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
 import { seedPortalDemoDataset } from '@/lib/portal/demo-seed';
 import { detectHearingScheduledAt, isHearingLike } from '@/lib/portal/hearing-calendar';
@@ -75,6 +77,7 @@ export async function GET(request: Request) {
           .select('id, case_id, file_name, created_at')
           .in('case_id', caseIds)
           .is('deleted_at', null)
+          .not('metadata', 'cs', HIDDEN_FROM_CLIENT)
           .order('created_at', { ascending: false })
           .limit(100)
       : Promise.resolve({ data: [], error: null }),
@@ -131,6 +134,7 @@ export async function GET(request: Request) {
   (hearingsResult.data ?? []).forEach((item) => {
     if (hearingsByCaseId.has(item.case_id)) return;
     if (
+      !isTimelineEventForClient(item.metadata) ||
       !isHearingLike({
         eventType: item.event_type,
         title: item.title,

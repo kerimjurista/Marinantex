@@ -16,7 +16,7 @@ export class AccountStorageError extends Error {
   }
 }
 
-async function request<Result>(url: string, init?: RequestInit): Promise<Result> {
+export async function request<Result>(url: string, init?: RequestInit): Promise<Result> {
   const response = await fetch(url, { cache: 'no-store', ...init }).catch(() => {
     throw new AccountStorageError('Hesaba bağlanılamadı.', 'OFFLINE');
   });
@@ -26,7 +26,7 @@ async function request<Result>(url: string, init?: RequestInit): Promise<Result>
   throw new AccountStorageError(body?.error ?? 'Hesaptaki kayıtlara ulaşılamadı.', code);
 }
 
-function put(body: unknown): RequestInit {
+export function put(body: unknown): RequestInit {
   return { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
 }
 

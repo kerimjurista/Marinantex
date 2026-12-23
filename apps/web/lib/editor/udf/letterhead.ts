@@ -3,7 +3,7 @@ import { mapEditorJsonToDocModel } from "./mapEditorToDocModel";
 import { plainText } from "./readTemplate";
 import type { DocAlignment, DocPage, ImageNode, InlineStyle, ParagraphNode, UdfPagePart, UdfSource } from "./types";
 import { ptToPx } from "./units";
-import { contentWidthPt, placeBesidePageNumber, resolvePagePart } from "./xmlBuilder";
+import { contentWidthPt, placeBesidePageNumber, readPageMargins, resolvePagePart } from "./xmlBuilder";
 
 export type PageNumbering = "none" | "current" | "total";
 
@@ -95,7 +95,9 @@ export function applyLetterhead(content: JSONContent, { header, footer, numberin
   const meta = root.pageMeta ?? {};
   const kept = Object.entries(footer?.attrs ?? {}).filter(([name]) => !name.startsWith("pageNumber-"));
   const numberAttrs = numbering === "none" ? {} : { ...COMMON_NUMBER_ATTRS, ...NUMBER_ATTRS[numbering] };
+  const margins = readPageMargins(meta.pageMargins);
   const page: DocPage = {
+    ...(margins ? { margins } : {}),
     orientation: meta.pageOrientation === "landscape" ? "landscape" : "portrait",
     marginPreset: meta.pageMarginPreset === "narrow" || meta.pageMarginPreset === "wide" ? meta.pageMarginPreset : "normal",
     headerText: plainText(header ?? undefined),

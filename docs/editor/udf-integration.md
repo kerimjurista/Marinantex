@@ -28,7 +28,7 @@ UYAP compresses entries and writes their sizes after the data, so `openZip` read
 - `image`: base64 data with `width` and `height` in points. Its place in the text is held by `U+00B8`. Without a size, one pixel counts as one point.
 - `page-break`: written around an empty paragraph. This form was opened in UYAP and moved the next line to a new page.
 
-Images that share a line with text are moved to their own line, with a warning.
+Images that share a line with text, and images in table cells, stay in place as the inline node `inlineImage`. An image alone in its paragraph is a block image.
 
 `borderNone` tables and landscape pages follow public descriptions of the format. They have not been checked against files saved by UYAP Editör.
 
@@ -73,6 +73,43 @@ The existing toolbar and export/menu behavior remain in place. New actions are a
 - `apps/web/lib/editor/review/`: pre-send check, masking of personal data, text comparison. Pure functions, no network.
 - `lib/udf/templates.ts`: petition templates and `{{field}}` filling
 - `components/tools/udf/`: the dialogs. The draft and the office letterhead are always kept in the browser (`lexlieu:udf-draft:<user>`, `lexlieu:udf-letterhead:<user>`).
+- `lib/udf/browser-documents.ts`: closed documents (`lexlieu:udf-recent:<user>`, last 10) and the user's own templates (`lexlieu:udf-templates:<user>`). There is only one draft key, so a document with unsaved work goes to the recent list before another one replaces it, and so does a draft written by another tab. The user is asked only when it does not fit.
+- `lib/udf/word.ts`: writes `.docx` from the document model with the `docx` library of the root app.
+- `lib/udf/document-transfer.ts`: hands the open document to Noblerai and a Noblerai answer to the editor through `sessionStorage`. Nothing is sent before the user presses `Gönder`.
+
+### Simple editor view on `/tools/udf`
+
+- `EditorUnified` takes `simple`. It replaces the full toolbar and the workflow, version, share and export panels with `simple-toolbar.tsx`, which only holds tools that survive a UDF export. The petition wizard and `/editor` keep the full view.
+- In this view the `/` and `@` menus and the AI right-click menu are off, and `Tab` inserts a tab character (next cell inside a table).
+- The page fills the screen like Google Docs: name and menus (`menu-bar.tsx`), the toolbar (every row open on wide screens, one row on phones), notices, the document, and a status bar with page, word count and zoom. `/tools/udf` therefore has no dashboard header or phone navigation (`isDocumentRoute` in `app/(dashboard)/layout.tsx`). The menus are built in `components/tools/udf-workspace.tsx` and passed in with `renderSimpleHeader`.
+- `document-canvas.tsx` draws the sheets, rulers, letterhead, footer and page numbers behind the text. They come from `pageSource` and are not editable there. Under 560 px of width the text flows without pages.
+- `apps/web/lib/editor/pagination.ts` splits the text into pages on screen only. The document stays one ProseMirror document: floating boxes push lines to the next page, page breaks get a measured height, and tables are split between rows with a spacer row. Nothing of this is saved or exported. Page counts can differ from the PDF when lines are close to the page edge, because the browser and the PDF measure fonts separately.
+- Typed text is converted only for lists (`- `, `1. `) and quotes. `---`, `# ` and `*a*` stay as typed, because a silent page break or heading changes the document. Shortcuts of tools that have no button here are off too.
+- `LEGAL_TYPOGRAPHY` turns off automatic replacements such as `(c)` to `©` and `1/2` to `½` in every view, because they change legal text.
+
+- `Yazdır` and `Ctrl/Cmd + P` print the PDF from a hidden frame. Phones and browsers without a PDF viewer download it instead.
+
+### Word-like tools
+
+- `apps/web/lib/editor/word-tools.ts`: paragraph format, format painter, clear formatting, ready-made text types, outline and counts. `text-case.ts` changes case with Turkish rules and never changes the text length, because marks are placed by position.
+- `toolbar-panels.tsx` holds the panels of `simple-toolbar.tsx`; `ruler-indents.tsx` holds the draggable indents. The dialogs are `paragraph-dialog.tsx`, `margins-dialog.tsx` and `shortcuts-dialog.tsx` in `components/tools/udf/`.
+- UDF has no named styles. A text type is only a set of paragraph and text formats, so a heading comes back from a UDF as bold, larger text. The outline therefore also lists short lines that are entirely bold.
+- Margins typed in cm are stored in `pageMeta.pageMargins` (pt) and win over the preset and the opened file's own margins. Picking a preset removes them.
+- UDF stores whole points, so the size box rounds.
+- Not offered, because no UDF attribute for them was seen in real files: hyperlinks, footnotes, columns, cell colours, watermarks.
+
+### Fonts
+
+- `LexlieuHumanist`, `LexlieuBook` and `LexlieuMono` in `public/fonts` are renamed subsets of Carlito, Caladea and Liberation Mono. Their letter widths equal Calibri, Cambria and Courier New. `₺` and boxes come from `LexlieuSymbols`.
+- `/tools/udf` declares `@font-face` rules that use the installed font first and these files when it is missing, so lines break at the same place on phones and Macs.
+- A new font needs an entry in `KNOWN_FONT_MAP`, in `toolbar-panels.tsx` and, if it has its own file, in `renderPdf.tsx` and `FONT_FACES`.
+
+### PDF pitfalls (`renderPdf.tsx`)
+
+- The library reads the first-line indent from the first text run, not from the paragraph.
+- The PDF library drops spaces at the start of a line, which moves headings that were centred with spaces. `keepLeadingSpaces` keeps them.
+- It treats a run of spaces, or a word whose style changes in the middle, as a hyphenation point and adds a `-` to the text. The hyphenation callback and `NEVER_BREAK_WORDS` prevent this.
+- A fixed `lineHeight` makes an inline image overlap the next line, so paragraphs with an image have none.
 
 ### Signatures, scans and bulk upload
 - `apps/web/lib/editor/udf/readSignatures.ts`: reads `sign.sgn`, a detached CMS/PKCS#7 signature over the raw bytes of `content.xml`. It returns the name, title, issuer and claimed signing time, and checks the content digest and the RSA signature with WebCrypto. It does not check the certificate chain, expiry or revocation, so the page never calls a signature "valid". Elliptic curve signatures are reported as not checked. The identity number in the certificate is not returned.
@@ -85,6 +122,7 @@ The existing toolbar and export/menu behavior remain in place. New actions are a
 - `supabase/migrations/20261222100000_udf_account_storage.sql`: drafts, versions and letterhead. It must be applied by hand. Until then the API answers `STORAGE_OFF` and the page works with the browser copy only.
 - `app/api/udf/drafts`, `app/api/udf/letterhead`: every query is limited to the signed-in user and their current office. The tables are closed to the browser.
 - `components/tools/udf/account-drafts.ts`: sends the open draft 2.5 seconds after the last change. If the draft was changed elsewhere, the local text becomes a separate copy instead of overwriting.
+- `supabase/migrations/20261223140000_udf_library.sql`, `app/api/udf/library`, `components/tools/udf/account-library.ts`: ready paragraphs and own templates, at most 200 of each. Same rules and the same `STORAGE_OFF` fallback.
 - Signed documents are never stored as drafts. Guests have browser storage only.
 
 ### Clipboard modules
@@ -136,6 +174,7 @@ This mode is intentionally best-effort, not strict round-trip fidelity.
 
 - `Ctrl/Cmd + Alt + C`: `UDF iç kopyala`
 - `Ctrl/Cmd + Alt + U`: `UYAP uyumlu kopyala`
+- On `/tools/udf` only: `Shift + F3` case, `Ctrl + Space` or `Ctrl/Cmd + \` clear formatting, `Ctrl/Cmd + Enter` new page
 
 ## Why two copy modes exist
 
@@ -149,7 +188,9 @@ This mode is intentionally best-effort, not strict round-trip fidelity.
 - Tab character
 - Basic alignment
 - Basic font family + size
-- Bold / Italic / Underline
+- Bold / Italic / Underline / Strikethrough / Superscript / Subscript
+- Left, right, first-line and hanging indent, space before and after, line spacing
+- Page margins and orientation
 - Tables / rows / cells
 - Basic table borders
 - Empty paragraph protection
@@ -157,9 +198,8 @@ This mode is intentionally best-effort, not strict round-trip fidelity.
 ## Degraded/unsupported behaviors
 
 - A table that only wraps another table is removed and the inner table is kept, with a warning. Other nested tables become text, with a warning.
-- Level 1 numbered (`1.`, `1)`) and bulleted lists stay real lists in both directions. Nested levels, letters, roman numerals and a new list that does not start at 1 are written as plain text.
-- Images on the same line as text move to their own line, with a warning.
-- Complex row/col spans are exported with degradation warnings.
+- Numbered, bulleted and nested lists stay real lists in both directions. Each nested list gets its own `ListId`, because one id shares its counter across levels. Letter lists longer than three items (UYAP counts a, b, c, ç) and a new list that does not start at 1 are written as plain text.
+- A cell merged across columns is written as one cell with the row's own `columnSpans`. UDF has no row spans, so cells merged downwards are written with a warning.
 - Unknown fonts are normalized to safe fallback.
 - Complex advanced border combinations are simplified.
 
@@ -175,3 +215,31 @@ This mode is intentionally best-effort, not strict round-trip fidelity.
 - Script: `scripts/run-udf-compat-check.mjs`
 - Workflow: `.github/workflows/ci.yml` -> `Web UDF Compatibility Harness`
 - Manual external gate: `docs/editor/udf-external-validation-checklist.md`
+
+## Sağ tık menüsü, Noblerai, ekler ve Excel
+
+- **Noblerai ile düzelt** (`components/tools/udf/ai-card.tsx`, `lib/udf/ai-edit.ts`, `POST /api/hukuk-ai/edit`): kişisel bilgiler tarayıcıda `[KİŞİ1]` gibi etiketlere çevrilir, yanıt gelince geri yazılır. Sunucu aynı denetimi tekrarlar, metni kaydetmez. Metin yalnız Cloudflare Workers AI'a (`@cf/openai/gpt-oss-120b`) gider, Google'a yedek olarak da gönderilmez. Yayından önce `workers/noblerai` yeniden dağıtılmalı (eski sürüm 4.000 karakterden uzun metni reddeder) ve `AI_FREE_VERIFIED` içinde `cloudflare` bulunmalıdır. Ücretsiz hak site geneli için günde 10.000 nöron, 00.00 UTC'de yenilenir. Üyenin günde 15 düzeltme hakkı sohbet sorularından ayrı sayılır, misafirin toplam 3 hakkı ortaktır.
+- **Sağ tık menüsü** (`apps/web/components/editor/context-menu.tsx`, satırlar `udf-workspace.tsx` içinde): ilk düzeyde yalnız `AI` ve `Belge` vardır. `AI` düzeltme işlemlerini, `Belge` pano, yorum, bağlantı, çeviri, sözlük ve biçim işlemlerini açar. Çeviri de `/api/hukuk-ai/edit` ile yapılır ve düzeltme hakkından düşer.
+- **Yorumlar** (`apps/web/lib/editor/comment-mark.ts`, `components/tools/udf/comments-card.tsx`): metindeki `comment` işaretinde durur, taslakla saklanır. UDF, PDF, Word, şablon ve panoya yorumun metni yazılmaz.
+- **Bağlantı**: PDF ve Word'e tıklanır yazılır, UDF'de karşılığı olmadığı için yalnız metni kalır. Sade görünümde yazılan adres kendiliğinden bağlantı olmaz. `Ctrl+K` yazının içinde bağlantı, dışında site araması açar.
+- **Markdown** (`lib/udf/markdown.ts`) ve **birleştirerek yapıştırma** (`clipboard/pasteMerged.ts`): ikisi de metni imleçteki yazı tipi ve paragraf biçimiyle ekler.
+- **Yerinde yazma** (`apps/web/lib/editor/passage.ts`): yalnız değişen sözcükler değişir, kalın ve italik korunur. Satır sonu, sekme ve görsel U+E000 aralığındaki işaretlerle taşınır. Bölüm bu arada değiştiyse öneri yazılmaz.
+- **Hazır paragraflar** `lexlieu:udf-paragraphs:<sahip>` anahtarıyla bu tarayıcıda durur.
+- **Ekler** (`apps/web/lib/editor/exhibits.ts`): liste belgede düz metindir (`Ek-1: ad`), ayrıca saklanmaz. Tek PDF'te ekler sayfa görüntüsüdür; PDF birleştirme kütüphanesi yoktur.
+- **Excel** (`lib/udf/spreadsheet.ts`): kütüphane kullanılmaz. `.xls`, `.xlsb` ve parolalı dosya reddedilir; birleştirilmiş hücre ve renk alınmaz.
+- **Araç çubuğu ekleri**: `EditorUnified`, `toolbarActions` verilirse yazdırma, yapıştırma, yazım denetimi, bağlantı, yorum, sesle yazma, okuma modu ve menü gizleme düğmelerini gösterir. Verilmezse çubukta yalnız biçim araçları ve yakınlaştırma kalır.
+- **Onay listesi**: UDF, PDF ve Word'e `☑` ve `☐` işaretli düz satır olarak yazılır; UDF yeniden açılınca tıklanabilir kutu olmaz.
+- **Sesle yazma** (`components/tools/udf/dictation-card.tsx`, `lib/udf/dictation.ts`): tarayıcının Web Speech API'si `tr-TR` ile kullanılır. Ses tarayıcı üreticisine gidebilir, ilk kullanımda bildirilir. Firefox desteklemez. Yapay zekâya bağlanana kadar gizlidir: `udf-workspace.tsx` içindeki `DICTATION_READY`. Açılınca `app/bilgi` metnine sesin nereye gittiği yazılmalıdır.
+- **Paylaş** (`share-dialog.tsx`): dosya Web Share ile cihazın paylaşma penceresine verilir. Tarayıcı dosya türünü kabul etmezse dosya indirilir. Bağlantıyla paylaşım yoktur.
+- **Araç ara** (`lib/udf/tool-search.ts`): üst menü ve sağ tık satırlarında arar; yeni menü satırı kendiliğinden aramaya girer.
+- **Düz metin yapıştırma** (`clipboard/parsePlainText.ts`): UYAP Editör yalnız düz metin verir. Tek satır cümlenin içine girer, boş satırlar kalır, imleçteki biçim uygulanır.
+- **Yeni sayfa** (`apps/web/lib/editor/page-break.ts`): boş satır eklemez, numaralı listeyi kaldığı numaradan sürdürür, tabloda çalışmaz.
+- **İşlem bildirimi**: `announce` altta 5 saniye görünür. `setStatus` yalnız taslak kaydı içindir, işlem sonucu için kullanılmaz.
+- **Yazım önerileri**: tarayıcı önerileri sayfaya vermez, bizim sağ tık menümüzde gösterilemez. Shift+sağ tık tarayıcının menüsünü açar.
+- UDF'nin taşıdığı görülmediği için eklenmeyenler: dipnot, sütun, filigran, bağlantı, yorum, izlenen değişiklik.
+- **Hak sayımı** (`lib/hukuk-ai/quota.server.ts`): üyenin günde 15 soru ve ayrıca 15 düzeltme hakkı vardır. `hai_reserve` ikisini birlikte sayar; öteki türün kullanımı sınıra eklendiği için migration gerekmez. Düzeltme satırlarında `hai_usage.reason = 'udf_edit'` yazar.
+- **Girişsiz belgeler** (`adoptVisitorDocuments`): tarayıcı kayıtları kişiye göre ayrılır. Giriş yapılınca girişsiz yazılanlar hesaba taşınır, hesabın kendi taslağının üstüne yazılmaz.
+- **Tablo** (`apps/web/lib/editor/table/`): çizgi, renk, dikey hiza, satır yüksekliği ve sütun genişliği hücre ve satır özelliğidir; UDF, PDF, Word ve panoya aynı değerler yazılır. UDF karşılıkları (`fillColor`, `borderSpec`, `height_min`, `align`) UYAP Editör'de denenmedi.
+- **Öneri modu** (`apps/web/lib/editor/suggestions.ts`): yalnız yazı ekleme ve silme izlenir. Biçim, yeni paragraf ve tablo yapısı (satır silme, birleştirme) hemen uygulanır. Tek yerdeki silmede işlem geri alınıp metin yalnızca işaretlenir; böylece tablo ve liste bozulmaz. Dosyaya ve panoya kabul edilmiş hâl yazılır. Hücreler arası silme hücre hücre uygulanır, hücreler birleşmez.
+- **Uzun tablo** (`pagination.ts`): tablonun başlangıcı ekrandaki yerinden değil önceki bloğun bitişinden bulunur; sayfa arası tabloyu çerçevesinin içinde de itebilir.
+- **Hücre yapıştırma** (`table/paste-cells.ts`): prosemirror-tables, alt veya sağ kenarı birleşik hücreleri yapıştırırken hata verir; o durumda hücreler ayrılarak yapıştırılır.

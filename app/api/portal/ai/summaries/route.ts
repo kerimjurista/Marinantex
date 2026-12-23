@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { localDocuments } from '@/lib/dashboard/appwrite-documents';
 import { DOCUMENT_BUCKET, documentPath, externalPath } from '@/lib/dashboard/document-storage';
 import { createAdminClient } from '@/utils/supabase/admin';
+import { HIDDEN_FROM_CLIENT } from '@/lib/portal/document-visibility';
 import { hasRedFlag } from '@/lib/ai/red-flag';
 import { resolveLegalModelWithFallback } from '@/lib/ai/model-provider';
 import { extractRequestIp, writePortalAuditEvent } from '@/lib/portal/audit';
@@ -105,6 +106,7 @@ export async function POST(request: Request) {
       .eq('id', parsed.data.documentId)
       .eq('case_id', parsed.data.caseId)
       .is('deleted_at', null)
+      .not('metadata', 'cs', HIDDEN_FROM_CLIENT)
       .maybeSingle();
 
     if (documentResult.error || !documentResult.data) {

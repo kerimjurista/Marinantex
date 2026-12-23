@@ -7,6 +7,7 @@ import { requireInternalOfficeUser } from '@/lib/office/team-access';
 import { createAdminClient } from '@/utils/supabase/admin';
 import { canAccessCase } from '@/lib/dashboard/access';
 import { logDashboardAudit } from '@/lib/dashboard/audit';
+import { isVisibleToClient } from '@/lib/portal/document-visibility';
 import { validateUdfArchive } from '@/apps/web/lib/editor/udf/validateUdf';
 
 const listQuerySchema = z.object({
@@ -17,6 +18,8 @@ const deleteSchema = z.object({
   caseId: z.string().uuid(),
   documentId: z.string().uuid(),
 });
+
+const visibilitySchema = deleteSchema.extend({ clientVisible: z.boolean() });
 
 /** UDF'nin tanımlı bir MIME türü yok; tarayıcılar farklı değerler gönderir. İçeriği yüklenirken doğrulanır. */
 const UDF_TYPE = 'application/octet-stream';
@@ -55,7 +58,7 @@ export async function GET(request: Request) {
 
   const documentsResult = await admin
     .from('case_documents')
-    .select('id, public_ref_code, file_name, mime_type, file_size, uploaded_by, created_at')
+    .select('id, public_ref_code, file_name, mime_type, file_size, uploaded_by, created_at, metadata')
     .eq('case_id', caseId)
     .is('deleted_at', null)
     .order('created_at', { ascending: false });
@@ -73,6 +76,7 @@ export async function GET(request: Request) {
       fileSize: item.file_size,
       uploadedBy: item.uploaded_by,
       createdAt: item.created_at,
+      clientVisible: isVisibleToClient(item.metadata),
     })),
   });
 }
@@ -84,6 +88,7 @@ const uploadSchema = z.discriminatedUnion('action', [
     fileName: z.string().trim().min(1).max(260),
     mimeType: z.string().max(150),
     size: z.number().int().positive().max(MAX_FILE),
+    clientVisible: z.boolean().optional(),
   }),
   z.object({ action: z.literal('finish'), caseId: z.string().uuid(), documentId: z.string().uuid() }),
 ]);
@@ -198,7 +203,8 @@ export async function POST(request: Request) {
       const entry = form.get('file');
       if (!(entry instanceof File)) return fail('Yüklenecek dosya bulunamadı.');
       file = entry;
-      body = { action: 'prepare', caseId: form.get('caseId'), fileName: file.name, mimeType: file.type, size: file.size };
+      body = { action: 'prepare', caseId: form.get('caseId'), fileName: file.name, mimeType: file.type, size: file.size,
+        clientVisible: form.get('clientVisible') === 'true' };
     } else {
       body = await request.json();
     }
@@ -223,7 +229,9 @@ export async function POST(request: Request) {
   }
   const path = store ? externalPath(caseId, id) : documentPath(caseId, id);
   if (input.action === 'prepare') {
-    const fileName = input.fileName.replace(/[\u0000-\u001f/\\]/g, ' ').trim();
+    // Müvekkil portalı yalnızca açıkça izin verilen yeni belgeleri gösterir.
+    const clientVisible = input.clientVisible === true;
+    const fileName = input.fileName.normalize('NFC').replace(/[\u0000-\u001f/\\]/g, ' ').trim();
     const extension = fileName.includes('.') ? fileName.split('.').pop()?.toLowerCase() : '';
     const udf = extension === 'udf';
     const mimeType = udf ? UDF_TYPE : fileTypes.get(extension || '');
@@ -237,7 +245,7 @@ export async function POST(request: Request) {
       const saved = await admin.from('case_documents').insert({
         case_id: caseId, file_name: fileName, mime_type: mimeType, file_size: file.size,
         content_base64: Buffer.from(await file.arrayBuffer()).toString('base64'),
-        uploaded_by: access.userId, metadata: { extension },
+        uploaded_by: access.userId, metadata: { extension, clientVisible },
       }).select('id, public_ref_code, file_name, mime_type, file_size, uploaded_by, created_at').single();
       if (saved.error || !saved.data) return fail('Belge kaydı tamamlanamadı.', 500);
       return announce(admin, caseId, access.userId, saved.data);
@@ -251,7 +259,7 @@ export async function POST(request: Request) {
     const reservation = await admin.from('case_documents').insert({
       id, case_id: caseId, file_name: fileName, mime_type: mimeType, file_size: input.size,
       storage_path: path, uploaded_by: access.userId, deleted_at: new Date().toISOString(),
-      metadata: { pending: true, office: access.bureauId, extension },
+      metadata: { pending: true, office: access.bureauId, extension, clientVisible },
     });
     if (reservation.error) return fail('Belge için yer ayrılamadı.', 503);
 
@@ -332,6 +340,63 @@ export async function POST(request: Request) {
     .maybeSingle();
   if (insertResult.error || !insertResult.data) return fail('Belge kaydı tamamlanamadı.', 409);
   return announce(admin, caseId, access.userId, insertResult.data);
+}
+
+/** Belgeyi müvekkil portalında açar veya gizler. */
+export async function PATCH(request: Request) {
+  const access = await requireInternalOfficeUser();
+  if (!access.ok) {
+    return Response.json({ error: access.message }, { status: access.status });
+  }
+
+  const parsed = visibilitySchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) {
+    return Response.json({ error: 'Geçersiz görünürlük verisi.' }, { status: 400 });
+  }
+
+  const { caseId, documentId, clientVisible } = parsed.data;
+  const admin = createAdminClient();
+
+  const allowed = await canAccessCase(admin, { caseId, userId: access.userId, role: access.role });
+  if (!allowed) {
+    return Response.json({ error: 'Bu dosyadaki belgeyi değiştirme yetkiniz yok.' }, { status: 403 });
+  }
+
+  const existingResult = await admin
+    .from('case_documents')
+    .select('id, metadata')
+    .eq('id', documentId)
+    .eq('case_id', caseId)
+    .is('deleted_at', null)
+    .maybeSingle();
+
+  if (existingResult.error) {
+    return Response.json({ error: 'Belge görünürlüğü değiştirilemedi.' }, { status: 500 });
+  }
+  if (!existingResult.data) {
+    return Response.json({ error: 'Belge bulunamadı.' }, { status: 404 });
+  }
+
+  const updateResult = await admin
+    .from('case_documents')
+    .update({ metadata: { ...(existingResult.data.metadata as Record<string, unknown> | null), clientVisible } })
+    .eq('id', documentId)
+    .eq('case_id', caseId)
+    .is('deleted_at', null);
+
+  if (updateResult.error) {
+    return Response.json({ error: 'Belge görünürlüğü değiştirilemedi.' }, { status: 500 });
+  }
+
+  await logDashboardAudit(admin, {
+    actorUserId: access.userId,
+    action: clientVisible ? 'case_document_shown_to_client' : 'case_document_hidden_from_client',
+    entityType: 'case_document',
+    entityId: documentId,
+    metadata: { caseId },
+  });
+
+  return Response.json({ clientVisible });
 }
 
 export async function DELETE(request: Request) {

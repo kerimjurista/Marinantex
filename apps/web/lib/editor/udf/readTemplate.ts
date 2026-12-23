@@ -1,5 +1,5 @@
 import { normalizeFontFamily } from "./font-normalization";
-import { hasParenthesis, listLayout, numberTypeStyle, pickListAttrs } from "./listFormat";
+import { hasParenthesis, levelNumberType, listLayout, numberTypeStyle, pickListAttrs } from "./listFormat";
 import { listNumber } from "./mapEditorToDocModel";
 import type {
   BlockNode,
@@ -10,10 +10,13 @@ import type {
   InlineNode,
   InlineStyle,
   ParagraphNode,
+  TableCellNode,
+  TableRowNode,
   UdfListItem,
   UdfPagePart,
 } from "./types";
 import { readImagePixels } from "./imageSize";
+import { ALL_EDGES, readEdges } from "./tableLayout";
 import { isTabStops, javaColorToHex, ptToPx } from "./units";
 import { DEFAULT_FONT_SIZE_PT } from "./xmlBuilder";
 import { childrenByName, firstChild, type XmlNode } from "./xmlParser";
@@ -42,6 +45,76 @@ function imageMime(base64: string): ImageNode["mime"] | null {
 
 function numberMarker(value: number, numberType: string): string {
   return listNumber(value, numberTypeStyle(numberType)) + (hasParenthesis(numberType) ? ")" : ".");
+}
+
+/** UYAP'ın kenar numaraları: 1 üst, 2 sağ, 4 alt, 8 sol. Tablonun kenarlığı geçerliyse `undefined`. */
+function cellEdges(attrs: Record<string, string>): string | undefined {
+  if (/none/i.test(attrs.border ?? "")) return "";
+  const mask = toNumber(attrs.borderSpec);
+  if (mask === undefined || mask < 0 || mask > 15) return undefined;
+  return [...ALL_EDGES].filter((_, bit) => mask & (1 << bit)).join("");
+}
+
+/**
+ * UYAP birleştirilmiş hücreyi satıra daha az hücre yazarak gösterir; o satırın
+ * kendi genişlikleri olabilir. Bütün satırların sınırları ortak sütunlara çevrilir.
+ */
+function tableGrid(table: XmlNode, rows: XmlNode[], cells: XmlNode[][]): { widths?: number[]; colSpans: number[][] } {
+  const read = (raw: string | undefined, count: number): number[] | null => {
+    const widths = (raw ?? "").split(",").map(Number);
+    return widths.length === count && widths.every((width) => width > 0) ? widths : null;
+  };
+  const columnCount = Math.max(1, ...cells.map((row) => row.length));
+  const main = read(table.attrs.columnSpans, columnCount);
+  const own = rows.map((row, index) => read(row.attrs.columnSpans, cells[index]?.length ?? 0));
+  if (!own.some(Boolean)) {
+    return {
+      ...(main ? { widths: toPx(main) } : {}),
+      colSpans: cells.map((row) => row.map((_, index) => (index === row.length - 1 ? columnCount - row.length + 1 : 1))),
+    };
+  }
+  const shares = cells.map((row, index) => own[index] ?? (row.length === columnCount ? main : null) ?? row.map(() => 1));
+  const ends = shares.map((widths) => {
+    const total = widths.reduce((sum, width) => sum + width, 0);
+    let sum = 0;
+    return widths.map((width) => (sum += width) / total);
+  });
+  // Yüzde birden yakın sınırlar aynı sütun çizgisidir.
+  const lines = ends.flat().sort((a, b) => a - b).filter((line, index, all) => index === 0 || line - (all[index - 1] ?? 0) > 0.01);
+  const lineAt = (end: number) => lines.reduce((best, line, index) => (Math.abs(line - end) < Math.abs((lines[best] ?? 0) - end) ? index : best), 0);
+  return {
+    widths: toPx(lines.map((line, index) => line - (lines[index - 1] ?? 0))),
+    colSpans: ends.map((row) => row.map((end, index) => Math.max(1, lineAt(end) - (index ? lineAt(row[index - 1] ?? 0) : -1)))),
+  };
+}
+
+function toPx(widths: number[]): number[] {
+  const total = widths.reduce((sum, width) => sum + width, 0);
+  return widths.map((width) => Math.round((width / total) * CONTENT_WIDTH_PX));
+}
+
+/** Alt alta birleşen hücre UYAP'ta, arasındaki çizgi kaldırılmış boş hücrelerdir; editörde yine tek hücre olur. */
+function joinSplitCells(rows: TableRowNode[]) {
+  const open = new Map<number, TableCellNode>();
+  for (const row of rows) {
+    let column = 0;
+    row.cells = row.cells.filter((cell) => {
+      const start = column;
+      column += cell.colSpan;
+      const above = open.get(start);
+      const empty = cell.paragraphs.every((paragraph) => !paragraph.inlines.length);
+      const joins = above && empty && above.colSpan === cell.colSpan && above.background === cell.background && above.edges?.includes("l") && above.edges.includes("r") && !above.edges.includes("b") && cell.edges?.includes("l") && cell.edges.includes("r") && !cell.edges.includes("t");
+      if (!joins) {
+        for (let index = start; index < column; index += 1) open.delete(index);
+        open.set(start, cell);
+        return true;
+      }
+      above.rowSpan += 1;
+      if (cell.edges?.includes("b")) above.edges += "b";
+      return false;
+    });
+  }
+  for (const cell of rows.flatMap((row) => row.cells)) if (cell.rowSpan > 1 && readEdges(cell.edges) === ALL_EDGES) delete cell.edges;
 }
 
 class TemplateReader {
@@ -115,8 +188,9 @@ class TemplateReader {
   private listMarker(paragraph: XmlNode): { marker: string; list?: UdfListItem } {
     const { attrs } = paragraph;
     const level = Math.max(1, toNumber(attrs.ListLevel) ?? 1);
+    const nested = level > 1 ? { level } : {};
     if (attrs.Bulleted === "true") {
-      return { marker: "• ", ...(level === 1 ? { list: { kind: "bullet", value: 1, attrs: pickListAttrs(attrs) } } : {}) };
+      return { marker: "• ", list: { kind: "bullet", value: 1, attrs: pickListAttrs(attrs), ...nested } };
     }
     if (attrs.Numbered !== "true") return { marker: "" };
     const counter = this.counters.get(attrs.ListId ?? "") ?? [];
@@ -124,21 +198,19 @@ class TemplateReader {
     counter.length = level;
     const value = (counter[level - 1] ?? 0) + 1;
     counter[level - 1] = value;
-    const marker = `${numberMarker(value, attrs.NumberType ?? "")} `;
-    if (level === 1) return { marker, list: { kind: "number", value, attrs: pickListAttrs(attrs) } };
-    this.warnings.add("Alt maddelerin numaraları düz metne çevrildi. Madde ekleyince kendiliğinden değişmez.");
-    return { marker };
+    const NumberType = levelNumberType(attrs, level);
+    return {
+      marker: `${numberMarker(value, NumberType)} `,
+      list: { kind: "number", value, attrs: pickListAttrs(level > 1 ? { ...attrs, NumberType } : attrs), ...nested },
+    };
   }
 
-  private inPagePart = false;
-
-  /** Bir UDF paragrafı, içinde görsel varsa birden fazla bölüme ayrılır. */
-  paragraph(node: XmlNode): Array<ParagraphNode | ImageNode> {
+  /** Yalnız görsel olan paragraf görsel bölümü olur; yazının yanındaki ve hücredeki görsel satırda kalır. */
+  paragraph(node: XmlNode, inCell = false): Array<ParagraphNode | ImageNode> {
     const { attrs } = node;
     const alignment = ALIGNMENTS[toNumber(attrs.Alignment) ?? 0] ?? "left";
     const blocks: Array<ParagraphNode | ImageNode> = [];
     let inlines: InlineNode[] = [];
-    let hasImage = false;
     const { marker, list } = this.listMarker(node);
     let pendingList = list;
 
@@ -151,14 +223,18 @@ class TemplateReader {
     };
     const flush = () => {
       if (inlines[inlines.length - 1]?.kind === "lineBreak") inlines.pop();
-      if (inlines.length || !hasImage) {
+      const images = inlines.filter((inline) => inline.kind === "image");
+      const onlyImages = images.length > 0 && inlines.every((inline) => inline.kind === "image" || (inline.kind === "text" && !inline.text.trim()));
+      if (onlyImages && !inCell) {
+        blocks.push(...images.map((image) => ({ ...image, alignment })));
+      } else {
         const spacing = toNumber(attrs.LineSpacing);
         const hanging = positivePx(attrs.Hanging) ?? 0;
         const first = (positivePx(attrs.FirstLineIndent) ?? 0) - hanging;
         const left = (positivePx(attrs.LeftIndent) ?? 0) + hanging;
         const layout = {
           indentLeft: left || undefined,
-          indentRight: this.inPagePart ? positivePx(attrs.RightIndent) : undefined,
+          indentRight: positivePx(attrs.RightIndent),
           firstLineIndent: Math.round(first * 100) / 100 || undefined,
           ...(marker ? listLayout(pickListAttrs(attrs)) : {}),
           tabStops: isTabStops(attrs.TabSet) ? attrs.TabSet : undefined,
@@ -180,9 +256,6 @@ class TemplateReader {
       inlines = [];
     };
 
-    if (!this.inPagePart && (toNumber(attrs.RightIndent) ?? 0) > 5) {
-      this.warnings.add("Sağ girinti gösterilemiyor.");
-    }
     if (marker) {
       addText(marker, this.inlineStyle(node, node.children[0] ?? node));
     }
@@ -193,15 +266,12 @@ class TemplateReader {
         const base64 = (run.attrs.imageData ?? "").replaceAll(/\s+/g, "");
         const mime = imageMime(base64);
         if (mime && /^[a-z0-9+/=]+$/i.test(base64)) {
-          if (inlines.length) flush();
-          hasImage = true;
           // Boyut yazılmamışsa UYAP Editör görselin her pikselini bir punto sayar.
           const pixels = readImagePixels({ mime, base64 });
           const widthPt = toNumber(run.attrs.width) ?? pixels?.width;
           const heightPt = toNumber(run.attrs.height) ?? pixels?.height;
-          blocks.push({
+          inlines.push({
             kind: "image",
-            alignment,
             mime,
             base64,
             ...(widthPt && heightPt ? { widthPt, heightPt } : {}),
@@ -219,12 +289,6 @@ class TemplateReader {
       addText(this.slice(run), this.inlineStyle(node, run));
     }
     flush();
-    const hasText = blocks.some(
-      (block) => block.kind === "paragraph" && block.inlines.some((inline) => inline.kind === "text" && inline.text.trim()),
-    );
-    if (hasImage && hasText) {
-      this.warnings.add("Yazıyla aynı satırdaki görseller ayrı satıra alındı. Örneğin e-imza işaretlerinin yeri değişebilir.");
-    }
     return blocks;
   }
 
@@ -237,42 +301,46 @@ class TemplateReader {
       return this.blocks(onlyCell);
     }
 
-    const rows = rowNodes.map((cells) => ({
-      kind: "tableRow" as const,
-      cells: cells.map((cell) => {
-        const paragraphs = this.blocks(cell).flatMap((block) => {
-          if (block.kind === "paragraph") return [block];
-          if (block.kind === "table") {
-            this.warnings.add("İç içe tablo düz metne çevrildi.");
-            return block.rows.flatMap((inner) => inner.cells.flatMap((item) => item.paragraphs));
-          }
-          this.warnings.add("Tablo hücresindeki görsel gösterilemedi.");
-          return [];
-        });
-        return {
-          kind: "tableCell" as const,
-          colSpan: 1,
-          rowSpan: 1,
-          paragraphs: paragraphs.length ? paragraphs : [this.emptyParagraph()],
-        };
-      }),
-    }));
-    // UYAP birleştirilmiş hücreyi, satırda daha az hücre yazarak gösterir.
-    const columnCount = Math.max(1, ...rows.map((row) => row.cells.length));
-    for (const row of rows) {
-      const last = row.cells[row.cells.length - 1];
-      if (last) last.colSpan += columnCount - row.cells.length;
-    }
-    const spans = (node.attrs.columnSpans ?? "").split(",").map(Number);
-    const total = spans.reduce((sum, value) => sum + value, 0);
-    const usable = spans.length === columnCount && spans.every((value) => value > 0);
+    const rowElements = childrenByName(node, "row");
+    const grid = tableGrid(node, rowElements, rowNodes);
+    const tableBorder = node.attrs.border ?? "";
+    const rows = rowNodes.map((cells, rowIndex): TableRowNode => {
+      const height = positivePx(rowElements[rowIndex]?.attrs.height_min) ?? positivePx(rowElements[rowIndex]?.attrs.height);
+      return {
+        kind: "tableRow",
+        ...(height ? { height: Math.round(height) } : {}),
+        cells: cells.map((cell, cellIndex): TableCellNode => {
+          const paragraphs = this.blocks(cell, true).flatMap((block) => {
+            if (block.kind === "paragraph") return [block];
+            if (block.kind === "table") {
+              this.warnings.add("İç içe tablo düz metne çevrildi.");
+              return block.rows.flatMap((inner) => inner.cells.flatMap((item) => item.paragraphs));
+            }
+            return [];
+          });
+          const background = javaColorToHex(cell.attrs.fillColor);
+          const outer = /outer/i.test(tableBorder)
+            ? [rowIndex === 0 && "t", cellIndex === cells.length - 1 && "r", rowIndex === rowNodes.length - 1 && "b", cellIndex === 0 && "l"].filter(Boolean).join("")
+            : undefined;
+          const edges = cellEdges(cell.attrs) ?? outer;
+          return {
+            kind: "tableCell",
+            colSpan: grid.colSpans[rowIndex]?.[cellIndex] ?? 1,
+            rowSpan: 1,
+            paragraphs: paragraphs.length ? paragraphs : [this.emptyParagraph()],
+            ...(background && background !== "#ffffff" ? { background } : {}),
+            ...(cell.attrs.align === "vcenter" ? { verticalAlign: "middle" as const } : cell.attrs.align === "bottom" ? { verticalAlign: "bottom" as const } : {}),
+            ...(edges === undefined ? {} : { edges }),
+          };
+        }),
+      };
+    });
+    joinSplitCells(rows);
     return [{
       kind: "table",
-      border: /none/i.test(node.attrs.border ?? "") ? "none" : "single",
+      border: /none/i.test(tableBorder) ? "none" : "single",
       rows,
-      ...(usable
-        ? { columnWidths: spans.map((value) => Math.round((value / total) * CONTENT_WIDTH_PX)) }
-        : {}),
+      ...(grid.widths ? { columnWidths: grid.widths } : {}),
     }];
   }
 
@@ -280,9 +348,9 @@ class TemplateReader {
     return { kind: "paragraph", alignment: "left", inlines: [], preserveEmpty: true, sourceNodeType: "paragraph" };
   }
 
-  blocks(parent: XmlNode): BlockNode[] {
+  blocks(parent: XmlNode, inCell = false): BlockNode[] {
     return parent.children.flatMap((node): BlockNode[] => {
-      if (node.name === "paragraph") return this.paragraph(node);
+      if (node.name === "paragraph") return this.paragraph(node, inCell);
       if (node.name === "table") return node.children.length ? this.table(node) : [];
       if (node.name === "header" || node.name === "footer") return [];
       if (node.name === "page-break") {
@@ -302,9 +370,7 @@ class TemplateReader {
   pagePart(elements: XmlNode, name: "header" | "footer"): UdfPagePart | undefined {
     const node = firstChild(elements, name);
     if (!node) return undefined;
-    this.inPagePart = true;
     const blocks = this.blocks(node);
-    this.inPagePart = false;
     return { attrs: node.attrs, blocks };
   }
 

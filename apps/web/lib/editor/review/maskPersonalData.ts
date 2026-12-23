@@ -47,10 +47,15 @@ function findRanges(text: string, { kinds, words }: MaskOptions): Range[] {
       if (value.trim() && accept(value)) ranges.push({ kind, start, end: start + value.length });
     }
   };
-  const labelled = /t\.?\s?c\.?|kimlik/.test(lower);
+  const labelled = /(?<!\p{L})t\.?\s?c\.?|k[iı]ml[iı]k/u.test(lower);
   for (const kind of kinds) {
-    if (kind === "tc") add(kind, /(?<!\d)[1-9]\d{10}(?!\d)/g, text, (value) => labelled || isValidTcNumber(value));
-    if (kind === "taxNumber") add(kind, /(?:vergi[^\d\n]{0,40}|vkn[^\d\n]{0,10})(\d{10})(?!\d)/g, lower);
+    if (kind === "tc") {
+      add(kind, /(?<!\d)[1-9]\d{10}(?!\d)/g, text, (value) => labelled || isValidTcNumber(value));
+      // Boşluklu yazım: etiketin hemen ardındaysa veya denetim basamakları tutuyorsa gizlenir.
+      add(kind, /(?:(?<!\p{L})t\.?\s?c\.?|k[iı]ml[iı]k)[^\d\n]{0,40}([1-9](?:[ .-]?\d){10})(?!\d)/gu, lower);
+      add(kind, /(?<!\d)[1-9](?: ?\d){10}(?!\d)/g, text, (value) => isValidTcNumber(value.replaceAll(" ", "")));
+    }
+    if (kind === "taxNumber") add(kind, /(?:verg[iı][^\d\n]{0,40}|(?<!\p{L})v\.?\s?k\.?\s?n\.?[^\d\n]{0,10})(\d(?:[ .-]?\d){9})(?!\d)/gu, lower);
     if (kind === "iban") add(kind, IBAN_PATTERN);
     if (kind === "phone") add(kind, PHONE);
     if (kind === "email") add(kind, EMAIL);
@@ -116,7 +121,7 @@ export function maskPersonalData(source: JSONContent, options: MaskOptions): Mas
   let hasImages = false;
 
   const visit = (node: JSONContent) => {
-    if (node.type === "image") hasImages = true;
+    if (node.type === "image" || node.type === "inlineImage") hasImages = true;
     // Metnin düğüm özelliğinde durduğu öğeler: dipnot, alan ve madde atfı.
     for (const key of ["content", "value", "text", "label"]) {
       const raw: unknown = node.attrs?.[key];
@@ -146,7 +151,7 @@ export function maskPersonalData(source: JSONContent, options: MaskOptions): Mas
     const replaced = typeof live === "string" && (!part || live !== page?.[key]);
     if (part) {
       maskBlocks(part.blocks, options, replaced ? undefined : counts);
-      hasImages ||= part.blocks.some((block) => block.kind === "image");
+      hasImages ||= (part.blocks.some((block) => block.kind === "image") || blockParagraphs(part.blocks).some((item) => item.inlines.some((inline) => inline.kind === "image")));
     }
     // Düz metin karşılığı iki yerde durur; ikisi aynı kalmazsa antetin biçimi kaybolur.
     if (page?.[key]) page[key] = maskText(page[key], options);

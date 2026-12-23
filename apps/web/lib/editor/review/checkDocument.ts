@@ -10,6 +10,10 @@ export interface DocumentIssue {
 const BLANK = /\{\{[^}]*\}\}|\.{4,}|…{2,}|_{3,}|\[\s*(?:\.{2,}|…+)?\s*\]|(?<![\p{L}\d])X{3,}(?![\p{L}\d])/u;
 const CASE_NUMBER = /(?<!\d)(?:19|20)\d{2}\s*\/\s*\d+/;
 const DATE = /(?<!\d)(\d{1,2})[./](\d{1,2})[./]((?:19|20)\d{2})(?!\d)/g;
+const MONTHS = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
+const MONTH_NAMES = MONTHS.map((month) => month.toLocaleUpperCase("tr"));
+/** "12 Mart 2026"; büyük harfe çevrilmiş metinde aranır. */
+const WRITTEN_DATE = new RegExp(`(?<!\\d)(\\d{1,2})\\s+(${MONTH_NAMES.join("|")})\\s+((?:19|20)\\d{2})(?!\\d)`, "g");
 const COURT = /(MAHKEMESİ|HÂKİMLİĞİ|HAKİMLİĞİ|BAŞKANLIĞI|MÜDÜRLÜĞÜ|SAVCILIĞI)['’]?N[EA](?!\p{L})/u;
 const ATTACHMENT = /(?<![\p{L}\d])EK\s*[-:.]?\s*(\d{1,2})(?![\d/.]\d)(?!\d)/gu;
 const ATTACHMENT_HEADING = /^\s*(?:EKLER|EKLERİ|EK LİSTESİ|EKİ|EK)\s*:?\s*/u;
@@ -71,13 +75,19 @@ export function checkDocument(model: DocModel): DocumentIssue[] {
     issues.push({ code: "CASE_NUMBER", message: "Belgede esas numarası yok. Yeni açılacak bir davaysa sorun değildir." });
   }
 
-  const dates = [...text.matchAll(DATE)];
-  const invalid = dates.filter(([, day, month, year]) => {
-    const date = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
-    return date.getUTCMonth() !== Number(month) - 1 || date.getUTCDate() !== Number(day);
+  const dates = [
+    ...[...text.matchAll(DATE)].map(([label, day, month, year]) => ({ label, day: Number(day), month: Number(month) - 1, year: Number(year) })),
+    ...[...upper.join("\n").matchAll(WRITTEN_DATE)].map(([, day, name, year]) => {
+      const month = MONTH_NAMES.indexOf(name ?? "");
+      return { label: `${day} ${MONTHS[month]} ${year}`, day: Number(day), month, year: Number(year) };
+    }),
+  ];
+  const invalid = dates.filter(({ day, month, year }) => {
+    const date = new Date(Date.UTC(year, month, day));
+    return date.getUTCMonth() !== month || date.getUTCDate() !== day;
   });
   if (invalid.length) {
-    issues.push({ code: "DATE_INVALID", message: `Takvimde olmayan tarih: ${[...new Set(invalid.map(([date]) => date))].join(", ")}.` });
+    issues.push({ code: "DATE_INVALID", message: `Takvimde olmayan tarih: ${[...new Set(invalid.map(({ label }) => label))].join(", ")}.` });
   }
   if (petition && !dates.length) issues.push({ code: "DATE_MISSING", message: "Belgede tarih yok." });
 

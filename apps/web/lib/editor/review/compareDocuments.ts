@@ -58,8 +58,9 @@ function diffLists(before: string[], after: string[]): Step[] {
   return [...same(before.slice(0, head)), ...middle, ...same(before.slice(before.length - tail))];
 }
 
-function compareWords(before: string, after: string): { parts: DiffPart[]; similarity: number } {
-  const words = (value: string) => value.match(/\s+|[^\s]+/g) ?? [];
+/** \uE000-\uF8FF arası, metinde yazı dışı öğelerin yerini tutar; yanındaki sözcükten ayrı karşılaştırılır. */
+export function compareWords(before: string, after: string): { parts: DiffPart[]; similarity: number } {
+  const words = (value: string) => value.match(/\s+|[\uE000-\uF8FF]|[^\s\uE000-\uF8FF]+/g) ?? [];
   const parts: DiffPart[] = [];
   let shared = 0;
   for (const step of diffLists(words(before), words(after))) {

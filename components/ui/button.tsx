@@ -68,9 +68,9 @@ function normalizeButtonChildren(node: React.ReactNode): React.ReactNode {
 
 const variantClasses: Record<ButtonVariant, string> = {
   default:
-    'border border-transparent bg-[linear-gradient(140deg,color-mix(in_srgb,var(--primary),white_8%),var(--primary))] text-white shadow-[var(--shadow-elev-1)] hover:-translate-y-px hover:brightness-110 hover:shadow-[var(--shadow-elev-2)] active:translate-y-0 active:brightness-105',
+    'border border-transparent bg-[linear-gradient(140deg,color-mix(in_srgb,var(--primary),white_8%),var(--primary))] text-[var(--on-primary,#fff)] shadow-[var(--shadow-elev-1)] hover:-translate-y-px hover:brightness-110 hover:shadow-[var(--shadow-elev-2)] active:translate-y-0 active:brightness-105',
   accent:
-    'border border-transparent bg-[linear-gradient(140deg,color-mix(in_srgb,var(--accent),white_12%),var(--accent))] text-white shadow-[var(--shadow-elev-1)] hover:-translate-y-px hover:brightness-110 hover:shadow-[var(--shadow-elev-2)] active:translate-y-0 active:brightness-105',
+    'border border-transparent bg-[linear-gradient(140deg,color-mix(in_srgb,var(--accent),white_12%),var(--accent))] text-[var(--on-primary,#fff)] shadow-[var(--shadow-elev-1)] hover:-translate-y-px hover:brightness-110 hover:shadow-[var(--shadow-elev-2)] active:translate-y-0 active:brightness-105',
   outline:
     'border border-[var(--main-border,var(--border))] bg-[color-mix(in_srgb,var(--main-surface-3,var(--surface)),transparent_6%)] text-[var(--main-text,var(--text))] shadow-[var(--shadow-elev-0)] hover:border-[color-mix(in_srgb,var(--primary),var(--main-border,var(--border))_56%)] hover:bg-[color-mix(in_srgb,var(--main-surface-2,var(--surface)),var(--primary)_8%)]',
   ghost:

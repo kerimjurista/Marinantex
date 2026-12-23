@@ -1,4 +1,4 @@
-import { system, writingInstructions, type WritingTask } from './context';
+import { passageSystem, system, writingInstructions, type WritingTask } from './context';
 export type Health = {
   provider: string;
   enabled: boolean;
@@ -66,6 +66,8 @@ function delay(value: string | null) {
   );
   return duration || Math.max(0, Date.parse(value) - Date.now()) || 0;
 }
+/** Cloudflare'in günlük ücretsiz hakkı 00.00 UTC'de (Türkiye'de 03.00) yenilenir. */
+const untilUtcMidnight = () => 86400000 - (Date.now() % 86400000);
 async function* events(response: Response, stream: boolean) {
   if (!stream || response.headers.get('content-type')?.includes('application/json')) {
     yield await response.json();
@@ -109,7 +111,9 @@ export async function generate(
       ? ` Önceki cevap yaklaşık ${previousWords} kelimeydi. Kaynağın kapsamı elveriyorsa ${Math.min(2100, Math.max(800, Math.ceil(previousWords * 1.8)))} kelimelik ayrıntılı bir inceleme hedefle. Belge özetle modu yerine son genişletme isteğini uygula. Önceki özeti yeniden ifade etmekle yetinme. Belgenin her ana bölümünü ayrı başlıkta işle. Her bölüm için önce metindeki bilgiyi, ardından bunun nasıl uygulanacağını ve varsa istisnayı ayrı paragraflarda açıkla. Sayısal örneklerde ara adımları ve sınır durumlarını göster. Yorumları belgedeki olgulardan ayır. Metinde bulunmayan olay veya kural ekleme. Açık bir biçim veya uzunluk isteği varsa öncelik ondadır.`
       : '';
   const instructions =
-    task === 'normal'
+    task === 'passage'
+      ? passageSystem()
+      : task === 'normal'
       ? system
       : system +
         ' ' +
@@ -117,24 +121,34 @@ export async function generate(
         expansion +
         ' Kullanıcının istediği uzunluk ve biçim önceliklidir. Kaynak kısaysa zorla uzatma. Bilgi uydurma, tekrar yapma. Belge varsa yalnızca ona dayan. Konu belliyse soru isteme, kapanış daveti ekleme.';
   const long = ['summary', 'petition', 'objection', 'response', 'chronology', 'parties', 'evidence'];
-  const outputLimit = task === 'expand' ? 6500 : long.includes(task) || (task === 'risk' && document) ? 4500 : 3000;
+  // Editör düzeltmesinde sınıra modelin düşünme adımları da girer.
+  const outputLimit = task === 'passage' ? 8000 : task === 'expand' ? 6500 : long.includes(task) || (task === 'risk' && document) ? 4500 : 3000;
   const out: Result = { state: 'failed', answer: '', fallbacks: 0, reason: 'unavailable' };
   const start = Date.now();
   const list = providers();
   let attempts = 0;
-  const candidates = (process.env.AI_FALLBACK_ENABLED === 'false' ? list.slice(0, 1) : list).filter((p) => {
+  // Editördeki metin yalnız Cloudflare'e gider: içeriği eğitimde kullanmaz ve saklamaz. Google'a yedek olarak da gönderilmez.
+  const passage = task === 'passage';
+  const allowed = passage
+    ? list.filter((p) => p.id === 'cloudflare')
+    : process.env.AI_FALLBACK_ENABLED === 'false' ? list.slice(0, 1) : list;
+  const candidates = allowed.filter((p) => {
     const h = health.find((v) => v.provider === p.id);
     return p.ready && h?.enabled && (!(Date.parse(h.cooldown || '') > start) || h.reason === 'timeout');
   });
   // UI requests pass null when the user opts out. Never forward attachments or history.
   const allowBackup = !document && !!backupQuestion?.trim() && process.env.AI_FALLBACK_ENABLED !== 'false';
-  if (!allowBackup) {
+  if (passage && !candidates.length) {
+    const cause = health.find((h) => h.provider === 'cloudflare')?.reason;
+    if (cause === 'daily' || cause === 'rate') out.reason = cause;
+  }
+  if (!allowBackup && !passage) {
     candidates.splice(0, candidates.length, ...candidates.filter((p) => p.id === 'gemini'));
   }
   let retried = false;
   for (const [index, p] of candidates.entries()) {
     // A lost SSE tail leaves an unusable half-summary. Validate the complete response before displaying it.
-    const atomic = !!p.worker || (p.id === 'gemini' && (document || task !== 'normal'));
+    const atomic = passage || !!p.worker || (p.id === 'gemini' && (document || task !== 'normal'));
     const stream = !atomic && process.env.AI_STREAMING_ENABLED !== 'false';
     if (signal.aborted || Date.now() - start > 47000) break;
     out.provider = p.id;
@@ -195,6 +209,7 @@ export async function generate(
                     { role: 'user', content: backupQuestion || prompt },
                   ],
                   max_tokens: outputLimit,
+                  ...(passage ? { temperature: 0.15 } : {}),
                 },
           ),
         },
@@ -214,7 +229,7 @@ export async function generate(
         retryAfter = Math.max(delay(response.headers.get('retry-after')), reset);
         cool =
           retryAfter ||
-          (quota ? (daily ? 86400000 : 60000) : [401, 403, 404].includes(response.status) ? 300000 : 20000);
+          (quota ? (daily ? (google ? 86400000 : untilUtcMidnight()) : 60000) : [401, 403, 404].includes(response.status) ? 300000 : 20000);
         throw Error();
       }
       out.reason = 'invalid';
@@ -235,7 +250,7 @@ export async function generate(
         }
         if (chunk.error) throw Error();
         if (atomic && reason && !['STOP', 'stop'].includes(reason)) {
-          out.reason = reason === 'MAX_TOKENS' ? 'length' : 'incomplete';
+          out.reason = ['MAX_TOKENS', 'length'].includes(reason) ? 'length' : 'incomplete';
           terminal = true;
           throw Error();
         }

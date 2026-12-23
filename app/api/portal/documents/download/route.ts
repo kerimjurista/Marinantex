@@ -1,6 +1,7 @@
 import { documentDownload } from '@/lib/dashboard/document-storage';
 import { z } from 'zod';
 import { createAdminClient } from '@/utils/supabase/admin';
+import { HIDDEN_FROM_CLIENT } from '@/lib/portal/document-visibility';
 import { extractRequestIp, writePortalAuditEvent } from '@/lib/portal/audit';
 import { requirePortalClientAccess, resolvePortalCaseAccess } from '@/lib/portal/access';
 import { verifyPortalSignedDownloadToken } from '@/lib/portal/signed-link';
@@ -51,6 +52,7 @@ export async function GET(request: Request) {
     .eq('id', verified.payload.documentId)
     .eq('case_id', verified.payload.caseId)
     .is('deleted_at', null)
+    .not('metadata', 'cs', HIDDEN_FROM_CLIENT)
     .maybeSingle();
 
   if (documentResult.error || !documentResult.data) {

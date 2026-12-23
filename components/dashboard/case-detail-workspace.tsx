@@ -4,6 +4,7 @@ import { createClient } from '@/utils/supabase/client';
 import { uploadDocumentParts, DOCUMENT_BUCKET, MAX_FILE } from '@/lib/dashboard/document-parts';
 import { DocumentToolLink } from '@/lib/arac-sihirbazi/ui/document-tool-link';
 import { BulkUploadDialog } from '@/components/tools/udf/bulk-upload-dialog';
+import { UyapImportDialog } from '@/components/tools/udf/uyap-import-dialog';
 import {OfficeFile,NewCaseDocument,type OfficeFields} from './office-file';
 import {OfficeCaseActions} from './office-case-actions';
 import { displayPortalText } from '@/lib/portal/display-text';
@@ -68,6 +69,7 @@ type CaseDocument = {
   fileSize: number;
   uploadedBy: string | null;
   createdAt: string;
+  clientVisible: boolean;
 };
 
 type TimelineEvent = {
@@ -102,6 +104,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
   const [uploadAction, setUploadAction] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [bulkUpload, setBulkUpload] = useState(false);
+  const [uyapImport, setUyapImport] = useState(false);
 
   const [timelineType, setTimelineType] = useState<TimelineEvent['eventType']>('note');
   const [timelineTitle, setTimelineTitle] = useState('');
@@ -297,6 +300,31 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
       setUploadAction('Belge yükleme sırasında ağ hatası oluştu.');return false;
     } finally {
       setIsUploading(false);
+    }
+  }
+
+  const [visibilityBusy, setVisibilityBusy] = useState<string | null>(null);
+  async function setClientVisible(item: CaseDocument) {
+    setUploadAction(null);
+    setVisibilityBusy(item.id);
+    const clientVisible = !item.clientVisible;
+    try {
+      const response = await fetch('/api/dashboard/cases/documents', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ caseId, documentId: item.id, clientVisible }),
+      });
+      const payload = (await response.json()) as { error?: string };
+      if (!response.ok) {
+        setUploadAction(payload.error ?? 'Belge görünürlüğü değiştirilemedi.');
+        return;
+      }
+      setUploadAction(`“${item.fileName}” ${clientVisible ? 'müvekkile açıldı.' : 'müvekkilden gizlendi.'}`);
+      await refetchDocuments();
+    } catch {
+      setUploadAction('Belge görünürlüğü değiştirilirken ağ hatası oluştu.');
+    } finally {
+      setVisibilityBusy(null);
     }
   }
 
@@ -507,7 +535,18 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
               <p className="text-xs text-slate-500">PDF, DOCX, UDF, XLSX, JPG veya PNG · En fazla 20 MB</p>
               <Button type="button" size="sm" variant="outline" onClick={() => setBulkUpload(true)}>
                 Birden çok belge ekle
+              </Button>{' '}
+              <Button type="button" size="sm" variant="outline" disabled={!data} onClick={() => setUyapImport(true)}>
+                UYAP’tan evrak al
               </Button>
+              {uyapImport && data && (
+                <UyapImportDialog
+                  caseId={caseId}
+                  caseTitle={data.case.title}
+                  close={() => setUyapImport(false)}
+                  onUploaded={() => void Promise.all([refetchDocuments(), refetchTimeline()])}
+                />
+              )}
               {bulkUpload && (
                 <BulkUploadDialog
                   caseId={caseId}
@@ -529,6 +568,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
               </div>
             </CardHeader>
             <CardContent>
+              <p className="mb-3 text-xs text-slate-600">Yeni belgeyi müvekkil görmez. Görmesini istediğiniz belgeyi “Müvekkile aç” ile açın.</p>
               {documentsLoading ? (
                 <div className="space-y-2">
                   <Skeleton className="h-14 w-full" />
@@ -547,8 +587,15 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
                           <p className="text-sm font-medium text-slate-900">{item.fileName}</p>
                           <p className="text-xs text-slate-600">{item.publicRefCode} · {item.mimeType}</p>
                           <p className="text-xs text-slate-500" suppressHydrationWarning>{formatDateTR(item.createdAt)}</p>
+                          <p className="text-xs font-medium text-slate-700">
+                            {item.clientVisible ? 'Müvekkil portalında görünür' : 'Yalnızca büro görür'}
+                          </p>
                         </div>
                         <div className="flex flex-wrap gap-2">
+                          <Button type="button" size="sm" variant="outline" disabled={visibilityBusy === item.id} onClick={() => void setClientVisible(item)}>
+                            {item.clientVisible ? 'Müvekkilden gizle' : 'Müvekkile aç'}
+                            <span className="sr-only">: {item.fileName}</span>
+                          </Button>
                           <a
                             href={openInNoblerai(caseId, item.id)}
                             className="inline-flex h-9 items-center justify-center rounded-md border border-border bg-white px-3 text-xs font-medium text-slate-700 hover:bg-muted"

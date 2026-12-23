@@ -1,4 +1,5 @@
 import { localDocuments } from './appwrite-documents';
+import { attachmentHeader } from '@/lib/portal/document-visibility';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 export const DOCUMENT_BUCKET = 'case-documents-private-v1';
@@ -55,7 +56,7 @@ export async function documentDownload(admin: SupabaseClient, caseId: string, ro
       const file = await store.read(row.id, Number(row.file_size));
       return new Response(file.stream(), { headers: {
         'Content-Type': row.mime_type || 'application/octet-stream',
-        'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(row.file_name).replace(/'/g, '%27'),
+        'Content-Disposition': attachmentHeader(row.file_name),
         'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff',
       } });
     } catch {
@@ -82,7 +83,7 @@ export async function documentDownload(admin: SupabaseClient, caseId: string, ro
     headers: {
       'Content-Type': row.mime_type || 'application/octet-stream',
       'Content-Length': String(bytes.length),
-      'Content-Disposition': 'attachment; filename="' + encodeURIComponent(row.file_name) + '"',
+      'Content-Disposition': attachmentHeader(row.file_name),
       'Cache-Control': 'private, no-store',
       'X-Content-Type-Options': 'nosniff',
     },

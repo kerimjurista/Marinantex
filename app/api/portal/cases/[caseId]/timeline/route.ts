@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import { createAdminClient } from '@/utils/supabase/admin';
+import { isTimelineEventForClient } from '@/lib/portal/timeline-visibility';
+import { HIDDEN_FROM_CLIENT } from '@/lib/portal/document-visibility';
 import { extractRequestIp, writePortalAuditEvent } from '@/lib/portal/audit';
 import { requirePortalClientAccess, resolvePortalCaseAccess } from '@/lib/portal/access';
 
@@ -62,7 +64,8 @@ export async function GET(request: Request, { params }: Params) {
       .eq('case_id', parsedCaseId.data)
       .is('deleted_at', null)
       .order('created_at', { ascending: false })
-      .limit(parsedQuery.data.limit),
+      // Gizli kayıtlar elendikten sonra da istenen sayıda kayıt kalsın.
+      .limit(Math.max(parsedQuery.data.limit, 200)),
     admin
       .from('case_updates')
       .select('id, message, date')
@@ -72,10 +75,29 @@ export async function GET(request: Request, { params }: Params) {
       .limit(parsedQuery.data.limit),
   ]);
 
+  // Belge olayları dosya adını taşır; müvekkile kapalı belgenin olayı da gösterilmez.
+  const documentIdOf = (metadata: unknown) => {
+    const id = (metadata as { documentId?: unknown } | null)?.documentId;
+    return typeof id === 'string' ? id : null;
+  };
+  const clientEvents = (timelineResult.data ?? []).filter((item) => isTimelineEventForClient(item.metadata));
+  const documentIds = [...new Set(clientEvents.flatMap((item) => documentIdOf(item.metadata) ?? []))];
+  const visibleResult = documentIds.length
+    ? await admin
+        .from('case_documents')
+        .select('id')
+        .eq('case_id', parsedCaseId.data)
+        .in('id', documentIds)
+        .not('metadata', 'cs', HIDDEN_FROM_CLIENT)
+    : { data: [], error: null };
+  const visibleDocumentIds = new Set((visibleResult.data ?? []).map((item) => item.id as string));
+
   const timelineItems: TimelineItem[] = [];
 
   if (!timelineResult.error) {
-    (timelineResult.data ?? []).forEach((item) => {
+    clientEvents.forEach((item) => {
+      const documentId = documentIdOf(item.metadata);
+      if (documentId && !visibleDocumentIds.has(documentId)) return;
       timelineItems.push({
         id: item.id,
         source: 'timeline_event',
