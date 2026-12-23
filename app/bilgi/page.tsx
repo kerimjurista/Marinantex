@@ -54,7 +54,10 @@ export default function Info() {
         <p>
           Noblerai kullanım onayı ve yedek model tercihi üyeler için hesapta, misafirler için bu tarayıcıda
           tutulur. Seçiminizi Noblerai’de “Veri tercihleri” üzerinden değiştirebilirsiniz. Üyelerin sohbetleri
-          ve ek metinleri hesaplarına kaydedilir. Misafirlerin soruları ve yanıtları Lexlieu’da kalıcı olarak
+          ve ek metinleri hesaplarına kaydedilir. Yeni PDF’lerden çıkarılan metin ve “Belgeye kaydet”
+          ile oluşturulan yanıt kopyaları Appwrite’ta (Frankfurt, Almanya) saklanır. Orijinal PDF
+          yalnızca o dosya için seçerseniz maskelenmeden aynı alana kaydedilir. Sohbet silindiğinde
+          bağlı PDF de silinir. Ayrı kaydettiğiniz yanıt kopyaları korunur. Misafirlerin soruları ve yanıtları Lexlieu’da kalıcı olarak
           saklanmaz. Üyelikten sonra açık sohbetinizi kaydetmeyi seçebilirsiniz. Üç deneme hakkı tarayıcı profiline bağlıdır.
           Aynı tarayıcı profilini kullananlar bu hakkı paylaşır. Deneme sayacı için bir yıl geçerli,
           rastgele kimlik taşıyan imzalı bir çerez kullanılır. Kullanılan hak sayısı sekmeler arasında

@@ -28,9 +28,9 @@ export function localDocuments() {
 export function appwriteDocuments(settings: unknown) {
   const { project, bucket, key } = schema.parse(settings);
   const endpoint = 'https://fra.cloud.appwrite.io/v1/storage/buckets/' + bucket;
-  async function request(path: string, body?: FormData) {
+  async function request(path: string, body?: FormData, method = body ? 'POST' : 'GET') {
     const response = await fetch(endpoint + path, {
-      method: body ? 'POST' : 'GET', body, redirect: 'error', cache: 'no-store',
+      method, body, redirect: 'error', cache: 'no-store',
       headers: { 'X-Appwrite-Project': project, 'X-Appwrite-Key': key },
       signal: AbortSignal.timeout(20000),
     });
@@ -101,5 +101,16 @@ export function appwriteDocuments(settings: unknown) {
     return retained;
   }
 
-  return { ready, write, verify, read, retainedBytes };
+  async function remove(id: string, size: number) {
+    await ready();
+    for (const part of parts(id, size)) {
+      try {
+        await request('/files/' + part.name, undefined, 'DELETE');
+      } catch (err) {
+        if (!(err instanceof MissingObject)) throw err;
+      }
+    }
+  }
+
+  return { ready, write, verify, read, retainedBytes, remove };
 }

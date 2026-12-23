@@ -15,8 +15,9 @@ async function savedUsage(admin: ReturnType<typeof createAdminClient>, owner: st
     });
     if (error) return null;
     for (const item of data) {
-      if (!/^[a-f0-9]{64}\.json$/.test(item.name)) continue;
-      const bytes = Number(item.metadata?.size);
+      const entry = /^[a-f0-9]{64}(?:-([1-9]\d{0,5}))?\.json$/.exec(item.name);
+      if (!entry) continue;
+      const bytes = Number(entry[1] ?? item.metadata?.size);
       if (!Number.isSafeInteger(bytes) || bytes < 0) return null;
       used += bytes;
       count++;

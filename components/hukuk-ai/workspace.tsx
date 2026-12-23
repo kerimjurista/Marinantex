@@ -1,4 +1,5 @@
 'use client';
+import { PART_BYTES } from '@/lib/dashboard/document-parts';
 import {WorkspaceDialog} from '@/components/ui/workspace-dialog';
 import {threadTitle} from '@/lib/hukuk-ai/guard';
 import {legalContext} from '@/lib/hukuk-ai/laws';
@@ -83,7 +84,7 @@ async function request(body: object, endpoint = url) {
   if (!response.ok || !data) throw Error(data?.error || 'Sohbet alınamadı. Oturumunuzu kontrol edin.');
   return data;
 }
-type Doc = { id: string; name: string };
+type Doc = { id: string; name: string; pdf?: boolean };
 const groups = ['Sabitlenenler', 'Bugün', 'Dün', 'Son 7 gün', 'Son 30 gün', 'Daha eski'];
 const dayFormat = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Istanbul' });
 function group(t: Thread, today: number) {
@@ -156,7 +157,7 @@ export function Workspace({
     [note, setNote] = useState(''),
     [quota, setQuota] = useState('—');
   const hits=useMemo(()=>privacyRanges(draft),[draft]);
-  const [file, setFile] = useState<Attachment>(),
+  const [file, setFile] = useState<Attachment & { original?: File; keep?: boolean }>(),
     [docId, setDocId] = useState(''),
     [preview, setPreview] = useState(false);
   const [panel, setPanel] = useState(''),
@@ -451,6 +452,20 @@ export function Workspace({
       error(e);
     }
   }
+  async function downloadPdf() {
+    try {
+      const result = await fetch(url, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({action:'pdf', thread, docId}),
+      });
+      if (!result.ok || result.headers.get('content-type') !== 'application/pdf') throw Error();
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(await result.blob());
+      link.download = 'Belge.pdf';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    } catch { setNote('PDF indirilemedi. Lütfen tekrar deneyin.'); }
+  }
   async function attach(f?: File) {
     if (!f || locked || unavailable) return;
     setReading(true);
@@ -460,7 +475,7 @@ export function Workspace({
     try {
       const extracted = await (await import('@/lib/hukuk-ai/files')).extract(f);
       const content = redactDocument(extracted);
-      setFile({ name: f.name, content });
+      setFile({ name: f.name, content, original: !visitor && /\.pdf$/i.test(f.name) ? f : undefined });
       setPreview(content!==extracted || /\[[^\]]*(?:MASKEL|DOSYA|PASAPORT)/i.test(content));
       setNote(
         sensitive(content)
@@ -594,7 +609,8 @@ export function Workspace({
           mode: work,
           anonymous: checked,
           backup,
-          document: file ? { name: 'belge.' + file.name.split('.').pop(), content: file.content } : undefined,
+          document: file ? { name: 'belge.' + file.name.split('.').pop(), content: file.content,
+            originalPdfBytes: !visitor && file.keep ? file.original?.size : undefined } : undefined,
           docId: (!file && docId) || undefined,
         }),
       });
@@ -622,8 +638,32 @@ export function Workspace({
             final = true;
             setThread(d.thread);
             patch({ state: d.state, sources: d.sources });
-            if (file && !visitor) {
-              setDocs((old) => [{ id, name: 'Belge.' + file.name.split('.').pop() }, ...old]);
+            if (file && !visitor && d.attachmentFailed) {
+              setNote('Yanıt kaydedildi ancak PDF ve metni kaydedilemedi. Belgeyi tekrar ekleyebilirsiniz.');
+              setFile(undefined);
+              setPreview(false);
+            } else if (file && !visitor) {
+              let pdf = false;
+              if (file.keep && file.original) {
+                setNote('Orijinal PDF kaydediliyor…');
+                try {
+                  const original = file.original;
+                  for (let offset = 0; offset < original.size; offset += PART_BYTES) {
+                    const query = new URLSearchParams({ thread: d.thread, docId: id, part: String(offset / PART_BYTES) });
+                    const response = await fetch(url + '?' + query, {
+                      method: 'PUT', headers: { 'x-document-owner': owner }, signal: ctrl.signal,
+                      body: original.slice(offset, offset + PART_BYTES, 'application/octet-stream'),
+                    });
+                    if (!response.ok) throw Error();
+                    pdf = (await response.json()).complete === true;
+                  }
+                  if (!pdf) throw Error();
+                  setNote('Orijinal PDF sohbetinize kaydedildi.');
+                } catch {
+                  setNote('Yanıt ve belge metni kaydedildi. Orijinal PDF kaydı doğrulanamadı.');
+                }
+              }
+              setDocs((old) => [{ id, name: 'Belge.' + file.name.split('.').pop(), pdf }, ...old]);
               setDocId(id);
               setFile(undefined);
               setPreview(false);
@@ -1106,6 +1146,13 @@ export function Workspace({
                     <X />
                   </Icon>
                 </div>
+                {!visitor && file.original && (
+                  <label className="flex items-start gap-2 text-xs leading-5">
+                    <input type="checkbox" className="mt-1" checked={!!file.keep} disabled={locked}
+                      onChange={e => setFile({...file, keep:e.target.checked})} />
+                    Orijinal PDF’yi de Appwrite’ta (Frankfurt) sakla. Maskeleme yalnızca metne uygulanır.
+                  </label>
+                )}
                 {preview && (
                   <textarea
                     aria-label="Anonim belge önizlemesi"
@@ -1133,6 +1180,9 @@ export function Workspace({
                   </option>
                 ))}
               </select>
+            )}
+            {!file && !visitor && docs.some(d => d.id === docId && d.pdf) && (
+              <button type="button" disabled={locked} onClick={downloadPdf}>Orijinal PDF’yi indir</button>
             )}
             {hits.length>0 && <div role="alert" className="max-h-32 overflow-auto rounded-lg border p-2 text-sm">
               {hits.some(h=>h.high)?'Kişisel veya gizli bilgiyi kaldırın.':'Kişi adı olabilecek ifadeleri kontrol edin.'}

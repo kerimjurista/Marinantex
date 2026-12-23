@@ -42,6 +42,7 @@ function Collection({ owner }: { owner: string }) {
         const result = owner === 'guest' ? { rows: read(owner), more: false } : await request(owner, offset);
         if (live) {
           set(result.rows);
+          fail(!!result.partial);
           next(result.more);
         }
       } catch {
@@ -63,7 +64,7 @@ function Collection({ owner }: { owner: string }) {
       {loading && <p role="status">Belgeler yükleniyor…</p>}
       {error && (
         <p role="alert">
-          Belgeler alınamadı. <button onClick={() => reload(retry + 1)}>Tekrar dene</button>
+          Bazı belgeler alınamadı. <button onClick={() => reload(retry + 1)}>Tekrar dene</button>
         </p>
       )}
       {offset > 0 && (

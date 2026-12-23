@@ -1,3 +1,5 @@
+import { maxPdf, reference, saveText, readText, writePdf, readPdf, removeAttachment } from '@/lib/hukuk-ai/documents.server';
+import { PART_BYTES } from '@/lib/dashboard/document-parts';
 import {appealLaw,appealDeadline,legalContext} from '@/lib/hukuk-ai/laws';
 import {formatReview} from '@/lib/hukuk-ai/review';
 import {injection,refusal,localAnswer,threadTitle} from '@/lib/hukuk-ai/guard';
@@ -43,6 +45,7 @@ const schema = z.discriminatedUnion('action', [
       .min(1)
       .max(3),
   }),
+  z.object({ action: z.literal('pdf'), thread: id, docId: id }),
   z.object({ action: z.literal('open'), thread: id }),
   z.object({ action: z.literal('delete'), thread: id }),
   z.object({
@@ -65,7 +68,7 @@ const schema = z.discriminatedUnion('action', [
     question: z.string().trim().min(1).max(4000),
     mode: z.string().refine((s) => modes.includes(s)),
     document: z
-      .object({ name: z.string().max(150), content: z.string().trim().min(1).max(100000) })
+      .object({ name: z.string().max(150), originalPdfBytes: z.number().int().min(5).max(maxPdf).optional(), content: z.string().trim().min(1).max(100000) })
       .optional(),
     docId: id.optional(),
     anonymous: z.literal(true),
@@ -87,6 +90,36 @@ function fail(error: string, status = 400) {
 }
 const databaseError = 'Sohbet verilerine erişilemedi. Lütfen tekrar deneyin.';
 const day = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Istanbul' });
+export async function PUT(req: Request) {
+  try {
+    if (req.headers.get('content-type') !== 'application/octet-stream' ||
+        Number(req.headers.get('content-length')) > PART_BYTES) return fail('Geçersiz PDF parçası.');
+    const params = new URL(req.url).searchParams;
+    const thread = id.parse(params.get('thread'));
+    const docId = id.parse(params.get('docId'));
+    const index = Number(z.string().regex(/^[012]$/).parse(params.get('part')));
+    const personal = req.headers.get('x-lexlieu-local') === 'member';
+    const access = personal ? await personalAccess() : await requireInternalOfficeUser();
+    if (!access.ok) return fail(access.message, access.status);
+    if (access.userId !== req.headers.get('x-document-owner')) return fail('Hesap değişti.', 403);
+    const scope = { owner: access.userId, bureau: access.bureauId, thread, id: docId };
+    const db = createClient(serverEnv.NEXT_PUBLIC_SUPABASE_URL!, serverEnv.SUPABASE_SERVICE_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const table = db.from(personal ? 'hai_personal_documents' : 'hai_documents');
+    const { data } = await table.select('content,created_at').match(scope).eq('name','Belge.pdf').single();
+    if (!data || !(Date.parse(data.created_at) > Date.now() - 15 * 60000)) return fail('Belge bulunamadı.', 404);
+    const complete = await writePdf(scope, data.content, index, await req.blob());
+    if (complete) {
+      await table.update({content: data.content.replace(/:pending$/, ':ready')})
+        .match({...scope, content: data.content}).select('id').single().throwOnError();
+    }
+    return json({complete});
+  } catch {
+    return fail('PDF kaydedilemedi.', 503);
+  }
+}
+
 export async function POST(req: Request) {
   try {
     if (
@@ -201,6 +234,12 @@ export async function POST(req: Request) {
       )
         return fail(warning);
       const table = db.from(personal ? 'hai_personal_threads' : 'hai_threads');
+      if (body.action === 'delete') {
+        const match = { ...scope, thread: body.thread };
+        const {data} = await db.from(personal ? 'hai_personal_documents' : 'hai_documents')
+          .select('id,content').match(match).eq('name','Belge.pdf').like('content','noblerai:aw1:%').throwOnError();
+        for (const row of data) await removeAttachment({...match, id: row.id}, row.content);
+      }
       await (body.action === 'delete' ? table.delete() : table.update(body.changes))
         .match({ ...scope, id: body.thread })
         .select('id')
@@ -218,8 +257,19 @@ export async function POST(req: Request) {
         .maybeSingle();
       if (!exists.data) return fail('Sohbet bulunamadı.', 404);
     }
+    if (body.action === 'pdf') {
+      const scoped = { ...match, id: body.docId };
+      const {data} = await db.from(personal ? 'hai_personal_documents' : 'hai_documents')
+        .select('content').match(scoped).eq('name','Belge.pdf').single();
+      if (!data || !reference(data.content)?.ready) return fail('PDF bulunamadı.', 404);
+      const pdf = await readPdf(scoped, data.content);
+      return new Response(pdf.stream(), {headers: {
+        'Cache-Control': 'private, no-store', 'Content-Type': 'application/pdf',
+        'Content-Disposition': 'attachment; filename="Belge.pdf"', 'X-Content-Type-Options': 'nosniff',
+      }});
+    }
     if (body.action === 'open') {
-      const [turns, docs] = await Promise.all([
+      const [turns, docs, originals] = await Promise.all([
         db
           .from(personal ? 'hai_personal_turns' : 'hai_turns')
           .select('id,question,answer,mode,state,feedback,sources')
@@ -232,13 +282,16 @@ export async function POST(req: Request) {
           .match(match)
           .order('created_at', { ascending: false })
           .throwOnError(),
+        db.from(personal ? 'hai_personal_documents' : 'hai_documents')
+          .select('id').match(match).eq('name','Belge.pdf').like('content','noblerai:aw1:%:ready').throwOnError(),
       ]);
-      return json({ turns: turns.data, docs: docs.data });
+      const pdfIds = new Set(originals.data.map(row => row.id));
+      return json({ turns: turns.data, docs: docs.data.map(row => ({...row, pdf: pdfIds.has(row.id)})) });
     }
     const question = sanitize(body.question);
     let doc = sanitize(body.document?.content || '');
     if (
-      blocked(question,body.confirmNames) ||
+      !!reference(doc) || blocked(question,body.confirmNames) ||
       sensitive(doc) ||
       question !== body.question ||
       doc !== (body.document?.content || '')
@@ -250,9 +303,9 @@ export async function POST(req: Request) {
         .select('content')
         .match({ ...match, id: body.docId })
         .single();
-      if (!saved.data || sanitize(saved.data.content) !== saved.data.content || sensitive(saved.data.content))
-        return fail('Belge kullanılamıyor.');
-      doc = saved.data.content;
+      if (!saved.data) return fail('Belge kullanılamıyor.');
+      doc = await readText({...match, id: body.docId}, saved.data.content);
+      if (sanitize(doc) !== doc || sensitive(doc)) return fail('Belge kullanılamıyor.');
     }
     if(injection(question+'\n'+doc))return fail(refusal);
     const [config, health, history] = await Promise.all([
@@ -357,6 +410,14 @@ export async function POST(req: Request) {
                 }
               : undefined,
           };
+          if (payload.document?.name === 'Belge.pdf' && (result.state === 'done' || result.state === 'partial')) {
+            try {
+              payload.document.content = await saveText({...match, id: body.request}, doc, body.document?.originalPdfBytes);
+            } catch {
+              // Keep the completed conversation without silently persisting PDF data elsewhere.
+              payload.document = undefined;
+            }
+          }
           const [finish] = await Promise.all([
             db.rpc(personal ? 'hai_personal_finish' : 'hai_finish', { payload }),
             ...updates.map(({ provider, cooldown, reason, remaining, last_ok }) =>
@@ -382,7 +443,7 @@ export async function POST(req: Request) {
                       ? 'Hizmetin istek sınırına ulaşıldı. Lütfen daha sonra tekrar deneyin. Günlük hakkınız korunuyor.'
                       : 'Şu anda yanıt alınamadı. Sorunuzu tekrar gönderebilirsiniz. Günlük hakkınız korunuyor.',
             });
-          else send({ thread, state: result.state, sources });
+          else send({ thread, state: result.state, sources, attachmentFailed: !!body.document && !payload.document });
         } catch {
           await db
             .from('hai_usage')
