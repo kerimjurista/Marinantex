@@ -188,7 +188,7 @@ function articles(items, no) {
     if (match) {
       if (!titles.length && current) titles = looseTitles(current.body, no === '2709');
       const kind = match[1] ? (/^ek ge/iu.test(match[1]) ? 'Ek Geçici ' : /^ek/iu.test(match[1]) ? 'Ek ' : 'Geçici ') : '';
-      const letter = match[3] ? '/' + match[3].toLocaleUpperCase('tr-TR') : '';
+      const letter = match[3] ? '/' + match[3] : '';
       current = { label: kind + 'Madde ' + match[2] + letter, title: titles.join(' / '), body: [text.slice(match[0].length)] };
       titles = [];
       rows.push(current);

@@ -138,7 +138,7 @@ import { ownWord, readOwnWords, readProofingOn, saveOwnWords, saveProofingOn, sk
 import type { IssueKind } from '@/lib/udf/proofing/types';
 import { markdownToHtml, toMarkdown } from '@/lib/udf/markdown';
 import type { Tool as SearchTool } from '@/lib/udf/tool-search';
-import { articleBlocks, citeArticle } from '@/lib/udf/laws';
+import { articleBlocks, citeArticle, findLaws } from '@/lib/udf/laws';
 import { FREQUENT_PETITIONS, PETITIONS } from '@/lib/udf/petitions';
 import { fillTemplate } from '@/lib/udf/templates';
 
@@ -159,6 +159,14 @@ type OpenDocument = {
   /** İçerik bir araçla değiştirildi; taslağa kaydedilmesi gerekir. */
   edited?: boolean;
 };
+
+/** "TBK 344" gibi seçili bir atıf kanun aramasına yazılır; kanun değilse arama boş açılır. */
+function selectedLaw(editor: Editor | null): string {
+  if (!editor) return '';
+  const { from, to } = editor.state.selection;
+  const text = to - from <= 60 ? editor.state.doc.textBetween(from, to, ' ').trim() : '';
+  return text && findLaws(text).laws.length ? text : '';
+}
 
 type Tool = 'clearWords' | 'drafts' | 'recent' | 'templates' | 'petitions' | 'laws' | 'letterhead' | 'fill' | 'mask' | 'compare' | 'batch' | 'bulk' | 'paragraph' | 'margins' | 'shortcuts' | 'paragraphs' | 'saveParagraph' | 'exhibits' | 'spreadsheet' | 'link' | 'share' | 'search';
 
@@ -1783,12 +1791,13 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
         <DialogFrame title="Kanunlar" wide close={() => setTool(null)}>
           <div className="max-h-[65vh] overflow-y-auto p-1">
             <LawLibrary
+              start={selectedLaw(editorRef.current)}
               onInsert={({ law, article, what }) => {
                 const target = editorRef.current;
                 setTool(null);
                 if (!target) return;
                 if (what === 'cite') insertPlainText(target, citeArticle(law, article));
-                else if (!insertBlocks(target, { type: 'doc', content: articleBlocks(law, article) })) return setError('Kanun maddesi eklenemedi.');
+                else if (!insertBlocks(target, { type: 'doc', content: articleBlocks(law, article) }, true)) return setError('Kanun maddesi eklenemedi.');
                 announce(`${citeArticle(law, article)} eklendi`);
               }}
             />

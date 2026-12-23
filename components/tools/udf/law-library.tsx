@@ -13,19 +13,35 @@ const BUTTON =
 
 export type LawInsert = { law: Law; article: LawArticle; what: 'text' | 'cite' };
 
-function SearchBox({ label, placeholder, value, onChange }: { label: string; placeholder: string; value: string; onChange: (value: string) => void }) {
+function SearchBox({ label, placeholder, value, onChange, onEnter, focus }: { label: string; placeholder: string; value: string; onChange: (value: string) => void; onEnter?: () => void; focus?: boolean }) {
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (focus) field.current?.focus();
+  }, [focus]);
   return (
     <label className="relative block">
       <span className="sr-only">{label}</span>
       <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--secondary)]" aria-hidden />
-      <input type="search" value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} className={INPUT} />
+      <input
+        ref={field}
+        type="search"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+          event.preventDefault();
+          onEnter?.();
+        }}
+        placeholder={placeholder}
+        className={INPUT}
+      />
     </label>
   );
 }
 
-/** Kanunlar: liste, kanun içinde arama, maddeyi kopyalama ve `onInsert` verilirse belgeye ekleme. */
-export function LawLibrary({ onInsert }: { onInsert?: (item: LawInsert) => void }) {
-  const [query, setQuery] = useState('');
+/** Kanunlar: liste, kanun içinde arama, maddeyi kopyalama ve `onInsert` verilirse belgeye ekleme. `start` ilk aramadır. */
+export function LawLibrary({ start = '', onInsert }: { start?: string; onInsert?: (item: LawInsert) => void }) {
+  const [query, setQuery] = useState(start);
   const [group, setGroup] = useState<string | null>(null);
   const [open, setOpen] = useState<{ law: Law; article: string } | null>(null);
   if (open) return <LawText key={open.law.no} law={open.law} article={open.article} onInsert={onInsert} back={() => setOpen(null)} />;
@@ -34,7 +50,7 @@ export function LawLibrary({ onInsert }: { onInsert?: (item: LawInsert) => void 
   const visible = group ? laws.filter((law) => law.group === group) : laws;
   return (
     <div className="space-y-4" data-law-library>
-      <SearchBox label="Kanun ara" placeholder="Kanun veya madde ara: HMK 119, kat mülkiyeti, 6098..." value={query} onChange={setQuery} />
+      <SearchBox label="Kanun ara" placeholder="Kanun veya madde ara: HMK 119, kat mülkiyeti, 6098..." value={query} onChange={setQuery} focus={Boolean(onInsert)} onEnter={() => query.trim() && visible[0] && setOpen({ law: visible[0], article })} />
       <div role="group" aria-label="Kanun konusu" className="flex flex-wrap gap-2">
         {[null, ...LAW_GROUPS].map((name) => (
           <button

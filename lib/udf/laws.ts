@@ -69,8 +69,15 @@ const heading = (title: string) => (title.split(' / ').at(-1) ?? '').replace(/^(
 const headline = (law: Law, article: LawArticle) => citeArticle(law, article) + (heading(article.title) ? ` (${heading(article.title)})` : '');
 
 export const articleText = (law: Law, article: LawArticle) => `${headline(law, article)}\n${article.text}`;
-/** Belgeye eklenen hâli: kalın başlık ve içeriden başlayan fıkralar. */
-export const articleBlocks = (law: Law, article: LawArticle): JSONContent[] => [
-  { type: 'paragraph', attrs: { textAlign: 'justify' }, content: [{ type: 'text', text: headline(law, article), marks: [{ type: 'bold' }] }] },
-  ...article.text.split('\n').map((text) => ({ type: 'paragraph', attrs: { textAlign: 'justify', marginLeft: '38px' }, content: [{ type: 'text', text }] })),
-];
+/** Belgeye eklenen hâli: kalın başlık ve içeriden başlayan fıkralar; üstteki ve alttaki yazıdan 12 punto ayrılır. */
+export function articleBlocks(law: Law, article: LawArticle): JSONContent[] {
+  const lines = article.text.split('\n');
+  return [
+    { type: 'paragraph', attrs: { textAlign: 'justify', marginTop: '16px', marginBottom: '8px' }, content: [{ type: 'text', text: headline(law, article), marks: [{ type: 'bold' }] }] },
+    ...lines.map((text, index) => ({
+      type: 'paragraph',
+      attrs: { textAlign: 'justify', marginLeft: '38px', marginBottom: index === lines.length - 1 ? '16px' : '8px' },
+      content: [{ type: 'text', text }],
+    })),
+  ];
+}

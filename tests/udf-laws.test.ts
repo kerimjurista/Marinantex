@@ -68,6 +68,7 @@ describe('Kanunlar bölümü', () => {
     expect(articleText(law('6098'), article)).toMatch(/^6098 sayılı TBK m\. 49 .*\nKusurlu ve hukuka aykırı bir fiille/);
     const blocks = articleBlocks(law('6098'), article);
     expect(blocks).toHaveLength(article.text.split('\n').length + 1);
+    expect([blocks[0]!.attrs!.marginTop, blocks.at(-1)!.attrs!.marginBottom]).toEqual(['16px', '16px']);
     expect(JSON.stringify(blocks)).toContain('Kusurlu ve hukuka aykırı bir fiille');
     const rent = articles[articleIndex(articles, '344')]!;
     expect(articleText(law('6098'), rent)).toMatch(/^6098 sayılı TBK m\. 344 \(Belirlenmesi\)\n/);
