@@ -170,6 +170,42 @@ describe('POST /api/dashboard/cases/documents', () => {
     expect(quotaMessage([usage(MAX_OFFICE+1,'other','office')],'actor','office')).toContain('Büronun');
     expect(quotaMessage([usage(MAX_BUCKET,'other','another'),{file_size:1,uploaded_by:'actor',metadata:{pending:true}}],'actor','office')).toBeTruthy();
   });
+  it.each([
+    ['user', MAX_USER, 'actor', 'office'],
+    ['office', MAX_OFFICE, 'other', 'office'],
+    ['bucket', MAX_BUCKET, 'other', 'another'],
+  ] as const)('blocks signing at the %s cap even for a one-byte request', async (_, limit, uploadedBy, office) => {
+    const { chain, bucket } = setup();
+    chain.range.mockResolvedValue({ data: [
+      { file_size: limit, uploaded_by: uploadedBy, metadata: { office } },
+      { file_size: 1, uploaded_by: 'actor', metadata: { office: 'office', pending: true } },
+    ] });
+    const response = await POST(json({ ...prepare, size: 1 }));
+    expect(response.status).toBe(413);
+    expect(chain.update).toHaveBeenCalledWith({ storage_path: null });
+    expect(bucket.createSignedUploadUrl).not.toHaveBeenCalled();
+    expect(bucket.upload).not.toHaveBeenCalled();
+    expect(mocked.logDashboardAudit).not.toHaveBeenCalled();
+  });
+
+  it('does not issue an upload token when the quota cannot be verified', async () => {
+    const { chain, bucket } = setup();
+    chain.range.mockResolvedValue({ error: { message: 'unavailable' } });
+    expect((await POST(json(prepare))).status).toBe(503);
+    expect(bucket.createSignedUploadUrl).not.toHaveBeenCalled();
+    expect(bucket.upload).not.toHaveBeenCalled();
+  });
+
+  it('permits the final full slot at the exact shared limit', async () => {
+    const { chain, bucket } = setup();
+    chain.range.mockResolvedValue({ data: [
+      { file_size: MAX_BUCKET - MAX_FILE, uploaded_by: 'other', metadata: { office: 'another' } },
+      { file_size: MAX_FILE, uploaded_by: 'actor', metadata: { office: 'office', pending: true } },
+    ] });
+    expect((await POST(json(prepare))).status).toBe(200);
+    expect(bucket.createSignedUploadUrl).toHaveBeenCalledOnce();
+  });
+
   it('signs only the scoped object and preserves Turkish filenames as a single parameter',async()=>{
     const {bucket}=setup();
     const sign=vi.fn().mockResolvedValue({data:{signedUrl:'https://example.org/object?token=test'}});
