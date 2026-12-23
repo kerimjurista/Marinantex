@@ -44,7 +44,8 @@ async function ocr(image: File | HTMLCanvasElement) {
     await worker.terminate();
   }
 }
-export async function extract(file: File) {
+/** Maskelenmemiş metin; yalnız maskeleme fonksiyonuna verilir. */
+export async function extractRaw(file: File) {
   const block = documentBlock(file.name, file.size);
   if (block) throw new Unreadable(block);
   const ext = file.name.split('.').pop()?.toLowerCase();
@@ -131,8 +132,9 @@ export async function extract(file: File) {
   if (!text.trim()) throw stop('empty');
   if (text.length > 100000) throw stop('long');
   if (text.includes('\0')) throw stop('broken');
-  return sanitize(text.trim());
+  return text.trim();
 }
+export const extract = async (file: File) => sanitize(await extractRaw(file));
 export async function download(text: string, format: string, title = 'Noblerai') {
   let blob: Blob;
   if (format === 'pdf')

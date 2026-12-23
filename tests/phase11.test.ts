@@ -8,7 +8,8 @@ import { blockText, contentHash, createDraft, draftDocx, draftName, editorConten
 import { editorEntry, openGuestDraft, openInEditor, restoreEditorTitles, saveGuestCopy, saveToCase } from '@/lib/hukuk-ai/draft-store';
 import { documentBlock, extract, unreadable, unreadableReason } from '@/lib/hukuk-ai/files';
 import { askAuthority, askTarget, deadlineNotes, groundPetition, hasServiceDate, objectionMerci, objectionTargets, responseCourt } from '@/lib/hukuk-ai/petition-guard';
-import { anonymousName, approvalProblem, maskRisks, prepareDocument, riskRanges } from '@/lib/hukuk-ai/redact';
+import { emptyVault, maskRest, maskText } from '@/lib/hukuk-ai/pseudonyms';
+import { anonymousName, approvalProblem, riskRanges } from '@/lib/hukuk-ai/redact';
 
 vi.mock('@/lib/queries', () => ({ fetchDashboardCases: vi.fn() }));
 
@@ -23,6 +24,8 @@ Telefon 0555 123 45 67, e-posta zeynep@example.com
 Takip dosyası 2026/4321
 Takip tutarı 48.500,00 TL
 Müvekkilimize göre borç 12.03.2026 tarihli sözleşmeye dayanır.`;
+const prepareDocument = (text: string) => maskText(text, emptyVault()).text;
+const maskRisks = (text: string) => maskRest(text, emptyVault()).text;
 const secrets = ['Ahmet', 'Kurgusal', 'Zeynep', 'Hayali', '10000000146', 'Örnek Mahallesi', '0555', 'zeynep@example.com', '2026/4321'];
 const turn = (over = {}) => ({ id: 't1', question: 'Bu belgeye karşı itiraz dilekçesi yaz.', mode: 'Dilekçe hazırla', answer: '**[İTİRAZ EDİLECEK MERCİ]**\n\n**KONU:** İtiraz\n1. Metin.', ...over });
 const day = '2026-12-22T10:00:00+03:00';
@@ -46,7 +49,7 @@ describe('M3 maskeleme ve onay', () => {
     expect(text).toContain('48.500,00');
   });
   it('sunucunun reddedeceği metin onaylanamaz, maskelenince onaylanır', () => {
-    const text = prepareDocument(raw);
+    const text = prepareDocument(raw) + '\nDavacı: ahmet\nGizli kayıt';
     expect(sensitive(text)).toBe(true);
     expect(riskRanges(text).length).toBeGreaterThan(0);
     expect(approvalProblem(text)).toContain('kişisel bilgi');
@@ -242,7 +245,8 @@ describe('M6 aktarma', () => {
     });
     const { name, blocks } = createDraft(turn(), 'x', day);
     const [a, b] = await Promise.all([saveToCase('c1', name, blocks), saveToCase('c1', name, blocks)]);
-    expect([a.repeated, b.repeated]).toEqual([false, true]);
+    // Hangi çağrının önce biteceği belli değildir; önemli olan yalnız birinin yükleme yapmasıdır.
+    expect([a.repeated, b.repeated].sort()).toEqual([false, true]);
     expect((await saveToCase('c1', name, blocks)).repeated).toBe(true);
     expect(uploads).toHaveLength(1);
     expect(uploads[0].name).toBe('İtiraz dilekçesi taslağı · 22.12.2026.docx');

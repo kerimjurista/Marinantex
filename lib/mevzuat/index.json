@@ -1,0 +1,56 @@
+[
+ {
+  "no": "6100",
+  "tertip": 5,
+  "short": "HMK",
+  "name": "Hukuk Muhakemeleri Kanunu",
+  "last": 452,
+  "extra": "183/a 305/a ek-1",
+  "gone": "3 107"
+ },
+ {
+  "no": "2004",
+  "tertip": 3,
+  "short": "İİK",
+  "name": "İcra ve İflas Kanunu",
+  "last": 370,
+  "extra": "3/a 8/a 10/a 13/a 25/a 25/b 31/a 33/a 54/a 68/a 68/b 79/a 83/a 83/b 83/c 88/a 97/a 111/a 111/b 128/a 142/a 144/a 148/a 149/a 149/b 150/a 150/b 150/c 150/d 150/e 150/f 150/g 150/h 150/ı 153/a 169/a 170/a 170/b 176/a 176/b 179/a 179/b 179/c 269/a 269/b 269/c 269/d 298/a 308/a 308/b 308/c 308/ç 308/d 308/e 308/f 308/g 308/h 309/a 309/b 309/c 309/ç 309/d 309/e 309/f 309/g 309/ğ 309/h 309/ı 309/i 309/j 309/k 309/l 309/m 309/n 309/o 309/ö 309/p 309/r 309/s 309/ş 309/t 309/u 309/ü 329/a 333/a 334/a 336/a 337/a 345/a 345/b 352/a 352/b 362/a ek-1 ek-2 ek-3 geçici-1 geçici-2 geçici-3 geçici-4 geçici-5 geçici-6 geçici-7 geçici-8 geçici-9 geçici-10 geçici-11 geçici-12 geçici-13 geçici-14 geçici-15 geçici-16 geçici-17 geçici-18 geçici-19 geçici-20",
+  "gone": "12 25 25/a 25/b 116 133 179/a 179/b 179/c 298/a 329/a 334/a 336/a 341 352/a 352/b geçici-20"
+ },
+ {
+  "no": "6098",
+  "tertip": 5,
+  "short": "TBK",
+  "name": "Türk Borçlar Kanunu",
+  "last": 649,
+  "extra": "",
+  "gone": ""
+ },
+ {
+  "no": "4857",
+  "tertip": 5,
+  "short": "İş Kanunu",
+  "name": "İş Kanunu",
+  "last": 122,
+  "extra": "ek-1 ek-2 ek-3 geçici-1 geçici-2 geçici-3 geçici-4 geçici-5 geçici-6 geçici-7 geçici-8 geçici-9 geçici-10 geçici-11 geçici-12",
+  "gone": "33 65 77 78 79 80 81 82 83 84 85 86 87 88 89 95 105 geçici-2"
+ },
+ {
+  "no": "5326",
+  "tertip": 5,
+  "short": "Kabahatler Kanunu",
+  "name": "Kabahatler Kanunu",
+  "last": 45,
+  "extra": "42/a 43/a 43/b 43/c ek-1 geçici-1 geçici-2 geçici-3",
+  "gone": ""
+ },
+ {
+  "no": "5271",
+  "tertip": 5,
+  "short": "CMK",
+  "name": "Ceza Muhakemesi Kanunu",
+  "last": 335,
+  "extra": "38/a 110/a 128/a 140/a 308/a ek-1 geçici-1 geçici-2 geçici-3 geçici-4 geçici-5 geçici-6 geçici-7 geçici-8",
+  "gone": "295"
+ }
+]

@@ -253,6 +253,7 @@ export function CaseFile({ file: f }: { file: FileItem }) {
                 {task ? 'Görev ekle' : 'Duruşma ekle'}
               </a>
             )}
+            {task && ['open', 'in_progress'].includes(f.status) && <a href={'/tools/sure-hesaplayici?' + query}>Süre hesapla</a>}
           </section>
         );
       })}

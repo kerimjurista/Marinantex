@@ -24,7 +24,7 @@ const COMMAND_ITEMS: CommandItem[] = NAV_GROUPS.flatMap((group) =>
     ...item,
     id: item.href,
     group: group.label,
-    keywords: [item.href, ...(item.href === '/dashboard' ? ['panel', 'özet'] : [])],
+    keywords: [item.href, ...(item.href === '/dashboard' ? ['panel', 'özet'] : []), ...(item.href === '/tools/sure-hesaplayici' ? ['tebliğ', 'itiraz', 'istinaf', 'temyiz', 'adli tatil', 'son gün'] : [])],
   })),
 );
 COMMAND_ITEMS.push({id:'ask',label:"Noblerai’ye sor",icon:Search,group:'Araçlar',keywords:['hukuk','soru'],href:'/tools/hukuk-ai'});

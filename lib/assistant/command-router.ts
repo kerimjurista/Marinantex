@@ -47,6 +47,7 @@ const ROUTE_COMMANDS: RouteCommand[] = [
   { id: 'route_case_law_open', phrase: 'ictihat arama ac', route: '/tools/kaynak-ictihat-arama', label: 'İçtihat Arama' },
   { id: 'route_case_law_full', phrase: 'kaynak ictihat arama ac', route: '/tools/kaynak-ictihat-arama', label: 'İçtihat Arama' },
   { id: 'route_petition_open', phrase: 'dilekce sihirbazini ac', route: '/tools/dilekce-sihirbazi', label: 'Dilekçe Sihirbazı' },
+  { id: 'route_deadline_open', phrase: 'sure hesaplayiciyi ac', route: '/tools/sure-hesaplayici', label: 'Süre Hesaplayıcı' },
   { id: 'route_calc_execution', phrase: 'icra hesaplama ac', route: '/tools/calculator/execution', label: 'İcra Hesaplama' },
   { id: 'route_calc_interest', phrase: 'faiz hesaplama ac', route: '/tools/calculator/interest', label: 'Faiz Hesaplama' },
   { id: 'route_calc_smm', phrase: 'smm hesaplama ac', route: '/tools/calculator/smm', label: 'SMM Hesaplama' },

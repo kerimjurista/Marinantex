@@ -2,7 +2,7 @@
 import {useState,useEffect} from 'react';
 import {useGuest} from '@/components/guest/context';
 import {WorkspaceDialog} from '@/components/ui/workspace-dialog';
-import {differences,redactDocument} from '@/lib/hukuk-ai/local-tools';
+import {differences} from '@/lib/hukuk-ai/local-tools';
 import {AnswerCard} from './answer';
 
 export function ReadAnswer({answer}:{answer:string}){
@@ -54,10 +54,10 @@ export function Compare({useText}:{useText:(value:string)=>void}){
  <p className="whitespace-pre-wrap">Çıkarılanlar · {diff.removed.join('\n')||'Yok'}</p>
  <p className="whitespace-pre-wrap">Eklenenler · {diff.added.join('\n')||'Yok'}</p></>}
  {guest&&<label>Bu sekmedeki örnek belgeyi al<select defaultValue="" onChange={e=>{
- const row=guest.data.cases.find(f=>f.id===e.target.value);if(row)right(redactDocument(row.note).slice(0,30000));
+ const row=guest.data.cases.find(f=>f.id===e.target.value);if(row)right(row.note.slice(0,30000));
  }}><option value="">Seçin</option>{guest.data.cases.filter(f=>f.note).map(f=><option key={f.id} value={f.id}>{f.title}</option>)}</select></label>}
  <div className="flex gap-4"><button onClick={close}>Kapat</button>
- <button disabled={!b.trim()||b.length>4000} onClick={()=>{useText(redactDocument(b));close()}}>Güncel metni soru alanına al</button></div></div>
+ <button disabled={!b.trim()||b.length>4000} onClick={()=>{useText(b);close()}}>Güncel metni soru alanına al</button></div></div>
  </WorkspaceDialog>}
  </>;
 }

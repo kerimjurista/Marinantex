@@ -1,6 +1,9 @@
-import {appealLaw,appealDeadline,legalContext} from '@/lib/hukuk-ai/laws';
+import {appealDeadline} from '@/lib/hukuk-ai/laws';
+import {articleAnswer,articleResponse,backupPrompt,lawContext} from '@/lib/mevzuat/articles.server';
+import {lawNote} from '@/lib/mevzuat/cite';
 import {formatReview} from '@/lib/hukuk-ai/review';
 import {groundPetition} from '@/lib/hukuk-ai/petition-guard';
+import { groundTags } from '@/lib/hukuk-ai/tags';
 import {injection,refusal,localAnswer,threadTitle} from '@/lib/hukuk-ai/guard';
 import { admitsQuestion } from '@/lib/hukuk-ai/rate.server';
 
@@ -88,6 +91,8 @@ function fail(error: string, status = 400) {
 }
 const databaseError = 'Sohbet verilerine erişilemedi. Lütfen tekrar deneyin.';
 const day = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Istanbul' });
+/** Madde metni paneli. Oturum denetimi middleware'dedir; dönen bilgi herkese açık kanun metnidir. */
+export const GET = articleResponse;
 export async function POST(req: Request) {
   try {
     if (
@@ -303,8 +308,11 @@ export async function POST(req: Request) {
         const updates: Health[] = [];
         try {
           const deadline=!doc && body.mode!==modes[3] && appealDeadline(question,history.data?.find(t=>t.state==='done'));
-          const identity = deadline || (!doc && body.mode === modes[0] ? (localAnswer(question) || introduction(question)) : null);
-          const sources = deadline ? [appealLaw] : !doc && legalContext(question).length ? legalContext(question) :
+          // Yalnız madde metnini soran soru yapay zekâya gitmez.
+          const article = doc ? null : await articleAnswer(question);
+          const found = await lawContext(deadline ? 'Kabahatler Kanunu m. 27' : question, doc);
+          const identity = article?.answer || deadline || (!doc && body.mode === modes[0] ? (localAnswer(question) || introduction(question)) : null);
+          const sources = article ? article.sources : found.sources.length ? found.sources :
             !identity && ['İçtihat araştır', 'Mevzuat incele', 'Hukuki soru sor'].includes(body.mode) && !doc
               ? await lookup(question, signal)
               : [];
@@ -323,7 +331,7 @@ export async function POST(req: Request) {
           const result = identity
             ? { state: 'done', answer: identity, fallbacks: 0, first_ms: 0, reason: undefined }
             : await withRetries((retrySignal) => generate(
-                context(prior, question, body.mode, doc, sources),
+                context(prior, question, body.mode, doc, sources, found.law),
                 !!doc,
                 health.data || [],
                 retrySignal,
@@ -331,9 +339,9 @@ export async function POST(req: Request) {
                 (h) => updates.push(h),
                 writingTask(question, body.mode, !!doc),
                 history.data?.find((t) => t.state === 'done')?.answer.match(/\S+/g)?.length ?? 0,
-                body.backup && access.nobleraiChoice === true && !doc ? question : null,
+                body.backup && access.nobleraiChoice === true && !doc ? backupPrompt(question, found.law) : null,
               ), signal);
-          result.answer = groundPetition(formatReview(result.answer), writingTask(question, body.mode, !!doc), doc, [question, ...prior.map((t) => t.question)]);
+          result.answer = groundPetition(groundTags(formatReview(article ? result.answer : result.answer.replaceAll(lawNote, '')), [doc, question, ...prior.flatMap((t) => [t.question, t.answer])]), writingTask(question, body.mode, !!doc), doc, [question, ...prior.map((t) => t.question)]);
           if(result.answer)send({token:result.answer});
           const payload = {
             ...match,

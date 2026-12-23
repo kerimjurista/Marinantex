@@ -2,20 +2,24 @@
 import {WorkspaceDialog} from '@/components/ui/workspace-dialog';
 import {ConfirmDialog} from '@/components/ui/confirm-dialog';
 import {threadTitle} from '@/lib/hukuk-ai/guard';
-import {legalContext} from '@/lib/hukuk-ai/laws';
+import {LawSource} from './law-panel';
 import {historyLabels} from '@/lib/hukuk-ai/local-tools';
 import {sanitizeCitations} from '@/lib/hukuk-ai/guard';
 import {exportText} from '@/lib/hukuk-ai/export';
 import {ReadAnswer} from './local-tools';
 import {readTransfer,transferKey,type Transfer} from '@/lib/petition-wizard/from-noblerai';
-import {anonymousName,prepareDocument} from '@/lib/hukuk-ai/redact';
+import {anonymousName} from '@/lib/hukuk-ai/redact';
+import {emptyVault,maskText,roleConflicts,vaultAfter,type Masked,type Vault} from '@/lib/hukuk-ai/pseudonyms';
+import {restoreReport,restoreText} from '@/lib/hukuk-ai/restore';
+import {tagPattern,tagsIn} from '@/lib/hukuk-ai/tags';
 import {documentTasks} from '@/lib/hukuk-ai/document-tasks';
 import {loadCaseDocument,type Origin} from '@/lib/hukuk-ai/case-documents';
 import {useGuest} from '@/components/guest/context';
-import {DocumentPicker,DocumentReview,type PendingDocument} from './document-picker';
+import {DocumentPicker,type ChosenDocument,type PendingDocument} from './document-picker';
+import {ExportChoice,MaskReview} from './mask-review';
 import {useDraftActions} from './draft-actions';
-import {caseSearchUrl} from '@/lib/hukuk-ai/review';
-import {Review,AnswerCard} from './answer';
+import {caseSearchUrl,needsCases} from '@/lib/hukuk-ai/review';
+import {Review,AnswerCard,RealValues} from './answer';
 import { takeNobleraiFile } from '@/lib/arac-sihirbazi/noblerai-handoff';
 import { useEffect, useId, useRef, useState, useMemo, useCallback, type ReactNode } from 'react';
 import {
@@ -62,6 +66,8 @@ import {
 import { Permission, PdfEditor } from './dialogs';
 import { Admin } from './admin';
 import { requiresAIChallenge } from '@/lib/hukuk-ai/challenge';
+import { todayKey } from '@/lib/date';
+import { calculatorUrl, deadlineFacts, deadlineHint, type DeadlineFacts } from '@/lib/deadlines/hint';
 import { BotCheck, needsCheck } from '@/components/auth/bot-check';
 import { defaults, preferences, savePreferences } from '@/lib/hukuk-ai/preferences';
 import type { HistoryState } from '@/lib/hukuk-ai/history.server';
@@ -169,12 +175,26 @@ export function Workspace({
     [quota, setQuota] = useState('—');
   const hits=useMemo(()=>privacyRanges(draft),[draft]);
   // file yalnız "Kontrol ettim, gönder" ile onaylanmış belgedir; onay bekleyen belge pending'dedir.
-  const [file, setFile] = useState<PendingDocument>(),
+  const [file, setFile] = useState<ChosenDocument>(),
     [docId, setDocId] = useState(''),
     [pending, setPending] = useState<PendingDocument | null>(null),
     [picking, setPicking] = useState(false);
   // Belgenin adı ve dosyası yalnız bu sayfada tutulur, isteğe eklenmez.
   const [origins, setOrigins] = useState<Record<string, Origin>>({});
+  // Belgedeki tebliğ tarihi ve süre türü; yalnız bellekte durur, süre hesaplayıcıyı açarken kullanılır.
+  const [facts, setFacts] = useState<Record<string, DeadlineFacts>>({});
+  // Etiketlerin gerçek karşılıkları. Yalnız bellekte durur; hiçbir isteğe veya depolamaya yazılmaz.
+  const [vault, setVault] = useState<Vault>(emptyVault);
+  const otherVaults = useRef(new Map<string, Vault>());
+  const [revealed, setRevealed] = useState<ReadonlySet<string>>(new Set());
+  const [masking, setMasking] = useState<Masked | null>(null);
+  const [exporting, setExporting] = useState<{ text: string; run: (real: boolean) => void } | null>(null);
+  /** Yerleştirilecek bilgi varsa sorar, yoksa doğrudan maskeli sürer. */
+  function withChoice(list: Turn[], run: (real: boolean | null) => void) {
+    const text = list.map((item) => item.answer).join('\n') + (list.length > 1 ? '\n' + list.map((item) => item.question).join('\n') : '');
+    if (restoreReport(text, vault).restorable) setExporting({ text, run });
+    else run(null);
+  }
   const guest = useGuest();
   const drafts = useDraftActions(!!visitor);
   const [panel, setPanel] = useState(''),
@@ -302,6 +322,10 @@ export function Workspace({
       active.current?.abort();
       setFile(undefined);
       setPending(null);
+      setMasking(null);
+      setExporting(null);
+      setVault(emptyVault());
+      otherVaults.current.clear();
       setTurns([]);
       setDraft('');
       setPdfText(null);
@@ -425,6 +449,9 @@ export function Workspace({
     setFile(undefined);
     setDocId('');
     setPending(null);
+    setMasking(null);
+    setExporting(null);
+    setRevealed(new Set());
     setDraft('');
     setNote('');
     select('');
@@ -439,6 +466,9 @@ export function Workspace({
     try {
       const data = id ? await request({ action: 'open', thread: id }) : { turns: [], docs: [] };
       clear();
+      // Her sohbetin eşlemesi ayrıdır; aynı numara iki sohbette farklı kişiyi gösterebilir.
+      if (thread) otherVaults.current.set(thread, vault);
+      setVault((id && otherVaults.current.get(id)) || (id ? vaultAfter(data.turns.flatMap((t: Turn) => [t.question, t.answer]), data.docs.length > 0) : emptyVault()));
       setThread(id);
       setTurns(data.turns.map((t:Turn)=>({...t,answer:sanitizeCitations(t.answer)})));
       setDocs(data.docs);
@@ -479,9 +509,9 @@ export function Workspace({
     setReading(true);
     setNote('Metin bu cihazda okunuyor…');
     try {
-      const { extract, unreadableReason } = await import('@/lib/hukuk-ai/files');
+      const { extractRaw, unreadableReason } = await import('@/lib/hukuk-ai/files');
       try {
-        setPending({ name: f.name, content: prepareDocument(await extract(f)), origin: { name: f.name } });
+        setPending({ name: f.name, masked: maskText(await extractRaw(f), vault), origin: { name: f.name } });
         setNote('');
       } catch (e) {
         setNote(unreadableReason(e));
@@ -505,9 +535,10 @@ export function Workspace({
   function focusNext(selector: string) {
     setTimeout(() => dock.current?.querySelector<HTMLElement>(selector)?.focus(), 60);
   }
-  function approve(content: string) {
+  function approve({ text, vault: next }: Masked) {
     if (!pending) return;
-    setFile({ ...pending, content });
+    setFile({ name: pending.name, origin: pending.origin, content: text });
+    setVault(next);
     setDocId('');
     setPending(null);
     setNote('');
@@ -530,12 +561,12 @@ export function Workspace({
     setNote('Belge bu cihazda okunuyor…');
     loadCaseDocument(guest, caseId, documentId)
       .then(({ origin, text }) => {
-        setPending({ name: origin.name, origin, content: prepareDocument(text) });
+        setPending({ name: origin.name, origin, masked: maskText(text, vault) });
         setNote('');
       })
       .catch((e) => setNote(e instanceof Error ? e.message : 'Belge okunamadı.'))
       .finally(() => setReading(false));
-  }, [checked, locked, unavailable, guest]);
+  }, [checked, locked, unavailable, guest, vault]);
   async function save(text: string, format: string) {
     if (format === 'pdf') {
       setPdfText(text);
@@ -566,7 +597,9 @@ export function Workspace({
       error(e);
     }
   }
-  async function send(raw = draft, work = mode, confirmNames=false) {
+  const reviewFile = (f: ChosenDocument) => setPending({ name: f.name, origin: f.origin, masked: { text: f.content, vault, suspects: maskText(f.content, vault).suspects } });
+  /** approved: önizlemede onaylanan veya daha önce gönderilen soru; sunucunun reddedeceği içerik yine geçmez. */
+  async function send(raw = draft, work = mode, approved = false) {
     if (locked || active.current || unavailable || joined) return;
     const q = raw.trim() || (file || docId ? work : '');
     if (!q) return;
@@ -582,19 +615,26 @@ export function Workspace({
       setPermissions(true);
       return;
     }
-    const question=q;
-    if(privacyRanges(q).some(hit=>hit.high||!confirmNames)){
+    // Kişisel bilgi içeren soru gönderilmez; maskelenmiş hâli önce gösterilir.
+    const masked = maskText(q, vault);
+    const added = !approved && [...tagsIn(masked.text)].some((tag) => !q.includes(tag));
+    // Yalnız "Ödeme Emri" gibi büyük harfli genel ifadeler küçültüldüyse gizlenecek bilgi yoktur.
+    const plain = !approved && masked.text.toLocaleLowerCase('tr-TR') === q.toLocaleLowerCase('tr-TR') && !privacyRanges(masked.text).length;
+    const question = plain ? masked.text : q;
+    // Ad olabilecek sözcük veya zıt sıfatla geçen kişi varsa da soru önce gösterilir.
+    if (added || privacyRanges(question).length || (!approved && (masked.suspects?.length || roleConflicts(masked.text, masked.vault).length))) {
       setDraft(q);
-      input.current?.focus();
+      setMode(work);
+      setMasking(masked);
       return;
     }
     if (file && sanitize(file.content) !== file.content) {
-      setPending({ ...file, content: sanitize(file.content) });
+      reviewFile({ ...file, content: sanitize(file.content) });
       setNote('Belgedeki tanımlayıcılar maskelendi. Yeniden kontrol edin.');
       return;
     }
     if (file && sensitive(file.content)) {
-      setPending(file);
+      reviewFile(file);
       setNote('Belgede hassas bilgi olabilir. Kişisel bilgileri kaldırıp yeniden onaylayın.');
       return;
     }
@@ -608,6 +648,8 @@ export function Workspace({
     const item: Turn = { id, question, answer: '', mode: work, state: 'pending', sources: [] };
     const origin = file ? file.origin : origins[docId];
     if (origin) setOrigins((old) => ({ ...old, [id]: origin }));
+    const read = file ? deadlineFacts(file.content) : facts[docId];
+    if (read) setFacts((old) => ({ ...old, [id]: read }));
     let final = false;
     let partial = '';
     const patch = (values: Partial<Turn>) =>
@@ -618,7 +660,7 @@ export function Workspace({
     setNote('');
     select('');
     setDraft('');
-    setTurns((old) => [...(old.at(-1)?.state==='failed' && old.at(-1)?.question===q ? old.slice(0,-1) : old), item]);
+    setTurns((old) => [...(old.at(-1)?.state==='failed' && old.at(-1)?.question===question ? old.slice(0,-1) : old), item]);
     try {
       setProof('');
       const r = await fetch(endpoint, {
@@ -626,7 +668,7 @@ export function Workspace({
         signal: ctrl.signal,
         headers: { 'content-type': 'application/json', 'x-turnstile-token': proof },
         body: JSON.stringify({
-          action: 'ask',confirmNames,
+          action: 'ask',confirmNames: false,
           prior: visitor
             ? turns
                 .filter((t) => t.state === 'done')
@@ -702,11 +744,17 @@ export function Workspace({
   }, [archive, search, threads, today,tag,caseCode]);
   const labels=useMemo(()=>Array.from(new Set(threads.flatMap(t=>historyLabels(t.title)))).sort(),[threads]);
   const toggle = (s: string) => setPanel((p) => (p === s ? '' : s));
-  const all = turns.filter(t=>t.answer).map((t) => 'Siz\n' + t.question + '\n\nNoblerai\n' + exportText(t.answer)).join('\n\n');
-  const actions = (text: string) => (
+  const answered = turns.filter(t=>t.answer);
+  const chatText = (real: boolean | null) => answered.map((t) => {
+    const text = 'Siz\n' + t.question + '\n\nNoblerai\n' + exportText(t.answer);
+    return real ? restoreText(text, vault) : text;
+  }).join('\n\n');
+  const all = answered.length > 0;
+  const saveChat = (format: string) => withChoice(answered, (real) => void save(chatText(real), format));
+  const actions = (
     <>
       {['pdf', 'docx'].map((f) => (
-        <button key={f} onClick={() => save(text, f)}>
+        <button key={f} onClick={() => saveChat(f)}>
           {f === 'pdf' ? 'PDF' : 'Word'}
         </button>
       ))}
@@ -731,6 +779,7 @@ export function Workspace({
     <button className="rounded-lg border p-2" disabled={savingChoice} onClick={()=>void acceptChoice(nextBackup)}>Tercihi kaydet</button></div>
   </section>;
   return (
+    <LawSource.Provider value={visitor ? '/api/visitor/noblerai' : '/api/hukuk-ai/workspace'}>
     <section
       data-large={prefs.large}
       className={compact ? 'hai hai-compact' : fullscreen ? 'hai hai-full' : 'hai'}
@@ -753,11 +802,11 @@ export function Workspace({
           {leaveNote && <p role="status" className="mb-4">{leaveNote}</p>}
           <div className="hai-leave-actions">
             <button type="button" onClick={()=>{leave('');setLeaveNote('')}}>İptal</button>
-            {all && <button type="button" onClick={async()=>{
+            {all && <button type="button" onClick={()=>withChoice(answered,async(real)=>{
               setLeaveNote('PDF hazırlanıyor…');
-              try{await (await import('@/lib/hukuk-ai/files')).download(all,'pdf');setLeaveNote('PDF indirildi. Şimdi devam edebilirsiniz.')}
+              try{await (await import('@/lib/hukuk-ai/files')).download(chatText(real),'pdf');setLeaveNote('PDF indirildi. Şimdi devam edebilirsiniz.')}
               catch{setLeaveNote('PDF hazırlanamadı. Sohbetiniz korunuyor.')}
-            }}>Önce PDF olarak indir</button>}
+            })}>Önce PDF olarak indir</button>}
             <button type="button" className="hai-main" onClick={()=>{
               const target=leaving;leave('');setLeaveNote('');
               if(target==='new')void open();
@@ -784,6 +833,7 @@ export function Workspace({
       {picking && (
         <DocumentPicker
           guest={guest}
+          mask={(text) => maskText(text, vault)}
           close={() => setPicking(false)}
           onPick={(document) => {
             setPicking(false);
@@ -791,7 +841,53 @@ export function Workspace({
           }}
         />
       )}
-      {pending && <DocumentReview document={pending} close={() => {setPending(null);focusNext('.hai-from-case')}} approve={approve} />}
+      {pending && (
+        <MaskReview
+          title="Belgeyi kontrol edin"
+          intro={
+            <p className="hai-origin">
+              <b>{pending.name}</b>
+              {pending.origin.caseTitle && <> · {[pending.origin.caseCode, pending.origin.caseTitle].filter(Boolean).join(' · ')}</>}
+            </p>
+          }
+          label="Gönderilecek metin"
+          note="Onayladıktan sonra yapılacak işlemi seçersiniz. Bu pencerede hiçbir şey gönderilmez."
+          action="Kontrol ettim, gönder"
+          initial={pending.masked}
+          close={() => {setPending(null);focusNext('.hai-from-case')}}
+          approve={approve}
+        />
+      )}
+      {masking && (
+        <MaskReview
+          title="Soruyu kontrol edin"
+          label="Gönderilecek soru"
+          note="Soru, aşağıdaki düğmeye bastığınızda bu hâliyle gönderilir."
+          action="Maskeli soruyu gönder"
+          rows={4}
+          limit={4000}
+          initial={masking}
+          close={() => {setMasking(null);focusNext('form textarea')}}
+          approve={(result) => {
+            setMasking(null);
+            setVault(result.vault);
+            // Güvenlik kutusu gibi bir nedenle gönderilemezse kutuda maskeli metin kalır.
+            setDraft(result.text);
+            void send(result.text, mode, true);
+          }}
+        />
+      )}
+      {exporting && (
+        <ExportChoice
+          text={exporting.text}
+          vault={vault}
+          close={() => setExporting(null)}
+          choose={(real) => {
+            setExporting(null);
+            exporting.run(real);
+          }}
+        />
+      )}
       {drafts.dialog}
       {pdfText !== null && <PdfEditor initial={pdfText} close={() => setPdfText(null)} />}
       {asking && <ConfirmDialog title={asking.op==='delete'?'Sohbeti sil':asking.t.archived?'Arşivden çıkar':'Sohbeti arşivle'}
@@ -817,8 +913,8 @@ export function Workspace({
               <Download />
             </summary>
             <div>
-              {actions(all)}
-              <button onClick={() => save(all, 'txt')}>Metin</button>
+              {actions}
+              <button onClick={() => saveChat('txt')}>Metin</button>
             </div>
           </details>
         )}
@@ -1035,13 +1131,13 @@ export function Workspace({
                     {t.state === 'pending' ? <WritingPen /> : <PenLine aria-hidden="true" />}
                     Noblerai{t.state === 'pending' && !t.answer ? ' yanıt hazırlıyor…' : ''}
                   </div>
-                  {t.answer && <><AnswerCard text={t.answer} />
-                    {legalContext(t.answer).map(l=><a className="underline" key={l.url} href={l.url} title={l.snippet} rel="noreferrer" target="_blank">{l.title} · Maddeyi aç ↗</a>)}
-                    {t.mode==='İçtihat araştır'&&<a className="underline" href={caseSearchUrl(t.question)}>Kaynak / İçtihat Arama →</a>}
+                  {t.answer && <><RealValues.Provider value={revealed.has(t.id) ? vault : null}><AnswerCard text={t.answer} /></RealValues.Provider>
+                    <TagNote text={t.answer} vault={vault} shown={revealed.has(t.id)} />
+                    {t.state!=='pending'&&needsCases(t)&&<a className="underline" href={caseSearchUrl(t.question,t.answer)}>Kaynak / İçtihat Arama →</a>}
                   </>}
                   {t.state==='failed' && <div role="status" className="hai-failed">
                     <p>Yanıt alınamadı. Sorunuz korunuyor; düzenleyebilir veya tekrar deneyebilirsiniz.</p>
-                    <button type="button" disabled={locked} onClick={() => send(t.question, t.mode)}>Tekrar dene</button>
+                    <button type="button" disabled={locked} onClick={() => send(t.question, t.mode, true)}>Tekrar dene</button>
                   </div>}
                   {['partial', 'unsaved'].includes(t.state) && (
                     <p>
@@ -1053,23 +1149,36 @@ export function Workspace({
                   {t.state !== 'pending' && (
                     <div className="hai-tools">
                       {t.answer && (
-                        <Icon name="Yanıtı kopyala" run={() => copy(t.answer)}>
+                        <Icon name="Yanıtı kopyala" run={() => copy(revealed.has(t.id) ? restoreText(t.answer, vault) : t.answer)}>
                           <Copy />
                         </Icon>
                       )}
-                      <Icon disabled={locked} name={t.state==='failed'?'Tekrar dene':'Yeniden oluştur'} run={() => send(t.question, t.mode)}>
+                      <Icon disabled={locked} name={t.state==='failed'?'Tekrar dene':'Yeniden oluştur'} run={() => send(t.question, t.mode, true)}>
                         <RotateCcw />
                       </Icon>
-                      {t.answer && <ReadAnswer answer={t.answer}/>}
+                      {t.answer && <RealValues.Provider value={revealed.has(t.id) ? vault : null}><ReadAnswer answer={t.answer}/></RealValues.Provider>}
+                      {t.answer && restoreReport(t.answer, vault).restorable && (
+                        <button
+                          type="button"
+                          aria-pressed={revealed.has(t.id)}
+                          onClick={() => setRevealed((old) => {
+                            const next = new Set(old);
+                            if (!next.delete(t.id)) next.add(t.id);
+                            return next;
+                          })}
+                        >
+                          Gerçek bilgileri yerleştir
+                        </button>
+                      )}
                       {t.answer && (
                         <>
-                          <button type="button" disabled={!!drafts.busy} onClick={() => void drafts.edit(t, origins[t.id])}>Belgelerde düzenle</button>
-                          <button type="button" disabled={!!drafts.busy} onClick={() => drafts.save(t, origins[t.id])}>Dosyaya kaydet</button>
+                          <button type="button" disabled={!!drafts.busy} onClick={() => withChoice([t], (real) => void drafts.edit(t, origins[t.id], real === null ? undefined : { vault, real }))}>Belgelerde düzenle</button>
+                          <button type="button" disabled={!!drafts.busy} onClick={() => withChoice([t], (real) => drafts.save(t, origins[t.id], real === null ? undefined : { vault, real }))}>Dosyaya kaydet</button>
                         </>
                       )}
                       <MoreActions plain={!t.answer}>
                         {t.answer && <button type="button" onClick={()=>transfer(t)}>Dilekçe Sihirbazı’nda aç ↗</button>}
-                        {t.answer && /\d+\s*(gün|ay|hafta)|süre/i.test(t.answer) && <a target="_blank" rel="noopener noreferrer" href="/dashboard/tasks?openTask=1&from=noblerai">Görev ve takvim tarihi seç ↗</a>}
+                        {t.answer && /\d+\s*(gün|ay|hafta)|süre/i.test(t.answer) && <a target="_blank" rel="noopener noreferrer" href={calculatorUrl(deadlineHint([deadlineFacts(t.question), facts[t.id]], todayKey()))}>Görev ve takvim tarihi seç ↗</a>}
                         {!visitor && t.state === 'done' && (
                           <>
                             <button
@@ -1179,7 +1288,7 @@ export function Workspace({
                     <b>{source?.name || docs.find((d) => d.id === docId)?.name || 'Sohbet belgesi'}</b>
                     {source?.caseTitle && <> · {[source.caseCode, source.caseTitle].filter(Boolean).join(' · ')}</>}
                   </span>
-                  {file && <button type="button" disabled={locked} onClick={() => setPending(file)}>Metni gör</button>}
+                  {file && <button type="button" disabled={locked} onClick={() => reviewFile(file)}>Metni gör</button>}
                   <button
                     type="button"
                     disabled={locked}
@@ -1218,11 +1327,11 @@ export function Workspace({
               </select>
             )}
             {hits.length>0 && <div id="noblerai-soru-uyari" role="alert" className="max-h-32 overflow-auto rounded-lg border p-2 text-sm">
-              {hits.some(h=>h.high)?'Kişisel veya gizli bilgiyi kaldırın.':'Kişi adı olabilecek ifadeleri kontrol edin.'}
+              {hits.some(h=>h.high)?'Soruda kişisel veya gizli bilgi olabilir.':'Soruda kişi adı olabilir.'} Bu hâliyle gönderilmez.
               {hits.map(h=><button type="button" key={h.start} onClick={()=>{input.current?.focus();input.current?.setSelectionRange(h.start,h.end);}}>
                 <mark>{h.high?'Bölümü seç ('+(h.start+1)+'–'+h.end+')':draft.slice(h.start,h.end)}</mark>
               </button>)}
-              {!hits.some(h=>h.high)&&<button type="button" onClick={()=>void send(draft,mode,true)}>Yine de gönder</button>}
+              <button type="button" onClick={()=>void send()}>Maskele ve gönder</button>
             </div>}
             {challenge && !busy && !exhausted && <BotCheck action="noblerai" cycle={0} onToken={setProof} />}
             {challenge && !proof && !busy && !exhausted && <small role="status">Soru göndermek için güvenlik kutusunu işaretleyin.</small>}
@@ -1320,6 +1429,25 @@ export function Workspace({
         )}
       </div>
     </section>
+    </LawSource.Provider>
+  );
+}
+
+/** Yerleştirilemeyen etiketler ve emin olunamayan ekler. */
+function TagNote({ text, vault, shown }: { text: string; vault: Vault; shown: boolean }) {
+  const { unknown, unsure, restorable } = useMemo(() => restoreReport(text, vault), [text, vault]);
+  if (restorable && !shown) return null;
+  if (!restorable && !new RegExp(tagPattern).test(text)) return null;
+  return (
+    <div role="status" className="hai-tag-note">
+      {restorable ? (
+        <p>Gerçek bilgiler yalnızca bu ekranda gösteriliyor. Kayıtlı sohbet etiketli kalır.</p>
+      ) : (
+        <p>Etiketlerin karşılıkları bu sekmede yok. Sayfa yenilendiğinde veya başka oturumda silinir.</p>
+      )}
+      {unknown.length > 0 && restorable && <p>Karşılığı bilinmediği için doldurulmadı: {unknown.join(', ')}</p>}
+      {shown && unsure > 0 && <p>{unsure} yerde ekin uyumundan emin olunamadı; ⚑ ile işaretlendi.</p>}
+    </div>
   );
 }
 

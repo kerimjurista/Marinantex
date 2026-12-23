@@ -46,6 +46,7 @@ const pages = new Set([
   '/tools/hukuk-ai',
   // '/tools/hukuk-ai-gecici',
   '/tools/kaynak-ictihat-arama',
+  '/tools/sure-hesaplayici',
   '/tools/udf',
   // '/tools/senecea',
   // '/tools/senecea1',
