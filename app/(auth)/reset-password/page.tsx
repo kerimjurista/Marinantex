@@ -14,7 +14,6 @@ export default async function ResetPasswordPage({ searchParams }: ResetPasswordP
 
   return (
     <AuthCinematicShell
-      scene={expectedRole ?? 'neutral'}
       roleLabel={roleLabel}
       title="Yeni Şifre Oluştur"
       description="Güvenli bağlantıyla açılan bu adımda şifrenizi güncelleyip tekrar giriş yapabilirsiniz."

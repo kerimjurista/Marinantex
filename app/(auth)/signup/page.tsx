@@ -14,15 +14,13 @@ interface SignupShellProps {
   title: string;
   description: string;
   children: ReactNode;
-  scene?: 'neutral' | 'lawyer' | 'assistant' | 'client';
   roleLabel?: string;
   highlights?: string[];
 }
 
-function SignupShell({ title, description, children, scene, roleLabel, highlights }: SignupShellProps) {
+function SignupShell({ title, description, children, roleLabel, highlights }: SignupShellProps) {
   return (
     <AuthCinematicShell
-      scene={scene ?? 'neutral'}
       roleLabel={roleLabel}
       title={title}
       description={description}
@@ -118,7 +116,6 @@ export default async function SignupPage({ searchParams }: SignupPageProps) {
     <SignupShell
       title="Kayıt Ol"
       description="Davetli hesabınızı oluşturun. Telefon numarası alanı zorunludur ve profil kaydınıza işlenir."
-      scene={targetRole}
       roleLabel={roleLabel}
       highlights={['Telefon bilgisi ile profil tamamlanır', 'Hızlı ve güvenli hesap oluşturma', 'Giriş sonrası role özel çalışma alanı']}
     >
