@@ -111,11 +111,24 @@ The existing toolbar and export/menu behavior remain in place. New actions are a
 - UDF stores whole points, so the size box rounds.
 - Not offered, because no UDF attribute for them was seen in real files: hyperlinks, footnotes, columns, cell colours, watermarks.
 
+### Ready petitions
+
+- `lib/udf/petitions.ts` holds the petitions and notices, written for this project. `note` (deadline, warning) is shown above the document and is never part of it. Check the cited articles again when a law changes.
+- "Dilekçelerim" is the user's own template list.
+
+### Laws
+
+- `scripts/mevzuat/kanun-dosyalari.mjs` downloads the laws in its `LAWS` list from the Ministry of Justice archive and writes one gzip file per law to `public/mevzuat/` and the index `lib/udf/laws.json`. Nothing is in the database. The browser downloads a law only when it is opened.
+- To refresh: `NODE_USE_ENV_PROXY=1 node scripts/mevzuat/kanun-dosyalari.mjs <empty folder>`, read the printed list (missing or repeated articles), then run `tests/udf-laws.test.ts`. The archive is not a promised API and may change. Requests that come too fast get 429.
+- `/mevzuat/` is open to guests in `middleware.ts`. The separate data for Noblerai in `lib/mevzuat/data` was left alone.
+- Change notes such as "(Değişik: ...)" are removed from the text; repealed articles stay in the list with their note.
+
 ### Fonts
 
+- The families in the font menu, on the page and in the PDF come from `apps/web/lib/editor/udf/shared-fonts.ts`. A font from Google Fonts must be OFL without a Reserved Font Name and static TTF. UYAP Editör shows a font only when it is installed on that computer.
 - `LexlieuHumanist`, `LexlieuBook` and `LexlieuMono` in `public/fonts` are renamed subsets of Carlito, Caladea and Liberation Mono. Their letter widths equal Calibri, Cambria and Courier New. `₺` and boxes come from `LexlieuSymbols`.
 - `/tools/udf` declares `@font-face` rules that use the installed font first and these files when it is missing, so lines break at the same place on phones and Macs.
-- A new font needs an entry in `KNOWN_FONT_MAP`, in `toolbar-panels.tsx` and, if it has its own file, in `renderPdf.tsx` and `FONT_FACES`.
+- A new font with its own files needs an entry in `SHARED_FONTS`.
 
 ### PDF pitfalls (`renderPdf.tsx`)
 

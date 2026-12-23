@@ -70,7 +70,7 @@ export async function middleware(request: NextRequest) {
   if (pathname === '/api/senecea' || pathname.startsWith('/api/senecea/')) {
     return withSecurityHeaders(NextResponse.json({ error: 'Bu hizmet kapatıldı.' }, { status: 410 }));
   }
-  if (/^\/(tour|fonts|brand|hukuk-ai|yazim)\//.test(pathname)) return response;
+  if (/^\/(tour|fonts|brand|hukuk-ai|yazim|mevzuat)\//.test(pathname)) return response;
   if (['/', '/bilgi', '/robots.txt', '/sitemap.xml'].includes(pathname)) {
     response.headers.delete('X-Robots-Tag');
     return response;

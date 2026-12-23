@@ -2,12 +2,14 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { JSONContent } from '@tiptap/react';
-import { BookText, CalendarCheck2, CalendarDays, FilePlus2, FileText, Files, FolderOpen, LayoutGrid, LayoutTemplate, Loader2, PencilLine, Rows3, Search, Sparkles, Trash2, X } from 'lucide-react';
+import { BookText, CalendarCheck2, CalendarDays, FilePlus2, FileText, Files, FolderOpen, LayoutGrid, LayoutTemplate, Loader2, PencilLine, Rows3, Scale, Search, Sparkles, Trash2, X } from 'lucide-react';
 import { deleteDraft, listDrafts, type DraftListItem } from '@/components/tools/udf/account-drafts';
+import { LawLibrary } from '@/components/tools/udf/law-library';
 import { PetitionLibrary } from '@/components/tools/udf/petition-library';
 import { useLibrary } from '@/components/tools/udf/use-library';
 import { readDocuments, recentKey, removeDocument, templatesKey, type BrowserDocument } from '@/lib/udf/browser-documents';
 import { readOldDocuments, removeOldDocument } from '@/lib/udf/old-editor-documents';
+import { LAWS } from '@/lib/udf/laws';
 import { FREQUENT_PETITIONS, PETITIONS } from '@/lib/udf/petitions';
 
 type Place = 'open' | 'account' | 'browser' | 'old' | 'template';
@@ -27,7 +29,7 @@ const PLACES: Record<Place, { label: string; tone: string }> = {
   old: { label: 'Eski editörden', tone: 'border-violet-500/40 bg-violet-500/10' },
   template: { label: 'Dilekçem', tone: 'border-cyan-500/40 bg-cyan-500/10' },
 };
-type Tab = 'documents' | 'petitions' | 'mine';
+type Tab = 'documents' | 'petitions' | 'mine' | 'laws';
 const FILTERS: Array<{ id: Place | 'all'; label: string }> = [
   { id: 'all', label: 'Tüm Belgeler' },
   { id: 'account', label: 'Hesabımda' },
@@ -73,6 +75,8 @@ export function DocumentsHome({ owner, accountOn, accountDraftId, current, busy,
   const [query, setQuery] = useState(() => new URLSearchParams(window.location.search).get('q') ?? '');
   const [filter, setFilter] = useState<Place | 'all'>('all');
   const [tab, setTab] = useState<Tab>('documents');
+  /** Belge listesinin göründüğü bölümler. */
+  const list = tab === 'documents' || tab === 'mine';
   const [view, setView] = useState<'table' | 'cards'>('table');
   const [recent, setRecent] = useState(() => readDocuments(window.localStorage, recentKey(owner)));
   const [old, setOld] = useState(() => readOldDocuments(window.localStorage));
@@ -264,7 +268,7 @@ export function DocumentsHome({ owner, accountOn, accountDraftId, current, busy,
         ))}
 
         <nav aria-label="Belge bölümleri" className="grid grid-cols-2 gap-1 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-1.5 sm:flex">
-          {([['documents', 'Belgelerim', documents.length, Files], ['petitions', 'Hazır dilekçeler', PETITIONS.length, BookText], ['mine', 'Dilekçelerim', own.length, LayoutTemplate]] as const).map(([id, label, count, Icon]) => (
+          {([['documents', 'Belgelerim', documents.length, Files], ['petitions', 'Hazır dilekçeler', PETITIONS.length, BookText], ['mine', 'Dilekçelerim', own.length, LayoutTemplate], ['laws', 'Kanunlar', LAWS.length, Scale]] as const).map(([id, label, count, Icon]) => (
             <button
               key={id}
               type="button"
@@ -285,7 +289,13 @@ export function DocumentsHome({ owner, accountOn, accountDraftId, current, busy,
           </section>
         )}
 
-        {tab !== 'petitions' && <section className={`${CARD} p-5 md:p-6`}>
+        {tab === 'laws' && (
+          <section aria-label="Kanunlar" className={`${CARD} p-5 md:p-6`}>
+            <LawLibrary />
+          </section>
+        )}
+
+        {list && <section className={`${CARD} p-5 md:p-6`}>
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
             <label className="relative block flex-1">
               <span className="sr-only">Belgelerde ara</span>
@@ -359,7 +369,7 @@ export function DocumentsHome({ owner, accountOn, accountDraftId, current, busy,
             Hesabınızdaki belgeler alınıyor...
           </section>
         )}
-        {tab !== 'petitions' && visible.length > 0 && (
+        {list && visible.length > 0 && (
           <section aria-label={tab === 'mine' ? 'Dilekçelerim' : 'Belgeler'} className={`${CARD} overflow-hidden`}>
             {view === 'table' && (
               <div className="hidden overflow-x-auto md:block">
@@ -393,7 +403,7 @@ export function DocumentsHome({ owner, accountOn, accountDraftId, current, busy,
             <div className={`grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-3 ${view === 'table' ? 'md:hidden' : ''}`}>{visible.map(card)}</div>
           </section>
         )}
-        {tab !== 'petitions' && !(loading && tab === 'documents') && visible.length === 0 && (
+        {list && !(loading && tab === 'documents') && visible.length === 0 && (
           <section className={`${CARD} p-8 text-center`}>
             <span aria-hidden className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[var(--muted)]">
               <FileText className="h-6 w-6" />
@@ -420,9 +430,9 @@ export function DocumentsHome({ owner, accountOn, accountDraftId, current, busy,
             )}
           </section>
         )}
-        <p className="text-xs leading-5 text-[var(--secondary)]">
+        {list && <p className="text-xs leading-5 text-[var(--secondary)]">
           “Bu tarayıcıda” yazan belgeler yalnız bu cihazda durur. Ortak bilgisayarda işiniz bitince silin.
-        </p>
+        </p>}
       </div>
     </div>
   );

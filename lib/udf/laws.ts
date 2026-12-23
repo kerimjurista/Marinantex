@@ -1,0 +1,76 @@
+import type { JSONContent } from '@tiptap/react';
+import index from './laws.json';
+
+/** Kanunların küçük dizini; metinler `public/mevzuat` içindedir ve ancak kanun açılınca indirilir. */
+export type Law = { no: string; short: string; name: string; group: string; also?: string; day: string; url: string; count: number };
+export const LAWS: readonly Law[] = index;
+export const LAW_GROUPS: readonly string[] = [...new Set(LAWS.map((law) => law.group))];
+
+/** `text` boşsa madde yürürlükte değildir, nedeni `gone` alanındadır. */
+export type LawArticle = { label: string; title: string; text: string; gone: string };
+
+export const foldLaw = (text: string) =>
+  text.toLocaleLowerCase('tr-TR').replace(/[âîû]/g, (letter) => ({ â: 'a', î: 'i', û: 'u' })[letter] ?? letter).replace(/[’']/g, '').replace(/\s+/g, ' ').trim();
+
+const loaded = new Map<string, Promise<LawArticle[]>>();
+async function download(no: string): Promise<LawArticle[]> {
+  const response = await fetch(`/mevzuat/${no}.gz`);
+  if (!response.ok) throw new Error(`Kanun açılamadı: ${response.status}`);
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  // Sunucu dosyayı kendisi açıp gönderdiyse yeniden açılmaz.
+  const packed = bytes[0] === 0x1f && bytes[1] === 0x8b;
+  const text = packed ? await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text() : new TextDecoder().decode(bytes);
+  return (JSON.parse(text) as string[][]).map(([label = '', title = '', body = '', gone = '']) => ({ label, title, text: body, gone }));
+}
+/** Bir kez açılan kanun sekme kapanana dek yeniden indirilmez. */
+export function loadLaw(no: string): Promise<LawArticle[]> {
+  const known = loaded.get(no);
+  if (known) return known;
+  const next = download(no);
+  loaded.set(no, next);
+  next.catch(() => loaded.delete(no));
+  return next;
+}
+
+/** "HMK 119", "6098 m. 344" ve "TBK md 12/1" gibi aramalarda kanun sözünü madde numarasından ayırır. */
+export function splitLawQuery(query: string): { words: string; article: string } {
+  const text = foldLaw(query);
+  const match = /^(.*?)(?:^|\s)(?:(?:m|md|madde)\.?\s*)?((?:(?:ek|geçici)\s+){0,2}(?:(?:m|md|madde)\.?\s*)?\d{1,4}(?:\/[a-zçğıöşü]{1,2}(?![a-zçğıöşü]))?)(?:\/\d+)?$/u.exec(text);
+  const before = match?.[1]?.trim() ?? '';
+  if (!match || !before || /\bsayılı$/.test(before)) return { words: text, article: '' };
+  return { words: before, article: match[2]!.replace(/(?:m|md|madde)\.?\s*(?=\d)/, '') };
+}
+
+export function findLaws(query: string): { laws: Law[]; article: string } {
+  const search = (words: string) => {
+    const parts = words.split(' ').filter((part) => part && part !== 'sayılı');
+    const exact = LAWS.filter((law) => foldLaw(law.short) === words || law.no === words);
+    return exact.length ? exact : LAWS.filter((law) => parts.every((part) => ` ${foldLaw(`${law.no} ${law.short} ${law.name} ${law.also ?? ''}`)}`.includes(` ${part}`)));
+  };
+  const whole = search(foldLaw(query));
+  if (whole.length) return { laws: whole, article: '' };
+  const { words, article } = splitLawQuery(query);
+  return { laws: article ? search(words) : [], article };
+}
+
+/** "119", "18/b", "ek 2" ve "geçici 1" yazımlarının listedeki yeri; bulunmazsa -1. */
+export function articleIndex(articles: readonly LawArticle[], query: string): number {
+  const match = /^(?:(ek geçici|ek|geçici) )?(?:(?:m|md|madde)\.? ?)?(\d+(?:\/[a-zçğıöşü]{1,2})?)$/u.exec(foldLaw(query));
+  if (!match) return -1;
+  const wanted = `${match[1] ? `${match[1]} ` : ''}madde ${match[2]}`;
+  return articles.findIndex((article) => foldLaw(article.label) === wanted);
+}
+
+const number = (article: LawArticle) => article.label.replace(/^((?:Ek )?(?:Geçici )?)Madde /, (_, kind: string) => (kind ? `${kind.toLocaleLowerCase('tr-TR')}m. ` : 'm. '));
+/** "6100 sayılı HMK m. 119" */
+export const citeArticle = (law: Law, article: LawArticle) => (law.no === '2709' ? `Anayasa ${number(article)}` : `${law.no} sayılı ${law.short} ${number(article)}`);
+/** "IV. Özel hayat / A. Özel hayatın gizliliği" → "Özel hayatın gizliliği" */
+const heading = (title: string) => (title.split(' / ').at(-1) ?? '').replace(/^(?:[IVXL]+|[A-ZÇĞİÖŞÜ]|[a-zçğıöşü]|\d+)[.)] ?/u, '');
+const headline = (law: Law, article: LawArticle) => citeArticle(law, article) + (heading(article.title) ? ` (${heading(article.title)})` : '');
+
+export const articleText = (law: Law, article: LawArticle) => `${headline(law, article)}\n${article.text}`;
+/** Belgeye eklenen hâli: kalın başlık ve içeriden başlayan fıkralar. */
+export const articleBlocks = (law: Law, article: LawArticle): JSONContent[] => [
+  { type: 'paragraph', attrs: { textAlign: 'justify' }, content: [{ type: 'text', text: headline(law, article), marks: [{ type: 'bold' }] }] },
+  ...article.text.split('\n').map((text) => ({ type: 'paragraph', attrs: { textAlign: 'justify', marginLeft: '38px' }, content: [{ type: 'text', text }] })),
+];

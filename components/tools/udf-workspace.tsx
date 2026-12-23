@@ -51,6 +51,7 @@ import {
   Ruler,
   Save,
   Scissors,
+  Scale,
   Search,
   Sigma,
   SeparatorHorizontal,
@@ -105,6 +106,7 @@ import { CommentsCard } from '@/components/tools/udf/comments-card';
 import { CompareDialog } from '@/components/tools/udf/compare-dialog';
 import { DictationCard } from '@/components/tools/udf/dictation-card';
 import { DialogFrame } from '@/components/tools/udf/dialog-frame';
+import { LawLibrary } from '@/components/tools/udf/law-library';
 import { PetitionLibrary } from '@/components/tools/udf/petition-library';
 import { DocumentsHome, type CurrentDocument } from '@/components/tools/udf/documents-home';
 import { DraftsDialog } from '@/components/tools/udf/drafts-dialog';
@@ -136,6 +138,7 @@ import { ownWord, readOwnWords, readProofingOn, saveOwnWords, saveProofingOn, sk
 import type { IssueKind } from '@/lib/udf/proofing/types';
 import { markdownToHtml, toMarkdown } from '@/lib/udf/markdown';
 import type { Tool as SearchTool } from '@/lib/udf/tool-search';
+import { articleBlocks, citeArticle } from '@/lib/udf/laws';
 import { FREQUENT_PETITIONS, PETITIONS } from '@/lib/udf/petitions';
 import { fillTemplate } from '@/lib/udf/templates';
 
@@ -157,7 +160,7 @@ type OpenDocument = {
   edited?: boolean;
 };
 
-type Tool = 'clearWords' | 'drafts' | 'recent' | 'templates' | 'petitions' | 'letterhead' | 'fill' | 'mask' | 'compare' | 'batch' | 'bulk' | 'paragraph' | 'margins' | 'shortcuts' | 'paragraphs' | 'saveParagraph' | 'exhibits' | 'spreadsheet' | 'link' | 'share' | 'search';
+type Tool = 'clearWords' | 'drafts' | 'recent' | 'templates' | 'petitions' | 'laws' | 'letterhead' | 'fill' | 'mask' | 'compare' | 'batch' | 'bulk' | 'paragraph' | 'margins' | 'shortcuts' | 'paragraphs' | 'saveParagraph' | 'exhibits' | 'spreadsheet' | 'link' | 'share' | 'search';
 
 /** `account` varsa taslağın hesaptaki karşılığıdır; `synced` son hâlinin oraya yazıldığını gösterir. */
 type Draft = { id?: string; name: string; content: JSONContent; savedAt: string; account?: DraftIdentity & { synced: boolean } };
@@ -1385,6 +1388,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
           { label: 'Excel’den tablo...', icon: FileSpreadsheet, disabled: readOnly, onSelect: () => setTool('spreadsheet') },
           { label: 'Görsel', icon: ImagePlus, disabled: readOnly, onSelect: tools.insertImage },
           { label: 'Hazır paragraf...', icon: BookOpenText, disabled: readOnly, onSelect: () => setTool('paragraphs') },
+          { label: 'Kanun maddesi...', icon: Scale, disabled: readOnly, onSelect: () => setTool('laws') },
           { label: 'Ekler (Ek-1, Ek-2)...', icon: Paperclip, disabled: readOnly || locked, onSelect: () => setTool('exhibits') },
           { label: 'Yeni sayfa', icon: SeparatorHorizontal, disabled: readOnly, shortcut: `${MOD}Enter`, onSelect: tools.insertPageBreak },
           'divider',
@@ -1671,6 +1675,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
               link: openLink,
               comment: () => openComments(true),
               letterhead: locked || signed || reading ? undefined : () => setTool('letterhead'),
+              laws: locked || signed || reading ? undefined : () => setTool('laws'),
               spelling,
               toggleSpelling,
               dictation: DICTATION_READY ? { active: dictation, toggle: toggleDictation } : undefined,
@@ -1773,6 +1778,27 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
             openStored(item, 'browser');
           }}
         />
+      )}
+      {tool === 'laws' && (
+        <DialogFrame title="Kanunlar" wide close={() => setTool(null)}>
+          <div className="max-h-[65vh] overflow-y-auto p-1">
+            <LawLibrary
+              onInsert={({ law, article, what }) => {
+                const target = editorRef.current;
+                setTool(null);
+                if (!target) return;
+                if (what === 'cite') insertPlainText(target, citeArticle(law, article));
+                else if (!insertBlocks(target, { type: 'doc', content: articleBlocks(law, article) })) return setError('Kanun maddesi eklenemedi.');
+                announce(`${citeArticle(law, article)} eklendi`);
+              }}
+            />
+          </div>
+          <div className="flex justify-end">
+            <Button variant="outline" onClick={() => setTool(null)}>
+              Kapat
+            </Button>
+          </div>
+        </DialogFrame>
       )}
       {tool === 'petitions' && (
         <DialogFrame title="Hazır dilekçeler" wide close={() => setTool(null)}>

@@ -38,6 +38,7 @@ import {
   Printer,
   Redo2,
   RemoveFormatting,
+  Scale,
   Search,
   SeparatorHorizontal,
   SpellCheck,
@@ -77,6 +78,8 @@ export interface ToolbarActions {
   comment: () => void;
   /** Verilmezse antet düğmesi pasif görünür. */
   letterhead?: () => void;
+  /** Verilmezse kanun düğmesi pasif görünür. */
+  laws?: () => void;
   spelling: boolean;
   toggleSpelling: () => void;
   /** Verilmezse sesle yazma düğmesi görünmez. */
@@ -503,6 +506,7 @@ export function SimpleToolbar(props: SimpleToolbarProps) {
           <ToolButton icon={ImagePlus} label="Görsel ekle" disabled={disabled} onClick={props.onImage} />
           <ToolButton icon={Omega} label="Simge ekle" menu={menu?.id === "symbol"} disabled={disabled} onClick={toggleMenu("symbol")} />
           {actions ? <ToolButton icon={PanelTop} text="Antet" label="Antet, altbilgi ve sayfa numarası" disabled={!actions.letterhead} onClick={() => actions.letterhead?.()} /> : null}
+          {actions ? <ToolButton icon={Scale} text="Kanun" label="Kanun maddesi ekle" disabled={!actions.laws} onClick={() => actions.laws?.()} /> : null}
           <ToolButton icon={SeparatorHorizontal} label="Yeni sayfaya geç" disabled={disabled} onClick={props.onPageBreak} />
           <ToolButton icon={Search} label="Bul ve değiştir" active={props.findOpen} onClick={props.onFind} />
           {actions?.dictation ? <ToolButton icon={Mic} label="Sesle yaz" active={actions.dictation.active} disabled={disabled} onClick={actions.dictation.toggle} /> : null}
