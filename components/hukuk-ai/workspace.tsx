@@ -20,6 +20,7 @@ import {ExportChoice,MaskReview} from './mask-review';
 import {useDraftActions} from './draft-actions';
 import {caseSearchUrl,needsCases} from '@/lib/hukuk-ai/review';
 import {Review,AnswerCard,RealValues} from './answer';
+import { takeNobleraiFile } from '@/lib/arac-sihirbazi/noblerai-handoff';
 import { useEffect, useId, useRef, useState, useMemo, useCallback, type ReactNode } from 'react';
 import {
   Plus,
@@ -531,6 +532,14 @@ export function Workspace({
       setReading(false);
     }
   }
+  // Araç Sihirbazı'ndan gönderilen dosya, elle eklenmiş gibi ve bir kez okunur.
+  const received = useRef(false);
+  useEffect(() => {
+    if (received.current || historyStatus === 'loading' || locked || unavailable || pending || picking) return;
+    const incoming = takeNobleraiFile();
+    received.current = !!incoming;
+    void attach(incoming);
+  });
   // Onay penceresini açan düğme seçici penceresiyle birlikte kalkar; odak burada sıradaki adıma verilir.
   const dock = useRef<HTMLDivElement>(null);
   function focusNext(selector: string) {

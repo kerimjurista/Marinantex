@@ -17,6 +17,7 @@ import {
   Settings,
   UserPlus,
 } from 'lucide-react';
+import { aracSihirbaziNavItems } from '@/lib/arac-sihirbazi/nav-item';
 export const NAV_GROUPS = [
   {
     label: 'Çalışma Alanı',
@@ -32,6 +33,7 @@ export const NAV_GROUPS = [
       { href: '/dashboard/news', label: 'Haberler', icon: Newspaper },
       { href: '/tools/hukuk-ai', label: 'Noblerai', icon: PenTool },
       { href: '/tools/dilekce-sihirbazi', label: 'Dilekçe Sihirbazı', icon: FileSignature },
+      ...aracSihirbaziNavItems,
       { href: '/tools/sure-hesaplayici', label: 'Süre Hesaplayıcı', icon: CalendarClock },
       { href: '/tools/udf', label: 'UDF Editörü', icon: FileType },
       { href: '/tools/kaynak-ictihat-arama', label: 'Kaynak / İçtihat Arama', icon: Search },

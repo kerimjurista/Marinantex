@@ -1,5 +1,6 @@
 ﻿'use client';
 
+import { DocumentToolLink } from '@/lib/arac-sihirbazi/ui/document-tool-link';
 import { BulkUploadDialog } from '@/components/tools/udf/bulk-upload-dialog';
 import {OfficeFile,NewCaseDocument,type OfficeFields} from './office-file';
 import {OfficeCaseActions} from './office-case-actions';
@@ -549,6 +550,12 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
                           >
                             İndir
                           </a>
+                          <DocumentToolLink
+                            caseId={caseId}
+                            documentId={item.id}
+                            mimeType={item.mimeType}
+                            className="inline-flex h-9 items-center justify-center rounded-md border border-border bg-white px-3 text-xs font-medium text-slate-700 hover:bg-muted"
+                          />
                           <Button type="button" size="sm" variant="outline" onClick={() => deleteDocument(item.id)}>
                             Sil
                           </Button>

@@ -38,6 +38,7 @@ const pages = new Set([
   '/reset-password',
   '/signup',
   '/social',
+  '/tools/arac-sihirbazi',
   '/tools/calculator/execution',
   '/tools/calculator/interest',
   '/tools/calculator/smm',
@@ -52,6 +53,6 @@ const pages = new Set([
   '/visitor',
 ]);
 export function knownPage(path: string) {
-  return pages.has(path) || /^\/(dashboard\/(cases|clients)|portal\/cases|messages|profile|post|shared|editor)\/[^/]+$/.test(path)
+  return pages.has(path) || /^\/(dashboard\/(cases|clients)|portal\/cases|messages|profile|post|shared|editor|tools\/arac-sihirbazi)\/[^/]+$/.test(path)
     || /^\/cases\/[^/]+\/(finance|intelligence)$/.test(path);
 }
