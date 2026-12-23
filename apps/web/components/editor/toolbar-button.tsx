@@ -6,6 +6,7 @@ import { ChevronDown, type LucideIcon } from "lucide-react";
 export function ToolButton({
   icon: Icon,
   label,
+  text,
   active,
   disabled,
   menu,
@@ -14,6 +15,8 @@ export function ToolButton({
 }: {
   icon: LucideIcon;
   label: string;
+  /** Simgesinin anlamı açık olmayan düğmede simgenin yanına yazılır. */
+  text?: string;
   active?: boolean;
   disabled?: boolean;
   /** Düğme bir panel açıyorsa panelin açık olup olmadığı. */
@@ -42,6 +45,7 @@ export function ToolButton({
       }`}
     >
       <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.9} aria-hidden />
+      {text ? <span className="ml-1 mr-0.5 text-xs font-medium">{text}</span> : null}
       {menu === undefined ? null : <ChevronDown className="h-3 w-3 shrink-0" aria-hidden />}
     </button>
   );

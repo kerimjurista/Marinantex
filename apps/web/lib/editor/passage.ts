@@ -232,8 +232,11 @@ export function copyBlocks(state: EditorState): ProseMirrorNode | null {
   return cut.textContent.trim() ? cut : null;
 }
 
-/** Paragrafları imleçteki paragrafın altına ekler; o paragraf boşsa yerine geçer. */
-export function insertBlocks(editor: Editor, content: unknown): boolean {
+/**
+ * Paragrafları imleçteki paragrafın altına ekler; o paragraf boşsa yerine geçer. Listede her paragraf
+ * yeni bir madde olur; `sameItem` verilirse hepsi imleçteki maddenin numarasız devamı olarak kalır.
+ */
+export function insertBlocks(editor: Editor, content: unknown, sameItem = false): boolean {
   const { state, view } = editor;
   const blocks: ProseMirrorNode[] = [];
   try {
@@ -256,7 +259,12 @@ export function insertBlocks(editor: Editor, content: unknown): boolean {
     start = $to.before();
     tr.replaceWith(start, $to.after(), blocks);
   } else if ($to.depth) {
-    if (simple) start = insertBelow(tr, $to.pos, blocks);
+    const item = $to.depth > 1 && /^(?:listItem|taskItem)$/.test($to.node(-1).type.name) ? $to.node(-1) : null;
+    const next = $to.indexAfter(-1);
+    if (sameItem && item?.canReplace(next, next, Fragment.from(blocks))) {
+      start = $to.after();
+      tr.insert(start, Fragment.from(blocks));
+    } else if (simple) start = insertBelow(tr, $to.pos, blocks);
     else {
       start = $to.after(1);
       tr.insert(start, Fragment.from(blocks));

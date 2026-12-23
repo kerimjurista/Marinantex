@@ -37,7 +37,7 @@ export function ParagraphsDialog({ owner, account, selected, saving, close, onIn
     if (!selected || !name.trim()) return;
     const title = uniqueName(name.trim(), items.map((item) => item.name));
     if (!saveTemplate(window.localStorage, key, { id: crypto.randomUUID(), name: title, content: selected, savedAt: new Date().toISOString() })) {
-      setError('Paragraf kaydedilemedi, tarayıcıda yer kalmamış. Eski paragraflardan veya şablonlardan birini silin.');
+      setError('Paragraf kaydedilemedi, tarayıcıda yer kalmamış. Eski paragraflardan veya Dilekçelerim’den birini silin.');
       return;
     }
     setError('');

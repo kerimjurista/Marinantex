@@ -252,6 +252,11 @@ describe("hazır paragraflar", () => {
     insertBlocks(inList.editor, copy);
     expect(inList.lines()).toEqual(["bir", "kalın b", "iki"]);
     expect(inList.editor.state.doc.firstChild!.childCount).toBe(3);
+    // Kanun maddesi gibi alıntılar listenin numaralarını değiştirmez.
+    const quoted = open([list("bir", "iki")], "bir");
+    insertBlocks(quoted.editor, { type: "doc", content: [p("başlık"), p("fıkra")] }, true);
+    expect(quoted.lines()).toEqual(["bir", "başlık", "fıkra", "iki"]);
+    expect(quoted.editor.state.doc.firstChild!.childCount).toBe(2);
   });
 
   it("boş belgeye ve tablonun altına eklenir", () => {

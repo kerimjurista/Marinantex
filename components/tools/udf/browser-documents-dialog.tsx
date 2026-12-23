@@ -9,7 +9,7 @@ import { useLibrary } from './use-library';
 
 const DATE_TIME = new Intl.DateTimeFormat('tr-TR', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Istanbul' });
 
-/** Bu tarayıcıda duran eski taslaklar veya kullanıcının şablonları. */
+/** Bu tarayıcıda duran eski taslaklar veya kullanıcının kendi dilekçeleri. */
 export function BrowserDocumentsDialog({ title, description, empty, storageKey, account, accountDescription, close, onOpen }: {
   title: string;
   description: string;

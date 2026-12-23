@@ -2,12 +2,15 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { JSONContent } from '@tiptap/react';
-import { CalendarCheck2, CalendarDays, FilePlus2, FileText, Files, FolderOpen, LayoutGrid, LayoutTemplate, Loader2, PencilLine, Rows3, Search, Sparkles, Trash2, X } from 'lucide-react';
+import { BookText, CalendarCheck2, CalendarDays, FilePlus2, FileText, Files, FolderOpen, LayoutGrid, LayoutTemplate, Loader2, PencilLine, Rows3, Scale, Search, Sparkles, Trash2, X } from 'lucide-react';
 import { deleteDraft, listDrafts, type DraftListItem } from '@/components/tools/udf/account-drafts';
+import { LawLibrary } from '@/components/tools/udf/law-library';
+import { PetitionLibrary } from '@/components/tools/udf/petition-library';
 import { useLibrary } from '@/components/tools/udf/use-library';
 import { readDocuments, recentKey, removeDocument, templatesKey, type BrowserDocument } from '@/lib/udf/browser-documents';
 import { readOldDocuments, removeOldDocument } from '@/lib/udf/old-editor-documents';
-import { DOCUMENT_TEMPLATES } from '@/lib/udf/templates';
+import { LAWS } from '@/lib/udf/laws';
+import { FREQUENT_PETITIONS, PETITIONS } from '@/lib/udf/petitions';
 
 type Place = 'open' | 'account' | 'browser' | 'old' | 'template';
 type Row = { key: string; place: Place; name: string; savedAt: string; text: string; open: () => void; remove?: () => Promise<void> | void };
@@ -24,14 +27,14 @@ const PLACES: Record<Place, { label: string; tone: string }> = {
   account: { label: 'Hesabımda', tone: 'border-blue-500/40 bg-blue-500/10' },
   browser: { label: 'Bu tarayıcıda', tone: 'border-amber-500/40 bg-amber-500/10' },
   old: { label: 'Eski editörden', tone: 'border-violet-500/40 bg-violet-500/10' },
-  template: { label: 'Şablonum', tone: 'border-cyan-500/40 bg-cyan-500/10' },
+  template: { label: 'Dilekçem', tone: 'border-cyan-500/40 bg-cyan-500/10' },
 };
+type Tab = 'documents' | 'petitions' | 'mine' | 'laws';
 const FILTERS: Array<{ id: Place | 'all'; label: string }> = [
   { id: 'all', label: 'Tüm Belgeler' },
   { id: 'account', label: 'Hesabımda' },
   { id: 'browser', label: 'Bu tarayıcıda' },
   { id: 'old', label: 'Eski editörden' },
-  { id: 'template', label: 'Şablonlarım' },
 ];
 const CARD = 'rounded-3xl border border-[var(--border)] bg-[var(--surface)] shadow-[0_16px_34px_rgba(15,23,42,0.06)]';
 const SMALL_BUTTON =
@@ -71,6 +74,9 @@ export function DocumentsHome({ owner, accountOn, accountDraftId, current, busy,
 }) {
   const [query, setQuery] = useState(() => new URLSearchParams(window.location.search).get('q') ?? '');
   const [filter, setFilter] = useState<Place | 'all'>('all');
+  const [tab, setTab] = useState<Tab>('documents');
+  /** Belge listesinin göründüğü bölümler. */
+  const list = tab === 'documents' || tab === 'mine';
   const [view, setView] = useState<'table' | 'cards'>('table');
   const [recent, setRecent] = useState(() => readDocuments(window.localStorage, recentKey(owner)));
   const [old, setOld] = useState(() => readOldDocuments(window.localStorage));
@@ -134,7 +140,8 @@ export function DocumentsHome({ owner, accountOn, accountDraftId, current, busy,
 
   const documents = rows.filter((row) => row.place !== 'template');
   const wanted = fold(query);
-  const visible = (filter === 'all' ? documents : rows.filter((row) => row.place === filter || (row.place === 'open' && filter === (accountOn ? 'account' : 'browser')))).filter(
+  const own = rows.filter((row) => row.place === 'template');
+  const visible = (tab === 'mine' ? own : filter === 'all' ? documents : rows.filter((row) => row.place === filter || (row.place === 'open' && filter === (accountOn ? 'account' : 'browser')))).filter(
     (row) => !wanted || fold(`${row.name} ${row.text}`).includes(wanted),
   );
   const today = DAY.format(new Date());
@@ -142,10 +149,10 @@ export function DocumentsHome({ owner, accountOn, accountDraftId, current, busy,
     { label: 'Toplam Belge', value: documents.length, icon: <Files className="h-4 w-4" />, tone: 'border-[var(--border)] bg-[var(--muted)]', badge: '[background:var(--ink-accent,#1a4447)]' },
     { label: 'Bugün', value: documents.filter((row) => DAY.format(new Date(row.savedAt)) === today).length, icon: <PencilLine className="h-4 w-4" />, tone: 'border-blue-500/25 bg-blue-500/10', badge: 'bg-blue-600' },
     { label: 'Son 7 gün', value: documents.filter((row) => Date.now() - Date.parse(row.savedAt) < WEEK).length, icon: <CalendarCheck2 className="h-4 w-4" />, tone: 'border-amber-500/25 bg-amber-500/10', badge: 'bg-amber-600' },
-    { label: 'Şablonlarım', value: templates.items.length, icon: <LayoutTemplate className="h-4 w-4" />, tone: 'border-emerald-500/25 bg-emerald-500/10', badge: 'bg-emerald-700' },
+    { label: 'Dilekçelerim', value: templates.items.length, icon: <LayoutTemplate className="h-4 w-4" />, tone: 'border-emerald-500/25 bg-emerald-500/10', badge: 'bg-emerald-700' },
   ];
   const loading = accountOn && !drafts;
-  const filters = FILTERS.filter(({ id }) => id === 'all' || id === 'template' || rows.some((row) => row.place === id) || (id === 'account' && accountOn));
+  const filters = FILTERS.filter(({ id }) => id === 'all' || rows.some((row) => row.place === id) || (id === 'account' && accountOn));
 
   async function remove(row: Row) {
     setProblem('');
@@ -260,7 +267,35 @@ export function DocumentsHome({ owner, accountOn, accountDraftId, current, busy,
           </div>
         ))}
 
-        <section className={`${CARD} p-5 md:p-6`}>
+        <nav aria-label="Belge bölümleri" className="grid grid-cols-2 gap-1 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-1.5 sm:flex">
+          {([['documents', 'Belgelerim', documents.length, Files], ['petitions', 'Hazır dilekçeler', PETITIONS.length, BookText], ['mine', 'Dilekçelerim', own.length, LayoutTemplate], ['laws', 'Kanunlar', LAWS.length, Scale]] as const).map(([id, label, count, Icon]) => (
+            <button
+              key={id}
+              type="button"
+              aria-current={tab === id ? 'page' : undefined}
+              onClick={() => setTab(id)}
+              className={`inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-xl px-3 text-sm sm:px-4 font-semibold transition ${tab === id ? 'text-white [background:var(--ink-accent,#1a4447)]' : 'text-[var(--text)] hover:bg-[var(--muted)]'}`}
+            >
+              <Icon className="h-4 w-4" aria-hidden />
+              {label}
+              <span className={`text-xs font-medium ${tab === id ? 'text-white/80' : 'text-[var(--secondary)]'}`}>{count}</span>
+            </button>
+          ))}
+        </nav>
+
+        {tab === 'petitions' && (
+          <section aria-label="Hazır dilekçeler" className={`${CARD} p-5 md:p-6`}>
+            <PetitionLibrary busy={busy} onPick={onTemplate} />
+          </section>
+        )}
+
+        {tab === 'laws' && (
+          <section aria-label="Kanunlar" className={`${CARD} p-5 md:p-6`}>
+            <LawLibrary />
+          </section>
+        )}
+
+        {list && <section className={`${CARD} p-5 md:p-6`}>
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
             <label className="relative block flex-1">
               <span className="sr-only">Belgelerde ara</span>
@@ -294,7 +329,7 @@ export function DocumentsHome({ owner, accountOn, accountDraftId, current, busy,
               </span>
             </div>
           </div>
-          <div role="group" aria-label="Belgeleri süz" className="mt-3 flex flex-wrap gap-2">
+          {tab === 'documents' && <div role="group" aria-label="Belgeleri süz" className="mt-3 flex flex-wrap gap-2">
             {filters.map((option) => (
               <button
                 key={option.id}
@@ -308,31 +343,34 @@ export function DocumentsHome({ owner, accountOn, accountDraftId, current, busy,
                 {option.label}
               </button>
             ))}
-          </div>
-          <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          </div>}
+          {tab === 'mine' && (
+            <p className="mt-3 text-sm text-[var(--secondary)]">Kendi dilekçenizi bir kez kaydedin, her seferinde yeni bir belge olarak açılsın. Asıl kayıt değişmez.</p>
+          )}
+          {tab === 'documents' && <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
             <button type="button" disabled={busy} className={quickStart} onClick={onNew}>
               <span className="mb-3 inline-flex h-8 items-center rounded-lg bg-gradient-to-r from-slate-900 to-slate-700 px-2.5 text-[11px] font-semibold text-white">Boş Sayfa</span>
               <span className="block text-sm font-semibold">Boş Belge</span>
               <span className="mt-1 block text-xs leading-5 text-[var(--secondary)]">Sıfırdan temiz bir belgeyle başla.</span>
             </button>
-            {DOCUMENT_TEMPLATES.map((template, index) => (
+            {FREQUENT_PETITIONS.map((template, index) => (
               <button key={template.id} type="button" disabled={busy} className={quickStart} onClick={() => onTemplate(template.id)}>
-                <span className={`mb-3 inline-flex h-8 items-center rounded-lg bg-gradient-to-r px-2.5 text-[11px] font-semibold text-white ${accents[index % accents.length]}`}>Hazır Başlangıç</span>
+                <span className={`mb-3 inline-flex h-8 items-center rounded-lg bg-gradient-to-r px-2.5 text-[11px] font-semibold text-white ${accents[index % accents.length]}`}>Hazır Dilekçe</span>
                 <span className="block text-sm font-semibold">{template.name}</span>
                 <span className="mt-1 block text-xs leading-5 text-[var(--secondary)]">Başlıkları ve doldurulacak alanları hazır gelir.</span>
               </button>
             ))}
-          </div>
-        </section>
+          </div>}
+        </section>}
 
-        {loading && (
+        {loading && tab === 'documents' && (
           <section role="status" className={`${CARD} flex items-center gap-2 p-6 text-sm text-[var(--secondary)]`}>
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
             Hesabınızdaki belgeler alınıyor...
           </section>
         )}
-        {visible.length > 0 && (
-          <section aria-label="Belgeler" className={`${CARD} overflow-hidden`}>
+        {list && visible.length > 0 && (
+          <section aria-label={tab === 'mine' ? 'Dilekçelerim' : 'Belgeler'} className={`${CARD} overflow-hidden`}>
             {view === 'table' && (
               <div className="hidden overflow-x-auto md:block">
                 <table className="min-w-full">
@@ -365,7 +403,7 @@ export function DocumentsHome({ owner, accountOn, accountDraftId, current, busy,
             <div className={`grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-3 ${view === 'table' ? 'md:hidden' : ''}`}>{visible.map(card)}</div>
           </section>
         )}
-        {!loading && visible.length === 0 && (
+        {list && !(loading && tab === 'documents') && visible.length === 0 && (
           <section className={`${CARD} p-8 text-center`}>
             <span aria-hidden className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[var(--muted)]">
               <FileText className="h-6 w-6" />
@@ -375,10 +413,10 @@ export function DocumentsHome({ owner, accountOn, accountDraftId, current, busy,
                 <h2 className="mt-4 text-lg font-semibold">Aramanıza uygun belge bulunamadı</h2>
                 <p className="mt-1 text-sm text-[var(--secondary)]">Arama sözünü veya süzgeci değiştirin.</p>
               </>
-            ) : filter === 'template' ? (
+            ) : tab === 'mine' ? (
               <>
-                <h2 className="mt-4 text-lg font-semibold">Henüz şablonunuz yok</h2>
-                <p className="mt-1 text-sm text-[var(--secondary)]">Bir belgeyi açıp Şablonlar menüsünden “Bu belgeyi şablon yap”ı seçin.</p>
+                <h2 className="mt-4 text-lg font-semibold">Henüz kendi dilekçeniz yok</h2>
+                <p className="mt-1 text-sm text-[var(--secondary)]">Bir belgeyi açıp Dilekçeler menüsünden “Bu belgeyi Dilekçelerim’e ekle”yi seçin.</p>
               </>
             ) : (
               <>
@@ -392,9 +430,9 @@ export function DocumentsHome({ owner, accountOn, accountDraftId, current, busy,
             )}
           </section>
         )}
-        <p className="text-xs leading-5 text-[var(--secondary)]">
+        {list && <p className="text-xs leading-5 text-[var(--secondary)]">
           “Bu tarayıcıda” yazan belgeler yalnız bu cihazda durur. Ortak bilgisayarda işiniz bitince silin.
-        </p>
+        </p>}
       </div>
     </div>
   );
