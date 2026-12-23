@@ -72,6 +72,9 @@ import { calculatorUrl, deadlineFacts, deadlineHint, type DeadlineFacts } from '
 import { BotCheck, needsCheck } from '@/components/auth/bot-check';
 import { defaults, preferences, savePreferences } from '@/lib/hukuk-ai/preferences';
 import type { HistoryState } from '@/lib/hukuk-ai/history.server';
+import { canExplain, isPlain, plainLabel, plainQuestion } from '@/lib/hukuk-ai/plain';
+import { onlyArticles } from '@/lib/mevzuat/cite';
+import { branches, type Branch } from '@/lib/mevzuat/topics';
 import './workspace.css';
 const url = '/api/hukuk-ai/workspace';
 const guestChoiceKey = 'noblerai.consent.guest.v1';
@@ -170,6 +173,9 @@ export function Workspace({
     [search, setSearch] = useState(''),
     [tag,setTag]=useState(''), [caseCode,setCaseCode]=useState(''),
     [archive, setArchive] = useState(false);
+  const [branch, setBranch] = useState<Branch>('Otomatik');
+  // Sadeleştirilen yanıtın hangi yanıttan üretildiği; "Yeniden oluştur" aynı yanıtı kullanır.
+  const [explained, setExplained] = useState<Record<string, string>>({});
   const [draft, setDraft] = useState(''),
     [mode, setMode] = useState(modes[0]),
     [note, setNote] = useState(''),
@@ -363,6 +369,9 @@ export function Workspace({
   }
   const exhausted = quota.startsWith('0 /');
   const source = file ? file.origin : origins[docId];
+  // Yalnız madde metnini soran soru hak kullanmaz; hak bittiğinde de gönderilebilir.
+  const lawOnly = (text: string) => !file && !docId && onlyArticles(sanitize(text)).length > 0;
+  const freeDraft = lawOnly(draft);
   const unavailable=exhausted || (!!visitor && (quota==='—'||quotaError));
 
   function error(e: unknown) {
@@ -459,6 +468,7 @@ export function Workspace({
     setNote('');
     select('');
     setMode(prefs.mode);
+    setBranch('Otomatik');
     follow.current = true;
     setAway(false);
     if (window.innerWidth < 1320) setPanel('');
@@ -631,12 +641,17 @@ export function Workspace({
       error(e);
     }
   }
+  const sourceOf = (t: Turn) => turns.find((item) => item.id === explained[t.id] && item.answer);
   const reviewFile = (f: ChosenDocument) => setPending({ name: f.name, origin: f.origin, original: f.original, keep: f.keep, masked: { text: f.content, vault, suspects: maskText(f.content, vault).suspects } });
   /** approved: önizlemede onaylanan veya daha önce gönderilen soru; sunucunun reddedeceği içerik yine geçmez. */
-  async function send(raw = draft, work = mode, approved = false) {
-    if (locked || active.current || unavailable || joined) return;
+  async function send(raw = draft, work = mode, approved = false, explain?: Turn) {
+    if (locked || active.current || joined) return;
     const q = raw.trim() || (file || docId ? work : '');
     if (!q) return;
+    if (unavailable && (explain || !lawOnly(q))) {
+      if (exhausted) setNote('Soru hakkınız doldu. Yalnız madde metnini soran soruları gönderebilirsiniz (örnek: TBK 347).');
+      return;
+    }
     if(!thread && !file && !docId && !turns.length && /^(selam|merhaba|özetle)[.! ]*$/iu.test(q)){
       setNote('Merhaba. Bir hukuk sorusu yazın veya özetlemek için bir belge ekleyin.');return;
     }
@@ -662,12 +677,12 @@ export function Workspace({
       setMasking(masked);
       return;
     }
-    if (file && sanitize(file.content) !== file.content) {
+    if (!explain && file && sanitize(file.content) !== file.content) {
       reviewFile({ ...file, content: sanitize(file.content) });
       setNote('Belgedeki tanımlayıcılar maskelendi. Yeniden kontrol edin.');
       return;
     }
-    if (file && sensitive(file.content)) {
+    if (!explain && file && sensitive(file.content)) {
       reviewFile(file);
       setNote('Belgede hassas bilgi olabilir. Kişisel bilgileri kaldırıp yeniden onaylayın.');
       return;
@@ -680,9 +695,10 @@ export function Workspace({
       ctrl = new AbortController();
     active.current = ctrl;
     const item: Turn = { id, question, answer: '', mode: work, state: 'pending', sources: [] };
-    const origin = file ? file.origin : origins[docId];
+    const origin = explain ? origins[explain.id] : file ? file.origin : origins[docId];
+    if (explain) setExplained((old) => ({ ...old, [id]: explain.id }));
     if (origin) setOrigins((old) => ({ ...old, [id]: origin }));
-    const read = file ? deadlineFacts(file.content) : facts[docId];
+    const read = explain ? facts[explain.id] : file ? deadlineFacts(file.content) : facts[docId];
     if (read) setFacts((old) => ({ ...old, [id]: read }));
     let final = false;
     let partial = '';
@@ -693,7 +709,7 @@ export function Workspace({
     setBusy(true);
     setNote('');
     select('');
-    setDraft('');
+    if (!explain) setDraft('');
     setTurns((old) => [...(old.at(-1)?.state==='failed' && old.at(-1)?.question===question ? old.slice(0,-1) : old), item]);
     try {
       setProof('');
@@ -713,11 +729,13 @@ export function Workspace({
           request: id,
           question,
           mode: work,
+          branch,
           anonymous: checked,
           backup,
-          document: file ? { name: anonymousName(file.name), content: file.content,
+          explain: explain && (visitor ? { answer: explain.answer, seal: explain.seal } : explain.id),
+          document: file && !explain ? { name: anonymousName(file.name), content: file.content,
             originalPdfBytes: !visitor && file.keep ? file.original?.size : undefined } : undefined,
-          docId: (!file && docId) || undefined,
+          docId: (!file && !explain && docId) || undefined,
         }),
       });
       if(r.status===403 && needsCheck)setChallenge(true);
@@ -743,11 +761,11 @@ export function Workspace({
           if (d.thread) {
             final = true;
             setThread(d.thread);
-            patch({ state: d.state, sources: d.sources });
-            if (file && !visitor && d.attachmentFailed) {
+            patch({ state: d.state, sources: d.sources, seal: d.seal });
+            if (file && !visitor && !explain && d.attachmentFailed) {
               setNote('Yanıt kaydedildi ancak PDF ve metni kaydedilemedi. Belgeyi tekrar ekleyebilirsiniz.');
               setFile(undefined);
-            } else if (file && !visitor) {
+            } else if (file && !visitor && !explain) {
               let pdf = false;
               if (file.keep && file.original) {
                 setNote('Orijinal PDF kaydediliyor…');
@@ -1196,7 +1214,7 @@ export function Workspace({
                   </>}
                   {t.state==='failed' && <div role="status" className="hai-failed">
                     <p>Yanıt alınamadı. Sorunuz korunuyor; düzenleyebilir veya tekrar deneyebilirsiniz.</p>
-                    <button type="button" disabled={locked} onClick={() => send(t.question, t.mode, true)}>Tekrar dene</button>
+                    {(!isPlain(t.question) || sourceOf(t)) && <button type="button" disabled={locked} onClick={() => send(t.question, t.mode, true, sourceOf(t))}>Tekrar dene</button>}
                   </div>}
                   {['partial', 'unsaved'].includes(t.state) && (
                     <p>
@@ -1212,9 +1230,9 @@ export function Workspace({
                           <Copy />
                         </Icon>
                       )}
-                      <Icon disabled={locked} name={t.state==='failed'?'Tekrar dene':'Yeniden oluştur'} run={() => send(t.question, t.mode, true)}>
+                      {(!isPlain(t.question) || sourceOf(t)) && <Icon disabled={locked} name={t.state==='failed'?'Tekrar dene':'Yeniden oluştur'} run={() => send(t.question, t.mode, true, sourceOf(t))}>
                         <RotateCcw />
-                      </Icon>
+                      </Icon>}
                       {t.answer && <RealValues.Provider value={revealed.has(t.id) ? vault : null}><ReadAnswer answer={t.answer}/></RealValues.Provider>}
                       {t.answer && restoreReport(t.answer, vault).restorable && (
                         <button
@@ -1234,6 +1252,9 @@ export function Workspace({
                           <button type="button" disabled={!!drafts.busy} onClick={() => withChoice([t], (real) => void drafts.edit(t, origins[t.id], real === null ? undefined : { vault, real }))}>UDF Editörü’nde düzenle ↗</button>
                           <button type="button" disabled={!!drafts.busy} onClick={() => withChoice([t], (real) => drafts.save(t, origins[t.id], real === null ? undefined : { vault, real }))}>Dosyaya kaydet</button>
                         </>
+                      )}
+                      {canExplain(t) && (!visitor || t.seal) && (
+                        <button type="button" disabled={locked || unavailable || joined} onClick={() => void send(plainQuestion, modes[0], true, t)}>{plainLabel}</button>
                       )}
                       <MoreActions plain={!t.answer}>
                         {t.answer && <button type="button" onClick={()=>transfer(t)}>Dilekçe Sihirbazı’nda aç ↗</button>}
@@ -1294,7 +1315,7 @@ export function Workspace({
             {visitor && exhausted && !joined && (
               <div className="hai-limit" role="status">
                 <h2>Üç deneme hakkınızı kullandınız.</h2>
-                <p>Ücretsiz üye olun, günde 15 soru sorun.</p>
+                <p>Ücretsiz üye olun, günde 15 soru sorun. Kanun maddesi metnini (örnek: TBK 347) hak kullanmadan sorabilirsiniz.</p>
                 <a className="hai-limit-cta" href="/signup?switch=1&next=/tools/hukuk-ai" target="_blank" rel="noopener noreferrer">
                   Ücretsiz üye ol<span className="sr-only"> (yeni sekmede açılır; bu sohbet korunur)</span>
                 </a>
@@ -1325,7 +1346,7 @@ export function Workspace({
             )}
             {exhausted && visitor !== 'guest' && (
               <div className="hai-upgrade" role="status">
-                <span>Bugünkü hakkınız doldu. Türkiye saatiyle 00.00’da yenilenir.</span>
+                <span>Bugünkü hakkınız doldu. Türkiye saatiyle 00.00’da yenilenir. Kanun maddesi metnini (örnek: TBK 347) yine sorabilirsiniz.</span>
                 <a href="/dashboard/profile#plan-detay" target="_blank" rel="noreferrer">
                   Pro’ya yükselt ↗
                 </a>
@@ -1402,8 +1423,8 @@ export function Workspace({
               </button>)}
               <button type="button" onClick={()=>void send()}>Maskele ve gönder</button>
             </div>}
-            {challenge && !busy && !exhausted && <BotCheck action="noblerai" cycle={0} onToken={setProof} />}
-            {challenge && !proof && !busy && !exhausted && <small role="status">Soru göndermek için güvenlik kutusunu işaretleyin.</small>}
+            {challenge && !busy && (!exhausted || freeDraft) && <BotCheck action="noblerai" cycle={0} onToken={setProof} />}
+            {challenge && !proof && !busy && (!exhausted || freeDraft) && <small role="status">Soru göndermek için güvenlik kutusunu işaretleyin.</small>}
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -1414,7 +1435,7 @@ export function Workspace({
                 rows={1}
                 value={draft}
                 ref={input}
-                disabled={locked||unavailable}
+                disabled={locked||joined}
                 maxLength={4000}
                 aria-label="Hukuki soru"
                 aria-invalid={hits.length > 0 || undefined}
@@ -1451,6 +1472,13 @@ export function Workspace({
                   <FolderOpen aria-hidden="true" />
                   Dosyadan seç
                 </button>
+                <label className="hai-branch" data-auto={branch === 'Otomatik' || undefined} title="Yargı kolu">
+                  <Scale aria-hidden="true" />
+                  <span aria-hidden="true"><i>Yargı kolu: </i>{branch}</span>
+                  <select aria-label="Yargı kolu" value={branch} disabled={locked||joined} onChange={(e) => setBranch(e.target.value as Branch)}>
+                    {branches.map((name) => <option key={name}>{name}</option>)}
+                  </select>
+                </label>
                 <small className="hai-formats">PDF, DOCX, UDF, TXT, JPG, PNG · 10 MB</small>
                 <small title={visitor ? 'Kalan deneme hakkı' : 'Günlük kalan soru hakkı'}>{quota==='—'?'…':quota}</small>
                 {busy ? (
@@ -1463,7 +1491,7 @@ export function Workspace({
                     className="hai-submit"
                     title="Mesajı gönder"
                     aria-label="Gönder"
-                    disabled={(challenge && !proof) || locked || joined || unavailable || (!draft.trim() && !file && !docId)}
+                    disabled={(challenge && !proof) || locked || joined || (unavailable && !freeDraft) || (!draft.trim() && !file && !docId)}
                   >
                     <PenTool aria-hidden="true" />
                     <span>Gönder</span>

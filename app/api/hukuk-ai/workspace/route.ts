@@ -2,10 +2,9 @@ import { maxPdf, reference, saveText, readText, writePdf, readPdf, removeAttachm
 import { PART_BYTES } from '@/lib/dashboard/document-parts';
 import {appealDeadline} from '@/lib/hukuk-ai/laws';
 import {articleAnswer,articleResponse,backupPrompt,lawContext} from '@/lib/mevzuat/articles.server';
-import {lawNote} from '@/lib/mevzuat/cite';
-import {formatReview} from '@/lib/hukuk-ai/review';
-import {groundPetition} from '@/lib/hukuk-ai/petition-guard';
-import { groundTags } from '@/lib/hukuk-ai/tags';
+import {branches,procedureNotes} from '@/lib/mevzuat/topics';
+import {finishAnswer} from '@/lib/hukuk-ai/finish';
+import {plainQuestion} from '@/lib/hukuk-ai/plain';
 import {injection,refusal,localAnswer,threadTitle} from '@/lib/hukuk-ai/guard';
 import { admitsQuestion } from '@/lib/hukuk-ai/rate.server';
 
@@ -23,6 +22,7 @@ import {
   introduction,
   writingTask,
   context,
+  plainContext,
   modes,
   sanitize,
   blocked,
@@ -75,6 +75,9 @@ const schema = z.discriminatedUnion('action', [
       .object({ name: z.string().max(150), originalPdfBytes: z.number().int().min(5).max(maxPdf).optional(), content: z.string().trim().min(1).max(100000) })
       .optional(),
     docId: id.optional(),
+    branch: z.enum(branches).default('Otomatik'),
+    // "Müvekkile anlat": sadeleştirilecek yanıt; metni istekten değil kayıttan okunur.
+    explain: id.optional(),
     anonymous: z.literal(true),
     backup: z.boolean().default(false),
   }),
@@ -326,8 +329,38 @@ export async function POST(req: Request) {
         .limit(24)
         .throwOnError(),
     ]);
+    let explain: string | undefined;
+    if (body.explain) {
+      const saved = await db
+        .from(personal ? 'hai_personal_turns' : 'hai_turns')
+        .select('answer')
+        .match({ ...match, id: body.explain, state: 'done' })
+        .maybeSingle();
+      explain = saved.data?.answer;
+      if (!explain || question !== plainQuestion) return fail('Sadeleştirilecek yanıt bulunamadı.', 404);
+      if (injection(explain)) return fail(refusal);
+      doc = '';
+    }
     const gate=await meter(db,req,owner);
     if(gate==='rate')return fail('Dakikalık veya günlük güvenlik sınırına ulaştınız. Daha sonra tekrar deneyin.',429);
+    // Yalnız madde metnini soran soru yapay zekâya gitmez ve günlük haktan düşmez; istek sınırları yukarıda aynen uygulanır.
+    const article = doc || explain ? null : await articleAnswer(question);
+    if (article) {
+      const threads = () => db.from(personal ? 'hai_personal_threads' : 'hai_threads');
+      if (body.thread) await threads().update({ updated_at: new Date().toISOString() }).match({ ...scope, id: thread }).throwOnError();
+      else await threads().insert({ ...scope, id: thread, title: threadTitle(question, article.answer, body.mode) }).throwOnError();
+      const saved = await db.from(personal ? 'hai_personal_turns' : 'hai_turns').insert({
+        ...match, id: body.request, question, answer: article.answer, mode: body.mode, state: 'done', sources: article.sources,
+      });
+      if (saved.error) {
+        if (!body.thread) await threads().delete().match({ ...scope, id: thread });
+        throw saved.error;
+      }
+      const frames = [{ token: article.answer }, { thread, state: 'done', sources: article.sources }];
+      return new Response(frames.map((frame) => 'data: ' + JSON.stringify(frame) + '\n\n').join(''), {
+        headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'private,no-store' },
+      });
+    }
     if(gate==='budget')return fail('Noblerai şu an yoğun, lütfen daha sonra deneyin.',503);
     const { data: slot, error } = await db.rpc('hai_reserve', {
       who: owner,
@@ -361,13 +394,12 @@ export async function POST(req: Request) {
         }
         const updates: Health[] = [];
         try {
-          const deadline=!doc && body.mode!==modes[3] && appealDeadline(question,history.data?.find(t=>t.state==='done'));
-          // Yalnız madde metnini soran soru yapay zekâya gitmez.
-          const article = doc ? null : await articleAnswer(question);
-          const found = await lawContext(deadline ? 'Kabahatler Kanunu m. 27' : question, doc);
-          const identity = article?.answer || deadline || (!doc && body.mode === modes[0] ? (localAnswer(question) || introduction(question)) : null);
-          const sources = article ? article.sources : found.sources.length ? found.sources :
-            !identity && ['İçtihat araştır', 'Mevzuat incele', 'Hukuki soru sor'].includes(body.mode) && !doc
+          const deadline=!doc && !explain && body.mode!==modes[3] && appealDeadline(question,history.data?.find(t=>t.state==='done'));
+          const found = explain ? { law: [], sources: [] } : await lawContext(deadline ? 'Kabahatler Kanunu m. 27' : question, doc, body.branch);
+          const task = explain ? 'plain' : writingTask(question, body.mode, !!doc);
+          const identity = deadline || (!doc && !explain && body.mode === modes[0] ? (localAnswer(question) || introduction(question)) : null);
+          const sources = found.sources.length ? found.sources :
+            !identity && !explain && ['İçtihat araştır', 'Mevzuat incele', 'Hukuki soru sor'].includes(body.mode) && !doc
               ? await lookup(question, signal)
               : [];
           const prior = [...(history.data ?? [])]
@@ -385,17 +417,21 @@ export async function POST(req: Request) {
           const result = identity
             ? { state: 'done', answer: identity, fallbacks: 0, first_ms: 0, reason: undefined }
             : await withRetries((retrySignal) => generate(
-                context(prior, question, body.mode, doc, sources, found.law),
+                explain ? plainContext(explain) : context(prior, question, body.mode, doc, sources, found.law, procedureNotes(question, doc, body.branch)),
                 !!doc,
                 health.data || [],
                 retrySignal,
                 () => {},
                 (h) => updates.push(h),
-                writingTask(question, body.mode, !!doc),
+                task,
                 history.data?.find((t) => t.state === 'done')?.answer.match(/\S+/g)?.length ?? 0,
-                body.backup && access.nobleraiChoice === true && !doc ? backupPrompt(question, found.law) : null,
+                body.backup && access.nobleraiChoice === true && !doc && !explain ? backupPrompt(question, found.law) : null,
               ), signal);
-          result.answer = groundPetition(groundTags(formatReview(article ? result.answer : result.answer.replaceAll(lawNote, '')), [doc, question, ...prior.flatMap((t) => [t.question, t.answer])]), writingTask(question, body.mode, !!doc), doc, [question, ...prior.map((t) => t.question)]);
+          if (result.answer) {
+            result.answer = finishAnswer({ raw: result.answer, task, question, doc, branch: body.branch, prior, explain });
+            // Sadeleştirmeden geriye metin kalmadıysa yanıt sayılmaz ve hak düşmez.
+            if (!result.answer) Object.assign(result, { state: 'failed', reason: 'invalid' });
+          }
           if(result.answer)send({token:result.answer});
           const payload = {
             ...match,
@@ -406,7 +442,7 @@ export async function POST(req: Request) {
             mode: body.mode,
             sources,
             elapsed_ms: Date.now() - start,
-            document: body.document
+            document: body.document && !explain
               ? {
                   name:
                     'Belge.' +

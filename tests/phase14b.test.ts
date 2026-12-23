@@ -45,7 +45,7 @@ describe('M1 zıt taraflar', () => {
   it('b) ayrılan adın sıfatsız geçişi sessizce bağlanmaz', () => {
     const { text, vault } = mask('Alacaklı Hasan Çetinkaya, borçlu Hasan Çetinkaya. Dün hasan beyi gördüm.');
     const apart = separateTag(text, vault, '[KİŞİ-1]', 'borçlu');
-    expect(apart.text).toBe('alacaklı [KİŞİ-1], borçlu [KİŞİ-2]. Dün [KİŞİ-3] beyi gördüm.');
+    expect(apart.text).toBe('Alacaklı [KİŞİ-1], borçlu [KİŞİ-2]. Dün [KİŞİ-3] beyi gördüm.');
     expect(apart.vault.entities.at(-1)!.candidates).toEqual(['[KİŞİ-1]', '[KİŞİ-2]']);
   });
   it('b) sorunun sıfatı belgeyle çelişirse sorulur, yanıt hatırlanır', () => {
@@ -56,7 +56,7 @@ describe('M1 zıt taraflar', () => {
     const lone = mask('Davalı Fatma ne yapmalı?', document.vault);
     expect(entity(lone, 'Fatma')!.candidates).toEqual(['[KİŞİ-1]']);
     const apart = settleTag(lone.vault, entity(lone, 'Fatma')!.tag, false);
-    expect(mask('Davalı Fatma itiraz etti.', apart).text).toBe('davalı ' + entity(lone, 'Fatma')!.tag + ' itiraz etti.');
+    expect(mask('Davalı Fatma itiraz etti.', apart).text).toBe('Davalı ' + entity(lone, 'Fatma')!.tag + ' itiraz etti.');
   });
   it('c) anlatımda kesin olan sıfat düzeltilir', () => {
     const source = 'Alacaklı: [KİŞİ-1]\nBorçlu: [KİŞİ-2]';
@@ -124,8 +124,8 @@ describe('ad da olabilen terimler', () => {
       expect(result.vault.entities.map((entity) => lowerSame(entity.value))).toEqual(['hüseyin avni ertürk', 'melis ertürk']);
       expect(result.text).toMatch(/: \[KİŞİ-1\][\s/]+.*: \[KİŞİ-2\]$/u);
     }
-    expect(mask('Davacı Mehmet Vekil Ertürk geldi.').text).toBe('davacı [KİŞİ-1] geldi.');
-    expect(mask('Davacı Ahmet Sayın geldi.').text).toBe('davacı [KİŞİ-1] geldi.');
+    expect(mask('Davacı Mehmet Vekil Ertürk geldi.').text).toBe('Davacı [KİŞİ-1] geldi.');
+    expect(mask('Davacı Ahmet Sayın geldi.').text).toBe('Davacı [KİŞİ-1] geldi.');
   });
   it.each([...termNames])('%s iki ad parçası arasında ve taraf satırında addır', (word) => {
     const lines = [`Davacı Mehmet ${title(word)} Ertürk geldi.`, `Kiraya veren : Mehmet ${title(word)} ERTÜRK`, upper(`Davalı: Mehmet ${word} Ertürk`)];
@@ -185,8 +185,8 @@ describe('adı da soyadı da terim olan kişi', () => {
   });
   it('taraf satırında maskelenir, düz cümlede sorulur', () => {
     expect(mask('DAVACI: Adalet Küçük').text).toBe('DAVACI: [KİŞİ-1]');
-    expect(mask('Adı Soyadı : Emek Taşçı').text).toBe('adı : [KİŞİ-1]');
-    expect(mask('Davacı Vekili: Av. Adalet Küçük').text).toBe('davacı vekili: av. [KİŞİ-1]');
+    expect(mask('Adı Soyadı : Emek Taşçı').text).toBe('Adı : [KİŞİ-1]');
+    expect(mask('Davacı Vekili: Av. Adalet Küçük').text).toBe('Davacı Vekili: Av. [KİŞİ-1]');
     expect(mask('Davacı Adalet Kaynak kira bedelini ödememiştir.').suspects).toEqual(['Adalet', 'Kaynak']);
     expect(mask('davacı: adalet küçük').suspects).toEqual(['adalet', 'küçük']);
     expect(mask('Davacı: Emek Taşçı Vekili: Av. Vefa Kaynak').vault.entities.map((item) => item.value)).toEqual(['Emek Taşçı', 'Vefa Kaynak']);

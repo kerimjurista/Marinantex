@@ -1,9 +1,9 @@
 import {appealDeadline} from '@/lib/hukuk-ai/laws';
 import {articleAnswer,articleResponse,backupPrompt,lawContext} from '@/lib/mevzuat/articles.server';
-import {lawNote} from '@/lib/mevzuat/cite';
-import {formatReview} from '@/lib/hukuk-ai/review';
-import {groundPetition} from '@/lib/hukuk-ai/petition-guard';
-import { groundTags } from '@/lib/hukuk-ai/tags';
+import {branches,procedureNotes} from '@/lib/mevzuat/topics';
+import {finishAnswer} from '@/lib/hukuk-ai/finish';
+import {plainQuestion} from '@/lib/hukuk-ai/plain';
+import {sealAnswer,sealed} from '@/lib/hukuk-ai/seal.server';
 import {injection,refusal,localAnswer} from '@/lib/hukuk-ai/guard';
 import { admitsQuestion } from '@/lib/hukuk-ai/rate.server';
 
@@ -15,6 +15,7 @@ import { createClient } from '@supabase/supabase-js';
 import { serverEnv } from '@/lib/config/env.server';
 import {
   context,
+  plainContext,
   introduction,
   modes,
   sanitize,
@@ -36,6 +37,9 @@ const ask = z.object({
   anonymous: z.literal(true),
   backup: z.boolean().default(false),
   mode: z.string().refine((m) => modes.includes(m)),
+  branch: z.enum(branches).default('Otomatik'),
+  // "Müvekkile anlat": yanıt metni ve sunucunun o yanıta verdiği imza. İmzasız metin kabul edilmez.
+  explain: z.object({ answer: z.string().min(1).max(45000), seal: z.string().length(64) }).optional(),
   document: z.object({ content: z.string().trim().min(1).max(100000) }).optional(),
   prior: z
     .array(z.object({ question: text, answer: z.string().max(12000) }))
@@ -67,7 +71,7 @@ export async function POST(req: Request) {
   return result;
 }
 function reply(token: string, thread: string, sources: Source[]) {
-  const frames = [{ token }, { thread, state: 'done', sources }];
+  const frames = [{ token }, { thread, state: 'done', sources, seal: sealAnswer(token) }];
   return new Response(frames.map((v) => 'data: ' + JSON.stringify(v) + '\n\n').join(''), {
     headers: { ...headers, 'Content-Type': 'text/event-stream; charset=utf-8' },
   });
@@ -98,8 +102,11 @@ async function handle(req:Request,f:string){
       return fail('Çok sık soru gönderildi. Bu ağ için saatlik sınır doldu. Daha sonra tekrar deneyin.', 429);
     if (parsed.data.action === 'ask' && !(await challenge(req,f)))
       return fail('Güvenlik kontrolü başarısız. Tekrar deneyin.', 403);
-    const { question, mode, document, prior } = parsed.data;
-    const doc = document?.content || '';
+    const { question, mode, document, prior, branch } = parsed.data;
+    const explain = parsed.data.explain?.answer;
+    const doc = explain ? '' : document?.content || '';
+    if (parsed.data.explain && (question !== plainQuestion || !sealed(parsed.data.explain.answer, parsed.data.explain.seal)))
+      return fail('Bu yanıt doğrulanamadı. Soruyu yeniden sorup tekrar deneyin.');
     if (blocked(question,parsed.data.confirmNames) || blocked(doc) || prior.some(t=>blocked(t.question,true)))
       return fail(warning);
     const history = prior.map((t) => ({
@@ -110,9 +117,9 @@ async function handle(req:Request,f:string){
         .filter((l) => !sensitive(l))
         .join('\n'),
     }));
-    if(injection(question+'\n'+doc+JSON.stringify(prior)))return fail(refusal);
+    if(injection(question+'\n'+doc+(explain??'')+JSON.stringify(prior)))return fail(refusal);
     // Yalnız madde metnini soran soru yapay zekâya gitmez ve deneme hakkından düşmez.
-    const article = doc ? null : await articleAnswer(question);
+    const article = doc || explain ? null : await articleAnswer(question);
     if (article) return reply(article.answer, ticket, article.sources);
     const health = await db.from('hai_health').select('*').throwOnError();
     const n = await slot('take');
@@ -122,21 +129,22 @@ async function handle(req:Request,f:string){
     const gate=await meter(db,req,f);
     if(gate==='rate')return fail('Dakikalık veya günlük güvenlik sınırına ulaştınız. Daha sonra tekrar deneyin.',429);
     if(gate==='budget')return fail('Noblerai şu an yoğun, lütfen daha sonra deneyin.',503);
-    const deadline=!doc && mode!==modes[3] && appealDeadline(question,history.at(-1));
-    const {law,sources}=await lawContext(deadline?'Kabahatler Kanunu m. 27':question,doc);
-    const identity = deadline || !doc && (mode===modes[0] ? localAnswer(question) || introduction(question) : null);
+    const deadline=!doc && !explain && mode!==modes[3] && appealDeadline(question,history.at(-1));
+    const {law,sources}=explain?{law:[],sources:[]}:await lawContext(deadline?'Kabahatler Kanunu m. 27':question,doc,branch);
+    const task = explain ? 'plain' : writingTask(question, mode, !!doc);
+    const identity = deadline || !doc && !explain && (mode===modes[0] ? localAnswer(question) || introduction(question) : null);
     const result = identity
       ? { state: 'done', answer: identity }
       : await withRetries((retrySignal) => generate(
-          context(history, question, mode, doc, [], law),
+          explain ? plainContext(explain) : context(history, question, mode, doc, [], law, procedureNotes(question, doc, branch)),
           !!doc,
           health.data || [],
           retrySignal,
           () => {},
           () => {},
-          writingTask(question, mode, !!doc),
+          task,
           history.at(-1)?.answer.split(/\s+/).length || 0,
-          parsed.data.backup && !doc ? backupPrompt(question, law) : null,
+          parsed.data.backup && !doc && !explain ? backupPrompt(question, law) : null,
         ), req.signal);
     if (result.state !== 'done' || !result.answer) {
       // Yalnız teknik ayrıntı yazılır; soru ve yanıt metni loglanmaz.
@@ -145,9 +153,10 @@ async function handle(req:Request,f:string){
         'reason' in result && ['daily','rate'].includes(result.reason || '') ? 'Hizmet kotası doldu.' :
         'Yanıt tamamlanamadı.')+' Deneme hakkınız korunuyor. Tekrar deneyin.',503);
     }
+    const answer = finishAnswer({ raw: result.answer, task, question, doc, branch, prior: history, explain });
+    if (!answer) return fail('Yanıt sadeleştirilemedi. Deneme hakkınız korunuyor. Tekrar deneyin.', 503);
     if ((await slot('done')) !== n + 1) return fail('Kota doğrulanamadı.', 503);
     reserved = false;
-    const answer = groundPetition(groundTags(formatReview(result.answer.replaceAll(lawNote, '')), [doc, question, ...history.flatMap((t) => [t.question, t.answer])]), writingTask(question, mode, !!doc), doc, [question, ...history.map((t) => t.question)]);
     return reply(answer, ticket, sources);
   } catch {
     return fail('İstek tamamlanamadı. Lütfen tekrar deneyin.', 503);

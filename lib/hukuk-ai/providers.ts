@@ -95,6 +95,7 @@ async function* events(response: Response, stream: boolean) {
   }
 }
 import {reviewSchema} from './review';
+import {contractSchema} from './contract';
 export async function generate(
   prompt: string,
   document: boolean,
@@ -122,7 +123,7 @@ export async function generate(
         ' Kullanıcının istediği uzunluk ve biçim önceliklidir. Kaynak kısaysa zorla uzatma. Bilgi uydurma, tekrar yapma. Belge varsa yalnızca ona dayan. Konu belliyse soru isteme, kapanış daveti ekleme.';
   const long = ['summary', 'petition', 'objection', 'response', 'chronology', 'parties', 'evidence'];
   // Editör düzeltmesinde sınıra modelin düşünme adımları da girer.
-  const outputLimit = task === 'passage' ? 8000 : task === 'expand' ? 6500 : long.includes(task) || (task === 'risk' && document) ? 4500 : 3000;
+  const outputLimit = task === 'passage' ? 8000 : task === 'expand' || task === 'contract' ? 6500 : long.includes(task) || (task === 'risk' && document) ? 4500 : 3000;
   const out: Result = { state: 'failed', answer: '', fallbacks: 0, reason: 'unavailable' };
   const start = Date.now();
   const list = providers();
@@ -198,7 +199,8 @@ export async function generate(
                   systemInstruction: { parts: [{ text: instructions }] },
                   contents: [{ role: 'user', parts: [{ text: prompt }] }],
                   generationConfig: { temperature:0.15, maxOutputTokens: outputLimit,
-                    ...(task==='normal' && !document ? {responseMimeType:'application/json',responseSchema:reviewSchema}:{}),
+                    ...(task==='normal' && !document ? {responseMimeType:'application/json',responseSchema:reviewSchema}:
+                      task==='contract' ? {responseMimeType:'application/json',responseSchema:contractSchema}:{}),
                   },
                 }
               : {

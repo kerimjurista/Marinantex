@@ -1204,3 +1204,43 @@ html[data-keyboard] .hai .hai-document :is(.hai-tasks, small) { display: none; }
   .hai .hai-side footer > * { min-height: 44px; display: inline-flex; align-items: center; }
   .hai-markdown .hai-law { padding-block: 4px; }
 }
+
+/* Yargı kolu: yazı alanındaki satırda durur; dar ekranda yalnız simge veya seçilen kol görünür. */
+.hai .hai-branch { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 40px; min-height: 40px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 22px; background: var(--wash); font-size: 14px; white-space: nowrap; }
+.hai .hai-branch:hover { border-color: var(--primary); }
+.hai .hai-branch:has(select:focus-visible) { outline: 2px solid var(--primary); outline-offset: 2px; }
+.hai .hai-branch:has(select:disabled) { opacity: 0.55; }
+.hai .hai-branch svg { width: 17px; height: 17px; flex: none; }
+.hai .hai-branch i { font-style: normal; }
+.hai .hai-branch select { position: absolute; inset: 0; width: 100%; max-width: none; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
+.hai .hai-branch option { color: var(--text); background: var(--surface); }
+@container (max-width: 570px) {
+  .hai .hai-branch { min-height: 44px; padding: 5px 8px; }
+  .hai .hai-branch i, .hai .hai-branch[data-auto] span, .hai .hai-branch:not([data-auto]) svg { display: none; }
+}
+
+/* Sözleşme inceleme tablosu: geniş ekranda tablo, dar ekranda satır başına bir kart. */
+.hai .hai-contract { container-type: inline-size; }
+.hai .hai-contract table { width: 100%; min-width: 0; table-layout: fixed; border-collapse: collapse; font-size: 15px; }
+.hai .hai-contract :is(th, td) { padding: 8px 10px; border: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.hai .hai-contract th { background: var(--wash); font-weight: 600; }
+.hai .hai-contract th:nth-child(1) { width: 14%; }
+.hai .hai-contract th:nth-child(2) { width: 20%; }
+.hai .hai-contract th:nth-child(3) { width: 30%; }
+.hai .hai-contract .hai-markdown { font-size: inherit; line-height: 1.55; overflow-x: visible; }
+.hai .hai-contract .hai-markdown p { margin: 0; }
+.hai .hai-contract td > button { margin-top: 8px; min-height: 36px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font-size: 13px; }
+.hai .hai-contract td > button:hover { border-color: var(--primary); background: var(--wash); }
+.hai .hai-contract .hai-contract-name { display: none; font-size: 12px; font-weight: 600; color: var(--secondary); }
+@container (max-width: 620px) {
+  .hai .hai-contract :is(table, tbody, tr, td) { display: block; width: 100%; }
+  .hai .hai-contract thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .hai .hai-contract tr { border: 1px solid var(--line); border-radius: 12px; padding: 4px 12px; }
+  .hai .hai-contract tr + tr { margin-top: 10px; }
+  .hai .hai-contract td { border: 0; padding: 6px 0; }
+  .hai .hai-contract td + td { border-top: 1px solid var(--line); }
+  .hai .hai-contract .hai-contract-name { display: block; }
+  .hai .hai-contract td > button { min-height: 44px; }
+}
+.hai .hai-side .hai-law-future { margin: 0 0 8px; padding: 8px 12px; border: 1px solid var(--line); border-left: 4px solid var(--primary); border-radius: 10px; font-size: 14px; }
+.hai .hai-side .hai-alert { color: var(--error); font-weight: 600; }
