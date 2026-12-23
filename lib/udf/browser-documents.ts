@@ -13,7 +13,7 @@ export type BrowserDocument = {
 
 export type BrowserStore = Pick<Storage, 'getItem' | 'setItem'>;
 
-const RECENT_LIMIT = 10;
+const RECENT_LIMIT = 60;
 
 export const VISITOR = 'visitor';
 export const draftStorageKey = (owner: string) => `lexlieu:udf-draft:${owner}`;

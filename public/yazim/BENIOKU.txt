@@ -1,0 +1,10 @@
+Bu klasördeki dosyalar UDF Editörü'nün yazım denetimi içindir. Metin hiçbir yere gönderilmez, denetim tarayıcıda yapılır.
+
+tr.aff.gz, tr.dic.gz
+  Turkspell 0.7.50 Türkçe sözlüğü (TDK Yazım Kılavuzu 2026 ve Dil Derneği yazımları), değiştirilmeden sıkıştırıldı.
+  https://github.com/selimsum/turkspell (f585395), MIT lisansı: LISANS-turkspell.txt
+
+hunspell.js, hunspell.wasm
+  hunspell-wasm 0.3.0 npm paketindeki Hunspell motoru, değiştirilmedi.
+  https://github.com/rotemdan/hunspell-wasm, kaynak: https://github.com/hunspell/hunspell
+  Üçlü lisans (LGPL/GPL/MPL 1.1), burada MPL 1.1 ile kullanılıyor: LISANS-hunspell.txt

@@ -32,7 +32,6 @@ export type Sample = {
   events: Entry[];
   notes: { caseId: string; message: string; createdAt: string; id: string }[];
   /** Noblerai'den Belgeler'e aktarılan, henüz dosyaya eklenmemiş taslaklar. */
-  drafts?: { id: string; turn: string; document: string; note: string; caseId?: string }[];
 };
 const lower = (s: string) => s.normalize('NFC').toLocaleLowerCase('tr');
 const staff = { id: 'staff', fullName: 'Deniz Örnek', role: 'lawyer', isCurrentUser: true };

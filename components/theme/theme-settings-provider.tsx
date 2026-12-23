@@ -96,18 +96,12 @@ function readStoredSettings(): UiAppearanceSettings {
   }
 }
 
-function isEditorRoute(pathname: string | null | undefined) {
-  if (!pathname) return false;
-  return pathname === '/editor' || pathname.startsWith('/editor/');
-}
-
 function isSocialRoute(pathname: string | null | undefined) {
   if (!pathname) return false;
   return pathname === '/social' || pathname.startsWith('/social/');
 }
 
 function resolveThemeForPath(pathname: string | null | undefined, theme: ThemePresetName): ThemePresetName {
-  if (isEditorRoute(pathname)) return 'light-mode';
   if (isSocialRoute(pathname)) return 'reading-mode';
   return theme;
 }

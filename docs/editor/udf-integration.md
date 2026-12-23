@@ -79,7 +79,7 @@ The existing toolbar and export/menu behavior remain in place. New actions are a
 
 ### Simple editor view on `/tools/udf`
 
-- `EditorUnified` takes `simple`. It replaces the full toolbar and the workflow, version, share and export panels with `simple-toolbar.tsx`, which only holds tools that survive a UDF export. The petition wizard and `/editor` keep the full view.
+- `EditorUnified` takes `simple`. It replaces the full toolbar and the workflow, version, share and export panels with `simple-toolbar.tsx`, which only holds tools that survive a UDF export. The petition wizard keeps the full view.
 - In this view the `/` and `@` menus and the AI right-click menu are off, and `Tab` inserts a tab character (next cell inside a table).
 - The page fills the screen like Google Docs: name and menus (`menu-bar.tsx`), the toolbar (every row open on wide screens, one row on phones), notices, the document, and a status bar with page, word count and zoom. `/tools/udf` therefore has no dashboard header or phone navigation (`isDocumentRoute` in `app/(dashboard)/layout.tsx`). The menus are built in `components/tools/udf-workspace.tsx` and passed in with `renderSimpleHeader`.
 - `document-canvas.tsx` draws the sheets, rulers, letterhead, footer and page numbers behind the text. They come from `pageSource` and are not editable there. Under 560 px of width the text flows without pages.
@@ -88,6 +88,19 @@ The existing toolbar and export/menu behavior remain in place. New actions are a
 - `LEGAL_TYPOGRAPHY` turns off automatic replacements such as `(c)` to `©` and `1/2` to `½` in every view, because they change legal text.
 
 - `Yazdır` and `Ctrl/Cmd + P` print the PDF from a hidden frame. Phones and browsers without a PDF viewer download it instead.
+
+### Entry screen
+
+- `/tools/udf` opens on `components/tools/udf/documents-home.tsx`; the editor is `/tools/udf#belge`. The editor stays mounted behind the entry screen (`inert`), so the open document is not reloaded. Back, forward and refresh follow the hash.
+- The list joins the open draft, account drafts, earlier documents of this browser, own templates and documents left by the removed `/editor` section (`lib/udf/old-editor-documents.ts`). An old document is deleted from its old place only after its new draft is saved.
+- `/editor`, `/editor-copy` and `/editor/:id` redirect here (`next.config.ts`). `apps/web/app/editor` is the separately deployed copy and was left alone.
+
+### Spelling and punctuation
+
+- `lib/udf/proofing/` runs in a web worker: Hunspell (WASM) with the Turkspell dictionary for words, own rules for punctuation. Files are in `public/yazim/` with their licences and versions (`BENIOKU.txt`). No text leaves the browser. TDK has no public API.
+- `apps/web/lib/editor/proofing.ts` draws the red lines as ProseMirror decorations, so nothing is saved or exported. The word being typed is not marked until it is finished, and text suggested for deletion is skipped.
+- A paragraph where most words are unknown counts as another language and is not marked. Capitalised unknown words count as names when Hunspell has no close suggestion.
+- The switch (`lexlieu:udf-yazim-denetimi`) and own words (`lexlieu:udf-sozluk:<owner>`) stay in the browser. When the engine cannot load, the browser's own spell check is used.
 
 ### Word-like tools
 

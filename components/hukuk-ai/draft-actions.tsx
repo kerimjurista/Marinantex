@@ -5,8 +5,9 @@ import { Button } from '@/components/ui/button';
 import { WorkspaceDialog } from '@/components/ui/workspace-dialog';
 import type { Origin } from '@/lib/hukuk-ai/case-documents';
 import type { Turn } from '@/lib/hukuk-ai/context';
-import { createDraft, plainDraft, withImprint, type Values } from '@/lib/hukuk-ai/draft';
-import { openGuestDraft, openInEditor, saveGuestCopy, saveToCase } from '@/lib/hukuk-ai/draft-store';
+import { createDraft, editorContent, plainDraft, withImprint, type Values } from '@/lib/hukuk-ai/draft';
+import { saveGuestCopy, saveToCase } from '@/lib/hukuk-ai/draft-store';
+import { openWithDocument } from '@/lib/udf/document-transfer';
 
 export type Target = { id: string; title: string };
 type Message = { text: string; error?: boolean; links: [string, string][] };
@@ -65,7 +66,7 @@ function MemberChooser({ close, choose }: { close: () => void; choose: (target: 
   );
 }
 
-/** Yanıtı Belgeler'e veya dosyaya aktarır; sonuç mesajı yanıtın altında kalır. */
+/** Yanıtı UDF Editörü'ne veya dosyaya aktarır; sonuç mesajı yanıtın altında kalır. */
 export function useDraftActions(visitor: boolean) {
   const guest = useGuest();
   const running = useRef(false);
@@ -90,25 +91,10 @@ export function useDraftActions(visitor: boolean) {
   const edit = (turn: Turn, origin?: Origin, values?: Values) =>
     run(turn.id, async () => {
       const draft = createDraft(turn, origin?.name, undefined, values);
-      if (!guest) {
-        const entry = await openInEditor(draft, origin);
-        location.assign('/editor/' + encodeURIComponent(entry.id));
-        return;
-      }
-      const url = '/editor?belge=' + encodeURIComponent(openGuestDraft(guest, draft, origin));
-      if (!visitor) {
-        location.assign(url);
-        return;
-      }
-      // Misafir sohbeti sayfadan ayrılınca silinir; belge bu yüzden yeni sekmede açılır.
-      const tab = window.open(url, '_blank');
-      if (tab) tab.opener = null;
-      say(turn.id, {
-        text: tab
-          ? '“' + draft.name + '” yeni sekmede açıldı. Belge yalnızca o tarayıcı sekmesinde saklanır; sekmeyi kapatınca silinir.'
-          : '“' + draft.name + '” oluşturuldu. Yalnızca bu tarayıcı sekmesinde saklanır.',
-        links: tab ? [] : [['Belgeyi aç', url]],
-      });
+      const blocks = withImprint(draft);
+      if (!openWithDocument('/tools/udf', draft.name, plainDraft(blocks), { content: editorContent(blocks), caseId: origin?.caseId }))
+        throw new Error('UDF Editörü’nü açmak için bu sitenin yeni sekme açmasına izin verin.');
+      say(turn.id, { text: '“' + draft.name + '” UDF Editörü’nde yeni sekmede açıldı.', links: [] });
     });
   const store = (turn: Turn, target: Target, origin?: Origin, values?: Values) =>
     run(turn.id, async () => {
@@ -122,7 +108,7 @@ export function useDraftActions(visitor: boolean) {
           (file ? ' Dosya: ' + file.caseCode + ' · ' + file.title + '.' : target.title ? ' Dosya: ' + target.title + '.' : '') +
           (visitor ? ' Örnek dosya yalnızca bu sekmede saklanır.' : ''),
         links: [
-          guest ? ['Belgeyi aç', '/editor?belge=' + encodeURIComponent(saved.documentId)] : ['Belgeyi indir', documentUrl(target.id, saved.documentId)],
+          ...(guest ? [] : [['Belgeyi indir', documentUrl(target.id, saved.documentId)] as [string, string]]),
           ['Dosyayı aç', '/dashboard/cases/' + encodeURIComponent(file?.caseCode || target.id) + (guest ? '' : '?sekme=belgeler')],
         ],
       });

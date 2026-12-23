@@ -16,9 +16,6 @@ const pages = new Set([
   '/dashboard/tasks',
   '/dashboard/time-billing',
   '/demo',
-  '/editor',
-  '/editor copy',
-  '/editor-copy',
   '/forbidden',
   '/forgot-password',
   '/login',
@@ -53,6 +50,6 @@ const pages = new Set([
   '/visitor',
 ]);
 export function knownPage(path: string) {
-  return pages.has(path) || /^\/(dashboard\/(cases|clients)|portal\/cases|messages|profile|post|shared|editor|tools\/arac-sihirbazi)\/[^/]+$/.test(path)
+  return pages.has(path) || /^\/(dashboard\/(cases|clients)|portal\/cases|messages|profile|post|shared|tools\/arac-sihirbazi)\/[^/]+$/.test(path)
     || /^\/cases\/[^/]+\/(finance|intelligence)$/.test(path);
 }

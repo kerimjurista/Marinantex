@@ -10,7 +10,6 @@ import { CommandPaletteTrigger } from '@/components/ui/command-palette';
 import { cn } from '@/lib/utils';
 
 const ROUTE_MAP: Record<string, string> = {
-  '/editor': 'Belgeler',
   '/dashboard': 'Genel bakış',
   '/dashboard/tasks': 'Görevler',
   '/dashboard/calendar': 'Takvim',

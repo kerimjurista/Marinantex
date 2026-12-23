@@ -87,9 +87,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 var normalizedTheme = themeMap[themeRaw] || themeRaw || 'light-mode';
                 if (!allowedThemes[normalizedTheme]) normalizedTheme = 'light-mode';
                 var pathname = window.location.pathname || '';
-                var isEditorRoute =
-                  pathname === '/editor' ||
-                  pathname.indexOf('/editor/') === 0;
                 var isSocialRoute =
                   pathname === '/social' ||
                   pathname.indexOf('/social/') === 0;
@@ -98,7 +95,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                   pathname.indexOf('/mail/') === 0 ||
                   pathname === '/dashboard/mail' ||
                   pathname.indexOf('/dashboard/mail/') === 0;
-                var effectiveTheme = isMailRoute || isEditorRoute
+                var effectiveTheme = isMailRoute
                   ? 'light-mode'
                   : (isSocialRoute ? 'reading-mode' : normalizedTheme);
 

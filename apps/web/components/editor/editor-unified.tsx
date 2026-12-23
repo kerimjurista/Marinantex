@@ -56,6 +56,7 @@ import {
   listLegalBlockDefinitions,
 } from "../../lib/editor/legal-blocks";
 import { CommentMark } from "../../lib/editor/comment-mark";
+import { Proofing } from "../../lib/editor/proofing";
 import { SuggestDelete, SuggestInsert, Suggesting } from "../../lib/editor/suggestions";
 import { findInDocument, highlightMatches, replaceMatches, revealMatch, type FindMatch } from "../../lib/editor/find-in-document";
 import {
@@ -2178,7 +2179,7 @@ export default function EditorUnified({
       // Dilekçeye yazılan e-posta adresi kendiliğinden mavi bağlantıya dönmesin.
       LinkExtension.configure({ openOnClick: false, autolink: !simple, linkOnPaste: !simple, defaultProtocol: "https" }), TextAlign.configure({ types: ["heading", "paragraph"] }), CharacterCount,
       Typography.configure(LEGAL_TYPOGRAPHY), Placeholder.configure({ placeholder: simple ? "Metni buraya yazın, bir şablon seçin veya dosya açın." : "Belge metnini yazın veya @ ile kanun maddesi ekleyin..." }), Footnote, LawMention, DynamicField,
-      ...(simple ? [Pagination, CommentMark, SuggestInsert, SuggestDelete, Suggesting] : []),
+      ...(simple ? [Pagination, CommentMark, SuggestInsert, SuggestDelete, Suggesting, Proofing] : []),
     ],
     content: stripEditorMetaFromContent(initialContent) ?? INITIAL_CONTENT,
     // Sade görünümde yalnızca liste ve tırnak kısaltmaları çalışır: "---" yeni sayfa, "# " başlık, "*a*" italik olmasın.
@@ -2187,8 +2188,8 @@ export default function EditorUnified({
       attributes: {
         class: "focus:outline-none max-w-none text-slate-900",
         style: "font-family:'Times New Roman',serif;",
-        // Tarayıcının yazım denetimi Türkçe sözlüğünü kullansın.
-        ...(simple ? { lang: "tr", spellcheck: "true" } : {}),
+        // Editörün kendi yazım denetimi vardır; tarayıcınınki de açık kalırsa aynı söz iki kez çizilir.
+        ...(simple ? { lang: "tr", spellcheck: "false" } : {}),
       },
       handleKeyDown: (_view, event) => {
         // Kod ve alıntı biçiminin sade görünümde düğmesi yoktur; kısayolu metni fark ettirmeden değiştirmesin.

@@ -49,7 +49,7 @@ describe('assistant command router', () => {
     expect(plan).not.toBeNull();
     expect(plan?.intent).toBe('files.open');
     expect(plan?.actions.map((item) => item.toolName)).toEqual(['app.navigate', 'files.search']);
-    expect(String(plan?.actions[0]?.params.route ?? '')).toContain('/editor?q=');
+    expect(String(plan?.actions[0]?.params.route ?? '')).toContain('/tools/udf?q=');
     expect(plan?.actions[1]?.params.query).toBe('kira sozlesmesi');
   });
 
