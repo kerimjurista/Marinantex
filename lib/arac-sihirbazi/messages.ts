@@ -431,6 +431,7 @@ export const messages = {
         karart: 'Gizlenecek yeri sürükleyerek seçin. O sayfa resme çevrilir; altındaki yazı dosyadan gerçekten silinir ve sayfadaki yazılar artık seçilemez.',
       },
       toolbar: 'Düzenleme araçları',
+      moreTools: 'Diğer araçları göster',
       properties: 'Biçim',
       undo: 'Geri al',
       redo: 'Yinele',

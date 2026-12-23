@@ -1,7 +1,7 @@
 'use client';
 
-import { useId, type ComponentType } from 'react';
-import { ALargeSmall, Bold, Circle, Copy, Eraser, EyeOff, Highlighter, ImagePlus, Italic, Minus, MousePointer2, MoveUpRight, PaintBucket, Pencil, Redo2, Square, Trash2, Type, Undo2 } from 'lucide-react';
+import { useEffect, useId, useRef, useState, type ComponentType } from 'react';
+import { ALargeSmall, Bold, ChevronRight, Circle, Copy, Eraser, EyeOff, Highlighter, ImagePlus, Italic, Minus, MousePointer2, MoveUpRight, PaintBucket, Pencil, Redo2, Square, Trash2, Type, Undo2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { EditorItem } from '../engine/editor-model';
 import { FONT_FAMILIES, type FontFamily } from '../engine/font-families';
@@ -69,26 +69,47 @@ const tile = (active: boolean) =>
   );
 
 export function EditorToolbar({ mode, onMode, onImage, canUndo, canRedo, onUndo, onRedo }: { mode: EditorMode; onMode: (mode: EditorMode) => void; onImage: () => void; canUndo: boolean; canRedo: boolean; onUndo: () => void; onRedo: () => void }) {
+  // Dar ekranda araçların bir kısmı sağda kalır; ok bunu belli eder ve oraya kaydırır.
+  const bar = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState(false);
+  const measure = () => {
+    const el = bar.current;
+    if (el) setMore(el.scrollLeft + el.clientWidth < el.scrollWidth - 8);
+  };
+  useEffect(() => {
+    measure();
+    if (!bar.current || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(bar.current);
+    return () => observer.disconnect();
+  }, []);
   return (
-    <div role="group" aria-label={t.toolbar} className="-mx-1 flex gap-1 overflow-x-auto px-1 pt-1 md:flex-wrap md:gap-0.5">
-      {ORDER.map((name) => {
-        const Icon = ICONS[name];
-        return (
-          <button key={name} type="button" data-tool={name} aria-pressed={name === 'gorsel' ? undefined : name === mode} onClick={() => (name === 'gorsel' ? onImage() : onMode(name))} className={tile(name === mode)}>
-            <Icon className="h-5 w-5" aria-hidden />
-            {t.tools[name]}
-          </button>
-        );
-      })}
-      <span className="mx-1 w-px shrink-0 self-stretch bg-[var(--main-border,var(--border))]" aria-hidden />
-      <button type="button" disabled={!canUndo} onClick={onUndo} className={tile(false)}>
-        <Undo2 className="h-5 w-5" aria-hidden />
-        {t.undo}
-      </button>
-      <button type="button" disabled={!canRedo} onClick={onRedo} className={tile(false)}>
-        <Redo2 className="h-5 w-5" aria-hidden />
-        {t.redo}
-      </button>
+    <div className="relative">
+      <div ref={bar} onScroll={measure} role="group" aria-label={t.toolbar} className="-mx-1 flex gap-1 overflow-x-auto px-1 pt-1 md:flex-wrap md:gap-0.5">
+        {ORDER.map((name) => {
+          const Icon = ICONS[name];
+          return (
+            <button key={name} type="button" data-tool={name} aria-pressed={name === 'gorsel' ? undefined : name === mode} onClick={() => (name === 'gorsel' ? onImage() : onMode(name))} className={tile(name === mode)}>
+              <Icon className="h-5 w-5" aria-hidden />
+              {t.tools[name]}
+            </button>
+          );
+        })}
+        <span className="mx-1 w-px shrink-0 self-stretch bg-[var(--main-border,var(--border))]" aria-hidden />
+        <button type="button" disabled={!canUndo} onClick={onUndo} className={tile(false)}>
+          <Undo2 className="h-5 w-5" aria-hidden />
+          {t.undo}
+        </button>
+        <button type="button" disabled={!canRedo} onClick={onRedo} className={tile(false)}>
+          <Redo2 className="h-5 w-5" aria-hidden />
+          {t.redo}
+        </button>
+      </div>
+      {more ? (
+        <button type="button" data-more-tools aria-label={t.moreTools} title={t.moreTools} onClick={() => bar.current?.scrollBy({ left: bar.current.clientWidth * 0.7, behavior: 'smooth' })} className={cn('absolute -right-1 top-1 flex h-12 w-11 items-center justify-end rounded-[var(--radius-sm)] bg-[linear-gradient(to_right,transparent,var(--surface)_45%)] text-[var(--primary)]', focusRing)}>
+          <ChevronRight className="h-5 w-5" aria-hidden />
+        </button>
+      ) : null}
     </div>
   );
 }
