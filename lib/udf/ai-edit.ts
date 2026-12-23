@@ -1,6 +1,9 @@
 import { blocked, sensitive } from '@/lib/hukuk-ai/context';
 import { riskRanges } from '@/lib/hukuk-ai/redact';
 
+const translation = (language: string) =>
+  `Metni ${language} çevir ve yalnız çeviriyi döndür. Hukuki terimlerin o dildeki yerleşik karşılığını kullan, anlamı ve resmî üslubu koru. Kişi, kurum ve yer adlarını çevirme. Sayı ve tarihleri metindeki yazılışıyla bırak.`;
+
 /** Editörde seçili metin üzerinde yapılan Noblerai işlemleri. */
 export const AI_ACTIONS = {
   fix: {
@@ -32,9 +35,17 @@ export const AI_ACTIONS = {
     label: 'Ne yapılacağını yaz...',
     instruction: 'Metni istek alanında anlatıldığı gibi değiştir ve metnin yeni hâlini döndür. İstenmeyen yerleri olduğu gibi bırak. Bilgi eksikse uydurma, {{eksik bilgi}} biçiminde boşluk bırak.',
   },
+  toEnglish: { label: 'İngilizceye çevir', instruction: translation('İngilizceye') },
+  toGerman: { label: 'Almancaya çevir', instruction: translation('Almancaya') },
+  toFrench: { label: 'Fransızcaya çevir', instruction: translation('Fransızcaya') },
+  toRussian: { label: 'Rusçaya çevir', instruction: translation('Rusçaya') },
+  toTurkish: { label: 'Türkçeye çevir', instruction: translation('Türkçeye') },
 } as const;
 export type AiAction = keyof typeof AI_ACTIONS;
 export const AI_ACTION_IDS = Object.keys(AI_ACTIONS) as [AiAction, ...AiAction[]];
+export const TRANSLATIONS = ['toEnglish', 'toGerman', 'toFrench', 'toRussian', 'toTurkish'] as const satisfies readonly AiAction[];
+/** Metni kendi dilinde düzelten işlemler. */
+export const EDIT_ACTION_IDS = AI_ACTION_IDS.filter((action) => !(TRANSLATIONS as readonly AiAction[]).includes(action));
 
 /** Yanıt sınırına sığmayan uzunlukta metin gönderilmez. */
 export const MAX_PASSAGE = 6000;

@@ -171,6 +171,12 @@ function extractStyle(
       continue;
     }
 
+    if (mark.type === "link") {
+      const href = toSafeText(mark.attrs?.href);
+      if (/^(https?:|mailto:)/i.test(href)) style.link = href;
+      continue;
+    }
+
     if (mark.type === "textStyle") {
       const attrs = (mark.attrs ?? {}) as {
         fontFamily?: unknown;

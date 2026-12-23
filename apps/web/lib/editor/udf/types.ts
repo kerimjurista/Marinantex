@@ -15,6 +15,8 @@ export interface InlineStyle {
   color?: string;
   /** #rrggbb */
   background?: string;
+  /** Bağlantı adresi; PDF ve Word'e yazılır, UDF'de karşılığı yoktur. */
+  link?: string;
 }
 
 export interface ImageData {

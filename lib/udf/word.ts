@@ -2,6 +2,7 @@ import {
   AlignmentType,
   BorderStyle,
   Document,
+  ExternalHyperlink,
   Footer,
   Header,
   ImageRun,
@@ -90,7 +91,8 @@ function inlineRun(inline: InlineNode, maxWidth: number) {
   if (inline.kind === 'lineBreak') return new TextRun({ break: 1 });
   if (inline.kind === 'tab') return new TextRun({ ...runOptions(inline.style), children: [new Tab()] });
   if (inline.kind === 'image') return imageRun(inline, maxWidth);
-  return new TextRun({ ...runOptions(inline.style), text: cleanText(inline.text) });
+  const run = new TextRun({ ...(inline.style.link ? { color: '1D4ED8', underline: {} } : {}), ...runOptions(inline.style), text: cleanText(inline.text) });
+  return inline.style.link ? new ExternalHyperlink({ link: inline.style.link, children: [run] }) : run;
 }
 
 /** UDF'nin "konum:hizalama:dolgu" duraklarını Word'e çevirir. */

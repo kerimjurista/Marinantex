@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { DAILY_EDITS } from '@/lib/hukuk-ai/limits';
 import {
   AI_ACTIONS,
-  AI_ACTION_IDS,
+  EDIT_ACTION_IDS,
   MAX_AROUND,
   MAX_PASSAGE,
   MAX_REQUEST,
@@ -237,7 +237,7 @@ export function AiCard({ editor, owner, start, guest, close, onDone }: {
           <>
             {original.trim() ? <p className="line-clamp-3 border-l-2 border-[var(--border)] pl-2 text-xs text-[var(--secondary)]">{readable(original)}</p> : <p>İmlecin olduğu yer boş. “Bilgi ekle” ile yeni metin yazdırabilirsiniz.</p>}
             <ul className="-mx-2">
-              {AI_ACTION_IDS.map((action) => (
+              {EDIT_ACTION_IDS.map((action) => (
                 <li key={action}>
                   <button
                     type="button"

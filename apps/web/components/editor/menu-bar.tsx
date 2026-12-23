@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
-import { Check, type LucideIcon } from "lucide-react";
+import { Check, ChevronRight, type LucideIcon } from "lucide-react";
 
 export type MenuItem =
   | "divider"
@@ -16,17 +16,50 @@ export type MenuItem =
       disabled?: boolean;
       onSelect: () => void;
     };
+/** Üzerine gelince veya tıklanınca yanında kendi satırları açılır. Yalnız sağ tık menüsünde vardır. */
+export type Submenu = { label: string; icon?: LucideIcon; disabled?: boolean; items: Array<MenuItem | Submenu | false> };
 export type Menu = { label: string; items: Array<MenuItem | false> };
 
 const MENU_WIDTH = 272;
+const ROW_CLASS =
+  "flex min-h-[var(--menu-row,2.25rem)] w-full items-center gap-3 px-3 py-1 text-left text-sm hover:bg-[color-mix(in_srgb,var(--text)_7%,transparent)] focus:outline-none focus-visible:bg-[color-mix(in_srgb,var(--text)_10%,transparent)] disabled:cursor-not-allowed disabled:opacity-45";
 
 /** Menü satırları; üst menü ile sağ tık menüsü aynı görünür. */
-export function MenuRows({ items, onPick }: { items: Menu["items"]; onPick: (item: Exclude<MenuItem, "divider">) => void }) {
+export function MenuRows({ items, onPick, open, onOpen, onHover }: {
+  items: Submenu["items"];
+  onPick: (item: Exclude<MenuItem, "divider">) => void;
+  /** Açık alt menünün adı. */
+  open?: string;
+  onOpen?: (item: Submenu, row: HTMLElement, byKeyboard: boolean) => void;
+  onHover?: (item: Submenu | null, row: HTMLElement) => void;
+}) {
   return (
     <>
       {items.map((item, index) => {
         if (!item) return null;
         if (item === "divider") return <div key={index} role="separator" className="my-1.5 border-t border-[var(--border)]" />;
+        if ("items" in item) {
+          const { icon: SubIcon } = item;
+          return (
+            <button
+              key={item.label}
+              type="button"
+              role="menuitem"
+              aria-haspopup="menu"
+              aria-expanded={open === item.label}
+              tabIndex={-1}
+              disabled={item.disabled}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={(event) => onOpen?.(item, event.currentTarget, event.detail === 0)}
+              onPointerEnter={(event) => event.pointerType === "mouse" && onHover?.(item, event.currentTarget)}
+              className={`${ROW_CLASS} ${open === item.label ? "bg-[color-mix(in_srgb,var(--text)_10%,transparent)]" : ""}`}
+            >
+              <span className="inline-flex w-4 shrink-0 justify-center text-[var(--secondary)]">{SubIcon ? <SubIcon className="h-4 w-4" aria-hidden /> : null}</span>
+              <span className="min-w-0 flex-1">{item.label}</span>
+              <ChevronRight className="h-4 w-4 shrink-0 text-[var(--secondary)]" aria-hidden />
+            </button>
+          );
+        }
         const Icon = item.checked === undefined ? item.icon : item.checked ? Check : undefined;
         return (
           <button
@@ -38,7 +71,8 @@ export function MenuRows({ items, onPick }: { items: Menu["items"]; onPick: (ite
             disabled={item.disabled}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => onPick(item)}
-            className="flex min-h-9 w-full items-center gap-3 px-3 py-1.5 text-left text-sm hover:bg-[color-mix(in_srgb,var(--text)_7%,transparent)] focus:outline-none focus-visible:bg-[color-mix(in_srgb,var(--text)_10%,transparent)] disabled:cursor-not-allowed disabled:opacity-45"
+            onPointerEnter={(event) => event.pointerType === "mouse" && onHover?.(null, event.currentTarget)}
+            className={ROW_CLASS}
           >
             <span className="inline-flex w-4 shrink-0 justify-center text-[var(--secondary)]">{Icon ? <Icon className="h-4 w-4" aria-hidden /> : null}</span>
             <span className="min-w-0 flex-1">{item.label}</span>

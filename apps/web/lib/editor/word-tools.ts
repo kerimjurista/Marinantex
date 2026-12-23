@@ -1,6 +1,6 @@
 import type { Editor } from "@tiptap/core";
 import type { Mark, Node as ProseMirrorNode } from "@tiptap/pm/model";
-import { Selection, TextSelection, type EditorState } from "@tiptap/pm/state";
+import { Selection, TextSelection, type EditorState, type SelectionRange } from "@tiptap/pm/state";
 import { changeTextCase, nextTextCase, type TextCase } from "./text-case";
 import { cssLengthToPx, ptToPx } from "./udf/units";
 
@@ -39,7 +39,7 @@ interface TextBlock {
 }
 
 /** Seçimin değdiği paragraf ve başlıklar. */
-export function selectedBlocks({ selection, doc }: EditorState): TextBlock[] {
+export function selectedBlocks({ selection, doc }: { doc: ProseMirrorNode; selection: { ranges: readonly Pick<SelectionRange, "$from" | "$to">[] } }): TextBlock[] {
   const blocks = new Map<number, TextBlock>();
   for (const { $from, $to } of selection.ranges) {
     doc.nodesBetween($from.pos, $to.pos, (node, pos, parent) => {
@@ -70,7 +70,7 @@ export function selectedParts(state: EditorState): TextPart[] {
 }
 
 /** Listenin girintisi listeden gelir; maddeye ayrıca yazılmaz. */
-function formatFor(block: TextBlock, format: BlockFormat): BlockFormat {
+export function formatFor(block: TextBlock, format: BlockFormat): BlockFormat {
   if (!block.inList) return format;
   const { marginLeft: _left, textIndent: _indent, tabStops: _tabs, ...rest } = format;
   return rest;
@@ -88,7 +88,7 @@ export function formatBlocks(editor: Editor, format: BlockFormat): void {
 }
 
 /** Seçili bölümler; seçim yoksa imlecin içinde durduğu sözcük. */
-function wordParts(state: EditorState): TextPart[] {
+export function wordParts(state: EditorState): TextPart[] {
   const { $from, from, empty } = state.selection;
   if (!empty) return selectedParts(state);
   const [block] = selectedBlocks(state);
@@ -143,7 +143,9 @@ export function clearFormatting(editor: Editor): void {
     const from = block.pos + 1;
     const to = from + block.node.content.size;
     const whole = selection.empty || (block.from === from && block.to === to);
-    tr.removeMark(whole ? from : block.from, whole ? to : block.to);
+    for (const type of Object.values(state.schema.marks)) {
+      if (isFormat(type.name)) tr.removeMark(whole ? from : block.from, whole ? to : block.to, type);
+    }
     if (whole && paragraph) tr.setNodeMarkup(block.pos, paragraph, { ...block.node.attrs, level: undefined, ...NO_LAYOUT });
   }
   view.dispatch(tr.setStoredMarks([]));
@@ -170,8 +172,9 @@ export interface CopiedFormat {
   level: number | null;
 }
 
-/** Bağlantı biçim değildir, boyayla taşınmaz. */
-const paintable = (marks: readonly Mark[]) => marks.filter((mark) => mark.type.name !== "link");
+/** Bağlantı ve yorum biçim değildir; boyayla taşınmaz, biçim temizlenince silinmez. */
+const isFormat = (name: string) => name !== "link" && name !== "comment";
+const paintable = (marks: readonly Mark[]) => marks.filter((mark) => isFormat(mark.type.name));
 
 export function copyFormat({ selection, storedMarks, doc }: EditorState): CopiedFormat {
   const { $from, from, to, empty } = selection;

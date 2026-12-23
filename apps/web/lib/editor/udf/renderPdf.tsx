@@ -1,5 +1,5 @@
 import { Fragment } from "react";
-import { Document, Font, Image, Page, StyleSheet, Text, View, pdf } from "@react-pdf/renderer";
+import { Document, Font, Image, Link, Page, StyleSheet, Text, View, pdf } from "@react-pdf/renderer";
 import type {
   BlockNode,
   DocModel,
@@ -82,8 +82,10 @@ function pdfFamily(fontFamily = ""): string {
   return /sans-serif|arial|helvetica|verdana|tahoma/i.test(fontFamily) ? SANS : SERIF;
 }
 
+const LINK_COLOR = "#1d4ed8";
+
 function runStyle(style: InlineStyle) {
-  const decorations = [style.underline && "underline", style.strike && "line-through"].filter(Boolean);
+  const decorations = [(style.underline || style.link) && "underline", style.strike && "line-through"].filter(Boolean);
   const size = style.fontSize ? pxToPt(style.fontSize) : DEFAULT_FONT_SIZE_PT;
   const shifted = style.superscript || style.subscript;
   return {
@@ -94,7 +96,7 @@ function runStyle(style: InlineStyle) {
     ...(decorations.length
       ? { textDecoration: decorations.join(" ") as "underline" | "line-through" | "underline line-through" }
       : {}),
-    ...(style.color ? { color: style.color } : {}),
+    ...(style.color || style.link ? { color: style.color ?? LINK_COLOR } : {}),
     ...(style.background ? { backgroundColor: style.background } : {}),
     ...(style.superscript ? { verticalAlign: "super" as const } : {}),
     ...(style.subscript ? { verticalAlign: "sub" as const } : {}),
@@ -199,6 +201,10 @@ function Paragraph({ node }: { node: ParagraphNode }) {
               <InlinePicture image={inline} />
               <Text style={{ fontSize: 0.1 }}> </Text>
             </Fragment>
+          ) : inline.kind === "text" && inline.style.link ? (
+            <Link key={index} src={inline.style.link} style={{ ...runStyle(inline.style), ...(index ? {} : indent) }}>
+              {inline.text}
+            </Link>
           ) : (
             <Text key={index} style={{ ...runStyle(inline.style), ...(index ? {} : indent) }}>
               {inline.kind === "tab" ? TAB_SPACES : inline.text}
