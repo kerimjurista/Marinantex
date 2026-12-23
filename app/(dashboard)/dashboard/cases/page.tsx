@@ -149,6 +149,7 @@ function CasesPageContent() {
   const safePathname = pathname ?? '/dashboard/cases';
   const handledQuickTaskSearchRef = useRef<string | null>(null);
   const handledQuickNoteSearchRef = useRef<string | null>(null);
+  const handledNewCaseSearchRef = useRef<string | null>(null);
 
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | CaseStatus>('all');
@@ -562,6 +563,25 @@ function CasesPageContent() {
     const nextSearch = nextParams.toString();
     if(!guest) router.replace((nextSearch ? `${safePathname}?${nextSearch}` : safePathname) as Route, { scroll: false });
   }, [filteredCases, isLoading, safePathname, router, searchParams, guest, openGeneralTaskModal]);
+
+  // Müvekkil detayındaki "Dosya ekle": adreste yalnız kimlik bulunur, ad listeden okunur.
+  useEffect(() => {
+    if (searchParams?.get('openCase') !== '1') {
+      handledNewCaseSearchRef.current = null;
+      return;
+    }
+    const currentSearch = searchParams.toString();
+    if (handledNewCaseSearchRef.current === currentSearch) return;
+    handledNewCaseSearchRef.current = currentSearch;
+    const clientId = searchParams.get('clientId');
+    setCreateCaseStep(1);
+    setNewCaseClientIds(clientId ? [clientId] : []);
+    setCreateCaseModalOpen(true);
+    const nextParams = new URLSearchParams(currentSearch);
+    nextParams.delete('openCase');
+    nextParams.delete('clientId');
+    if(!guest) router.replace((nextParams.size ? `${safePathname}?${nextParams}` : safePathname) as Route, { scroll: false });
+  }, [safePathname, router, searchParams, guest]);
 
   async function handleCreateCaseTask(caseId: string, caseTitle: string) {
     const defaultAssigneeId = getPreferredTaskAssigneeId();

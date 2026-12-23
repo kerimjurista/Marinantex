@@ -1,10 +1,13 @@
 import type { Source } from '@/lib/hukuk-ai/context';
-import { articleState, articleTitle, cites, goneArticle, lastArticle, lawNote, lawShort, missingArticle, type Cite } from './cite';
+import { todayKey } from '@/lib/date';
+import { articleState, articleTitle, cites, goneArticle, lastArticle, lawNote, lawShort, missingArticle, oldText, onlyArticles, outdated, staleText } from './cite';
 import { lawRule } from '@/lib/hukuk-ai/guard';
-import { topicArticles } from './topics';
+import { foreignArticles, topicArticles, type Branch } from './topics';
 
 // Kanun metinleri yalnız sunucuda okunur; bu dosya istemci bileşenlerinden çağrılmaz.
-type Row = { id: string; label: string; title: string; status: string; text: string; notes: string[]; copy?: string };
+/** İleri tarihte yürürlüğe giren iptal kararı; not, resmî kopyadaki dipnotun aynısıdır. */
+export type Annulment = { date: string; note: string };
+type Row = { id: string; label: string; title: string; status: string; text: string; notes: string[]; copy?: string; old?: string; annulments?: Annulment[] };
 type Law = { no: string; short: string; name: string; copy: string; url: string; articles: Row[] };
 const files: Record<string, () => Promise<unknown>> = {
   6100: () => import('./data/6100.json'),
@@ -20,13 +23,13 @@ function load(no: string): Promise<Law> | null {
   if (!loaded.has(no)) loaded.set(no, files[no]().then((file) => ((file as { default?: Law }).default ?? file) as Law));
   return loaded.get(no)!;
 }
-export type Article = { law: string; no: string; article: string; label: string; title: string; text: string; state: 'var' | 'mülga'; status: string; copy: string; url: string; notes: string[] };
+export type Article = { law: string; no: string; article: string; label: string; title: string; text: string; state: 'var' | 'mülga'; status: string; copy: string; url: string; notes: string[]; old?: string; annulments?: Annulment[] };
 /** Kanun veride yoksa veya madde bulunamazsa null döner. */
 export async function readArticle(no: string, article: string): Promise<Article | null> {
   const law = await load(no);
   const row = law?.articles.find((item) => item.id === article);
   if (!law || !row) return null;
-  return { law: law.name, no, article, label: articleTitle(no, article), title: row.title, text: row.text, state: row.status === 'yürürlükte' ? 'var' : 'mülga', status: row.status, copy: row.copy ?? law.copy, url: law.url, notes: row.notes };
+  return { law: law.name, no, article, label: articleTitle(no, article), title: row.title, text: row.text, state: row.status === 'yürürlükte' ? 'var' : 'mülga', status: row.status, copy: row.copy ?? law.copy, url: law.url, notes: row.notes, ...(row.old && { old: row.old }), ...(row.annulments && { annulments: row.annulments }) };
 }
 
 /** Panelin istediği tek madde. Bilgi herkese açık kanun metnidir; oturum kuralları middleware'de aynen kalır. */
@@ -40,18 +43,6 @@ export async function articleResponse(request: Request): Promise<Response> {
 }
 
 const day = (value: string) => value.split('-').reverse().join('.');
-const filler =
-  /^(?:(?:ne|neler|nedir|neyi|der|diyor|diyo|demek|denir|yazar|yazıyor|söyler|söylüyor|düzenler|düzenliyor|içerir|içeriyor|madde|maddesi|maddeyi|maddesini|metni|metnini|metin|tam|içeriği|içeriğini|hükmü|hükmünü|göster|gösterir|misin|mısın|getir|aç|oku|yaz|ver|bana|bul|lütfen|kanun|kanunu|kanununun|sayılı|\d{4}|peki|ya|ve|ile)(?:$|\s+))*$/u;
-/** "TBK 347 ne diyor?" gibi yalnız madde soran soru; yorum istenen soru değildir. */
-export function onlyArticles(question: string): Cite[] {
-  const found = cites(question);
-  if (!found.length || found.length > 3 || found.some((item) => item.state === 'dış')) return [];
-  let rest = question;
-  for (const item of found) rest = rest.replace(item.label, ' ');
-  // "347. maddesinin birinci fıkrası ne diyor" yine yalnız maddeyi sorar.
-  rest = rest.toLocaleLowerCase('tr-TR').replace(/(?:birinci|ikinci|üçüncü|dördüncü|beşinci|son|\d+\.)\s+fıkra\p{L}*/gu, ' ').replace(/['’](?:de|da|te|ta|nin|nın|nun|nün|yi|yı|yu|yü|in|ın|un|ün|i|ı|u|ü)(?!\p{L})/gu, ' ').replace(/[^\p{L}\d]+/gu, ' ').trim();
-  return filler.test(rest) ? found : [];
-}
 /** Yapay zekâya gitmeden verilen madde yanıtı; soru başka bir şey de istiyorsa null. */
 export async function articleAnswer(question: string): Promise<{ answer: string; sources: Source[] } | null> {
   const found = onlyArticles(question);
@@ -63,9 +54,9 @@ export async function articleAnswer(question: string): Promise<{ answer: string;
     // Madde adı atıf biçiminde yazılmaz; yoksa aynı uyarı bir kez de etiket olarak çıkardı.
     if (!row) return lawShort(unique[i].no) + ' için sorulan numara ' + unique[i].article + ': ' + missingArticle + ' Kanunun son maddesi ' + lastArticle(unique[i].no) + '.';
     const head = '**' + name + '**' + (row.title ? ' · ' + row.title : '');
-    if (row.state === 'mülga') return [head, 'Bu madde yürürlükte değil.', ...row.notes.slice(row.notes.findLastIndex((note) => /^\((?:Mülga|İptal)/u.test(note)))].join('\n\n');
+    if (row.state === 'mülga') return [head, 'Bu madde yürürlükte değil.', ...row.notes.slice(row.notes.findLastIndex((note) => /^\((?:Mülga|İptal)/u.test(note))), ...(row.old ? ['**' + oldText + '**', ...row.old.split('\n')] : [])].join('\n\n');
     const limits = annulled(row.notes);
-    return [head, ...row.text.split('\n'), ...limits.map((note) => 'Not: ' + note), 'Kopya tarihi: ' + day(row.copy)].join('\n\n');
+    return [head, ...(stale(row) ? ['**' + staleText + '**'] : []), ...row.text.split('\n'), ...limits.map((note) => 'Not: ' + note), 'Kopya tarihi: ' + day(row.copy)].join('\n\n');
   });
   const shown = rows.filter((row): row is Article => !!row);
   return { answer: parts.join('\n\n') + (shown.length ? '\n\n' + lawNote : ''), sources: shown.map(brief) };
@@ -73,6 +64,7 @@ export async function articleAnswer(question: string): Promise<{ answer: string;
 
 /** Anayasa Mahkemesi kararıyla kapsamı daralan maddelerde not, metnin ayrılmaz parçası gibi verilir. */
 const annulled = (notes: string[]) => notes.filter((note) => !note.startsWith('(') && /iptal (?:edilmiştir|edilmiş olup)|iptaline karar/u.test(note));
+const stale = (row: Article) => outdated(row.annulments, row.copy, todayKey());
 const brief = (row: Article): Source => ({ title: row.label, url: row.url, snippet: row.text.length > 260 ? row.text.slice(0, 260).replace(/\s+\S*$/, '') + ' …' : row.text || goneArticle });
 
 /** Yedek sağlayıcıya belge ve geçmiş gitmez; yalnız soru ve herkese açık madde metni gider. */
@@ -93,15 +85,19 @@ function clip(text: string, size: number) {
  * Soruda veya belgede açıkça geçen maddeler ile elle eşlenmiş konuların maddeleri.
  * law: modele giden metin; sources: yanıtla birlikte gösterilen kısa kesit.
  */
-export async function lawContext(question: string, doc = ''): Promise<{ law: Source[]; sources: Source[] }> {
+export async function lawContext(question: string, doc = '', branch: Branch = 'Otomatik'): Promise<{ law: Source[]; sources: Source[] }> {
   const named = (text: string) => cites(text).filter((item) => item.state === 'var').map((item) => item.no + ':' + item.article);
-  const wanted = [...new Set([...named(question), ...named(doc), ...topicArticles(question), ...topicArticles(doc.slice(0, 6000))])].slice(0, most);
+  const foreign = foreignArticles(question, doc);
+  const topics = topicArticles(question, doc, branch);
+  // Ödeme emrinde takip türünün maddeleri sınıra takılmasın diye önce gelir; belgenin andığı başka usul alınmaz.
+  const orders = topics.filter((key) => key.startsWith('2004:'));
+  const wanted = [...new Set([...named(question).slice(0, most - Math.min(orders.length, 3)), ...orders, ...named(question), ...named(doc).filter((key) => !foreign.includes(key)), ...topics])].slice(0, most);
   const rows = (await Promise.all(wanted.map((key) => readArticle(...(key.split(':') as [string, string]))))).filter((row): row is Article => row?.state === 'var');
   let left = total;
   const law: Source[] = [];
   for (const row of rows) {
     if (left < 300) break;
-    const text = clip([row.text, ...annulled(row.notes).map((note) => 'Not: ' + note)].join('\n'), Math.min(each, left));
+    const text = clip([row.text, ...annulled(row.notes).map((note) => 'Not: ' + note), ...(stale(row) ? ['Not: ' + staleText] : [])].join('\n'), Math.min(each, left));
     left -= text.length;
     law.push({ title: row.label + (row.title ? ' — ' + row.title : '') + ' (kopya tarihi ' + day(row.copy) + ')', url: row.url, snippet: text });
   }

@@ -103,16 +103,16 @@ export function maskText(raw: string, start: Vault): Masked {
     lead = leading(all);
     // "Ödemenin Halk Bankası hesabına": çekimli genel sözcük unvana katılmaz.
     for (let word; (word = /^(\p{L}+)[ \t]+(?=\S+[ \t])/u.exec(all.slice(lead.length))) && inflected(fold(word[1])); ) lead += word[0];
-    return lead.toLocaleLowerCase('tr-TR') + tag('ŞİRKET', all.slice(lead.length));
+    return lead + tag('ŞİRKET', all.slice(lead.length));
   });
 
   text = firmNames(text, vault, tag);
 
-  // 3. Mahkeme, kurum ve kanun adları ad sayılmaz.
-  text = each(text, placeBeforeCourt, (_m, value) => (value.includes(' ') ? value.toLocaleLowerCase('tr-TR') : null));
+  // 3. Mahkeme, kurum ve kanun adları ad sayılmaz. Yalnız arama metni değişir, yazım korunur.
+  const view = each(text, placeBeforeCourt, (_m, value) => (value.includes(' ') ? lowerSame(value) : null));
 
   // 4. Kişiler.
-  const people = maskPersons(text, vault);
+  const people = maskPersons(view, vault, text);
   // Sunucu "soyad" sözcüğünü reddeder; ad maskelendiyse etiketin kısa biçimi yeterlidir.
   people.text = people.text.replace(/((?<!\p{L})ad[ıi]?)[^\S\n]*(?:ve|\/|,)?[^\S\n]*soyad[ıi]?(?=(?:[^\S\n]*(?:ve|\/|,)?[^\S\n]*adresi)?[^\S\n]*[:=–-]?[^\S\n]*(?:av\.[^\S\n]*)?\[KİŞİ-)/giu, '$1');
   // "Vekil: Av." yazımını sunucu ad sayar; iki nokta yerine çizgi kullanılır.

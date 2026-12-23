@@ -45,9 +45,9 @@ export function editorBlocks(root: Element): Block[] {
         add(first, node.tagName === 'OL' ? number++ + '. ' : '• ');
         rest.forEach(visit);
       }
-    } else if (node.tagName === 'TR') {
-      const runs = Array.from(node.children).flatMap((cell, i) => [...(i ? [{ text: ' | ' }] : []), ...runsOf(cell)]);
-      if (runs.some((run) => run.text.trim())) blocks.push({ kind: 'paragraph', runs });
+    } else if (node.tagName === 'TABLE') {
+      const rows = Array.from(node.querySelectorAll('tr'), (row) => Array.from(row.children, runsOf)).filter((row) => row.some((cell) => cell.some((run) => run.text.trim())));
+      if (rows.length) blocks.push({ kind: 'table', runs: [], rows });
     } else if (/^(?:P|H[1-6]|PRE)$/.test(node.tagName) || !node.children.length) add(node);
     else Array.from(node.children).forEach(visit);
   };

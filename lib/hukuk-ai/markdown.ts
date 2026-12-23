@@ -19,7 +19,7 @@ export function citations(text: string): Citation[] {
   const found = new Map<string, Citation>();
   for (const law of cites(text)) {
     const key = law.no + ':' + law.article;
-    if (!found.has(key)) found.set(key, { label: law.label, url: lawUrl(law.no), law });
+    if (!found.has(key)) found.set(key, { label: law.listed ?? law.label, url: lawUrl(law.no), law });
   }
   return [...found.values()];
 }

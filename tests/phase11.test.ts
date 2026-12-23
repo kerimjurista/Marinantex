@@ -43,8 +43,8 @@ describe('M3 maskeleme ve onay', () => {
   it('ham kişisel veriyi siler, belgenin türünü ve tutarını korur', () => {
     const text = prepareDocument(raw);
     for (const secret of secrets) expect(text).not.toContain(secret);
-    expect(text).toMatch(/ödeme emri/iu);
-    expect(text).toMatch(/icra dairesi/iu);
+    expect(text).toContain('ÖDEME EMRİ');
+    expect(text).toContain('İCRA DAİRESİ');
     expect(text).toContain('12.03.2026');
     expect(text).toContain('48.500,00');
   });
@@ -127,7 +127,7 @@ describe('M5 dilekçe denetimi', () => {
     ['İstanbul 5. icra dairesi ödeme emri', 'İSTANBUL 5. İCRA DAİRESİNE', '**İSTANBUL 5. İCRA DAİRESİNE**'],
     ['İstanbul 5. icra dairesi ödeme emri', 'ANKARA 9. İCRA MÜDÜRLÜĞÜNE', '**[YER] İCRA MÜDÜRLÜĞÜNE**'],
     ['İstanbul 5. icra dairesi ödeme emri', 'İSTANBUL SULH CEZA HÂKİMLİĞİNE', objectionMerci],
-    ['Ödeme emri, bonoya dayanan kambiyo takibi', 'İCRA DAİRESİNE', objectionMerci],
+    ['Ödeme emri, bonoya dayanan kambiyo takibi', 'İCRA DAİRESİNE', '**[YER] İCRA MAHKEMESİNE**'],
     ['6183 sayılı Kanun ödeme emri', 'İCRA DAİRESİNE', objectionMerci],
     ['Tüketici hakem heyeti kararı', 'NÖBETÇİ TÜKETİCİ MAHKEMESİNE', '**NÖBETÇİ TÜKETİCİ MAHKEMESİNE**'],
   ])('itirazda "%s" belgesine "%s" başlığı denetlenir', (doc, title, expected) => {

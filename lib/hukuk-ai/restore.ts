@@ -24,10 +24,11 @@ export const restoreText = (text: string, vault: Vault) => replaceTags(text, vau
 
 /** Kalın yazılmış etiketin eki sonraki parçada olabilir; bu yüzden satır bütün olarak ele alınır. */
 export function restoreBlocks(blocks: Block[], vault: Vault): Block[] {
-  return blocks.map((block) => {
-    const parts = restoreText(block.runs.map((run) => run.text).join(join), vault).split(join);
-    return { ...block, runs: block.runs.map((run, i) => ({ ...run, text: parts[i] ?? '' })) };
-  });
+  const restore = (runs: Block['runs']) => {
+    const parts = restoreText(runs.map((run) => run.text).join(join), vault).split(join);
+    return runs.map((run, i) => ({ ...run, text: parts[i] ?? '' }));
+  };
+  return blocks.map((block) => ({ ...block, runs: restore(block.runs), ...(block.rows && { rows: block.rows.map((row) => row.map(restore)) }) }));
 }
 const escape = (text: string) => text.replace(/[&<>"]/g, (letter) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[letter]!);
 /** Hazır HTML'deki etiketleri değiştirir. Değer kaçışlanır; etiketler yalnız metinde bulunur. */

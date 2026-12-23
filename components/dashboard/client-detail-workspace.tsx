@@ -223,7 +223,10 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
               </CardHeader>
               <CardContent>
                 {data.linkedCases.length === 0 ? (
-                  <p className="text-sm text-slate-500">Bağlı dosya bulunamadı.</p>
+                  <p className="text-sm text-slate-500">
+                    Bağlı dosya bulunamadı.{' '}
+                    <Link href={('/dashboard/cases?openCase=1&clientId=' + encodeURIComponent(clientId)) as Route} className="underline">Dosya ekle</Link>
+                  </p>
                 ) : (
                   <ul className="space-y-2">
                     {data.linkedCases.map((item) => (

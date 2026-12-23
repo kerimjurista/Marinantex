@@ -1,7 +1,8 @@
 'use client';
 import { createContext, useContext, useEffect, useState } from 'react';
-import { articleLabel, articleTitle, goneArticle, lawUrl, missingArticle } from '@/lib/mevzuat/cite';
+import { articleLabel, articleTitle, goneArticle, lawUrl, missingArticle, oldText, outdated, staleText } from '@/lib/mevzuat/cite';
 import type { Article } from '@/lib/mevzuat/articles.server';
+import { todayKey } from '@/lib/date';
 import { Sheet } from './sheet';
 
 /** Madde metninin istendiği yol; misafir ve üye kendi yolunu kullanır, middleware kuralları değişmez. */
@@ -42,7 +43,9 @@ export function LawPanel({ target, close }: { target: LawTarget; close: () => vo
   // "(2) …" yazılan kanunlarda fıkra numarasıyla, diğerlerinde satır sırasıyla bulunur.
   const numbered = lines.some((line) => /^\(\d+\)/.test(line));
   const marked = (line: string, index: number) => !!paragraph && (numbered ? line.startsWith('(' + paragraph + ')') : !lines.some((item) => /^(?:[a-zçğıöşü]|\d+)[).]/u.test(item)) && index + 1 === Number(paragraph));
-  const court = data?.notes.filter((note) => !note.startsWith('(')) ?? [];
+  const future = data?.annulments?.filter(({ date }) => date > data.copy) ?? [];
+  const stale = !!data && outdated(future, data.copy, todayKey());
+  const court = data?.notes.filter((note) => !note.startsWith('(') && !future.some((item) => item.note === note)) ?? [];
   const changes = data?.notes.filter((note) => note.startsWith('(')) ?? [];
   return (
     <Sheet title={articleTitle(no, article)} close={close} side>
@@ -58,8 +61,13 @@ export function LawPanel({ target, close }: { target: LawTarget; close: () => vo
         <>
           {data.title && <h3>{data.title}</h3>}
           {data.state === 'mülga' && <p className="hai-alert">{goneArticle}</p>}
+          {stale && <p className="hai-alert">{staleText}</p>}
+          {future.map(({ date, note }) => (
+            <p key={note} className="hai-law-future"><b>{date > todayKey() ? 'İleri tarihli iptal: ' : 'İptal yürürlüğe girdi: '}{day(date)}</b> {note}</p>
+          ))}
           <div className="hai-law-text" tabIndex={0} role="group" aria-label="Madde metni">
             {data.text && lines.map((line, index) => <p key={index} className={marked(line, index) ? 'hai-law-mark' : undefined}>{line}</p>)}
+            {data.old && <><h3>{oldText}</h3>{data.old.split('\n').map((line, index) => <p key={index}>{line}</p>)}</>}
             {court.length > 0 && <><h3>Metne ilişkin notlar</h3>{court.map((note) => <p key={note}>{note}</p>)}</>}
             {changes.length > 0 && <details><summary>Değişiklik kayıtları ({changes.length})</summary>{changes.map((note, index) => <p key={index}>{note}</p>)}</details>}
           </div>
