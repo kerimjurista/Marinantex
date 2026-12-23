@@ -90,8 +90,9 @@ export default function Info() {
           Lexlieu tema ayarlarını, üzerinde çalıştığınız metinleri ve tercih kararınızı tarayıcının yerel
           depolamasında tutar. Paylaşılan cihazlarda kalıcı kayıtlar aynı tarayıcıyı kullanan kişilerce
           görülebilir. Tarayıcıdan site verilerini silmek bu metinleri de kaldırabilir.
-          Büro üyelerinin UDF Editörü taslakları, son 20 sürümü ve anteti ayrıca hesapta (Supabase) saklanır, büro
-          arkadaşları dahil başka kullanıcılara gösterilmez. Taslaklar “Taslaklarım” penceresinden silinebilir.
+          Büro üyelerinin UDF Editörü taslakları, son 20 sürümü, anteti, hazır paragrafları ve şablonları ayrıca
+          hesapta (Supabase) saklanır, büro arkadaşları dahil başka kullanıcılara gösterilmez. Taslaklar
+          “Taslaklarım”, paragraf ve şablonlar kendi pencerelerinden silinebilir.
         </p>
         <p>
           İşlevsel kayıtlar yalnızca seçiminizle etkinleşir. Asistan ayarları, komut geçmişi, geri bildirimler,

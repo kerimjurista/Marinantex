@@ -17,6 +17,7 @@ import {
   ClipboardPaste,
   Ellipsis,
   Eye,
+  FilePenLine,
   Highlighter,
   ImagePlus,
   IndentDecrease,
@@ -45,19 +46,28 @@ import {
   Table2,
   Underline,
   Undo2,
-  type LucideIcon,
 } from "lucide-react";
 import { cssLengthToPx, ptToPx, pxToPt } from "../../lib/editor/udf/units";
 import { normalizeFontFamily } from "../../lib/editor/udf/font-normalization";
 import { TEXT_CASES } from "../../lib/editor/text-case";
 import { activeTextStyle, applyFormat, applyTextStyle, changeSelectedCase, clearFormatting, copyFormat, insertPlainText, type CopiedFormat } from "../../lib/editor/word-tools";
+import { TableBar } from "./table-bar";
+import { ColorMenu, ToolButton, ToolGroup } from "./toolbar-button";
+import { TableBordersPanel, TableDesignPanel, TableMorePanel, TableSizePanel } from "./table-panels";
+import { TABLE_SHADES, setShading } from "../../lib/editor/table/commands";
 import { FontPanel, PanelItem, SpacingPanel, SymbolPanel, TablePanel, TextStylePanel } from "./toolbar-panels";
 
 /** Açılan paneller; araç çubuğu telefonda yana kaydığı için sayfanın üstünde çizilir. */
-type MenuId = "style" | "font" | "size" | "case" | "color" | "highlight" | "spacing" | "table" | "symbol" | "zoom" | "paste" | "mode";
-const PANEL_WIDTH: Partial<Record<MenuId, number>> = { style: 264, font: 330, size: 84, case: 236, spacing: 292, zoom: 170, paste: 290, mode: 270 };
+type MenuId = "style" | "font" | "size" | "case" | "color" | "highlight" | "spacing" | "table" | "symbol" | "zoom" | "paste" | "mode" | "tableBorders" | "tableShade" | "tableSize" | "tableDesign" | "tableMore";
+const PANEL_WIDTH: Partial<Record<MenuId, number>> = { style: 264, font: 330, size: 84, case: 236, spacing: 292, zoom: 170, paste: 290, mode: 270, tableBorders: 296, tableShade: 288, tableSize: 286, tableDesign: 300, tableMore: 250 };
 
 export type PasteMode = "full" | "plain" | "merge" | "markdown";
+export type EditorMode = "edit" | "suggest" | "read";
+const MODES = [
+  { id: "edit", label: "Düzenleme", hint: "Belgede değişiklik yapın", icon: Pencil },
+  { id: "suggest", label: "Öneri", hint: "Değişiklikler kabul edilene kadar işaretli kalır", icon: FilePenLine },
+  { id: "read", label: "Okuma", hint: "Belge yanlışlıkla değişmez", icon: Eye },
+] as const;
 /** Belge sayfasının verdiği, yazı biçimi dışındaki araçlar. */
 export interface ToolbarActions {
   print?: () => void;
@@ -68,10 +78,10 @@ export interface ToolbarActions {
   toggleSpelling: () => void;
   /** Verilmezse sesle yazma düğmesi görünmez. */
   dictation?: { active: boolean; toggle: () => void };
-  /** Okuma modunda yanlışlıkla değişiklik yapılamaz. */
-  reading: boolean;
+  /** Okumada yanlışlıkla değişiklik yapılamaz; öneride değişiklikler kabul bekler. */
+  mode: EditorMode;
   /** İmzalı belgede mod değiştirilemez. */
-  setReading?: (reading: boolean) => void;
+  setMode?: (mode: EditorMode) => void;
   headerHidden: boolean;
   toggleHeader: () => void;
 }
@@ -122,106 +132,6 @@ const LIST_STYLES = [
 ];
 const SELECT_CLASS =
   "!h-8 !min-h-0 shrink-0 cursor-pointer !rounded-md !border-transparent !bg-transparent !px-1.5 !py-0 text-sm text-[var(--text)] hover:!bg-[color-mix(in_srgb,var(--text)_8%,transparent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring,var(--primary))] disabled:cursor-not-allowed disabled:opacity-45";
-
-function ToolButton({
-  icon: Icon,
-  label,
-  active,
-  disabled,
-  menu,
-  desktopOnly,
-  onClick,
-}: {
-  icon: LucideIcon;
-  label: string;
-  active?: boolean;
-  disabled?: boolean;
-  /** Düğme bir panel açıyorsa panelin açık olup olmadığı. */
-  menu?: boolean;
-  /** Telefonda gizlenir; araç üst menülerde de vardır. */
-  desktopOnly?: boolean;
-  onClick: (button: HTMLButtonElement, clicks: number) => void;
-}) {
-  return (
-    <button
-      type="button"
-      title={label}
-      aria-label={label}
-      aria-pressed={menu === undefined ? active : undefined}
-      aria-expanded={menu}
-      disabled={disabled}
-      // Tıklama metindeki seçimi bozmasın.
-      onMouseDown={(event) => event.preventDefault()}
-      onClick={(event) => onClick(event.currentTarget, event.detail)}
-      // Pasif düğmelere verilen genel kesik çerçeve, dar araç çubuğunda kalabalık yapar.
-      className={`inline-flex !h-8 !min-h-0 !min-w-[30px] shrink-0 items-center justify-center !rounded-md !border-0 !px-1 !py-1.5 text-[var(--text)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring,var(--primary))] disabled:cursor-not-allowed disabled:!bg-transparent disabled:!opacity-40 ${desktopOnly ? "max-sm:!hidden" : ""} ${
-        active || menu
-          ? "bg-[color-mix(in_srgb,var(--ink-accent,#1a4447)_20%,var(--surface))]"
-          : "bg-transparent hover:bg-[color-mix(in_srgb,var(--text)_8%,transparent)]"
-      }`}
-    >
-      <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.9} aria-hidden />
-      {menu === undefined ? null : <ChevronDown className="h-3 w-3 shrink-0" aria-hidden />}
-    </button>
-  );
-}
-
-/** Birlikte duran araçlar; satır yetmezse grup bölünmeden alta iner. Telefonda gruplar satıra sığmadığı için araçlar tek tek dizilir. */
-function ToolGroup({ last, children }: { last?: boolean; children: ReactNode }) {
-  return (
-    <div className="contents sm:flex sm:items-center sm:gap-x-px">
-      {children}
-      {last ? null : <Divider />}
-    </div>
-  );
-}
-
-function Divider() {
-  return <span aria-hidden className="mx-0.5 h-5 w-px shrink-0 bg-[color-mix(in_srgb,var(--text)_20%,transparent)]" />;
-}
-
-function ColorMenu({
-  colors,
-  custom,
-  onPick,
-  onPreview,
-  onClear,
-}: {
-  colors: readonly string[];
-  /** Başka renk kutusunun ilk rengi. */
-  custom: string;
-  onPick: (color: string) => void;
-  /** Renk penceresinde gezinirken çağrılır; panel açık kalır. */
-  onPreview: (color: string) => void;
-  onClear: () => void;
-}) {
-  return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap gap-2">
-        {colors.map((color) => (
-          <button
-            key={color}
-            type="button"
-            aria-label={`Renk ${color}`}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => onPick(color)}
-            className="!h-7 !min-h-0 !w-7 rounded-full border border-slate-300 !p-0"
-            style={{ backgroundColor: color }}
-          />
-        ))}
-      </div>
-      <div className="flex items-center justify-between gap-3 text-xs text-slate-700">
-        <label className="flex items-center gap-2">
-          Başka renk
-          <input type="color" defaultValue={custom} onChange={(event) => onPreview(event.target.value)} />
-        </label>
-        <button type="button" className="underline" onMouseDown={(event) => event.preventDefault()} onClick={onClear}>
-          Rengi kaldır
-        </button>
-      </div>
-    </div>
-  );
-}
 
 /** Seçili değeri yazan, tıklanınca listesini açan kutu. */
 function PickerButton({ label, open, disabled, className, children, onClick }: { label: string; open: boolean; disabled: boolean; className: string; children: ReactNode; onClick: (button: HTMLButtonElement, clicks: number) => void }) {
@@ -386,6 +296,7 @@ export function SimpleToolbar(props: SimpleToolbarProps) {
   }, [ready]);
 
   if (!editor) return null;
+  const mode = MODES.find((item) => item.id === actions?.mode);
   const run = () => editor.chain().focus();
   const disabled = readOnly;
 
@@ -439,6 +350,19 @@ export function SimpleToolbar(props: SimpleToolbarProps) {
       />
     ),
     table: <TablePanel editor={editor} close={closeMenu} />,
+    tableBorders: <TableBordersPanel editor={editor} />,
+    tableShade: (
+      <ColorMenu
+        custom="#d9d9d9"
+        colors={TABLE_SHADES}
+        onPick={(color) => pickColor(() => setShading(editor, color))}
+        onPreview={(color) => setShading(editor, color)}
+        onClear={() => pickColor(() => setShading(editor, null))}
+      />
+    ),
+    tableSize: <TableSizePanel editor={editor} />,
+    tableDesign: <TableDesignPanel editor={editor} close={closeMenu} />,
+    tableMore: <TableMorePanel editor={editor} />,
     zoom: [null, ...props.zoomSteps].map((step) => (
       <PanelItem key={step ?? "fit"} checked={step === props.zoom} onClick={pick(() => props.onZoom(step))}>
         {step ? `%${step}` : "Ekrana sığdır"}
@@ -449,10 +373,10 @@ export function SimpleToolbar(props: SimpleToolbarProps) {
         {mode.label}
       </PanelItem>
     )),
-    mode: [false, true].map((reading) => (
-      <PanelItem key={String(reading)} checked={reading === actions?.reading} onClick={pick(() => actions?.setReading?.(reading))}>
-        {reading ? "Okuma" : "Düzenleme"}
-        <span className="block text-xs text-slate-500">{reading ? "Belge yanlışlıkla değişmez" : "Belgede değişiklik yapın"}</span>
+    mode: MODES.map(({ id, label, hint }) => (
+      <PanelItem key={id} checked={id === actions?.mode} onClick={pick(() => actions?.setMode?.(id))}>
+        {label}
+        <span className="block text-xs text-slate-500">{hint}</span>
       </PanelItem>
     )),
   };
@@ -568,9 +492,10 @@ export function SimpleToolbar(props: SimpleToolbarProps) {
       {overflowing ? (
         <ToolButton icon={Ellipsis} label={expanded ? "Diğer araçları gizle" : "Diğer araçlar"} active={expanded} onClick={() => setExpanded((open) => !open)} />
       ) : null}
-      {actions?.setReading ? <ToolButton desktopOnly={!actions.reading} icon={actions.reading ? Eye : Pencil} label={actions.reading ? "Okuma modu" : "Düzenleme modu"} menu={menu?.id === "mode"} onClick={toggleMenu("mode")} /> : null}
+      {actions?.setMode && mode ? <ToolButton desktopOnly={mode.id === "edit"} icon={mode.icon} label={`${mode.label} modu`} active={mode.id === "suggest"} menu={menu?.id === "mode"} onClick={toggleMenu("mode")} /> : null}
       {actions ? <ToolButton icon={actions.headerHidden ? ChevronDown : ChevronUp} label={actions.headerHidden ? "Menüleri göster" : "Menüleri gizle"} onClick={actions.toggleHeader} /> : null}
       </div>
+      {inTable && !disabled ? <TableBar editor={editor} open={menu?.id ?? null} onMenu={(id, button, clicks) => toggleMenu(id)(button, clicks)} /> : null}
       {painter ? <style>{"[data-simple-page] .ProseMirror { cursor: copy; }"}</style> : null}
       {props.findBar}
       {menu &&

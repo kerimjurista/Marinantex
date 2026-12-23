@@ -13,7 +13,7 @@ import type {
 } from "./types";
 import { INLINE_IMAGE_MAX_PT, resolveImageSize } from "./imageSize";
 import { formatPageNumber, hasContent } from "./pageParts";
-import { layoutTable } from "./tableLayout";
+import { coveringCell, layoutTable } from "./tableLayout";
 import { firstTabStopPt, pxToPt } from "./units";
 import { DEFAULT_FONT_SIZE_PT, contentWidthPt, pageMarginsPt, resolvePagePart } from "./xmlBuilder";
 
@@ -67,7 +67,7 @@ function registerFonts(fontBase: string) {
 
 const styles = StyleSheet.create({
   row: { flexDirection: "row" },
-  cell: { padding: 4 },
+  cell: { paddingVertical: 2.35, paddingHorizontal: 5.4 },
   footer: { position: "absolute", bottom: FOOTER_BOTTOM_PT },
   pageNumber: { fontFamily: SANS, fontSize: 9, textAlign: "center" },
   numberBeside: { position: "absolute", left: 0, right: 0, bottom: 0 },
@@ -239,6 +239,8 @@ function Paragraph({ node }: { node: ParagraphNode }) {
   );
 }
 
+/** Word'ün ince tablo çizgisi. */
+const TABLE_LINE_PT = 0.5;
 /** Bundan alçak satırlar sayfa sonunda bölünmez, bütünüyle sonraki sayfaya geçer. */
 const UNSPLIT_ROW_PT = 300;
 
@@ -249,14 +251,19 @@ function Table({ node, width: tableWidth }: { node: TableNode; width: number }) 
       ? node.columnWidths
       : Array.from({ length: columnCount }, () => 1);
   const total = widths.reduce((sum, width) => sum + width, 0);
-  const line = node.border === "none" ? 0 : 0.75;
+  const line = (visible: boolean) => (visible ? TABLE_LINE_PT : 0);
   return (
-    <View style={{ borderTopWidth: line, borderLeftWidth: line, borderColor: "#000", marginVertical: 4 }}>
+    <View style={{ marginVertical: 4 }}>
       {rows.map((slots, rowIndex) => {
+        const row = node.rows[rowIndex];
+        const minHeight = row?.height ? pxToPt(row.height) : undefined;
         return (
-          <View key={rowIndex} style={styles.row} wrap={rowHeightPt(node.rows[rowIndex]?.cells ?? [], tableWidth) > UNSPLIT_ROW_PT}>
-            {slots.map(({ cell, column, colSpan, continues }, cellIndex) => {
+          <View key={rowIndex} style={[styles.row, minHeight ? { minHeight } : {}]} wrap={rowHeightPt(row?.cells ?? [], tableWidth) > UNSPLIT_ROW_PT}>
+            {slots.map((slot, cellIndex) => {
+              const { cell, column, colSpan, continues, edges } = slot;
               const width = widths.slice(column, column + colSpan).reduce((sum, value) => sum + value, 0);
+              const above = rowIndex ? (rows[rowIndex - 1] ?? []).filter((other) => other.column < column + colSpan && column < other.column + other.colSpan) : [];
+              const shading = cell ?? coveringCell(rows, rowIndex, column);
               return (
                 <View
                   key={cellIndex}
@@ -264,9 +271,14 @@ function Table({ node, width: tableWidth }: { node: TableNode; width: number }) 
                     styles.cell,
                     {
                       width: `${(width / total) * 100}%`,
-                      borderRightWidth: line,
-                      borderBottomWidth: continues ? 0 : line,
+                      // Ortak çizgi bir kez, üstteki ve soldaki hücreye çizilir.
+                      borderTopWidth: line(edges.top && !(above.length && above.every((other) => other.edges.bottom))),
+                      borderLeftWidth: line(edges.left && column === 0),
+                      borderRightWidth: line(edges.right),
+                      borderBottomWidth: line(edges.bottom && !continues),
                       borderColor: "#000",
+                      ...(shading?.background ? { backgroundColor: shading.background } : {}),
+                      ...(cell?.verticalAlign ? { justifyContent: cell.verticalAlign === "middle" ? "center" : "flex-end" } : {}),
                     },
                   ]}
                 >
@@ -325,8 +337,8 @@ function paragraphHeightPt(node: ParagraphNode, width: number): number {
 }
 
 function rowHeightPt(cells: TableCellNode[], width: number): number {
-  const cellWidth = width / Math.max(1, cells.length) - 8;
-  return 8 + Math.max(0, ...cells.map((cell) => estimateBlocksHeightPt(cell.paragraphs, cellWidth)));
+  const cellWidth = width / Math.max(1, cells.length) - 11;
+  return 5.2 + Math.max(0, ...cells.map((cell) => estimateBlocksHeightPt(cell.paragraphs, cellWidth)));
 }
 
 /** Altbilgi sayfaya sabitlenir; gövdenin üstüne binmemesi için yüksekliği önceden hesaplanır. */
@@ -335,7 +347,7 @@ export function estimateBlocksHeightPt(blocks: BlockNode[], width: number): numb
     if (block.kind === "paragraph") return sum + paragraphHeightPt(block, width);
     if (block.kind === "image") return sum + (resolveImageSize(block, width)?.height ?? 0);
     if (block.kind === "pageBreak") return sum;
-    return sum + 8 + block.rows.reduce((total, row) => total + rowHeightPt(row.cells, width), 0);
+    return sum + 8 + block.rows.reduce((total, row) => total + Math.max(rowHeightPt(row.cells, width), pxToPt(row.height ?? 0)), 0);
   }, 0);
 }
 

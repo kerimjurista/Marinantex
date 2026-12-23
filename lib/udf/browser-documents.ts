@@ -2,7 +2,14 @@ import type { JSONContent } from '@tiptap/react';
 import { paragraphsKey } from './paragraphs';
 
 /** Tarayıcıda saklanan belge: eski taslak veya kullanıcının kendi şablonu. */
-export type BrowserDocument = { id: string; name: string; content: JSONContent; savedAt: string };
+export type BrowserDocument = {
+  id: string;
+  name: string;
+  content: JSONContent;
+  savedAt: string;
+  /** Kaydın hesapta da bulunduğu. Hesaptan silinirse buradan da kalkar. */
+  inAccount?: boolean;
+};
 
 export type BrowserStore = Pick<Storage, 'getItem' | 'setItem'>;
 
@@ -33,6 +40,9 @@ export function keepRecent(store: BrowserStore, key: string, item: BrowserDocume
   }
   return false;
 }
+
+/** Listeyi olduğu gibi yazar; yer yoksa `false` döner ve eskisi kalır. */
+export const writeDocuments = write;
 
 export function saveTemplate(store: BrowserStore, key: string, item: BrowserDocument): boolean {
   return write(store, key, [item, ...readDocuments(store, key)]);

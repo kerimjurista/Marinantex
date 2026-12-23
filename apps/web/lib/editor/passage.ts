@@ -45,6 +45,8 @@ function passagePlugin(ranges: Range[]) {
   });
 }
 
+const clip = (node: ProseMirrorNode, from: number, to: number) => node.cut(Math.max(0, from), Math.min(node.nodeSize, to));
+
 function readLine(doc: ProseMirrorNode, { from, to }: Range, firstObject: number): PassageLine {
   const objects: PassageLine["objects"] = [];
   let text = "";
@@ -54,7 +56,9 @@ function readLine(doc: ProseMirrorNode, { from, to }: Range, firstObject: number
     text += char;
   };
   doc.nodesBetween(from, to, (node, pos) => {
-    if (node.isText) {
+    // Silinmesi önerilen metin düzeltmeye katılmaz, yerinde kalır.
+    if (node.isText && node.marks.some((mark) => mark.type.name === "suggestDelete")) addObject(clip(node, from - pos, to - pos));
+    else if (node.isText) {
       const start = Math.max(from, pos) - pos;
       const end = Math.min(to, pos + node.nodeSize) - pos;
       // Belgede bu aralıktan bir karakter varsa o da öğe gibi taşınır.

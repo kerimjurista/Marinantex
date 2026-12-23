@@ -3,16 +3,18 @@
 import { useState, type FormEvent } from 'react';
 import type { JSONContent } from '@tiptap/react';
 import { Button } from '@/components/ui/button';
-import { readDocuments, removeDocument, saveTemplate, uniqueName, type BrowserDocument } from '@/lib/udf/browser-documents';
+import { saveTemplate, uniqueName, type BrowserDocument } from '@/lib/udf/browser-documents';
 import { STARTER_PARAGRAPHS, matches, paragraphsKey, plainText, starterContent, suggestedName } from '@/lib/udf/paragraphs';
 import { DialogError, DialogFrame } from './dialog-frame';
+import { useLibrary } from './use-library';
 
 const FIELD = 'h-10 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] px-3';
 const STARTERS = STARTER_PARAGRAPHS.map(({ name, text }) => ({ id: `hazir:${name}`, name, content: starterContent(text), savedAt: '' }));
 
-/** Sık kullanılan paragraflar. Bu tarayıcıda durur. */
-export function ParagraphsDialog({ owner, selected, saving, close, onInsert }: {
+/** Sık kullanılan paragraflar. Büro üyelerinde hesapta da saklanır. */
+export function ParagraphsDialog({ owner, account, selected, saving, close, onInsert }: {
   owner: string;
+  account: boolean;
   /** Editörde seçili metin; yeni paragraf olarak saklanabilir. */
   selected: JSONContent | null;
   /** Doğrudan kaydetme bölümü açık gelir. */
@@ -21,7 +23,7 @@ export function ParagraphsDialog({ owner, selected, saving, close, onInsert }: {
   onInsert: (item: BrowserDocument) => void;
 }) {
   const key = paragraphsKey(owner);
-  const [items, setItems] = useState(() => readDocuments(window.localStorage, key));
+  const { items, state, problem, remove, refresh } = useLibrary(key, account ? 'paragraph' : undefined);
   const [query, setQuery] = useState('');
   const [adding, setAdding] = useState(saving && Boolean(selected));
   const [name, setName] = useState(() => (selected ? suggestedName(selected) : ''));
@@ -39,7 +41,7 @@ export function ParagraphsDialog({ owner, selected, saving, close, onInsert }: {
       return;
     }
     setError('');
-    setItems(readDocuments(window.localStorage, key));
+    refresh();
     setSaved(`“${title}” kaydedildi.`);
     setAdding(false);
   }
@@ -72,7 +74,8 @@ export function ParagraphsDialog({ owner, selected, saving, close, onInsert }: {
           </Button>
         </div>
       )}
-      <DialogError>{error}</DialogError>
+      <DialogError>{error || problem}</DialogError>
+      {state === 'loading' && <p role="status" className="text-sm text-[var(--secondary)]">Hesaptaki paragraflar alınıyor...</p>}
       {saved && <p role="status" className="text-sm">{saved}</p>}
       <input type="search" aria-label="Paragraflarda ara" placeholder="Ad veya metin ara" value={query} className={`${FIELD} text-sm`} onChange={(event) => setQuery(event.target.value)} />
       {visible.length === 0 && <p className="text-sm">Aramaya uyan paragraf yok.</p>}
@@ -93,7 +96,7 @@ export function ParagraphsDialog({ owner, selected, saving, close, onInsert }: {
                   size="sm"
                   variant="destructive"
                   onClick={() => {
-                    setItems(removeDocument(window.localStorage, key, item.id));
+                    void remove(item);
                     setDeleting(null);
                   }}
                 >
@@ -116,7 +119,8 @@ export function ParagraphsDialog({ owner, selected, saving, close, onInsert }: {
         ))}
       </ul>
       <p className="text-xs text-[var(--secondary)]">
-        Paragraf, imlecin bulunduğu paragrafın altına eklenir. Paragraflar bu tarayıcıda durur, başka bilgisayarda görünmez.
+        Paragraf, imlecin bulunduğu paragrafın altına eklenir.{' '}
+        {state === 'on' ? 'Paragraflarınız hesabınızda saklanır, giriş yaptığınız her bilgisayarda görünür.' : 'Paragraflar bu tarayıcıda durur, başka bilgisayarda görünmez.'}
       </p>
       <div className="flex justify-end">
         <Button variant="outline" onClick={close}>

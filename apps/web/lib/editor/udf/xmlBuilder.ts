@@ -9,12 +9,15 @@ import type {
   InlineStyle,
   PageMarginsPt,
   ParagraphNode,
+  TableCellNode,
   TableNode,
+  UdfListItem,
   UdfPagePart,
   UdfSource,
 } from "./types";
 import { resolveImageSize } from "./imageSize";
 import { defaultListAttrs } from "./listFormat";
+import { coveringCell, layoutTable, type CellEdges } from "./tableLayout";
 import { hexToJavaColor, ptToPx, pxToPt } from "./units";
 
 /** Eski uygulama biçiminde boş paragrafı gösteren karakter; yalnızca okurken kullanılır. */
@@ -26,6 +29,8 @@ const IMAGE_CHARACTER = "\u00B8";
 export const DEFAULT_FONT_SIZE_PT = 12;
 /** Hücredeki görsel çizgilere taşmasın diye bırakılan pay. */
 const CELL_PADDING_PT = 8;
+
+const ALL_EDGE_BITS = 15;
 
 const ALIGNMENT_CODES: Record<DocAlignment, number> = { left: 0, center: 1, right: 2, justify: 3 };
 
@@ -78,11 +83,12 @@ function styleAttrs(style: InlineStyle): string {
 function paragraphAttrs(paragraph: ParagraphNode, isFirst: boolean, isLast: boolean, listId: number | null): string {
   const attrs = [`Alignment="${ALIGNMENT_CODES[paragraph.alignment]}"`];
   if (listId && paragraph.list && isFirst) {
-    const { kind, attrs: listAttrs } = paragraph.list;
+    const { kind, attrs: listAttrs, level = 1 } = paragraph.list;
+    const type = listAttrs[kind === "bullet" ? "BulletType" : "NumberType"];
     attrs.push(
-      ...Object.entries({ ...defaultListAttrs(kind), ...listAttrs }).map(([name, value]) => `${name}="${escAttr(value)}"`),
+      ...Object.entries({ ...defaultListAttrs(kind, false, level), ...listAttrs, ...(level > 1 && type ? { [`SecListTypeLevel${level}`]: type } : {}) }).map(([name, value]) => `${name}="${escAttr(value)}"`),
       ...(paragraph.indentRight ? [`RightIndent="${formatNumber(pxToPt(paragraph.indentRight))}"`] : []),
-      `${kind === "bullet" ? "Bulleted" : "Numbered"}="true" ListLevel="1" ListId="${listId}"`,
+      `${kind === "bullet" ? "Bulleted" : "Numbered"}="true" ListLevel="${level}" ListId="${listId}"`,
       ...spacingAttrs(paragraph, isFirst, isLast),
     );
     return attrs.join(" ");
@@ -118,37 +124,35 @@ function spacingAttrs(paragraph: ParagraphNode, isFirst: boolean, isLast: boolea
 function createWriter() {
   let text = "";
   let lastListId = 0;
-  let previousList: ParagraphNode["list"];
-  let previousWasBullet = false;
-  let numberListId: number | null = null;
-  let bulletListId: number | null = null;
+  /** Düzeylere göre açık listeler; üst düzeye dönülünce altındakiler kapanır. */
+  let openLists: Array<{ id: number; list: UdfListItem } | undefined> = [];
+  let previousWasList = false;
   let brokenNumbering = false;
 
   /**
    * Listenin UYAP'taki kimliği. Araya paragraf girse de sayı kaldığı yerden
-   * sürüyorsa aynı liste devam eder. UYAP 1'den başlamayan yeni liste
-   * tanımadığı için böyle numaralar düz metin kalır (null).
+   * sürüyorsa aynı liste devam eder. UYAP bir kimliğin sayısını bütün
+   * düzeylerde ortak tuttuğu için her alt liste kendi kimliğini alır.
+   * 1'den başlamayan yeni liste tanınmadığı için düz metin kalır (null).
    */
-  function listId(node: ParagraphNode): number | null {
-    const { list } = node;
-    const afterBullet = previousWasBullet;
-    previousWasBullet = list?.kind === "bullet";
+  function listId({ list }: ParagraphNode): number | null {
+    const afterList = previousWasList;
+    previousWasList = Boolean(list);
     if (!list) return null;
-    if (list.kind === "bullet") {
-      if (!afterBullet) bulletListId = ++lastListId;
-      return bulletListId;
-    }
-    if (list.value === 1) numberListId = ++lastListId;
-    else if (
-      !numberListId ||
-      previousList?.value !== list.value - 1 ||
-      previousList.attrs.NumberType !== list.attrs.NumberType
-    ) {
+    const level = list.level ?? 1;
+    const open = openLists[level - 1];
+    openLists = openLists.slice(0, level);
+    const sameKind = open?.list.kind === list.kind;
+    const continues =
+      sameKind && (list.kind === "bullet" ? afterList : open.list.value === list.value - 1 && open.list.attrs.NumberType === list.attrs.NumberType);
+    if (!continues && list.kind === "number" && list.value !== 1) {
       brokenNumbering = true;
-      numberListId = null;
+      openLists[level - 1] = undefined;
+      return null;
     }
-    previousList = list;
-    return numberListId;
+    const id = continues ? open.id : ++lastListId;
+    openLists[level - 1] = { id, list };
+    return id;
   }
 
   /** Metni ortak alana ekler ve konumunu gösteren öznitelikleri döndürür. */
@@ -197,25 +201,30 @@ function createWriter() {
       .join("\n");
   }
 
+  /** UYAP birleşik hücreyi, satıra daha az hücre ve satırın kendi genişliklerini yazarak saklar; satır birleştirmesi yoktur. */
   function table(node: TableNode, index: number, maxWidth: number): string {
-    const grid = expandTable(node);
-    const columnCount = grid[0]?.length ?? 1;
+    const { rows: grid, columnCount } = layoutTable(node);
     const widths = node.columnWidths?.length === columnCount ? node.columnWidths : undefined;
     const spans = (widths ?? Array.from({ length: columnCount }, () => 100)).map(Math.round);
     const total = spans.reduce((sum, span) => sum + span, 0);
-    const border = node.border === "none" ? "borderNone" : "borderCell";
-    const rows = grid.map((cells, rowIndex) => {
-      // UYAP, tablonun tamamını kaplayan hücreyi satırdaki tek hücre olarak yazar.
-      const spansRow = node.rows[rowIndex]?.cells.length === 1 && node.rows[rowIndex]?.cells[0]?.colSpan === columnCount;
-      const body = (spansRow ? cells.slice(0, 1) : cells)
-        .map((paragraphs, column) => {
-          const cellWidth = spansRow ? maxWidth : (maxWidth * (spans[column] ?? 0)) / total;
-          return `<cell>${paragraphs.map((item) => paragraph(item, Math.max(10, cellWidth - CELL_PADDING_PT))).join("")}</cell>`;
+    const bordered = grid.some((slots) => slots.some(({ edges }) => Object.values(edges).some(Boolean)));
+    const rows = grid.map((slots, rowIndex) => {
+      const used = slots.reduce((sum, slot) => sum + slot.colSpan, 0);
+      const missing = Array.from({ length: Math.max(0, columnCount - used) }, (_, extra) => ({ cell: null, column: used + extra, colSpan: 1, edges: undefined }));
+      const all = [...slots, ...missing];
+      const slotWidth = ({ column, colSpan }: { column: number; colSpan: number }) => spans.slice(column, column + colSpan).reduce((sum, span) => sum + span, 0);
+      const body = all
+        .map((slot) => {
+          const cellWidth = (maxWidth * slotWidth(slot)) / total;
+          const paragraphs = slot.cell?.paragraphs ?? [EMPTY_PARAGRAPH];
+          return `<cell${cellAttrs(slot.cell ?? coveringCell(grid, rowIndex, slot.column), bordered ? slot.edges : undefined)}>${paragraphs.map((item) => paragraph(item, Math.max(10, cellWidth - CELL_PADDING_PT))).join("")}</cell>`;
         })
         .join("");
-      return `<row rowName="row${rowIndex + 1}" rowType="dataRow">${body}</row>`;
+      const merged = all.length > 1 && all.length < columnCount ? ` columnSpans="${all.map(slotWidth).join(",")}"` : "";
+      const height = node.rows[rowIndex]?.height;
+      return `<row rowName="row${rowIndex + 1}" rowType="dataRow"${merged}${height ? ` height_min="${formatNumber(pxToPt(height))}"` : ""}>${body}</row>`;
     });
-    return `<table tableName="Tablo${index}" columnCount="${columnCount}" columnSpans="${spans.join(",")}" border="${border}">${rows.join("\n")}</table>`;
+    return `<table tableName="Tablo${index}" columnCount="${columnCount}" columnSpans="${spans.join(",")}" border="${bordered ? "borderCell" : "borderNone"}">${rows.join("\n")}</table>`;
   }
 
   return { append, image, paragraph, table, text: () => text, hasBrokenNumbering: () => brokenNumbering };
@@ -228,6 +237,19 @@ const EMPTY_PARAGRAPH: ParagraphNode = {
   preserveEmpty: true,
   sourceNodeType: "tableCell",
 };
+
+const EDGE_BITS: Array<[keyof CellEdges, number]> = [["top", 1], ["right", 2], ["bottom", 4], ["left", 8]];
+
+/** Dolgu, dikey hizalama ve görünen kenarlar. Bütün kenarları görünen hücreye kenarlık yazılmaz. */
+function cellAttrs(cell: TableCellNode | null, edges: CellEdges | undefined): string {
+  const attrs: string[] = [];
+  if (cell?.background) attrs.push(`fillColor="${hexToJavaColor(cell.background)}"`);
+  if (cell?.verticalAlign) attrs.push(`align="${cell.verticalAlign === "middle" ? "vcenter" : "bottom"}"`);
+  const mask = edges ? EDGE_BITS.reduce((sum, [edge, bit]) => sum + (edges[edge] ? bit : 0), 0) : ALL_EDGE_BITS;
+  if (mask === 0) attrs.push('border="borderNone"');
+  else if (mask !== ALL_EDGE_BITS) attrs.push(`borderSpec="${mask}" borderWidth="1.0" borderColor="-16777216" borderStyle="borderStyle-solid"`);
+  return attrs.map((attr) => ` ${attr}`).join("");
+}
 
 /** Birleştirilmiş hücreleri, sütunlar kaymayacak şekilde boş hücrelerle tamamlar. */
 export function expandTable(table: TableNode): ParagraphNode[][][] {

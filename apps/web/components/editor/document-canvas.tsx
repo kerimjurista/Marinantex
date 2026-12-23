@@ -9,6 +9,7 @@ import type { BlockNode, ParagraphNode } from "../../lib/editor/udf/types";
 import { PAGE_GAP_PX, applyFills, createPageBoxes, measureLayout, type PageLayout } from "../../lib/editor/pagination";
 import { formatPageNumber, hasContent, pageMarginsPt, ptToPx, resolvePagePart, type DocPage, type UdfPagePart, type UdfSource } from "../../lib/editor/udf";
 import { DocumentOutline } from "./document-outline";
+import { TableHandles } from "./table-handles";
 import { RulerIndents } from "./ruler-indents";
 
 const A4_PX = { short: 794, long: 1123 };
@@ -386,6 +387,7 @@ export function DocumentCanvas({
                   <div ref={gapsRef} aria-hidden />
                   <EditorContent editor={editor} />
                 </div>
+                {editor && !readOnly ? <TableHandles editor={editor} scale={scale} /> : null}
               </div>
             </div>
           </div>

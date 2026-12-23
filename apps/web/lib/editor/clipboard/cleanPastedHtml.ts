@@ -1,3 +1,4 @@
+import { pastedEdges } from "../table/extension";
 import { cssColorToHex, cssLengthToPx, parseLineHeight } from "../udf/units";
 
 /** HTML'deki <font size="1..7"> değerlerinin punto karşılığı. */
@@ -157,6 +158,16 @@ export function cleanPastedHtml(source: string): string {
     } else if (tag === "ol") {
       const item = element.querySelector<HTMLElement>(":scope > li");
       writeStyle(element, cleanListStyle(style["list-style-type"], element.getAttribute("type"), item?.style.listStyleType));
+    } else if (tag === "td" || tag === "th") {
+      const edges = pastedEdges(element.style);
+      const background = cssColorToHex(style["background-color"] ?? element.getAttribute("bgcolor"));
+      const vertical = style["vertical-align"];
+      writeStyle(element, {
+        ...cleanInlineStyle(style),
+        ...(background && background !== "#ffffff" ? { "background-color": background } : {}),
+        ...(vertical === "middle" || vertical === "bottom" ? { "vertical-align": vertical } : {}),
+      });
+      if (edges !== undefined) element.dataset.edges = edges;
     } else if (tag !== "img") {
       writeStyle(element, cleanInlineStyle(style));
     }

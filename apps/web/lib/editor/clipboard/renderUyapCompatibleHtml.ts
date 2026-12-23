@@ -2,6 +2,7 @@ import { defaultFontFamily, normalizeFontFamily } from "../udf/font-normalizatio
 import { docModelToPlainText } from "../udf/mapEditorToDocModel";
 import { INLINE_IMAGE_MAX_PT, resolveImageSize } from "../udf/imageSize";
 import { ptToPx } from "../udf/units";
+import { ALL_EDGES } from "../udf/tableLayout";
 import { contentWidthPt, expandTable } from "../udf/xmlBuilder";
 import type { DocModel, InlineStyle, ParagraphNode, TableCellNode } from "../udf/types";
 
@@ -78,14 +79,20 @@ function renderParagraph(
   return `<p style="${paragraphStyle}">${inlineHtml}</p>`;
 }
 
+const EDGE_SIDES = [["t", "top"], ["r", "right"], ["b", "bottom"], ["l", "left"]] as const;
+
 function renderCell(
   cell: TableCellNode,
   profile: ClipboardRenderProfile,
+  bordered: boolean,
 ): string {
+  const edges = cell.edges ?? (bordered ? ALL_EDGES : "");
+  const borders = EDGE_SIDES.map(([edge, side]) => `border-${side}:${edges.includes(edge) ? "1px solid #000" : "none"}`);
   const cellStyle = [
-    "border:1px solid #222",
-    "padding:6px",
-    "vertical-align:top",
+    ...(edges === ALL_EDGES ? ["border:1px solid #000"] : borders),
+    "padding:3px 7px",
+    `vertical-align:${cell.verticalAlign ?? "top"}`,
+    ...(cell.background ? [`background-color:${cell.background}`] : []),
   ].join(";");
 
   const spanAttrs: string[] = [];
@@ -123,7 +130,6 @@ function renderTable(docModel: DocModel, profile: ClipboardRenderProfile): strin
       "width:100%",
       "table-layout:fixed",
       "margin:0 0 10px 0",
-      "border:1px solid #222",
     ].join(";");
 
     // UYAP profili birleşik hücre yazmaz; boş hücreler sütunların kaymasını önler.
@@ -132,9 +138,10 @@ function renderTable(docModel: DocModel, profile: ClipboardRenderProfile): strin
         ? expandTable(block).map((cells) => cells.map((paragraphs) => ({ kind: "tableCell" as const, colSpan: 1, rowSpan: 1, paragraphs })))
         : block.rows.map((row) => row.cells);
     const rows = tableRows
-      .map((row) => {
-        const cells = row.map((cell) => renderCell(cell, profile)).join("");
-        return `<tr>${cells}</tr>`;
+      .map((row, rowIndex) => {
+        const cells = row.map((cell) => renderCell(cell, profile, block.border !== "none")).join("");
+        const height = block.rows[rowIndex]?.height;
+        return `<tr${height ? ` style="height:${height}px"` : ""}>${cells}</tr>`;
       })
       .join("");
 

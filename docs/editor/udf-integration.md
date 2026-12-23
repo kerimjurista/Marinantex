@@ -122,6 +122,7 @@ The existing toolbar and export/menu behavior remain in place. New actions are a
 - `supabase/migrations/20261222100000_udf_account_storage.sql`: drafts, versions and letterhead. It must be applied by hand. Until then the API answers `STORAGE_OFF` and the page works with the browser copy only.
 - `app/api/udf/drafts`, `app/api/udf/letterhead`: every query is limited to the signed-in user and their current office. The tables are closed to the browser.
 - `components/tools/udf/account-drafts.ts`: sends the open draft 2.5 seconds after the last change. If the draft was changed elsewhere, the local text becomes a separate copy instead of overwriting.
+- `supabase/migrations/20261223140000_udf_library.sql`, `app/api/udf/library`, `components/tools/udf/account-library.ts`: ready paragraphs and own templates, at most 200 of each. Same rules and the same `STORAGE_OFF` fallback.
 - Signed documents are never stored as drafts. Guests have browser storage only.
 
 ### Clipboard modules
@@ -197,8 +198,8 @@ This mode is intentionally best-effort, not strict round-trip fidelity.
 ## Degraded/unsupported behaviors
 
 - A table that only wraps another table is removed and the inner table is kept, with a warning. Other nested tables become text, with a warning.
-- Level 1 numbered (`1.`, `1)`) and bulleted lists stay real lists in both directions. Nested levels, letters, roman numerals and a new list that does not start at 1 are written as plain text.
-- Complex row/col spans are exported with degradation warnings.
+- Numbered, bulleted and nested lists stay real lists in both directions. Each nested list gets its own `ListId`, because one id shares its counter across levels. Letter lists longer than three items (UYAP counts a, b, c, ç) and a new list that does not start at 1 are written as plain text.
+- A cell merged across columns is written as one cell with the row's own `columnSpans`. UDF has no row spans, so cells merged downwards are written with a warning.
 - Unknown fonts are normalized to safe fallback.
 - Complex advanced border combinations are simplified.
 
@@ -235,6 +236,9 @@ This mode is intentionally best-effort, not strict round-trip fidelity.
 - **Yeni sayfa** (`apps/web/lib/editor/page-break.ts`): boş satır eklemez, numaralı listeyi kaldığı numaradan sürdürür, tabloda çalışmaz.
 - **İşlem bildirimi**: `announce` altta 5 saniye görünür. `setStatus` yalnız taslak kaydı içindir, işlem sonucu için kullanılmaz.
 - **Yazım önerileri**: tarayıcı önerileri sayfaya vermez, bizim sağ tık menümüzde gösterilemez. Shift+sağ tık tarayıcının menüsünü açar.
-- UDF'nin taşıdığı görülmediği için eklenmeyenler: dipnot, sütun, filigran, bağlantı, yorum, izlenen değişiklik, hücre rengi.
+- UDF'nin taşıdığı görülmediği için eklenmeyenler: dipnot, sütun, filigran, bağlantı, yorum, izlenen değişiklik.
 - **Hak sayımı** (`lib/hukuk-ai/quota.server.ts`): üyenin günde 15 soru ve ayrıca 15 düzeltme hakkı vardır. `hai_reserve` ikisini birlikte sayar; öteki türün kullanımı sınıra eklendiği için migration gerekmez. Düzeltme satırlarında `hai_usage.reason = 'udf_edit'` yazar.
 - **Girişsiz belgeler** (`adoptVisitorDocuments`): tarayıcı kayıtları kişiye göre ayrılır. Giriş yapılınca girişsiz yazılanlar hesaba taşınır, hesabın kendi taslağının üstüne yazılmaz.
+- **Tablo** (`apps/web/lib/editor/table/`): çizgi, renk, dikey hiza, satır yüksekliği ve sütun genişliği hücre ve satır özelliğidir; UDF, PDF, Word ve panoya aynı değerler yazılır. UDF karşılıkları (`fillColor`, `borderSpec`, `height_min`, `align`) UYAP Editör'de denenmedi.
+- **Öneri modu** (`apps/web/lib/editor/suggestions.ts`): yalnız yazı ekleme ve silme izlenir. Biçim, yeni paragraf ve tablo yapısı hemen uygulanır. Dosyaya ve panoya kabul edilmiş hâl yazılır. Hücreler arası silme hücre hücre uygulanır, hücreler birleşmez.
+- **Uzun tablo** (`pagination.ts`): tablonun başlangıcı ekrandaki yerinden değil önceki bloğun bitişinden bulunur; sayfa arası tabloyu çerçevesinin içinde de itebilir.

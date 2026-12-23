@@ -5,6 +5,7 @@ import {
   ExternalHyperlink,
   Footer,
   Header,
+  HeightRule,
   ImageRun,
   LevelFormat,
   Packer,
@@ -20,6 +21,7 @@ import {
   TableLayoutType,
   TableRow,
   TextRun,
+  VerticalAlign,
   WidthType,
   type ILevelsOptions,
   type IRunOptions,
@@ -35,7 +37,11 @@ import { contentWidthPt, pageMarginsPt, resolvePagePart } from '@/apps/web/lib/e
 const FONT = 'Times New Roman';
 const FONT_SIZE_PT = 12;
 const FOOTER_DISTANCE_PT = 20;
-const CELL_PADDING_PT = 4;
+/** Word'ün kendi hücre payı 0,19 cm'dir. */
+const CELL_PADDING_PT = 5.4;
+const CELL_PADDING_VERTICAL_PT = 2.35;
+const TABLE_LINE = { style: BorderStyle.SINGLE, size: 4, color: '000000' };
+const NO_LINE = { style: BorderStyle.NONE, size: 0, color: 'auto' };
 /** Word, tek aralığı 240 birim sayar. */
 const SINGLE_LINE = 240;
 /** Word ölçüleri 1/20 puntodur. */
@@ -107,13 +113,16 @@ function tabStops(raw: string | undefined) {
 
 class WordWriter {
   readonly numbering: Array<{ reference: string; levels: ILevelsOptions[] }> = [];
-  private list: { key: string; value: number } | null = null;
+  /** Düzeylere göre açık listeler; araya alt maddeler girse de üst liste sürer. */
+  private lists: Array<{ key: string; value: number; reference: string }> = [];
 
   /** Numarası kaldığı yerden süren maddeler aynı Word listesinde kalır. */
   private listReference(list: UdfListItem, node: ParagraphNode) {
     const indent = { left: pxTwips(node.indentLeft), hanging: pxTwips(Math.max(0, -(node.firstLineIndent ?? 0))) };
     const key = JSON.stringify([list.kind, list.attrs, indent]);
-    const continues = this.list?.key === key && (list.kind === 'bullet' || list.value === this.list.value + 1);
+    const level = list.level ?? 1;
+    const open = this.lists[level - 1];
+    const continues = open?.key === key && (list.kind === 'bullet' || list.value === open.value + 1);
     if (!continues) {
       const { NumberType } = list.attrs;
       this.numbering.push({
@@ -130,8 +139,10 @@ class WordWriter {
         ],
       });
     }
-    this.list = { key, value: list.value };
-    return { reference: `liste-${this.numbering.length}`, level: 0 };
+    const reference = continues ? open.reference : `liste-${this.numbering.length}`;
+    this.lists.length = Math.min(this.lists.length, level);
+    this.lists[level - 1] = { key, value: list.value, reference };
+    return { reference, level: 0 };
   }
 
   paragraph(node: ParagraphNode, maxWidth: number, pageBreakBefore = false): Paragraph {
@@ -160,20 +171,25 @@ class WordWriter {
     const shares = node.columnWidths?.length === columnCount ? node.columnWidths : Array.from({ length: columnCount }, () => 1);
     const total = shares.reduce((sum, share) => sum + share, 0);
     const widths = shares.map((share) => (width * share) / total);
-    const line = node.border === 'none' ? { style: BorderStyle.NONE, size: 0, color: 'auto' } : { style: BorderStyle.SINGLE, size: 6, color: '000000' };
+    const line = node.border === 'none' ? NO_LINE : TABLE_LINE;
     const padding = twips(CELL_PADDING_PT);
+    // Komşu hücreler çelişmesin diye bir hücrede özel çizgi varsa bütün hücrelerinki yazılır.
+    const ownEdges = node.rows.some((row) => row.cells.some((cell) => cell.edges !== undefined));
     return new Table({
       layout: TableLayoutType.FIXED,
       width: { size: twips(width), type: WidthType.DXA },
       columnWidths: widths.map(twips),
       borders: { top: line, bottom: line, left: line, right: line, insideHorizontal: line, insideVertical: line },
-      margins: { top: padding, bottom: padding, left: padding, right: padding },
+      margins: { top: twips(CELL_PADDING_VERTICAL_PT), bottom: twips(CELL_PADDING_VERTICAL_PT), left: padding, right: padding },
       rows: rows.map(
-        (slots) =>
+        (slots, rowIndex) =>
           new TableRow({
+            ...(node.rows[rowIndex]?.height ? { height: { value: twips(pxToPt(node.rows[rowIndex].height)), rule: HeightRule.ATLEAST } } : {}),
             // Birleşen hücrenin alttaki satırlarını kütüphane kendisi yazar.
-            children: slots.flatMap(({ cell, column, colSpan }) => {
+            children: slots.flatMap(({ cell, column, colSpan, edges }) => {
               if (!cell) return [];
+              const last = rows[rowIndex + cell.rowSpan - 1]?.find((slot) => slot.column === column);
+              const side = (visible: boolean | undefined) => (visible ? TABLE_LINE : NO_LINE);
               const cellWidth = widths.slice(column, column + colSpan).reduce((sum, value) => sum + value, 0);
               const paragraphs = cell.paragraphs.map((paragraph) => this.paragraph(paragraph, cellWidth - 2 * CELL_PADDING_PT));
               return [
@@ -182,6 +198,11 @@ class WordWriter {
                   rowSpan: cell.rowSpan,
                   width: { size: twips(cellWidth), type: WidthType.DXA },
                   children: paragraphs.length ? paragraphs : [new Paragraph('')],
+                  ...(!ownEdges
+                    ? {}
+                    : { borders: { top: side(edges.top), right: side(edges.right), bottom: side(last?.edges.bottom), left: side(edges.left) } }),
+                  ...(cell.background ? { shading: { type: ShadingType.CLEAR, color: 'auto', fill: cell.background.slice(1).toUpperCase() } } : {}),
+                  ...(cell.verticalAlign ? { verticalAlign: cell.verticalAlign === 'middle' ? VerticalAlign.CENTER : VerticalAlign.BOTTOM } : {}),
                 }),
               ];
             }),

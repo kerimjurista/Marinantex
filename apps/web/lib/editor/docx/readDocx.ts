@@ -17,6 +17,7 @@ import type {
   UdfListItem,
   UdfPagePart,
 } from "../udf/types";
+import { ALL_EDGES } from "../udf/tableLayout";
 import { ptToPx } from "../udf/units";
 import { childrenByName, firstChild, parseXml, type XmlNode } from "../udf/xmlParser";
 
@@ -58,6 +59,8 @@ function twips(raw: string | undefined): number | undefined {
   const number = Number(raw);
   return raw && Number.isFinite(number) ? ptToPx(number / TWIPS_PER_PT) : undefined;
 }
+
+const isVisibleBorder = (side: XmlNode) => !["nil", "none"].includes(side.attrs["w:val"] ?? "none");
 
 function toBase64(bytes: Uint8Array): string {
   let binary = "";
@@ -227,7 +230,7 @@ class DocxReader {
       return {
         marker: "• ",
         paragraph: definition.paragraph,
-        ...(level === 0 ? { list: { kind: "bullet", value: 1, attrs: defaultListAttrs("bullet") } } : {}),
+        list: { kind: "bullet", value: 1, attrs: defaultListAttrs("bullet", false, level + 1), ...(level ? { level: level + 1 } : {}) },
       };
     }
     const counter = this.counters.get(numId) ?? [];
@@ -238,12 +241,14 @@ class DocxReader {
       const index = Number(digit) - 1;
       return listNumber(counter[index] ?? levels.get(index)?.start ?? 1, NUMBER_STYLES[levels.get(index)?.format ?? ""]);
     });
-    const simple = level === 0 && definition.format === "decimal" && /^%1[.)]$/.test(definition.text);
+    const style = NUMBER_STYLES[definition.format] ?? "decimal";
+    // "1.1." gibi üst numarayı da yazan maddeler düz metin kalır.
+    const simple = (level > 0 || style === "decimal") && (definition.format === "decimal" || definition.format in NUMBER_STYLES) && new RegExp(`^%${level + 1}[.)]$`).test(definition.text);
     return {
       marker: `${marker} `,
       paragraph: definition.paragraph,
       ...(simple
-        ? { list: { kind: "number", value: counter[0] ?? 1, attrs: defaultListAttrs("number", definition.text.endsWith(")")) } }
+        ? { list: { kind: "number", value: counter[level] ?? 1, attrs: defaultListAttrs("number", definition.text.endsWith(")"), level + 1, style), ...(level ? { level: level + 1 } : {}) } }
         : {}),
     };
   }
@@ -483,13 +488,17 @@ class DocxReader {
     const grid = firstChild(node, "w:tblGrid");
     const widths = (grid ? childrenByName(grid, "w:gridCol") : []).map((column) => Number(column.attrs["w:w"]));
     const rows: TableCellNode[][] = [];
+    const heights: Array<number | undefined> = [];
+    const outline = this.tableEdges(node);
     /** Sütun numarasına göre, aşağı doğru birleşen hücreler. */
     const open = new Map<number, TableCellNode>();
     const rowNodes = node.children.flatMap((child) =>
       child.name === "w:tr" ? [child] : child.name === "w:sdt" ? findAll(child, "w:tr") : [],
     );
-    for (const row of rowNodes) {
+    for (const [rowIndex, row] of rowNodes.entries()) {
       const cells: TableCellNode[] = [];
+      const rowProperties = firstChild(row, "w:trPr");
+      heights.push(twips(rowProperties ? firstChild(rowProperties, "w:trHeight")?.attrs["w:val"] : undefined));
       let column = 0;
       const cellNodes = row.children.flatMap((child) =>
         child.name === "w:tc" ? [child] : child.name === "w:sdt" ? findAll(child, "w:tc") : [],
@@ -499,8 +508,12 @@ class DocxReader {
         const colSpan = Math.max(1, Number(value(properties, "w:gridSpan") ?? 1));
         const merge = value(properties, "w:vMerge");
         const above = open.get(column);
+        const position = { firstRow: rowIndex === 0, lastRow: rowIndex === rowNodes.length - 1, firstColumn: column === 0, lastColumn: cellNode === cellNodes[cellNodes.length - 1] };
+        const edges = this.cellEdges(properties, outline, position);
         if (merge !== undefined && merge !== "restart" && above) {
           above.rowSpan += 1;
+          // Birleşen hücrenin alt çizgisi en alttaki parçasında yazılıdır.
+          if (above.edges !== undefined || edges !== undefined) above.edges = `${(above.edges ?? ALL_EDGES).replace("b", "")}${(edges ?? ALL_EDGES).includes("b") ? "b" : ""}`;
           column += colSpan;
           continue;
         }
@@ -516,11 +529,16 @@ class DocxReader {
           }
           return [];
         });
+        const fill = properties && firstChild(properties, "w:shd")?.attrs["w:fill"];
+        const vertical = value(properties, "w:vAlign");
         const cell: TableCellNode = {
           kind: "tableCell",
           colSpan,
           rowSpan: 1,
           paragraphs: paragraphs.length ? paragraphs : [emptyParagraph()],
+          ...(fill && /^[0-9a-f]{6}$/i.test(fill) && !/^ffffff$/i.test(fill) ? { background: `#${fill.toLowerCase()}` } : {}),
+          ...(vertical === "center" ? { verticalAlign: "middle" as const } : vertical === "bottom" ? { verticalAlign: "bottom" as const } : {}),
+          ...(edges === undefined ? {} : { edges }),
         };
         cells.push(cell);
         if (merge === undefined) open.delete(column);
@@ -533,7 +551,7 @@ class DocxReader {
     return [{
       kind: "table",
       border: this.tableBorder(node),
-      rows: rows.map((cells) => ({ kind: "tableRow", cells })),
+      rows: rows.map((cells, index) => ({ kind: "tableRow", cells, ...(heights[index] ? { height: heights[index] } : {}) })),
       ...(widths.length && widths.every((width) => width > 0)
         ? { columnWidths: this.scale(widths) }
         : {}),
@@ -545,15 +563,45 @@ class DocxReader {
     return widths.map((width) => Math.max(20, Math.round((width / total) * 604)));
   }
 
+  /** Tablonun kendi çizgileri; çizgiler yalnız stilden geliyorsa `null`. */
+  private tableEdges(node: XmlNode): Record<string, boolean> | null {
+    const properties = firstChild(node, "w:tblPr");
+    const own = properties && firstChild(properties, "w:tblBorders");
+    if (!own) return null;
+    return Object.fromEntries(own.children.map((side) => [side.name.replace("w:", ""), isVisibleBorder(side)]));
+  }
+
+  /** Hücrenin görünen kenarları; tablonun bütün çizgileri aynıysa ve hücrenin kendi çizgisi yoksa `undefined`. */
+  private cellEdges(
+    properties: XmlNode | null | undefined,
+    outline: Record<string, boolean> | null,
+    at: { firstRow: boolean; lastRow: boolean; firstColumn: boolean; lastColumn: boolean },
+  ): string | undefined {
+    const own = properties && firstChild(properties, "w:tcBorders");
+    const mixed = outline && new Set(["top", "left", "bottom", "right", "insideH", "insideV"].map((name) => outline[name] ?? false)).size > 1;
+    if (!own?.children.length && !mixed) return undefined;
+    const inherited: Record<string, boolean | undefined> = {
+      top: outline?.[at.firstRow ? "top" : "insideH"],
+      bottom: outline?.[at.lastRow ? "bottom" : "insideH"],
+      left: outline?.[at.firstColumn ? "left" : "insideV"] ?? outline?.start,
+      right: outline?.[at.lastColumn ? "right" : "insideV"] ?? outline?.end,
+    };
+    return (["top", "right", "bottom", "left"] as const)
+      .filter((name) => {
+        const alias = name === "left" ? "w:start" : name === "right" ? "w:end" : "";
+        const side = own?.children.find((child) => child.name === `w:${name}` || child.name === alias);
+        return side ? isVisibleBorder(side) : inherited[name] ?? false;
+      })
+      .map((name) => name[0])
+      .join("");
+  }
+
   private tableBorder(node: XmlNode): "single" | "none" {
     const properties = firstChild(node, "w:tblPr");
     const own = properties && firstChild(properties, "w:tblBorders");
     const styled = this.styleBorders(value(properties, "w:tblStyle"));
-    const visible = (borders: XmlNode | null | undefined) =>
-      Boolean(borders?.children.some((side) => !["nil", "none"].includes(side.attrs["w:val"] ?? "none")));
-    if (own) return visible(own) ? "single" : "none";
-    const cellBorders = findAll(node, "w:tcBorders").some(visible);
-    return styled || cellBorders ? "single" : "none";
+    // Çizgisi yalnız hücrelerinde yazılı tabloda, çizgisi olmayan hücre çizgisiz kalır.
+    return (own ? own.children.some(isVisibleBorder) : styled) ? "single" : "none";
   }
 
   private tableStyles = new Map<string, boolean>();
@@ -568,7 +616,7 @@ class DocxReader {
       const borders = findAll(node, "w:tblBorders")[0];
       this.tableStyles.set(
         node.attrs["w:styleId"] ?? "",
-        Boolean(borders?.children.some((side) => !["nil", "none"].includes(side.attrs["w:val"] ?? "none"))),
+        Boolean(borders?.children.some(isVisibleBorder)),
       );
     }
   }

@@ -1,6 +1,7 @@
 import { Mark, type Editor, type JSONContent } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { TextSelection } from "@tiptap/pm/state";
+import { withoutSuggestions } from "./suggestions";
 import { selectedBlocks, wordParts } from "./word-tools";
 
 export interface TextComment {
@@ -93,9 +94,13 @@ export function showComment(editor: Editor, { from, to }: Pick<TextComment, "fro
   view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, from, to)).scrollIntoView());
 }
 
-/** Şablon ve hazır paragraf başka belgede kullanılır; yorumlar oraya geçmez. */
+/** Şablon ve hazır paragraf başka belgede kullanılır; yorumlar oraya geçmez, öneriler kabul edilmiş sayılır. */
 export function withoutComments(content: JSONContent): JSONContent {
+  return dropComments(withoutSuggestions(content));
+}
+
+function dropComments(content: JSONContent): JSONContent {
   const { marks, ...rest } = content;
   const kept = marks?.filter((mark) => mark.type !== "comment");
-  return { ...rest, ...(kept?.length ? { marks: kept } : {}), ...(content.content ? { content: content.content.map(withoutComments) } : {}) };
+  return { ...rest, ...(kept?.length ? { marks: kept } : {}), ...(content.content ? { content: content.content.map(dropComments) } : {}) };
 }

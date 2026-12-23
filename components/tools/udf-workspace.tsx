@@ -15,6 +15,8 @@ import {
   Languages,
   Link2,
   MessageSquareText,
+  Check,
+  FilePenLine,
   SpellCheck,
   Trash2,
   Type,
@@ -90,13 +92,18 @@ import { SaveUdfToCase } from '@/components/tools/save-udf-to-case';
 import { AccountDraftSync, fetchDraft, listDrafts, type DraftIdentity, type DraftSyncEvent } from '@/components/tools/udf/account-drafts';
 import { AiCard } from '@/components/tools/udf/ai-card';
 import { BatchPdfDialog } from '@/components/tools/udf/batch-pdf-dialog';
+import { syncLibrary } from '@/components/tools/udf/account-library';
 import { BrowserDocumentsDialog } from '@/components/tools/udf/browser-documents-dialog';
 import { BulkUploadWithCase } from '@/components/tools/udf/bulk-upload-dialog';
+import { SuggestionsCard } from '@/components/tools/udf/suggestions-card';
+import { hasSuggestions, listSuggestions, resolveSuggestions, setSuggesting } from '@/apps/web/lib/editor/suggestions';
+import type { EditorMode } from '@/apps/web/components/editor/simple-toolbar';
 import { CommentsCard } from '@/components/tools/udf/comments-card';
 import { CompareDialog } from '@/components/tools/udf/compare-dialog';
 import { DictationCard } from '@/components/tools/udf/dictation-card';
 import { DraftsDialog } from '@/components/tools/udf/drafts-dialog';
 import { ExhibitsDialog, type ExhibitRow } from '@/components/tools/udf/exhibits-dialog';
+import { insertBeside } from '@/apps/web/lib/editor/table/commands';
 import { OPENABLE_FILES, createPdf, createWord, fetchCaseDocument, isOpenableFile, openDocumentFile, printPdf } from '@/components/tools/udf/files';
 import { FillDialog } from '@/components/tools/udf/fill-dialog';
 import { LetterheadDialog } from '@/components/tools/udf/letterhead-dialog';
@@ -184,7 +191,15 @@ ${['decimal', 'lower-alpha', 'upper-alpha', 'lower-roman', 'upper-roman']
 [data-simple-page] .ProseMirror { color: #0f172a !important; }
 [data-simple-page] .ProseMirror :is(th, td) { font-size: inherit; letter-spacing: normal; line-height: inherit; text-align: inherit; }
 [data-simple-page] .ProseMirror table { width: 100% !important; min-width: 0 !important; table-layout: fixed; background: none; color: inherit; font-size: inherit; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
-[data-simple-page] .ProseMirror tr:not([data-page-spacer]) > :is(th, td) { padding: 4px 8px !important; background: none; color: inherit; }
+[data-simple-page] .ProseMirror tr:not([data-page-spacer]) > :is(th, td) { padding: 3px 7px !important; background: none; color: inherit; }
+/* Yazdırılmayan çizginin yeri, Word'deki kılavuz çizgileri gibi soluk görünür. */
+[data-simple-page] .ProseMirror table[data-table-style="borderless"] :is(th, td):not([data-edges]) { border: 1px dashed #cbd5e1 !important; }
+${[['t', 'top'], ['r', 'right'], ['b', 'bottom'], ['l', 'left']].map(([edge, side]) => `[data-simple-page] .ProseMirror :is(th, td)[data-edges]:not([data-edges*="${edge}"]) { border-${side}: 1px dashed #cbd5e1 !important; }`).join('\n')}
+.ProseMirror[data-table-grip="column"], .ProseMirror[data-table-grip="column"] * { cursor: col-resize !important; }
+.ProseMirror[data-table-grip="row"], .ProseMirror[data-table-grip="row"] * { cursor: row-resize !important; }
+[data-simple-page] .ProseMirror .selectedCell { position: relative; }
+[data-simple-page] .ProseMirror .selectedCell::after { content: ""; position: absolute; inset: 0; background: rgb(37 99 235 / 0.18); pointer-events: none; }
+[data-simple-page] .ProseMirror tr { background: none !important; }
 [data-simple-page] .ProseMirror img { max-height: 900px; }
 /* Dar ekranda iki yana yaslı kısa satırların kelimeleri birbirinden kopar. */
 [data-simple-page]:not([data-paged]) .ProseMirror [style*="justify"] { text-align: left !important; }
@@ -200,16 +215,18 @@ ${['decimal', 'lower-alpha', 'upper-alpha', 'lower-roman', 'upper-roman']
 .ProseMirror ul[data-type="taskList"] > li { display: flex; gap: .5rem; }
 .ProseMirror ul[data-type="taskList"] > li > label { flex: none; user-select: none; }
 .ProseMirror ul[data-type="taskList"] > li > div { flex: 1; min-width: 0; }
+.ProseMirror .doc-suggest-insert { color: #047857; text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 2px; cursor: pointer; }
+.ProseMirror .doc-suggest-delete { color: #b91c1c; text-decoration: line-through; cursor: pointer; }
 .ProseMirror .doc-comment { background: #fef3c7; border-bottom: 2px solid #d97706; cursor: pointer; }
 [data-simple-page] .ProseMirror a { color: #1d4ed8; text-decoration: underline; }
 .ProseMirror p.is-editor-empty::before { content: attr(data-placeholder); float: left; height: 0; color: #64748b; pointer-events: none; }
 /* "Hata bildir" düğmesi durum çubuğunun boş bırakılan sağ ucunda durur. */
 body:has([data-document-status]) .issue-open { bottom: 3px; }`;
-/** Editörün gömüldüğü yerde tablo çizgisi ve liste numarası kendiliğinden görünmez. */
 /** Sesle yazma yapay zekâya bağlanana kadar gizli. */
 const DICTATION_READY: boolean = false;
+/** Editörün gömüldüğü yerde tablo çizgisi ve liste numarası kendiliğinden görünmez. */
 const EDITOR_CLASS =
-  'min-h-0 flex-1 [&_.ProseMirror_td]:border [&_.ProseMirror_td]:border-slate-300 [&_.ProseMirror_td]:px-2 [&_.ProseMirror_td]:py-1 [&_.ProseMirror_td]:align-top [&_.ProseMirror_th]:border [&_.ProseMirror_th]:border-slate-300 [&_.ProseMirror_th]:px-2 [&_.ProseMirror_th]:py-1 [&_.ProseMirror_ol]:list-decimal [&_.ProseMirror_ol]:pl-7 [&_.ProseMirror_ul:not([data-type=taskList])]:list-disc [&_.ProseMirror_ul]:pl-7';
+  'min-h-0 flex-1 [&_.ProseMirror_td]:border [&_.ProseMirror_td]:border-black [&_.ProseMirror_td]:px-2 [&_.ProseMirror_td]:py-1 [&_.ProseMirror_td]:align-top [&_.ProseMirror_th]:border [&_.ProseMirror_th]:border-black [&_.ProseMirror_th]:px-2 [&_.ProseMirror_th]:py-1 [&_.ProseMirror_ol]:list-decimal [&_.ProseMirror_ol]:pl-7 [&_.ProseMirror_ul:not([data-type=taskList])]:list-disc [&_.ProseMirror_ul]:pl-7';
 const NEW_NAME = 'Yeni belge';
 const MOD = typeof navigator !== 'undefined' && /Mac|iP(hone|ad)/.test(navigator.platform) ? '⌘' : 'Ctrl+';
 const SHORT_DATE = new Intl.DateTimeFormat('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Istanbul' });
@@ -291,6 +308,9 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
   const [assistant, setAssistant] = useState<{ key: number; start: AiAction | null } | null>(null);
   const [comments, setComments] = useState<{ key: number; writing: boolean; active: string | null } | null>(null);
   const closeComments = useCallback(() => setComments(null), []);
+  const [suggesting, setSuggestingState] = useState(false);
+  const [suggestions, setSuggestions] = useState<{ key: number; active: string | null } | null>(null);
+  const closeSuggestions = useCallback(() => setSuggestions(null), []);
   const [spelling, setSpelling] = useState(true);
   const [dictation, setDictation] = useState(false);
   const closeDictation = useCallback(() => setDictation(false), []);
@@ -605,6 +625,8 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
   const handleReady = useCallback((editor: Editor) => {
     editorRef.current = editor;
     setComments(null);
+    setSuggestions(null);
+    setSuggestingState(false);
     setDictation(false);
     setReading(false);
     setSpelling(true);
@@ -674,6 +696,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     try {
       const { blob } = await createPdf(currentContent(), name);
       if (await printPdf(blob)) {
+        setNotices(suggestionNotice());
         announce('Yazdırma penceresi açıldı');
         return;
       }
@@ -711,6 +734,8 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     const title = uniqueName(name.trim() || NEW_NAME, readDocuments(window.localStorage, key).map((item) => item.name));
     if (saveTemplate(window.localStorage, key, { id: crypto.randomUUID(), name: title, content, savedAt: new Date().toISOString() })) {
       announce(`“${title}” şablonlarınıza eklendi`);
+      // Hesaba ulaşılamazsa şablon tarayıcıda durur, listeyi ilk açışta yeniden denenir.
+      if (accountOn) void syncLibrary(window.localStorage, key, 'template').catch(() => undefined);
     } else setError('Şablon kaydedilemedi, tarayıcıda yer kalmamış. Eski şablonlarınızdan birini silin.');
   }
 
@@ -754,6 +779,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
   function openAssistant(start: AiAction | null = null) {
     if (!editorRef.current?.isEditable) return;
     setComments(null);
+    setSuggestions(null);
     setDictation(false);
     setAssistant((open) => ({ key: (open?.key ?? 0) + 1, start }));
   }
@@ -761,6 +787,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
   function openComments(writing: boolean, active: string | null = null) {
     setAssistant(null);
     setDictation(false);
+    setSuggestions(null);
     setComments((open) => ({ key: (open?.key ?? 0) + 1, writing, active }));
   }
 
@@ -770,6 +797,29 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
       setComments(null);
     }
     setDictation(!dictation);
+  }
+
+  function changeMode(mode: EditorMode) {
+    changeReading(mode === 'read');
+    const editor = editorRef.current;
+    const next = mode === 'suggest';
+    if (editor && next !== suggesting) {
+      setSuggesting(editor, next);
+      setSuggestingState(next);
+    }
+    if (next) openSuggestions();
+  }
+
+  function openSuggestions(active: string | null = null) {
+    setAssistant(null);
+    setDictation(false);
+    setComments(null);
+    setSuggestions((open) => ({ key: (open?.key ?? 0) + 1, active }));
+  }
+
+  /** Paylaşılan ve yazdırılan dosyada önerilerin kabul edilmiş sayıldığı söylenir. */
+  function suggestionNotice(): string[] {
+    return hasSuggestions(currentContent()) ? ['Belgede bekleyen öneriler var. Çıktıda eklenenler var, silinmesi önerilenler yok.'] : [];
   }
 
   function changeReading(next: boolean) {
@@ -782,6 +832,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
   }
 
   async function shareFile(format: ShareFormat): Promise<File> {
+    setNotices(suggestionNotice());
     if (format === 'udf') return buildUdfFile().file;
     const { blob } = format === 'pdf' ? await createPdf(currentContent(), name) : await createWord(currentContent(), name);
     return new File([blob], `${sanitizeBaseName(name)}.${format}`, { type: blob.type });
@@ -859,8 +910,11 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
 
   function handleClick(event: MouseEvent<HTMLDivElement>) {
     if (!editorRef.current?.state.selection.empty) return;
-    const id = (event.target as Element).closest('.doc-comment')?.getAttribute('data-comment');
-    if (id) openComments(false, id);
+    const target = event.target as Element;
+    const comment = target.closest('.doc-comment')?.getAttribute('data-comment');
+    const suggestion = target.closest('[data-suggestion]')?.getAttribute('data-suggestion');
+    if (comment) openComments(false, comment);
+    else if (suggestion) openSuggestions(suggestion);
   }
 
   /** Yazının üzerinde sağ tık. Shift basılıyken ve dokunmatik ekranda tarayıcının kendi menüsü açılır. */
@@ -920,6 +974,8 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     const selected = !editor.state.selection.empty;
     const link = String(editor.getAttributes('link').href ?? '');
     const word = dictionaryWord(editor);
+    const { from, to } = editor.state.selection;
+    const suggestion = listSuggestions(editor.state.doc).find((item) => item.from <= from && to <= item.to);
     const run = () => editor.chain().focus();
     // Tarayıcı bu iki işlemi yalnız kendi komutuyla, biçimi koruyarak yapar.
     const clipboard = (command: 'cut' | 'copy') => {
@@ -937,6 +993,15 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
       { label: 'Biçimi birleştirerek yapıştır', icon: ClipboardPaste, disabled: readOnly, onSelect: () => void paste('merge') },
       { label: 'Markdown’dan yapıştır', icon: FileCode2, disabled: readOnly, onSelect: () => void paste('markdown') },
       { label: 'Sil', icon: Trash2, disabled: readOnly || !selected, onSelect: () => void run().deleteSelection().run() },
+      suggestion !== undefined && {
+        label: 'Öneri',
+        icon: FilePenLine,
+        items: [
+          { label: 'Öneriyi kabul et', icon: Check, disabled: readOnly, onSelect: () => resolveSuggestions(editor, true, suggestion.id) },
+          { label: 'Öneriyi reddet', icon: X, disabled: readOnly, onSelect: () => resolveSuggestions(editor, false, suggestion.id) },
+          { label: 'Bütün önerileri göster', icon: FilePenLine, onSelect: () => openSuggestions(suggestion.id) },
+        ],
+      },
       'divider',
       { label: 'Yorum yap', icon: MessageSquareText, shortcut: MOD === '⌘' ? '⌘⌥M' : 'Ctrl+Alt+M', disabled: readOnly, onSelect: () => openComments(true) },
       link
@@ -954,7 +1019,14 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
       { label: 'Çeviri', icon: Languages, disabled: readOnly, items: TRANSLATIONS.map((action) => ({ label: AI_ACTIONS[action].label, onSelect: () => openAssistant(action) })) },
       { label: word ? `Sözlükte ara: “${word}”` : 'Sözlükte ara', icon: BookOpenText, shortcut: word.length > 7 ? undefined : `${MOD}Shift+Y`, disabled: !word, onSelect: () => openDictionary(word) },
       // Tarayıcı önerilerini sayfaya vermez; yalnız kendi menüsünde gösterir.
-      { label: 'Yazım önerileri', icon: SpellCheck, shortcut: 'Shift+sağ tık', disabled: readOnly || !spelling, onSelect: () => announce('Altı kırmızı çizili sözcüğe Shift tuşu basılıyken sağ tıklayın, tarayıcı önerilerini gösterir') },
+      {
+        label: 'Yazım önerileri',
+        icon: SpellCheck,
+        items: [
+          { label: selected ? 'Seçili metnin yazımını AI ile düzelt' : 'Bu paragrafın yazımını AI ile düzelt', icon: WandSparkles, disabled: readOnly, onSelect: () => openAssistant('fix') },
+          { label: 'Tarayıcının önerileri', icon: SpellCheck, shortcut: 'Shift+sağ tık', disabled: readOnly || !spelling, onSelect: () => announce('Altı kırmızı çizili sözcüğe Shift tuşu basılıyken sağ tıklayın, tarayıcı önerilerini gösterir') },
+        ],
+      },
       { label: 'Yazım denetimi', ...(spelling ? { checked: true } : { icon: SpellCheck }), disabled: readOnly, onSelect: toggleSpelling },
       'divider',
       { label: 'Paragraf ayarları...', icon: Pilcrow, disabled: readOnly, onSelect: () => setTool('paragraph') },
@@ -993,10 +1065,10 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
           label: 'Tablo',
           icon: Table2,
           items: [
-            { label: 'Üste satır ekle', onSelect: () => void run().addRowBefore().run() },
-            { label: 'Alta satır ekle', onSelect: () => void run().addRowAfter().run() },
-            { label: 'Sola sütun ekle', onSelect: () => void run().addColumnBefore().run() },
-            { label: 'Sağa sütun ekle', onSelect: () => void run().addColumnAfter().run() },
+            { label: 'Üste satır ekle', onSelect: () => insertBeside(editor, 'above') },
+            { label: 'Alta satır ekle', onSelect: () => insertBeside(editor, 'below') },
+            { label: 'Sola sütun ekle', onSelect: () => insertBeside(editor, 'left') },
+            { label: 'Sağa sütun ekle', onSelect: () => insertBeside(editor, 'right') },
             'divider',
             { label: 'Hücreleri birleştir', disabled: !editor.can().mergeCells(), onSelect: () => void run().mergeCells().run() },
             { label: 'Hücreyi böl', disabled: !editor.can().splitCell(), onSelect: () => void run().splitCell().run() },
@@ -1096,7 +1168,9 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
       {
         label: 'Görünüm',
         items: [
-          { label: 'Okuma modu', checked: reading, disabled: signed, onSelect: () => changeReading(!reading) },
+          { label: 'Okuma modu', checked: reading, disabled: signed, onSelect: () => changeMode(reading ? 'edit' : 'read') },
+          { label: 'Öneri modu', checked: suggesting && !reading, disabled: signed, onSelect: () => changeMode(suggesting && !reading ? 'edit' : 'suggest') },
+          { label: 'Önerileri göster', checked: Boolean(suggestions), onSelect: () => (suggestions ? setSuggestions(null) : openSuggestions()) },
           { label: 'Ana hattı göster', checked: tools.showOutline, onSelect: () => tools.setShowOutline(!tools.showOutline) },
           { label: 'Cetveli göster', checked: tools.showRuler, onSelect: () => tools.setShowRuler(!tools.showRuler) },
           { label: 'Yorumları göster', checked: Boolean(comments), onSelect: () => (comments ? setComments(null) : openComments(false)) },
@@ -1388,8 +1462,8 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
               spelling,
               toggleSpelling,
               dictation: DICTATION_READY ? { active: dictation, toggle: toggleDictation } : undefined,
-              reading: reading || signed,
-              setReading: signed ? undefined : changeReading,
+              mode: reading || signed ? 'read' : suggesting ? 'suggest' : 'edit',
+              setMode: signed ? undefined : changeMode,
               headerHidden,
               toggleHeader: () => setHeaderHidden(!headerHidden),
             }}
@@ -1478,6 +1552,8 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
           description="Şablonlar bu tarayıcıda durur. Değişen yerlere {{müvekkil}} veya {{esas no}} gibi alanlar yazarsanız her belgede kolayca bulursunuz."
           empty="Henüz şablonunuz yok. Açık belgeyi “Bu belgeyi şablon yap” ile ekleyebilirsiniz."
           storageKey={templatesKey(owner)}
+          account={accountOn ? 'template' : undefined}
+          accountDescription="Şablonlarınız hesabınızda saklanır, giriş yaptığınız her bilgisayarda görünür. Değişen yerlere {{müvekkil}} veya {{esas no}} gibi alanlar yazarsanız her belgede kolayca bulursunuz."
           close={() => setTool(null)}
           onOpen={(item) => {
             setTool(null);
@@ -1543,6 +1619,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
         />
       )}
       {contextMenu && editorRef.current && <ContextMenu {...contextMenu} items={buildContextMenu(editorRef.current)} close={closeContextMenu} onEscape={focusEditor} />}
+      {suggestions && editorRef.current && <SuggestionsCard key={suggestions.key} editor={editorRef.current} suggesting={suggesting} active={suggestions.active} close={closeSuggestions} onMode={(on) => changeMode(on ? 'suggest' : 'edit')} />}
       {comments && editorRef.current && <CommentsCard key={comments.key} editor={editorRef.current} writing={comments.writing} active={comments.active} close={closeComments} />}
       <p role="status" className={toast ? 'fixed bottom-12 left-1/2 z-[210] w-max max-w-[min(90vw,34rem)] -translate-x-1/2 rounded-lg bg-slate-900 px-4 py-2 text-center text-sm text-white shadow-lg' : 'sr-only'}>
         {toast}
@@ -1582,6 +1659,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
       {(tool === 'paragraphs' || tool === 'saveParagraph') && editorRef.current && (
         <ParagraphsDialog
           owner={owner}
+          account={accountOn}
           selected={selectedBlocksWithoutComments(editorRef.current)}
           saving={tool === 'saveParagraph'}
           close={() => setTool(null)}

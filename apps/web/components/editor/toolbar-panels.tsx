@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { Editor } from "@tiptap/react";
 import { Check } from "lucide-react";
-import { TEXT_STYLES, blockPx, equalizeColumns, formatBlocks, type TextStyleId, addTotalRow, sortTable, type TableResult } from "../../lib/editor/word-tools";
+import { TEXT_STYLES, blockPx, formatBlocks, type TextStyleId } from "../../lib/editor/word-tools";
 import { normalizeFontFamily } from "../../lib/editor/udf/font-normalization";
 import { ptToPx, pxToPt } from "../../lib/editor/udf/units";
 
@@ -25,7 +25,7 @@ export function PanelItem({ children, checked, disabled, onClick }: { children: 
   );
 }
 
-function PanelTitle({ children }: { children: string }) {
+export function PanelTitle({ children }: { children: string }) {
   return <p className="px-2 pb-1 pt-2 text-xs font-medium text-slate-500 first:pt-0">{children}</p>;
 }
 
@@ -266,65 +266,14 @@ function TableSizePicker({ onInsert }: { onInsert: (rows: number, cols: number, 
   );
 }
 
-/** Tablonun dışında boyut seçimi, içinde satır, sütun ve hücre işlemleri. */
+/** Eklenecek tablonun boyutu. Tablonun içindeki işlemler tablo çubuğundadır. */
 export function TablePanel({ editor, close }: { editor: Editor; close: () => void }) {
-  if (!editor.isActive("table")) {
-    return (
-      <TableSizePicker
-        onInsert={(rows, cols, withHeaderRow) => {
-          editor.chain().focus().insertTable({ rows, cols, withHeaderRow }).run();
-          close();
-        }}
-      />
-    );
-  }
-  return <TableActions editor={editor} />;
-}
-
-function TableActions({ editor }: { editor: Editor }) {
-  const [message, setMessage] = useState("");
-  const report = (result: TableResult, nothing: string) => setMessage(result === "done" ? "" : result === "merged" ? "Birleştirilmiş hücresi olan tabloda bu işlem yapılamaz." : nothing);
-  const run = () => editor.chain().focus();
-  const can = editor.can();
-  const borderless = editor.getAttributes("table").tableStyle === "borderless";
   return (
-    <>
-      <PanelTitle>Ekle</PanelTitle>
-      <div className="grid grid-cols-2">
-        <PanelItem onClick={() => run().addRowBefore().run()}>Üste satır</PanelItem>
-        <PanelItem onClick={() => run().addRowAfter().run()}>Alta satır</PanelItem>
-        <PanelItem onClick={() => run().addColumnBefore().run()}>Sola sütun</PanelItem>
-        <PanelItem onClick={() => run().addColumnAfter().run()}>Sağa sütun</PanelItem>
-      </div>
-      <PanelTitle>Hücreler</PanelTitle>
-      <div className="grid grid-cols-2">
-        <PanelItem disabled={!can.mergeCells()} onClick={() => run().mergeCells().run()}>
-          Birleştir
-        </PanelItem>
-        <PanelItem disabled={!can.splitCell()} onClick={() => run().splitCell().run()}>
-          Böl
-        </PanelItem>
-        <PanelItem onClick={() => run().toggleHeaderRow().run()}>Başlık satırı</PanelItem>
-        <PanelItem onClick={() => equalizeColumns(editor)}>Sütunları eşitle</PanelItem>
-      </div>
-      <div className="mt-1 border-t border-slate-200 pt-1">
-        <PanelItem checked={!borderless} onClick={() => run().updateAttributes("table", { tableStyle: borderless ? "grid" : "borderless" }).run()}>
-          Kenarlıklar görünsün
-        </PanelItem>
-      </div>
-      <PanelTitle>Veriler</PanelTitle>
-      <div className="grid grid-cols-2">
-        <PanelItem onClick={() => report(sortTable(editor), "Sıralanacak satır yok.")}>Sırala (A-Z, 1-9)</PanelItem>
-        <PanelItem onClick={() => report(sortTable(editor, true), "Sıralanacak satır yok.")}>Tersten sırala</PanelItem>
-        <PanelItem onClick={() => report(addTotalRow(editor), "Toplanacak sayı sütunu bulunamadı.")}>Toplam satırı</PanelItem>
-      </div>
-      {message ? <p role="alert" className="px-2 py-1 text-xs text-red-700">{message}</p> : null}
-      <PanelTitle>Sil</PanelTitle>
-      <div className="grid grid-cols-3">
-        <PanelItem onClick={() => run().deleteRow().run()}>Satır</PanelItem>
-        <PanelItem onClick={() => run().deleteColumn().run()}>Sütun</PanelItem>
-        <PanelItem onClick={() => run().deleteTable().run()}>Tablo</PanelItem>
-      </div>
-    </>
+    <TableSizePicker
+      onInsert={(rows, cols, withHeaderRow) => {
+        editor.chain().focus().insertTable({ rows, cols, withHeaderRow }).run();
+        close();
+      }}
+    />
   );
 }

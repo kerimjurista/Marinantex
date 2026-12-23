@@ -39,6 +39,7 @@ import { insertPageBreak as insertPageBreakAt } from "../../lib/editor/page-brea
 import { parsePlainText } from "../../lib/editor/clipboard/parsePlainText";
 import { DocumentCanvas, ZOOM_STEPS, type Zoom } from "./document-canvas";
 import { SimpleToolbar, type ToolbarActions } from "./simple-toolbar";
+import { StyledTableView, TableLook } from "../../lib/editor/table/extension";
 import { Pagination } from "../../lib/editor/pagination";
 import { changeSelectedCase, clearFormatting, formatBlocks, insertPlainText } from "../../lib/editor/word-tools";
 import {
@@ -55,6 +56,7 @@ import {
   listLegalBlockDefinitions,
 } from "../../lib/editor/legal-blocks";
 import { CommentMark } from "../../lib/editor/comment-mark";
+import { SuggestDelete, SuggestInsert, Suggesting } from "../../lib/editor/suggestions";
 import { findInDocument, highlightMatches, replaceMatches, revealMatch, type FindMatch } from "../../lib/editor/find-in-document";
 import {
   filterDocumentComments,
@@ -2151,11 +2153,11 @@ export default function EditorUnified({
     immediatelyRender: false,
     extensions: [
       StarterKit, TextStyle, FontSize, BlockLayout, TextDirection, OrderedListStyle, TableStyle, FontFamily.configure({ types: ["textStyle"] }), Color, Highlight.configure({ multicolor: true }),
-      Underline, Subscript, Superscript, TaskList, TaskItem.configure({ nested: true, a11y: { checkboxLabel: (node) => `Onay kutusu: ${node.textContent || "boş madde"}` } }), Table.configure({ resizable: true }), TableRow, TableHeader, TableCell, Image.configure({ allowBase64: true }), ImageLayout, InlineImage,
+      Underline, Subscript, Superscript, TaskList, TaskItem.configure({ nested: true, a11y: { checkboxLabel: (node) => `Onay kutusu: ${node.textContent || "boş madde"}` } }), TableLook, Table.configure({ resizable: true, handleWidth: -1, View: StyledTableView }), TableRow, TableHeader, TableCell, Image.configure({ allowBase64: true }), ImageLayout, InlineImage,
       // Dilekçeye yazılan e-posta adresi kendiliğinden mavi bağlantıya dönmesin.
       LinkExtension.configure({ openOnClick: false, autolink: !simple, linkOnPaste: !simple, defaultProtocol: "https" }), TextAlign.configure({ types: ["heading", "paragraph"] }), CharacterCount,
       Typography.configure(LEGAL_TYPOGRAPHY), Placeholder.configure({ placeholder: simple ? "Metni buraya yazın, bir şablon seçin veya dosya açın." : "Belge metnini yazın veya @ ile kanun maddesi ekleyin..." }), Footnote, LawMention, DynamicField,
-      ...(simple ? [Pagination, CommentMark] : []),
+      ...(simple ? [Pagination, CommentMark, SuggestInsert, SuggestDelete, Suggesting] : []),
     ],
     content: stripEditorMetaFromContent(initialContent) ?? INITIAL_CONTENT,
     // Sade görünümde yalnızca liste ve tırnak kısaltmaları çalışır: "---" yeni sayfa, "# " başlık, "*a*" italik olmasın.

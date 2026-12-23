@@ -1,9 +1,11 @@
+import { hasSuggestions, withoutSuggestions } from "../suggestions";
+import { readEdges } from "./tableLayout";
 import type { JSONContent } from "@tiptap/react";
 import {
   defaultFontFamily,
   normalizeFontFamily,
 } from "./font-normalization";
-import { defaultListAttrs, hasParenthesis, listLayout, numberTypeStyle, parseListAttrs } from "./listFormat";
+import { defaultListAttrs, hasParenthesis, listLayout, matchesUyapNumbers, numberTypeStyle, parseListAttrs } from "./listFormat";
 import { cssColorToHex, cssLengthToPx, isTabStops, parseLineHeight } from "./units";
 import { readPageMargins } from "./xmlBuilder";
 import type {
@@ -457,16 +459,19 @@ function mapTableNode(
         colspan?: unknown;
         rowspan?: unknown;
         colwidth?: unknown;
+        background?: unknown;
+        verticalAlign?: unknown;
+        edges?: unknown;
       };
 
       const colSpan = Math.max(1, Math.round(toNumber(attrs.colspan) ?? 1));
       const rowSpan = Math.max(1, Math.round(toNumber(attrs.rowspan) ?? 1));
 
-      if (colSpan > 1 || rowSpan > 1) {
+      if (rowSpan > 1) {
         warning(
           warnings,
           "TABLE_SPAN_DEGRADED",
-          "Birleştirilmiş tablo hücreleri UDF'de ayrı hücreler olarak yazılır.",
+          "Alt alta birleştirilmiş hücreler UDF'de ayrı hücrelerdir; aralarındaki çizgi yazılmaz, görünüş aynı kalır.",
           cellPath,
         );
       }
@@ -478,15 +483,27 @@ function mapTableNode(
         }
       }
       widths.push(...(Array.isArray(attrs.colwidth) ? attrs.colwidth : [null]));
-      cells.push({ kind: "tableCell", colSpan, rowSpan, paragraphs });
+      const background = cssColorToHex(attrs.background);
+      const edges = readEdges(attrs.edges);
+      cells.push({
+        kind: "tableCell",
+        colSpan,
+        rowSpan,
+        paragraphs,
+        ...(background ? { background } : {}),
+        ...(attrs.verticalAlign === "middle" || attrs.verticalAlign === "bottom" ? { verticalAlign: attrs.verticalAlign } : {}),
+        ...(edges === undefined ? {} : { edges }),
+      });
     });
     if (rowIndex === 0 && widths.every((width) => typeof width === "number" && width > 0)) {
       columnWidths = widths as number[];
     }
 
+    const height = toNumber(rowNode.attrs?.height);
     rows.push({
       kind: "tableRow",
       cells,
+      ...(height && height > 0 ? { height } : {}),
     });
   });
 
@@ -541,6 +558,7 @@ function mapListNode(
   warnings: DocWarning[],
   path: string,
   parentNumber = "",
+  level = 1,
 ): ParagraphNode[] {
   const ordered = node.type === "orderedList";
   const attrs = node.attrs ?? {};
@@ -552,9 +570,10 @@ function mapListNode(
   const styleType = typeof attrs.listStyleType === "string" ? attrs.listStyleType : "decimal";
   const keepsStored = !ordered || numberTypeStyle(storedAttrs.NumberType) === styleType;
   const kind = ordered ? "number" as const : "bullet" as const;
-  const listAttrs = { ...defaultListAttrs(kind), ...(keepsStored ? storedAttrs : {}) };
+  const listAttrs = { ...defaultListAttrs(kind, false, level, styleType), ...(keepsStored ? storedAttrs : {}) };
+  const lastValue = start + asArray(node.content).length - 1;
   const native =
-    node.type !== "taskList" && !hierarchical && (!ordered || styleType === "decimal" || Boolean(keepsStored && storedAttrs.NumberType));
+    node.type !== "taskList" && !hierarchical && (!ordered || matchesUyapNumbers(styleType, lastValue) || Boolean(keepsStored && storedAttrs.NumberType));
   const suffix = ordered && keepsStored && hasParenthesis(storedAttrs.NumberType) ? ")" : ".";
 
   asArray(node.content).forEach((itemNode, itemIndex) => {
@@ -578,12 +597,11 @@ function mapListNode(
       : listNumber(start + itemIndex, attrs.listStyleType);
     const checkbox = itemNode.attrs?.checked === true ? "☑ " : "☐ ";
     const prefix = ordered ? `${number}${suffix} ` : itemNode.type === "taskItem" ? checkbox : "• ";
-    const list = native ? { list: { kind, value: start + itemIndex, attrs: listAttrs } } : {};
+    const list = native ? { list: { kind, value: start + itemIndex, attrs: listAttrs, ...(level > 1 ? { level } : {}) } } : {};
     const itemBlocks = asArray(itemNode.content).flatMap((child, childIndex) => {
       const childPath = `${itemPath}/content/${childIndex}`;
-      return hierarchical && child.type === "orderedList" && child.attrs?.legalHierarchy === true
-        ? mapListNode(child, warnings, childPath, `${number}.`)
-        : mapNodeToBlocks(child, warnings, childPath);
+      if (child.type !== "orderedList" && child.type !== "bulletList" && child.type !== "taskList") return mapNodeToBlocks(child, warnings, childPath);
+      return mapListNode(child, warnings, childPath, hierarchical && child.attrs?.legalHierarchy === true ? `${number}.` : "", level + 1);
     });
 
     if (!itemBlocks.length) {
@@ -625,9 +643,10 @@ function mapListNode(
           list: undefined,
           ...list,
         });
+      } else if (block.list) {
+        paragraphs.push(block);
       } else {
-        // Alt maddelerin UYAP'taki karşılığı doğrulanmadı; numaraları düz metin kalır.
-        paragraphs.push({ ...block, list: undefined, indentLeft: (block.indentLeft ?? 0) + LIST_INDENT_PX });
+        paragraphs.push({ ...block, indentLeft: (block.indentLeft ?? 0) + LIST_INDENT_PX });
       }
     });
   });
@@ -763,6 +782,10 @@ function readPageMeta(content: JSONContent): DocPage | undefined {
 
 export function mapEditorJsonToDocModel(content: JSONContent): DocModel {
   const warnings: DocWarning[] = [];
+  if (hasSuggestions(content)) {
+    warning(warnings, "SUGGESTIONS_ACCEPTED", "Belgede bekleyen öneriler var. Dosyaya kabul edilmiş hâlleri yazıldı: eklenenler var, silinmesi önerilenler yok.", "doc");
+    content = withoutSuggestions(content);
+  }
   const root: JSONContent = content.type === "doc"
     ? content
     : {

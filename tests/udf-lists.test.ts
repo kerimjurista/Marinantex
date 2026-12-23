@@ -80,4 +80,43 @@ describe("UDF otomatik listeler", () => {
     expect(contentXml.match(/Numbered="true"/g)).toHaveLength(1);
     expect(contentXml.match(/<paragraph /g)).toHaveLength(2);
   });
+
+  const nested = {
+    type: "doc",
+    content: [{
+      type: "orderedList",
+      content: [
+        { type: "listItem", content: [paragraph("bir"), { type: "orderedList", attrs: { listStyleType: "lower-alpha" }, content: [item("a1"), item("b1")] }] },
+        { type: "listItem", content: [paragraph("iki"), { type: "bulletList", content: [{ type: "listItem", content: [paragraph("im"), { type: "orderedList", attrs: { listStyleType: "lower-roman" }, content: [item("derin")] }] }] }] },
+        { type: "listItem", content: [paragraph("üç"), { type: "orderedList", attrs: { listStyleType: "lower-alpha" }, content: [item("a2")] }] },
+      ],
+    }],
+  };
+
+  it("iç içe maddeleri düzeyiyle yazar; üst liste kaldığı yerden sürer", async () => {
+    const { contentXml, warnings, archive } = exportUdfFromEditorJson(nested);
+    const lists = [...contentXml.matchAll(/ListLevel="(\d)" ListId="(\d+)"/g)].map((match) => `${match[1]}:${match[2]}`);
+    expect(lists).toEqual(["1:1", "2:2", "2:2", "1:1", "2:3", "3:4", "1:1", "2:5"]);
+    expect(contentXml).toContain('NumberType="NUMBER_TYPE_CHAR_SMALL_DOT" SecListTypeLevel2="NUMBER_TYPE_CHAR_SMALL_DOT"');
+    expect(contentXml).toContain('LeftIndent="75.0"');
+    expect(contentXml).toContain("<![CDATA[bir\na1\nb1\niki\nim\nderin\nüç\na2\n");
+    expect(warnings).toEqual([]);
+
+    const back = await importUdfArchive(archive);
+    expect(back.parserWarnings).toEqual([]);
+    expect(back.editorJson.content).toHaveLength(1);
+    const items = back.editorJson.content?.[0]?.content ?? [];
+    expect(items).toHaveLength(3);
+    expect(items[0]?.content?.[1]).toMatchObject({ type: "orderedList", attrs: { start: 1, listStyleType: "lower-alpha" } });
+    expect(items[0]?.content?.[1]?.content).toHaveLength(2);
+    expect(items[1]?.content?.[1]?.content?.[0]?.content?.[1]).toMatchObject({ type: "orderedList", attrs: { listStyleType: "lower-roman" } });
+    expect(exportUdfFromEditorJson(back.editorJson).contentXml.replaceAll(` size="12"`, "")).toBe(contentXml.replaceAll(` size="12"`, ""));
+  });
+
+  it("UYAP dördüncü harfi farklı saydığı için uzun harfli listeyi düz metin yazar", () => {
+    const letters = { type: "doc", content: [{ type: "orderedList", attrs: { listStyleType: "lower-alpha" }, content: ["w", "x", "y", "z"].map(item) }] };
+    const { contentXml } = exportUdfFromEditorJson(letters);
+    expect(contentXml).not.toContain("Numbered");
+    expect(contentXml).toContain("d. z");
+  });
 });

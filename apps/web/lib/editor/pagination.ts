@@ -156,7 +156,8 @@ export function measureLayout(view: EditorView, originTop: number, scale: number
       // Sayfa arası tabloyu aşağı itmiş olabilir; asıl yeri kendinden önceki bloğun bitişidir.
       const previous = element.previousElementSibling;
       const margin = parseFloat(getComputedStyle(element).marginTop) || 0;
-      const inset = box(table).top - box(element).top;
+      // Çerçevenin içindeki pay; tablo çerçevesinden ayrı da itilebildiği için ekrandaki farktan değil, biçimden okunur.
+      const inset = table === element ? 0 : (parseFloat(getComputedStyle(element).paddingTop) || 0) + (parseFloat(getComputedStyle(table).marginTop) || 0);
       const start =
         (previous ? box(previous).bottom + Math.max(margin, parseFloat(getComputedStyle(previous).marginBottom) || 0) : boxOf(0).top + margin) + inset;
       let covered = 0;

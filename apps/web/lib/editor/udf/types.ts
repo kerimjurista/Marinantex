@@ -55,6 +55,8 @@ export type InlineNode = TextInline | TabInline | LineBreakInline | ImageInline;
 export interface UdfListItem {
   kind: "number" | "bullet";
   value: number;
+  /** İç içe listede düzey; yoksa 1. */
+  level?: number;
   /** UYAP'ın liste öznitelikleri (NumberType, LeftIndent gibi). */
   attrs: Record<string, string>;
 }
@@ -85,11 +87,19 @@ export interface TableCellNode {
   colSpan: number;
   rowSpan: number;
   paragraphs: ParagraphNode[];
+  /** Hücrenin dolgu rengi, #rrggbb. */
+  background?: string;
+  /** Yazının hücredeki dikey yeri; yoksa üstte. */
+  verticalAlign?: "middle" | "bottom";
+  /** Görünen kenarlar ("t", "r", "b", "l" harfleri). Yoksa tablonun kenarlığı geçerlidir. */
+  edges?: string;
 }
 
 export interface TableRowNode {
   kind: "tableRow";
   cells: TableCellNode[];
+  /** Satırın en az yüksekliği (px). */
+  height?: number;
 }
 
 export interface TableNode {
@@ -139,7 +149,8 @@ export interface DocWarning {
     | "PAGE_ORIENTATION"
     | "FOOTNOTE_INLINED"
     | "SIGNATURE_REMOVED"
-    | "LIST_AS_TEXT";
+    | "LIST_AS_TEXT"
+    | "SUGGESTIONS_ACCEPTED";
   message: string;
   path: string;
 }
