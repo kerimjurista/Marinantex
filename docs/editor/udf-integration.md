@@ -228,9 +228,13 @@ This mode is intentionally best-effort, not strict round-trip fidelity.
 - **Excel** (`lib/udf/spreadsheet.ts`): kütüphane kullanılmaz. `.xls`, `.xlsb` ve parolalı dosya reddedilir; birleştirilmiş hücre ve renk alınmaz.
 - **Araç çubuğu ekleri**: `EditorUnified`, `toolbarActions` verilirse yazdırma, yapıştırma, yazım denetimi, bağlantı, yorum, sesle yazma, okuma modu ve menü gizleme düğmelerini gösterir. Verilmezse çubukta yalnız biçim araçları ve yakınlaştırma kalır.
 - **Onay listesi**: UDF, PDF ve Word'e `☑` ve `☐` işaretli düz satır olarak yazılır; UDF yeniden açılınca tıklanabilir kutu olmaz.
-- **Sesle yazma** (`components/tools/udf/dictation-card.tsx`, `lib/udf/dictation.ts`): tarayıcının Web Speech API'si `tr-TR` ile kullanılır. Ses tarayıcı üreticisine gidebilir, ilk kullanımda bildirilir. Firefox desteklemez.
+- **Sesle yazma** (`components/tools/udf/dictation-card.tsx`, `lib/udf/dictation.ts`): tarayıcının Web Speech API'si `tr-TR` ile kullanılır. Ses tarayıcı üreticisine gidebilir, ilk kullanımda bildirilir. Firefox desteklemez. Yapay zekâya bağlanana kadar gizlidir: `udf-workspace.tsx` içindeki `DICTATION_READY`. Açılınca `app/bilgi` metnine sesin nereye gittiği yazılmalıdır.
 - **Paylaş** (`share-dialog.tsx`): dosya Web Share ile cihazın paylaşma penceresine verilir. Tarayıcı dosya türünü kabul etmezse dosya indirilir. Bağlantıyla paylaşım yoktur.
 - **Araç ara** (`lib/udf/tool-search.ts`): üst menü ve sağ tık satırlarında arar; yeni menü satırı kendiliğinden aramaya girer.
+- **Düz metin yapıştırma** (`clipboard/parsePlainText.ts`): UYAP Editör yalnız düz metin verir. Tek satır cümlenin içine girer, boş satırlar kalır, imleçteki biçim uygulanır.
+- **Yeni sayfa** (`apps/web/lib/editor/page-break.ts`): boş satır eklemez, numaralı listeyi kaldığı numaradan sürdürür, tabloda çalışmaz.
+- **İşlem bildirimi**: `announce` altta 5 saniye görünür. `setStatus` yalnız taslak kaydı içindir, işlem sonucu için kullanılmaz.
+- **Yazım önerileri**: tarayıcı önerileri sayfaya vermez, bizim sağ tık menümüzde gösterilemez. Shift+sağ tık tarayıcının menüsünü açar.
 - UDF'nin taşıdığı görülmediği için eklenmeyenler: dipnot, sütun, filigran, bağlantı, yorum, izlenen değişiklik, hücre rengi.
 - **Hak sayımı** (`lib/hukuk-ai/quota.server.ts`): üyenin günde 15 soru ve ayrıca 15 düzeltme hakkı vardır. `hai_reserve` ikisini birlikte sayar; öteki türün kullanımı sınıra eklendiği için migration gerekmez. Düzeltme satırlarında `hai_usage.reason = 'udf_edit'` yazar.
 - **Girişsiz belgeler** (`adoptVisitorDocuments`): tarayıcı kayıtları kişiye göre ayrılır. Giriş yapılınca girişsiz yazılanlar hesaba taşınır, hesabın kendi taslağının üstüne yazılmaz.

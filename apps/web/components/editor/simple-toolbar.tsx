@@ -66,8 +66,8 @@ export interface ToolbarActions {
   comment: () => void;
   spelling: boolean;
   toggleSpelling: () => void;
-  dictation: boolean;
-  toggleDictation: () => void;
+  /** Verilmezse sesle yazma düğmesi görünmez. */
+  dictation?: { active: boolean; toggle: () => void };
   /** Okuma modunda yanlışlıkla değişiklik yapılamaz. */
   reading: boolean;
   /** İmzalı belgede mod değiştirilemez. */
@@ -105,6 +105,8 @@ export interface SimpleToolbarProps {
   onFind: () => void;
 }
 
+/** Yazının altında okunur kalan açık renkler. */
+const HIGHLIGHTS = ["#ffff00", "#fff2cc", "#ffe0b2", "#ffcdd2", "#f8bbd0", "#e1bee7", "#d1c4e9", "#bbdefb", "#b2ebf2", "#c8e6c9", "#dcedc8", "#00ff00", "#d9d9d9", "#ffffff"];
 const SIZES_PT = [8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72];
 const SIZE_LIMITS_PT = { min: 6, max: 96 };
 const DEFAULT_SIZE_PT = 12;
@@ -180,11 +182,14 @@ function Divider() {
 
 function ColorMenu({
   colors,
+  custom,
   onPick,
   onPreview,
   onClear,
 }: {
   colors: readonly string[];
+  /** Başka renk kutusunun ilk rengi. */
+  custom: string;
   onPick: (color: string) => void;
   /** Renk penceresinde gezinirken çağrılır; panel açık kalır. */
   onPreview: (color: string) => void;
@@ -208,7 +213,7 @@ function ColorMenu({
       <div className="flex items-center justify-between gap-3 text-xs text-slate-700">
         <label className="flex items-center gap-2">
           Başka renk
-          <input type="color" onChange={(event) => onPreview(event.target.value)} />
+          <input type="color" defaultValue={custom} onChange={(event) => onPreview(event.target.value)} />
         </label>
         <button type="button" className="underline" onMouseDown={(event) => event.preventDefault()} onClick={onClear}>
           Rengi kaldır
@@ -417,6 +422,7 @@ export function SimpleToolbar(props: SimpleToolbarProps) {
     symbol: <SymbolPanel onPick={(symbol) => insertPlainText(editor, symbol)} />,
     color: (
       <ColorMenu
+        custom="#000000"
         colors={props.colors}
         onPick={(color) => pickColor(() => run().setColor(color).run())}
         onPreview={(color) => editor.commands.setColor(color)}
@@ -425,7 +431,8 @@ export function SimpleToolbar(props: SimpleToolbarProps) {
     ),
     highlight: (
       <ColorMenu
-        colors={props.colors}
+        custom="#ffff00"
+        colors={HIGHLIGHTS}
         onPick={(color) => pickColor(() => run().setHighlight({ color }).run())}
         onPreview={(color) => editor.commands.setHighlight({ color })}
         onClear={() => pickColor(() => run().unsetHighlight().run())}
@@ -555,7 +562,7 @@ export function SimpleToolbar(props: SimpleToolbarProps) {
           <ToolButton icon={Omega} label="Simge ekle" menu={menu?.id === "symbol"} disabled={disabled} onClick={toggleMenu("symbol")} />
           <ToolButton icon={SeparatorHorizontal} label="Yeni sayfaya geç" disabled={disabled} onClick={props.onPageBreak} />
           <ToolButton icon={Search} label="Bul ve değiştir" active={props.findOpen} onClick={props.onFind} />
-          {actions ? <ToolButton icon={Mic} label="Sesle yaz" active={actions.dictation} disabled={disabled} onClick={actions.toggleDictation} /> : null}
+          {actions?.dictation ? <ToolButton icon={Mic} label="Sesle yaz" active={actions.dictation.active} disabled={disabled} onClick={actions.dictation.toggle} /> : null}
         </ToolGroup>
       </div>
       {overflowing ? (

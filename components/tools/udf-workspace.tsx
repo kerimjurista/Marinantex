@@ -206,6 +206,8 @@ ${['decimal', 'lower-alpha', 'upper-alpha', 'lower-roman', 'upper-roman']
 /* "Hata bildir" düğmesi durum çubuğunun boş bırakılan sağ ucunda durur. */
 body:has([data-document-status]) .issue-open { bottom: 3px; }`;
 /** Editörün gömüldüğü yerde tablo çizgisi ve liste numarası kendiliğinden görünmez. */
+/** Sesle yazma yapay zekâya bağlanana kadar gizli. */
+const DICTATION_READY: boolean = false;
 const EDITOR_CLASS =
   'min-h-0 flex-1 [&_.ProseMirror_td]:border [&_.ProseMirror_td]:border-slate-300 [&_.ProseMirror_td]:px-2 [&_.ProseMirror_td]:py-1 [&_.ProseMirror_td]:align-top [&_.ProseMirror_th]:border [&_.ProseMirror_th]:border-slate-300 [&_.ProseMirror_th]:px-2 [&_.ProseMirror_th]:py-1 [&_.ProseMirror_ol]:list-decimal [&_.ProseMirror_ol]:pl-7 [&_.ProseMirror_ul:not([data-type=taskList])]:list-disc [&_.ProseMirror_ul]:pl-7';
 const NEW_NAME = 'Yeni belge';
@@ -259,6 +261,15 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
   const [notices, setNotices] = useState<string[]>([]);
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
+  // İşlemin sonucu; taslak kaydı bu yazının üstüne yazmasın diye ayrı durur.
+  const [toast, setToast] = useState('');
+  const toastTimer = useRef<number | undefined>(undefined);
+  const announce = useCallback((message: string) => {
+    window.clearTimeout(toastTimer.current);
+    setToast(message);
+    toastTimer.current = window.setTimeout(() => setToast(''), 5000);
+  }, []);
+  useEffect(() => () => window.clearTimeout(toastTimer.current), []);
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [pendingReplace, setPendingReplace] = useState<(() => void) | null>(null);
@@ -567,7 +578,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     pageMetaRef.current = content.pageMeta;
     documentRef.current = { ...document, content, edited: true };
     setDocument(documentRef.current);
-    setStatus(message);
+    announce(message);
   }
 
   const handleChange = useCallback(
@@ -616,7 +627,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
   function review() {
     const messages = reviewMessages();
     setNotices(messages);
-    setStatus(messages.length ? `Kontrol edilecek ${messages.length} konu bulundu` : 'Kontrol tamam, eksik bulunmadı');
+    announce(messages.length ? `Kontrol edilecek ${messages.length} konu bulundu` : 'Kontrol tamam, eksik bulunmadı');
   }
 
   function openTemplate(id: string) {
@@ -636,7 +647,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
       const { file, warnings } = buildUdfFile();
       triggerDownload(file.name, file);
       setNotices([...warnings, ...(document?.signedOriginal ? [] : reviewMessages())]);
-      setStatus('UDF indirildi');
+      announce('UDF indirildi');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'UDF oluşturulamadı.');
     }
@@ -649,7 +660,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
       const { blob, warnings } = await createWord(currentContent(), name);
       triggerDownload(`${sanitizeBaseName(name)}.docx`, blob);
       setNotices(warnings);
-      setStatus('Word dosyası indirildi');
+      announce('Word dosyası indirildi');
     } catch {
       setError('Word dosyası oluşturulamadı. Lütfen tekrar deneyin.');
     } finally {
@@ -663,7 +674,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     try {
       const { blob } = await createPdf(currentContent(), name);
       if (await printPdf(blob)) {
-        setStatus('Yazdırma penceresi açıldı');
+        announce('Yazdırma penceresi açıldı');
         return;
       }
       triggerDownload(`${sanitizeBaseName(name)}.pdf`, blob);
@@ -699,7 +710,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     const key = templatesKey(owner);
     const title = uniqueName(name.trim() || NEW_NAME, readDocuments(window.localStorage, key).map((item) => item.name));
     if (saveTemplate(window.localStorage, key, { id: crypto.randomUUID(), name: title, content, savedAt: new Date().toISOString() })) {
-      setStatus(`“${title}” şablonlarınıza eklendi`);
+      announce(`“${title}” şablonlarınıza eklendi`);
     } else setError('Şablon kaydedilemedi, tarayıcıda yer kalmamış. Eski şablonlarınızdan birini silin.');
   }
 
@@ -710,7 +721,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
       const { blob, warnings } = await createPdf(currentContent(), name);
       triggerDownload(`${sanitizeBaseName(name)}.pdf`, blob);
       setNotices(warnings);
-      setStatus('PDF okuma kopyası indirildi');
+      announce('PDF okuma kopyası indirildi');
     } catch {
       setError('PDF oluşturulamadı. Lütfen tekrar deneyin.');
     } finally {
@@ -721,7 +732,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
   async function copyForUyap() {
     if (!editorRef.current) return;
     const result = await copyUyapCompatible(editorRef.current);
-    if (result.ok) setStatus(result.mode === 'html' ? 'Kopyalandı. Word biçimi de alır, UYAP Editör yalnız metni alır. Biçim için UDF indirin.' : 'Düz metin olarak kopyalandı');
+    if (result.ok) announce(result.mode === 'html' ? 'Kopyalandı. Word biçimi de alır, UYAP Editör yalnız metni alır. Biçim için UDF indirin.' : 'Düz metin olarak kopyalandı');
     else setError('Kopyalanamadı. Tarayıcının pano iznini kontrol edin.');
   }
 
@@ -733,7 +744,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
       return;
     }
     try {
-      if (openWithDocument('/tools/hukuk-ai', name.trim() || NEW_NAME, text)) setStatus('Belge Noblerai’de açıldı, siz “Gönder”e basmadan gönderilmez');
+      if (openWithDocument('/tools/hukuk-ai', name.trim() || NEW_NAME, text)) announce('Belge Noblerai’de açıldı, siz “Gönder”e basmadan gönderilmez');
       else setError('Noblerai’yi açmak için bu sitenin yeni sekme açmasına izin verin.');
     } catch {
       setError('Belge Noblerai’ye aktarılamadı. UDF olarak indirip Noblerai’ye ekleyin.');
@@ -875,7 +886,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
       if (html) {
         if (mode === 'merge') pasteMerged(editor, html);
         else editor.view.pasteHTML(html);
-      } else if (!text) setStatus(`Panoda metin yok. Görsel yapıştırmak için ${MOD}V kullanın`);
+      } else if (!text) announce(`Panoda metin yok. Görsel yapıştırmak için ${MOD}V kullanın`);
       else if (mode === 'markdown') pasteMerged(editor, markdownToHtml(text), true);
       else editor.view.pasteText(text);
     } catch {
@@ -889,7 +900,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     const parts = selection.ranges.map(({ $from, $to }) => toMarkdown(doc.cut($from.pos, $to.pos).content.content.slice()));
     try {
       await navigator.clipboard.writeText(parts.filter(Boolean).join('\n\n'));
-      setStatus('Seçim Markdown olarak kopyalandı');
+      announce('Seçim Markdown olarak kopyalandı');
     } catch {
       setError('Kopyalanamadı. Tarayıcının pano iznini kontrol edin.');
     }
@@ -942,6 +953,8 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
       'divider',
       { label: 'Çeviri', icon: Languages, disabled: readOnly, items: TRANSLATIONS.map((action) => ({ label: AI_ACTIONS[action].label, onSelect: () => openAssistant(action) })) },
       { label: word ? `Sözlükte ara: “${word}”` : 'Sözlükte ara', icon: BookOpenText, shortcut: word.length > 7 ? undefined : `${MOD}Shift+Y`, disabled: !word, onSelect: () => openDictionary(word) },
+      // Tarayıcı önerilerini sayfaya vermez; yalnız kendi menüsünde gösterir.
+      { label: 'Yazım önerileri', icon: SpellCheck, shortcut: 'Shift+sağ tık', disabled: readOnly || !spelling, onSelect: () => announce('Altı kırmızı çizili sözcüğe Shift tuşu basılıyken sağ tıklayın, tarayıcı önerilerini gösterir') },
       { label: 'Yazım denetimi', ...(spelling ? { checked: true } : { icon: SpellCheck }), disabled: readOnly, onSelect: toggleSpelling },
       'divider',
       { label: 'Paragraf ayarları...', icon: Pilcrow, disabled: readOnly, onSelect: () => setTool('paragraph') },
@@ -980,6 +993,18 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
           label: 'Tablo',
           icon: Table2,
           items: [
+            { label: 'Üste satır ekle', onSelect: () => void run().addRowBefore().run() },
+            { label: 'Alta satır ekle', onSelect: () => void run().addRowAfter().run() },
+            { label: 'Sola sütun ekle', onSelect: () => void run().addColumnBefore().run() },
+            { label: 'Sağa sütun ekle', onSelect: () => void run().addColumnAfter().run() },
+            'divider',
+            { label: 'Hücreleri birleştir', disabled: !editor.can().mergeCells(), onSelect: () => void run().mergeCells().run() },
+            { label: 'Hücreyi böl', disabled: !editor.can().splitCell(), onSelect: () => void run().splitCell().run() },
+            'divider',
+            { label: 'Satırı sil', icon: Trash2, onSelect: () => void run().deleteRow().run() },
+            { label: 'Sütunu sil', icon: Trash2, onSelect: () => void run().deleteColumn().run() },
+            { label: 'Tabloyu sil', icon: Trash2, onSelect: () => void run().deleteTable().run() },
+            'divider',
             { label: 'Bu sütuna göre sırala', icon: ArrowDownAZ, onSelect: () => reportTable(sortTable(editor), 'Sıralanacak satır yok.') },
             { label: 'Toplam satırı ekle', icon: Sigma, onSelect: () => reportTable(addTotalRow(editor), 'Toplanacak sayı sütunu bulunamadı.') },
           ],
@@ -1144,7 +1169,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
           { label: 'Noblerai ile düzelt', icon: WandSparkles, shortcut: `${MOD}J`, disabled: readOnly, onSelect: () => openAssistant() },
           { label: 'Noblerai’ye sor', icon: PenTool, disabled: locked, onSelect: askNoblerai },
           'divider',
-          { label: 'Sesle yaz', icon: Mic, disabled: readOnly, onSelect: toggleDictation },
+          DICTATION_READY && { label: 'Sesle yaz', icon: Mic, disabled: readOnly, onSelect: toggleDictation },
           { label: 'Araç ara', icon: Search, shortcut: MOD === '⌘' ? '⌥/' : 'Alt+/', onSelect: () => setTool('search') },
           { label: 'Kontrol et', icon: ListChecks, disabled: locked, onSelect: review },
           { label: 'Bilgi gizle', icon: EyeOff, disabled: locked, onSelect: () => setTool('mask') },
@@ -1362,8 +1387,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
               comment: () => openComments(true),
               spelling,
               toggleSpelling,
-              dictation,
-              toggleDictation,
+              dictation: DICTATION_READY ? { active: dictation, toggle: toggleDictation } : undefined,
               reading: reading || signed,
               setReading: signed ? undefined : changeReading,
               headerHidden,
@@ -1421,7 +1445,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
               setNotices([]);
               setError('');
               show({ name: stored.name, content: stored.content, signedOriginal: null, edited: true }, stored, oldVersion);
-              setStatus(oldVersion ? 'Eski sürüm açıldı, önceki hâli de sürümlerde durur' : 'Taslak açıldı');
+              announce(oldVersion ? 'Eski sürüm açıldı, önceki hâli de sürümlerde durur' : 'Taslak açıldı');
             });
           }}
           onDeleted={(id) => {
@@ -1490,8 +1514,8 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
             if (filled) {
               // Tek adımda "Geri al" ile eski hâline döner.
               editorRef.current?.commands.setContent({ type: 'doc', content: content.content }, true);
-              setStatus(`${filled} alan dolduruldu`);
-            } else setStatus('Doldurulacak alan bulunamadı');
+              announce(`${filled} alan dolduruldu`);
+            } else announce('Doldurulacak alan bulunamadı');
           }}
         />
       )}
@@ -1503,7 +1527,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
           onDone={(downloaded) => {
             setTool(null);
             if (downloaded) setNotices(['Bu tarayıcı bu dosya türünü paylaşma penceresine veremiyor. Dosya indirildi, e-postanıza veya mesajınıza ekleyebilirsiniz.']);
-            else setStatus('Dosya paylaşma penceresine verildi');
+            else announce('Dosya paylaşma penceresine verildi');
           }}
         />
       )}
@@ -1520,6 +1544,9 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
       )}
       {contextMenu && editorRef.current && <ContextMenu {...contextMenu} items={buildContextMenu(editorRef.current)} close={closeContextMenu} onEscape={focusEditor} />}
       {comments && editorRef.current && <CommentsCard key={comments.key} editor={editorRef.current} writing={comments.writing} active={comments.active} close={closeComments} />}
+      <p role="status" className={toast ? 'fixed bottom-12 left-1/2 z-[210] w-max max-w-[min(90vw,34rem)] -translate-x-1/2 rounded-lg bg-slate-900 px-4 py-2 text-center text-sm text-white shadow-lg' : 'sr-only'}>
+        {toast}
+      </p>
       {dictation && editorRef.current && <DictationCard editor={editorRef.current} close={closeDictation} />}
       {tool === 'search' && <ToolSearchDialog tools={searchableTools()} close={() => setTool(null)} />}
       {tool === 'share' && (
@@ -1529,7 +1556,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
           onDone={(downloaded) => {
             setTool(null);
             if (downloaded) setNotices(['Bu tarayıcı bu dosya türünü paylaşma penceresine veremiyor. Dosya indirildi, e-postanıza veya mesajınıza ekleyebilirsiniz.']);
-            else setStatus('Dosya paylaşma penceresine verildi');
+            else announce('Dosya paylaşma penceresine verildi');
           }}
         />
       )}
@@ -1548,7 +1575,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
           }}
           onDone={(message) => {
             setAssistant(null);
-            setStatus(message);
+            announce(message);
           }}
         />
       )}
@@ -1560,7 +1587,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
           close={() => setTool(null)}
           onInsert={(item) => {
             setTool(null);
-            if (editorRef.current && insertBlocks(editorRef.current, item.content)) setStatus(`“${item.name}” eklendi`);
+            if (editorRef.current && insertBlocks(editorRef.current, item.content)) announce(`“${item.name}” eklendi`);
             else setError('Paragraf eklenemedi.');
           }}
         />
@@ -1577,7 +1604,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
           }}
           onDone={(message, warnings) => {
             setTool(null);
-            setStatus(message);
+            announce(message);
             setNotices(warnings);
           }}
         />
@@ -1587,7 +1614,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
           close={() => setTool(null)}
           onInsert={(table, rows) => {
             setTool(null);
-            if (editorRef.current && insertBlocks(editorRef.current, { type: 'doc', content: [table] })) setStatus(`${rows} satırlık tablo eklendi`);
+            if (editorRef.current && insertBlocks(editorRef.current, { type: 'doc', content: [table] })) announce(`${rows} satırlık tablo eklendi`);
             else setError('Tablo eklenemedi.');
           }}
         />
@@ -1605,7 +1632,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
             setCaseId(savedCaseId);
             setSavingToCase(false);
             setNotices(warnings);
-            setStatus('Davaya kaydedildi');
+            announce('Davaya kaydedildi');
           }}
         />
       )}

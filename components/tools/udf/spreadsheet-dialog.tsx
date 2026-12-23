@@ -5,6 +5,7 @@ import type { JSONContent } from '@tiptap/react';
 import { Button } from '@/components/ui/button';
 import { MAX_COLUMNS, MAX_ROWS, SheetError, cellsIn, parseRange, rangeName, readSpreadsheet, toTable, usedRange, type Sheet } from '@/lib/udf/spreadsheet';
 import { DialogError, DialogFrame } from './dialog-frame';
+import { FilePick } from './file-pick';
 
 const PREVIEW_ROWS = 8;
 
@@ -50,18 +51,7 @@ export function SpreadsheetDialog({ close, onInsert }: { close: () => void; onIn
 
   return (
     <DialogFrame title="Excel’den tablo al" close={close} busy={busy} wide>
-      <label className="block space-y-1 text-sm">
-        <span>Excel (.xlsx) veya CSV dosyası</span>
-        <input
-          type="file"
-          accept=".xlsx,.xlsm,.csv"
-          className="block"
-          onChange={(event) => {
-            void pick(event.target.files?.[0]);
-            event.target.value = '';
-          }}
-        />
-      </label>
+      <FilePick label="Excel (.xlsx) veya CSV dosyası" accept=".xlsx,.xlsm,.csv" disabled={busy} onPick={(file) => void pick(file)} />
       <DialogError>{error || problem}</DialogError>
       {sheet && (
         <div className="flex flex-wrap items-end gap-3 text-sm">

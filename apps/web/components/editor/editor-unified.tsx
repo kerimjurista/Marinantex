@@ -32,9 +32,11 @@ import {
 import { ArrowRight as RightIcon, ArrowLeft as LeftIcon, Heading1, Heading2, Bold, Italic, Underline as UnderlineIcon, Strikethrough, Loader2, Redo2, RemoveFormatting, Sparkles, Undo2, WandSparkles } from "lucide-react";
 import StarterKit from "@tiptap/starter-kit";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { LAW_DATA } from "@/lib/laws";
 import { InlineImage } from "./extensions/inline-image-extension";
+import { insertPageBreak as insertPageBreakAt } from "../../lib/editor/page-break";
+import { parsePlainText } from "../../lib/editor/clipboard/parsePlainText";
 import { DocumentCanvas, ZOOM_STEPS, type Zoom } from "./document-canvas";
 import { SimpleToolbar, type ToolbarActions } from "./simple-toolbar";
 import { Pagination } from "../../lib/editor/pagination";
@@ -379,6 +381,8 @@ export interface SimpleEditorTools {
   setShowOutline: (value: boolean) => void;
 }
 
+/** Sayfa kâğıdı taşanı keser; kutu kaydırılan alana eklenir ki sol kenarda yarım görünmesin. */
+const SIMPLE_BUBBLE_OPTIONS = { duration: 120, maxWidth: "none", appendTo: () => document.querySelector("[data-document-scroll]") ?? document.body };
 const DEFAULT_DOC_ID = "local-draft-document";
 const INITIAL_CONTENT: JSONContent = {
   type: "doc",
@@ -1078,7 +1082,7 @@ function executeSlashCommand(input: {
       return true;
     }
     case "page_break":
-      editor.chain().focus().setHorizontalRule().insertContent("<p></p>").run();
+      insertPageBreakAt(editor);
       setMessage("Sayfa sonu eklendi.");
       return true;
     case "comment_add":
@@ -1620,6 +1624,9 @@ export default function EditorUnified({
   const [status, setStatus] = useState<DocStatus>("DRAFT");
   const [wordCount, setWordCount] = useState(0);
   const [message, setMessage] = useState("");
+  const startNewPage = useCallback((target: Editor) => {
+    if (!insertPageBreakAt(target)) setMessage("Tablonun içinden yeni sayfaya geçilemez. İmleci tablonun dışına alın.");
+  }, []);
   const [remoteMentionItems, setRemoteMentionItems] = useState<MentionItem[]>([]);
   const [templates, setTemplates] = useState<TemplateItem[]>(LOCAL_TEMPLATES);
   const [clauses, setClauses] = useState<ClauseItem[]>(LOCAL_CLAUSES);
@@ -2166,8 +2173,7 @@ export default function EditorUnified({
           const key = event.key.toLowerCase();
           if (key === "enter" && !event.altKey && editor?.isEditable) {
             event.preventDefault();
-            if (editor.isActive("table")) setMessage("Tablonun içinden yeni sayfaya geçilemez. İmleci tablonun dışına alın.");
-            else editor.chain().focus().setHorizontalRule().insertContent("<p></p>").run();
+            startNewPage(editor);
             return true;
           }
           // Word'deki bölünmez boşluk: "m. 5" veya "10 TL" satır sonunda ayrılmaz.
@@ -2272,6 +2278,7 @@ export default function EditorUnified({
       },
       transformPastedHTML: cleanPastedHtml,
       transformPastedText: (text) => text.normalize("NFC"),
+      clipboardTextParser: parsePlainText,
       clipboardTextSerializer: slicePlainText,
       // Boş satıra yapıştırınca ilk paragrafın ortalaması ve girintisi kaybolmasın.
       transformPasted: (slice, view, plain) => {
@@ -2293,15 +2300,7 @@ export default function EditorUnified({
         if (clipboardData && editor) {
           const internalPaste = pasteInternalUdfFragment(editor, clipboardData);
           if (internalPaste.handled) {
-            const modeLabel = internalPaste.mode === "custom" ? "UDF iç yapıştırma" : "HTML fallback yapıştırma";
-            const firstWarning = internalPaste.warnings[0];
-            setMessage(
-              internalPaste.mode === "text"
-                ? "Düz metin olarak yapıştırıldı."
-                : firstWarning
-                ? `${modeLabel} uygulandi. ${firstWarning}`
-                : `${modeLabel} uygulandi.`,
-            );
+            if (internalPaste.warnings[0]) setMessage(internalPaste.warnings[0]);
             event.preventDefault();
             return true;
           }
@@ -2386,6 +2385,7 @@ export default function EditorUnified({
           event.preventDefault();
           return true;
         }
+        if (!enableLegacyEvents) return false;
         const raw = dt.getData("application/x-jurix-snippet") || dt.getData("text/plain");
         if (!raw) return false;
         let title = "Alıntı"; let content = raw;
@@ -4674,14 +4674,16 @@ export default function EditorUnified({
       }
       if (!event.shiftKey && key === "f") {
         event.preventDefault();
-        setIsFindBarOpen(true);
-        window.setTimeout(() => findInputRef.current?.focus(), 0);
+        // Kutu hemen açılır; hızlı yazılan ilk harf belgeye düşmez.
+        flushSync(() => setIsFindBarOpen(true));
+        findInputRef.current?.focus();
         return;
       }
       if (!event.shiftKey && key === "h") {
         event.preventDefault();
-        setIsFindBarOpen(true);
-        window.setTimeout(() => replaceInputRef.current?.focus(), 0);
+        // Kutu hemen açılır; hızlı yazılan ilk harf belgeye düşmez.
+        flushSync(() => setIsFindBarOpen(true));
+        replaceInputRef.current?.focus();
         return;
       }
       if (event.shiftKey && key === "f") {
@@ -4793,9 +4795,8 @@ export default function EditorUnified({
   ]);
 
   const insertPageBreak = useCallback(() => {
-    if (!editor) return;
-    editor.chain().focus().setHorizontalRule().insertContent("<p></p>").run();
-  }, [editor]);
+    if (editor) startNewPage(editor);
+  }, [editor, startNewPage]);
 
   const autoFormatPages = useCallback(() => {
     if (!editor) return;
@@ -7595,7 +7596,7 @@ export default function EditorUnified({
           }}
         />
         {notices}
-        {editor ? <BubbleMenu editor={editor} tippyOptions={{ duration: 120 }} className="flex gap-1 rounded-lg border border-slate-300 bg-white p-1 shadow-[0_10px_28px_rgba(15,23,42,0.16)]">{selectionActions}<Button label={<Bold size={16} aria-hidden />} ariaLabel="Seçimi kalın yap" title="Kalın" onClick={() => editor.chain().focus().toggleBold().run()} active={editor.isActive("bold")} /><Button label={<Italic size={16} aria-hidden />} ariaLabel="Seçimi italik yap" title="İtalik" onClick={() => editor.chain().focus().toggleItalic().run()} active={editor.isActive("italic")} /><Button label={<UnderlineIcon size={16} aria-hidden />} ariaLabel="Seçimin altını çiz" title="Altı çizili" onClick={() => editor.chain().focus().toggleUnderline().run()} active={editor.isActive("underline")} /><Button label={<RemoveFormatting size={16} aria-hidden />} ariaLabel="Seçimin biçimini temizle" title="Biçimi temizle" onClick={() => clearFormatting(editor)} /></BubbleMenu> : null}
+        {editor ? <BubbleMenu editor={editor} tippyOptions={SIMPLE_BUBBLE_OPTIONS} className="flex gap-1 rounded-lg border border-slate-300 bg-white p-1 shadow-[0_10px_28px_rgba(15,23,42,0.16)]">{selectionActions}<Button label={<Bold size={16} aria-hidden />} ariaLabel="Seçimi kalın yap" title="Kalın" onClick={() => editor.chain().focus().toggleBold().run()} active={editor.isActive("bold")} /><Button label={<Italic size={16} aria-hidden />} ariaLabel="Seçimi italik yap" title="İtalik" onClick={() => editor.chain().focus().toggleItalic().run()} active={editor.isActive("italic")} /><Button label={<UnderlineIcon size={16} aria-hidden />} ariaLabel="Seçimin altını çiz" title="Altı çizili" onClick={() => editor.chain().focus().toggleUnderline().run()} active={editor.isActive("underline")} /><Button label={<RemoveFormatting size={16} aria-hidden />} ariaLabel="Seçimin biçimini temizle" title="Biçimi temizle" onClick={() => clearFormatting(editor)} /></BubbleMenu> : null}
         <DocumentCanvas
           editor={editor}
           page={simplePage}

@@ -92,34 +92,12 @@ describe("Internal clipboard paste", () => {
     expect(inserted[0]).toContain("data-marinantex-udf-fragment");
   });
 
-  it("falls back to plain text paragraphs when only text/plain exists", () => {
+  it("leaves plain text to the editor", () => {
     const { editor, inserted } = createMockEditor();
 
-    const dataTransfer = createDataTransfer({
-      "text/plain": "ilk satir\nikinci satir",
-    });
-
-    const result = pasteInternalUdfFragment(editor, dataTransfer);
-
-    expect(result.handled).toBe(true);
-    expect(result.mode).toBe("text");
-    expect(inserted).toHaveLength(1);
-  });
-
-  it("does not consume plain text when clipboard contains file items", () => {
-    const { editor, inserted } = createMockEditor();
-
-    const dataTransfer = createDataTransfer(
-      {
-        "text/plain": "dosya ile gelen metin",
-      },
-      [{ kind: "file", type: "image/png" }],
-    );
-
-    const result = pasteInternalUdfFragment(editor, dataTransfer);
+    const result = pasteInternalUdfFragment(editor, createDataTransfer({ "text/plain": "ilk satir\nikinci satir" }));
 
     expect(result.handled).toBe(false);
-    expect(result.mode).toBe("none");
     expect(inserted).toHaveLength(0);
   });
 });

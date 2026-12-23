@@ -56,8 +56,7 @@ export default function Info() {
           çevresindeki metin Cloudflare Workers AI hizmetine iletilir. Cloudflare, bu içeriği model eğitiminde
           kullanmadığını ve işlem bitince saklamadığını belirtir. Metin yurt dışındaki sunucularda işlenebilir. Ad soyad, kimlik, iletişim ve dosya numaraları önce
           tarayıcınızda etiketle değiştirilir. Tek başına yazılmış adlar ve olay ayrıntıları gizlenmeyebilir.
-          Bu metinler Lexlieu’da saklanmaz, yalnız kullanım sayısı tutulur. Sesle yazmada konuşmanızı
-          tarayıcınız çözer, ses tarayıcının üreticisine (Google, Apple veya Microsoft) gidebilir, Lexlieu’ya gelmez.
+          Bu metinler Lexlieu’da saklanmaz, yalnız kullanım sayısı tutulur.
         </p>
         <p>
           Noblerai kullanım onayı ve yedek model tercihi üyeler için hesapta, misafirler için bu tarayıcıda
