@@ -80,6 +80,8 @@ export async function middleware(request: NextRequest) {
     response.headers.set('Cache-Control', 'private, no-store');
     return response;
   }
+  // Günlük çöp kutusu temizliği; oturumu yoktur, yetkisini kendi denetler.
+  if (pathname === '/api/cron/document-trash' && request.method === 'GET') return response;
   if (!/^\/(api|auth|assets|mail-workspace|mail|_next)(\/|$)/.test(pathname) &&
       !knownPage(pathname.replace(/%20/g, ' '))) {
     const target = request.nextUrl.clone();
