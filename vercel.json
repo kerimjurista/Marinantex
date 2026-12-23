@@ -6,5 +6,6 @@
       "claude/*": false
     }
   },
-  "buildCommand": "npx prisma generate --schema prisma/schema.prisma && next build"
+  "buildCommand": "npx prisma generate --schema prisma/schema.prisma && next build",
+  "crons": [{ "path": "/api/cron/document-trash", "schedule": "0 2 * * *" }]
 }

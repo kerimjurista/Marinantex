@@ -5,6 +5,7 @@ import { uploadDocumentParts, DOCUMENT_BUCKET, MAX_FILE } from '@/lib/dashboard/
 import { DocumentToolLink } from '@/lib/arac-sihirbazi/ui/document-tool-link';
 import { BulkUploadDialog } from '@/components/tools/udf/bulk-upload-dialog';
 import { UyapImportDialog } from '@/components/tools/udf/uyap-import-dialog';
+import { DocumentTrash, useDocumentTrash } from './document-trash';
 import {OfficeFile,NewCaseDocument,type OfficeFields} from './office-file';
 import {OfficeCaseActions} from './office-case-actions';
 import { displayPortalText } from '@/lib/portal/display-text';
@@ -105,6 +106,9 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
   const [isUploading, setIsUploading] = useState(false);
   const [bulkUpload, setBulkUpload] = useState(false);
   const [uyapImport, setUyapImport] = useState(false);
+  const [trashOpen, setTrashOpen] = useState(false);
+  const trash = useDocumentTrash(caseId);
+  const trashCount = trash.data?.items.length ?? 0;
 
   const [timelineType, setTimelineType] = useState<TimelineEvent['eventType']>('note');
   const [timelineTitle, setTimelineTitle] = useState('');
@@ -347,8 +351,8 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
         return;
       }
 
-      setUploadAction('Belge silindi.');
-      await Promise.all([refetchDocuments(), refetchTimeline()]);
+      setUploadAction('Belge çöp kutusuna taşındı. 15 gün içinde geri alabilirsiniz.');
+      await Promise.all([refetchDocuments(), refetchTimeline(), trash.refetch()]);
     } catch {
       setUploadAction('Belge silme sırasında ağ hatası oluştu.');
     }
@@ -558,13 +562,28 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
             </CardContent>
           </Card>
 
+          {trashOpen ? (
+            <DocumentTrash
+              caseId={caseId}
+              close={() => setTrashOpen(false)}
+              onChanged={() => {
+                setUploadAction(null);
+                void Promise.all([refetchDocuments(), refetchTimeline()]);
+              }}
+            />
+          ) : (
           <Card>
             <CardHeader>
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <CardTitle>Yüklenen Belgeler</CardTitle>
-                <Button type="button" size="sm" variant="outline" onClick={() => refetchDocuments()}>
-                  Yenile
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" size="sm" variant="outline" onClick={() => setTrashOpen(true)}>
+                    Çöp kutusu{trashCount > 0 ? ` (${trashCount})` : ''}
+                  </Button>
+                  <Button type="button" size="sm" variant="outline" onClick={() => refetchDocuments()}>
+                    Yenile
+                  </Button>
+                </div>
               </div>
             </CardHeader>
             <CardContent>
@@ -633,6 +652,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
               )}
             </CardContent>
           </Card>
+          )}
         </div>
       ),
     },
