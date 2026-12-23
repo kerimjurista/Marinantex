@@ -11,6 +11,7 @@ import { deleteRow } from '@tiptap/pm/tables';
 import { describe, expect, it } from 'vitest';
 import { SuggestDelete, SuggestInsert, Suggesting, hasSuggestions, listSuggestions, resolveSuggestions, setSuggesting, withoutSuggestions } from '@/apps/web/lib/editor/suggestions';
 import { findInDocument } from '@/apps/web/lib/editor/find-in-document';
+import { applyFormat, clearFormatting, copyFormat } from '@/apps/web/lib/editor/word-tools';
 import { exportUdfFromEditorJson } from '@/apps/web/lib/editor/udf';
 
 const schema = getSchema([StarterKit, SuggestInsert, SuggestDelete]);
@@ -163,5 +164,19 @@ describe('öneri modu', () => {
     doc.backspace();
     expect(findInDocument(doc.editor.state.doc, 'uzun')).toEqual([]);
     expect(findInDocument(doc.editor.state.doc, 'kira')).toMatchObject([{ from: 6, to: 10 }]);
+  });
+
+  it('biçim temizleme ve boyama önerileri kabul etmez, silmez, başka metne taşımaz', () => {
+    const doc = open('kira bedeli', 'süre');
+    doc.select(1, 5);
+    doc.type('aidat');
+    doc.select(1, 11);
+    clearFormatting(doc.editor);
+    expect(doc.show()).toBe('{kira}[aidat] bedeli / süre');
+    doc.select(1, 5);
+    const format = copyFormat(doc.editor.state);
+    doc.select(19, 23);
+    applyFormat(doc.editor, format);
+    expect(doc.show()).toBe('{kira}[aidat] bedeli / süre');
   });
 });

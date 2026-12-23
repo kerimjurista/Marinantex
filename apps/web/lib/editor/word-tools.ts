@@ -172,8 +172,9 @@ export interface CopiedFormat {
   level: number | null;
 }
 
-/** Bağlantı ve yorum biçim değildir; boyayla taşınmaz, biçim temizlenince silinmez. */
-const isFormat = (name: string) => name !== "link" && name !== "comment";
+/** Bağlantı, yorum ve öneri işaretleri biçim değildir; boyayla taşınmaz, biçim temizlenince silinmez. */
+const NOT_FORMAT = ["link", "comment", "suggestInsert", "suggestDelete"];
+const isFormat = (name: string) => !NOT_FORMAT.includes(name);
 const paintable = (marks: readonly Mark[]) => marks.filter((mark) => isFormat(mark.type.name));
 
 export function copyFormat({ selection, storedMarks, doc }: EditorState): CopiedFormat {
