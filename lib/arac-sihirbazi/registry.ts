@@ -45,6 +45,8 @@ export interface ToolDefinition {
   icon: ComponentType<{ className?: string; 'aria-hidden'?: boolean }>;
   category: ToolCategory;
   accepts: AcceptedKind;
+  /** Dönüştürme aracında: çıkan dosyanın türü. */
+  output?: AcceptedKind;
   /** Birden fazla dosya kabul eder mi? */
   multiple: boolean;
   minFiles: number;
@@ -67,18 +69,18 @@ const rows: Row[] = [
   { slug: 'sayfa-cikar', icon: FileOutput, category: 'duzenle', accepts: 'pdf', status: 'active', warnings: ['pageOps'] },
   { slug: 'sayfa-sil', icon: FileMinus, category: 'duzenle', accepts: 'pdf', status: 'active', warnings: ['pageOps'] },
   { slug: 'sayfa-duzenle', icon: LayoutGrid, category: 'duzenle', accepts: 'pdf', status: 'active', warnings: ['pageOps'] },
-  { slug: 'word-pdf', icon: FileType2, category: 'pdfe', accepts: 'word', status: 'active' },
-  { slug: 'excel-pdf', icon: FileSpreadsheet, category: 'pdfe', accepts: 'excel', status: 'active' },
-  { slug: 'udf-pdf', icon: Scale, category: 'pdfe', accepts: 'udf', status: 'active' },
-  { slug: 'gorsel-pdf', icon: ImagePlus, category: 'pdfe', accepts: 'image', status: 'active', minFiles: 1, maxFiles: MAX_FILES },
-  { slug: 'metin-pdf', icon: FileText, category: 'pdfe', accepts: 'text', status: 'active' },
-  { slug: 'pdf-word', icon: FileType2, category: 'pdften', accepts: 'pdf', status: 'active' },
-  { slug: 'pdf-excel', icon: Table2, category: 'pdften', accepts: 'pdf', status: 'active' },
-  { slug: 'pdf-udf', icon: ScrollText, category: 'pdften', accepts: 'pdf', status: 'active' },
-  { slug: 'pdf-gorsel', icon: FileImage, category: 'pdften', accepts: 'pdf', status: 'active' },
-  { slug: 'metin-cikar', icon: ScanText, category: 'pdften', accepts: 'pdf', status: 'active' },
-  { slug: 'word-udf', icon: ScrollText, category: 'belge', accepts: 'word', status: 'active' },
-  { slug: 'udf-word', icon: FileType2, category: 'belge', accepts: 'udf', status: 'active' },
+  { slug: 'word-pdf', icon: FileType2, category: 'pdfe', accepts: 'word', output: 'pdf', status: 'active' },
+  { slug: 'excel-pdf', icon: FileSpreadsheet, category: 'pdfe', accepts: 'excel', output: 'pdf', status: 'active' },
+  { slug: 'udf-pdf', icon: Scale, category: 'pdfe', accepts: 'udf', output: 'pdf', status: 'active' },
+  { slug: 'gorsel-pdf', icon: ImagePlus, category: 'pdfe', accepts: 'image', output: 'pdf', status: 'active', minFiles: 1, maxFiles: MAX_FILES },
+  { slug: 'metin-pdf', icon: FileText, category: 'pdfe', accepts: 'text', output: 'pdf', status: 'active' },
+  { slug: 'pdf-word', icon: FileType2, category: 'pdften', accepts: 'pdf', output: 'word', status: 'active' },
+  { slug: 'pdf-excel', icon: Table2, category: 'pdften', accepts: 'pdf', output: 'excel', status: 'active' },
+  { slug: 'pdf-udf', icon: ScrollText, category: 'pdften', accepts: 'pdf', output: 'udf', status: 'active' },
+  { slug: 'pdf-gorsel', icon: FileImage, category: 'pdften', accepts: 'pdf', output: 'image', status: 'active' },
+  { slug: 'metin-cikar', icon: ScanText, category: 'pdften', accepts: 'pdf', output: 'text', status: 'active' },
+  { slug: 'word-udf', icon: ScrollText, category: 'belge', accepts: 'word', output: 'udf', status: 'active' },
+  { slug: 'udf-word', icon: FileType2, category: 'belge', accepts: 'udf', output: 'word', status: 'active' },
   { slug: 'filigran', icon: Stamp, category: 'isaretle', accepts: 'pdf', status: 'active' },
   { slug: 'sayfa-numarasi', icon: Hash, category: 'isaretle', accepts: 'pdf', status: 'active' },
   { slug: 'metin-ekle', icon: Type, category: 'isaretle', accepts: 'pdf', status: 'active' },
@@ -109,6 +111,13 @@ export const POPULAR_FIRST: readonly ToolDefinition[] = [
 ];
 
 export const CATEGORY_ORDER: readonly ToolCategory[] = ['duzenle', 'pdfe', 'pdften', 'belge', 'isaretle', 'optimize'];
+
+/** Seçilen dosyayla çalışan araçlar. Parola kaldırma yalnızca parolalı PDF'te anlamlıdır. Tek PDF'te birleştirme de görünür: ikinci dosya araçta eklenir. */
+export function toolsForFiles(files: { kind: AcceptedKind; count: number; encrypted: boolean }): ToolDefinition[] {
+  return TOOLS.filter(
+    (tool) => tool.status === 'active' && tool.accepts === files.kind && (files.count === 1 || tool.multiple) && files.encrypted === tool.allowEncrypted,
+  );
+}
 
 export function getTool(slug: string): ToolDefinition | undefined {
   return TOOLS.find((tool) => tool.slug === slug);

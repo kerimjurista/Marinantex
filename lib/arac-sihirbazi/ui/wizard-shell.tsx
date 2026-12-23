@@ -9,6 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { applyDeviceLimits } from '../hooks/device';
 import { describeError, isTemporary } from '../hooks/errors';
+import { handedFiles, holdFiles } from '../hooks/picked-files';
 import { useDocumentLink, useSourceDocument } from '../hooks/use-document-source';
 import { useWizard } from '../hooks/use-wizard';
 import { hasSignedFile, selectionBlocker, type WizardStep } from '../hooks/wizard-machine';
@@ -38,10 +39,15 @@ export function WizardShell<O>({ definition, tool }: { definition: ToolDefinitio
   const { state, ready } = wizard;
   const link = useDocumentLink();
   // Belge tek dosyalık araçta doğrudan 2. adımı açar; araç daha fazla dosya istiyorsa ya da belge kullanılamıyorsa seçim adımında kalır.
-  const incoming = useSourceDocument(link.source, async (file) => {
-    await wizard.addFiles([file]);
-    wizard.configure();
-  });
+  const open = async (files: readonly File[]) => {
+    await wizard.addFiles(files);
+    // Birden fazla dosya alan araçta sıra önemlidir; kullanıcı önce listeyi görür.
+    if (!definition.multiple) wizard.configure();
+  };
+  // Giriş sayfasında seçilen dosya hazırdır; aynı belge ikinci kez indirilmez.
+  const [handed] = useState(() => handedFiles(definition.slug));
+  const opened = useRef(false);
+  const incoming = useSourceDocument(handed ? null : link.source, (file) => open([file]));
   const waiting = incoming.state.status !== 'none';
   const current = stepIndex(state.step);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -51,6 +57,15 @@ export function WizardShell<O>({ definition, tool }: { definition: ToolDefinitio
   const [announcement, setAnnouncement] = useState('');
   const issueId = useId();
   const Options = tool.Options;
+
+  useEffect(() => holdFiles(), []);
+  useEffect(() => {
+    if (!handed || opened.current) return;
+    opened.current = true;
+    void open(handed);
+    // Yalnızca açılışta çalışır; sihirbazın durumu değiştikçe dosya yeniden eklenmez.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Adım değişince kart ekranın üstüne gelir, odak yeni adımın başlığına gider (klavye ve ekran okuyucu kullanıcıları için).
   useEffect(() => {

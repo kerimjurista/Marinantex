@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type DragEvent } from 'react';
+import { useId, useRef } from 'react';
 import Link from 'next/link';
 import type { Route } from 'next';
 import { ArrowDown, ArrowUp, FileText, GripVertical, ImageIcon, X } from 'lucide-react';
@@ -11,6 +11,7 @@ import { activeLimits } from '../engine/limits';
 import type { DeviceClass } from '../hooks/device';
 import { describeError } from '../hooks/errors';
 import { useDocumentLink } from '../hooks/use-document-source';
+import { useFileDrop } from '../hooks/use-file-drop';
 import { totalPages, type SelectionBlocker, type WizardFile } from '../hooks/wizard-machine';
 import { formatBytes, messages } from '../messages';
 import { ACCEPT_ATTRIBUTE, type ToolDefinition } from '../registry';
@@ -29,46 +30,12 @@ interface DropZoneProps {
 }
 
 function DropZone({ definition, compact, onFiles }: DropZoneProps) {
-  const [active, setActive] = useState(false);
-  const depth = useRef(0);
+  const { active, handlers } = useFileDrop(onFiles);
   const hintId = useId();
-
-  // Alanın dışına bırakılan dosyayı tarayıcı açmasın (sayfadan çıkıp seçimi kaybettirir).
-  useEffect(() => {
-    const prevent = (event: globalThis.DragEvent) => {
-      if (event.dataTransfer?.types.includes('Files')) event.preventDefault();
-    };
-    window.addEventListener('dragover', prevent);
-    window.addEventListener('drop', prevent);
-    return () => {
-      window.removeEventListener('dragover', prevent);
-      window.removeEventListener('drop', prevent);
-    };
-  }, []);
-
-  const isFileDrag = (event: DragEvent) => event.dataTransfer.types.includes('Files');
 
   return (
     <div
-      onDragEnter={(event) => {
-        if (!isFileDrag(event)) return;
-        depth.current += 1;
-        setActive(true);
-      }}
-      onDragLeave={() => {
-        depth.current = Math.max(0, depth.current - 1);
-        if (depth.current === 0) setActive(false);
-      }}
-      onDragOver={(event) => {
-        if (isFileDrag(event)) event.preventDefault();
-      }}
-      onDrop={(event) => {
-        if (!isFileDrag(event)) return;
-        event.preventDefault();
-        depth.current = 0;
-        setActive(false);
-        onFiles(Array.from(event.dataTransfer.files));
-      }}
+      {...handlers}
       className={cn(
         'flex rounded-[var(--radius-md)] border-2 border-dashed transition-colors',
         compact ? 'flex-wrap items-center justify-between gap-3 p-3' : 'flex-col items-center gap-3 px-4 py-12 text-center sm:py-16',
