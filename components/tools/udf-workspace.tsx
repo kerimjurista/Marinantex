@@ -41,6 +41,8 @@ import {
   PenTool,
   Pilcrow,
   Printer,
+  Mic,
+  Share2,
   Redo2,
   RemoveFormatting,
   Ruler,
@@ -58,6 +60,7 @@ import {
   X,
 } from 'lucide-react';
 import { ZOOM_STEPS } from '@/apps/web/components/editor/document-canvas';
+import type { PasteMode } from '@/apps/web/components/editor/simple-toolbar';
 import EditorUnified, { type DocumentPageMeta, type SimpleEditorTools } from '@/apps/web/components/editor/editor-unified';
 import { ContextMenu } from '@/apps/web/components/editor/context-menu';
 import { MenuBar, type Menu, type Submenu } from '@/apps/web/components/editor/menu-bar';
@@ -91,6 +94,7 @@ import { BrowserDocumentsDialog } from '@/components/tools/udf/browser-documents
 import { BulkUploadWithCase } from '@/components/tools/udf/bulk-upload-dialog';
 import { CommentsCard } from '@/components/tools/udf/comments-card';
 import { CompareDialog } from '@/components/tools/udf/compare-dialog';
+import { DictationCard } from '@/components/tools/udf/dictation-card';
 import { DraftsDialog } from '@/components/tools/udf/drafts-dialog';
 import { ExhibitsDialog, type ExhibitRow } from '@/components/tools/udf/exhibits-dialog';
 import { OPENABLE_FILES, createPdf, createWord, fetchCaseDocument, isOpenableFile, openDocumentFile, printPdf } from '@/components/tools/udf/files';
@@ -102,8 +106,10 @@ import { MaskDialog } from '@/components/tools/udf/mask-dialog';
 import { ParagraphDialog } from '@/components/tools/udf/paragraph-dialog';
 import { ParagraphsDialog } from '@/components/tools/udf/paragraphs-dialog';
 import { SCAN_FILES, isScanFile } from '@/components/tools/udf/scan';
+import { ShareDialog, type ShareFormat } from '@/components/tools/udf/share-dialog';
 import { ShortcutsDialog } from '@/components/tools/udf/shortcuts-dialog';
 import { SpreadsheetDialog } from '@/components/tools/udf/spreadsheet-dialog';
+import { ToolSearchDialog } from '@/components/tools/udf/tool-search-dialog';
 import { SignatureList } from '@/components/tools/udf/signature-list';
 import { answerText } from '@/lib/hukuk-ai/export';
 import { adoptVisitorDocuments, draftStorageKey, dropOldest, isBlank, keepRecent, readDocuments, recentKey, removeDocument, saveTemplate, templatesKey, uniqueName } from '@/lib/udf/browser-documents';
@@ -111,6 +117,7 @@ import { AI_ACTIONS, EDIT_ACTION_IDS, TRANSLATIONS, type AiAction } from '@/lib/
 import { answerToDocument, openWithDocument, takeDocument } from '@/lib/udf/document-transfer';
 import { dictionaryLink } from '@/lib/udf/links';
 import { markdownToHtml, toMarkdown } from '@/lib/udf/markdown';
+import type { Tool as SearchTool } from '@/lib/udf/tool-search';
 import { DOCUMENT_TEMPLATES, fillTemplate } from '@/lib/udf/templates';
 
 type OpenDocument = {
@@ -131,7 +138,7 @@ type OpenDocument = {
   edited?: boolean;
 };
 
-type Tool = 'drafts' | 'recent' | 'templates' | 'letterhead' | 'fill' | 'mask' | 'compare' | 'batch' | 'bulk' | 'paragraph' | 'margins' | 'shortcuts' | 'paragraphs' | 'saveParagraph' | 'exhibits' | 'spreadsheet' | 'link';
+type Tool = 'drafts' | 'recent' | 'templates' | 'letterhead' | 'fill' | 'mask' | 'compare' | 'batch' | 'bulk' | 'paragraph' | 'margins' | 'shortcuts' | 'paragraphs' | 'saveParagraph' | 'exhibits' | 'spreadsheet' | 'link' | 'share' | 'search';
 
 /** `account` varsa taslağın hesaptaki karşılığıdır; `synced` son hâlinin oraya yazıldığını gösterir. */
 type Draft = { id?: string; name: string; content: JSONContent; savedAt: string; account?: DraftIdentity & { synced: boolean } };
@@ -189,6 +196,10 @@ ${['decimal', 'lower-alpha', 'upper-alpha', 'lower-roman', 'upper-roman']
 [data-paged] .ProseMirror hr:is(:hover, .ProseMirror-selectednode)::after { opacity: 1; }
 /* Noblerai kartı açıkken üzerinde çalışılan bölüm. */
 .ProseMirror .passage-mark { background: #fde68a; }
+.ProseMirror ul[data-type="taskList"] { list-style: none; padding-left: 0; }
+.ProseMirror ul[data-type="taskList"] > li { display: flex; gap: .5rem; }
+.ProseMirror ul[data-type="taskList"] > li > label { flex: none; user-select: none; }
+.ProseMirror ul[data-type="taskList"] > li > div { flex: 1; min-width: 0; }
 .ProseMirror .doc-comment { background: #fef3c7; border-bottom: 2px solid #d97706; cursor: pointer; }
 [data-simple-page] .ProseMirror a { color: #1d4ed8; text-decoration: underline; }
 .ProseMirror p.is-editor-empty::before { content: attr(data-placeholder); float: left; height: 0; color: #64748b; pointer-events: none; }
@@ -270,6 +281,10 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
   const [comments, setComments] = useState<{ key: number; writing: boolean; active: string | null } | null>(null);
   const closeComments = useCallback(() => setComments(null), []);
   const [spelling, setSpelling] = useState(true);
+  const [dictation, setDictation] = useState(false);
+  const closeDictation = useCallback(() => setDictation(false), []);
+  const [reading, setReading] = useState(false);
+  const [headerHidden, setHeaderHidden] = useState(false);
   const exhibitRows = useRef<ExhibitRow[]>([]);
   const [caseId, setCaseId] = useState('');
   const editorRef = useRef<Editor | null>(null);
@@ -579,6 +594,8 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
   const handleReady = useCallback((editor: Editor) => {
     editorRef.current = editor;
     setComments(null);
+    setDictation(false);
+    setReading(false);
     setSpelling(true);
     contentRef.current = editor.getJSON();
   }, []);
@@ -726,12 +743,47 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
   function openAssistant(start: AiAction | null = null) {
     if (!editorRef.current?.isEditable) return;
     setComments(null);
+    setDictation(false);
     setAssistant((open) => ({ key: (open?.key ?? 0) + 1, start }));
   }
   /** `active` verilirse o yorum, verilmezse yeni yorum yazma yeri öne çıkar. */
   function openComments(writing: boolean, active: string | null = null) {
     setAssistant(null);
+    setDictation(false);
     setComments((open) => ({ key: (open?.key ?? 0) + 1, writing, active }));
+  }
+
+  function toggleDictation() {
+    if (!dictation) {
+      setAssistant(null);
+      setComments(null);
+    }
+    setDictation(!dictation);
+  }
+
+  function changeReading(next: boolean) {
+    // Belgeye yazan kartlar okuma modunda açık kalmasın.
+    if (next) {
+      setAssistant(null);
+      setDictation(false);
+    }
+    setReading(next);
+  }
+
+  async function shareFile(format: ShareFormat): Promise<File> {
+    if (format === 'udf') return buildUdfFile().file;
+    const { blob } = format === 'pdf' ? await createPdf(currentContent(), name) : await createWord(currentContent(), name);
+    return new File([blob], `${sanitizeBaseName(name)}.${format}`, { type: blob.type });
+  }
+
+  /** Üst menülerdeki ve sağ tık menüsündeki bütün araçlar. */
+  function searchableTools(): SearchTool[] {
+    const editor = editorRef.current;
+    const tools = toolsRef.current;
+    if (!editor || !tools) return [];
+    const flatten = (items: Submenu['items'], place: string): SearchTool[] =>
+      items.flatMap((item) => (!item || item === 'divider' ? [] : 'items' in item ? flatten(item.items, item.label) : [{ ...item, place }]));
+    return [...buildMenus(tools).flatMap((menu) => flatten(menu.items, menu.label)), ...(editor.isEditable ? flatten(buildContextMenu(editor), 'Sağ tık') : [])];
   }
 
   function openLink() {
@@ -774,6 +826,18 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     return () => window.removeEventListener('keydown', onKey, true);
   }, []);
 
+  useEffect(() => {
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      // Türkçe klavyede "/" Shift ile yazılır; tuşun kendisi de kabul edilir.
+      if (!event.altKey || event.ctrlKey || event.metaKey || !(event.key === '/' || event.code === 'Slash' || (event.shiftKey && event.code === 'Digit7'))) return;
+      if (window.document.querySelector('dialog[open]')) return;
+      event.preventDefault();
+      setTool('search');
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   /** macOS sağ tıkta sözcüğü kendisi seçer, Ctrl ile tıklama da seçimi bozar; menü açılırken seçim yerinde kalsın. */
   function keepSelection(event: MouseEvent<HTMLDivElement>) {
     const secondary = event.button === 2 || (MOD === '⌘' && event.button === 0 && event.ctrlKey);
@@ -800,7 +864,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     setContextMenu({ x: event.clientX, y: event.clientY });
   }
 
-  async function paste(mode: 'full' | 'plain' | 'merge' | 'markdown') {
+  async function paste(mode: PasteMode) {
     const editor = editorRef.current;
     if (!editor) return;
     try {
@@ -984,6 +1048,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
           { label: 'UDF indir', icon: Download, disabled: locked, onSelect: downloadUdf },
           { label: 'PDF indir', icon: FileText, disabled: locked, onSelect: () => void downloadPdf() },
           { label: 'Word indir', icon: FileType2, disabled: locked, onSelect: () => void downloadWord() },
+          { label: 'Paylaş...', icon: Share2, disabled: locked, onSelect: () => setTool('share') },
           { label: 'Yazdır', icon: Printer, shortcut: `${MOD}P`, disabled: locked, onSelect: () => void print() },
           { label: 'Toplu PDF', icon: Files, disabled: busy, onSelect: () => setTool('batch') },
           canSaveToCase && 'divider',
@@ -1006,6 +1071,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
       {
         label: 'Görünüm',
         items: [
+          { label: 'Okuma modu', checked: reading, disabled: signed, onSelect: () => changeReading(!reading) },
           { label: 'Ana hattı göster', checked: tools.showOutline, onSelect: () => tools.setShowOutline(!tools.showOutline) },
           { label: 'Cetveli göster', checked: tools.showRuler, onSelect: () => tools.setShowRuler(!tools.showRuler) },
           { label: 'Yorumları göster', checked: Boolean(comments), onSelect: () => (comments ? setComments(null) : openComments(false)) },
@@ -1033,7 +1099,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
           { label: 'Bağlantı...', icon: Link2, shortcut: `${MOD}K`, disabled: readOnly, onSelect: openLink },
           { label: 'Yorum', icon: MessageSquareText, shortcut: MOD === '⌘' ? '⌘⌥M' : 'Ctrl+Alt+M', disabled: readOnly, onSelect: () => openComments(true) },
           'divider',
-          { label: 'Antet, altbilgi ve sayfa numarası', icon: PanelTop, disabled: locked || signed, onSelect: () => setTool('letterhead') },
+          { label: 'Antet, altbilgi ve sayfa numarası', icon: PanelTop, disabled: locked || signed || reading, onSelect: () => setTool('letterhead') },
         ],
       },
       {
@@ -1069,7 +1135,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
           { label: 'Şablonlarım', icon: FolderOpen, disabled: locked, onSelect: () => setTool('templates') },
           { label: 'Bu belgeyi şablon yap', icon: LayoutTemplate, disabled: locked, onSelect: keepAsTemplate },
           canSaveToCase && 'divider',
-          canSaveToCase && { label: 'Davadan doldur', icon: WandSparkles, disabled: locked || signed, onSelect: () => setTool('fill') },
+          canSaveToCase && { label: 'Davadan doldur', icon: WandSparkles, disabled: locked || signed || reading, onSelect: () => setTool('fill') },
         ],
       },
       {
@@ -1078,6 +1144,8 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
           { label: 'Noblerai ile düzelt', icon: WandSparkles, shortcut: `${MOD}J`, disabled: readOnly, onSelect: () => openAssistant() },
           { label: 'Noblerai’ye sor', icon: PenTool, disabled: locked, onSelect: askNoblerai },
           'divider',
+          { label: 'Sesle yaz', icon: Mic, disabled: readOnly, onSelect: toggleDictation },
+          { label: 'Araç ara', icon: Search, shortcut: MOD === '⌘' ? '⌥/' : 'Alt+/', onSelect: () => setTool('search') },
           { label: 'Kontrol et', icon: ListChecks, disabled: locked, onSelect: review },
           { label: 'Bilgi gizle', icon: EyeOff, disabled: locked, onSelect: () => setTool('mask') },
           { label: 'Karşılaştır', icon: GitCompare, disabled: locked, onSelect: () => setTool('compare') },
@@ -1202,7 +1270,24 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
             Durdur
           </Button>
         )}
-        <Button variant="outline" disabled={locked} title="Belgeyi Noblerai sohbetine ekle" className="hidden !rounded-full min-[1360px]:inline-flex" onClick={askNoblerai}>
+        <span className="hidden items-center min-[1200px]:flex">
+          <Button variant="ghost" size="sm" aria-label="Araç ara" title={`Araç ara (${MOD === '⌘' ? '⌥' : 'Alt+'}/)`} className="!px-2" onClick={() => setTool('search')}>
+            <Search className="h-5 w-5" />
+          </Button>
+          <Button variant="ghost" size="sm" aria-label="Önceki sürüm ve belgeler" title={accountOn ? 'Taslaklar ve önceki sürümler' : 'Önceki belgeler'} disabled={busy} className="!px-2" onClick={() => setTool(accountOn ? 'drafts' : 'recent')}>
+            <History className="h-5 w-5" />
+          </Button>
+          <Button variant="ghost" size="sm" aria-label="Yorumlar" title="Yorumlar" aria-pressed={Boolean(comments)} className="!px-2" onClick={() => (comments ? setComments(null) : openComments(false))}>
+            <MessageSquareText className="h-5 w-5" />
+          </Button>
+          <Button variant="ghost" size="sm" aria-label="Paylaş" title="Paylaş" disabled={locked} className="!px-2" onClick={() => setTool('share')}>
+            <Share2 className="h-5 w-5" />
+          </Button>
+          <Button variant="ghost" size="sm" aria-label="Noblerai’ye sor" title="Belgeyi Noblerai sohbetine ekle" disabled={locked} className="hidden !px-2 min-[1360px]:inline-flex min-[1520px]:hidden" onClick={askNoblerai}>
+            <PenTool className="h-5 w-5" />
+          </Button>
+        </span>
+        <Button variant="outline" disabled={locked} title="Belgeyi Noblerai sohbetine ekle" className="hidden !rounded-full min-[1520px]:inline-flex" onClick={askNoblerai}>
           <PenTool className="h-4 w-4" />
           Noblerai’ye sor
         </Button>
@@ -1219,7 +1304,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
           <span className="max-sm:hidden">UDF indir</span>
         </Button>
         {guest && !guest.signedIn && (
-          <a href="/login?switch=1" className="hidden whitespace-nowrap px-2 text-sm font-medium text-[var(--text)] underline-offset-4 hover:underline xl:inline">
+          <a href="/login?switch=1" className="hidden whitespace-nowrap px-2 text-sm font-medium text-[var(--text)] underline-offset-4 hover:underline min-[1360px]:inline">
             Giriş yap
           </a>
         )}
@@ -1264,12 +1349,26 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
             enableLegacyEvents={false}
             layout="embedded"
             initialContent={document.content}
-            readOnly={signed || Boolean(scanStop)}
+            readOnly={signed || reading || Boolean(scanStop)}
             onParentSave={saveDraft}
             onReady={handleReady}
             onChange={handleChange}
             onPageMetaChange={handlePageMeta}
             onParagraphSettings={() => setTool('paragraph')}
+            toolbarActions={{
+              print: locked ? undefined : () => void print(),
+              paste: (mode) => void paste(mode),
+              link: openLink,
+              comment: () => openComments(true),
+              spelling,
+              toggleSpelling,
+              dictation,
+              toggleDictation,
+              reading: reading || signed,
+              setReading: signed ? undefined : changeReading,
+              headerHidden,
+              toggleHeader: () => setHeaderHidden(!headerHidden),
+            }}
             selectionActions={
               <button
                 type="button"
@@ -1285,7 +1384,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
             pageSource={(document.content as { udfSource?: UdfSource }).udfSource}
             renderSimpleHeader={(tools) => {
               toolsRef.current = tools;
-              return header(tools);
+              return headerHidden ? null : header(tools);
             }}
             notices={notes}
           />
@@ -1401,9 +1500,10 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
           name={name}
           content={currentContent()}
           close={() => setTool(null)}
-          onDone={(message) => {
+          onDone={(downloaded) => {
             setTool(null);
-            setStatus(message);
+            if (downloaded) setNotices(['Bu tarayıcı bu dosya türünü paylaşma penceresine veremiyor. Dosya indirildi, e-postanıza veya mesajınıza ekleyebilirsiniz.']);
+            else setStatus('Dosya paylaşma penceresine verildi');
           }}
         />
       )}
@@ -1420,6 +1520,19 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
       )}
       {contextMenu && editorRef.current && <ContextMenu {...contextMenu} items={buildContextMenu(editorRef.current)} close={closeContextMenu} onEscape={focusEditor} />}
       {comments && editorRef.current && <CommentsCard key={comments.key} editor={editorRef.current} writing={comments.writing} active={comments.active} close={closeComments} />}
+      {dictation && editorRef.current && <DictationCard editor={editorRef.current} close={closeDictation} />}
+      {tool === 'search' && <ToolSearchDialog tools={searchableTools()} close={() => setTool(null)} />}
+      {tool === 'share' && (
+        <ShareDialog
+          build={shareFile}
+          close={() => setTool(null)}
+          onDone={(downloaded) => {
+            setTool(null);
+            if (downloaded) setNotices(['Bu tarayıcı bu dosya türünü paylaşma penceresine veremiyor. Dosya indirildi, e-postanıza veya mesajınıza ekleyebilirsiniz.']);
+            else setStatus('Dosya paylaşma penceresine verildi');
+          }}
+        />
+      )}
       {tool === 'link' && editorRef.current && <LinkDialog editor={editorRef.current} close={() => setTool(null)} />}
       {assistant && editorRef.current && (
         <AiCard

@@ -226,6 +226,11 @@ This mode is intentionally best-effort, not strict round-trip fidelity.
 - **Hazır paragraflar** `lexlieu:udf-paragraphs:<sahip>` anahtarıyla bu tarayıcıda durur.
 - **Ekler** (`apps/web/lib/editor/exhibits.ts`): liste belgede düz metindir (`Ek-1: ad`), ayrıca saklanmaz. Tek PDF'te ekler sayfa görüntüsüdür; PDF birleştirme kütüphanesi yoktur.
 - **Excel** (`lib/udf/spreadsheet.ts`): kütüphane kullanılmaz. `.xls`, `.xlsb` ve parolalı dosya reddedilir; birleştirilmiş hücre ve renk alınmaz.
+- **Araç çubuğu ekleri**: `EditorUnified`, `toolbarActions` verilirse yazdırma, yapıştırma, yazım denetimi, bağlantı, yorum, sesle yazma, okuma modu ve menü gizleme düğmelerini gösterir. Verilmezse çubukta yalnız biçim araçları ve yakınlaştırma kalır.
+- **Onay listesi**: UDF, PDF ve Word'e `☑` ve `☐` işaretli düz satır olarak yazılır; UDF yeniden açılınca tıklanabilir kutu olmaz.
+- **Sesle yazma** (`components/tools/udf/dictation-card.tsx`, `lib/udf/dictation.ts`): tarayıcının Web Speech API'si `tr-TR` ile kullanılır. Ses tarayıcı üreticisine gidebilir, ilk kullanımda bildirilir. Firefox desteklemez.
+- **Paylaş** (`share-dialog.tsx`): dosya Web Share ile cihazın paylaşma penceresine verilir. Tarayıcı dosya türünü kabul etmezse dosya indirilir. Bağlantıyla paylaşım yoktur.
+- **Araç ara** (`lib/udf/tool-search.ts`): üst menü ve sağ tık satırlarında arar; yeni menü satırı kendiliğinden aramaya girer.
 - UDF'nin taşıdığı görülmediği için eklenmeyenler: dipnot, sütun, filigran, bağlantı, yorum, izlenen değişiklik, hücre rengi.
 - **Hak sayımı** (`lib/hukuk-ai/quota.server.ts`): üyenin günde 15 soru ve ayrıca 15 düzeltme hakkı vardır. `hai_reserve` ikisini birlikte sayar; öteki türün kullanımı sınıra eklendiği için migration gerekmez. Düzeltme satırlarında `hai_usage.reason = 'udf_edit'` yazar.
 - **Girişsiz belgeler** (`adoptVisitorDocuments`): tarayıcı kayıtları kişiye göre ayrılır. Giriş yapılınca girişsiz yazılanlar hesaba taşınır, hesabın kendi taslağının üstüne yazılmaz.

@@ -30,6 +30,7 @@ const GROUPS = (mod: string, mac: boolean) => [
       ['Geri al, yinele', `${mod}Z, ${mod}Y`],
       ['Bul ve değiştir', `${mod}F`],
       ['Yazdır', `${mod}P`],
+      ['Araç ara', mac ? '⌥/' : 'Alt+/'],
       ['Noblerai ile düzelt', `${mod}J`],
       ['Yorum yap', mac ? '⌘⌥M' : 'Ctrl+Alt+M'],
       ['Bağlantı ekle', `${mod}K`],

@@ -576,7 +576,7 @@ function mapListNode(
     const number = hierarchical
       ? `${parentNumber}${start + itemIndex}`
       : listNumber(start + itemIndex, attrs.listStyleType);
-    const checkbox = itemNode.attrs?.checked === true ? "[x] " : "[ ] ";
+    const checkbox = itemNode.attrs?.checked === true ? "☑ " : "☐ ";
     const prefix = ordered ? `${number}${suffix} ` : itemNode.type === "taskItem" ? checkbox : "• ";
     const list = native ? { list: { kind, value: start + itemIndex, attrs: listAttrs } } : {};
     const itemBlocks = asArray(itemNode.content).flatMap((child, childIndex) => {

@@ -35,8 +35,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import { createPortal } from "react-dom";
 import { LAW_DATA } from "@/lib/laws";
 import { InlineImage } from "./extensions/inline-image-extension";
-import { DocumentCanvas, type Zoom } from "./document-canvas";
-import { SimpleToolbar } from "./simple-toolbar";
+import { DocumentCanvas, ZOOM_STEPS, type Zoom } from "./document-canvas";
+import { SimpleToolbar, type ToolbarActions } from "./simple-toolbar";
 import { Pagination } from "../../lib/editor/pagination";
 import { changeSelectedCase, clearFormatting, formatBlocks, insertPlainText } from "../../lib/editor/word-tools";
 import {
@@ -344,6 +344,8 @@ export interface EditorUnifiedProps {
   renderSimpleHeader?: (tools: SimpleEditorTools) => ReactNode;
   /** Sade görünümde araç çubuğundaki "Paragraf ayarları" seçilince çağrılır. */
   onParagraphSettings?: () => void;
+  /** Sade araç çubuğuna eklenen belge araçları. */
+  toolbarActions?: ToolbarActions;
   /** Metin seçilince çıkan küçük kutunun başındaki ek düğmeler. */
   selectionActions?: ReactNode;
   /** Sade görünümde araç çubuğu ile sayfa arasındaki uyarılar. */
@@ -1607,6 +1609,7 @@ export default function EditorUnified({
   pageSource,
   renderSimpleHeader,
   onParagraphSettings,
+  toolbarActions,
   selectionActions,
   notices,
 }: EditorUnifiedProps) {
@@ -2141,7 +2144,7 @@ export default function EditorUnified({
     immediatelyRender: false,
     extensions: [
       StarterKit, TextStyle, FontSize, BlockLayout, TextDirection, OrderedListStyle, TableStyle, FontFamily.configure({ types: ["textStyle"] }), Color, Highlight.configure({ multicolor: true }),
-      Underline, Subscript, Superscript, TaskList, TaskItem.configure({ nested: true }), Table.configure({ resizable: true }), TableRow, TableHeader, TableCell, Image.configure({ allowBase64: true }), ImageLayout, InlineImage,
+      Underline, Subscript, Superscript, TaskList, TaskItem.configure({ nested: true, a11y: { checkboxLabel: (node) => `Onay kutusu: ${node.textContent || "boş madde"}` } }), Table.configure({ resizable: true }), TableRow, TableHeader, TableCell, Image.configure({ allowBase64: true }), ImageLayout, InlineImage,
       // Dilekçeye yazılan e-posta adresi kendiliğinden mavi bağlantıya dönmesin.
       LinkExtension.configure({ openOnClick: false, autolink: !simple, linkOnPaste: !simple, defaultProtocol: "https" }), TextAlign.configure({ types: ["heading", "paragraph"] }), CharacterCount,
       Typography.configure(LEGAL_TYPOGRAPHY), Placeholder.configure({ placeholder: simple ? "Metni buraya yazın, bir şablon seçin veya dosya açın." : "Belge metnini yazın veya @ ile kanun maddesi ekleyin..." }), Footnote, LawMention, DynamicField,
@@ -7559,6 +7562,10 @@ export default function EditorUnified({
           listStyle={activeOrderedListStyle}
           findOpen={isFindBarOpen}
           findBar={findBar}
+          actions={toolbarActions}
+          zoom={simpleZoom}
+          zoomSteps={ZOOM_STEPS}
+          onZoom={setSimpleZoom}
           onParagraph={onParagraphSettings}
           onListStyle={(value) => setOrderedListStyle(value as OrderedListStyleValue)}
           onIndent={(direction) => {

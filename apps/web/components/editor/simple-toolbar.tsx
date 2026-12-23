@@ -13,22 +13,32 @@ import {
   Bold,
   CaseSensitive,
   ChevronDown,
+  ChevronUp,
+  ClipboardPaste,
   Ellipsis,
+  Eye,
   Highlighter,
   ImagePlus,
   IndentDecrease,
   IndentIncrease,
   Italic,
+  Link2,
   List,
+  ListChecks,
   ListOrdered,
+  MessageSquarePlus,
+  Mic,
   Minus,
   Omega,
   Paintbrush,
+  Pencil,
   Plus,
+  Printer,
   Redo2,
   RemoveFormatting,
   Search,
   SeparatorHorizontal,
+  SpellCheck,
   Strikethrough,
   Subscript,
   Superscript,
@@ -44,10 +54,39 @@ import { activeTextStyle, applyFormat, applyTextStyle, changeSelectedCase, clear
 import { FontPanel, PanelItem, SpacingPanel, SymbolPanel, TablePanel, TextStylePanel } from "./toolbar-panels";
 
 /** Açılan paneller; araç çubuğu telefonda yana kaydığı için sayfanın üstünde çizilir. */
-type MenuId = "style" | "font" | "size" | "case" | "color" | "highlight" | "spacing" | "table" | "symbol";
-const PANEL_WIDTH: Partial<Record<MenuId, number>> = { style: 264, font: 330, size: 84, case: 236, spacing: 292 };
+type MenuId = "style" | "font" | "size" | "case" | "color" | "highlight" | "spacing" | "table" | "symbol" | "zoom" | "paste" | "mode";
+const PANEL_WIDTH: Partial<Record<MenuId, number>> = { style: 264, font: 330, size: 84, case: 236, spacing: 292, zoom: 170, paste: 290, mode: 270 };
+
+export type PasteMode = "full" | "plain" | "merge" | "markdown";
+/** Belge sayfasının verdiği, yazı biçimi dışındaki araçlar. */
+export interface ToolbarActions {
+  print?: () => void;
+  paste: (mode: PasteMode) => void;
+  link: () => void;
+  comment: () => void;
+  spelling: boolean;
+  toggleSpelling: () => void;
+  dictation: boolean;
+  toggleDictation: () => void;
+  /** Okuma modunda yanlışlıkla değişiklik yapılamaz. */
+  reading: boolean;
+  /** İmzalı belgede mod değiştirilemez. */
+  setReading?: (reading: boolean) => void;
+  headerHidden: boolean;
+  toggleHeader: () => void;
+}
+const PASTE_MODES: { id: PasteMode; label: string }[] = [
+  { id: "full", label: "Yapıştır" },
+  { id: "merge", label: "Biçimi birleştirerek yapıştır" },
+  { id: "plain", label: "Yalnız metni yapıştır" },
+  { id: "markdown", label: "Markdown’dan yapıştır" },
+];
 
 export interface SimpleToolbarProps {
+  actions?: ToolbarActions;
+  zoom: number | null;
+  zoomSteps: readonly number[];
+  onZoom: (zoom: number | null) => void;
   editor: Editor | null;
   readOnly: boolean;
   colors: readonly string[];
@@ -88,6 +127,7 @@ function ToolButton({
   active,
   disabled,
   menu,
+  desktopOnly,
   onClick,
 }: {
   icon: LucideIcon;
@@ -96,6 +136,8 @@ function ToolButton({
   disabled?: boolean;
   /** Düğme bir panel açıyorsa panelin açık olup olmadığı. */
   menu?: boolean;
+  /** Telefonda gizlenir; araç üst menülerde de vardır. */
+  desktopOnly?: boolean;
   onClick: (button: HTMLButtonElement, clicks: number) => void;
 }) {
   return (
@@ -110,7 +152,7 @@ function ToolButton({
       onMouseDown={(event) => event.preventDefault()}
       onClick={(event) => onClick(event.currentTarget, event.detail)}
       // Pasif düğmelere verilen genel kesik çerçeve, dar araç çubuğunda kalabalık yapar.
-      className={`inline-flex !h-8 !min-h-0 !min-w-[30px] shrink-0 items-center justify-center !rounded-md !border-0 !px-1 !py-1.5 text-[var(--text)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring,var(--primary))] disabled:cursor-not-allowed disabled:!bg-transparent disabled:!opacity-40 ${
+      className={`inline-flex !h-8 !min-h-0 !min-w-[30px] shrink-0 items-center justify-center !rounded-md !border-0 !px-1 !py-1.5 text-[var(--text)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring,var(--primary))] disabled:cursor-not-allowed disabled:!bg-transparent disabled:!opacity-40 ${desktopOnly ? "max-sm:!hidden" : ""} ${
         active || menu
           ? "bg-[color-mix(in_srgb,var(--ink-accent,#1a4447)_20%,var(--surface))]"
           : "bg-transparent hover:bg-[color-mix(in_srgb,var(--text)_8%,transparent)]"
@@ -224,7 +266,7 @@ function SizeInput({ size, disabled, onOpen, onCommit }: { size: number; disable
 
 /** Dilekçe yazarken gereken araçlar. UDF dosyasına geçmeyen özellikler burada yoktur. */
 export function SimpleToolbar(props: SimpleToolbarProps) {
-  const { editor, readOnly } = props;
+  const { editor, readOnly, actions } = props;
   const [menu, setMenu] = useState<{ id: MenuId; top: number; left: number; byKeyboard: boolean } | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
@@ -390,6 +432,22 @@ export function SimpleToolbar(props: SimpleToolbarProps) {
       />
     ),
     table: <TablePanel editor={editor} close={closeMenu} />,
+    zoom: [null, ...props.zoomSteps].map((step) => (
+      <PanelItem key={step ?? "fit"} checked={step === props.zoom} onClick={pick(() => props.onZoom(step))}>
+        {step ? `%${step}` : "Ekrana sığdır"}
+      </PanelItem>
+    )),
+    paste: PASTE_MODES.map((mode) => (
+      <PanelItem key={mode.id} onClick={pick(() => actions?.paste(mode.id))}>
+        {mode.label}
+      </PanelItem>
+    )),
+    mode: [false, true].map((reading) => (
+      <PanelItem key={String(reading)} checked={reading === actions?.reading} onClick={pick(() => actions?.setReading?.(reading))}>
+        {reading ? "Okuma" : "Düzenleme"}
+        <span className="block text-xs text-slate-500">{reading ? "Belge yanlışlıkla değişmez" : "Belgede değişiklik yapın"}</span>
+      </PanelItem>
+    )),
   };
 
   return (
@@ -409,6 +467,9 @@ export function SimpleToolbar(props: SimpleToolbarProps) {
         <ToolGroup>
           <ToolButton icon={Undo2} label="Geri al" disabled={disabled || !editor.can().undo()} onClick={() => run().undo().run()} />
           <ToolButton icon={Redo2} label="Yinele" disabled={disabled || !editor.can().redo()} onClick={() => run().redo().run()} />
+          {actions ? <ToolButton desktopOnly icon={Printer} label={`Yazdır (${MOD}P)`} disabled={!actions.print} onClick={() => actions.print?.()} /> : null}
+          {actions ? <ToolButton desktopOnly icon={SpellCheck} label={actions.spelling ? "Yazım denetimini kapat" : "Yazım denetimini aç"} active={actions.spelling} disabled={disabled} onClick={actions.toggleSpelling} /> : null}
+          {actions ? <ToolButton desktopOnly icon={ClipboardPaste} label="Yapıştır" menu={menu?.id === "paste"} disabled={disabled} onClick={toggleMenu("paste")} /> : null}
         </ToolGroup>
         <ToolGroup>
           <ToolButton
@@ -422,6 +483,9 @@ export function SimpleToolbar(props: SimpleToolbarProps) {
             }}
           />
           <ToolButton icon={RemoveFormatting} label={`Biçimi temizle (${IS_MAC ? "⌘\\" : "Ctrl+Boşluk"})`} disabled={disabled} onClick={() => clearFormatting(editor)} />
+          <PickerButton label="Yakınlaştırma" open={menu?.id === "zoom"} disabled={false} className="w-[4.6rem] max-sm:!hidden" onClick={toggleMenu("zoom")}>
+            {props.zoom ? `%${props.zoom}` : "Sığdır"}
+          </PickerButton>
         </ToolGroup>
         <ToolGroup>
           <PickerButton label="Metin türü" open={menu?.id === "style"} disabled={disabled} className="w-[8.4rem]" onClick={toggleMenu("style")}>
@@ -479,20 +543,26 @@ export function SimpleToolbar(props: SimpleToolbarProps) {
               ))}
             </select>
           )}
+          <ToolButton icon={ListChecks} label="Onay listesi" active={editor.isActive("taskList")} disabled={disabled} onClick={() => run().toggleTaskList().run()} />
           <ToolButton icon={IndentDecrease} label={inList ? "Maddeyi üst düzeye al" : "Girintiyi azalt"} disabled={disabled} onClick={() => props.onIndent(-1)} />
           <ToolButton icon={IndentIncrease} label={inList ? "Maddeyi alt düzeye al" : "Girintiyi artır"} disabled={disabled} onClick={() => props.onIndent(1)} />
         </ToolGroup>
         <ToolGroup last>
+          {actions ? <ToolButton icon={Link2} label={`Bağlantı (${MOD}K)`} active={editor.isActive("link")} disabled={disabled} onClick={actions.link} /> : null}
+          {actions ? <ToolButton icon={MessageSquarePlus} label={`Yorum yap (${IS_MAC ? "⌘⌥M" : "Ctrl+Alt+M"})`} disabled={disabled} onClick={actions.comment} /> : null}
           <ToolButton icon={Table2} label="Tablo" menu={menu?.id === "table"} disabled={disabled} onClick={toggleMenu("table")} />
           <ToolButton icon={ImagePlus} label="Görsel ekle" disabled={disabled} onClick={props.onImage} />
           <ToolButton icon={Omega} label="Simge ekle" menu={menu?.id === "symbol"} disabled={disabled} onClick={toggleMenu("symbol")} />
           <ToolButton icon={SeparatorHorizontal} label="Yeni sayfaya geç" disabled={disabled} onClick={props.onPageBreak} />
           <ToolButton icon={Search} label="Bul ve değiştir" active={props.findOpen} onClick={props.onFind} />
+          {actions ? <ToolButton icon={Mic} label="Sesle yaz" active={actions.dictation} disabled={disabled} onClick={actions.toggleDictation} /> : null}
         </ToolGroup>
       </div>
       {overflowing ? (
         <ToolButton icon={Ellipsis} label={expanded ? "Diğer araçları gizle" : "Diğer araçlar"} active={expanded} onClick={() => setExpanded((open) => !open)} />
       ) : null}
+      {actions?.setReading ? <ToolButton desktopOnly={!actions.reading} icon={actions.reading ? Eye : Pencil} label={actions.reading ? "Okuma modu" : "Düzenleme modu"} menu={menu?.id === "mode"} onClick={toggleMenu("mode")} /> : null}
+      {actions ? <ToolButton icon={actions.headerHidden ? ChevronDown : ChevronUp} label={actions.headerHidden ? "Menüleri göster" : "Menüleri gizle"} onClick={actions.toggleHeader} /> : null}
       </div>
       {painter ? <style>{"[data-simple-page] .ProseMirror { cursor: copy; }"}</style> : null}
       {props.findBar}
