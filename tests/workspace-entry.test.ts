@@ -38,7 +38,7 @@ it.each([
   '/dashboard/clients',
   '/dashboard/cases',
   '/dashboard/tasks',
-  '/editor',
+  '/tools/udf',
 ])('limits %s to local records when signed out', async (path) =>
   expect((await get(path)).headers.get('x-middleware-request-x-lexlieu-local')).toBe('anonymous'),
 );

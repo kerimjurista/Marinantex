@@ -28,7 +28,6 @@ export const NAV_GROUPS = [
       { href: '/dashboard/tasks', label: 'Görevler', icon: CheckSquare },
       { href: '/dashboard/clients', label: 'Müvekkiller', icon: Users },
       { href: '/dashboard/time-billing', label: 'Zaman ve Tahsilat', icon: Wallet },
-      { href: '/editor', label: 'Belgeler', icon: FileText },
       { href: '/office?tab=notifications', label: 'Ofisim', icon: Building2 },
       { href: '/dashboard/news', label: 'Haberler', icon: Newspaper },
       { href: '/tools/hukuk-ai', label: 'Noblerai', icon: PenTool },

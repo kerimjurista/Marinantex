@@ -29,10 +29,9 @@ const DIRECT_ROUTES = new Set<string>([
   '/social',
   '/dashboard/lounge',
   '/lounge',
-  '/editor',
 ]);
 
-const ROUTE_PREFIXES = [/^\/dashboard\/cases\/[^/]+$/, /^\/dashboard\/clients\/[^/]+$/, /^\/messages\/[^/]+$/, /^\/editor\/[^/]+$/];
+const ROUTE_PREFIXES = [/^\/dashboard\/cases\/[^/]+$/, /^\/dashboard\/clients\/[^/]+$/, /^\/messages\/[^/]+$/];
 
 function normalizeRoute(inputRoute: string) {
   if (!inputRoute || !inputRoute.startsWith('/')) {

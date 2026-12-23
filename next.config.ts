@@ -18,11 +18,16 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   compress: true,
   async redirects() {
-    return ['noblerai', 'senecea', 'senecea1', 'hukuk-ai-gecici'].map((slug) => ({
-      source: '/tools/' + slug,
-      destination: '/tools/hukuk-ai',
-      permanent: true,
-    }));
+    return [
+      ...['noblerai', 'senecea', 'senecea1', 'hukuk-ai-gecici'].map((slug) => ({
+        source: '/tools/' + slug,
+        destination: '/tools/hukuk-ai',
+        permanent: true,
+      })),
+      // Eski belge editörü kaldırıldı; belgeleri UDF Editörü'nün giriş ekranında durur.
+      ...['/editor', '/editor-copy', '/editor%20copy'].map((source) => ({ source, destination: '/tools/udf', permanent: false })),
+      { source: '/editor/:id', destination: '/tools/udf?eski=:id', permanent: false },
+    ];
   },
   async headers() {
     return [
@@ -38,7 +43,7 @@ const nextConfig: NextConfig = {
           },
         ],
       },
-      ...['tour', 'brand', 'fonts', 'hukuk-ai'].map((prefix) => ({
+      ...['tour', 'brand', 'fonts', 'hukuk-ai', 'yazim'].map((prefix) => ({
         source: '/' + prefix + '/:path*',
         headers: [
           {
