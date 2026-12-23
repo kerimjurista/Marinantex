@@ -2,6 +2,18 @@
 import { useState, useEffect } from 'react';
 import { usePathname } from 'next/navigation';
 import { choice, decide } from '@/lib/browser-preferences';
+/** Giriş ve üyelik ekranında yalnız gerekli üç bağlantı durur; kalanı ana sayfada ve /bilgi sayfasındadır. */
+function AuthPrivacyLinks() {
+  return (
+    <nav aria-label="Hukuki bilgiler" className="auth-legal">
+      <a href="/bilgi#kvkk">KVKK Aydınlatma Metni</a>
+      <a href="/bilgi#gizlilik">Gizlilik Politikası</a>
+      <button type="button" onClick={() => window.dispatchEvent(new Event('lexlieu-settings'))}>
+        Çerez Tercihleri
+      </button>
+    </nav>
+  );
+}
 export function PrivacyLinks() {
   return (
     <nav
@@ -54,7 +66,8 @@ export function PrivacyControls() {
   }
   return (
     <>
-      {['/login', '/signup', '/dashboard/settings'].includes(path) && <PrivacyLinks />}
+      {['/login', '/signup'].includes(path) && <AuthPrivacyLinks />}
+      {path === '/dashboard/settings' && <PrivacyLinks />}
       {open && (
         <section
           aria-label="Çerez tercihleri"

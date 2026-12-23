@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 const sitekey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim();
 type Widget = {
@@ -107,3 +107,47 @@ export function BotCheck({
   );
 }
 export const needsCheck = Boolean(sitekey);
+
+/**
+ * Güvenlik kontrolü bitmeden basılan düğme sessiz kalmaz: istek bekletilir, kontrol bitince aynı form gönderilir.
+ * Kontrolün kendisi sunucuda yapılmaya devam eder.
+ */
+export function useBotGate() {
+  const form = useRef<HTMLFormElement>(null);
+  const [proof, setProof] = useState('');
+  const [waiting, setWaiting] = useState(false);
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    if (!waiting) return;
+    if (proof) {
+      setWaiting(false);
+      form.current?.requestSubmit();
+      return;
+    }
+    const timer = setTimeout(() => setLate(true), 15000);
+    return () => {
+      clearTimeout(timer);
+      setLate(false);
+    };
+  }, [waiting, proof]);
+  return {
+    form,
+    proof,
+    setProof,
+    waiting,
+    /** Kontrol bitmediyse gönderimi durdurur ve bekletir. */
+    hold(event: FormEvent) {
+      if (!needsCheck || proof) return false;
+      event.preventDefault();
+      setWaiting(true);
+      return true;
+    },
+    /** Bekleyen form değiştirilirse kendiliğinden gönderilmez. */
+    cancel: () => setWaiting(false),
+    message: late ? (
+      <p role="alert" className="field-error text-sm">
+        Güvenlik kontrolü tamamlanamadı. Sayfayı yenileyin veya Google ile devam edin.
+      </p>
+    ) : null,
+  };
+}

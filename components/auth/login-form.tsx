@@ -1,5 +1,5 @@
 'use client';
-import { BotCheck, needsCheck } from './bot-check';
+import { BotCheck, useBotGate } from './bot-check';
 
 import { useActionState, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -14,6 +14,8 @@ import type { ActionResult } from '@/types';
 
 interface LoginFormProps {
   nextPath?: string;
+  email: string;
+  onEmail: (value: string) => void;
 }
 
 const initialState: ActionResult<{ redirectTo: string }> = {
@@ -40,13 +42,12 @@ async function bridgeApiSession(input: { email: string; password: string }): Pro
   });
 }
 
-export function LoginForm({ nextPath }: LoginFormProps) {
-  const [proof,setProof] = useState('');
+export function LoginForm({ nextPath, email: emailValue, onEmail }: LoginFormProps) {
+  const gate = useBotGate();
   const router = useRouter();
   const [state, formAction, isPending] = useActionState(loginAction, initialState);
   const submittedCredentialsRef = useRef<{ email: string; password: string } | null>(null);
   const redirectedRef = useRef(false);
-  const [emailValue, setEmailValue] = useState('');
   const [passwordValue, setPasswordValue] = useState('');
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
   const [capsLockOn, setCapsLockOn] = useState(false);
@@ -94,9 +95,11 @@ export function LoginForm({ nextPath }: LoginFormProps) {
 
   return (
     <form
+      ref={gate.form}
       action={formAction}
       noValidate
-      className="space-y-3"
+      className="grid gap-4"
+      onChange={gate.cancel}
       onSubmit={(event) => {
         const formData = new FormData(event.currentTarget);
         const email = String(formData.get('email') ?? '').trim();
@@ -110,30 +113,33 @@ export function LoginForm({ nextPath }: LoginFormProps) {
           event.preventDefault();
           return;
         }
+        if (gate.hold(event)) return;
         submittedCredentialsRef.current = { email, password };
       }}
     >
-      <Input
-        name="email"
-        {...field('email')}
-        type="email"
-        aria-label="E-posta"
-        autoComplete="username"
-        placeholder="E-posta"
-        value={emailValue}
-        onChange={(event) => setEmailValue(event.target.value)}
-        required
-      />
-      {problems.message('email')}
-      <div className="space-y-2">
+      <div>
+        <label htmlFor="login-email" className="mb-1.5 block text-sm font-semibold">E-posta</label>
+        <Input
+          id="login-email"
+          name="email"
+          {...field('email')}
+          type="email"
+          autoComplete="username"
+          value={emailValue}
+          onChange={(event) => onEmail(event.target.value)}
+          required
+        />
+        {problems.message('email')}
+      </div>
+      <div className="relative">
+        <label htmlFor="login-password" className="mb-1.5 block text-sm font-semibold">Şifre</label>
         <div className="relative">
           <Input
             name="password"
             {...field('password')}
-            aria-label="Şifre"
+            id="login-password"
             autoComplete="current-password"
             type={isPasswordVisible ? 'text' : 'password'}
-            placeholder="Şifre"
             required
             minLength={1}
             className="pr-24"
@@ -149,18 +155,19 @@ export function LoginForm({ nextPath }: LoginFormProps) {
           <button
             type="button"
             onClick={() => setIsPasswordVisible((prev) => !prev)}
-            className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md px-2 py-1 text-xs font-semibold text-[var(--main-muted,var(--secondary))] transition-colors hover:bg-[color-mix(in_srgb,var(--main-surface-2,var(--surface)),var(--primary)_8%)] hover:text-[var(--main-text,var(--text))]"
+            aria-pressed={isPasswordVisible}
+            aria-label="Şifreyi göster"
+            className="absolute inset-y-1 right-1 rounded-md px-3 text-sm font-semibold hover:underline"
           >
             {isPasswordVisible ? 'Gizle' : 'Göster'}
           </button>
         </div>
         {problems.message('password')}
         {capsLockOn ? (
-          <p className="text-xs text-[var(--warning)]">Caps Lock açık olabilir, şifrenizi kontrol edin.</p>
+          <p className="mt-1 text-sm text-[var(--warning)]">Caps Lock açık olabilir, şifrenizi kontrol edin.</p>
         ) : null}
-      </div>
-      <div className="flex justify-end">
-        <Link href={forgotPasswordHref} className="text-xs font-medium text-[var(--primary)] hover:underline">
+        {/* Etiketle aynı satırda görünür; klavyede şifreden sonra gelir. */}
+        <Link href={forgotPasswordHref} className="absolute right-0 top-0 text-sm underline underline-offset-4">
           Şifremi unuttum
         </Link>
       </div>
@@ -171,9 +178,10 @@ export function LoginForm({ nextPath }: LoginFormProps) {
           {state.error}
         </p>
       ) : null}
-      <BotCheck action="login" cycle={state} onToken={setProof} />
-      <Button type="submit" className="auth-cta w-full" disabled={isPending || (needsCheck && !proof)}>
-        {isPending ? 'Giriş yapılıyor...' : 'Giriş Yap'}
+      <BotCheck action="login" cycle={state} onToken={gate.setProof} />
+      {gate.message}
+      <Button type="submit" className="auth-cta w-full" disabled={isPending || gate.waiting}>
+        {isPending ? 'Giriş yapılıyor…' : gate.waiting ? 'Güvenlik kontrolü yapılıyor…' : 'Giriş Yap'}
       </Button>
     </form>
   );

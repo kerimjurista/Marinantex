@@ -38,7 +38,6 @@ export default async function OnboardingPage({ searchParams }: OnboardingPagePro
 
   return (
     <AuthCinematicShell
-      scene="neutral"
       title="Profilinizi Tamamlayın"
       description="Hesabınızı kullanabilmek için birkaç temel bilgiye ihtiyacımız var. Bu adımı tamamladığınızda çalışma alanınız açılır."
       highlights={['Ad-soyad, telefon ve rol bilgisi', 'Rolünüze göre otomatik yönlendirme', 'Profil ayarlarından sonradan güncelleme']}
