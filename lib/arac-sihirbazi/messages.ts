@@ -37,6 +37,7 @@ export const messages = {
       duzenle: 'Düzenle',
       pdfe: 'PDF’e dönüştür',
       pdften: 'PDF’ten dönüştür',
+      belge: 'Word ve UDF arasında dönüştür',
       isaretle: 'İşaretle',
       optimize: 'Optimize et',
     },
@@ -116,6 +117,16 @@ export const messages = {
       name: 'PDF → JPG / Görsel',
       description: 'PDF sayfalarını PNG veya JPG görsele dönüştürür.',
       synonyms: ['görsel', 'resim', 'jpg', 'png', 'image', 'pdf to jpg'],
+    },
+    'word-udf': {
+      name: 'Word → UDF',
+      description: 'Word belgesini (.docx) UYAP Doküman Editörü dosyasına (.udf) dönüştürür.',
+      synonyms: ['word', 'docx', 'udf', 'uyap', 'dilekçe', 'dönüştür', 'word to udf'],
+    },
+    'udf-word': {
+      name: 'UDF → Word',
+      description: 'UYAP Doküman Editörü dosyasını (.udf) Word belgesine (.docx) dönüştürür.',
+      synonyms: ['udf', 'uyap', 'word', 'docx', 'dilekçe', 'dönüştür', 'udf to word'],
     },
     filigran: {
       name: 'Filigran',
@@ -493,7 +504,7 @@ export const messages = {
       fonts: 'Belgedeki bazı yazı tipleri elimizde yok; en yakın benzeri kullanıldı. Satır ve sayfa sonları değişebilir.',
       revisions: 'Belgede izlenen değişiklikler var: eklenenler yazıldı, silinenler yazılmadı.',
       udfText: 'UDF dosyasının bazı bölümleri okunamadı ve atlandı. Önizlemeyi aslıyla karşılaştırın.',
-      udfSigned: 'UDF dosyasındaki elektronik imza PDF’e geçmez. İmzalı asıl dosyayı saklayın.',
+      udfSigned: 'UDF dosyasındaki elektronik imza dönüştürülen belgeye geçmez. İmzalı asıl dosyayı saklayın.',
       excelFormulas: 'Bazı formüllerin sonucu dosyada kayıtlı değil; o hücreler boş kaldı. Dosyayı Excel’de açıp kaydettikten sonra yeniden deneyin.',
       excelImages: 'Görseller, sayfadaki tablonun altına alındı.',
       excelColors: 'Koşullu biçimlendirme ve hazır tablo stilleri uygulanmadı; renkler Excel’dekinden farklı olabilir.',
@@ -504,9 +515,12 @@ export const messages = {
       pdfBackground: 'Sayfanın arkasını kaplayan görsel alınmadı; üstündeki yazı alındı.',
       pdfColumns: 'Çok sütunlu sayfalar, okuma sırasıyla tek sütun olarak dizildi.',
       udfPage: 'UDF yalnızca A4 sayfayı ve belge başına tek yönü destekler; farklı boyuttaki sayfalar buna uyduruldu.',
-      udfLook: 'Paragraf çerçeveleri ve arka plan renkleri UDF’te bulunmadığı için alınmadı.',
+      udfLook: 'Paragraf çerçeveleri ve arka plan renkleri UDF’de bulunmadığı için alınmadı.',
       udfTables: 'UDF tablolarında birleşik hücre ve hücre rengi yoktur; yazılar korunur, birleşik hücreler ayrı hücre olarak yazılır.',
-      udfHeaders: 'UDF’te belge başına tek üst ve alt bilgi olur; ilk bölümünkü kullanıldı.',
+      udfHeaders: 'UDF’de belge başına tek üst ve alt bilgi olur; belgedeki ilk üst ve alt bilgi kullanıldı.',
+      udfFirst: 'İlk sayfanın ayrı üst ya da alt bilgisi UDF’e aktarılamadı; bütün sayfalarda aynısı kullanıldı.',
+      udfPageTotal: 'UYAP Doküman Editörü sayfa numarasını gösterir, toplam sayfa sayısını göstermeyebilir (“1 / 5” yerine “1”).',
+      udfNested: 'İç içe tablolarda içteki tablo, satır satır yazıya çevrildi.',
       evenHeaders: 'Tek ve çift sayfalar için ayrı üst/alt bilgi var; hepsinde tek sayfalarınki kullanıldı.',
     },
     wordToPdf: {
@@ -528,6 +542,18 @@ export const messages = {
       kept: 'Yazı biçimleri, hizalama, tablolar, görseller, üst/alt bilgiler ve sayfa numaraları korunur.',
       check: 'Satır ve sayfa sonları UYAP Doküman Editörü’ndekinden biraz farklı olabilir. Mahkemeye sunmadan önce sayfaları kontrol edin.',
       outputName: 'UDF’den PDF',
+    },
+    wordToUdf: {
+      heading: 'Belgeniz UDF’e böyle dönüşecek',
+      kept: 'Yazı biçimleri, hizalama, tablolar, görseller, üst/alt bilgiler ve sayfa numaraları aktarılır. Otomatik madde numaraları düz yazıya çevrilir.',
+      check: 'UYAP’a yüklemeden önce belgeyi UYAP Doküman Editörü’nde açıp aslıyla karşılaştırın.',
+      outputName: 'Word’den UDF',
+    },
+    udfToWord: {
+      heading: 'Belgeniz Word’e böyle dönüşecek',
+      kept: 'Yazı biçimleri, hizalama, tablolar, görseller, üst/alt bilgiler ve sayfa numaraları aktarılır. Otomatik madde numaraları düz yazıya çevrilir.',
+      check: 'Satır ve sayfa sonları UYAP Doküman Editörü’ndekinden biraz farklı olabilir. Belgeyi Word’de açıp aslıyla karşılaştırın.',
+      outputName: 'UDF’den Word',
     },
     fromPdf: {
       word: {

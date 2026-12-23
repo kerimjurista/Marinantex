@@ -10,9 +10,9 @@ import { toolModules } from '@/lib/arac-sihirbazi/tools';
 import { knownPage } from '@/lib/page-routes';
 
 describe('araç kaydı (registry)', () => {
-  it('katalogdaki 23 araç, benzersiz slug, geçerli kategori; aktif olanların modülü var', () => {
-    expect(TOOLS).toHaveLength(23);
-    expect(new Set(TOOLS.map((tool) => tool.slug)).size).toBe(23);
+  it('katalogdaki 25 araç, benzersiz slug, geçerli kategori; aktif olanların modülü var', () => {
+    expect(TOOLS).toHaveLength(25);
+    expect(new Set(TOOLS.map((tool) => tool.slug)).size).toBe(25);
     for (const tool of TOOLS) {
       expect(CATEGORY_ORDER).toContain(tool.category);
       expect(tool.name.length).toBeGreaterThan(0);
@@ -37,6 +37,8 @@ describe('araç kaydı (registry)', () => {
       'pdf-udf',
       'pdf-gorsel',
       'metin-cikar',
+      'word-udf',
+      'udf-word',
       'filigran',
       'sayfa-numarasi',
       'metin-ekle',
@@ -68,12 +70,12 @@ describe('araç kaydı (registry)', () => {
     expect(searchTools('docx')[0].slug).toBe('word-pdf');
     expect(searchTools('jpg')[0].slug).toBe('gorsel-pdf');
     // Karşılıklı dönüşüm: arayınca iki yön de çıkar, eski ad da bulunur.
-    for (const [query, both] of [['udf', ['udf-pdf', 'pdf-udf']], ['excel', ['excel-pdf', 'pdf-excel']], ['word', ['word-pdf', 'pdf-word']], ['jpg', ['gorsel-pdf', 'pdf-gorsel']], ['metin', ['metin-pdf', 'metin-cikar']]] as const) expect(searchTools(query).map((tool) => tool.slug)).toEqual(expect.arrayContaining([...both]));
+    for (const [query, both] of [['udf', ['udf-pdf', 'pdf-udf', 'word-udf', 'udf-word']], ['excel', ['excel-pdf', 'pdf-excel']], ['word', ['word-pdf', 'pdf-word', 'word-udf', 'udf-word']], ['jpg', ['gorsel-pdf', 'pdf-gorsel']], ['metin', ['metin-pdf', 'metin-cikar']]] as const) expect(searchTools(query).map((tool) => tool.slug)).toEqual(expect.arrayContaining([...both]));
     expect(searchTools('metin çıkar')[0].slug).toBe('metin-cikar');
     expect(searchTools('txt').map((tool) => tool.slug)).toContain('metin-pdf');
     expect(searchTools('kalem')[0].slug).toBe('pdf-duzenle');
     expect(searchTools('qwerty')).toEqual([]);
-    expect(searchTools('  ')).toHaveLength(23);
+    expect(searchTools('  ')).toHaveLength(25);
   });
 });
 

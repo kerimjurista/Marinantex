@@ -12,7 +12,7 @@ import {
   type TabStop,
   type TextStyle,
 } from './flow';
-import { flowToPdf, type DocumentOutput, type FlowImage } from './flow-document';
+import { flowToPdf, type DocumentOutput, type FlowDocument, type FlowImage } from './flow-document';
 import { matchFamily } from './font-families';
 import { assertInputLimits } from './limits';
 import { letters, roman } from './numerals';
@@ -810,6 +810,12 @@ export async function inspectWord(bytes: Uint8Array): Promise<{ ok: true }> {
   assertInputLimits([bytes]);
   await openDocx(bytes);
   return { ok: true };
+}
+
+/** Ortak belgeye çevirir. */
+export async function readDocx(bytes: Uint8Array): Promise<{ flow: FlowDocument; notes: Set<string> }> {
+  const reader = new DocxReader(await openDocx(bytes));
+  return { flow: { sections: await reader.read(), images: reader.images }, notes: reader.notes };
 }
 
 export async function docxToPdf(input: Uint8Array, options: Record<string, never>, ctx: EngineContext): Promise<DocumentOutput> {

@@ -1,4 +1,4 @@
-import { pdfToDocx, pdfToUdf, pdfToXlsx } from '../engine/convert';
+import { docxToUdf, pdfToDocx, pdfToUdf, pdfToXlsx, udfToDocx } from '../engine/convert';
 import { docxToPdf, inspectWord } from '../engine/docx';
 import { editPdf, isolatePage, readPageLines } from '../engine/editor';
 import { imagesToPdf, inspectImage } from '../engine/images';
@@ -49,6 +49,8 @@ export const engineOps = {
   pdfToDocx,
   pdfToXlsx,
   pdfToUdf,
+  docxToUdf,
+  udfToDocx,
   renderPages,
   readPageLines,
   isolatePage,

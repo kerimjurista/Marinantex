@@ -158,6 +158,7 @@ Kabul testi: `İstanbul'da şuğlı öğe ÇARPİŞTI — IıİiĞŞçöü` çı
 | Excel → PDF (`excel-pdf`) | .xlsx dosyasını PDF yapar | Grafik ve koşullu biçimlendirme alınmaz |
 | UDF → PDF (`udf-pdf`) | UYAP dosyasını PDF yapar | E-imza PDF'e geçmez |
 | PDF → Word (`pdf-word`), PDF → UDF (`pdf-udf`) | PDF'i düzenlenebilir belgeye çevirir | Düzen, yazının yerinden çıkarılır; kullanıcı aslıyla karşılaştırmalıdır |
+| Word → UDF (`word-udf`), UDF → Word (`udf-word`) | İki belge biçimini PDF'e uğramadan çevirir | Otomatik madde numaraları düz yazı olur; UDF'te birleşik hücre ve hücre rengi yoktur; e-imza geçmez |
 | PDF → Excel (`pdf-excel`) | Tabloları Excel'e aktarır | OCR yok |
 
 Bu kararla aşağıdaki ilk iki kapsam dışı maddesi geçersizdir. Dönüştürme yine tarayıcıda yapılır, sunucuya dosya gitmez.
