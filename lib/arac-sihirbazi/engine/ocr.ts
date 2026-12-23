@@ -6,10 +6,21 @@ export interface OcrResult {
   text: string;
   /** 0–100 arası okuma güveni. */
   confidence: number;
+  /** Satırların sözcükleri ve görseldeki yerleri (piksel); motor vermiyorsa yoktur. */
+  lines?: OcrWord[][];
+}
+
+export interface OcrWord {
+  text: string;
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
 }
 
 export interface OcrSession {
-  recognize(image: Uint8Array): Promise<OcrResult>;
+  /** layout: sözcüklerin yerleri de istenir. */
+  recognize(image: Uint8Array, layout?: boolean): Promise<OcrResult>;
   close(): Promise<void>;
 }
 

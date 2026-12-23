@@ -17,7 +17,7 @@ const pages = (count: number) => `${count} sayfa`;
 export const messages = {
   meta: {
     title: 'Araç Sihirbazı | Lexlieu',
-    description: 'PDF dosyalarınızı tarayıcınızda birleştirin, bölün ve düzenleyin.',
+    description: 'PDF dosyalarınızı tarayıcınızda birleştirin, bölün, düzenleyin; Word, Excel ve UDF ile karşılıklı dönüştürün.',
   },
   page: {
     title: ARAC_SIHIRBAZI_NAV_LABEL,
@@ -26,7 +26,7 @@ export const messages = {
     toolTitle: (name: string) => `${name} | ${ARAC_SIHIRBAZI_NAV_LABEL} | Lexlieu`,
   },
   grid: {
-    intro: 'PDF dosyalarınızı birleştirin, bölün, düzenleyin. Her işlem tarayıcınızda yapılır.',
+    intro: 'PDF dosyalarınızı birleştirin, bölün, düzenleyin; Word, Excel ve UDF ile karşılıklı dönüştürün. Her işlem tarayıcınızda yapılır.',
     searchLabel: 'Araç ara',
     searchPlaceholder: 'Araç ara: böl, birleştir, filigran…',
     resultCount: (count: number) => (count === 0 ? 'Araç bulunamadı.' : `${count} araç listeleniyor.`),
@@ -35,7 +35,8 @@ export const messages = {
     soon: 'Yakında',
     categories: {
       duzenle: 'Düzenle',
-      donustur: 'Dönüştür',
+      pdfe: 'PDF’e dönüştür',
+      pdften: 'PDF’ten dönüştür',
       isaretle: 'İşaretle',
       optimize: 'Optimize et',
     },
@@ -76,6 +77,16 @@ export const messages = {
       description: 'Word belgesini (.docx) PDF’e dönüştürür.',
       synonyms: ['word', 'docx', 'doc', 'office', 'dönüştür', 'docx to pdf'],
     },
+    'excel-pdf': {
+      name: 'Excel → PDF',
+      description: 'Excel çalışma kitabını (.xlsx) PDF’e dönüştürür.',
+      synonyms: ['excel', 'xlsx', 'xls', 'tablo', 'hesap', 'office', 'dönüştür', 'excel to pdf'],
+    },
+    'udf-pdf': {
+      name: 'UDF → PDF',
+      description: 'UYAP Doküman Editörü dosyasını (.udf) PDF’e dönüştürür.',
+      synonyms: ['udf', 'uyap', 'dilekçe', 'dönüştür', 'udf to pdf'],
+    },
     'gorsel-pdf': {
       name: 'JPG / Görsel → PDF',
       description: 'JPG, PNG ve WebP görselleri tek PDF’te toplar.',
@@ -86,10 +97,25 @@ export const messages = {
       description: 'Yazdığınız metni ya da .txt dosyasını PDF’e dönüştürür.',
       synonyms: ['metin', 'yazı', 'txt', 'text', 'yapıştır', 'not defteri', 'text to pdf'],
     },
+    'pdf-word': {
+      name: 'PDF → Word',
+      description: 'PDF’i düzenlenebilir Word belgesine (.docx) dönüştürür.',
+      synonyms: ['word', 'docx', 'office', 'düzenlenebilir', 'dönüştür', 'pdf to word'],
+    },
+    'pdf-excel': {
+      name: 'PDF → Excel',
+      description: 'PDF’teki tabloları Excel’e (.xlsx) aktarır.',
+      synonyms: ['excel', 'xlsx', 'tablo', 'hesap', 'office', 'dönüştür', 'pdf to excel'],
+    },
+    'pdf-udf': {
+      name: 'PDF → UDF',
+      description: 'PDF’i UYAP Doküman Editörü dosyasına (.udf) dönüştürür.',
+      synonyms: ['udf', 'uyap', 'dilekçe', 'dönüştür', 'pdf to udf'],
+    },
     'pdf-gorsel': {
-      name: 'PDF → Görsel',
+      name: 'PDF → JPG / Görsel',
       description: 'PDF sayfalarını PNG veya JPG görsele dönüştürür.',
-      synonyms: ['görsel', 'resim', 'jpg', 'png', 'image'],
+      synonyms: ['görsel', 'resim', 'jpg', 'png', 'image', 'pdf to jpg'],
     },
     filigran: {
       name: 'Filigran',
@@ -122,9 +148,9 @@ export const messages = {
       synonyms: ['bilgi', 'metadata', 'yazar', 'başlık', 'üst veri'],
     },
     'metin-cikar': {
-      name: 'Metin Çıkar',
+      name: 'PDF → Metin',
       description: 'PDF’teki metni düz metin olarak alır.',
-      synonyms: ['metin', 'yazı', 'txt', 'kopyala', 'text'],
+      synonyms: ['metin çıkar', 'yazı', 'txt', 'kopyala', 'text', 'ocr', 'taranmış', 'pdf to text'],
     },
     'parola-kaldir': {
       name: 'Parola Kaldır',
@@ -144,6 +170,8 @@ export const messages = {
       dropTitleOther: {
         image: 'Görselleri buraya sürükleyin',
         word: 'Word dosyasını (.docx) buraya sürükleyin',
+        excel: 'Excel dosyasını (.xlsx) buraya sürükleyin',
+        udf: 'UDF dosyasını (.udf) buraya sürükleyin',
         text: 'Metin dosyasını (.txt) buraya sürükleyin',
       },
       paste: {
@@ -261,7 +289,7 @@ export const messages = {
       savedHint: 'Dosyanın “Belgeler” sekmesinde bulabilirsiniz.',
       open: 'Dosyayı aç',
       blocked: {
-        type: 'Bu çıktı türü Belgeler’e kaydedilemez; indirerek kullanabilirsiniz. PDF, JPG ve PNG kaydedilebilir.',
+        type: 'Bu çıktı türü Belgeler’e kaydedilemez; indirerek kullanabilirsiniz. PDF, Word, Excel, UDF, JPG ve PNG kaydedilebilir.',
         size: 'Belgeler’e en fazla 20 MB dosya kaydedilebilir. Dosyayı indirebilir ya da önce sıkıştırabilirsiniz.',
       },
     },
@@ -455,7 +483,7 @@ export const messages = {
     },
     documentNotes: {
       missingGlyphs: 'Bazı karakterler yazı tiplerinde yok; yerlerine □ basıldı. Önizlemeyi kontrol edin.',
-      images: 'Bazı görseller açılamadı ve atlandı (EMF, WMF gibi biçimler). Word’de JPG ya da PNG olarak yeniden ekleyebilirsiniz.',
+      images: 'Bazı görseller açılamadı ve atlandı (EMF, WMF gibi biçimler). Belgeye JPG ya da PNG olarak yeniden ekleyebilirsiniz.',
       floating: 'Serbest yerleştirilmiş görseller, bağlı oldukları paragrafın içine alındı.',
       textBoxes: 'Metin kutularındaki yazılar, bağlı oldukları paragrafın altına yazıldı.',
       notes: 'Dipnotlar sayfa altında değil, belgenin sonunda listelendi.',
@@ -464,6 +492,21 @@ export const messages = {
       equations: 'Denklemler düz yazıya çevrildi; önizlemede kontrol edin.',
       fonts: 'Belgedeki bazı yazı tipleri elimizde yok; en yakın benzeri kullanıldı. Satır ve sayfa sonları değişebilir.',
       revisions: 'Belgede izlenen değişiklikler var: eklenenler yazıldı, silinenler yazılmadı.',
+      udfText: 'UDF dosyasının bazı bölümleri okunamadı ve atlandı. Önizlemeyi aslıyla karşılaştırın.',
+      udfSigned: 'UDF dosyasındaki elektronik imza PDF’e geçmez. İmzalı asıl dosyayı saklayın.',
+      excelFormulas: 'Bazı formüllerin sonucu dosyada kayıtlı değil; o hücreler boş kaldı. Dosyayı Excel’de açıp kaydettikten sonra yeniden deneyin.',
+      excelImages: 'Görseller, sayfadaki tablonun altına alındı.',
+      excelColors: 'Koşullu biçimlendirme ve hazır tablo stilleri uygulanmadı; renkler Excel’dekinden farklı olabilir.',
+      excelHidden: 'Gizli sayfa, satır ve sütunlar PDF’e alınmadı.',
+      excelSplit: 'Sayfaya sığmayan geniş tablo, sütunlarına göre birden fazla sayfaya bölündü.',
+      pdfRotated: 'Eğik ya da dikey yazılar (filigran gibi) alınmadı.',
+      pdfDrawings: 'Yazıyla iç içe geçmiş çizimler (ok, daire, şema gibi) alınmadı.',
+      pdfBackground: 'Sayfanın arkasını kaplayan görsel alınmadı; üstündeki yazı alındı.',
+      pdfColumns: 'Çok sütunlu sayfalar, okuma sırasıyla tek sütun olarak dizildi.',
+      udfPage: 'UDF yalnızca A4 sayfayı ve belge başına tek yönü destekler; farklı boyuttaki sayfalar buna uyduruldu.',
+      udfLook: 'Paragraf çerçeveleri ve arka plan renkleri UDF’te bulunmadığı için alınmadı.',
+      udfTables: 'UDF tablolarında birleşik hücre ve hücre rengi yoktur; yazılar korunur, birleşik hücreler ayrı hücre olarak yazılır.',
+      udfHeaders: 'UDF’te belge başına tek üst ve alt bilgi olur; ilk bölümünkü kullanıldı.',
       evenHeaders: 'Tek ve çift sayfalar için ayrı üst/alt bilgi var; hepsinde tek sayfalarınki kullanıldı.',
     },
     wordToPdf: {
@@ -471,6 +514,46 @@ export const messages = {
       kept: 'Paragraf biçimleri, listeler, tablolar, görseller, üst/alt bilgiler ve sayfa numaraları korunur.',
       check: 'Satır ve sayfa sonları Word’dekinden biraz farklı olabilir. Mahkemeye sunmadan önce sayfaları kontrol edin.',
       outputName: 'Word’den PDF',
+    },
+    excelToPdf: {
+      orientation: 'Sayfa yönü',
+      orientations: { otomatik: 'Otomatik (tabloya göre)', dikey: 'Dikey', yatay: 'Yatay' },
+      gridLines: 'Kılavuz çizgilerini göster',
+      gridLinesHint: 'Çerçevesi olmayan hücrelerin arasına açık gri çizgi çizer.',
+      check: 'Bütün görünür sayfalar sırayla PDF’e alınır. Grafikler alınmaz. Paylaşmadan önce sayfaları kontrol edin.',
+      outputName: 'Excel’den PDF',
+    },
+    udfToPdf: {
+      heading: 'Belgeniz PDF’e böyle dönüşecek',
+      kept: 'Yazı biçimleri, hizalama, tablolar, görseller, üst/alt bilgiler ve sayfa numaraları korunur.',
+      check: 'Satır ve sayfa sonları UYAP Doküman Editörü’ndekinden biraz farklı olabilir. Mahkemeye sunmadan önce sayfaları kontrol edin.',
+      outputName: 'UDF’den PDF',
+    },
+    fromPdf: {
+      word: {
+        kept: 'Paragraflar, listeler, çizgili tablolar, görseller, üst/alt bilgiler ve sayfa numaraları düzenlenebilir olarak aktarılır.',
+        check: 'PDF’te paragraf bilgisi bulunmaz; düzen, yazının yerinden çıkarılır. Belgeyi Word’de açıp aslıyla karşılaştırın.',
+        outputName: 'PDF’ten Word',
+      },
+      udf: {
+        kept: 'Paragraflar, listeler, tablolar, görseller, üst/alt bilgiler ve sayfa numaraları düzenlenebilir olarak aktarılır.',
+        check: 'PDF’te paragraf bilgisi bulunmaz; düzen, yazının yerinden çıkarılır. UYAP’a yüklemeden önce belgeyi UYAP Doküman Editörü’nde açıp aslıyla karşılaştırın.',
+        outputName: 'PDF’ten UDF',
+      },
+      excel: {
+        content: 'Ne aktarılsın?',
+        contents: { tablolar: 'Yalnızca tablolar (her tablo ayrı sayfada)', hepsi: 'Bütün yazılar ve tablolar (tek sayfada)' },
+        check: 'Tutarlar ve tarihler Excel’in hesaplayabileceği değerlere çevrilir. Sayıları aslıyla karşılaştırmadan hesaplamada kullanmayın.',
+        found: (count: number) => `${count} tablo bulundu.`,
+        recoveryHint: 'İsterseniz tablo aramadan, belgedeki bütün yazıları Excel’e aktarabiliriz.',
+        recoveryLabel: 'Bütün yazılarla dene',
+        outputName: 'PDF’ten Excel',
+      },
+      pagesHint: (pageCount: number) => `Belge ${pageCount} sayfa. Boş bırakırsanız tümü dönüştürülür. Örn. 1-5, 8, 11-`,
+      previewPart: (count: number) => `Önizlemede yalnızca ilk ${count} sayfa gösteriliyor; seçtiğiniz sayfaların tamamı dönüştürülür.`,
+      previewOcr: 'OCR uzun sürdüğü için önizleme gösterilmiyor. İşlemi başlatın, sonucu indirip kontrol edin.',
+      previewScanned: 'Belgede okunabilir yazı bulunamadığı için önizleme yok. Yazıyı almak için OCR’ı açın.',
+      previewInvalid: 'Önizleme için sayfa numaralarını düzeltin.',
     },
     textToPdf: {
       family: 'Yazı tipi',
@@ -727,6 +810,7 @@ export const messages = {
         ? `Bu işlem ${actual} sayfa içeriyor; bir işlemde en fazla ${max} sayfa olabilir. Daha az sayfayla deneyin.`
         : `Bir işlemde en fazla ${max} sayfa olabilir. Daha az sayfayla deneyin.`,
     TOO_LARGE: {
+      sheetSize: 'Excel sayfasındaki alan çok geniş; uzakta kalmış bir hücre olabilir. Excel’de “Yazdırma alanı” belirleyip yeniden deneyin.',
       fileCount: (max: number, actual: number) => `En fazla ${max} dosya seçebilirsiniz (seçilen: ${actual}). Bazılarını kaldırın.`,
       fileSize: (max: number, actual: number) =>
         `Bir dosya en fazla ${formatBytes(max)} olabilir (seçilen: ${formatBytes(actual)}). Daha küçük bir dosya seçin.`,
@@ -755,6 +839,7 @@ export const messages = {
       scanned: 'Bu belge taranmış görüntüden oluşuyor, içinde metin yok.',
       ocr: 'OCR ile de okunabilir bir metin bulunamadı. Tarama çok soluk, eğik ya da boş olabilir.',
     },
+    NO_TABLES: 'Bu belgede tablo bulunamadı. “Bütün yazılar ve tablolar” seçeneğiyle deneyin.',
     UNSUPPORTED_IMAGE: {
       heic: 'HEIC desteği yok, lütfen JPG veya PNG olarak kaydedin.',
       broken: 'Bu görsel açılamadı; dosya bozuk ya da eksik olabilir. Yeniden kaydedip deneyin.',
@@ -765,6 +850,10 @@ export const messages = {
       locked: 'Bu Word dosyası parolalı. Parolasını Word’de kaldırıp yeniden deneyin.',
       rtf: 'Bu bir RTF dosyası. Word’de açıp .docx olarak kaydedin.',
       notWord: 'Bu dosya bir Word belgesi değil. .docx uzantılı bir dosya seçin.',
+      notUdf: 'Bu dosya bir UDF belgesi değil ya da bozuk. UYAP Doküman Editörü’nde açılan bir .udf dosyası seçin.',
+      notExcel: 'Bu dosya bir Excel çalışma kitabı değil. .xlsx uzantılı bir dosya seçin.',
+      xls: 'Bu eski biçimli bir Excel dosyası (.xls). Excel’de açıp “Farklı kaydet” ile .xlsx olarak kaydedin, sonra yeniden deneyin.',
+      lockedExcel: 'Bu Excel dosyası parolalı. Parolasını Excel’de kaldırıp yeniden deneyin.',
       notText: 'Bu dosya düz metin değil. .txt dosyası seçin ya da metni kutuya yapıştırın.',
       empty: 'Belgede dönüştürülecek içerik yok.',
       broken: 'Belge açılamadı; dosya bozuk ya da eksik olabilir. Yeniden kaydedip deneyin.',

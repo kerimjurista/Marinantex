@@ -1,3 +1,4 @@
+import { pdfToDocx, pdfToUdf, pdfToXlsx } from '../engine/convert';
 import { docxToPdf, inspectWord } from '../engine/docx';
 import { editPdf, isolatePage, readPageLines } from '../engine/editor';
 import { imagesToPdf, inspectImage } from '../engine/images';
@@ -10,7 +11,9 @@ import { renderPages } from '../engine/render';
 import { addPageNumbers, addSignatureImage, addTexts, addWatermark } from '../engine/stamp';
 import { extractText } from '../engine/text';
 import { PdfEngineError, type EngineContext } from '../engine/types';
+import { inspectUdf, udfToPdf } from '../engine/udf';
 import { unlockPdf } from '../engine/unlock';
+import { inspectExcel, xlsxToPdf } from '../engine/xlsx';
 
 type NoOptions = Record<string, never>;
 
@@ -29,6 +32,8 @@ export const engineOps = {
   inspectImage: inputOnly(inspectImage),
   inspectWord: inputOnly(inspectWord),
   inspectText: inputOnly(inspectText),
+  inspectUdf: inputOnly(inspectUdf),
+  inspectExcel: inputOnly(inspectExcel),
   mergePdfs,
   splitPdf,
   splitPdfForDownload,
@@ -38,7 +43,12 @@ export const engineOps = {
   organizePages,
   imagesToPdf,
   docxToPdf,
+  xlsxToPdf,
+  udfToPdf,
   textToPdf,
+  pdfToDocx,
+  pdfToXlsx,
+  pdfToUdf,
   renderPages,
   readPageLines,
   isolatePage,

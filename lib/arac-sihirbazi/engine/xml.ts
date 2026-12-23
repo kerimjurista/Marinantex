@@ -1,4 +1,4 @@
-// Word belgesinin XML'ini okumak için küçük ayrıştırıcı. DOMParser Web Worker'da yoktur.
+// Word, Excel ve UDF dosyalarının XML'ini okumak için küçük ayrıştırıcı. DOMParser Web Worker'da yoktur.
 // Ad alanı önekleri atılır (w:p -> p); DTD işlenmez, varlık genişletme yapılmaz.
 
 export interface XmlNode {
@@ -7,6 +7,8 @@ export interface XmlNode {
   children: XmlNode[];
   /** Yalnızca bu düğümün kendi metni. */
   text: string;
+  /** CDATA içindeki metin; UDF'de harf konumları yalnızca buna göre sayılır. */
+  cdata?: string;
 }
 
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
@@ -30,7 +32,10 @@ export function parseXml(source: string): XmlNode {
     const [, cdata, closing, name, rest, text] = match;
     const top = stack[stack.length - 1];
     if (text !== undefined) top.text += decode(text);
-    else if (cdata !== undefined) top.text += cdata;
+    else if (cdata !== undefined) {
+      top.text += cdata;
+      top.cdata = (top.cdata ?? '') + cdata;
+    }
     else if (name === undefined) continue;
     else if (closing) {
       if (stack.length > 1) stack.pop();

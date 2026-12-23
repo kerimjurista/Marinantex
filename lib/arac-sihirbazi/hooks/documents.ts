@@ -8,7 +8,7 @@ export const MAX_DOCUMENT_BYTES = 20 * 1024 * 1024;
 const MAX_NAME = 200;
 
 /** Belge ucunun kabul ettiği türler arasından sihirbazın üretebildikleri. */
-const SAVABLE = new Set(['pdf', 'jpg', 'png']);
+const SAVABLE = new Set(['pdf', 'docx', 'xlsx', 'udf', 'jpg', 'png']);
 
 export type DocumentErrorCode = 'DOC_SAVE_FAILED' | 'DOC_BAD_LINK' | 'DOC_NOT_FOUND' | 'DOC_FORBIDDEN' | 'DOC_UNAVAILABLE' | 'DOC_NETWORK';
 
@@ -80,6 +80,18 @@ function post(body: object): Promise<Response> {
   return fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 }
 
+/** Tek istekte yükleme: baytlar ve kayıt birlikte gider. */
+async function postWhole(caseId: string, fileName: string, blob: Blob, mimeType: string): Promise<string> {
+  const form = new FormData();
+  form.set('caseId', caseId);
+  form.set('file', new File([blob], fileName, { type: mimeType }));
+  const response = await fetch(API, { method: 'POST', body: form });
+  const body = await json(response);
+  const id = text((body.document as { id?: unknown } | undefined)?.id);
+  if (!response.ok || !id) throw new DocumentError('DOC_SAVE_FAILED', text(body.error));
+  return id;
+}
+
 interface ListedDocument {
   id: string;
   fileName: string;
@@ -118,6 +130,9 @@ export async function saveDocument(
       const documentId = text(ticket.documentId);
       const path = text(ticket.path);
       const token = text(ticket.token);
+      // Uygulamanın yayındaki belge ucu iki adımlı yüklemeyi bilmez ve açıklamasız sunucu hatası verir;
+      // dosyayı tek istekte bekler.
+      if (!prepared.ok && prepared.status >= 500 && !text(ticket.error)) return await postWhole(caseId, fileName, blob, mimeType);
       if (!prepared.ok || !documentId || !path || !token) throw new DocumentError('DOC_SAVE_FAILED', text(ticket.error));
       if (!(await upload(path, token, blob.slice(0, blob.size, text(ticket.mimeType) ?? mimeType)))) {
         throw new DocumentError('DOC_SAVE_FAILED');

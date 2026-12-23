@@ -1,17 +1,13 @@
 import { sniffTextEncoding } from './document-type';
 import { FlowFonts, renderFlow, type FlowSection, type Inline, type Paragraph, type TextStyle } from './flow';
+import type { DocumentOutput } from './flow-document';
 import { FONT_FAMILIES } from './font-families';
 import { POINTS_PER_MM } from './geometry';
 import { assertInputLimits } from './limits';
 import { createPdf, savePdf } from './load';
 import { createCheckpoint } from './runtime';
 import { MAX_TEXT_SIZE, MIN_TEXT_SIZE, TEXT_PAGES, type TextToPdfOptions } from './text-layout';
-import { PdfEngineError, type EngineContext, type PdfOutput } from './types';
-
-export interface DocumentOutput extends PdfOutput {
-  /** Kullanıcıya bildirilecek farkların kodları (metinleri messages.ts'te). */
-  notes: string[];
-}
+import { PdfEngineError, type EngineContext } from './types';
 
 export function decodeTextFile(bytes: Uint8Array): string {
   const encoding = sniffTextEncoding(bytes);

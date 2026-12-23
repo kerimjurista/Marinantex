@@ -56,7 +56,7 @@ export function LivePreview({ file, settings, build }: { file: File; settings: s
           {error}
         </p>
       ) : null}
-      {result?.notes.map((note) => (
+      {(error ? [] : (result?.notes ?? [])).map((note) => (
         <p key={note} className={infoBox}>
           {note}
         </p>

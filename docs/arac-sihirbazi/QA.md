@@ -100,9 +100,25 @@ Büyüme eğilimi yok; araçlardan çıkınca süreç 174–220 MB'a indi, serbe
 | # | Önem | Bulgu | Durum |
 | --- | --- | --- | --- |
 | 1 | Önemli | Parolalı dosyada "önce parolayı kaldırın" deniyor ama Parola Kaldır'a bağlantı yoktu | Düzeltildi (`ui/select-step.tsx`) |
-| 2 | Önemli, özellik dışı | `/editor` belge listesi açılmıyor: veritabanında `public.User` tablosu yok. Bu dal o sayfaya dokunmadı. Canlıda da olup olmadığı bilinmiyor | Açık |
+| 2 | Önemli, özellik dışı | `/editor` belge listesi açılmıyor: sayfanın bağlandığı API sunucusuna yerelde ulaşılamıyor. Bu dal o sayfaya dokunmadı. Canlıda da olup olmadığı bilinmiyor | Açık |
 | 3 | Önemli, özellik dışı | `/dashboard/cases/[id]` 128 → 214 kB. Commit edilmemiş belge yükleme değişikliği sayfaya Supabase istemcisini ekliyor; artış bu dalın o sayfaya bağlantı eklemesinden önceki derlemede de vardı | Açık |
 | 4 | Küçük | Sıkıştırma dosyayı çok büyütünce "%18.513,7 daha büyük" gibi okunması zor bir oran yazıyor | Açık |
 | 5 | Küçük | Renk profili olmayan CMYK görselde renkler biraz daha canlı çıkıyor | Açık |
 | 6 | Küçük | Metin Çıkar ve PDF → Görsel belgeyi değiştirmediği hâlde imza onayı istiyor. K10 kuralı böyle; kural daraltılabilir | Karar gerekir |
 | 7 | Küçük, özellik dışı | Noblerai kişi adı uyarısı "Türk Borçlar Kanununda" ifadesini isim sanıyor | Açık |
+
+## Karşılıklı dönüştürme (23 Aralık 2026)
+
+Üretim derlemesi, uygulama içi Chromium. Örnekler uydurmadır.
+
+| Yön | Denenen | Sonuç |
+| --- | --- | --- |
+| Excel → PDF | Masraf tablosu (₺, tarih, yüzde, birleşik başlık, gizli sayfa), geniş sayfa, 10.000 satır (Node, 9,5 sn) | ✓ |
+| UDF → PDF | UYAP yapısında örnek ve UDF editörünün yazdığı 11 dosya | ✓ |
+| PDF → Word | Dilekçe, bilirkişi raporu, taranmış belge (OCR), 300 sayfa | ✓ macOS'un kendi dönüştürücüsü açtı; Microsoft Word'de denenmedi |
+| PDF → UDF | Aynı belgeler | ✓ UDF editörünün okuyucusu ve doğrulayıcısı kabul etti; UYAP Doküman Editörü'nde denenmedi |
+| PDF → Excel | Çizgili, çizgisiz ve sayfaya bölünmüş tablolar | ✓ Microsoft Excel'de denenmedi |
+
+Yanlış tür, bozuk, parolalı, imzalı ve taranmış dosyalar açık mesaj verir. 375 px'te taşma, dört temada düşük kontrast yok.
+
+Bu turda bulunup düzeltilenler: Calibri benzeri yazı tipinde bazı harflerin çizilmemesi (Word → PDF ve PDF Düzenle de etkileniyordu), "Belgeler'e kaydet"in uygulamanın tek istekli yükleme ucuyla çalışmaması, tablo tutarının yanındaki hücreye kayması, uzaktaki tek hücrenin Excel → PDF'i çökertmesi, hata sırasında eski önizleme notunun kalması.
