@@ -65,6 +65,8 @@ import {
 import { Permission, PdfEditor } from './dialogs';
 import { Admin } from './admin';
 import { requiresAIChallenge } from '@/lib/hukuk-ai/challenge';
+import { todayKey } from '@/lib/date';
+import { calculatorUrl, deadlineFacts, deadlineHint, type DeadlineFacts } from '@/lib/deadlines/hint';
 import { BotCheck, needsCheck } from '@/components/auth/bot-check';
 import { defaults, preferences, savePreferences } from '@/lib/hukuk-ai/preferences';
 import type { HistoryState } from '@/lib/hukuk-ai/history.server';
@@ -178,6 +180,8 @@ export function Workspace({
     [picking, setPicking] = useState(false);
   // Belgenin adı ve dosyası yalnız bu sayfada tutulur, isteğe eklenmez.
   const [origins, setOrigins] = useState<Record<string, Origin>>({});
+  // Belgedeki tebliğ tarihi ve süre türü; yalnız bellekte durur, süre hesaplayıcıyı açarken kullanılır.
+  const [facts, setFacts] = useState<Record<string, DeadlineFacts>>({});
   // Etiketlerin gerçek karşılıkları. Yalnız bellekte durur; hiçbir isteğe veya depolamaya yazılmaz.
   const [vault, setVault] = useState<Vault>(emptyVault);
   const otherVaults = useRef(new Map<string, Vault>());
@@ -635,6 +639,8 @@ export function Workspace({
     const item: Turn = { id, question, answer: '', mode: work, state: 'pending', sources: [] };
     const origin = file ? file.origin : origins[docId];
     if (origin) setOrigins((old) => ({ ...old, [id]: origin }));
+    const read = file ? deadlineFacts(file.content) : facts[docId];
+    if (read) setFacts((old) => ({ ...old, [id]: read }));
     let final = false;
     let partial = '';
     const patch = (values: Partial<Turn>) =>
@@ -1163,7 +1169,7 @@ export function Workspace({
                       )}
                       <MoreActions plain={!t.answer}>
                         {t.answer && <button type="button" onClick={()=>transfer(t)}>Dilekçe Sihirbazı’nda aç ↗</button>}
-                        {t.answer && /\d+\s*(gün|ay|hafta)|süre/i.test(t.answer) && <a target="_blank" rel="noopener noreferrer" href="/dashboard/tasks?openTask=1&from=noblerai">Görev ve takvim tarihi seç ↗</a>}
+                        {t.answer && /\d+\s*(gün|ay|hafta)|süre/i.test(t.answer) && <a target="_blank" rel="noopener noreferrer" href={calculatorUrl(deadlineHint([deadlineFacts(t.question), facts[t.id]], todayKey()))}>Görev ve takvim tarihi seç ↗</a>}
                         {!visitor && t.state === 'done' && (
                           <>
                             <button

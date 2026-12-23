@@ -59,6 +59,23 @@ export function roleUses(text: string): RoleUse[] {
   }
   return uses;
 }
+const opening = new RegExp('(?:^|[\\n/|;])[ \\t*_]*(?:\\d{1,2}[ \\t]*[-.)][ \\t]*)?(' + one + '(?:(?:[ \\t]*[/(-][ \\t]*|[ \\t]+)' + one + ')*)[ \\t]*\\)?[ \\t*_]*[:=]', 'gu');
+/** "Kiracı : Melis [KİŞİ-1]": taraf satırındaki etiketler, araya sözcük girse de o tarafa aittir. Yalnız onay ekranındaki uyarı için. */
+export function lineRoles(text: string): { tag: string; roles: string[] }[] {
+  const folded = fold(text);
+  const found: { tag: string; roles: string[] }[] = [];
+  for (const match of folded.matchAll(opening)) {
+    const { roles } = rolesBefore(match[0].replace(/^[\n/|;]/, ''));
+    const from = match.index + match[0].length;
+    // Satır; yeni bir sıfatta, cümle sonunda veya karşı tarafı anlatan sözcükte biter.
+    const stop = new RegExp('[\\n;|]|\\.[ \\t]+(?=\\S)|' + one + '|(?<!\\p{L})(?:vekil|avukat|karsi|aleyhin|tarafin|ile[ \\t]|kars[iı])', 'u').exec(folded.slice(from));
+    const end = stop ? from + stop.index : folded.length;
+    for (const item of text.slice(from, end).matchAll(party)) {
+      if ((folded.slice(from, from + item.index).match(/\p{L}+/gu) ?? []).length <= 6) found.push({ tag: item[0], roles });
+    }
+  }
+  return found;
+}
 export function rolesByTag(text: string) {
   const found = new Map<string, Set<string>>();
   for (const { tag, roles, loose } of roleUses(text)) if (!loose) for (const role of roles) found.set(tag, (found.get(tag) ?? new Set()).add(role));

@@ -4,7 +4,7 @@ import { fold, inflected, lowerSame } from './names';
 import { maskPersons } from './persons';
 import { leading, placeBeforeCourt } from './phrases';
 import { riskRanges } from './redact';
-import { opposes, rolesByTag, roleUses, roleWords } from './roles';
+import { opposes, lineRoles, rolesByTag, roleUses, roleWords } from './roles';
 import { kinds, tagPattern, tagsIn, type Kind } from './tags';
 import { add, companies, companyEnd, companyKey, isUpper, lower, type Vault } from './vault';
 export { emptyVault, vaultAfter, type Entity, type Vault } from './vault';
@@ -59,6 +59,11 @@ export function maskText(raw: string, start: Vault): Masked {
     .replace(/((?<!\p{L})(?:e-?\s?posta|e-?mail)(?:[^\S\n]*adresi)?\s*[:=]?\s*)?([\p{L}\d._%+-]+@[\p{L}\d.-]+\.\p{L}{2,})/giu, (_all, _label, value: string) => tag('E-POSTA', value));
   text = each(text, /doğum (?:tarihi|yeri)(?:(?: ve (?:tarihi|yeri|yılı))?[^\n\S]*(?:[:=][^\n\S]*[^\n,;]{2,40}(?:,[^\n\S]*\d[\d./]{3,10})?|\d[\d./]{3,9}\d)|[^\n\S]+(?!ve )\p{L}+(?:[^\n\S]*\d[\d./]{3,9}\d)?)/gu, (_m, value) => tag('BİLGİ', value));
   text = each(text, /plaka(?:sı|lı)?[^\S\n]*[:=]?[^\S\n]*\d{2}[^\S\n]?\p{L}{1,3}[^\S\n]?\d{2,5}/gu, (_m, value) => tag('BİLGİ', value));
+  // Ehliyet, poliçe, abone ve sicil numaraları; sözcük kalır, numara maskelenir.
+  text = each(text, /((?<!\p{L})(?:ehliyet|sürücü belgesi|poliçe|abone(?:lik)?|sicil)(?:i|si|nin|in)?[^\S\n]*(?:no|nosu|numara(?:sı)?)?[^\S\n]*[.:=]{0,2}[^\S\n]*)((?:\p{L}{1,4}[-/ ]?)?\d(?:[\d./-]*\d)?(?:[-/]\p{L}{1,3})?)(?![\p{L}\d])/gu, (match, value) => {
+    if (!/no|numara|[:=]/u.test(match[1]) || match[2].replace(/\D/g, '').length < 3 || /^\d{1,2}[./]\d{1,2}[./]\d{4}$/.test(match[2])) return null;
+    return value.slice(0, match[1].length) + tag('BİLGİ', value.slice(match[1].length));
+  });
   text = each(text, /((?:t\.?\s?c\.?\s*)?(?:kimlik (?:no|numarası)|tckn|t\.?c\.? no)\s*[:=]?\s*)(\d(?:[ ]?\d){10})(?!\d)/gu, (_m, value) => (/^\s*T\.?\s?C\.?\s+k/iu.test(value) ? 'T.C. ' : '') + tag('TCKN', value.replace(/^\D+/u, '')));
   text = text
     .replace(/(?<![\d.,/])(?:\+?90[\s.-]*|0[\s.-]*)\(?[2-5]\d{2}\)?[\s.-]*\d{3}[\s.-]*\d{2}[\s.-]*\d{2}(?![\d]|[.,/]\d)/g, (value) => tag('TELEFON', value))
@@ -162,6 +167,7 @@ function firmNames(text: string, vault: Vault, tag: Tagger) {
 export function roleConflicts(text: string, vault?: Vault): { tag: string; roles: [string, string] }[] {
   const found: { tag: string; roles: [string, string] }[] = [];
   const uses = rolesByTag(text);
+  for (const { tag, roles } of lineRoles(text)) for (const role of roles) uses.set(tag, (uses.get(tag) ?? new Set()).add(role));
   // Belgede davalı olan kişi sonraki soruda davacı diye geçerse de sorulur.
   for (const entity of vault?.entities ?? []) if (uses.has(entity.tag)) for (const role of entity.roles ?? []) uses.get(entity.tag)!.add(role);
   for (const [tag, roles] of uses) {

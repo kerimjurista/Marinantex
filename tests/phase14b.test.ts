@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { blocked, sanitize, sensitive } from '@/lib/hukuk-ai/context';
 import { groundPetition } from '@/lib/hukuk-ai/petition-guard';
+import { lowerSame, termNames } from '@/lib/hukuk-ai/names';
 import { emptyVault, maskRest, maskSuspects, maskText, roleConflicts, separateTag, settleTag, type Vault } from '@/lib/hukuk-ai/pseudonyms';
 import { approvalProblem, riskRanges } from '@/lib/hukuk-ai/redact';
 import { restoreText } from '@/lib/hukuk-ai/restore';
@@ -112,6 +113,50 @@ describe('M2 fark edilmeyen adlar', () => {
   });
 });
 
+// FAZ 12 M0
+describe('ad da olabilen terimler', () => {
+  const upper = (text: string) => text.toLocaleUpperCase('tr-TR');
+  const title = (word: string) => upper(word[0]) + word.slice(1);
+  it('kiraya veren ile kiracı aynı soyadını taşısa da ayrılır', () => {
+    for (const text of ['Kiraya veren : Hüseyin Avni ERTÜRK / Kiracı : Melis ERTÜRK', 'Kiraya veren : Hüseyin Avni ERTÜRK\nKiracı : Melis ERTÜRK', 'KİRAYA VEREN : HÜSEYİN AVNİ ERTÜRK\nKİRACI : MELİS ERTÜRK']) {
+      const result = mask(text);
+      expect(result.vault.entities.map((entity) => lowerSame(entity.value))).toEqual(['hüseyin avni ertürk', 'melis ertürk']);
+      expect(result.text).toMatch(/: \[KİŞİ-1\][\s/]+.*: \[KİŞİ-2\]$/u);
+    }
+    expect(mask('Davacı Mehmet Vekil Ertürk geldi.').text).toBe('davacı [KİŞİ-1] geldi.');
+    expect(mask('Davacı Ahmet Sayın geldi.').text).toBe('davacı [KİŞİ-1] geldi.');
+  });
+  it.each([...termNames])('%s iki ad parçası arasında ve taraf satırında addır', (word) => {
+    const lines = [`Davacı Mehmet ${title(word)} Ertürk geldi.`, `Kiraya veren : Mehmet ${title(word)} ERTÜRK`, upper(`Davalı: Mehmet ${word} Ertürk`)];
+    if (!/^(?:bay|bayan|sayin|hanim|bey|hoca|abi)$/.test(word)) lines.push(`Davacı: ${title(word)} Ertürk`);
+    for (const line of lines) {
+      const { vault, text } = mask(line);
+      expect([line, vault.entities.length, text.includes('[KİŞİ-1]')]).toEqual([line, 1, true]);
+      expect(lowerSame(vault.entities[0].value)).toContain('ertürk');
+      expect(lowerSame(text)).not.toMatch(/mehmet|ertürk/u);
+    }
+  });
+  it.each(['SATICI AHMET KAYA ALICI MEHMET ÖZ', 'SATICI AHMET ALICI MEHMET', 'Satıcı Ahmet Alıcı Mehmet Öz', 'DAVACI AHMET YILMAZ VEKİLİ MEHMET KAYA', 'DAVACI AHMET VEKİL MEHMET KAYA', 'Davacı Ahmet Vekili Av. Mehmet Kaya'])('%s iki ayrı kişidir', (line) => {
+    expect(mask(line).vault.entities).toHaveLength(2);
+  });
+  it('terim, terim olarak kalır', () => {
+    for (const [line, kept] of [['Davacı Ali Dava değeri 10.000 TL', 'dava değeri'], ['Davacı Ali Karar Düzeltme istedi', 'karar düzeltme'], ['Ayşe Teslim Tutanağı', 'teslim tutanağı'], ['DAVACI: ALİ DAVA DEĞERİ: 10 TL', 'dava değeri'], ['Hasan Delil Listesi', 'delil listesi']]) expect(lowerSame(mask(line).text)).toContain(kept);
+  });
+  it('taraf satırındaki etiket karşı tarafın satırında da geçerse, araya sözcük girse bile sorulur', () => {
+    for (const text of ['Kiraya veren : [KİŞİ-2] avni [KİŞİ-1] / Kiracı : [KİŞİ-1]', 'Alacaklı: [ŞİRKET-1] yetkilisi olan [KİŞİ-1]\nBorçlu: Bay [KİŞİ-1]']) expect(roleConflicts(text).map((item) => item.tag)).toEqual(['[KİŞİ-1]']);
+    for (const text of ['Davacı: [KİŞİ-1], davalı [KİŞİ-2] aleyhine\nDavalı: [KİŞİ-2]', 'Davacı vekili: Av. [KİŞİ-3]\nDavalı: [KİŞİ-2] vekili [KİŞİ-3]', 'Davacı: [KİŞİ-1]. Davalı [KİŞİ-2] ödemedi.']) expect(roleConflicts(text)).toEqual([]);
+  });
+  it.each([['Ehliyet no 123456', '123456'], ['Sürücü belgesi no: 34567', '34567'], ['Poliçe No: 1234-5678/1', '1234-5678/1'], ['Abone numarası 4455667 olan', '4455667'], ['Ticaret sicil no 123456-5', '123456-5'], ['Sicil No: AB-1234', 'AB-1234'], ['abone no: 5321234567', '5321234567']])('%s numarası [BİLGİ-n] olur', (line, value) => {
+    const { text, vault } = mask(line);
+    expect(text).toContain('[BİLGİ-1]');
+    expect(vault.entities.map((entity) => entity.value)).toEqual([value]);
+  });
+  it('numara olmayan geçişler kalır', () => {
+    for (const line of ['ehliyeti 2020 yılında aldı', 'poliçe 2026 yılında', 'sicil amirliği 3 gün']) expect(mask(line).text).toBe(line);
+    expect(mask('Poliçe no 12345 01.02.2026 tarihli').text).toBe('Poliçe no [BİLGİ-1] 01.02.2026 tarihli');
+  });
+});
+
 describe('M3 bilgi kaybı', () => {
   it('a) adres cümle sonunda biter', () => {
     const { text, vault } = mask('Adres: Cumhuriyet Mh. Lale Sk. 5/3 Bornova İzmir. Dava değeri 10.000 TL');
@@ -175,6 +220,7 @@ describe('M5 deneme seti', () => {
   });
   it.each(scores.map((item) => [item.name, item] as const))('%s: taraf karışmaz, kimlik, IBAN ve telefon kaçmaz', (_name, item) => {
     expect(item.mixed).toEqual([]);
+    expect([item.missed, item.wrong, item.split]).toEqual([[], [], []]);
     expect(item.critical).toEqual([]);
     // İşaretlenmeden kaçan bilgi yoktur.
     expect(item.missed).toEqual([]);

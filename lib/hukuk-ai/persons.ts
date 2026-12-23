@@ -1,5 +1,5 @@
 import { nameRanges } from './context';
-import { homographs, commonWord, firstNames, fold, ordinary, placeNames, softNames, surnames, verbLike } from './names';
+import { homographs, termNames, commonWord, firstNames, fold, ordinary, placeNames, softNames, surnames, verbLike } from './names';
 import { known } from './phrases';
 import { opposes, roleUses, roleWords } from './roles';
 import { fitSuffix, isSuffix } from './suffix';
@@ -36,7 +36,8 @@ type Span = {
 };
 
 const title = /^(?:bey|hanim|beyefendi|hanimefendi|teyze|amca|abi|abla|hoca)(?:$|(?:n?in|n?den|n?dan|y?e|y?a|y?i|l[ae]|l[ae]r)$)/;
-const roleWord = new RegExp('^(?:' + roleWords.replace(/ /g, '|') + ')(?:l[ae]r)?(?:$|(?:n?i|n?in|n?[ae]|y[ae]|y?i|n?[dt][ae]n?|yl[ae]|l[ae]|s[iu]|s[iu]n[iae]n?|l[iu]k|ya|ye)$)');
+// "av" ek almaz; "Avni" bir addır.
+const roleWord = new RegExp('^(?:av$|' + roleWords.replace(/ /g, '|').replace(/\|av(?=\||$)/, '') + ')(?:l[ae]r)?(?:$|(?:n?i|n?in|n?[ae]|y[ae]|y?i|n?[dt][ae]n?|yl[ae]|l[ae]|s[iu]|s[iu]n[iae]n?|l[iu]k|ya|ye)$)');
 // Bu sözcüklerden önceki ad bir kişiye değil kuruma veya yere aittir.
 const institution = /^(?:subesi|sube|mahkemesi|mudurlugu|dairesi|noterligi|belediyesi|universitesi|hastanesi|lisesi|okulu|ilkokulu|mahallesi|mah|apartmani|sitesi|koyu|ilcesi|ili|caddesi|cad|sokagi|sokak|kaymakamligi|valiligi|barosu|adliyesi|bolgesi|havalimani|kanunu|yonetmeligi|limani|sigorta|bankasi)(?:n[iae]n?|nd[ae]n?|yl[ae])?$/;
 // Ardından ad gelen etiketler. İki noktalı yazımda küçük harfli ve bilinmeyen değer de ad sayılır.
@@ -173,6 +174,20 @@ function findSpans(text: string, folded: string, tokens: Token[], entities: Enti
   const adjacent = (a: Token, b: Token | undefined) => !!b && /^[ \t]+$/.test(text.slice(a.end, b.start));
   const gapBefore = (at: number) => folded.slice(Math.max(folded.lastIndexOf('\n', at - 1) + 1, at - 90), at);
   const blocked = (token: Token) => (token.role || token.title || token.phrase) && !token.first;
+  // Adın içinde veya taraf satırında ad da olabilen terim: "Mehmet Vekil Ertürk", "Ahmet Sayın".
+  const ends = (token: Token) => /^[ \t]*(?:$|[\n,;(/|]|\.(?:[ \t]|$)|[-–][ \t])/u.test(text.slice(token.end, token.end + 6));
+  const named = (token: Token | undefined) => !!token && !token.role && !token.title && !token.phrase && (token.surname || token.first || token.soft || (!token.common && !verbLike(token.f) && token.f.length > 2));
+  const within = (current: Token, item: Token, after: Token | undefined) => {
+    if (!current.first && !current.soft && !termNames.has(current.f)) return false;
+    if (item.capital !== current.capital || (!item.capital && !item.plain)) return false;
+    const known = termNames.has(item.f) || (!item.role && !item.title && item.capital && !item.plain);
+    if (!known) return false;
+    // Sıfattan sonra yeni bir ad başlıyorsa ("SATICI AHMET ALICI MEHMET KAYA") iki kişi birleştirilmez.
+    if (after && !item.title && !item.plain && item.capital && !after.capital && termNames.has(item.f) && verbLike(after.f)) return true;
+    if (after) return named(after) && !after.first && after.capital === item.capital;
+    return termNames.has(item.f) && !item.title && ends(item) && !(item.role && item.plain && item.f !== 'vekil');
+  };
+  const honorific = /^(?:bay|bayan|sayin|hanim|bey|hoca|abi)$/;
   const everyday = (token: Token) => token.common || verbLike(token.f) || ordinary.has(token.f);
   // Sözlükte olmayan ve gündelik bir sözcüğe benzemeyen sözcük.
   const unknown = (token: Token) => !blocked(token) && !token.common && !verbLike(token.f) && !token.place && token.f.length > 2;
@@ -204,7 +219,9 @@ function findSpans(text: string, folded: string, tokens: Token[], entities: Enti
         }
       }
       let single = false;
-      if (!count && !blocked(token) && !(next && institution.test(next.f) && !token.first)) {
+      // "Davacı: Vekil Ertürk", "Kiracı: Hayati Kaya": taraf satırının başındaki terim.
+      const opening = !token.first && termNames.has(token.f) && !honorific.test(token.f) && (token.capital || token.plain) && !!next && named(next) && next.capital === token.capital && !(next.first && !ends(next)) && /[:=][ \t]*(?:\d{1,2}[-.)][ \t]*)?$/.test(gapBefore(token.start)) && label.test(gapBefore(token.start));
+      if (!count && (opening || !blocked(token)) && !(next && institution.test(next.f) && !token.first)) {
         const left = gapBefore(token.start);
         const match = label.exec(left);
         const sure = certainLabel.test(left);
@@ -215,7 +232,7 @@ function findSpans(text: string, folded: string, tokens: Token[], entities: Enti
         const lone = !next || blocked(next) || everyday(next) || next.place;
         const titled = !!next?.title && (homographs.has(token.f) || (!token.common && !verbLike(token.f) && !token.place));
         const nameable = token.first || token.soft || token.surname || (unknown(token) && (token.capital || token.plain || context));
-        let start = token.first || titled;
+        let start = token.first || titled || opening;
         if (!start && (context || list)) {
           if (token.soft || token.surname) start = token.capital || colon || (!!next && !lone) || !everyday(token) || (!!next && (next.surname || next.first || next.soft));
           else if (unknown(token)) start = token.capital || colon || (!!next && (next.surname || next.first || next.soft || (unknown(next) && !next.capital)));
@@ -234,12 +251,13 @@ function findSpans(text: string, folded: string, tokens: Token[], entities: Enti
           let current = token;
           for (let at = i + 1; at < tokens.length && count < 5; at++) {
             const item = tokens[at];
-            if (!adjacent(current, item) || item.title || item.role || taken.has(at)) break;
             const after = adjacent(item, tokens[at + 1]) ? tokens[at + 1] : undefined;
+            const inner = count < 3 && !(current.surname && !current.first && !current.soft) && within(current, item, after);
+            if (!adjacent(current, item) || ((item.title || item.role) && !inner) || taken.has(at)) break;
             if (after && institution.test(after.f)) break;
             const closed = current.surname && !current.first;
             const same = item.capital === current.capital;
-            let accept = item.first;
+            let accept = item.first || inner;
             if (!accept && (item.surname || item.soft)) {
               accept = !item.phrase || item.capital;
               // "Ali doğru söyledi": düz metinde küçük harfli gündelik sözcük ad değildir.
