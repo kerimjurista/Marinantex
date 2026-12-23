@@ -1,3 +1,5 @@
+import type { ToolCategory } from '../registry';
+
 // Kabuk bileşenlerinin paylaştığı sınıflar (projenin Button / Badge görünümüyle uyumlu).
 
 export const focusRing =
@@ -12,7 +14,8 @@ export const outlineLinkButton =
   'inline-flex min-h-[44px] select-none items-center justify-center gap-2 rounded-[var(--radius-sm)] border border-[var(--main-border,var(--border))] px-5 py-2.5 text-sm font-semibold tracking-[0.01em] transition-colors duration-200 hover:border-[var(--primary)] ' +
   focusRing;
 
-export const mutedText = 'text-[var(--main-muted,var(--secondary))]';
+/** Temanın soluk rengi, okuma temasında zemine karşı yetersiz kalmasın diye biraz koyulaştırılır. */
+export const mutedText = 'text-[color-mix(in_srgb,var(--main-muted,var(--secondary)),var(--main-text,var(--text))_12%)]';
 
 export const panel =
   'rounded-[var(--radius-md)] border border-[var(--main-border,var(--border))] bg-[color-mix(in_srgb,var(--main-surface-3,var(--surface)),transparent_4%)] p-4 shadow-[var(--shadow-elev-0)] sm:p-6';
@@ -20,6 +23,20 @@ export const panel =
 /** Araç simgesinin zemini. Renkler beyazla değil yüzeyle karışır; koyu temada da okunur. */
 export const iconTile =
   'flex shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-[color-mix(in_srgb,var(--primary)_12%,var(--surface))] text-[var(--primary)]';
+
+/** Araç türünün rengi. Yazı rengiyle karışır; açık ve koyu temada simge seçilir. */
+const tone = (color: string) => ({
+  backgroundColor: `color-mix(in srgb, ${color} 15%, var(--surface))`,
+  color: `color-mix(in srgb, ${color} 78%, var(--main-text, var(--text)))`,
+});
+export const categoryTone: Record<ToolCategory, { backgroundColor: string; color: string }> = {
+  duzenle: tone('#e0533d'),
+  pdfe: tone('#2f7de1'),
+  pdften: tone('#2e9d63'),
+  belge: tone('#8a5cd6'),
+  isaretle: tone('#d08a12'),
+  optimize: tone('#12959c'),
+};
 
 /** Ana rengin üstündeki yazı ya da simge: açık temada beyaz, koyu temada lacivert. */
 export const onPrimary = 'text-[var(--surface)]';

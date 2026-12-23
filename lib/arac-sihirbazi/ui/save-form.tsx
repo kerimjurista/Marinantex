@@ -57,6 +57,8 @@ export default function SaveForm({ result, sourceCaseId, onSaving, onCancel }: S
   // Seçili dosya arama sonucunda yoksa da listede kalır; arama seçimi sessizce değiştirmez.
   const missing = selected && !listed.some((option) => option.value === selected.id) ? [{ value: selected.id, label: selected.label }] : [];
   const options = [{ value: '', label: t.chooseCase }, ...missing, ...listed];
+  // Az dosyası olan aramaz, listeden seçer; arama kutusu ancak liste uzunsa çıkar.
+  const searchable = search !== '' || listed.length > 8;
   const ready = selected !== null && cleanDocumentName(name) !== '';
 
   async function save() {
@@ -107,13 +109,11 @@ export default function SaveForm({ result, sourceCaseId, onSaving, onCancel }: S
   return (
     <section aria-labelledby={`${id}-baslik`} className={box}>
       {heading}
-      <div className={cn(warningBox, 'space-y-1')}>
-        <p className="font-semibold">{t.upload}</p>
-        <p>{t.visibility}</p>
-      </div>
-      <div className="space-y-1">
-        <TextField id={`${id}-ara`} label={t.search} hint={t.searchHint} value={search} disabled={saving} describedBy="" onChange={setSearch} />
-      </div>
+      {searchable ? (
+        <div className="space-y-1">
+          <TextField id={`${id}-ara`} label={t.search} hint={t.searchHint} value={search} disabled={saving} describedBy="" onChange={setSearch} />
+        </div>
+      ) : null}
       {cases.isError ? (
         <div role="alert" className={cn(errorBox, 'space-y-2')}>
           <p>{t.casesFailed}</p>
@@ -140,6 +140,9 @@ export default function SaveForm({ result, sourceCaseId, onSaving, onCancel }: S
           {error}
         </p>
       ) : null}
+      <p className={warningBox}>
+        <strong>{t.upload}</strong> {t.visibility}
+      </p>
       <div className="flex flex-col gap-2 sm:flex-row">
         <Button disabled={saving || !ready} onClick={() => void save()}>
           {saving ? t.saving : t.confirm}
