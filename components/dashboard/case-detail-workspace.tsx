@@ -1,5 +1,7 @@
 ﻿'use client';
 
+import { createClient } from '@/utils/supabase/client';
+import { DOCUMENT_BUCKET, MAX_FILE } from '@/lib/dashboard/document-storage';
 import { DocumentToolLink } from '@/lib/arac-sihirbazi/ui/document-tool-link';
 import {OfficeFile,NewCaseDocument,type OfficeFields} from './office-file';
 import {OfficeCaseActions} from './office-case-actions';
@@ -252,21 +254,36 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
     setUploadAction(null);
 
     try {
-      const formData = new FormData();
-      formData.append('caseId', caseId);
-      formData.append('file', file);
-
-      const response = await fetch('/api/dashboard/cases/documents', {
-        method: 'POST',
-        body: formData,
-      });
-
-      const payload = (await response.json()) as { error?: string };
-      if (!response.ok) {
-        setUploadAction(payload.error ?? 'Belge yükleme başarısız oldu.');
+      if (file.size === 0 || file.size > MAX_FILE) {
+        setUploadAction('Boş veya 20 MB üzerindeki belgeler yüklenemez.');
         return false;
       }
-
+      const post = (data: object) => fetch('/api/dashboard/cases/documents', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...data, caseId }),
+      });
+      setUploadAction('Belge için yer ayrılıyor…');
+      const prepare = await post({ action: 'prepare', fileName: file.name, mimeType: file.type, size: file.size });
+      const ticket = await prepare.json();
+      if (!prepare.ok) {
+        setUploadAction(ticket.error ?? 'Belge yüklemeye hazırlanamadı.');
+        return false;
+      }
+      setUploadAction('Belge özel depolama alanına yükleniyor…');
+      const upload = await createClient().storage.from(DOCUMENT_BUCKET).uploadToSignedUrl(
+        ticket.path, ticket.token, file.slice(0, file.size, ticket.mimeType), { cacheControl: '0' },
+      );
+      if (upload.error) {
+        setUploadAction('Belge yüklenemedi. Lütfen tekrar deneyin.');
+        return false;
+      }
+      const result = await post({ action: 'finish', documentId: ticket.documentId });
+      if (!result.ok) {
+        const payload = await result.json();
+        setUploadAction(payload.error ?? 'Belge kaydı tamamlanamadı.');
+        return false;
+      }
       setUploadAction('Belge kaydedildi.');
       await Promise.all([refetchDocuments(), refetchTimeline()]);return true;
     } catch {
@@ -482,8 +499,8 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
                 disabled={isUploading}
                 className="block w-full text-sm"
               />
-              <p className="text-xs text-slate-500">Desteklenen formatlar: PDF, DOCX, XLSX, JPG, PNG.</p>
-              {uploadAction ? <p className="text-xs text-slate-600">{uploadAction}</p> : null}
+              <p className="text-xs text-slate-500">PDF, DOCX, XLSX, JPG veya PNG · En fazla 20 MB</p>
+              {uploadAction ? <p role="status" className="text-xs text-slate-600">{uploadAction}</p> : null}
             </CardContent>
           </Card>
 

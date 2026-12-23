@@ -35,16 +35,39 @@ function buildUploadRequest(fileName: string, mimeType: string) {
   });
 }
 
-function buildDocumentInsertChain(result: unknown) {
-  const chain = {
-    insert: vi.fn(),
-    select: vi.fn(),
-    single: vi.fn(),
+import { bucketOptions, documentDownload, quotaMessage, MAX_FILE, MAX_USER, MAX_OFFICE, MAX_BUCKET } from '@/lib/dashboard/document-storage';
+
+const caseId = '11111111-1111-4111-8111-111111111111';
+const documentId = '22222222-2222-4222-8222-222222222222';
+const json = (data: object) => new Request('http://localhost/api/dashboard/cases/documents', {
+  method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ caseId, ...data }),
+});
+
+function setup() {
+  mocked.requireInternalOfficeUser.mockResolvedValue({ok:true, userId:'actor', bureauId:'office', role:'lawyer'});
+  mocked.canAccessCase.mockResolvedValue(true);
+  const row = {
+    id: documentId, file_name: 'proof.pdf', file_size: 3, mime_type: 'application/pdf',
+    deleted_at: '2026-01-01', metadata: { pending: true, office: 'office' },
   };
-  chain.insert.mockReturnValue(chain);
-  chain.select.mockReturnValue(chain);
-  chain.single.mockResolvedValue(result);
-  return chain;
+  const chain = {
+    insert: vi.fn().mockResolvedValue({error:null}),
+    select: vi.fn().mockReturnThis(), update: vi.fn().mockReturnThis(),
+    not: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(),
+    range: vi.fn().mockResolvedValue({data:[],error:null}),
+    maybeSingle: vi.fn().mockResolvedValue({data:row,error:null}),
+  };
+  const bucket = {
+    createSignedUploadUrl: vi.fn().mockResolvedValue({data:{token:'test'}}),
+    upload: vi.fn().mockResolvedValue({error:null}),
+    info: vi.fn().mockResolvedValue({data:{size:3,contentType:'application/pdf'}}),
+  };
+  const storage = {
+    from: vi.fn().mockReturnValue(bucket),
+    getBucket: vi.fn().mockResolvedValue({data:{public:false,file_size_limit:MAX_FILE,allowed_mime_types:bucketOptions.allowedMimeTypes}}),
+  };
+  mocked.createAdminClient.mockReturnValue({from:()=>chain, storage});
+  return {chain,bucket,storage};
 }
 
 describe('POST /api/dashboard/cases/documents', () => {
@@ -66,7 +89,7 @@ describe('POST /api/dashboard/cases/documents', () => {
     const payload = (await response.json()) as { error?: string };
 
     expect(response.status).toBe(400);
-    expect(payload.error).toContain('Desteklenmeyen dosya formati');
+    expect(payload.error).toContain('Desteklenmeyen dosya formatı');
     expect(admin.from).not.toHaveBeenCalled();
   });
 
@@ -84,42 +107,85 @@ describe('POST /api/dashboard/cases/documents', () => {
     const payload = (await response.json()) as { error?: string };
 
     expect(response.status).toBe(400);
-    expect(payload.error).toContain('Desteklenmeyen dosya formati');
+    expect(payload.error).toContain('Desteklenmeyen dosya formatı');
     expect(admin.from).not.toHaveBeenCalled();
   });
 
-  it('accepts upload when both extension and mime type are allowed', async () => {
-    mocked.requireInternalOfficeUser.mockResolvedValue({
-      ok: true,
-      userId: 'actor-user',
-      role: 'lawyer',
-    });
-    mocked.canAccessCase.mockResolvedValue(true);
-
-    const documentInsert = buildDocumentInsertChain({
-      data: {
-        id: 'doc-1',
-        public_ref_code: 'DOC-REF-1',
-        file_name: 'proof.pdf',
-        mime_type: 'application/pdf',
-        file_size: 3,
-        uploaded_by: 'actor-user',
-        created_at: '2026-03-27T08:00:00.000Z',
-      },
-      error: null,
-    });
-    const timelineInsert = { insert: vi.fn().mockResolvedValue({ error: null }) };
-    const admin = {
-      from: vi.fn().mockReturnValueOnce(documentInsert).mockReturnValueOnce(timelineInsert),
-    };
-    mocked.createAdminClient.mockReturnValue(admin);
-
-    const response = await POST(buildUploadRequest('proof.pdf', 'application/pdf'));
-    const payload = (await response.json()) as { document?: { id?: string; fileName?: string } };
-
+  it('stores multipart uploads outside Postgres and publishes only verified files', async () => {
+    const {chain,bucket} = setup();
+    const response = await POST(buildUploadRequest('proof.pdf','application/pdf'));
     expect(response.status).toBe(200);
-    expect(payload.document?.id).toBe('doc-1');
-    expect(payload.document?.fileName).toBe('proof.pdf');
-    expect(mocked.logDashboardAudit).toHaveBeenCalled();
+    const record = chain.insert.mock.calls[0][0];
+    expect(record).not.toHaveProperty('content_base64');
+    expect(record.storage_path).toBe(caseId + '/' + record.id);
+    expect(record.deleted_at).toBeTruthy();
+    expect(bucket.upload).toHaveBeenCalledWith(record.storage_path,expect.any(ArrayBuffer),expect.objectContaining({upsert:false}));
+    expect(chain.update).toHaveBeenCalledWith(expect.objectContaining({deleted_at:null}));
+    expect(mocked.logDashboardAudit).toHaveBeenCalledOnce();
+  });
+
+  const prepare = {action:'prepare',fileName:'proof.pdf',mimeType:'application/pdf',size:MAX_FILE};
+  it('issues a write-once upload token without marking the document visible',async()=>{
+    const {bucket,chain}=setup();
+    const res=await POST(json(prepare));
+    const ticket=await res.json();
+    expect(ticket.token).toBe('test');
+    expect(ticket.path).toBe(caseId+'/'+ticket.documentId);
+    expect(bucket.createSignedUploadUrl).toHaveBeenCalledWith(ticket.path,{upsert:false});
+    expect(chain.update).not.toHaveBeenCalled();
+    expect(mocked.logDashboardAudit).not.toHaveBeenCalled();
+  });
+  it('refuses unauthorized uploads and finalization',async()=>{
+    const {storage}=setup();
+    mocked.canAccessCase.mockResolvedValue(false);
+    for(const body of [prepare,{action:'finish',documentId}]) expect((await POST(json(body))).status).toBe(403);
+    expect(storage.from).not.toHaveBeenCalled();
+  });
+  it('refuses a public bucket',async()=>{
+    const {storage,chain}=setup();
+    storage.getBucket.mockResolvedValue({data:{public:true}});
+    expect((await POST(json(prepare))).status).toBe(503);
+    expect(chain.insert).not.toHaveBeenCalled();
+  });
+  it('rejects zero bytes, oversize and mismatched types',async()=>{
+    setup();
+    for(const options of [{size:0},{size:MAX_FILE+1},{mimeType:'image/png'}]){
+      expect((await POST(json({...prepare,...options}))).status).toBe(400);
+    }
+  });
+  it('verifies owner and size before enabling a direct upload',async()=>{
+    const {chain,bucket}=setup();
+    bucket.info.mockResolvedValueOnce({data:{size:4,contentType:'application/pdf'}});
+    expect((await POST(json({action:'finish',documentId}))).status).toBe(409);
+    expect(chain.update).not.toHaveBeenCalled();
+    expect((await POST(json({action:'finish',documentId}))).status).toBe(200);
+    expect(chain.eq).toHaveBeenCalledWith('uploaded_by','actor');
+    expect(chain.eq).toHaveBeenCalledWith('storage_path',caseId+'/'+documentId);
+    expect(mocked.logDashboardAudit).toHaveBeenCalledOnce();
+  });
+  it('limits all three scopes and counts pending reservations conservatively',()=>{
+    const usage=(file_size:number,uploaded_by:string,office:string)=>({file_size,uploaded_by,metadata:{office}});
+    expect(quotaMessage([usage(MAX_USER,'actor','office')],'actor','office')).toBeNull();
+    expect(quotaMessage([usage(MAX_USER+1,'actor','office')],'actor','office')).toContain('Kişisel');
+    expect(quotaMessage([usage(MAX_OFFICE+1,'other','office')],'actor','office')).toContain('Büronun');
+    expect(quotaMessage([usage(MAX_BUCKET,'other','another'),{file_size:1,uploaded_by:'actor',metadata:{pending:true}}],'actor','office')).toBeTruthy();
+  });
+  it('signs only the scoped object and preserves Turkish filenames as a single parameter',async()=>{
+    const {bucket}=setup();
+    const sign=vi.fn().mockResolvedValue({data:{signedUrl:'https://example.org/object?token=test'}});
+    Object.assign(bucket,{createSignedUrl:sign});
+    const row={id:documentId,file_name:'İş & Ücret #2.pdf',mime_type:'application/pdf',content_base64:null,storage_path:caseId+'/'+documentId};
+    const res=await documentDownload(mocked.createAdminClient(),caseId,row);
+    expect(sign).toHaveBeenCalledWith(row.storage_path,60);
+    expect(res.status).toBe(303);
+    const target=new URL(res.headers.get('location')!);
+    expect(target.searchParams.get('download')).toBe(row.file_name);
+    expect(target.searchParams.get('token')).toBe('test');
+  });
+  it('reads legacy bytes and rejects paths outside the exact case/document pair',async()=>{
+    const row={id:documentId, file_name:'test.pdf',mime_type:'application/pdf',content_base64:'YWJj',storage_path:null};
+    const admin=mocked.createAdminClient();
+    expect(await (await documentDownload(admin,caseId,row)).text()).toBe('abc');
+    expect((await documentDownload(admin,caseId,{...row,storage_path:'other/'+documentId})).status).toBe(409);
   });
 });

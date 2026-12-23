@@ -1,4 +1,6 @@
-﻿import { z } from 'zod';
+﻿import { randomUUID } from 'node:crypto';
+import { checkReservation, DOCUMENT_BUCKET, documentPath, fileTypes, MAX_FILE, privateBucketReady } from '@/lib/dashboard/document-storage';
+import { z } from 'zod';
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
 import { createAdminClient } from '@/utils/supabase/admin';
 import { canAccessCase } from '@/lib/dashboard/access';
@@ -12,28 +14,6 @@ const deleteSchema = z.object({
   caseId: z.string().uuid(),
   documentId: z.string().uuid(),
 });
-
-const ALLOWED_MIME_TYPES = new Set([
-  'application/pdf',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  'image/jpeg',
-  'image/png',
-]);
-
-const ALLOWED_EXTENSIONS = new Set(['pdf', 'docx', 'xlsx', 'jpg', 'jpeg', 'png']);
-
-function toFileExtension(fileName: string): string {
-  const parts = fileName.split('.');
-  if (parts.length < 2) {
-    return '';
-  }
-  return parts[parts.length - 1].toLowerCase();
-}
-
-function normalizeFileName(fileName: string): string {
-  return fileName.replace(/[\r\n\t]/g, ' ').trim().slice(0, 260);
-}
 
 export async function GET(request: Request) {
   const access = await requireInternalOfficeUser();
@@ -86,79 +66,121 @@ export async function GET(request: Request) {
   });
 }
 
+const uploadSchema = z.discriminatedUnion('action', [
+  z.object({
+    action: z.literal('prepare'),
+    caseId: z.string().uuid(),
+    fileName: z.string().trim().min(1).max(260),
+    mimeType: z.string().max(150),
+    size: z.number().int().positive().max(MAX_FILE),
+  }),
+  z.object({ action: z.literal('finish'), caseId: z.string().uuid(), documentId: z.string().uuid() }),
+]);
+
+const fail = (error: string, status = 400) => Response.json({ error }, { status });
+
 export async function POST(request: Request) {
   const access = await requireInternalOfficeUser();
-  if (!access.ok) {
-    return Response.json({ error: access.message }, { status: access.status });
+  if (!access.ok) return fail(access.message, access.status);
+
+  let body: unknown;
+  let file: File | undefined;
+  try {
+    if (request.headers.get('content-type')?.startsWith('multipart/form-data')) {
+      // Older clients send a multipart POST. Both paths write only to private Storage.
+      const form = await request.formData();
+      const entry = form.get('file');
+      if (!(entry instanceof File)) return fail('Yüklenecek dosya bulunamadı.');
+      file = entry;
+      body = { action: 'prepare', caseId: form.get('caseId'), fileName: file.name, mimeType: file.type, size: file.size };
+    } else {
+      body = await request.json();
+    }
+  } catch {
+    return fail('Yükleme isteği okunamadı.');
   }
 
-  const formData = await request.formData();
-  const caseId = String(formData.get('caseId') ?? '');
-  const fileEntry = formData.get('file');
-
-  if (!caseId) {
-    return Response.json({ error: 'caseId gereklidir.' }, { status: 400 });
-  }
-
-  if (!(fileEntry instanceof File)) {
-    return Response.json({ error: 'Yüklenecek dosya bulunamadi.' }, { status: 400 });
-  }
-
+  const parsed = uploadSchema.safeParse(body);
+  if (!parsed.success) return fail('Dosya bilgilerini kontrol edin. Boş veya 20 MB üzerindeki belgeler yüklenemez.');
+  const input = parsed.data;
+  const caseId = input.caseId.toLowerCase();
   const admin = createAdminClient();
+  const allowed = await canAccessCase(admin, { caseId, userId: access.userId, role: access.role });
+  if (!allowed) return fail('Bu dosyaya belge yükleme yetkiniz yok.', 403);
 
-  const allowed = await canAccessCase(admin, {
-    caseId,
-    userId: access.userId,
-    role: access.role,
-  });
+  const id = input.action === 'prepare' ? randomUUID() : input.documentId;
+  const path = documentPath(caseId, id);
+  if (input.action === 'prepare') {
+    const fileName = input.fileName.replace(/[\u0000-\u001f/\\]/g, ' ').trim();
+    const extension = fileName.includes('.') ? fileName.split('.').pop()?.toLowerCase() : '';
+    const mimeType = fileTypes.get(extension || '');
+    if (!mimeType || (input.mimeType && input.mimeType.toLowerCase() !== mimeType)) {
+      return fail('Desteklenmeyen dosya formatı. PDF, DOCX, XLSX, JPG veya PNG seçin.');
+    }
+    if (!(await privateBucketReady(admin))) return fail('Özel belge alanı doğrulanamadı.', 503);
 
-  if (!allowed) {
-    return Response.json({ error: 'Bu dosyaya belge yükleme yetkiniz yok.' }, { status: 403 });
+    // Pending rows stay out of all case and portal views until Storage confirms the upload.
+    const reservation = await admin.from('case_documents').insert({
+      id, case_id: caseId, file_name: fileName, mime_type: mimeType, file_size: input.size,
+      storage_path: path, uploaded_by: access.userId, deleted_at: new Date().toISOString(),
+      metadata: { pending: true, office: access.bureauId, extension },
+    });
+    if (reservation.error) return fail('Belge için yer ayrılamadı.', 503);
+
+    const release = async () => {
+      await admin.from('case_documents').update({ storage_path: null }).eq('id', id)
+        .eq('metadata->>pending', 'true').not('deleted_at', 'is', null);
+    };
+    try {
+      const quota = await checkReservation(admin, access.userId, access.bureauId);
+      if (quota) {
+        await release();
+        return fail(quota, 413);
+      }
+      const bucket = admin.storage.from(DOCUMENT_BUCKET);
+      if (!file) {
+        const signed = await bucket.createSignedUploadUrl(path, { upsert: false });
+        if (signed.error || !signed.data) {
+          await release();
+          return fail('Yükleme bağlantısı oluşturulamadı.', 503);
+        }
+        return Response.json({ documentId: id, path, token: signed.data.token, mimeType }, {
+          headers: { 'Cache-Control': 'private, no-store' },
+        });
+      }
+      const uploaded = await bucket.upload(path, await file.arrayBuffer(), {
+        contentType: mimeType, upsert: false, cacheControl: '0',
+      });
+      if (uploaded.error) return fail('Belge yüklenemedi.', 503);
+    } catch {
+      return fail('Depolama hizmetine ulaşılamadı.', 503);
+    }
   }
 
-  const extension = toFileExtension(fileEntry.name);
-  const mimeType = (fileEntry.type || '').toLowerCase();
-  const hasAllowedMimeType = ALLOWED_MIME_TYPES.has(mimeType);
-  const hasAllowedExtension = ALLOWED_EXTENSIONS.has(extension);
+  const record = await admin.from('case_documents')
+    .select('id, case_id, public_ref_code, file_name, mime_type, file_size, uploaded_by, created_at, metadata, deleted_at')
+    .eq('id', id).eq('case_id', caseId).eq('uploaded_by', access.userId)
+    .eq('storage_path', path).eq('metadata->>office', access.bureauId).maybeSingle();
+  if (record.error) return fail('Belge kaydı doğrulanamadı.', 503);
+  const row = record.data;
+  if (!row || !row.metadata.pending || !row.deleted_at) return fail('Bekleyen yükleme bulunamadı.', 409);
 
-  if (!hasAllowedExtension || (mimeType.length > 0 && !hasAllowedMimeType)) {
-    return Response.json({
-      error: 'Desteklenmeyen dosya formati. Desteklenenler: PDF, DOCX, XLSX, JPG, PNG.',
-    }, { status: 400 });
+  const info = await admin.storage.from(DOCUMENT_BUCKET).info(path);
+  if (info.error || !info.data) return fail('Yüklenen dosya doğrulanamadı. Tekrar deneyin.', 503);
+  const bytes = Number(info.data.size ?? info.data.metadata?.size);
+  const type = info.data.contentType ?? info.data.metadata?.mimetype;
+  if (bytes !== Number(row.file_size) || type !== row.mime_type || bytes > MAX_FILE || bytes <= 0) {
+    return fail('Belgenin türü veya boyutu yükleme bilgileriyle eşleşmiyor.', 409);
   }
 
-  const fileBuffer = Buffer.from(await fileEntry.arrayBuffer());
-
-  if (fileBuffer.length === 0) {
-    return Response.json({ error: 'Bos dosya yüklenemez.' }, { status: 400 });
-  }
-
-  if (fileBuffer.length > 20 * 1024 * 1024) {
-    return Response.json({ error: 'Dosya boyutu 20MB sinirini asiyor.' }, { status: 400 });
-  }
-
-  const fileName = normalizeFileName(fileEntry.name || 'document');
-  const contentBase64 = fileBuffer.toString('base64');
-
-  const insertResult = await admin
-    .from('case_documents')
-    .insert({
-      case_id: caseId,
-      file_name: fileName,
-      mime_type: mimeType || 'application/octet-stream',
-      file_size: fileBuffer.length,
-      content_base64: contentBase64,
-      uploaded_by: access.userId,
-      metadata: {
-        extension,
-      },
-    })
+  const insertResult = await admin.from('case_documents')
+    .update({ deleted_at: null, metadata: { ...row.metadata, pending: false } })
+    .eq('id', id).eq('case_id', caseId).eq('uploaded_by', access.userId)
+    .eq('storage_path', path).eq('metadata->>pending', 'true').not('deleted_at', 'is', null)
     .select('id, public_ref_code, file_name, mime_type, file_size, uploaded_by, created_at')
-    .single();
-
-  if (insertResult.error || !insertResult.data) {
-    return Response.json({ error: 'Belge yükleme basarisiz oldu.' }, { status: 500 });
-  }
+    .maybeSingle();
+  if (insertResult.error || !insertResult.data) return fail('Belge kaydı tamamlanamadı.', 409);
+  const fileName = insertResult.data.file_name;
 
   await admin.from('case_timeline_events').insert({
     case_id: caseId,

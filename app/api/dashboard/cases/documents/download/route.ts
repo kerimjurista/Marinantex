@@ -1,4 +1,5 @@
-﻿import { z } from 'zod';
+﻿import { documentDownload } from '@/lib/dashboard/document-storage';
+import { z } from 'zod';
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
 import { createAdminClient } from '@/utils/supabase/admin';
 import { canAccessCase } from '@/lib/dashboard/access';
@@ -39,7 +40,7 @@ export async function GET(request: Request) {
 
   const documentResult = await admin
     .from('case_documents')
-    .select('id, file_name, mime_type, content_base64, file_size')
+    .select('id, file_name, mime_type, storage_path, content_base64, file_size')
     .eq('id', payload.documentId)
     .eq('case_id', payload.caseId)
     .is('deleted_at', null)
@@ -49,9 +50,8 @@ export async function GET(request: Request) {
     return new Response('Belge bulunamadi.', { status: 404 });
   }
 
-  if (!documentResult.data.content_base64) {
-    return new Response('Belge icerigi mevcut degil.', { status: 410 });
-  }
+  const download = await documentDownload(admin, payload.caseId, documentResult.data);
+  if (download.status >= 400) return download;
 
   await logDashboardAudit(admin, {
     actorUserId: access.userId,
@@ -64,15 +64,5 @@ export async function GET(request: Request) {
     },
   });
 
-  const fileBuffer = Buffer.from(documentResult.data.content_base64, 'base64');
-
-  return new Response(fileBuffer, {
-    status: 200,
-    headers: {
-      'Content-Type': documentResult.data.mime_type || 'application/octet-stream',
-      'Content-Length': String(documentResult.data.file_size || fileBuffer.length),
-      'Content-Disposition': `attachment; filename="${encodeURIComponent(documentResult.data.file_name)}"`,
-      'Cache-Control': 'private, max-age=60',
-    },
-  });
+  return download;
 }
