@@ -30,6 +30,7 @@ const pages = new Set([
   '/portal',
   '/portal/documents',
   '/portal/otp',
+  '/portal/profile',
   '/portal/search',
   '/profile',
   '/reset-password',

@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { logoutAndRedirectAction } from '@/app/(auth)/actions';
 import { isWithinBusinessHours } from '@/lib/portal/availability';
+import { PortalAccountLink } from '@/components/personalization/portal-account-link';
 import { requirePortalClientAccess } from '@/lib/portal/access';
 
 export default async function PortalLayout({ children }: { children: React.ReactNode }) {
@@ -47,6 +48,7 @@ export default async function PortalLayout({ children }: { children: React.React
             <Link href="/portal/search" className="hover:text-[var(--main-text,var(--text))]">
               Arama
             </Link>
+            <PortalAccountLink />
             {logout}
           </nav>
         </div>

@@ -16,6 +16,7 @@ import {
   Settings,
   UserPlus,
 } from 'lucide-react';
+import type { Personalization } from '@/lib/personalization/settings';
 import { aracSihirbaziNavItems } from '@/lib/arac-sihirbazi/nav-item';
 export const NAV_GROUPS = [
   {
@@ -46,3 +47,16 @@ export const NAV_GROUPS = [
     ],
   },
 ] as const;
+
+type NavItem = (typeof NAV_GROUPS)[number]['items'][number];
+
+/** Sabitlenen sayfalar kendi başlığıyla en üste taşınır, gizlenenler menüden çıkar. */
+export function personalNav({ pinned, hidden }: Pick<Personalization, 'pinned' | 'hidden'>): { label: string; items: NavItem[] }[] {
+  const all: NavItem[] = NAV_GROUPS.flatMap((group) => [...group.items]);
+  const first = pinned.flatMap((href) => all.filter((item) => item.href === href));
+  const rest = NAV_GROUPS.map((group) => ({
+    label: group.label,
+    items: ([...group.items] as NavItem[]).filter((item) => !first.includes(item) && !hidden.includes(item.href)),
+  }));
+  return [{ label: 'Sabitlediklerim', items: first }, ...rest].filter((group) => group.items.length > 0);
+}

@@ -3,8 +3,7 @@
 import { usePathname } from 'next/navigation';
 import { useGuest, WorkspaceLink } from '@/components/guest/context';
 
-import { logoutAndRedirectAction } from '@/app/(auth)/actions';
-import { Button } from '@/components/ui/button';
+import { UserMenu } from '@/components/personalization/user-menu';
 import { CommandPaletteTrigger } from '@/components/ui/command-palette';
 
 import { cn } from '@/lib/utils';
@@ -105,11 +104,7 @@ export function DashboardHeader() {
               Giriş Yap
             </a>
           ) : (
-            <form action={logoutAndRedirectAction}>
-              <Button type="submit" variant="outline" size="sm">
-                Çıkış yap
-              </Button>
-            </form>
+            <UserMenu />
           )}
         </div>
       </div>

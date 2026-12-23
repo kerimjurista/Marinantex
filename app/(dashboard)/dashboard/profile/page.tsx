@@ -5,6 +5,9 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { useFieldErrors } from '@/components/ui/field-errors';
 import { Button } from '@/components/ui/button';
+import { PersonalizationPanel } from '@/components/personalization/personalization-panel';
+import { ProfileCard } from '@/components/personalization/profile-card';
+import { usePersonalization } from '@/components/personalization/provider';
 import { StoragePanel } from '@/components/settings/storage-panel';
 import { NobleraiPreferences } from '@/components/settings/noblerai-preferences';
 import { AppearanceSettingsPanel } from '@/components/settings/appearance-settings-panel';
@@ -24,6 +27,7 @@ type ProfilePayload = {
 };
 
 export default function ProfilePage() {
+  const { setName } = usePersonalization();
   const [dailyLimit, setDailyLimit] = useState<number | null>();
   const [showPro, setShowPro] = useState(false);
   useEffect(() => {
@@ -112,6 +116,7 @@ export default function ProfilePage() {
       }
 
       setFullName(payload.profile.fullName ?? fullName.trim());
+      setName(payload.profile.fullName ?? fullName.trim());
       setUsername(payload.profile.username ?? '');
       setEmail(payload.profile.email ?? email);
       setRole(payload.profile.role ?? role);
@@ -125,6 +130,8 @@ export default function ProfilePage() {
 
   return (
     <div className="space-y-4">
+      <ProfileCard />
+      <PersonalizationPanel />
       <section
         id="pro"
         className="scroll-mt-24 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 target:ring-2 target:ring-[var(--primary)]"

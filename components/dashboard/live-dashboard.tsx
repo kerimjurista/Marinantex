@@ -1,5 +1,8 @@
 'use client';
 
+import { GreetingCard } from '@/components/personalization/greeting-card';
+import { usePersonalization } from '@/components/personalization/provider';
+import type { WidgetId } from '@/lib/personalization/settings';
 import {OfficeCaseActions} from './office-case-actions';
 import {LocalNote} from '@/components/guest/case-file';
 import { todayKey as istanbulKey, calendarLabel, dayRecordsLabel, timeZone } from '@/lib/date';
@@ -503,16 +506,28 @@ export function LiveDashboard() {
       ? overviewError.message
       : 'Özet verisi alınamadı.'
     : null;
+  const { settings: personal } = usePersonalization();
+  const shows = (id: WidgetId) => !personal.hiddenWidgets.includes(id);
+  const leftColumn = shows('priorities') || shows('attention');
+  const rightColumn = shows('calendar') || shows('quick');
+  const todayCount = agendaRecords?.filter((item) => istanbulKey(item.when) === todayKey).length;
   return (
     <div className="space-y-6">
+      {shows('greeting') && <GreetingCard today={todayCount} />}
+      {!leftColumn && !rightColumn && !shows('cases') && (
+        <p className="text-sm text-[var(--text)]">
+          Genel bakıştaki bölümleri gizlediniz.{' '}
+          <Link href={'/dashboard/profile#kisisellestir' as Route} className="font-semibold underline">Bölümleri seç</Link>
+        </p>
+      )}
       {guest && !guest.signedIn && (
         <p className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-sm">
           Örnek verilerle geziyorsunuz. Değişiklikler kaydedilmez.
         </p>
       )}
-      <section className={cn('grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px] motion-safe:transition-all motion-safe:duration-200', revealClass)}>
-        <div className="flex min-w-0 flex-col gap-4">
-        <Card className="rounded-[22px] border-slate-200 bg-white shadow-[0_10px_28px_-26px_rgba(15,23,42,0.5)]">
+      {(leftColumn || rightColumn) && <section className={cn('grid gap-4', leftColumn && rightColumn && 'lg:grid-cols-[minmax(0,1fr)_320px]', 'motion-safe:transition-all motion-safe:duration-200', revealClass)}>
+        {leftColumn && <div className="flex min-w-0 flex-col gap-4">
+        {shows('priorities') && <Card className="rounded-[22px] border-slate-200 bg-white shadow-[0_10px_28px_-26px_rgba(15,23,42,0.5)]">
           <CardHeader>
             <CardTitle className="font-serif text-2xl tracking-[-0.01em] text-[var(--text)]">Günün Öncelikleri</CardTitle>
             <CardDescription className="text-slate-600">
@@ -564,9 +579,9 @@ export function LiveDashboard() {
               </>
             )}
           </CardContent>
-        </Card>
+        </Card>}
 
-        <Card className="flex grow flex-col rounded-[22px] border-slate-200 bg-white shadow-[0_10px_28px_-26px_rgba(15,23,42,0.5)]">
+        {shows('attention') && <Card className="flex grow flex-col rounded-[22px] border-slate-200 bg-white shadow-[0_10px_28px_-26px_rgba(15,23,42,0.5)]">
           <CardHeader>
             <CardTitle className="font-serif text-xl tracking-[-0.01em] text-[var(--text)]">Dikkat gerektiren işler</CardTitle>
             <CardDescription>Geciken görevler ve en yakın tarihli kayıtlar.</CardDescription>
@@ -603,11 +618,11 @@ export function LiveDashboard() {
               </CaseLink>
             )}
           </CardContent>
-        </Card>
-        </div>
+        </Card>}
+        </div>}
 
-        <div className="flex min-w-0 flex-col gap-4">
-        <Card className="rounded-[22px] border-slate-200 bg-white shadow-[0_10px_28px_-26px_rgba(15,23,42,0.5)]">
+        {rightColumn && <div className="flex min-w-0 flex-col gap-4">
+        {shows('calendar') && <Card className="rounded-[22px] border-slate-200 bg-white shadow-[0_10px_28px_-26px_rgba(15,23,42,0.5)]">
           <CardHeader className="pb-3">
             <div className="flex items-center justify-between">
               <CardTitle className="font-serif text-xl tracking-[-0.01em] text-[var(--text)]">Takvim</CardTitle>
@@ -732,8 +747,8 @@ export function LiveDashboard() {
               )}
             </div>
           </CardContent>
-        </Card>
-        <div className="grid grow gap-3">
+        </Card>}
+        {shows('quick') && <div className="grid grow gap-3">
         {QUICK_ACTIONS.map((action) => action.href.includes('openNote') ? (guest?<LocalNote key={action.title}/>:<OfficeCaseActions key={action.title} files={ongoingCases}/>) : (
           <Link
             key={action.title}
@@ -748,11 +763,11 @@ export function LiveDashboard() {
             </span>
           </Link>
         ))}
-        </div>
-        </div>
-      </section>
+        </div>}
+        </div>}
+      </section>}
 
-      <section className={cn('space-y-4 motion-safe:transition-all motion-safe:duration-200', revealClass)}>
+      {shows('cases') && <section className={cn('space-y-4 motion-safe:transition-all motion-safe:duration-200', revealClass)}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-serif text-2xl tracking-[-0.01em] text-[var(--text)]">Devam Eden Dosyalar</h2>
@@ -820,7 +835,7 @@ export function LiveDashboard() {
           </div>
         )}
 
-        </section>
+        </section>}
     </div>
   );
 }
