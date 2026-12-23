@@ -1,3 +1,4 @@
+import { timeZone, todayKey } from '@/lib/date';
 import type { AssistantProactiveSignal } from '@/types/assistant';
 
 interface QuietHoursInput {
@@ -22,37 +23,35 @@ export function isWithinQuietHours(input: QuietHoursInput) {
   return hour >= start || hour < end;
 }
 
-export function buildSignalId(prefix: string, now: Date) {
-  const day = now.toISOString().slice(0, 10);
-  const hour = String(now.getHours()).padStart(2, '0');
-  return `${prefix}:${day}:${hour}`;
+const hourFormat = new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', hourCycle: 'h23' });
+/** Sunucu saati UTC'dir; büro saati İstanbul'a göre hesaplanır. */
+export function istanbulHour(now: Date) {
+  return Number(hourFormat.format(now));
 }
 
-export function buildBusyCheckSignal(now: Date): AssistantProactiveSignal {
+export function summarizeDay(rows: Array<{ status: string; due_at: string | null; updated_at: string | null }>, now: Date) {
+  const open = rows.filter((row) => row.status !== 'done');
   return {
-    id: buildSignalId('wellbeing', now),
-    level: 'info',
-    message: 'Bir süredir yoğunsun. 2 dakikalık kısa bir mola ister misin?',
-    suggestion: 'İstersen önce bugünkü öncelikleri tek maddede özetleyeyim.',
+    completed: rows.filter((row) => row.status === 'done' && row.updated_at && todayKey(row.updated_at) === todayKey(now)).length,
+    open: open.length,
+    overdue: open.filter((row) => row.due_at && Date.parse(row.due_at) < now.getTime()).length,
   };
 }
 
 export function buildEndOfDaySignal(now: Date, payload: { completed: number; open: number; overdue: number }): AssistantProactiveSignal {
   return {
-    id: buildSignalId('day-close', now),
+    id: `day-close:${todayKey(now)}`,
     level: 'info',
-    message: `Gün kapanışı: ${payload.completed} tamamlanan, ${payload.open} açık ve ${payload.overdue} geciken görev var.`,
-    suggestion: 'İstersen yarın sabah için 3 maddelik eylem planı oluşturayım.',
+    message: `Gün sonu: bugün ${payload.completed} görev tamamlandı, ${payload.open} görev açık, ${payload.overdue} görev gecikti.`,
     route: '/dashboard/tasks',
   };
 }
 
-export function buildWeatherCourtSignal(now: Date, meetingTitle: string, weather: WeatherSnapshot): AssistantProactiveSignal {
+export function buildWeatherCourtSignal(now: Date, title: string): AssistantProactiveSignal {
   return {
-    id: buildSignalId('weather-court', now),
+    id: `weather-court:${todayKey(now)}`,
     level: 'critical',
-    message: `Yaklaşan toplantı: "${meetingTitle}". Hava uyarısı: ${weather.description}. Dışarı çıkacaksan şemsiyeni almanı öneririm.`,
-    suggestion: 'İstersen toplantıdan 15 dakika önce tekrar hatırlatayım.',
+    message: `Yaklaşan iş: “${title}”. Yağış bekleniyor, yola çıkarken şemsiyenizi alın.`,
     route: '/dashboard/calendar',
   };
 }

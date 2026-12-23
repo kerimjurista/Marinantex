@@ -5,6 +5,7 @@ import { useFieldErrors } from '@/components/ui/field-errors';
 
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {useGuest, WorkspaceLink as Link} from '@/components/guest/context';
 import type { Route } from 'next';
 import { useQuery } from '@tanstack/react-query';
@@ -227,6 +228,17 @@ export default function ClientsPage() {
   useEffect(() => {
     setPortalRoot(document.body);
   }, []);
+
+  // Ahtapottaki "Müvekkil ekle" bağlantısı.
+  const router = useRouter();
+  const openInvite = useSearchParams()?.get('openInvite') === '1';
+  useEffect(() => {
+    if (!openInvite) return;
+    setInviteModalOpen(true);
+    setActionMessage(null);
+    setInviteUrl(null);
+    if (!guest) router.replace('/dashboard/clients', { scroll: false });
+  }, [openInvite, guest, router]);
 
   useEffect(() => {
     if (!inviteModalOpen) {

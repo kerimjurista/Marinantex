@@ -1,120 +1,70 @@
 'use client';
 
-import { Command, Mail, Search, Sparkles, SquarePen } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { useEffect, useRef, type KeyboardEvent } from 'react';
+import { CalendarPlus, ListTodo, MessageCircle, NotebookPen } from 'lucide-react';
+import type { OfficeActionKind } from '@/lib/assistant/office-actions';
 
-interface CommandWheelItem {
-  key: string;
-  label: string;
-  quickActionKey: string;
-  prompt: string;
-}
+const ITEMS = [
+  { key: 'task', label: 'Görev ekle', icon: ListTodo },
+  { key: 'event', label: 'Duruşma veya etkinlik ekle', icon: CalendarPlus },
+  { key: 'note', label: 'Dosya notu ekle', icon: NotebookPen },
+  { key: 'chat', label: 'Hukuk sohbeti', icon: MessageCircle },
+] as const;
 
 interface AssistantCommandWheelProps {
-  open: boolean;
-  x: number;
-  y: number;
-  bubbleSize: number;
-  onSelect: (item: CommandWheelItem) => void;
+  anchor: DOMRect;
+  onSelect: (key: OfficeActionKind | 'chat') => void;
   onClose: () => void;
 }
 
-const WHEEL_ITEMS: Array<CommandWheelItem & { angleDeg: number; icon: 'mail' | 'task' | 'summary' | 'file' }> = [
-  {
-    key: 'wheel_mail',
-    label: 'Mail aç',
-    quickActionKey: 'open_mail_page',
-    prompt: 'Mail sayfasını aç',
-    angleDeg: -90,
-    icon: 'mail',
-  },
-  {
-    key: 'wheel_task',
-    label: 'Görev ekle',
-    quickActionKey: 'new_task',
-    prompt: 'Yeni görev oluştur',
-    angleDeg: 0,
-    icon: 'task',
-  },
-  {
-    key: 'wheel_summary',
-    label: 'Bugünü özetle',
-    quickActionKey: 'today_summary',
-    prompt: 'Bugünü özetle',
-    angleDeg: 180,
-    icon: 'summary',
-  },
-  {
-    key: 'wheel_file',
-    label: 'Dosya bul',
-    quickActionKey: 'find_file',
-    prompt: 'Dosya bul',
-    angleDeg: 90,
-    icon: 'file',
-  },
-];
+/** Ahtapota basılı tutunca yanında açılan kısa menü; ahtapot hangi köşedeyse ekranın içine doğru açılır. */
+export function AssistantCommandWheel({ anchor, onSelect, onClose }: AssistantCommandWheelProps) {
+  const menu = useRef<HTMLDivElement>(null);
+  useEffect(() => menu.current?.querySelector('button')?.focus(), []);
 
-function iconFor(name: 'mail' | 'task' | 'summary' | 'file') {
-  if (name === 'mail') return Mail;
-  if (name === 'task') return SquarePen;
-  if (name === 'summary') return Sparkles;
-  return Search;
-}
-
-export function AssistantCommandWheel({ open, x, y, bubbleSize, onSelect, onClose }: AssistantCommandWheelProps) {
-  if (!open) {
-    return null;
+  function keys(event: KeyboardEvent) {
+    if (event.key === 'Escape' || event.key === 'Tab') {
+      event.preventDefault();
+      onClose();
+      return;
+    }
+    const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
+    if (!step) return;
+    event.preventDefault();
+    const buttons = [...(menu.current?.querySelectorAll('button') ?? [])];
+    const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    buttons[(index + step + buttons.length) % buttons.length]?.focus();
   }
 
-  const centerX = x + bubbleSize / 2;
-  const centerY = y + bubbleSize / 2;
-  const radius = Math.max(66, bubbleSize * 1.1);
+  const right = anchor.left + anchor.width / 2 > window.innerWidth / 2;
+  const below = anchor.top + anchor.height / 2 < window.innerHeight / 2;
 
   return (
-    <div
-      className="fixed inset-0 z-[60] pointer-events-auto"
-      onPointerDown={onClose}
-      role="presentation"
-    >
-      {WHEEL_ITEMS.map((item) => {
-        const radians = (item.angleDeg * Math.PI) / 180;
-        const itemX = centerX + Math.cos(radians) * radius - 32;
-        const itemY = centerY + Math.sin(radians) * radius - 18;
-        const Icon = iconFor(item.icon);
-
-        return (
-          <button
-            key={item.key}
-            type="button"
-            onPointerDown={(event) => {
-              event.stopPropagation();
-            }}
-            onClick={() => onSelect(item)}
-            className={cn(
-              'pointer-events-auto absolute inline-flex h-9 min-w-[64px] items-center justify-center gap-1 rounded-full border',
-              'border-[color-mix(in_srgb,var(--primary),white_35%)] bg-[color-mix(in_srgb,var(--primary),white_86%)]',
-              'px-3 text-[11px] font-semibold text-[var(--primary)] shadow-[0_10px_22px_-16px_rgba(15,23,42,0.6)]',
-            )}
-            style={{
-              left: `${itemX}px`,
-              top: `${itemY}px`,
-            }}
-          >
-            <Icon className="h-3.5 w-3.5" />
-            {item.label}
-          </button>
-        );
-      })}
-
+    <div className="fixed inset-0 z-[60] print:hidden" onPointerDown={onClose} role="presentation">
       <div
-        className="pointer-events-none absolute inline-flex items-center gap-1 rounded-full border border-[var(--main-border,var(--border))] bg-[var(--main-surface-2,var(--surface))] px-2 py-1 text-[10px] text-[var(--main-muted,var(--secondary))]"
+        ref={menu}
+        role="menu"
+        aria-label="Hızlı işlemler"
+        onKeyDown={keys}
+        onPointerDown={(event) => event.stopPropagation()}
+        className="absolute grid w-64 max-w-[calc(100vw-24px)] gap-1 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-2 text-[var(--text)] shadow-xl"
         style={{
-          left: `${centerX - 42}px`,
-          top: `${centerY + radius + 8}px`,
+          ...(right ? { right: Math.max(12, window.innerWidth - anchor.right) } : { left: Math.max(12, anchor.left) }),
+          ...(below ? { top: anchor.bottom + 8 } : { bottom: window.innerHeight - anchor.top + 8 }),
         }}
       >
-        <Command className="h-3 w-3" />
-        Hızlı Komut
+        {ITEMS.map(({ key, label, icon: Icon }) => (
+          <button
+            key={key}
+            type="button"
+            role="menuitem"
+            onClick={() => onSelect(key)}
+            className="flex min-h-11 items-center gap-3 rounded-xl px-3 text-left text-sm font-medium hover:bg-[var(--bg)] focus-visible:bg-[var(--bg)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--primary)]"
+          >
+            <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {label}
+          </button>
+        ))}
       </div>
     </div>
   );

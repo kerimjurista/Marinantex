@@ -1,55 +1,41 @@
 import { create } from 'zustand';
-import type { AssistantBubbleState } from '@/types/assistant';
+import type { OfficeActionKind } from '@/lib/assistant/office-actions';
+import { DEFAULT_SETTINGS, type AssistantSettings } from '@/lib/assistant/bubble';
 
-export type AssistantPanelTab = 'chat' | 'memory' | 'activity' | 'settings';
-export type AssistantPanelMode = 'compact' | 'split' | 'expanded';
+export type AssistantPanelTab = 'chat' | 'office';
 
 interface AssistantStoreState {
   isOpen: boolean;
-  bubbleState: AssistantBubbleState;
-  unreadCount: number;
-  activeConversationId: string | null;
   tab: AssistantPanelTab;
-  panelMode: AssistantPanelMode;
-  bubbleX: number;
-  bubbleY: number;
-  bubbleSize: number;
-  hasHydratedPosition: boolean;
+  action: OfficeActionKind;
+  wide: boolean;
+  settings: AssistantSettings;
+  position: { x: number; y: number } | null;
+  lastSignalId: string;
   setOpen: (open: boolean) => void;
   toggleOpen: () => void;
-  setBubbleState: (state: AssistantBubbleState) => void;
-  setUnreadCount: (count: number) => void;
-  incrementUnread: () => void;
-  resetUnread: () => void;
-  setActiveConversationId: (id: string | null) => void;
   setTab: (tab: AssistantPanelTab) => void;
-  setPanelMode: (mode: AssistantPanelMode) => void;
-  setBubblePosition: (x: number, y: number) => void;
-  setBubbleSize: (size: number) => void;
-  setHasHydratedPosition: (value: boolean) => void;
+  setAction: (action: OfficeActionKind) => void;
+  setWide: (wide: boolean) => void;
+  setSettings: (settings: AssistantSettings) => void;
+  setPosition: (position: { x: number; y: number }) => void;
+  setLastSignalId: (id: string) => void;
 }
 
 export const useAssistantStore = create<AssistantStoreState>((set) => ({
   isOpen: false,
-  bubbleState: 'idle',
-  unreadCount: 0,
-  activeConversationId: null,
   tab: 'chat',
-  panelMode: 'split',
-  bubbleX: 24,
-  bubbleY: 160,
-  bubbleSize: 80,
-  hasHydratedPosition: false,
-  setOpen: (open) => set({ isOpen: open }),
+  action: 'task',
+  wide: false,
+  settings: DEFAULT_SETTINGS,
+  position: null,
+  lastSignalId: '',
+  setOpen: (isOpen) => set({ isOpen }),
   toggleOpen: () => set((state) => ({ isOpen: !state.isOpen })),
-  setBubbleState: (bubbleState) => set({ bubbleState }),
-  setUnreadCount: (unreadCount) => set({ unreadCount }),
-  incrementUnread: () => set((state) => ({ unreadCount: state.unreadCount + 1 })),
-  resetUnread: () => set({ unreadCount: 0 }),
-  setActiveConversationId: (activeConversationId) => set({ activeConversationId }),
   setTab: (tab) => set({ tab }),
-  setPanelMode: (panelMode) => set({ panelMode }),
-  setBubblePosition: (bubbleX, bubbleY) => set({ bubbleX, bubbleY }),
-  setBubbleSize: (bubbleSize) => set({ bubbleSize }),
-  setHasHydratedPosition: (hasHydratedPosition) => set({ hasHydratedPosition }),
+  setAction: (action) => set({ action }),
+  setWide: (wide) => set({ wide }),
+  setSettings: (settings) => set({ settings }),
+  setPosition: (position) => set({ position }),
+  setLastSignalId: (lastSignalId) => set({ lastSignalId }),
 }));

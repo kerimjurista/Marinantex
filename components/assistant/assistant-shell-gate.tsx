@@ -12,6 +12,8 @@ function shouldHideAssistant(pathname: string): boolean {
     pathname === '/signup' ||
     pathname === '/forgot-password' ||
     pathname === '/reset-password' ||
+    // Müvekkil portalında büro işlemi yoktur.
+    pathname === '/portal' || pathname.startsWith('/portal/') ||
     pathname.startsWith('/auth') ||
     pathname.startsWith('/onboarding')
   );

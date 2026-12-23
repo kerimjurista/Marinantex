@@ -7,6 +7,7 @@ export const optionalKeys = [
   'babylexit_assistant_bubble_position_v2',
   'babylexit_assistant_panel_mode_v1',
   'babylexit_assistant_pinned_actions_v1',
+  'babylexit_assistant_settings_v1',
   'dashboard.news.readIds.v1',
   'dashboard.news.savedIds.v1',
   'dashboard.news.mutedTags.v1',

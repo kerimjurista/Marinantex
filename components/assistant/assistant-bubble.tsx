@@ -1,94 +1,103 @@
 'use client';
 
-import { type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useRef, type PointerEvent, type Ref } from 'react';
 import { Logo } from '@/components/brand/Logo';
 import { cn } from '@/lib/utils';
-import type { AssistantBubbleState } from '@/types/assistant';
+
+const HOLD_MS = 420;
 
 interface AssistantBubbleProps {
   x: number;
   y: number;
   size: number;
-  state: AssistantBubbleState;
-  animationLevel: number;
-  unreadCount: number;
+  motion: boolean;
   isOpen: boolean;
-  onPointerDown: (event: ReactPointerEvent<HTMLButtonElement>) => void;
+  buttonRef: Ref<HTMLButtonElement>;
+  onMove: (x: number, y: number) => void;
+  onDrop: () => void;
   onToggle: () => void;
+  onHold: (rect: DOMRect) => void;
 }
 
-function getStateLabel(state: AssistantBubbleState) {
-  if (state === 'thinking') return 'Asistan düşünüyor';
-  if (state === 'working') return 'Asistan işlem yapıyor';
-  if (state === 'needs_confirmation') return 'Asistan onay bekliyor';
-  if (state === 'success') return 'Asistan işlemi tamamladı';
-  if (state === 'error') return 'Asistan hata verdi';
-  if (state === 'listening') return 'Asistan dinliyor';
-  return 'Asistan hazır';
-}
+export function AssistantBubble({ x, y, size, motion, isOpen, buttonRef, onMove, onDrop, onToggle, onHold }: AssistantBubbleProps) {
+  const drag = useRef<{ id: number; startX: number; startY: number; x: number; y: number; moved: boolean; held: boolean; pinned: boolean } | null>(null);
+  const timer = useRef(0);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
 
-export function AssistantBubble({ x, y, size, state, animationLevel, unreadCount, isOpen, onPointerDown, onToggle }: AssistantBubbleProps) {
-  const label = getStateLabel(state);
-  const pulse =
-    animationLevel >= 3
-      ? 'animate-pulse'
-      : animationLevel === 2
-      ? 'animate-[pulse_2.2s_ease-in-out_infinite]'
-      : animationLevel === 1
-      ? 'animate-[pulse_4s_ease-in-out_infinite]'
-      : '';
+  function down(event: PointerEvent<HTMLButtonElement>) {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    const target = event.currentTarget;
+    try {
+      target.setPointerCapture(event.pointerId);
+    } catch {}
+    // Telefonda yeri sabittir (bkz. globals.css .lex-bubble); sürükleme yalnız geniş ekranda.
+    drag.current = {
+      id: event.pointerId, startX: event.clientX, startY: event.clientY, x, y,
+      moved: false, held: false, pinned: window.innerWidth < 768,
+    };
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => {
+      if (!drag.current || drag.current.moved) return;
+      drag.current.held = true;
+      onHold(target.getBoundingClientRect());
+    }, HOLD_MS);
+  }
 
-  const handleKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault();
-      onToggle();
-    }
-  };
+  function move(event: PointerEvent<HTMLButtonElement>) {
+    const current = drag.current;
+    if (!current || current.id !== event.pointerId || current.held) return;
+    const dx = event.clientX - current.startX;
+    const dy = event.clientY - current.startY;
+    // Parmak dokunurken birkaç piksel kayar; bunu sürükleme sayarsak dokunuş boşa gider.
+    if (!current.moved && Math.hypot(dx, dy) < (event.pointerType === 'mouse' ? 4 : 12)) return;
+    window.clearTimeout(timer.current);
+    current.moved = true;
+    if (!current.pinned) onMove(current.x + dx, current.y + dy);
+  }
+
+  function end(event: PointerEvent<HTMLButtonElement>, cancelled: boolean) {
+    const current = drag.current;
+    if (!current || current.id !== event.pointerId) return;
+    window.clearTimeout(timer.current);
+    drag.current = null;
+    if (current.moved) {
+      if (!current.pinned) onDrop();
+    } else if (!current.held && !cancelled) onToggle();
+  }
 
   return (
-    <div
-      className="lex-bubble fixed z-50"
-      style={{
-        left: `${x}px`,
-        top: `${y}px`,
-      }}
-    >
+    <div className={cn('lex-bubble fixed z-40 print:hidden', isOpen && 'hidden')} style={{ left: x, top: y }}>
       <button
+        ref={buttonRef}
         type="button"
-        onPointerDown={onPointerDown}
-        onKeyDown={handleKeyDown}
-        title={label}
-        aria-label={isOpen ? 'Yapay zeka asistanını kapat' : 'Yapay zeka asistanını aç'}
+        onPointerDown={down}
+        onPointerMove={move}
+        onPointerUp={(event) => end(event, false)}
+        onPointerCancel={(event) => end(event, true)}
+        onContextMenu={(event) => event.preventDefault()}
+        // Klavye ve ekran okuyucu tıklaması; fare ve parmak yukarıda işlenir.
+        onClick={(event) => {
+          if (event.detail === 0) onToggle();
+        }}
+        title="Asistan · basılı tutunca hızlı işlemler"
+        aria-label="Asistanı aç"
         aria-expanded={isOpen}
         aria-haspopup="dialog"
         className={cn(
-          'group relative grid touch-none place-items-center rounded-xl bg-transparent transition-transform duration-200',
-          'cursor-grab active:cursor-grabbing',
-          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color-mix(in_srgb,var(--primary),white_30%)]',
-          'hover:scale-[1.04] active:scale-[0.97]',
+          // Zemin her temada açık renktir; koyu yeşil ahtapot koyu temada ve yazıların üstünde kaybolmasın.
+          'relative grid touch-none select-none place-items-center rounded-full border border-[#1a4447]/20 bg-[#f4faf8] shadow-lg transition-transform duration-200',
+          'cursor-grab hover:scale-[1.04] active:scale-[0.97] active:cursor-grabbing motion-reduce:transition-none',
+          'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]',
         )}
-        style={{
-          width: `${size}px`,
-          height: `${size}px`,
-        }}
+        style={{ width: size, height: size }}
       >
-        <Logo alt=""
+        <Logo
+          alt=""
           iconOnly
-          width={Math.max(40, Math.floor(size * 0.78))}
-          height={Math.max(40, Math.floor(size * 0.78))}
-          className={cn(
-            'pointer-events-none transition-transform duration-200',
-            isOpen ? 'scale-[1.07]' : 'scale-100',
-            pulse,
-            (state === 'thinking' || state === 'working') && 'translate-y-[-1px] scale-[1.03]',
-            state === 'needs_confirmation' && 'scale-[1.04]',
-          )}
+          width={Math.round(size * 0.7)}
+          height={Math.round(size * 0.7)}
+          className={cn('pointer-events-none', motion && 'animate-[pulse_4s_ease-in-out_infinite] motion-reduce:animate-none')}
         />
-        {unreadCount > 0 ? (
-          <span className="absolute -right-1 -top-1 inline-flex min-h-5 min-w-5 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-semibold text-white">
-            {unreadCount > 9 ? '9+' : unreadCount}
-          </span>
-        ) : null}
       </button>
     </div>
   );
