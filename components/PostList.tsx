@@ -1,5 +1,6 @@
 'use client';
 
+import InlineImage from 'next/image';
 import { useEffect, useState, useRef, useMemo, useCallback, memo } from 'react';
 import { createClient } from '@/utils/supabase/client';
 import ReactionBar from './ReactionBar';
@@ -26,7 +27,13 @@ PegasusIcon.displayName = 'PegasusIcon';
 
 // --- TİP TANIMLARI (GÜNCELLENDİ) ---
 // Artık hem Post hem Poll verilerini kapsayacak esnek bir yapı kullanıyoruz
+type FeedProfile = { id?: string; username: string | null; full_name: string; avatar_url: string | null; reputation: number };
+type FeedRow = Pick<FeedItemData, 'id' | 'created_at'> & Partial<FeedItemData> & {
+  username?: string; full_name?: string; avatar_url?: string; author_id?: string;
+};
+
 interface FeedItemData {
+  creator_id?: string;
   id: string;
   type?: 'post' | 'poll'; // Tür ayrımı
   user_id: string;
@@ -49,11 +56,11 @@ interface FeedItemData {
   score?: number;
   is_event?: boolean;
   event_date?: string;
-  event_location?: any;
+  event_location?: string | { name?: string };
 
   // Poll Alanları
   question?: string;
-  options?: any[];
+  options?: import('@/app/types').PollOption[];
   expires_at?: string;
   is_closed?: boolean;
   is_anonymous?: boolean;
@@ -104,11 +111,8 @@ const PostItem = memo(({
     return null;
   };
 
-  if (!isVisible) return null;
-
-  // eslint-disable-next-line react-hooks/rules-of-hooks
   useEffect(() => {
-    if (!isExpanded || !cardRef.current) return;
+    if (!isVisible || !isExpanded || !cardRef.current) return;
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (!entry.isIntersecting) onToggle(post.id); 
@@ -117,7 +121,7 @@ const PostItem = memo(({
     );
     observer.observe(cardRef.current);
     return () => observer.disconnect();
-  }, [isExpanded, onToggle, post.id]);
+  }, [isVisible, isExpanded, onToggle, post.id]);
 
   const goToFullView = useCallback(() => {
     router.push(`/post/${post.id}`);
@@ -127,6 +131,8 @@ const PostItem = memo(({
     e.stopPropagation();
     router.push(`/profile/${post.user_id}`);
   }, [router, post.user_id]);
+
+    if (!isVisible) return null;
 
   return (
     <motion.div 
@@ -205,7 +211,7 @@ const PostItem = memo(({
                   <span>{new Date(post.event_date).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' })}</span>
                 </div>
               )}
-              {post.event_location && post.event_location.name && (
+              {typeof post.event_location === 'object' && post.event_location && post.event_location.name && (
                 <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-orange-50/50 border border-orange-100 text-orange-600 text-[11px] font-semibold truncate max-w-[180px]">
                   <MapPin size={12} className="shrink-0" />
                   <span className="truncate">{post.event_location.name}</span>
@@ -305,7 +311,7 @@ PostItem.displayName = 'PostItem';
 export default function PostList({ userId, filter = 'all', searchQuery }: { userId?: string, filter?: 'all' | 'events', searchQuery?: string }) {
   const [posts, setPosts] = useState<FeedItemData[]>([]);
   const [newPosts, setNewPosts] = useState<FeedItemData[]>([]);
-  const [spotlight, setSpotlight] = useState<any>(null); 
+  const [spotlight, setSpotlight] = useState<FeedProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [expandedPostId, setExpandedPostId] = useState<string | null>(null);
   
@@ -355,11 +361,11 @@ export default function PostList({ userId, filter = 'all', searchQuery }: { user
         }
     };
 
-    window.addEventListener('new-post-created' as any, handleNewPost);
-    window.addEventListener('new-poll-created' as any, handleNewPoll);
+    window.addEventListener('new-post-created', handleNewPost as EventListener);
+    window.addEventListener('new-poll-created', handleNewPoll as EventListener);
     return () => {
-        window.removeEventListener('new-post-created' as any, handleNewPost);
-        window.removeEventListener('new-poll-created' as any, handleNewPoll);
+        window.removeEventListener('new-post-created', handleNewPost as EventListener);
+        window.removeEventListener('new-poll-created', handleNewPoll as EventListener);
     };
   }, []);
 
@@ -371,13 +377,13 @@ export default function PostList({ userId, filter = 'all', searchQuery }: { user
       const cUserId = user?.id || null;
       setCurrentUserId(cUserId);
 
-      let currentUserProfile: any = null;
+      let currentUserProfile: FeedProfile | null = null;
       if (cUserId) {
         const { data } = await supabase.from('profiles').select('username, full_name, avatar_url, reputation').eq('id', cUserId).single();
         currentUserProfile = data;
       }
 
-      let pageOwnerProfile: any = null;
+      let pageOwnerProfile: FeedProfile | null = null;
       if (userId) {
          if (userId === cUserId && currentUserProfile) {
              pageOwnerProfile = currentUserProfile;
@@ -388,8 +394,8 @@ export default function PostList({ userId, filter = 'all', searchQuery }: { user
       }
 
       // --- MAPPER FONKSİYONU GÜNCELLENDİ (Poll Desteği) ---
-      const mapToFeedItem = (p: any): FeedItemData => {
-        const ownerId = p.author_id || p.user_id || p.creator_id;
+      const mapToFeedItem = (p: FeedRow): FeedItemData => {
+        const ownerId = p.author_id ?? p.user_id ?? p.creator_id ?? '';
         const isMine = ownerId === cUserId;
         
         let finalUsername = p.author_username; 
@@ -398,15 +404,15 @@ export default function PostList({ userId, filter = 'all', searchQuery }: { user
         let finalReputation = p.author_reputation;
 
         if (userId && pageOwnerProfile && ownerId === userId) {
-             finalUsername = pageOwnerProfile.username; 
+             finalUsername = pageOwnerProfile.username ?? undefined;
              finalFullName = pageOwnerProfile.full_name;
-             finalAvatar = pageOwnerProfile.avatar_url;
+             finalAvatar = pageOwnerProfile.avatar_url ?? undefined;
              finalReputation = pageOwnerProfile.reputation;
         } 
         else if (isMine && currentUserProfile) {
-             if (!finalUsername) finalUsername = currentUserProfile.username;
+             if (!finalUsername) finalUsername = currentUserProfile.username ?? undefined;
              if (!finalFullName) finalFullName = currentUserProfile.full_name;
-             if (!finalAvatar) finalAvatar = currentUserProfile.avatar_url;
+             if (!finalAvatar) finalAvatar = currentUserProfile.avatar_url ?? undefined;
              if (finalReputation === undefined) finalReputation = currentUserProfile.reputation;
         }
         
@@ -416,13 +422,15 @@ export default function PostList({ userId, filter = 'all', searchQuery }: { user
         return {
             id: p.id,
             type: p.type || (p.question ? 'poll' : 'post'), // Tip tahmini
-            user_id: ownerId, 
+            user_id: ownerId,
+            creator_id: p.creator_id,
+            is_anonymous: p.is_anonymous,
             content: p.content, // Poll ise undefined olabilir, PostItem'da kontrol ettik
             created_at: p.created_at,
             author_name: finalFullName || "İsimsiz",
             author_username: finalUsername, 
             author_reputation: finalReputation || 0,
-            author_avatar: finalAvatar || p.avatar_url,
+            author_avatar: finalAvatar || p.avatar_url || '',
             woow_count: p.woow_count,
             doow_count: p.doow_count,
             adil_count: p.adil_count, 
@@ -456,7 +464,7 @@ export default function PostList({ userId, filter = 'all', searchQuery }: { user
                 query = query.ilike('content', `%${searchQuery}%`);
             }
 
-            const { data } = await query;
+            const { data } = await query.overrideTypes<FeedRow[], { merge: false }>();
             if (data) {
                 const mapped = data.map(mapToFeedItem);
                 setPosts(mapped); 
@@ -478,7 +486,7 @@ export default function PostList({ userId, filter = 'all', searchQuery }: { user
     };
 
     init();
-  }, [userId, searchQuery]); 
+  }, [userId, searchQuery, supabase]);
 
   const finalDisplayList = useMemo(() => {
     const displayedFetchedPosts = filter === 'events' 
@@ -533,7 +541,7 @@ export default function PostList({ userId, filter = 'all', searchQuery }: { user
                     </h4>
                     <div className="flex items-center gap-2">
                        <div className="w-6 h-6 rounded-full bg-amber-500 flex items-center justify-center text-xs font-bold text-slate-900 overflow-hidden border border-yellow-300">
-                          {spotlight.avatar_url ? <img src={spotlight.avatar_url} className="w-full h-full object-cover" alt="spotlight"/> : spotlight.username?.[0]}
+                          {spotlight.avatar_url ? <InlineImage unoptimized width={96} height={96} src={spotlight.avatar_url} className="w-full h-full object-cover" alt="spotlight"/> : spotlight.username?.[0]}
                        </div>
                        <p className="text-slate-200 text-sm">
                           <Link href={`/profile/${spotlight.id}`} className="font-bold hover:text-amber-400 transition-colors text-white">
@@ -553,7 +561,7 @@ export default function PostList({ userId, filter = 'all', searchQuery }: { user
            return (
              <PollCard 
                key={item.id} 
-               poll={item as any} 
+               poll={item as import('@/app/types').Poll}
                currentUserId={currentUserId || undefined} 
              />
            );

@@ -1,6 +1,9 @@
 import React, { forwardRef, useEffect, useImperativeHandle, useState } from 'react'
 
-export default forwardRef((props: any, ref) => {
+export type MentionHandle = { onKeyDown: (props: { event: KeyboardEvent }) => boolean }
+type MentionProps = { items: import('@/lib/laws').LawItem[]; command: (item: import('@/lib/laws').LawItem) => void }
+
+export default forwardRef<MentionHandle, MentionProps>(function MentionList(props, ref) {
   const [selectedIndex, setSelectedIndex] = useState(0)
 
   const selectItem = (index: number) => {
@@ -48,7 +51,7 @@ export default forwardRef((props: any, ref) => {
         Kanun Maddesi Seçin
       </div>
       {props.items.length ? (
-        props.items.map((item: any, index: number) => (
+        props.items.map((item, index: number) => (
           <button
             className={`flex flex-col text-left w-full p-3 text-sm transition-colors ${
               index === selectedIndex ? 'bg-amber-600 text-white' : 'text-slate-200 hover:bg-slate-700'

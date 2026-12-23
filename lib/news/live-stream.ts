@@ -150,10 +150,7 @@ const NEWS_MIN_STRICT_FRESH_ITEMS = 12;
 const NEWS_MIN_SOFT_FRESH_ITEMS = 12;
 const DASHBOARD_NEWS_SNAPSHOT_TTL_MS = 2 * 60 * 1000;
 const EMPTY_SNAPSHOT_TTL_MS = 15 * 1000;
-const NEWS_CHUNK_TARGET_WORDS = 950;
-const NEWS_CHUNK_MAX_WORDS = 1300;
-const NEWS_CHUNK_MIN_WORDS = 250;
-const NEWS_MAX_CHUNKS = 6;
+
 const LOW_QUALITY_SNIPPETS = [
   'comprehensive up-to-date news coverage',
   'aggregated from sources all over the world by google news',
@@ -203,12 +200,6 @@ const LOW_LEGAL_RELEVANCE_KEYWORDS = [
 const LEGAL_RELEVANCE_MIN_SCORE = 2.5;
 const MIN_SUMMARY_SENTENCE_COUNT = 2;
 
-const chunkSummarySchema = z.object({
-  one_liner: z.string().min(1).max(320),
-  bullets: z.array(z.string().min(1).max(240)).min(1).max(5),
-  numbers: z.array(z.string().min(1).max(120)).max(10),
-  uncertainties: z.array(z.string().min(1).max(220)).max(6),
-});
 
 const publishableSummarySchema = z.object({
   publishable: z.boolean(),
@@ -1510,94 +1501,6 @@ function estimateWordCount(text: string) {
     .trim()
     .split(/\s+/)
     .filter((token) => token.length > 0).length;
-}
-
-function splitLongParagraph(paragraph: string, maxWords: number) {
-  const wordCount = estimateWordCount(paragraph);
-  if (wordCount <= maxWords) {
-    return [paragraph];
-  }
-
-  const sentences = splitSentences(paragraph)
-    .map((sentence) => sentence.trim())
-    .filter((sentence) => sentence.length > 0);
-
-  if (sentences.length <= 1) {
-    return [paragraph];
-  }
-
-  const chunks: string[] = [];
-  let current = '';
-  let currentWords = 0;
-
-  for (const sentence of sentences) {
-    const sentenceWords = estimateWordCount(sentence);
-    if (currentWords > 0 && currentWords + sentenceWords > maxWords) {
-      chunks.push(current.trim());
-      current = sentence;
-      currentWords = sentenceWords;
-      continue;
-    }
-    current = current ? `${current} ${sentence}` : sentence;
-    currentWords += sentenceWords;
-  }
-
-  if (current.trim().length > 0) {
-    chunks.push(current.trim());
-  }
-
-  return chunks.length > 0 ? chunks : [paragraph];
-}
-
-function chunkArticleText(text: string) {
-  const paragraphs = text
-    .split(/\n{2,}/)
-    .map((paragraph) => normalizeWhitespace(paragraph))
-    .filter((paragraph) => paragraph.length > 0);
-
-  if (paragraphs.length === 0) {
-    return [];
-  }
-
-  const preparedParagraphs = paragraphs.flatMap((paragraph) => splitLongParagraph(paragraph, NEWS_CHUNK_MAX_WORDS));
-  const chunks: string[] = [];
-  let currentParagraphs: string[] = [];
-  let currentWords = 0;
-
-  for (const paragraph of preparedParagraphs) {
-    const paragraphWords = estimateWordCount(paragraph);
-    if (
-      currentWords >= NEWS_CHUNK_MIN_WORDS &&
-      currentWords + paragraphWords > NEWS_CHUNK_MAX_WORDS &&
-      currentParagraphs.length > 0
-    ) {
-      chunks.push(currentParagraphs.join('\n\n'));
-      currentParagraphs = [paragraph];
-      currentWords = paragraphWords;
-      continue;
-    }
-
-    currentParagraphs.push(paragraph);
-    currentWords += paragraphWords;
-
-    if (currentWords >= NEWS_CHUNK_TARGET_WORDS) {
-      chunks.push(currentParagraphs.join('\n\n'));
-      currentParagraphs = [];
-      currentWords = 0;
-    }
-  }
-
-  if (currentParagraphs.length > 0) {
-    chunks.push(currentParagraphs.join('\n\n'));
-  }
-
-  if (chunks.length <= NEWS_MAX_CHUNKS) {
-    return chunks;
-  }
-
-  const head = chunks.slice(0, NEWS_MAX_CHUNKS - 1);
-  const tail = chunks.slice(NEWS_MAX_CHUNKS - 1).join('\n\n');
-  return [...head, tail];
 }
 
 function normalizeList(values: string[], maxItems: number) {

@@ -1,4 +1,5 @@
 'use client';
+import NextLink from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { WorkspaceDialog } from '@/components/ui/workspace-dialog';
@@ -145,7 +146,7 @@ export function CaseFile({ file: f }: { file: FileItem }) {
       </WorkspaceDialog>
     )}
     <section className="folio break-words">
-      <a href="/dashboard/cases">← Dosyalar</a>
+      <NextLink href="/dashboard/cases">← Dosyalar</NextLink>
       <div className="flex flex-wrap items-center gap-3">
         <span>Dosya kodu · {f.caseCode}</span>
         <strong className="rounded-full bg-[color-mix(in_srgb,var(--primary)_14%,var(--surface))] px-3 py-1 text-[var(--text)]">{labels[f.status]}</strong>
@@ -274,7 +275,7 @@ export function CaseFile({ file: f }: { file: FileItem }) {
           </details>
         ),
       )}
-      <a href="/editor">Belge düzenleyiciyi aç</a>
+      <NextLink href="/editor">Belge düzenleyiciyi aç</NextLink>
       <form
         noValidate
         onSubmit={(e) => {

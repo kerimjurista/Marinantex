@@ -1,11 +1,16 @@
 'use client'
 
+export interface ChatMessage {
+    id: string; sender_id: string; content: string; created_at: string;
+    media_url?: string | null; media_type?: string | null; signedUrl?: string;
+    deleted_at?: string | null; is_read?: boolean; isOptimistic?: boolean;
+}
 import { useChatScroll } from '@/hooks/useChatScroll';
 import { cn } from '@/utils/cn'; 
 import Image from 'next/image';
 
 interface MessageListProps {
-  messages: any[];
+  messages: ChatMessage[];
   currentUserId: string;
   onLoadMore: () => void;
 }

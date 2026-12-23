@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { useFieldErrors } from '@/components/ui/field-errors';
 import { Button } from '@/components/ui/button';
+import { StoragePanel } from '@/components/settings/storage-panel';
 import { NobleraiPreferences } from '@/components/settings/noblerai-preferences';
 import { AppearanceSettingsPanel } from '@/components/settings/appearance-settings-panel';
 
@@ -167,6 +168,7 @@ export default function ProfilePage() {
           </>
         )}
       </section>
+      {owner && <StoragePanel key={owner} />}
       <Card className="border-[var(--border)] shadow-sm">
         <CardHeader>
           <CardTitle>Profil Ayarları</CardTitle>

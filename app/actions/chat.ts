@@ -183,10 +183,10 @@ export async function getUserConversations() {
         username: profile.username
       }
     };
-  }).filter(Boolean);
+  }).filter(conversation => conversation !== null);
 
   // Sıralama
-  return result.sort((a: any, b: any) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime());
+  return result.sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime());
 }
 
 export async function searchUsers(query: string) {

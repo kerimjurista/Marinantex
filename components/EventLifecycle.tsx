@@ -2,7 +2,7 @@
 
 // ... (Importlar aynı kalsın, sadece CalendarPlus'ı silebilirsin)
 import { useState, useEffect } from 'react';
-import { isPast, isToday, isFuture } from 'date-fns';
+import { isPast, isToday } from 'date-fns';
 import { MapPin, Ticket, Camera, CheckCircle2, Loader2, XCircle } from 'lucide-react'; // CalendarPlus silindi
 import { cn } from '@/utils/cn';
 import { createClient } from '@/utils/supabase/client';
@@ -27,7 +27,6 @@ export default function EventLifecycle({ eventId, eventDate }: EventLifecyclePro
   // Tarih Durumları
   const isLive = isToday(dateObj);
   const isEnded = isPast(dateObj) && !isToday(dateObj);
-  const isUpcoming = isFuture(dateObj) && !isToday(dateObj);
 
   // --- BURADAKİ CALENDAR FONKSİYONUNU SİLDİK ---
 
@@ -49,7 +48,7 @@ export default function EventLifecycle({ eventId, eventDate }: EventLifecyclePro
     };
 
     if (eventId) checkParticipation();
-  }, [eventId]);
+  }, [eventId, supabase]);
 
   // 2. Katılım İşlemi (Aynen Kalıyor)
   const handleToggle = async (e: React.MouseEvent) => {

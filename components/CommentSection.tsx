@@ -21,7 +21,7 @@ export default function CommentSection({ postId, postOwnerId }: CommentSectionPr
   // State
   const [flatComments, setFlatComments] = useState<FlatComment[]>([]);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
-  const [currentUserData, setCurrentUserData] = useState<any>(null);
+  const [currentUserData, setCurrentUserData] = useState<import('@supabase/supabase-js').User | null>(null);
   const [input, setInput] = useState("");
   const [submitting, setSubmitting] = useState(false);
 

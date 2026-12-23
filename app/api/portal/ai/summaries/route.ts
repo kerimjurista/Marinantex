@@ -1,6 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { generateText } from 'ai';
 import { z } from 'zod';
+import { localDocuments } from '@/lib/dashboard/appwrite-documents';
+import { DOCUMENT_BUCKET, documentPath, externalPath } from '@/lib/dashboard/document-storage';
 import { createAdminClient } from '@/utils/supabase/admin';
 import { hasRedFlag } from '@/lib/ai/red-flag';
 import { resolveLegalModelWithFallback } from '@/lib/ai/model-provider';
@@ -99,7 +101,7 @@ export async function POST(request: Request) {
   if (!sourceText && parsed.data.documentId) {
     const documentResult = await admin
       .from('case_documents')
-      .select('id, content_base64')
+      .select('id, storage_path, content_base64, file_size')
       .eq('id', parsed.data.documentId)
       .eq('case_id', parsed.data.caseId)
       .is('deleted_at', null)
@@ -109,9 +111,25 @@ export async function POST(request: Request) {
       return Response.json({ error: 'Belge bulunamadı.' }, { status: 404 });
     }
 
-    sourceText = documentResult.data.content_base64
-      ? Buffer.from(documentResult.data.content_base64, 'base64').toString('utf8')
-      : '';
+    const row = documentResult.data;
+    if (row.storage_path === externalPath(parsed.data.caseId, row.id)) {
+      try {
+        const store = localDocuments();
+        if (!store) throw new Error();
+        sourceText = await (await store.read(row.id, Number(row.file_size))).text();
+      } catch {
+        return Response.json({ error: 'Belge okunamadı.' }, { status: 503 });
+      }
+    } else if (row.storage_path) {
+      if (row.storage_path !== documentPath(parsed.data.caseId, row.id)) {
+        return Response.json({ error: 'Belge konumu doğrulanamadı.' }, { status: 409 });
+      }
+      const result = await admin.storage.from(DOCUMENT_BUCKET).download(row.storage_path);
+      if (result.error) return Response.json({ error: 'Belge okunamadı.' }, { status: 503 });
+      sourceText = await result.data.text();
+    } else {
+      sourceText = row.content_base64 ? Buffer.from(row.content_base64, 'base64').toString('utf8') : '';
+    }
   }
 
   sourceText = sanitizeInput(sourceText);

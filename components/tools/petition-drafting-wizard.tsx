@@ -532,7 +532,7 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
       setActionMessage('Taslak bu cihaza kaydedilemedi. Metni indirin veya kopyalayın.');
       return false;
     }
-  }, [WIZARD_LOCAL_SAVE_KEY, documentTitle, hasCustomTitle, form, result, editableDraftText, draftInput, stepIndex, previousText, currentSnapshot]);
+  }, [owner, WIZARD_LOCAL_SAVE_KEY, documentTitle, hasCustomTitle, form, result, editableDraftText, draftInput, stepIndex, previousText, currentSnapshot]);
 
   function jumpToMissingField(field: string) {
     if (['subject', 'petition_type', 'court_name', 'date'].includes(field)) {
@@ -998,7 +998,7 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
     } finally {
       setRestoreDone(true);
     }
-  }, [restoreDone, WIZARD_LOCAL_SAVE_KEY]);
+  }, [owner, restoreDone, WIZARD_LOCAL_SAVE_KEY]);
 
   useEffect(() => {
     if (!restoreDone) return;

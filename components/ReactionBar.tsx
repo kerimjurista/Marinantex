@@ -87,7 +87,7 @@ export default function ReactionBar({
     const prevReaction = myReaction;
     const prevCounts = { ...counts };
     
-    let newCounts = { ...counts };
+    const newCounts = { ...counts };
     
     const isTogglingOff = prevReaction === newReaction;
     const effectiveReaction = isTogglingOff ? null : newReaction;
@@ -115,11 +115,11 @@ export default function ReactionBar({
       });
 
       if (error) throw error;
-    } catch (error: any) {
+    } catch (error) {
       console.error('Reaksiyon Hatası Detaylı:', error);
       setMyReaction(prevReaction);
       setCounts(prevCounts);
-      toast.error(error.message || 'Oylama sırasında bir hata oluştu.'); 
+      toast.error((error instanceof Error ? error.message : '') || 'Oylama sırasında bir hata oluştu.');
     }
   };
 

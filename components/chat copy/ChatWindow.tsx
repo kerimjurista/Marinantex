@@ -9,8 +9,8 @@ import toast from 'react-hot-toast';
 
 interface ChatWindowProps {
   conversationId: string;
-  initialMessages: any[];
-  currentUser: any;
+  initialMessages: import('./MessageList').ChatMessage[];
+  currentUser: { id: string };
   className?: string;
 }
 
@@ -24,7 +24,7 @@ export default function ChatWindow({ conversationId, initialMessages, currentUse
 
   const [optimisticMessages, addOptimisticMessage] = useOptimistic(
     messages,
-    (state, newMessage) => [...state, newMessage]
+    (state, newMessage: import('./MessageList').ChatMessage) => [...state, newMessage]
   );
 
   // 2. KAYDIRMA FONKSİYONU
@@ -49,7 +49,7 @@ export default function ChatWindow({ conversationId, initialMessages, currentUse
   useEffect(() => {
     const channel = supabase
       .channel(`chat:${conversationId}`)
-      .on('postgres_changes', { 
+      .on<import('./MessageList').ChatMessage>('postgres_changes', {
         event: 'INSERT', 
         schema: 'public', 
         table: 'messages', 
@@ -57,7 +57,7 @@ export default function ChatWindow({ conversationId, initialMessages, currentUse
       }, async (payload) => {
         const newMsg = payload.new;
         if (newMsg.sender_id !== currentUser.id) {
-            setMessages((prev: any) => [...prev, newMsg]);
+            setMessages((prev) => [...prev, newMsg]);
             await markMessagesAsRead(conversationId);
         }
       })
@@ -75,7 +75,7 @@ export default function ChatWindow({ conversationId, initialMessages, currentUse
       try {
           const olderMessages = await getMessages(conversationId, nextPage);
           if (olderMessages.length > 0) {
-              setMessages((prev: any) => [...olderMessages, ...prev]);
+              setMessages((prev) => [...olderMessages, ...prev]);
               setPage(nextPage);
           }
       } catch (error) {
