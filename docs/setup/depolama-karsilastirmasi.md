@@ -16,3 +16,12 @@ Bu sayaç yalnızca yeni büro belgelerini kapsar. Noblerai kayıtları, diğer 
 ## Doğrulama
 
 `node_modules/.bin/vitest run tests/dashboard-cases-documents-route.test.ts tests/profile-storage.test.ts` komutu sentetik kayıtlarla çalışır. Bu testler uygulama davranışını doğrular. Sağlayıcıların gerçek kotaları tüketilmez.
+
+## Yerel Appwrite Free bağlantısı
+
+Yeni büro belgeleri yerel geliştirmede Frankfurt’taki özel Appwrite alanına yazılır. Dosya içeriği en çok beş adet 4 MiB parçaya ayrılır. Sunucu oturum, dosya yetkisi, yükleyen kişi, büro, süre ve boyutu doğrular. Tüm parçalar doğrulanmadan belge listede görünmez. Eski Supabase nesneleri ve satır içi belgeler kendi konumlarından okunur. Noblerai kayıtları bu değişikliğin dışındadır.
+
+- [Appwrite Free](https://appwrite.io/pricing) kuruluş genelinde 2 GB depolama ve 5 GB trafik sunar. Kaynak sınırına ulaşıldığında proje dondurulabilir. Bir haftalık hareketsizlikte proje duraklatılabilir. Trafik kotası dolarsa indirmeler de etkilenebilir.
+- Appwrite için uygulama sınırı 1600 MiB. Kişisel 100 MiB ve büro başına 250 MiB sınırları iki depodaki izlenen belgelerin toplamına uygulanır. Kota veya izin kontrolü başarısız olursa yeni yükleme başka sağlayıcıya aktarılmaz.
+- Yalnız geliştirme sunucusu, Mac kullanıcısının evindeki `.config/lexlieu/appwrite.json` dosyasını okur. Dosya izni 0600 olmalıdır. Alanlar `project`, `bucket`, `key` ve `plan` olarak adlandırılır. Plan değeri `free` olmalıdır. Bu değer yerel bir beyandır. Gerçek plan konsoldan kontrol edilir. Bir aylık anahtarı yenilerken yalnız `buckets.read`, `files.read`, `files.write` kapsamlarını kullanın. Anahtarı Git'e eklemeyin.
+- Yerel denemelerde ayrı bir test veritabanı kullanın. Hazırlama ve tamamlama işlemleri Supabase’e belge üst verisi yazar. Canlı sürüm Appwrite yollarını henüz okuyamaz. Bu sürümde Vercel bağlantısı etkinleştirilmemiştir.

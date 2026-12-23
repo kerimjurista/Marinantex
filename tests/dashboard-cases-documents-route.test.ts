@@ -23,7 +23,9 @@ vi.mock('@/lib/dashboard/audit', () => ({
   logDashboardAudit: mocked.logDashboardAudit,
 }));
 
-import { POST } from '@/app/api/dashboard/cases/documents/route';
+import * as external from '@/lib/dashboard/appwrite-documents';
+import { afterEach } from 'vitest';
+import { POST, PUT } from '@/app/api/dashboard/cases/documents/route';
 
 function buildUploadRequest(fileName: string, mimeType: string) {
   const formData = new FormData();
@@ -223,5 +225,66 @@ describe('POST /api/dashboard/cases/documents', () => {
     const admin=mocked.createAdminClient();
     expect(await (await documentDownload(admin,caseId,row)).text()).toBe('abc');
     expect((await documentDownload(admin,caseId,{...row,storage_path:'other/'+documentId})).status).toBe(409);
+  });
+});
+
+describe('Yerel özel belge deposu', () => {
+  afterEach(() => { vi.restoreAllMocks(); });
+  function connected() {
+    const state = setup();
+    const store = { ready: vi.fn(), write: vi.fn(), read: vi.fn(), verify: vi.fn(), retainedBytes: vi.fn() };
+    vi.spyOn(external, 'localDocuments').mockReturnValue(store);
+    return { ...state, store };
+  }
+  const prepare = { action: 'prepare', fileName: 'test.pdf', mimeType: 'application/pdf', size: 5 };
+  const current = { created_at: new Date().toISOString(), file_size: 5, mime_type: 'application/pdf' };
+  const put = (data = '%PDF-') => PUT(new Request(
+    'http://localhost/api/dashboard/cases/documents?caseId=' + caseId + '&documentId=' + documentId + '&part=0',
+    { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream', 'Content-Length': String(data.length) }, body: data },
+  ));
+
+  it('yeni belgede tarayıcıya anahtar vermez ve özel alana yazar', async () => {
+    const { chain, storage, store } = connected();
+    const ticket = await (await POST(json(prepare))).json();
+    expect(ticket).toEqual({ provider: 'appwrite', documentId: expect.any(String), mimeType: 'application/pdf' });
+    expect(chain.insert.mock.calls[0][0].storage_path).toBe('appwrite-v1/' + caseId + '/' + ticket.documentId);
+    chain.maybeSingle.mockResolvedValueOnce({ data: current });
+    expect((await put()).status).toBe(204);
+    expect(chain.eq).toHaveBeenCalledWith('uploaded_by', 'actor');
+    expect(chain.eq).toHaveBeenCalledWith('metadata->>office', 'office');
+    expect(store.write).toHaveBeenCalledWith(documentId, 5, 0, expect.any(Blob));
+    expect(storage.from).not.toHaveBeenCalled();
+  });
+  it('yetkisiz, süresi geçmiş veya türü yanlış parçayı reddeder', async () => {
+    const { chain, store } = connected();
+    mocked.canAccessCase.mockResolvedValueOnce(false);
+    expect((await put()).status).toBe(403);
+    chain.maybeSingle.mockResolvedValueOnce({ data: { ...current, created_at: '2020-01-01' } })
+      .mockResolvedValueOnce({ data: current }).mockResolvedValueOnce({ data: current });
+    expect((await put()).status).toBe(409);
+    expect((await put('abcde')).status).toBe(400);
+    expect((await put('abc')).status).toBe(413);
+    expect(store.write).not.toHaveBeenCalled();
+  });
+  it('sağlayıcı kesintisinde başka alana yazmaz ve eksik belgeyi yayımlamaz', async () => {
+    const { chain, store, storage } = connected();
+    store.ready.mockRejectedValueOnce(new Error());
+    expect((await POST(json(prepare))).status).toBe(503);
+    expect(chain.insert).not.toHaveBeenCalled();
+    store.verify.mockRejectedValueOnce(new Error());
+    expect((await POST(json({ action: 'finish', documentId }))).status).toBe(503);
+    expect(chain.update).not.toHaveBeenCalled();
+    expect(storage.from).not.toHaveBeenCalled();
+  });
+  it('indirmede yalnız dosya ve belge kimliği tam eşleşirse özel alana erişir', async () => {
+    const { store } = connected();
+    const row = { id: documentId, file_name: 'ücret.pdf', file_size: 5, mime_type: 'application/pdf',
+      content_base64: null, storage_path: 'appwrite-v1/' + caseId + '/' + documentId };
+    store.read.mockResolvedValue(new Blob(['%PDF-']));
+    expect((await documentDownload(mocked.createAdminClient(), documentId, row)).status).toBe(409);
+    const response = await documentDownload(mocked.createAdminClient(), caseId, row);
+    expect(await response.text()).toBe('%PDF-');
+    expect(store.read).toHaveBeenCalledOnce();
+    expect(response.headers.get('cache-control')).toContain('no-store');
   });
 });

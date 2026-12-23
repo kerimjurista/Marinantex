@@ -1,7 +1,7 @@
 ﻿'use client';
 
 import { createClient } from '@/utils/supabase/client';
-import { DOCUMENT_BUCKET, MAX_FILE } from '@/lib/dashboard/document-storage';
+import { uploadDocumentParts, DOCUMENT_BUCKET, MAX_FILE } from '@/lib/dashboard/document-parts';
 import { DocumentToolLink } from '@/lib/arac-sihirbazi/ui/document-tool-link';
 import {OfficeFile,NewCaseDocument,type OfficeFields} from './office-file';
 import {OfficeCaseActions} from './office-case-actions';
@@ -271,9 +271,11 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
         return false;
       }
       setUploadAction('Belge özel depolama alanına yükleniyor…');
-      const upload = await createClient().storage.from(DOCUMENT_BUCKET).uploadToSignedUrl(
-        ticket.path, ticket.token, file.slice(0, file.size, ticket.mimeType), { cacheControl: '0' },
-      );
+      const upload = ticket.provider === 'appwrite'
+        ? { error: !(await uploadDocumentParts(caseId, ticket.documentId, file)) }
+        : await createClient().storage.from(DOCUMENT_BUCKET).uploadToSignedUrl(
+            ticket.path, ticket.token, file.slice(0, file.size, ticket.mimeType), { cacheControl: '0' },
+          );
       if (upload.error) {
         setUploadAction('Belge yüklenemedi. Lütfen tekrar deneyin.');
         return false;

@@ -1,3 +1,4 @@
+import { localDocuments } from './appwrite-documents';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 export const DOCUMENT_BUCKET = 'case-documents-private-v1';
@@ -33,7 +34,11 @@ export function documentPath(caseId: string, id: string) {
   return caseId.toLowerCase() + '/' + id.toLowerCase();
 }
 
+export const externalPath = (caseId: string, id: string) => 'appwrite-v1/' + documentPath(caseId, id);
+const externalLimit = 1600 * MiB;
+
 type StoredDocument = {
+  file_size?: number;
   id: string;
   storage_path: string | null;
   content_base64: string | null;
@@ -43,6 +48,20 @@ type StoredDocument = {
 
 // Call only after the session, case scope and non-deleted row have been checked.
 export async function documentDownload(admin: SupabaseClient, caseId: string, row: StoredDocument) {
+  if (row.storage_path === externalPath(caseId, row.id)) {
+    try {
+      const store = localDocuments();
+      if (!store) throw new Error();
+      const file = await store.read(row.id, Number(row.file_size));
+      return new Response(file.stream(), { headers: {
+        'Content-Type': row.mime_type || 'application/octet-stream',
+        'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(row.file_name).replace(/'/g, '%27'),
+        'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff',
+      } });
+    } catch {
+      return new Response('Belge şu anda indirilemiyor.', { status: 503 });
+    }
+  }
   if (row.storage_path) {
     if (row.storage_path !== documentPath(caseId, row.id)) {
       return new Response('Belge konumu doğrulanamadı.', { status: 409 });
@@ -71,18 +90,19 @@ export async function documentDownload(admin: SupabaseClient, caseId: string, ro
 }
 
 type UsageRow = {
+  storage_path?: string;
   file_size: number;
   uploaded_by: string | null;
   deleted_at?: string | null;
   metadata: { office?: string; pending?: boolean };
 };
 
-function totals(rows: UsageRow[], userId: string, office: string) {
+function totals(rows: UsageRow[], userId: string, office: string, external: boolean) {
   let used = 0, retained = 0, reserved = 0, officeBytes = 0, total = 0;
   for (const row of rows) {
     const size = row.metadata.pending ? MAX_FILE : Number(row.file_size);
     if (!Number.isSafeInteger(size) || size < 0) throw new Error('Belge boyutu doğrulanamadı.');
-    total += size;
+    if (Boolean(row.storage_path?.startsWith('appwrite-v1/')) === external) total += size;
     if (row.metadata.office === office) officeBytes += size;
     if (row.uploaded_by !== userId) continue;
     if (row.metadata.pending) reserved += size;
@@ -94,19 +114,19 @@ function totals(rows: UsageRow[], userId: string, office: string) {
   return { used, retained, reserved, userBytes: used + reserved, officeBytes, total };
 }
 
-export function storageSummary(rows: UsageRow[], userId: string, office: string) {
-  const { used, retained, reserved, userBytes, officeBytes, total } = totals(rows, userId, office);
+export function storageSummary(rows: UsageRow[], userId: string, office: string, external = false) {
+  const { used, retained, reserved, userBytes, officeBytes, total } = totals(rows, userId, office, external);
   const remaining = Math.max(0, MAX_USER - userBytes);
   const officeRemaining = Math.max(0, MAX_OFFICE - officeBytes);
-  const available = Math.max(0, Math.min(remaining, officeRemaining, MAX_BUCKET - total));
+  const available = Math.max(0, Math.min(remaining, officeRemaining, (external ? externalLimit : MAX_BUCKET) - total));
   // A new signed upload reserves a full file slot even for a smaller document.
   return { used, retained, reserved, remaining, limit: MAX_USER, officeRemaining,
     officeLimit: MAX_OFFICE, required: MAX_FILE, canUpload: available >= MAX_FILE };
 }
 
-export function quotaMessage(rows: UsageRow[], userId: string, office: string) {
-  const { userBytes, officeBytes, total } = totals(rows, userId, office);
-  if (total > MAX_BUCKET) return 'Belge yüklemek için yeterli depolama alanı kalmadı.';
+export function quotaMessage(rows: UsageRow[], userId: string, office: string, external = false) {
+  const { userBytes, officeBytes, total } = totals(rows, userId, office, external);
+  if (total > (external ? externalLimit : MAX_BUCKET)) return 'Belge yüklemek için yeterli depolama alanı kalmadı.';
   if (officeBytes > MAX_OFFICE) return 'Büronun belge depolama sınırına ulaşıldı.';
   if (userBytes > MAX_USER) return 'Kişisel belge depolama sınırınıza ulaşıldı.';
   return null;
@@ -125,6 +145,14 @@ async function readUsage(admin: SupabaseClient) {
     if (result.error) throw new Error('Depolama kotası doğrulanamadı.');
     for (const row of result.data) {
       if (row.metadata.pending && Date.parse(row.created_at) < Date.now() - 130 * 60_000) {
+        if (row.storage_path?.startsWith('appwrite-v1/')) {
+          const store = localDocuments();
+          if (store) {
+            const retained = await store.retainedBytes(row.id, Number(row.file_size));
+            if (retained) rows.push({ ...row, file_size: retained, metadata: { ...row.metadata, pending: false } });
+          } else rows.push(row);
+          continue;
+        }
         const info = await admin.storage.from(DOCUMENT_BUCKET).info(row.storage_path);
         if (info.error && 'statusCode' in info.error && String(info.error.statusCode) === '404') {
           expired.push(row.id);
@@ -140,14 +168,14 @@ async function readUsage(admin: SupabaseClient) {
 
 export async function profileStorage(admin: SupabaseClient, userId: string, office: string) {
   const { rows } = await readUsage(admin);
-  return storageSummary(rows, userId, office);
+  return storageSummary(rows, userId, office, !!localDocuments());
 }
 
-export async function checkReservation(admin: SupabaseClient, userId: string, office: string) {
+export async function checkReservation(admin: SupabaseClient, userId: string, office: string, external = false) {
   const { rows, expired } = await readUsage(admin);
-  if (expired.length) {
+  if (!external && expired.length) {
     await admin.from('case_documents').update({ storage_path: null })
       .in('id', expired).eq('metadata->>pending', 'true').not('deleted_at', 'is', null);
   }
-  return quotaMessage(rows, userId, office);
+  return quotaMessage(rows, userId, office, external);
 }

@@ -1,5 +1,7 @@
 ﻿import { randomUUID } from 'node:crypto';
-import { checkReservation, DOCUMENT_BUCKET, documentPath, fileTypes, MAX_FILE, privateBucketReady } from '@/lib/dashboard/document-storage';
+import { localDocuments } from '@/lib/dashboard/appwrite-documents';
+import { PART_BYTES } from '@/lib/dashboard/document-parts';
+import { externalPath, checkReservation, DOCUMENT_BUCKET, documentPath, fileTypes, MAX_FILE, privateBucketReady } from '@/lib/dashboard/document-storage';
 import { z } from 'zod';
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
 import { createAdminClient } from '@/utils/supabase/admin';
@@ -79,6 +81,55 @@ const uploadSchema = z.discriminatedUnion('action', [
 
 const fail = (error: string, status = 400) => Response.json({ error }, { status });
 
+// External objects use opaque names, so inspect the first part before storing it.
+async function matchesType(blob: Blob, mime: string) {
+  const header = Buffer.from(await blob.slice(0, 8).arrayBuffer()).toString('hex');
+  if (mime === 'application/pdf') return header.startsWith('255044462d');
+  if (mime === 'image/png') return header === '89504e470d0a1a0a';
+  if (mime === 'image/jpeg') return header.startsWith('ffd8ff');
+  return (mime === fileTypes.get('docx') || mime === fileTypes.get('xlsx')) && header.startsWith('504b0304');
+}
+
+const partSchema = deleteSchema.extend({ part: z.coerce.number().int().min(0).max(4) });
+const unavailable = () => fail('Özel belge alanı kullanılamıyor. Bağlantıyı ve kotayı kontrol edin.', 503);
+
+export async function PUT(request: Request) {
+  const access = await requireInternalOfficeUser();
+  if (!access.ok) return fail(access.message, access.status);
+  const input = partSchema.safeParse(Object.fromEntries(new URL(request.url).searchParams));
+  if (!input.success || request.headers.get('content-type') !== 'application/octet-stream') {
+    return fail('Geçersiz belge parçası.');
+  }
+  const { caseId, documentId, part } = input.data;
+  const admin = createAdminClient();
+  if (!await canAccessCase(admin, { caseId, userId: access.userId, role: access.role })) {
+    return fail('Bu dosyaya belge yükleme yetkiniz yok.', 403);
+  }
+  const { data: row, error } = await admin.from('case_documents').select('file_size,created_at,mime_type')
+    .eq('id', documentId).eq('case_id', caseId).eq('uploaded_by', access.userId)
+    .eq('metadata->>office', access.bureauId).eq('metadata->>pending', 'true')
+    .eq('storage_path', externalPath(caseId, documentId)).not('deleted_at', 'is', null).maybeSingle();
+  if (error) return unavailable();
+  if (!row || !(Date.parse(row.created_at) > Date.now() - 2 * 3600000)) {
+    return fail('Yükleme süresi doldu veya kayıt bulunamadı.', 409);
+  }
+  const size = Number(row.file_size);
+  const expected = Math.min(PART_BYTES, size - part * PART_BYTES);
+  if (expected <= 0 || Number(request.headers.get('content-length')) !== expected) {
+    return fail('Belge parçasının boyutu geçersiz.', 413);
+  }
+  try {
+    const store = localDocuments();
+    if (!store) return unavailable();
+    const blob = await request.blob();
+    if (!part && !await matchesType(blob, row.mime_type)) return fail('Belge içeriği seçilen türe uygun değil.');
+    await store.write(documentId, size, part, blob);
+    return new Response(null, { status: 204 });
+  } catch {
+    return unavailable();
+  }
+}
+
 export async function POST(request: Request) {
   const access = await requireInternalOfficeUser();
   if (!access.ok) return fail(access.message, access.status);
@@ -109,7 +160,13 @@ export async function POST(request: Request) {
   if (!allowed) return fail('Bu dosyaya belge yükleme yetkiniz yok.', 403);
 
   const id = input.action === 'prepare' ? randomUUID() : input.documentId;
-  const path = documentPath(caseId, id);
+  let store: ReturnType<typeof localDocuments>;
+  try {
+    store = localDocuments();
+  } catch {
+    return unavailable();
+  }
+  const path = store ? externalPath(caseId, id) : documentPath(caseId, id);
   if (input.action === 'prepare') {
     const fileName = input.fileName.replace(/[\u0000-\u001f/\\]/g, ' ').trim();
     const extension = fileName.includes('.') ? fileName.split('.').pop()?.toLowerCase() : '';
@@ -117,7 +174,10 @@ export async function POST(request: Request) {
     if (!mimeType || (input.mimeType && input.mimeType.toLowerCase() !== mimeType)) {
       return fail('Desteklenmeyen dosya formatı. PDF, DOCX, XLSX, JPG veya PNG seçin.');
     }
-    if (!(await privateBucketReady(admin))) return fail('Özel belge alanı doğrulanamadı.', 503);
+    if (store) {
+      if (file && !await matchesType(file, mimeType)) return fail('Belge içeriği seçilen türe uygun değil.');
+      try { await store.ready(); } catch { return unavailable(); }
+    } else if (!(await privateBucketReady(admin))) return fail('Özel belge alanı doğrulanamadı.', 503);
 
     // Pending rows stay out of all case and portal views until Storage confirms the upload.
     const reservation = await admin.from('case_documents').insert({
@@ -132,26 +192,35 @@ export async function POST(request: Request) {
         .eq('metadata->>pending', 'true').not('deleted_at', 'is', null);
     };
     try {
-      const quota = await checkReservation(admin, access.userId, access.bureauId);
+      const quota = await checkReservation(admin, access.userId, access.bureauId, !!store);
       if (quota) {
         await release();
         return fail(quota, 413);
       }
-      const bucket = admin.storage.from(DOCUMENT_BUCKET);
-      if (!file) {
-        const signed = await bucket.createSignedUploadUrl(path, { upsert: false });
-        if (signed.error || !signed.data) {
-          await release();
-          return fail('Yükleme bağlantısı oluşturulamadı.', 503);
-        }
-        return Response.json({ documentId: id, path, token: signed.data.token, mimeType }, {
+      if (store) {
+        if (!file) return Response.json({ documentId: id, provider: 'appwrite', mimeType }, {
           headers: { 'Cache-Control': 'private, no-store' },
         });
+        for (let offset = 0; offset < file.size; offset += PART_BYTES) {
+          await store.write(id, file.size, offset / PART_BYTES, file.slice(offset, offset + PART_BYTES));
+        }
+      } else {
+        const bucket = admin.storage.from(DOCUMENT_BUCKET);
+        if (!file) {
+          const signed = await bucket.createSignedUploadUrl(path, { upsert: false });
+          if (signed.error || !signed.data) {
+            await release();
+            return fail('Yükleme bağlantısı oluşturulamadı.', 503);
+          }
+          return Response.json({ documentId: id, path, token: signed.data.token, mimeType }, {
+            headers: { 'Cache-Control': 'private, no-store' },
+          });
+        }
+        const uploaded = await bucket.upload(path, await file.arrayBuffer(), {
+          contentType: mimeType, upsert: false, cacheControl: '0',
+        });
+        if (uploaded.error) return fail('Belge yüklenemedi.', 503);
       }
-      const uploaded = await bucket.upload(path, await file.arrayBuffer(), {
-        contentType: mimeType, upsert: false, cacheControl: '0',
-      });
-      if (uploaded.error) return fail('Belge yüklenemedi.', 503);
     } catch {
       return fail('Depolama hizmetine ulaşılamadı.', 503);
     }
@@ -165,12 +234,16 @@ export async function POST(request: Request) {
   const row = record.data;
   if (!row || !row.metadata.pending || !row.deleted_at) return fail('Bekleyen yükleme bulunamadı.', 409);
 
-  const info = await admin.storage.from(DOCUMENT_BUCKET).info(path);
-  if (info.error || !info.data) return fail('Yüklenen dosya doğrulanamadı. Tekrar deneyin.', 503);
-  const bytes = Number(info.data.size ?? info.data.metadata?.size);
-  const type = info.data.contentType ?? info.data.metadata?.mimetype;
-  if (bytes !== Number(row.file_size) || type !== row.mime_type || bytes > MAX_FILE || bytes <= 0) {
-    return fail('Belgenin türü veya boyutu yükleme bilgileriyle eşleşmiyor.', 409);
+  if (store) {
+    try { await store.verify(id, Number(row.file_size)); } catch { return unavailable(); }
+  } else {
+    const info = await admin.storage.from(DOCUMENT_BUCKET).info(path);
+    if (info.error || !info.data) return fail('Yüklenen dosya doğrulanamadı. Tekrar deneyin.', 503);
+    const bytes = Number(info.data.size ?? info.data.metadata?.size);
+    const type = info.data.contentType ?? info.data.metadata?.mimetype;
+    if (bytes !== Number(row.file_size) || type !== row.mime_type || bytes > MAX_FILE || bytes <= 0) {
+      return fail('Belgenin türü veya boyutu yükleme bilgileriyle eşleşmiyor.', 409);
+    }
   }
 
   const insertResult = await admin.from('case_documents')
