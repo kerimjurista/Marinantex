@@ -4,7 +4,8 @@ import { checkDocument } from "@/apps/web/lib/editor/review/checkDocument";
 import { compareDocuments } from "@/apps/web/lib/editor/review/compareDocuments";
 import { isValidIban, isValidTcNumber } from "@/apps/web/lib/editor/review/identifiers";
 import { maskPersonalData, maskText } from "@/apps/web/lib/editor/review/maskPersonalData";
-import { DOCUMENT_TEMPLATES, fillTemplate } from "@/lib/udf/templates";
+import { PETITIONS } from "@/lib/udf/petitions";
+import { fillTemplate } from "@/lib/udf/templates";
 
 const doc = (...lines: string[]) => ({
   type: "doc",
@@ -180,7 +181,7 @@ describe("antet ve şablon", () => {
   });
 
   it("şablon alanlarını doldurur, kalanları kontrol yakalar", () => {
-    for (const template of DOCUMENT_TEMPLATES) {
+    for (const template of PETITIONS) {
       const { content, filled } = fillTemplate(template.content, { "avukat": "Deneme Avukat", "tarih": "22.12.2026" });
       expect(filled).toBeGreaterThan(1);
       const issues = checkDocument(mapEditorJsonToDocModel(content));

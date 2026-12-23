@@ -83,6 +83,7 @@ import {
   type UdfSignature,
   type UdfSource,
 } from '@/apps/web/lib/editor/udf';
+import { FONT_FACE_CSS } from '@/apps/web/lib/editor/udf/shared-fonts';
 import { TEXT_CASES } from '@/apps/web/lib/editor/text-case';
 import { TEXT_STYLES, activeTextStyle, addTotalRow, applyTextStyle, changeSelectedCase, clearFormatting, insertPlainText, sortTable, wordParts, type TableResult } from '@/apps/web/lib/editor/word-tools';
 import { checkDocument } from '@/apps/web/lib/editor/review/checkDocument';
@@ -103,6 +104,8 @@ import type { EditorMode } from '@/apps/web/components/editor/simple-toolbar';
 import { CommentsCard } from '@/components/tools/udf/comments-card';
 import { CompareDialog } from '@/components/tools/udf/compare-dialog';
 import { DictationCard } from '@/components/tools/udf/dictation-card';
+import { DialogFrame } from '@/components/tools/udf/dialog-frame';
+import { PetitionLibrary } from '@/components/tools/udf/petition-library';
 import { DocumentsHome, type CurrentDocument } from '@/components/tools/udf/documents-home';
 import { DraftsDialog } from '@/components/tools/udf/drafts-dialog';
 import { ExhibitsDialog, type ExhibitRow } from '@/components/tools/udf/exhibits-dialog';
@@ -133,7 +136,8 @@ import { ownWord, readOwnWords, readProofingOn, saveOwnWords, saveProofingOn, sk
 import type { IssueKind } from '@/lib/udf/proofing/types';
 import { markdownToHtml, toMarkdown } from '@/lib/udf/markdown';
 import type { Tool as SearchTool } from '@/lib/udf/tool-search';
-import { DOCUMENT_TEMPLATES, fillTemplate } from '@/lib/udf/templates';
+import { FREQUENT_PETITIONS, PETITIONS } from '@/lib/udf/petitions';
+import { fillTemplate } from '@/lib/udf/templates';
 
 type OpenDocument = {
   /** Tarayıcıdaki taslağın kimliği; verilmezse belge yeni sayılır. */
@@ -153,7 +157,7 @@ type OpenDocument = {
   edited?: boolean;
 };
 
-type Tool = 'clearWords' | 'drafts' | 'recent' | 'templates' | 'letterhead' | 'fill' | 'mask' | 'compare' | 'batch' | 'bulk' | 'paragraph' | 'margins' | 'shortcuts' | 'paragraphs' | 'saveParagraph' | 'exhibits' | 'spreadsheet' | 'link' | 'share' | 'search';
+type Tool = 'clearWords' | 'drafts' | 'recent' | 'templates' | 'petitions' | 'letterhead' | 'fill' | 'mask' | 'compare' | 'batch' | 'bulk' | 'paragraph' | 'margins' | 'shortcuts' | 'paragraphs' | 'saveParagraph' | 'exhibits' | 'spreadsheet' | 'link' | 'share' | 'search';
 
 /** `account` varsa taslağın hesaptaki karşılığıdır; `synced` son hâlinin oraya yazıldığını gösterir. */
 type Draft = { id?: string; name: string; content: JSONContent; savedAt: string; account?: DraftIdentity & { synced: boolean } };
@@ -162,31 +166,8 @@ const EMPTY_CONTENT: JSONContent = {
   type: 'doc',
   content: [{ type: 'paragraph', attrs: { textAlign: 'justify' } }],
 };
-/**
- * Bilgisayarda bu yazı tipleri yoksa (telefon, Mac, Linux) harf genişlikleri aynı olan
- * açık karşılıkları kullanılır; satırlar ve sayfalar her yerde aynı yerden bölünür.
- */
-const FONT_FACES = [
-  ['Times New Roman', 'LiberationSerif'],
-  ['Arial', 'LiberationSans'],
-  ['Calibri', 'LexlieuHumanist'],
-  ['Cambria', 'LexlieuBook'],
-  ['Courier New', 'LexlieuMono'],
-]
-  .flatMap(([family, file]) =>
-    [
-      ['', 'Regular', 'normal', 400],
-      [' Bold', 'Bold', 'normal', 700],
-      [' Italic', 'Italic', 'italic', 400],
-      [' Bold Italic', 'BoldItalic', 'italic', 700],
-    ].map(
-      ([suffix, face, style, weight]) =>
-        `@font-face { font-family: "${family}"; src: local("${family}${suffix}"), url("/fonts/${file}-${face}.ttf") format("truetype"); font-style: ${style}; font-weight: ${weight}; font-display: swap; }`,
-    ),
-  )
-  .join('\n');
 /** "1)", "a)" ve "i)" biçimli listeler, sayfa sonu çizgisi ve boş belge ipucu; Tailwind @counter-style yazamaz. */
-const EDITOR_STYLE = `${FONT_FACES}
+const EDITOR_STYLE = `${FONT_FACE_CSS}
 ${['decimal', 'lower-alpha', 'upper-alpha', 'lower-roman', 'upper-roman']
   .map(
     (style) => `@counter-style udf-parenthesis-${style} { system: extends ${style}; suffix: ") "; }
@@ -741,12 +722,12 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
   }
 
   function openTemplate(id: string) {
-    const template = DOCUMENT_TEMPLATES.find((item) => item.id === id);
+    const template = PETITIONS.find((item) => item.id === id);
     if (!template) return;
     replaceDocument(() => {
       setError('');
-      setNotices(['Şablondaki {{...}} alanlarını doldurun. Metin genel bir taslaktır, olayınıza göre düzenleyin.']);
-      // Belgenin anteti yeni şablonda da kalır.
+      setNotices([template.note, 'Çift ayraçlı {{...}} yerleri doldurun. Metin genel bir taslaktır, kendi dosyanıza göre düzenleyin.']);
+      // Belgenin anteti yeni dilekçede de kalır.
       show({ name: template.name, content: applyLetterhead(template.content, readLetterhead(currentContent())), signedOriginal: null, edited: true });
     });
   }
@@ -815,16 +796,16 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     setError('');
     const content = withoutComments(currentContent());
     if (isBlank(content)) {
-      setError('Belge boş. Şablon yapmak için önce metin yazın veya bir dosya açın.');
+      setError('Belge boş. Dilekçelerim’e eklemek için önce metin yazın veya bir dosya açın.');
       return;
     }
     const key = templatesKey(owner);
     const title = uniqueName(name.trim() || NEW_NAME, readDocuments(window.localStorage, key).map((item) => item.name));
     if (saveTemplate(window.localStorage, key, { id: crypto.randomUUID(), name: title, content, savedAt: new Date().toISOString() })) {
-      announce(`“${title}” şablonlarınıza eklendi`);
-      // Hesaba ulaşılamazsa şablon tarayıcıda durur, listeyi ilk açışta yeniden denenir.
+      announce(`“${title}” Dilekçelerim’e eklendi`);
+      // Hesaba ulaşılamazsa dilekçe tarayıcıda durur, listeyi ilk açışta yeniden denenir.
       if (accountOn) void syncLibrary(window.localStorage, key, 'template').catch(() => undefined);
-    } else setError('Şablon kaydedilemedi, tarayıcıda yer kalmamış. Eski şablonlarınızdan birini silin.');
+    } else setError('Dilekçe kaydedilemedi, tarayıcıda yer kalmamış. Dilekçelerim’den eski bir kaydı silin.');
   }
 
   async function downloadPdf() {
@@ -1445,12 +1426,13 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
         ],
       },
       {
-        label: 'Şablonlar',
+        label: 'Dilekçeler',
         items: [
-          ...DOCUMENT_TEMPLATES.map((template) => ({ label: template.name, icon: FileText, disabled: locked, onSelect: () => openTemplate(template.id) })),
+          ...FREQUENT_PETITIONS.map((template) => ({ label: template.name, icon: FileText, disabled: locked, onSelect: () => openTemplate(template.id) })),
+          { label: `Bütün hazır dilekçeler (${PETITIONS.length})...`, icon: Search, disabled: locked, onSelect: () => setTool('petitions') },
           'divider',
-          { label: 'Şablonlarım', icon: FolderOpen, disabled: locked, onSelect: () => setTool('templates') },
-          { label: 'Bu belgeyi şablon yap', icon: LayoutTemplate, disabled: locked, onSelect: keepAsTemplate },
+          { label: 'Dilekçelerim', icon: FolderOpen, disabled: locked, onSelect: () => setTool('templates') },
+          { label: 'Bu belgeyi Dilekçelerim’e ekle', icon: LayoutTemplate, disabled: locked, onSelect: keepAsTemplate },
           canSaveToCase && 'divider',
           canSaveToCase && { label: 'Davadan doldur', icon: WandSparkles, disabled: locked || signed || reading, onSelect: () => setTool('fill') },
         ],
@@ -1688,6 +1670,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
               paste: (mode) => void paste(mode),
               link: openLink,
               comment: () => openComments(true),
+              letterhead: locked || signed || reading ? undefined : () => setTool('letterhead'),
               spelling,
               toggleSpelling,
               dictation: DICTATION_READY ? { active: dictation, toggle: toggleDictation } : undefined,
@@ -1791,14 +1774,31 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
           }}
         />
       )}
+      {tool === 'petitions' && (
+        <DialogFrame title="Hazır dilekçeler" wide close={() => setTool(null)}>
+          <div className="max-h-[65vh] overflow-y-auto p-1">
+            <PetitionLibrary
+              onPick={(id) => {
+                setTool(null);
+                openTemplate(id);
+              }}
+            />
+          </div>
+          <div className="flex justify-end">
+            <Button variant="outline" onClick={() => setTool(null)}>
+              Kapat
+            </Button>
+          </div>
+        </DialogFrame>
+      )}
       {tool === 'templates' && (
         <BrowserDocumentsDialog
-          title="Şablonlarım"
-          description="Şablonlar bu tarayıcıda durur. Değişen yerlere {{müvekkil}} veya {{esas no}} gibi alanlar yazarsanız her belgede kolayca bulursunuz."
-          empty="Henüz şablonunuz yok. Açık belgeyi “Bu belgeyi şablon yap” ile ekleyebilirsiniz."
+          title="Dilekçelerim"
+          description="Dilekçeleriniz bu tarayıcıda durur. Değişen yerlere {{müvekkil}} veya {{esas no}} gibi alanlar yazarsanız her belgede kolayca bulursunuz."
+          empty="Henüz kendi dilekçeniz yok. Açık belgeyi “Bu belgeyi Dilekçelerim’e ekle” ile ekleyebilirsiniz."
           storageKey={templatesKey(owner)}
           account={accountOn ? 'template' : undefined}
-          accountDescription="Şablonlarınız hesabınızda saklanır, giriş yaptığınız her bilgisayarda görünür. Değişen yerlere {{müvekkil}} veya {{esas no}} gibi alanlar yazarsanız her belgede kolayca bulursunuz."
+          accountDescription="Dilekçeleriniz hesabınızda saklanır, giriş yaptığınız her bilgisayarda görünür. Değişen yerlere {{müvekkil}} veya {{esas no}} gibi alanlar yazarsanız her belgede kolayca bulursunuz."
           close={() => setTool(null)}
           onOpen={(item) => {
             setTool(null);

@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import type { Editor } from "@tiptap/react";
 import { Check } from "lucide-react";
 import { TEXT_STYLES, blockPx, formatBlocks, type TextStyleId } from "../../lib/editor/word-tools";
 import { normalizeFontFamily } from "../../lib/editor/udf/font-normalization";
+import { SHARED_FONTS } from "../../lib/editor/udf/shared-fonts";
 import { ptToPx, pxToPt } from "../../lib/editor/udf/units";
 
 const keepSelection = (event: { preventDefault: () => void }) => event.preventDefault();
@@ -29,8 +30,6 @@ export function PanelTitle({ children }: { children: string }) {
   return <p className="px-2 pb-1 pt-2 text-xs font-medium text-slate-500 first:pt-0">{children}</p>;
 }
 
-/** PDF'te ve her bilgisayarda aynı genişlikte görünen yazı tipleri. */
-export const SHARED_FONTS = ["Times New Roman", "Arial", "Calibri", "Cambria", "Courier New"];
 /** Yalnız yüklü olduğu bilgisayarda kendi biçimiyle görünenler. */
 const LOCAL_FONTS = [
   "Arial Narrow",
@@ -42,7 +41,6 @@ const LOCAL_FONTS = [
   "Constantia",
   "Corbel",
   "Garamond",
-  "Georgia",
   "Palatino Linotype",
   "Segoe UI",
   "Tahoma",
@@ -64,7 +62,14 @@ function installedFonts(): Set<string> {
 export function FontPanel({ family, onPick }: { family: string; onPick: (font: string) => void }) {
   const [installed, setInstalled] = useState<Set<string>>(() => new Set(LOCAL_FONTS));
   useEffect(() => setInstalled(installedFonts()), []);
-  const known = SHARED_FONTS.includes(family) || LOCAL_FONTS.includes(family);
+  const [query, setQuery] = useState("");
+  const wanted = query.trim().toLocaleLowerCase("tr");
+  const matches = (font: string) => !wanted || font.toLowerCase().includes(wanted) || font.toLocaleLowerCase("tr").includes(wanted);
+  const known = SHARED_FONTS.some((font) => font.name === family) || LOCAL_FONTS.includes(family);
+  const local = LOCAL_FONTS.filter(matches);
+  const groups = [...new Set(SHARED_FONTS.map((font) => font.group))]
+    .map((group) => ({ group, fonts: SHARED_FONTS.filter((font) => font.group === group && matches(font.name)) }))
+    .filter(({ fonts }) => fonts.length > 0);
   const item = (font: string, here = true) => (
     <PanelItem key={font} checked={font === family} onClick={() => onPick(font)}>
       <span className="flex items-baseline justify-between gap-3">
@@ -77,16 +82,32 @@ export function FontPanel({ family, onPick }: { family: string; onPick: (font: s
   );
   return (
     <>
-      {known ? null : (
+      <input
+        type="search"
+        aria-label="Yazı tipi ara"
+        placeholder="Yazı tipi ara"
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+        className="mb-2 !h-9 w-full !rounded-md !border !border-slate-300 !bg-white !px-2.5 !text-sm !text-slate-800"
+      />
+      {known || wanted ? null : (
         <>
           <PanelTitle>Bu metinde</PanelTitle>
           {item(family)}
         </>
       )}
-      <PanelTitle>Her yerde ve PDF’te aynı görünür</PanelTitle>
-      {SHARED_FONTS.map((font) => item(font))}
-      <PanelTitle>Yüklü bilgisayarda görünür, PDF’te benzeri kullanılır</PanelTitle>
-      {LOCAL_FONTS.map((font) => item(font, installed.has(font)))}
+      {groups.map(({ group, fonts }) => (
+        <Fragment key={group}>
+          <PanelTitle>{group}</PanelTitle>
+          {fonts.map((font) => item(font.name))}
+        </Fragment>
+      ))}
+      {local.length > 0 && <PanelTitle>Yüklü bilgisayarda görünür, PDF’te benzeri kullanılır</PanelTitle>}
+      {local.map((font) => item(font, installed.has(font)))}
+      {groups.length === 0 && local.length === 0 ? <p className="px-2 py-1 text-sm text-slate-600">Bu adda yazı tipi yok.</p> : null}
+      <p className="mt-2 border-t border-slate-200 px-2 pt-2 text-xs leading-5 text-slate-500">
+        UDF dosyası yazı tipinin yalnız adını taşır. UYAP’ta kendi biçimiyle görünmesi için o bilgisayarda yüklü olması gerekir. Times New Roman ve Arial en güvenli seçimdir.
+      </p>
     </>
   );
 }

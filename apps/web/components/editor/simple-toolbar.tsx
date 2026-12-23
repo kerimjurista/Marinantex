@@ -32,6 +32,7 @@ import {
   Minus,
   Omega,
   Paintbrush,
+  PanelTop,
   Pencil,
   Plus,
   Printer,
@@ -74,6 +75,8 @@ export interface ToolbarActions {
   paste: (mode: PasteMode) => void;
   link: () => void;
   comment: () => void;
+  /** Verilmezse antet düğmesi pasif görünür. */
+  letterhead?: () => void;
   spelling: boolean;
   toggleSpelling: () => void;
   /** Verilmezse sesle yazma düğmesi görünmez. */
@@ -499,6 +502,7 @@ export function SimpleToolbar(props: SimpleToolbarProps) {
           <ToolButton icon={Table2} label="Tablo" menu={menu?.id === "table"} disabled={disabled} onClick={toggleMenu("table")} />
           <ToolButton icon={ImagePlus} label="Görsel ekle" disabled={disabled} onClick={props.onImage} />
           <ToolButton icon={Omega} label="Simge ekle" menu={menu?.id === "symbol"} disabled={disabled} onClick={toggleMenu("symbol")} />
+          {actions ? <ToolButton icon={PanelTop} text="Antet" label="Antet, altbilgi ve sayfa numarası" disabled={!actions.letterhead} onClick={() => actions.letterhead?.()} /> : null}
           <ToolButton icon={SeparatorHorizontal} label="Yeni sayfaya geç" disabled={disabled} onClick={props.onPageBreak} />
           <ToolButton icon={Search} label="Bul ve değiştir" active={props.findOpen} onClick={props.onFind} />
           {actions?.dictation ? <ToolButton icon={Mic} label="Sesle yaz" active={actions.dictation.active} disabled={disabled} onClick={actions.dictation.toggle} /> : null}
