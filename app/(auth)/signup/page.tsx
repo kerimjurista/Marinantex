@@ -76,8 +76,7 @@ export default async function SignupPage({ searchParams }: SignupPageProps) {
     return (
       <SignupShell
         title="Geçersiz Davet"
-        description="Davet bulunamadı. Lütfen yeni bir davet bağlantısı isteyin."
-        highlights={['Bağlantı doğrulaması başarısız', 'Yeni davet ile yeniden deneyin', 'Destek için yöneticinize ulaşın']}
+        description="Davet bulunamadı. Büro yöneticinizden yeni bir davet bağlantısı isteyin."
       >
         <Link href="/login?switch=1">
           <Button className="w-full">Giriş Sayfasına Dön</Button>
@@ -91,8 +90,7 @@ export default async function SignupPage({ searchParams }: SignupPageProps) {
     return (
       <SignupShell
         title="Davet Süresi Dolmuş"
-        description="Bu davet daha önce kullanılmış veya süresi dolmuş."
-        highlights={['Güvenlik nedeniyle link kapatıldı', 'Yeni davet bağlantısı gerekli', 'Kayıt adımı yenilenmeli']}
+        description="Bu davet daha önce kullanılmış veya süresi dolmuş. Büro yöneticinizden yeni bir davet bağlantısı isteyin."
       >
         <Link href="/login?switch=1">
           <Button className="w-full">Giriş Sayfasına Dön</Button>

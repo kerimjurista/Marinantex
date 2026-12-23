@@ -1,5 +1,6 @@
 'use client';
 import {useState} from 'react';
+import {usePathname} from 'next/navigation';
 import {WorkspaceDialog} from '@/components/ui/workspace-dialog';
 import {useFieldErrors} from '@/components/ui/field-errors';
 import {pageLabel} from '@/lib/launch';
@@ -16,9 +17,13 @@ async function image(file:File){
  return data;
  }finally{b.close();}
 }
+// Bildirim oturum ister; oturumsuz açılan bu ekranlarda düğme hep reddedilirdi.
+const signedOut=['/login','/signup','/forgot-password'];
 export function IssueReport(){
+ const path=usePathname()??'';
  const [show,set]=useState(false),[busy,wait]=useState(false),[message,say]=useState('');
  const problems=useFieldErrors();
+ if(signedOut.includes(path))return null;
  return <>
  <button type="button" className="issue-open fixed bottom-14 md:bottom-2 right-2 z-20 rounded-md border bg-white px-2 py-1 text-xs text-slate-800 shadow-sm print:hidden" onClick={()=>{say('');problems.check({});set(true)}}>Hata bildir</button>
  {show&&<WorkspaceDialog label="Hata bildir" busy={busy} close={()=>set(false)}>
