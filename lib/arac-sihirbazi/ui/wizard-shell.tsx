@@ -130,7 +130,7 @@ export function WizardShell<O>({ definition, tool }: { definition: ToolDefinitio
 
   return (
     // Koyu temada ana renk açık mavidir; üstündeki beyaz yazı okunmaz, yüzey rengi okunur.
-    <div className="space-y-5 [&_.text-white]:!text-[var(--surface)]">
+    <div className="space-y-5 [&_.text-white:not(:disabled)]:!text-[var(--surface)]">
       <div className="space-y-3">
         <Link href={`/tools/arac-sihirbazi${link.query}` as Route} className={cn('inline-flex min-h-[44px] items-center gap-1 text-sm underline-offset-2 hover:underline', mutedText, focusRing)}>
           <ArrowLeft className="h-4 w-4" aria-hidden />
