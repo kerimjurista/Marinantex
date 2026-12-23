@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocked = vi.hoisted(() => ({ createAdminClient: vi.fn() }));
 vi.mock('@/utils/supabase/admin', () => ({ createAdminClient: mocked.createAdminClient }));
-vi.mock('@/lib/office/team-access', () => ({ requireInternalOfficeUser: async () => ({ ok: true, userId: 'u', role: 'lawyer' }) }));
+vi.mock('@/lib/office/team-access', () => ({ requireInternalOfficeUser: async () => ({ ok: true, userId: 'u', bureauId: 'b', role: 'lawyer' }) }));
 vi.mock('@/lib/dashboard/access', () => ({ canAccessCase: async () => true }));
 vi.mock('@/lib/dashboard/audit', () => ({ logDashboardAudit: vi.fn() }));
 vi.mock('@/lib/portal/audit', () => ({ extractRequestIp: () => null, writePortalAuditEvent: async () => undefined }));
@@ -25,6 +25,7 @@ import { GET as timeline } from '@/app/api/portal/cases/[caseId]/timeline/route'
 import { GET as caseDetail } from '@/app/api/portal/cases/[caseId]/route';
 import { GET as hearings } from '@/app/api/portal/hearings/route';
 import { GET as search } from '@/app/api/portal/search/route';
+import { bucketOptions, MAX_FILE } from '@/lib/dashboard/document-storage';
 import { attachmentHeader } from '@/lib/portal/document-visibility';
 
 const CASE = '11111111-1111-4111-8111-111111111111';
@@ -37,7 +38,16 @@ let tables: Record<string, Row[]>;
 
 /** Sorguyu bellekteki satırlarda çalıştıran küçük istemci. */
 function fakeAdmin() {
+  const bucket = {
+    upload: async () => ({ error: null }),
+    info: async () => ({ data: { size: 1, contentType: 'application/pdf' }, error: null }),
+    createSignedUploadUrl: async () => ({ data: { token: 't' }, error: null }),
+  };
   return {
+    storage: {
+      from: () => bucket,
+      getBucket: async () => ({ data: { public: false, file_size_limit: MAX_FILE, allowed_mime_types: bucketOptions.allowedMimeTypes } }),
+    },
     from(name: string) {
       let rows = tables[name] ?? [];
       let change: Row | null = null;
@@ -48,9 +58,10 @@ function fakeAdmin() {
       const query: Record<string, unknown> = {
         eq: (key: string, value: unknown) => ((rows = rows.filter((row) => row[key] === undefined || row[key] === value)), query),
         in: (key: string, values: unknown[]) => ((rows = rows.filter((row) => values.includes(row[key]))), query),
-        not: (key: string, operator: string, value: string) => {
+        not: (key: string, operator: string, value: string | null) => {
+          if (operator === 'is' && value === null) return (rows = rows.filter((row) => row[key] != null)), query;
           expect(operator).toBe('cs');
-          const [[field, unwanted]] = Object.entries(JSON.parse(value) as Row) as [[string, unknown]];
+          const [[field, unwanted]] = Object.entries(JSON.parse(value!) as Row) as [[string, unknown]];
           rows = rows.filter((row) => (row[key] as Row)[field] !== unwanted);
           return query;
         },
@@ -64,7 +75,7 @@ function fakeAdmin() {
         single: async () => ({ data: (run().data as Row[])[0] ?? null, error: null }),
         then: (resolve: (value: unknown) => unknown) => resolve(run()),
       };
-      for (const same of ['select', 'is', 'order', 'limit', 'ilike', 'gte', 'lte']) query[same] = () => query;
+      for (const same of ['select', 'is', 'order', 'limit', 'ilike', 'gte', 'lte', 'range']) query[same] = () => query;
       return query;
     },
   };
@@ -149,6 +160,19 @@ describe('büronun seçimi', () => {
     expect(saved()).toBe(false);
     await upload('true');
     expect(saved()).toBe(true);
+  });
+
+  it('iki adımlı yüklemede de belge kapalı başlar ve tamamlanınca seçim korunur', async () => {
+    const send = (data: Row) => POST(new Request('http://x/', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ caseId: CASE, ...data }),
+    }));
+    for (const clientVisible of [undefined, true]) {
+      const file = { fileName: 'a.pdf', mimeType: 'application/pdf', size: 1, clientVisible };
+      const { documentId } = (await (await send({ action: 'prepare', ...file })).json()) as { documentId: string };
+      expect(saved()).toBe(clientVisible === true);
+      expect((await send({ action: 'finish', documentId })).status).toBe(200);
+      expect(tables.case_documents!.at(-1)).toMatchObject({ deleted_at: null, metadata: { pending: false, clientVisible: clientVisible === true } });
+    }
   });
 
   it('görünürlük sonradan değişir, öteki bilgiler korunur', async () => {

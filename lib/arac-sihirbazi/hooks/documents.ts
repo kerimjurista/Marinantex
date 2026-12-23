@@ -1,10 +1,12 @@
 // Dosyanın (davanın) belgeleriyle alışveriş. Yalnızca VAR OLAN /api/dashboard/cases/documents ucu çağrılır:
 // yetki, kota, tür ve boyut denetimi orada yapılır. Buradaki sınırlar kullanıcıya önceden haber vermek içindir.
 
+import { uploadDocumentParts, DOCUMENT_BUCKET, MAX_FILE } from '@/lib/dashboard/document-parts';
+
 const API = '/api/dashboard/cases/documents';
 /** Dosya detayındaki yüklemenin kullandığı özel alan; sunucu yalnızca bu alandaki yüklemeyi onaylar. */
-export const DOCUMENT_BUCKET = 'case-documents-private-v1';
-export const MAX_DOCUMENT_BYTES = 20 * 1024 * 1024;
+export { DOCUMENT_BUCKET };
+export const MAX_DOCUMENT_BYTES = MAX_FILE;
 const MAX_NAME = 200;
 
 /** Belge ucunun kabul ettiği türler arasından sihirbazın üretebildikleri. */
@@ -133,8 +135,11 @@ export async function saveDocument(
       // Uygulamanın yayındaki belge ucu iki adımlı yüklemeyi bilmez ve açıklamasız sunucu hatası verir;
       // dosyayı tek istekte bekler.
       if (!prepared.ok && prepared.status >= 500 && !text(ticket.error)) return await postWhole(caseId, fileName, blob, mimeType);
-      if (!prepared.ok || !documentId || !path || !token) throw new DocumentError('DOC_SAVE_FAILED', text(ticket.error));
-      if (!(await upload(path, token, blob.slice(0, blob.size, text(ticket.mimeType) ?? mimeType)))) {
+      if (!prepared.ok || !documentId) throw new DocumentError('DOC_SAVE_FAILED', text(ticket.error));
+      const uploaded = ticket.provider === 'appwrite'
+        ? await uploadDocumentParts(caseId, documentId, blob)
+        : path && token && await upload(path, token, blob.slice(0, blob.size, text(ticket.mimeType) ?? mimeType));
+      if (!uploaded) {
         throw new DocumentError('DOC_SAVE_FAILED');
       }
       pending = { caseId, fileName, documentId };

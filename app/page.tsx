@@ -1,3 +1,4 @@
+import NextLink from 'next/link';
 import {PrivacyLinks} from '@/components/privacy-controls';
 import Image from 'next/image';
 import Tour from '@/components/guest/tour';
@@ -35,10 +36,10 @@ function Explore() {
 }
 function Brand() {
   return (
-    <a className="word" href="/">
+    <NextLink className="word" href="/">
       <Logo alt="" width={54} height={54} priority />
       Lexlieu
-    </a>
+    </NextLink>
   );
 }
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';

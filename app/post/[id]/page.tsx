@@ -9,7 +9,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 
 import { 
-  ArrowLeft, Loader2, User, MapPin, Ticket, QrCode, Clock, MoreHorizontal,
+  Loader2, User, MapPin, Ticket, QrCode, Clock, MoreHorizontal,
   Clapperboard, Music, Mic2, Theater, Video, GraduationCap, Palette, Film
 } from 'lucide-react';
 
@@ -27,7 +27,7 @@ interface Post {
   profiles: { full_name: string; avatar_url: string; username: string; }; 
   is_event?: boolean;
   event_date?: string;
-  event_location?: any; 
+  event_location?: string | { name?: string };
   woow_count?: number; 
   doow_count?: number; 
   adil_count?: number; 
@@ -128,10 +128,10 @@ export default function PostDetailPage() {
           .from('posts') 
           .select(`*, profiles(full_name, avatar_url, username)`) 
           .eq('id', id) 
-          .maybeSingle(); 
+          .maybeSingle().overrideTypes<Post | null, { merge: false }>();
 
         if (error) throw error; 
-        setPost(data as any); 
+        setPost(data);
           
       } catch (error) { 
         console.error("Detay yükleme hatası:", error); 
@@ -141,7 +141,7 @@ export default function PostDetailPage() {
     };
 
     fetchData(); 
-  }, [id]); 
+  }, [id, supabase]);
 
   // --- HEADER (FIXED, ANIMASYONLU BUTON) ---
   const FixedHeader = () => (

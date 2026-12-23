@@ -1,5 +1,5 @@
 import React from 'react';
-import { Card, CardHeader, CardContent, CardFooter } from './Card';
+import { Card, CardContent, CardFooter } from './Card';
 import { Skeleton } from './skeleton';
 import styles from './ProfilePage.module.css'; // Re-using the same styles for layout
 

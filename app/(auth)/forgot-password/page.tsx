@@ -15,7 +15,6 @@ export default async function ForgotPasswordPage({ searchParams }: ForgotPasswor
 
   return (
     <AuthCinematicShell
-      scene={expectedRole ?? 'neutral'}
       roleLabel={roleLabel}
       title="Şifremi Unuttum"
       description="Kayıtlı e-postanızı girin, şifre yenileme bağlantısını gönderelim. Dilerseniz doğrudan Google ile de devam edebilirsiniz."

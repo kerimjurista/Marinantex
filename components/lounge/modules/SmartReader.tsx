@@ -61,6 +61,9 @@ export default function SmartReader() {
   };
 
   // 🚀 PERFORMANS İÇİN SKELETON EKRANI (Yavaşlık hissini yok eder)
+  const article = readingList[activeIndex];
+  const safeContent = useMemo(() => htmlToSafeText(article?.content ?? ''), [article?.content]);
+
   if (!isMounted || readingList.length === 0) {
     return (
       <div className="w-full h-[400px] bg-slate-900/50 rounded-3xl border border-white/10 relative overflow-hidden flex flex-col shadow-2xl backdrop-blur-md animate-pulse">
@@ -77,9 +80,6 @@ export default function SmartReader() {
       </div>
     );
   }
-
-  const article = readingList[activeIndex];
-  const safeContent = useMemo(() => htmlToSafeText(article?.content ?? ''), [article?.content]);
 
   // Hata koruması: Eğer makale yoksa boş dön
   if (!article) return null;

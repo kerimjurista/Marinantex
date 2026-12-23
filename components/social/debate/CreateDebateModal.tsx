@@ -58,7 +58,7 @@ export default function CreateDebateModal({ isOpen, onClose, onCreated }: Create
       setGeneratedTitles(titles);
       // GÜNCELLENDİ: react-hot-toast kullanımı
       toast.success("AI Başlıklar Hazır! İlgi çekici bir tanesini seçebilirsin.");
-    } catch (error) {
+    } catch {
       toast.error("Hata: Başlık üretilemedi.");
     } finally {
       setIsGenerating(false);

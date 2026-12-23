@@ -147,11 +147,11 @@ async function extractTextFromFile(file: File): Promise<CorpusExtractedFile> {
   const isPdf = file.type === 'application/pdf' || fileName.endsWith('.pdf');
   if (isPdf) {
     const buffer = Buffer.from(await file.arrayBuffer());
-    const module = await import('pdf-parse');
+    const pdfModule = await import('pdf-parse');
     const pdfParseFn =
-      ((module as unknown as { default?: (data: Buffer) => Promise<{ text?: string; numpages?: number }> })
+      ((pdfModule as unknown as { default?: (data: Buffer) => Promise<{ text?: string; numpages?: number }> })
         .default
-        ?? (module as unknown as (data: Buffer) => Promise<{ text?: string; numpages?: number }>));
+        ?? (pdfModule as unknown as (data: Buffer) => Promise<{ text?: string; numpages?: number }>));
     const parsed = await pdfParseFn(buffer);
     const extracted = String(parsed?.text ?? '').trim();
     return {

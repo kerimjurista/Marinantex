@@ -14,15 +14,13 @@ interface SignupShellProps {
   title: string;
   description: string;
   children: ReactNode;
-  scene?: 'neutral' | 'lawyer' | 'assistant' | 'client';
   roleLabel?: string;
   highlights?: string[];
 }
 
-function SignupShell({ title, description, children, scene, roleLabel, highlights }: SignupShellProps) {
+function SignupShell({ title, description, children, roleLabel, highlights }: SignupShellProps) {
   return (
     <AuthCinematicShell
-      scene={scene ?? 'neutral'}
       roleLabel={roleLabel}
       title={title}
       description={description}
@@ -78,8 +76,7 @@ export default async function SignupPage({ searchParams }: SignupPageProps) {
     return (
       <SignupShell
         title="Geçersiz Davet"
-        description="Davet bulunamadı. Lütfen yeni bir davet bağlantısı isteyin."
-        highlights={['Bağlantı doğrulaması başarısız', 'Yeni davet ile yeniden deneyin', 'Destek için yöneticinize ulaşın']}
+        description="Davet bulunamadı. Büro yöneticinizden yeni bir davet bağlantısı isteyin."
       >
         <Link href="/login?switch=1">
           <Button className="w-full">Giriş Sayfasına Dön</Button>
@@ -93,8 +90,7 @@ export default async function SignupPage({ searchParams }: SignupPageProps) {
     return (
       <SignupShell
         title="Davet Süresi Dolmuş"
-        description="Bu davet daha önce kullanılmış veya süresi dolmuş."
-        highlights={['Güvenlik nedeniyle link kapatıldı', 'Yeni davet bağlantısı gerekli', 'Kayıt adımı yenilenmeli']}
+        description="Bu davet daha önce kullanılmış veya süresi dolmuş. Büro yöneticinizden yeni bir davet bağlantısı isteyin."
       >
         <Link href="/login?switch=1">
           <Button className="w-full">Giriş Sayfasına Dön</Button>
@@ -118,7 +114,6 @@ export default async function SignupPage({ searchParams }: SignupPageProps) {
     <SignupShell
       title="Kayıt Ol"
       description="Davetli hesabınızı oluşturun. Telefon numarası alanı zorunludur ve profil kaydınıza işlenir."
-      scene={targetRole}
       roleLabel={roleLabel}
       highlights={['Telefon bilgisi ile profil tamamlanır', 'Hızlı ve güvenli hesap oluşturma', 'Giriş sonrası role özel çalışma alanı']}
     >

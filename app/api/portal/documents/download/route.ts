@@ -1,6 +1,7 @@
+import { documentDownload } from '@/lib/dashboard/document-storage';
 import { z } from 'zod';
 import { createAdminClient } from '@/utils/supabase/admin';
-import { attachmentHeader, HIDDEN_FROM_CLIENT } from '@/lib/portal/document-visibility';
+import { HIDDEN_FROM_CLIENT } from '@/lib/portal/document-visibility';
 import { extractRequestIp, writePortalAuditEvent } from '@/lib/portal/audit';
 import { requirePortalClientAccess, resolvePortalCaseAccess } from '@/lib/portal/access';
 import { verifyPortalSignedDownloadToken } from '@/lib/portal/signed-link';
@@ -47,7 +48,7 @@ export async function GET(request: Request) {
   const admin = createAdminClient();
   const documentResult = await admin
     .from('case_documents')
-    .select('id, file_name, mime_type, file_size, content_base64')
+    .select('id, file_name, mime_type, file_size, storage_path, content_base64')
     .eq('id', verified.payload.documentId)
     .eq('case_id', verified.payload.caseId)
     .is('deleted_at', null)
@@ -58,11 +59,8 @@ export async function GET(request: Request) {
     return new Response('Belge bulunamadı.', { status: 404 });
   }
 
-  if (!documentResult.data.content_base64) {
-    return new Response('Belge içeriği mevcut değil.', { status: 410 });
-  }
-
-  const fileBuffer = Buffer.from(documentResult.data.content_base64, 'base64');
+  const download = await documentDownload(admin, verified.payload.caseId, documentResult.data);
+  if (download.status >= 400) return download;
 
   await writePortalAuditEvent({
     tenantId: context.bureauId,
@@ -80,14 +78,5 @@ export async function GET(request: Request) {
     },
   }).catch(() => undefined);
 
-  return new Response(fileBuffer, {
-    status: 200,
-    headers: {
-      'Content-Type': documentResult.data.mime_type || 'application/octet-stream',
-      'Content-Length': String(documentResult.data.file_size || fileBuffer.length),
-      'Content-Disposition': attachmentHeader(documentResult.data.file_name),
-      'Cache-Control': 'private, max-age=0, no-store',
-    },
-  });
+  return download;
 }
-

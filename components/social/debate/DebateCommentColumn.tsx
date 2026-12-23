@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useTransition } from "react";
-import { Send, Lock, Loader2, Leaf, ThumbsUp, ThumbsDown, CheckCircle2, ShieldCheck, PenTool } from "lucide-react";
+import { Send, Lock, Loader2, Leaf, ThumbsUp, ThumbsDown, ShieldCheck, PenTool } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -22,7 +22,7 @@ interface Props {
 }
 
 export default function DebateCommentColumn({ debateId, userVote, isOpen }: Props) {
-  const [comments, setComments] = useState<any[]>([]);
+  const [comments, setComments] = useState<import('@/app/actions/debate').Comment[]>([]);
   const [loading, setLoading] = useState(false);
   const [hasCommented, setHasCommented] = useState(false);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
@@ -47,7 +47,7 @@ export default function DebateCommentColumn({ debateId, userVote, isOpen }: Prop
                 const list = data || [];
                 setComments(list);
                 if (currentUserId) {
-                    const myComment = list.find((c: any) => c.profiles?.id === currentUserId);
+                    const myComment = list.find((c) => c.profiles?.id === currentUserId);
                     if (myComment) setHasCommented(true);
                 }
             })
@@ -77,7 +77,8 @@ export default function DebateCommentColumn({ debateId, userVote, isOpen }: Prop
               });
               
               // 2. Gerçek Veriyi Listeye Ekle (Temp ID kullanmıyoruz artık)
-              setComments(prev => [result.savedData, ...prev]);
+              const saved = result.savedData;
+            setComments(prev => [saved, ...prev]);
               setContent(""); 
               setHasCommented(true);
           } else {
@@ -89,7 +90,6 @@ export default function DebateCommentColumn({ debateId, userVote, isOpen }: Prop
   if (!isOpen) return null;
 
   // Taraf renkleri
-  const themeColor = userVote === 'A' ? "emerald" : userVote === 'B' ? "rose" : "slate";
   const borderColor = userVote === 'A' ? "border-emerald-200" : userVote === 'B' ? "border-rose-200" : "border-slate-200";
   const bgSoft = userVote === 'A' ? "bg-emerald-50" : userVote === 'B' ? "bg-rose-50" : "bg-slate-50";
 
@@ -202,7 +202,7 @@ export default function DebateCommentColumn({ debateId, userVote, isOpen }: Prop
                    {commentsA.map((comment) => (
                        <div key={comment.id} className="flex gap-4 group animate-in fade-in slide-in-from-left-6 duration-700">
                            <Avatar className="w-10 h-10 border-2 border-white shadow-md mt-1 shrink-0 ring-2 ring-emerald-50">
-                               <AvatarImage src={comment.profiles?.avatar_url} />
+                               <AvatarImage src={comment.profiles?.avatar_url ?? undefined} />
                                <AvatarFallback className="text-xs bg-emerald-100 text-emerald-700 font-bold">
                                    {comment.profiles?.full_name?.substring(0,2).toUpperCase()}
                                </AvatarFallback>
@@ -258,7 +258,7 @@ export default function DebateCommentColumn({ debateId, userVote, isOpen }: Prop
                    {commentsB.map((comment) => (
                        <div key={comment.id} className="flex flex-row-reverse gap-4 group animate-in fade-in slide-in-from-right-6 duration-700">
                            <Avatar className="w-10 h-10 border-2 border-white shadow-md mt-1 shrink-0 ring-2 ring-rose-50">
-                               <AvatarImage src={comment.profiles?.avatar_url} />
+                               <AvatarImage src={comment.profiles?.avatar_url ?? undefined} />
                                <AvatarFallback className="text-xs bg-rose-100 text-rose-700 font-bold">
                                    {comment.profiles?.full_name?.substring(0,2).toUpperCase()}
                                </AvatarFallback>

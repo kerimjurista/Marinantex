@@ -232,7 +232,7 @@ export function KaynakIctihatSearchPage() {
     [safePathname, router],
   );
 
-  const filtersKey = useMemo(() => JSON.stringify(sanitizeFilters(uiState.filters)), [uiState.filters]);
+  const searchQuery = toQueryString(uiState);
 
   useEffect(() => {
     if (!uiState.q.trim()) {
@@ -245,7 +245,7 @@ export function KaynakIctihatSearchPage() {
     setIsLoading(true);
     setError(null);
 
-    fetch(`/api/search?${toQueryString(uiState)}`, {
+    fetch(`/api/search?${searchQuery}`, {
       method: 'GET',
       signal: controller.signal,
       headers: { Accept: 'application/json' },
@@ -270,7 +270,7 @@ export function KaynakIctihatSearchPage() {
       });
 
     return () => controller.abort();
-  }, [uiState.q, uiState.tab, uiState.page, uiState.sort, filtersKey, reloadToken]);
+  }, [uiState.q, searchQuery, reloadToken]);
 
   const updateFilter = useCallback(
     (key: keyof SearchFilters, value: string) => {

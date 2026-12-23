@@ -5,7 +5,6 @@ import {
   CheckSquare,
   Users,
   Wallet,
-  FileText,
   Building2,
   Newspaper,
   PenTool,

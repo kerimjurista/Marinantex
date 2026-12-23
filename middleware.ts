@@ -188,6 +188,8 @@ export async function middleware(request: NextRequest) {
   if (!profile) {
     if (pathname === '/api/visitor/noblerai')
       return NextResponse.json({ error: 'Hesabınızla devam edin.' }, { status: 403 });
+    if (pathname === '/api/dashboard/profile/storage' && request.method === 'GET' && personalMember(user))
+      return localResponse('member');
     if (visitorApi && personalMember(user)) return localResponse('member');
     if (
       (pathname === '/api/hukuk-ai/workspace' || pathname === '/api/hukuk-ai/saved') &&

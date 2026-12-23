@@ -2,7 +2,7 @@
 import { 
   Bold, Italic, Underline as UnderlineIcon, List, 
   ListOrdered, Undo, Redo, Save, FileText, Copy, Check, 
-  AlignLeft, AlignCenter, AlignRight, AlignJustify,
+  AlignLeft, AlignCenter, AlignJustify,
   Maximize2, Minimize2, Scissors, Wand2, Highlighter, Palette, ChevronDown, Quote, Grid3X3, Trash2, Plus, SplitSquareHorizontal, SplitSquareVertical
 } from 'lucide-react';
 import { useState, useRef, useEffect } from 'react';
@@ -17,7 +17,7 @@ const PRESET_HIGHLIGHT_COLORS = ['#fef08a', '#fde047', '#bbf7d0', '#86efac', '#b
 interface ToolbarButtonProps {
   onClick: () => void;
   isActive: boolean;
-  icon: any; 
+  icon: import('lucide-react').LucideIcon;
   title?: string;
   iconColor?: string;
 }
@@ -32,7 +32,7 @@ const ToolbarButton = ({ onClick, isActive, icon: Icon, title, iconColor }: Tool
   </button>
 );
 
-export const EditorToolbar = ({ editor, isFullscreen, setIsFullscreen }: { editor: any, isFullscreen: boolean, setIsFullscreen: (val: boolean) => void }) => {
+export const EditorToolbar = ({ editor, isFullscreen, setIsFullscreen }: { editor: import('@tiptap/react').Editor, isFullscreen: boolean, setIsFullscreen: (val: boolean) => void }) => {
   const [isCopied, setIsCopied] = useState(false);
   const [showTextColorMenu, setShowTextColorMenu] = useState(false);
   const [showHighlightMenu, setShowHighlightMenu] = useState(false);
@@ -77,16 +77,16 @@ export const EditorToolbar = ({ editor, isFullscreen, setIsFullscreen }: { edito
 
   const autoFormatPages = () => {
     const toastId = toast.loading("Sayfa sınırları hesaplanıyor...");
-    let tr = editor.state.tr;
-    let hrPositions: number[] = [];
-    editor.state.doc.descendants((node: any, pos: number) => { if (node.type.name === 'horizontalRule') hrPositions.push(pos); });
+    const tr = editor.state.tr;
+    const hrPositions: number[] = [];
+    editor.state.doc.descendants((node, pos: number) => { if (node.type.name === 'horizontalRule') hrPositions.push(pos); });
     if (hrPositions.length > 0) { hrPositions.reverse().forEach((pos: number) => tr.delete(pos, pos + 1)); editor.view.dispatch(tr); }
     
     setTimeout(() => {
       const MAX_PAGE_HEIGHT = 930; 
       let currentHeight = 0;
-      let positionsToBreak: number[] = [];
-      editor.state.doc.forEach((node: any, offset: number) => {
+      const positionsToBreak: number[] = [];
+      editor.state.doc.forEach((node, offset: number) => {
          const domNode = editor.view.nodeDOM(offset) as HTMLElement;
          if (domNode && domNode.nodeType === 1) { 
             const style = window.getComputedStyle(domNode);

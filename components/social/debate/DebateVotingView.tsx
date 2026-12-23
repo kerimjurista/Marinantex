@@ -11,7 +11,7 @@ interface Props {
   isVoting: boolean;
 }
 
-export default function DebateVotingView({ topic, optionA, optionB, onVote, isVoting }: Props) {
+export default function DebateVotingView({ optionA, optionB, onVote, isVoting }: Props) {
   return (
     <div className="flex flex-col items-center justify-center py-6 md:py-10 animate-in fade-in zoom-in-95 duration-500">
       

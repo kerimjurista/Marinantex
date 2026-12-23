@@ -1,5 +1,6 @@
 'use client'
 
+import InlineImage from 'next/image';
 import { useState, useEffect } from 'react';
 import { X, Maximize2, Minimize2, Loader2, Minus, ArrowLeft } from 'lucide-react'; // ✅ ArrowLeft eklendi
 import { motion, AnimatePresence } from 'framer-motion';
@@ -13,14 +14,14 @@ interface ChatDialogProps {
   recipientId: string;
   recipientName: string;
   recipientAvatar?: string;
-  currentUser: any;
+  currentUser: { id: string };
 }
 
 export default function ChatDialog({ isOpen, onClose, recipientId, recipientName, recipientAvatar, currentUser }: ChatDialogProps) {
   const [isExpanded, setIsExpanded] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
   const [conversationId, setConversationId] = useState<string | null>(null);
-  const [initialMessages, setInitialMessages] = useState<any[]>([]);
+  const [initialMessages, setInitialMessages] = useState<import('./MessageList').ChatMessage[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -92,7 +93,7 @@ export default function ChatDialog({ isOpen, onClose, recipientId, recipientName
                 >
                    <div className="relative">
                        {recipientAvatar ? (
-                           <img src={recipientAvatar} className="w-9 h-9 rounded-full object-cover border border-slate-200 group-hover:opacity-80 transition-opacity" alt="" />
+                           <InlineImage unoptimized width={96} height={96} src={recipientAvatar} className="w-9 h-9 rounded-full object-cover border border-slate-200 group-hover:opacity-80 transition-opacity" alt="" />
                        ) : (
                            <div className="w-9 h-9 rounded-full bg-orange-100 border border-orange-200 group-hover:bg-orange-200 transition-colors" />
                        )}

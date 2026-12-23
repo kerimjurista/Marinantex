@@ -837,7 +837,7 @@ export function AssistantShell() {
   const [lastError, setLastError] = useState<string | null>(null);
   const [liveTimeline, setLiveTimeline] = useState<AssistantLiveTimelineItem[]>([]);
   const [styleProfile, setStyleProfile] = useState<CommandStyleProfile>(DEFAULT_STYLE_PROFILE);
-  const [cornerStats, setCornerStats] = useState<Record<BubbleCorner, number>>(EMPTY_CORNER_STATS);
+  const [, setCornerStats] = useState<Record<BubbleCorner, number>>(EMPTY_CORNER_STATS);
   const [commandWheelOpen, setCommandWheelOpen] = useState(false);
   const [undoOption, setUndoOption] = useState<AssistantUndoOption | null>(null);
   const [undoDeadline, setUndoDeadline] = useState<number | null>(null);
@@ -1149,8 +1149,8 @@ export function AssistantShell() {
   const preference = preferencesQuery.data ?? buildDefaultPreference();
   const assistantName = preference.assistantName;
   const userName = 'Sen';
-  const baseQuickActions = conversationsQuery.data?.quickActions ?? [];
-  const conversationList = conversationsQuery.data?.conversations ?? [];
+  const baseQuickActions = useMemo(() => conversationsQuery.data?.quickActions ?? [], [conversationsQuery.data?.quickActions]);
+  const conversationList = useMemo(() => conversationsQuery.data?.conversations ?? [], [conversationsQuery.data?.conversations]);
   const auditLogs = conversationsQuery.data?.auditLogs ?? [];
   const analytics = analyticsQuery.data ?? null;
   const memoryItems = memoryQuery.data ?? [];

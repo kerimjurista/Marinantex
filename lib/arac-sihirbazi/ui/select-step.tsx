@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState, type DragEvent } from 'react';
 import Link from 'next/link';
 import type { Route } from 'next';
-import { ArrowDown, ArrowUp, FileText, GripVertical, ImageIcon, Upload, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, FileText, GripVertical, ImageIcon, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -16,7 +16,7 @@ import { formatBytes, messages } from '../messages';
 import { ACCEPT_ATTRIBUTE, type ToolDefinition } from '../registry';
 import { FirstPage } from './first-page';
 import { PasteText } from './paste-text';
-import { actionBar, errorBadge, errorBox, focusRing, infoBox, mutedText, warningBadge, warningBox } from './styles';
+import { actionBar, errorBadge, errorBox, focusRing, mutedText, warningBadge, warningBox } from './styles';
 
 const t = messages.wizard.select;
 const b = messages.wizard.badges;
@@ -71,21 +71,18 @@ function DropZone({ definition, compact, onFiles }: DropZoneProps) {
       }}
       className={cn(
         'flex rounded-[var(--radius-md)] border-2 border-dashed transition-colors',
-        compact ? 'flex-wrap items-center gap-x-3 gap-y-2 p-3' : 'flex-col items-center gap-2 p-6 text-center sm:p-10',
+        compact ? 'flex-wrap items-center justify-between gap-3 p-3' : 'flex-col items-center gap-3 px-4 py-12 text-center sm:py-16',
         active
           ? 'border-[var(--primary)] bg-[color-mix(in_srgb,var(--primary)_8%,var(--surface))]'
-          : 'border-[var(--main-border,var(--border))]',
+          : cn('border-[var(--main-border,var(--border))]', !compact && 'bg-[var(--surface)]'),
       )}
     >
-      <Upload className={cn('shrink-0 text-[var(--primary)]', compact ? 'h-5 w-5' : 'h-8 w-8')} aria-hidden />
-      <p className={compact ? 'min-w-0 flex-1 basis-48 text-sm' : 'font-medium'}>
-        {compact ? t.moreTitle(definition.multiple) : definition.accepts === 'pdf' ? t.dropTitle(definition.multiple) : t.dropTitleOther[definition.accepts]}
-      </p>
-      {compact ? null : <p className={cn('text-sm', mutedText)}>{t.dropOr}</p>}
       <label
         className={cn(
-          'inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-[var(--radius-sm)] border px-5 py-2.5 text-sm font-semibold',
-          compact ? 'border-[var(--main-border,var(--border))] hover:border-[var(--primary)]' : 'border-transparent bg-[var(--primary)] text-white',
+          'inline-flex cursor-pointer items-center justify-center rounded-[var(--radius-sm)] border font-semibold',
+          compact
+            ? 'min-h-[44px] border-[var(--main-border,var(--border))] px-5 py-2.5 text-sm hover:border-[var(--primary)]'
+            : 'min-h-[64px] border-transparent bg-[var(--primary)] px-8 text-lg text-white shadow-[var(--shadow-elev-1)] hover:brightness-110 sm:px-12',
           'focus-within:outline-none focus-within:ring-2 focus-within:ring-[var(--focus-ring,var(--primary))] focus-within:ring-offset-2',
         )}
       >
@@ -102,9 +99,10 @@ function DropZone({ definition, compact, onFiles }: DropZoneProps) {
             onFiles(files);
           }}
         />
-        {compact ? t.more(definition.multiple) : t.choose(definition.multiple)}
+        {compact ? t.more(definition.multiple) : t.chooseKind[definition.accepts](definition.multiple)}
       </label>
-      <p id={hintId} className={cn('text-xs', mutedText, compact && 'w-full')}>
+      {compact ? null : <p className={cn('text-sm max-sm:hidden', mutedText)}>{t.drop}</p>}
+      <p id={hintId} className={cn('text-xs', mutedText)}>
         {t.limits(Math.min(definition.maxFiles, activeLimits().maxFiles), activeLimits().maxFileBytes)}
       </p>
     </div>
@@ -303,7 +301,7 @@ export function SelectStep({ definition, device, files, selectionError, blocker,
     <div className="space-y-4">
       <DropZone definition={definition} compact={files.length > 0} onFiles={onFiles} />
       {definition.accepts === 'text' && files.length === 0 ? <PasteText onFiles={onFiles} /> : null}
-      {device !== 'normal' ? <p className={infoBox}>{t.device[device]}</p> : null}
+      {device !== 'normal' ? <p className={cn('text-center text-xs', mutedText)}>{t.device[device]}</p> : null}
       {selectionError ? (
         <p role="alert" className={errorBox}>
           {selectionError}
@@ -320,7 +318,8 @@ export function SelectStep({ definition, device, files, selectionError, blocker,
           {messages.wizard.warnings.signed}
         </p>
       ) : null}
-      {files.length > 0 ? (
+      {/* Tek dosyalık araçta hatalı dosyanın çözümü yukarıdaki "Dosyayı değiştir"dir; kapalı bir düğme gösterilmez. */}
+      {files.length > 0 && (definition.multiple || blocker !== 'invalid') ? (
         <div className={actionBar}>
           <Button onClick={onNext} disabled={blocker !== null} aria-describedby={blockerText ? blockerId : undefined} className={focusRing}>
             {t.next}

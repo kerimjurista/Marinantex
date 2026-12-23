@@ -4,7 +4,7 @@ import { Notification } from '@/app/types/notification';
 import { formatDistanceToNow } from 'date-fns';
 import { tr } from 'date-fns/locale';
 import { useRouter } from 'next/navigation';
-import { Heart, MessageCircle, UserPlus, Zap, BarChart2 } from 'lucide-react';
+import { Heart, MessageCircle, UserPlus, Zap } from 'lucide-react';
 import Image from 'next/image';
 
 interface NotificationItemProps {
@@ -41,7 +41,7 @@ export const NotificationItem = ({ notification, onRead }: NotificationItemProps
   const getMessage = () => {
     switch (type) {
       case 'like': return <span>gönderini beğendi.</span>;
-      case 'comment': return <span>bir yorum yaptı: "..."</span>;
+      case 'comment': return <span>bir yorum yaptı: &quot;...&quot;</span>;
       case 'reply': return <span>yorumuna yanıt verdi.</span>;
       case 'follow': return <span>seni takip etmeye başladı.</span>;
       default: return <span>bir etkileşimde bulundu.</span>;

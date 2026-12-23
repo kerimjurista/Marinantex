@@ -6,7 +6,7 @@ interface DebateTabProps {
   debateData?: unknown;
 }
 
-export default function DebateTab(_props: DebateTabProps) {
+export default function DebateTab({}: DebateTabProps) {
   return <DebateList />;
 }
 

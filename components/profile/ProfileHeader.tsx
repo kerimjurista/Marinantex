@@ -1,5 +1,7 @@
 'use client';
 
+import InlineImage from 'next/image';
+import NextLink from 'next/link';
 import { User, Lock, UserPlus, Check, MessageCircle, Sparkles } from 'lucide-react';
 import { ExtendedProfile } from '@/app/types'; 
 
@@ -39,7 +41,7 @@ export default function ProfileHeader({
           <div className="w-28 h-28 md:w-36 md:h-36 rounded-full bg-white p-1.5 shadow-2xl flex-shrink-0 relative group-hover:scale-105 transition-transform duration-500">
             <div className="w-full h-full rounded-full bg-slate-100 overflow-hidden relative flex items-center justify-center border border-slate-100">
               {profile.avatar_url ? (
-                <img src={profile.avatar_url} alt={profile.full_name || ''} className="w-full h-full object-cover" />
+                <InlineImage unoptimized width={96} height={96} src={profile.avatar_url} alt={profile.full_name || ''} className="w-full h-full object-cover" />
               ) : (
                 <User className="w-12 h-12 text-slate-300" />
               )}
@@ -89,9 +91,9 @@ export default function ProfileHeader({
                 </button>
               </>
             ) : (
-              <a href="/profile" className="px-6 py-3 rounded-full bg-white border border-slate-200 text-slate-700 font-bold hover:bg-slate-50 transition-colors shadow-sm">
+              <NextLink href="/profile" className="px-6 py-3 rounded-full bg-white border border-slate-200 text-slate-700 font-bold hover:bg-slate-50 transition-colors shadow-sm">
                 Profili Düzenle
-              </a>
+              </NextLink>
             )}
           </div>
         </div>
