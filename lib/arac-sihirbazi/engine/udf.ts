@@ -159,7 +159,8 @@ class UdfReader {
       before: length(attrs.SpaceAbove),
       after: length(attrs.SpaceBelow),
       line: { rule: 'auto', value: 1 + Math.min(4, length(attrs.LineSpacing)) },
-      tabs: readTabs(attrs.TabSet),
+      // Duraklar LeftIndent'ten sayılır.
+      tabs: readTabs(attrs.TabSet).map((tab) => ({ ...tab, position: tab.position + length(attrs.LeftIndent) })),
     };
     const { inlines } = paragraph;
     const marker = this.marker(attrs);

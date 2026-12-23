@@ -281,6 +281,16 @@ describe('PDF → düzenlenebilir belge', () => {
     expect(back.notes).not.toContain('udfText');
   });
 
+  it('UDF’te madde numarasından sonraki sekme metnin başladığı yere gider', async () => {
+    const bytes = await draw((pen) => {
+      pen.text('1.', 90, 140);
+      pen.paragraph(LONG, 108, 140, 415);
+      pen.paragraph(LONG, 72, 240, 451);
+    });
+    const xml = await entry((await pdfToUdf(bytes, {}, ctx())).bytes, 'content.xml');
+    expect(xml).toMatch(/LeftIndent="18" Hanging="18" TabSet="18:0:0"/);
+  });
+
   it('seçilen sayfalar alınır; taranmış, parolalı ve bozuk dosya açık hata verir', async () => {
     const bytes = await draw(...[1, 2, 3].map((number) => (pen: Pen) => pen.text(`Sayfa metni ${number}`, 72, 200)));
     const output = await pdfToDocx(bytes, { pages: [2] }, ctx());
