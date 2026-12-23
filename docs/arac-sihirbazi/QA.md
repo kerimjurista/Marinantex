@@ -118,6 +118,8 @@ Büyüme eğilimi yok; araçlardan çıkınca süreç 174–220 MB'a indi, serbe
 | PDF → Word | Dilekçe, bilirkişi raporu, taranmış belge (OCR), 300 sayfa | ✓ macOS'un kendi dönüştürücüsü açtı; Microsoft Word'de denenmedi |
 | PDF → UDF | Aynı belgeler | ✓ UDF editörünün okuyucusu ve doğrulayıcısı kabul etti. UYAP Doküman Editörü 5.4.21'de açıldı; madde numarasından sonraki sekme orada görülen farka göre düzeltildi |
 | PDF → Excel | Çizgili, çizgisiz ve sayfaya bölünmüş tablolar | ✓ Microsoft Excel'de denenmedi |
+| Word → UDF | Antetli dilekçe (yalnız ilk sayfada, yalnız devam sayfalarında), madde listesi, tablo, "Tam 18 nk" aralık, açılamayan görsel | ✓ UYAP Doküman Editörü 5.4.21'de açıldı; antet, girinti, tablo ve üst boşluk Word'dekiyle aynı. UYAP toplam sayfa sayısını basmıyor, kullanıcıya bildirilir |
+| UDF → Word | UYAP yapısında örnek, Word → UDF çıktısı | ✓ macOS'un kendi dönüştürücüsü açtı; Microsoft Word'de denenmedi |
 
 Yanlış tür, bozuk, parolalı, imzalı ve taranmış dosyalar açık mesaj verir. 375 px'te taşma, dört temada düşük kontrast yok.
 

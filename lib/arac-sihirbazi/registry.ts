@@ -77,6 +77,8 @@ const rows: Row[] = [
   { slug: 'pdf-udf', icon: ScrollText, category: 'pdften', accepts: 'pdf', status: 'active' },
   { slug: 'pdf-gorsel', icon: FileImage, category: 'pdften', accepts: 'pdf', status: 'active' },
   { slug: 'metin-cikar', icon: ScanText, category: 'pdften', accepts: 'pdf', status: 'active' },
+  { slug: 'word-udf', icon: ScrollText, category: 'belge', accepts: 'word', status: 'active' },
+  { slug: 'udf-word', icon: FileType2, category: 'belge', accepts: 'udf', status: 'active' },
   { slug: 'filigran', icon: Stamp, category: 'isaretle', accepts: 'pdf', status: 'active' },
   { slug: 'sayfa-numarasi', icon: Hash, category: 'isaretle', accepts: 'pdf', status: 'active' },
   { slug: 'metin-ekle', icon: Type, category: 'isaretle', accepts: 'pdf', status: 'active' },
@@ -99,7 +101,7 @@ export const TOOLS: readonly ToolDefinition[] = rows.map((row) => {
   };
 });
 
-export const CATEGORY_ORDER: readonly ToolCategory[] = ['duzenle', 'pdfe', 'pdften', 'isaretle', 'optimize'];
+export const CATEGORY_ORDER: readonly ToolCategory[] = ['duzenle', 'pdfe', 'pdften', 'belge', 'isaretle', 'optimize'];
 
 export function getTool(slug: string): ToolDefinition | undefined {
   return TOOLS.find((tool) => tool.slug === slug);

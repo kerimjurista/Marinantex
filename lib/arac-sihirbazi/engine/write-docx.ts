@@ -1,5 +1,5 @@
 import type { Block, Border, Borders, FlowSection, Inline, Paragraph, Table, TableCell, TextStyle } from './flow';
-import { isEmptyDocument, type FlowDocument } from './flow-document';
+import { isEmptyDocument, MAX_IMAGE_SIDE, type FlowDocument, type FlowImage } from './flow-document';
 import type { FaceFamily } from './font-families';
 import { sniffImage } from './image-type';
 import { prepareImage } from './images';
@@ -143,16 +143,39 @@ const SEPARATOR = '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w
 const rels = (items: readonly { id: string; type: string; target: string }[]) =>
   `${XML_HEAD}<Relationships xmlns="${PACKAGE}/relationships">${items.map((item) => `<Relationship Id="${item.id}" Type="${item.type}" Target="${item.target}"/>`).join('')}</Relationships>`;
 
-/** Yazıcıların aldığı görsel: Word ve UDF yalnızca bilinen biçimleri açar. */
-export async function portableImage(bytes: Uint8Array | null): Promise<{ bytes: Uint8Array; format: 'png' | 'jpg' } | null> {
-  if (!bytes) return null;
-  const type = sniffImage(bytes);
-  if (type === 'png' || type === 'jpg') return { bytes, format: type };
-  const prepared = await prepareImage(bytes, { format: 'auto', maxSide: 3000 });
-  return { bytes: prepared.bytes, format: prepared.format };
+export interface PortableImage {
+  bytes: Uint8Array;
+  format: 'png' | 'jpg';
 }
 
-export async function writeDocx({ sections, images }: FlowDocument, checkpoint: () => Promise<void>): Promise<Uint8Array> {
+/** Görselleri Word ve UDF'in açabildiği biçime getirir. Aynı görsel aynı nesneyle döner; açılamayan `null` olur ve bildirilir. */
+export async function portableImages(images: readonly FlowImage[], notes: Set<string>, checkpoint: () => Promise<void>): Promise<(PortableImage | null)[]> {
+  const ready = new Map<string, PortableImage | null>();
+  const result: (PortableImage | null)[] = [];
+  for (const { key, load, crop } of images) {
+    const id = `${key}|${crop ? Object.values(crop).join() : ''}`;
+    let image = ready.get(id);
+    if (image === undefined) {
+      try {
+        const bytes = await load();
+        if (!bytes) throw new PdfEngineError('UNSUPPORTED_IMAGE');
+        const type = sniffImage(bytes);
+        image = !crop && (type === 'png' || type === 'jpg') ? { bytes, format: type } : await prepareImage(bytes, { format: 'auto', maxSide: MAX_IMAGE_SIDE, crop: crop ?? undefined });
+      } catch (error) {
+        // EMF/WMF gibi tarayıcının açamadığı biçimler yüzünden belgenin tamamı kaybedilmez.
+        if (error instanceof PdfEngineError && error.code !== 'UNSUPPORTED_IMAGE' && error.code !== 'TOO_LARGE') throw error;
+        notes.add('images');
+        image = null;
+      }
+      ready.set(id, image);
+    }
+    result.push(image);
+    await checkpoint();
+  }
+  return result;
+}
+
+export async function writeDocx({ sections, images }: FlowDocument, notes: Set<string>, checkpoint: () => Promise<void>): Promise<Uint8Array> {
   if (isEmptyDocument(sections)) throw new PdfEngineError('NO_TEXT_LAYER');
   const media: [string, Uint8Array][] = [];
   const pictures: (Picture | null)[] = [];
@@ -161,16 +184,19 @@ export async function writeDocx({ sections, images }: FlowDocument, checkpoint: 
     { id: 'rId2', type: `${R}/settings`, target: 'settings.xml' },
   ];
   const mediaLinks: typeof links = [];
-  for (const [index, image] of images.entries()) {
-    const ready = image.crop ? null : await portableImage(await image.load());
-    if (!ready) {
-      pictures.push(null);
+  const written = new Map<PortableImage, Picture>();
+  for (const [index, ready] of (await portableImages(images, notes, checkpoint)).entries()) {
+    const same = ready && written.get(ready);
+    if (!ready || same) {
+      pictures.push(same ?? null);
       continue;
     }
     const name = `gorsel${index + 1}.${ready.format}`;
     media.push([`word/media/${name}`, ready.bytes]);
     mediaLinks.push({ id: `rIdG${index + 1}`, type: `${R}/image`, target: `media/${name}` });
-    pictures.push({ rel: `rIdG${index + 1}`, name });
+    const picture = { rel: `rIdG${index + 1}`, name };
+    written.set(ready, picture);
+    pictures.push(picture);
   }
   const writer = new DocxWriter(pictures);
   const parts: [string, string][] = [];
