@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { usePathname } from 'next/navigation';
 import { useThemeSettings, type UiAppearanceSettings } from '@/components/theme/theme-settings-provider';
 import { DEFAULT_APPEARANCE_SETTINGS } from '@/lib/theme/theme-presets';
+import { createSaveQueue } from '@/lib/personalization/save-queue';
 import {
   DEFAULT_PERSONALIZATION,
   readPersonalization,
@@ -70,8 +71,7 @@ export function PersonalizationProvider({ children }: { children: ReactNode }) {
   const [saveState, setSaveState] = useState<SaveState>('idle');
   const [attempt, setAttempt] = useState(0);
 
-  const pending = useRef<PersonalizationPatch>({});
-  const timer = useRef<number | undefined>(undefined);
+  const queue = useRef<ReturnType<typeof createSaveQueue> | null>(null);
   /** Hesapla eşitlenen son görünüm; null iken görünüm hesaba yazılmaz. */
   const synced = useRef<string | null>(null);
   /** Hesaptan gelen görünüm uygulanana kadar eski görünüm hesaba geri yazılmaz. */
@@ -128,12 +128,10 @@ export function PersonalizationProvider({ children }: { children: ReactNode }) {
   const accountId = account?.id ?? null;
   const remote = Boolean(account?.storage);
 
-  const flush = useCallback(async () => {
-    window.clearTimeout(timer.current);
-    const patch = pending.current;
-    if (!accountId || !Object.keys(patch).length) return;
-    pending.current = {};
-    try {
+  // Her hesabın kendi kayıt sırası vardır; hesap değişince eski seçimler yeni hesaba geçmez.
+  useEffect(() => {
+    if (!accountId || !remote) return;
+    const current = createSaveQueue(async (patch) => {
       const response = await fetch('/api/profile/me?owner=' + accountId, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
@@ -141,28 +139,21 @@ export function PersonalizationProvider({ children }: { children: ReactNode }) {
         keepalive: true,
       });
       if (response.status === 409) {
-        setAttempt((value) => value + 1);
-        return;
+        if (queue.current === current) setAttempt((value) => value + 1);
+        return false;
       }
       if (!response.ok) throw new Error('save');
-      setSaveState(Object.keys(pending.current).length ? 'saving' : 'saved');
-    } catch {
-      // Bu arada yapılan yeni seçimler eskilerin üzerine yazılır; sonraki kayıtta ikisi birden gider.
-      pending.current = { ...patch, ...pending.current };
-      setSaveState('error');
-    }
-  }, [accountId]);
-
-  // Sayfa kapanırken bekleyen seçim kaybolmasın; hesap değişince eski seçimler atılsın.
-  useEffect(() => {
-    const leave = () => void flush();
+      return true;
+    }, setSaveState);
+    queue.current = current;
+    const leave = () => void current.flush(true);
     window.addEventListener('pagehide', leave);
     return () => {
       window.removeEventListener('pagehide', leave);
-      void flush();
-      pending.current = {};
+      queue.current = null;
+      current.close();
     };
-  }, [flush]);
+  }, [accountId, remote]);
 
   const save = useCallback(
     (patch: PersonalizationPatch) => {
@@ -176,12 +167,9 @@ export function PersonalizationProvider({ children }: { children: ReactNode }) {
         setSaveState('saved');
         return;
       }
-      pending.current = { ...pending.current, ...patch };
-      setSaveState('saving');
-      window.clearTimeout(timer.current);
-      timer.current = window.setTimeout(() => void flush(), 500);
+      queue.current?.add(patch);
     },
-    [status, accountId, remote, flush],
+    [status, accountId, remote],
   );
 
   useEffect(() => {
