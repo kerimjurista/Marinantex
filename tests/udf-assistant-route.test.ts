@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-const mock = vi.hoisted(() => ({ admit: vi.fn(), generate: vi.fn(), rpc: vi.fn(), update: vi.fn(), meter: vi.fn(), office: vi.fn(), personal: vi.fn() }));
+const mock = vi.hoisted(() => ({ admit: vi.fn(), generate: vi.fn(), rpc: vi.fn(), update: vi.fn(), meter: vi.fn(), used: { all: 0, edits: 0 }, office: vi.fn(), personal: vi.fn() }));
 vi.mock('@/lib/config/env.server', () => ({ serverEnv: { SUPABASE_SERVICE_KEY: 'fixture' } }));
 vi.mock('@/lib/office/team-access', () => ({ requireInternalOfficeUser: mock.office }));
 vi.mock('@/lib/hukuk-ai/personal-access.server', () => ({ personalAccess: mock.personal }));
@@ -10,7 +10,7 @@ vi.mock('@/lib/hukuk-ai/providers', async (load) => ({ ...(await load<object>())
 vi.mock('@supabase/supabase-js', () => ({
   createClient: () => ({
     from: (table: string) => ({
-      select: () => ({ throwOnError: async () => ({ data: [] }), eq: () => ({ single: () => ({ throwOnError: async () => ({ data: { daily: 10, rpm: 3 } }) }) }) }),
+      select: (_: string, options?: object) => (options ? { match: () => ({ throwOnError: async () => ({ count: mock.used.all }), eq: () => ({ throwOnError: async () => ({ count: mock.used.edits }) }) }) } : { throwOnError: async () => ({ data: [] }), eq: () => ({ single: () => ({ throwOnError: async () => ({ data: { rpm: 3 } }) }) }) }),
       update: (values: object) => {
         mock.update(table, values);
         return { match: () => ({ throwOnError: async () => ({}) }), eq: async () => ({}) };
@@ -26,6 +26,7 @@ const call = (body: object, mode?: string) =>
 const fix = { action: 'fix', text: 'kira bedeli odenmedi' };
 
 beforeEach(() => {
+  mock.used = { all: 0, edits: 0 };
   mock.admit.mockResolvedValue(true);
   mock.meter.mockResolvedValue('ok');
   mock.office.mockResolvedValue({ ok: true, userId: 'uye' });
@@ -53,6 +54,16 @@ it('üyenin kullanımını yazar, metni hiçbir kayda koymaz ve yedek modele gö
   const [prompt, document, , , , , task, , backup] = mock.generate.mock.calls[0]!;
   expect(JSON.parse(prompt).metin).toBe(fix.text);
   expect([document, task, backup]).toEqual([true, 'passage', undefined]);
+});
+
+it('düzeltme hakkını günde 15 sayar, sorulan soruları bundan düşmez', async () => {
+  mock.used = { all: 19, edits: 7 };
+  expect((await (await call(fix)).json()).left).toBe(7);
+  expect(mock.rpc).toHaveBeenCalledWith('hai_reserve', expect.objectContaining({ daily_limit: 15 + 12 }));
+  expect(mock.update).toHaveBeenCalledWith('hai_usage', expect.objectContaining({ state: 'done', reason: 'udf_edit' }));
+  mock.rpc.mockImplementation(() => ({ throwOnError: async () => ({ data: 'daily' }) }));
+  const full = await call(fix);
+  expect([full.status, (await full.json()).error]).toEqual([429, expect.stringContaining('15 düzeltme')]);
 });
 
 it('kota dolunca ayrılan üye hakkını kapatır', async () => {

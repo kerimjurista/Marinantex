@@ -787,7 +787,8 @@ export function Workspace({
           onCancel={() => {
             if (savingChoice) return;
             setChoiceError('');
-            if (checked) setPermissions(false);
+            // Yüzen pencerede vazgeçmek açık sayfadan çıkarmaz; soru gönderilirken izin yeniden istenir.
+            if (checked || compact) setPermissions(false);
             else location.assign('/dashboard');
           }}
         />
@@ -1138,7 +1139,7 @@ export function Workspace({
             {visitor && exhausted && !joined && (
               <div className="hai-limit" role="status">
                 <h2>Üç deneme hakkınızı kullandınız.</h2>
-                <p>Ücretsiz üye olun, günde 10 soru sorun.</p>
+                <p>Ücretsiz üye olun, günde 15 soru sorun.</p>
                 <a className="hai-limit-cta" href="/signup?switch=1&next=/tools/hukuk-ai" target="_blank" rel="noopener noreferrer">
                   Ücretsiz üye ol<span className="sr-only"> (yeni sekmede açılır; bu sohbet korunur)</span>
                 </a>

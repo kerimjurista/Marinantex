@@ -94,7 +94,7 @@ import { ShortcutsDialog } from '@/components/tools/udf/shortcuts-dialog';
 import { SpreadsheetDialog } from '@/components/tools/udf/spreadsheet-dialog';
 import { SignatureList } from '@/components/tools/udf/signature-list';
 import { answerText } from '@/lib/hukuk-ai/export';
-import { dropOldest, isBlank, keepRecent, readDocuments, recentKey, removeDocument, saveTemplate, templatesKey, uniqueName } from '@/lib/udf/browser-documents';
+import { adoptVisitorDocuments, draftStorageKey, dropOldest, isBlank, keepRecent, readDocuments, recentKey, removeDocument, saveTemplate, templatesKey, uniqueName } from '@/lib/udf/browser-documents';
 import { AI_ACTIONS, AI_ACTION_IDS, type AiAction } from '@/lib/udf/ai-edit';
 import { answerToDocument, openWithDocument, takeDocument } from '@/lib/udf/document-transfer';
 import { DOCUMENT_TEMPLATES, fillTemplate } from '@/lib/udf/templates';
@@ -220,7 +220,7 @@ function writeDraft(key: string, draft: Draft, recent: string): boolean {
 }
 
 export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; canSaveToCase?: boolean }) {
-  const draftKey = `lexlieu:udf-draft:${owner}`;
+  const draftKey = draftStorageKey(owner);
   const recents = recentKey(owner);
   const [document, setDocument] = useState<OpenDocument | null>(null);
   const [name, setName] = useState(NEW_NAME);
@@ -367,6 +367,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     const query = new URLSearchParams(window.location.search);
     const fromCase = query.get('caseId');
     const documentId = query.get('documentId');
+    const adopted = adoptVisitorDocuments(window.localStorage, owner);
     const draft = readDraft(draftKey);
     seenDraft.current = draft?.savedAt ?? null;
     show(
@@ -374,6 +375,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
       draft?.account,
     );
     if (draft) setStatus(`${DATE_TIME.format(new Date(draft.savedAt))} tarihli taslak açıldı`);
+    if (adopted) setNotices(['Giriş yapmadan bu tarayıcıda yazdığınız belgeler hesabınızın kayıtlarına taşındı. Dosya menüsündeki “Önceki belgeler”e de bakın.']);
     const answer = takeDocument();
     if (answer === null) setError('Noblerai yanıtı aktarılamadı. Noblerai sayfasından yeniden açın.');
     if (answer) {
@@ -394,7 +396,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
         setError(cause instanceof Error ? cause.message : 'Belge dosyadan alınamadı.');
       })
       .finally(() => setBusy(false));
-  }, [canSaveToCase, draftKey, openFile, replaceDocument, show]);
+  }, [canSaveToCase, draftKey, openFile, owner, replaceDocument, show]);
 
   // Hesaba yollayan etkiden önce durmalı: son değişiklik önce sıraya girer, sonra yollanır.
   useEffect(() => {
@@ -839,6 +841,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
           accountOn && { label: 'Taslaklarım', icon: FileClock, disabled: busy, onSelect: () => setTool('drafts') },
           { label: 'Önceki belgeler', icon: History, disabled: busy, onSelect: () => setTool('recent') },
           'divider',
+          { label: 'Kaydet', icon: Save, shortcut: `${MOD}S`, disabled: locked, onSelect: saveDraft },
           { label: 'UDF indir', icon: Download, disabled: locked, onSelect: downloadUdf },
           { label: 'PDF indir', icon: FileText, disabled: locked, onSelect: () => void downloadPdf() },
           { label: 'Word indir', icon: FileType2, disabled: locked, onSelect: () => void downloadWord() },

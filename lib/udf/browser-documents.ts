@@ -1,4 +1,5 @@
 import type { JSONContent } from '@tiptap/react';
+import { paragraphsKey } from './paragraphs';
 
 /** Tarayıcıda saklanan belge: eski taslak veya kullanıcının kendi şablonu. */
 export type BrowserDocument = { id: string; name: string; content: JSONContent; savedAt: string };
@@ -7,6 +8,9 @@ export type BrowserStore = Pick<Storage, 'getItem' | 'setItem'>;
 
 const RECENT_LIMIT = 10;
 
+export const VISITOR = 'visitor';
+export const draftStorageKey = (owner: string) => `lexlieu:udf-draft:${owner}`;
+export const letterheadKey = (owner: string) => `lexlieu:udf-letterhead:${owner}`;
 export const recentKey = (owner: string) => `lexlieu:udf-recent:${owner}`;
 export const templatesKey = (owner: string) => `lexlieu:udf-templates:${owner}`;
 
@@ -58,6 +62,48 @@ export function uniqueName(name: string, taken: string[]): string {
   let next = name;
   for (let copy = 2; taken.includes(next); copy += 1) next = `${name} (${copy})`;
   return next;
+}
+
+/**
+ * Giriş yapmadan bu tarayıcıda yazılanları hesabın kayıtlarına taşır; hesabın kendi belgelerinin üstüne yazmaz.
+ * Taşınan bölümler girişsiz görünümden kalkar. Bir belge taşındıysa `true` döner.
+ */
+export function adoptVisitorDocuments(store: BrowserStore & Pick<Storage, 'removeItem'>, owner: string): boolean {
+  if (owner === VISITOR) return false;
+  let moved = false;
+  const move = (key: (owner: string) => string, value: string) => {
+    try {
+      store.setItem(key(owner), value);
+      store.removeItem(key(VISITOR));
+      return true;
+    } catch {
+      // Yer yoksa kayıt eski yerinde kalır.
+      return false;
+    }
+  };
+  for (const key of [recentKey, templatesKey, paragraphsKey]) {
+    const theirs = readDocuments(store, key(VISITOR));
+    if (!theirs.length) continue;
+    const own = readDocuments(store, key(owner));
+    moved = move(key, JSON.stringify([...own, ...theirs.filter(({ id }) => !own.some((item) => item.id === id))])) || moved;
+  }
+  const letterhead = store.getItem(letterheadKey(VISITOR));
+  if (letterhead && !store.getItem(letterheadKey(owner))) move(letterheadKey, letterhead);
+
+  const text = store.getItem(draftStorageKey(VISITOR));
+  if (!text) return moved;
+  if (!store.getItem(draftStorageKey(owner))) return move(draftStorageKey, text) || moved;
+  try {
+    const { id, name, content, savedAt } = JSON.parse(text) as Partial<BrowserDocument>;
+    if (content?.type !== 'doc' || isBlank(content)) return moved;
+    // Hesabın açık taslağı yerinde kalır, girişsiz yazılan “Önceki belgeler”e konur.
+    const item = { id: id ?? crypto.randomUUID(), name: name?.trim() || 'Yeni belge', content, savedAt: savedAt ?? new Date().toISOString() };
+    if (!write(store, recentKey(owner), [item, ...readDocuments(store, recentKey(owner)).filter((other) => other.id !== item.id)])) return moved;
+    store.removeItem(draftStorageKey(VISITOR));
+    return true;
+  } catch {
+    return moved;
+  }
 }
 
 function write(store: BrowserStore, key: string, items: BrowserDocument[]): boolean {

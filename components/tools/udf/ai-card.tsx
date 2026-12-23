@@ -7,6 +7,7 @@ import { applyPassage, markPassage, releasePassage, textAround, type Passage } f
 import { compareWords } from '@/apps/web/lib/editor/review/compareDocuments';
 import { BotCheck } from '@/components/auth/bot-check';
 import { Button } from '@/components/ui/button';
+import { DAILY_EDITS } from '@/lib/hukuk-ai/limits';
 import {
   AI_ACTIONS,
   AI_ACTION_IDS,
@@ -79,6 +80,7 @@ export function AiCard({ editor, owner, start, guest, close, onDone }: {
   const [challenge, setChallenge] = useState(false);
   const [proof, setProof] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const [left, setLeft] = useState<number | null>(null);
   const stopRef = useRef<AbortController | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const started = useRef(false);
@@ -96,8 +98,9 @@ export function AiCard({ editor, owner, start, guest, close, onDone }: {
           body: JSON.stringify({ action: outgoing.action, text: outgoing.text, around: outgoing.around, request: outgoing.request }),
           signal: stop.signal,
         });
-        const payload = (await response.json().catch(() => null)) as { answer?: string; error?: string } | null;
+        const payload = (await response.json().catch(() => null)) as { answer?: string; left?: number; error?: string } | null;
         if (!response.ok || !payload?.answer) throw new Error(payload?.error ?? 'Yanıt alınamadı. Tekrar deneyin.');
+        setLeft(payload.left ?? null);
         const adds = outgoing.action === 'add';
         const lines = cleanAnswer(restoreDetails(payload.answer, outgoing.values));
         if (!lines.length) throw new Error('Yanıt boş geldi. Tekrar deneyin.');
@@ -328,8 +331,11 @@ export function AiCard({ editor, owner, start, guest, close, onDone }: {
             {waiting && <p className="text-xs">Devam etmek için güvenlik kutusunu işaretleyin.</p>}
           </>
         )}
-        {guest && view.name !== 'working' && view.name !== 'result' && (
-          <p className="text-xs text-[var(--secondary)]">Üye olmadan toplam üç Noblerai hakkınız var. Her öneri birini kullanır.</p>
+        {left !== null && view.name === 'result' && <p className="text-xs text-[var(--secondary)]">Bugün kalan düzeltme hakkı: {left}</p>}
+        {view.name !== 'working' && view.name !== 'result' && (
+          <p className="text-xs text-[var(--secondary)]">
+            {guest ? 'Üye olmadan toplam üç Noblerai hakkınız var.' : `Günde ${DAILY_EDITS} düzeltme hakkınız var, Noblerai sorularınızdan düşmez.`} Her öneri birini kullanır.
+          </p>
         )}
       </div>
 

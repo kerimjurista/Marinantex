@@ -9,7 +9,8 @@ import { guestId } from '@/lib/hukuk-ai/guest-id.server';
 import { challenge, meter } from '@/lib/hukuk-ai/meter.server';
 import { personalAccess } from '@/lib/hukuk-ai/personal-access.server';
 import { bounded, generate, withRetries, type Health } from '@/lib/hukuk-ai/providers';
-import { dailyQuota } from '@/lib/hukuk-ai/quota.server';
+import { DAILY_EDITS } from '@/lib/hukuk-ai/limits';
+import { EDIT_USAGE, dailyQuota, reserveLimit, usedToday } from '@/lib/hukuk-ai/quota.server';
 import { admitsQuestion } from '@/lib/hukuk-ai/rate.server';
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
 import { AI_ACTIONS, AI_ACTION_IDS, MAX_AROUND, MAX_PASSAGE, MAX_REQUEST, needsRequest, revealsDetails } from '@/lib/udf/ai-edit';
@@ -34,7 +35,7 @@ const fail = (error: string, status = 400) => json({ error }, status);
 
 type Outcome = { state: string; provider?: string; model?: string; tokens_in?: number; tokens_out?: number; first_ms?: number; fallbacks: number; reason?: string };
 /** Hakkı ayırır; `finish` işlem bitince kullanımı yazar. Metin hiçbir yere kaydedilmez. */
-type Reservation = { error: string } | { finish: (result: Outcome, updates: Health[]) => Promise<void> };
+type Reservation = { error: string } | { left?: number; finish: (result: Outcome, updates: Health[]) => Promise<void> };
 
 export async function POST(req: Request) {
   if (!req.headers.get('content-type')?.startsWith('application/json') || req.headers.get('sec-fetch-site') === 'cross-site')
@@ -87,13 +88,17 @@ async function handle(req: Request, who: string, guest: boolean): Promise<Respon
   }
 
   async function reserveMember(): Promise<Reservation> {
-    const { data: limits } = await db.from('hai_limits').select('daily,rpm').eq('id', 1).single().throwOnError();
+    const [{ data: limits }, used] = await Promise.all([
+      db.from('hai_limits').select('rpm').eq('id', 1).single().throwOnError(),
+      usedToday(db, who),
+    ]);
+    const quota = dailyQuota(who, DAILY_EDITS);
     const id = randomUUID();
     const { data: slot } = await db
       .rpc('hai_reserve', {
         who,
         rid: id,
-        daily_limit: dailyQuota(who, limits?.daily ?? bounded(process.env.AI_DAILY_USER_LIMIT, 10, 1000)),
+        daily_limit: reserveLimit(quota, used.questions),
         rpm_limit: limits?.rpm ?? bounded(process.env.AI_USER_REQUESTS_PER_MINUTE, 3, 60),
       })
       .throwOnError();
@@ -101,17 +106,18 @@ async function handle(req: Request, who: string, guest: boolean): Promise<Respon
       return {
         error:
           slot === 'daily'
-            ? 'Günlük Noblerai hakkınız doldu.'
+            ? `Bugünkü ${DAILY_EDITS} düzeltme hakkınız doldu. Hakkınız gece 00.00’da yenilenir.`
             : slot === 'busy'
               ? 'Devam eden bir Noblerai isteğiniz var.'
               : 'Dakikalık sınıra ulaştınız. Biraz bekleyin.',
       };
     return {
+      ...(quota === null ? {} : { left: Math.max(0, quota - used.edits - 1) }),
       finish: async ({ state, provider, model, tokens_in, tokens_out, first_ms, fallbacks, reason }, updates) => {
         await Promise.all([
           db
             .from('hai_usage')
-            .update({ state, provider, model, tokens_in, tokens_out, first_ms, fallbacks, reason, elapsed_ms: Date.now() - start })
+            .update({ state, provider, model, tokens_in, tokens_out, first_ms, fallbacks, reason: state === 'done' ? EDIT_USAGE : reason, elapsed_ms: Date.now() - start })
             .match({ id, owner: who, state: 'active' })
             .throwOnError(),
           ...updates.map(({ provider: name, cooldown, reason: cause, remaining, last_ok }) =>
@@ -153,7 +159,7 @@ async function handle(req: Request, who: string, guest: boolean): Promise<Respon
       );
     }
     // Eklenen metindeki karar atıfları doğrulanmamıştır, sohbette olduğu gibi işaretlenir.
-    return json({ answer: action === 'add' ? sanitizeCitations(result.answer, [text]) : result.answer });
+    return json({ answer: action === 'add' ? sanitizeCitations(result.answer, [text]) : result.answer, left: reservation.left });
   } catch {
     outcome = { ...outcome, state: 'failed' };
     return fail('İstek tamamlanamadı. Lütfen tekrar deneyin.', 503);

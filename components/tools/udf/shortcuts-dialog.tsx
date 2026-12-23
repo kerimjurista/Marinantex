@@ -26,6 +26,7 @@ const GROUPS = (mod: string, mac: boolean) => [
   {
     title: 'Belge',
     rows: [
+      ['Kaydet', `${mod}S`],
       ['Geri al, yinele', `${mod}Z, ${mod}Y`],
       ['Bul ve değiştir', `${mod}F`],
       ['Yazdır', `${mod}P`],

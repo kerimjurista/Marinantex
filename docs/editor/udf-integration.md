@@ -223,3 +223,5 @@ This mode is intentionally best-effort, not strict round-trip fidelity.
 - **Ekler** (`apps/web/lib/editor/exhibits.ts`): liste belgede düz metindir (`Ek-1: ad`), ayrıca saklanmaz. Tek PDF'te ekler sayfa görüntüsüdür; PDF birleştirme kütüphanesi yoktur.
 - **Excel** (`lib/udf/spreadsheet.ts`): kütüphane kullanılmaz. `.xls`, `.xlsb` ve parolalı dosya reddedilir; birleştirilmiş hücre ve renk alınmaz.
 - UDF'nin taşıdığı görülmediği için eklenmeyenler: dipnot, sütun, filigran, bağlantı, yorum, izlenen değişiklik, hücre rengi.
+- **Hak sayımı** (`lib/hukuk-ai/quota.server.ts`): üyenin günde 15 soru ve ayrıca 15 düzeltme hakkı vardır. `hai_reserve` ikisini birlikte sayar; öteki türün kullanımı sınıra eklendiği için migration gerekmez. Düzeltme satırlarında `hai_usage.reason = 'udf_edit'` yazar.
+- **Girişsiz belgeler** (`adoptVisitorDocuments`): tarayıcı kayıtları kişiye göre ayrılır. Giriş yapılınca girişsiz yazılanlar hesaba taşınır, hesabın kendi taslağının üstüne yazılmaz.

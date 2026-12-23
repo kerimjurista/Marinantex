@@ -4,6 +4,7 @@ import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import { buildLetterhead, type Letterhead, type LetterheadForm, type PageNumbering } from '@/apps/web/lib/editor/udf';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { letterheadKey } from '@/lib/udf/browser-documents';
 import { fetchLetterhead, saveLetterheadToAccount } from './account-drafts';
 import { DialogError, DialogFrame } from './dialog-frame';
 
@@ -58,7 +59,7 @@ export function LetterheadDialog({ owner, account, current, close, onApply }: {
   close: () => void;
   onApply: (letterhead: Letterhead, warning?: string) => void;
 }) {
-  const storageKey = `lexlieu:udf-letterhead:${owner}`;
+  const storageKey = letterheadKey(owner);
   const [form, setForm] = useState<LetterheadForm>(() => ({ ...EMPTY_FORM, numbering: current.numbering }));
   const [saved, setSaved] = useState(() => readSaved(storageKey));
   const [remember, setRemember] = useState(true);

@@ -7,7 +7,8 @@ import { admitsQuestion } from '@/lib/hukuk-ai/rate.server';
 import { personalAccess } from '@/lib/hukuk-ai/personal-access.server';
 import {challenge,meter} from '@/lib/hukuk-ai/meter.server';
 import { historyState } from '@/lib/hukuk-ai/history.server';
-import { dailyQuota } from '@/lib/hukuk-ai/quota.server';
+import { DAILY_QUESTIONS } from '@/lib/hukuk-ai/limits';
+import { dailyQuota, reserveLimit, usedToday } from '@/lib/hukuk-ai/quota.server';
 import { createClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
@@ -125,7 +126,7 @@ export async function POST(req: Request) {
       const { data, error } = await db.from('hai_limits').select('daily,rpm').eq('id', 1).single();
       if (error) throw error;
       return {
-        daily: data.daily ?? bounded(process.env.AI_DAILY_USER_LIMIT, 10, 1000),
+        daily: data.daily ?? bounded(process.env.AI_DAILY_USER_LIMIT, DAILY_QUESTIONS, 1000),
         rpm: data.rpm ?? bounded(process.env.AI_USER_REQUESTS_PER_MINUTE, 3, 60),
       };
     };
@@ -255,8 +256,9 @@ export async function POST(req: Request) {
       doc = saved.data.content;
     }
     if(injection(question+'\n'+doc))return fail(refusal);
-    const [config, health, history] = await Promise.all([
+    const [config, used, health, history] = await Promise.all([
       limits(),
+      usedToday(db, owner),
       db.from('hai_health').select('*').throwOnError(),
       db
         .from(personal ? 'hai_personal_turns' : 'hai_turns')
@@ -272,7 +274,7 @@ export async function POST(req: Request) {
     const { data: slot, error } = await db.rpc('hai_reserve', {
       who: owner,
       rid: body.request,
-      daily_limit: dailyQuota(owner, config.daily),
+      daily_limit: reserveLimit(dailyQuota(owner, config.daily), used.edits),
       rpm_limit: config.rpm,
     });
     if (error) throw error;
