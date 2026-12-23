@@ -124,19 +124,87 @@ export function normalizeSearch(value: string): string {
     .trim();
 }
 
-/** Araç adı ve eş anlamlılarında arar. Ada uyan araçlar önce gelir. */
+/** Aramada anlam taşımayan sözcükler; başlarına göre tanınır ("yap", "yapma", "yapmak"). */
+const FILLERS = /^(to|ile|ve|bir|icin|olarak|nasil|yap\w*|et|etme\w*|isti\w*|lazim)$/;
+
+/** "Word'den PDF'e" → ["word", "pdf"]: kesmeden sonraki ek atılır. */
+function searchWords(value: string): string[] {
+  return normalizeSearch(value.replace(/['’]\p{L}*/gu, ' '))
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+}
+
+/** Türkçe ekler sözcüğün sonuna gelir: "birleştirme" ile "birleştir" başlangıçtan eşleşir. */
+const sameStem = (word: string, query: string) => word === query || (query.length >= 2 && word.startsWith(query)) || (word.length >= 3 && query.startsWith(word));
+
+/** Tek harflik yazım hatası: eksik, fazla, yanlış ya da yer değiştirmiş harf. */
+function almostSame(word: string, query: string): boolean {
+  if (query.length < 4 || Math.abs(word.length - query.length) > 1) return false;
+  let start = 0;
+  while (start < word.length && word[start] === query[start]) start++;
+  const rest = (value: string, skip: number) => value.slice(start + skip);
+  return rest(word, 1) === rest(query, 1) || rest(word, 1) === rest(query, 0) || rest(word, 0) === rest(query, 1) || (word[start] === query[start + 1] && word[start + 1] === query[start] && rest(word, 2) === rest(query, 2));
+}
+
+interface SearchIndex {
+  phrases: { name: string; synonyms: string[] };
+  name: string[];
+  synonyms: string[];
+  description: string[];
+}
+const indexes = new Map<ToolSlug, SearchIndex>();
+function indexOf(tool: ToolDefinition): SearchIndex {
+  let index = indexes.get(tool.slug);
+  if (!index) {
+    index = {
+      phrases: { name: normalizeSearch(tool.name), synonyms: tool.synonyms.map(normalizeSearch) },
+      name: searchWords(tool.name),
+      // Adında geçmese de PDF ile çalışan araç "pdf sıkıştır" gibi aramalarda bulunur.
+      synonyms: [...tool.synonyms.flatMap(searchWords), ...(tool.accepts === 'pdf' ? ['pdf'] : [])],
+      description: searchWords(tool.description).filter((word) => !FILLERS.test(word)),
+    };
+    indexes.set(tool.slug, index);
+  }
+  return index;
+}
+
+/**
+ * Araç adı, eş anlamlıları ve açıklamasında arar. Bütün sözcükleri karşılayan araçlar gelir; yoksa en çoğunu
+ * karşılayanlar. Sözcük sırası yönü belirler: "word pdf" önce Word → PDF'i, "pdf word" önce PDF → Word'ü verir.
+ */
 export function searchTools(query: string, tools: readonly ToolDefinition[] = TOOLS): ToolDefinition[] {
   const needle = normalizeSearch(query);
   if (!needle) return [...tools];
-  const scored = tools
-    .map((tool) => {
-      const name = normalizeSearch(tool.name);
-      const synonyms = tool.synonyms.map(normalizeSearch);
-      const score = name.includes(needle) ? 2 : synonyms.some((synonym) => synonym.includes(needle)) ? 1 : 0;
-      return { tool, score };
-    })
-    .filter((entry) => entry.score > 0);
-  return scored.sort((a, b) => b.score - a.score).map((entry) => entry.tool);
+  const all = searchWords(query);
+  const meaningful = all.filter((word) => !FILLERS.test(word));
+  const words = meaningful.length > 0 ? meaningful : all;
+  const find = (same: (word: string, query: string) => boolean) =>
+    tools
+      .map((tool) => {
+        const index = indexOf(tool);
+        let found = 0;
+        let score = index.phrases.name.includes(needle) ? 20 : index.phrases.synonyms.some((synonym) => synonym.includes(needle)) ? 10 : 0;
+        const places: number[] = [];
+        for (const word of words) {
+          const place = index.name.findIndex((item) => same(item, word));
+          if (place >= 0) places.push(place);
+          const points = place >= 0 ? 4 : index.synonyms.some((item) => same(item, word)) ? 2 : index.description.some((item) => same(item, word)) ? 1 : 0;
+          if (points > 0) found++;
+          score += points;
+        }
+        if (places.length > 1 && places.every((place, at) => at === 0 || place > places[at - 1])) score += 3;
+        return { tool, score, found: score >= 10 ? words.length : found };
+      })
+      .filter((entry) => entry.score > 0);
+  let scored = find(sameStem);
+  if (scored.length === 0) scored = find(almostSame);
+  const most = Math.max(0, ...scored.map((entry) => entry.found));
+  // Yalnızca her araçta bulunan "pdf" karşılandıysa ("pdf html") sonuç yanıltıcı olur.
+  if (most < words.length && words.includes('pdf')) scored = scored.filter(({ tool }) => words.some((word) => word !== 'pdf' && [...indexOf(tool).name, ...indexOf(tool).synonyms, ...indexOf(tool).description].some((item) => sameStem(item, word))));
+  return scored
+    .filter((entry) => entry.found === most)
+    .sort((a, b) => b.score - a.score)
+    .map((entry) => entry.tool);
 }
 
 export const ACCEPT_ATTRIBUTE: Record<AcceptedKind, string> = {

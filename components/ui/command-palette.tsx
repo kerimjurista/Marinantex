@@ -7,6 +7,8 @@ import { useRouter } from 'next/navigation';
 import type { Route } from 'next';
 import { ArrowRight, Search, X } from 'lucide-react';
 import { NAV_GROUPS } from '@/components/layout/workspace-nav';
+import { isAracSihirbaziEnabled } from '@/lib/arac-sihirbazi/flag';
+import { ARAC_SIHIRBAZI_NAV_LABEL } from '@/lib/arac-sihirbazi/nav-item';
 import { cn } from '@/lib/utils';
 
 interface CommandItem {
@@ -58,6 +60,25 @@ export function CommandPalette() {
   const inputRef = useRef<HTMLInputElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
+  // PDF araçlarının listesi yalnızca palet açılınca yüklenir; her sayfanın paketi büyümesin.
+  const [findTools, setFindTools] = useState<((query: string) => CommandItem[]) | null>(null);
+  useEffect(() => {
+    if (!open || findTools || guest || !isAracSihirbaziEnabled) return;
+    let current = true;
+    import('@/lib/arac-sihirbazi/registry')
+      .then(({ searchTools }) => {
+        if (!current) return;
+        setFindTools(() => (value: string) =>
+          searchTools(value)
+            .slice(0, 6)
+            .map((tool) => ({ id: tool.slug, label: tool.name, description: tool.description, href: `/tools/arac-sihirbazi/${tool.slug}`, icon: tool.icon as ElementType, group: ARAC_SIHIRBAZI_NAV_LABEL, keywords: [] })),
+        );
+      })
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, [open, findTools, guest]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -123,7 +144,7 @@ export function CommandPalette() {
             group: 'Dosya sonuçları',
           }))
       : [];
-  const filtered = [...matches, ...filterItems(query)];
+  const filtered = [...matches, ...filterItems(query), ...(query.trim() && findTools ? findTools(query) : [])];
   const grouped = groupItems(filtered);
   // Oklar ekrandaki sırayı izler; sonuçlar gruplanarak gösterilir.
   const ordered = Object.values(grouped).flat();
