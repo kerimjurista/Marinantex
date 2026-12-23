@@ -46,17 +46,17 @@ export const messages = {
     'pdf-duzenle': {
       name: 'PDF Düzenle',
       description: 'Yazıyı değiştirir ve siler; yazı, resim, çizim ve şekil ekler; gizli bilgiyi karartır.',
-      synonyms: ['düzenle', 'yazı değiştir', 'yazı sil', 'çiz', 'kalem', 'resim ekle', 'fosforlu', 'vurgula', 'karart', 'sansür', 'edit'],
+      synonyms: ['düzenle', 'yazı değiştir', 'yazı sil', 'çiz', 'kalem', 'resim ekle', 'fosforlu', 'vurgula', 'karart', 'sansür', 'edit', 'not ekle', 'form doldur', 'gizle', 'kvkk', 'kişisel veri', 'altını çiz'],
     },
     'pdf-birlestir': {
       name: 'PDF Birleştir',
       description: 'Birden fazla PDF’i istediğiniz sırayla tek dosyada birleştirir.',
-      synonyms: ['birleştir', 'birlestir', 'ekle', 'tek dosya', 'merge', 'combine'],
+      synonyms: ['birleştir', 'birlestir', 'ekle', 'tek dosya', 'merge', 'combine', 'topla'],
     },
     'pdf-bol': {
       name: 'PDF Böl',
       description: 'Bir PDF’i sayfa aralıklarına göre parçalara ayırır.',
-      synonyms: ['böl', 'ayır', 'parçala', 'split'],
+      synonyms: ['böl', 'ayır', 'parçala', 'split', 'kes'],
     },
     'sayfa-cikar': {
       name: 'Sayfa Çıkar',
@@ -66,67 +66,67 @@ export const messages = {
     'sayfa-sil': {
       name: 'Sayfa Sil',
       description: 'İstemediğiniz sayfaları PDF’ten kaldırır.',
-      synonyms: ['sil', 'kaldır', 'at', 'delete', 'remove'],
+      synonyms: ['sil', 'kaldır', 'at', 'delete', 'remove', 'sayfa çıkar'],
     },
     'sayfa-duzenle': {
       name: 'Sayfa Düzenle',
       description: 'Sayfaları yeniden sıralar, döndürür ve siler.',
-      synonyms: ['düzenle', 'sırala', 'döndür', 'çevir', 'organize', 'rotate'],
+      synonyms: ['düzenle', 'sırala', 'döndür', 'çevir', 'organize', 'rotate', 'yan çevir', 'ters', 'yön'],
     },
     'word-pdf': {
       name: 'Word → PDF',
       description: 'Word belgesini (.docx) PDF’e dönüştürür.',
-      synonyms: ['word', 'docx', 'doc', 'office', 'dönüştür', 'docx to pdf'],
+      synonyms: ['word', 'docx', 'doc', 'office', 'dönüştür', 'docx to pdf', 'çevir', 'convert'],
     },
     'excel-pdf': {
       name: 'Excel → PDF',
       description: 'Excel çalışma kitabını (.xlsx) PDF’e dönüştürür.',
-      synonyms: ['excel', 'xlsx', 'xls', 'tablo', 'hesap', 'office', 'dönüştür', 'excel to pdf'],
+      synonyms: ['excel', 'xlsx', 'xls', 'tablo', 'hesap', 'office', 'dönüştür', 'excel to pdf', 'çevir', 'convert'],
     },
     'udf-pdf': {
       name: 'UDF → PDF',
       description: 'UYAP Doküman Editörü dosyasını (.udf) PDF’e dönüştürür.',
-      synonyms: ['udf', 'uyap', 'dilekçe', 'dönüştür', 'udf to pdf'],
+      synonyms: ['udf', 'uyap', 'dilekçe', 'dönüştür', 'udf to pdf', 'çevir', 'convert'],
     },
     'gorsel-pdf': {
       name: 'JPG / Görsel → PDF',
       description: 'JPG, PNG ve WebP görselleri tek PDF’te toplar.',
-      synonyms: ['görsel', 'resim', 'fotoğraf', 'jpg', 'jpeg', 'png', 'image', 'tarama', 'jpg to pdf'],
+      synonyms: ['görsel', 'resim', 'fotoğraf', 'jpg', 'jpeg', 'png', 'image', 'tarama', 'jpg to pdf', 'resimden pdf', 'fotoğraftan pdf', 'çevir', 'convert', 'resmi', 'dönüştür'],
     },
     'metin-pdf': {
       name: 'Metin → PDF',
       description: 'Yazdığınız metni ya da .txt dosyasını PDF’e dönüştürür.',
-      synonyms: ['metin', 'yazı', 'txt', 'text', 'yapıştır', 'not defteri', 'text to pdf'],
+      synonyms: ['metin', 'yazı', 'txt', 'text', 'yapıştır', 'not defteri', 'text to pdf', 'çevir', 'convert', 'dönüştür'],
     },
     'pdf-word': {
       name: 'PDF → Word',
       description: 'PDF’i düzenlenebilir Word belgesine (.docx) dönüştürür.',
-      synonyms: ['word', 'docx', 'office', 'düzenlenebilir', 'dönüştür', 'pdf to word'],
+      synonyms: ['word', 'docx', 'office', 'düzenlenebilir', 'dönüştür', 'pdf to word', 'çevir', 'convert'],
     },
     'pdf-excel': {
       name: 'PDF → Excel',
       description: 'PDF’teki tabloları Excel’e (.xlsx) aktarır.',
-      synonyms: ['excel', 'xlsx', 'tablo', 'hesap', 'office', 'dönüştür', 'pdf to excel'],
+      synonyms: ['excel', 'xlsx', 'tablo', 'hesap', 'office', 'dönüştür', 'pdf to excel', 'çevir', 'convert'],
     },
     'pdf-udf': {
       name: 'PDF → UDF',
       description: 'PDF’i UYAP Doküman Editörü dosyasına (.udf) dönüştürür.',
-      synonyms: ['udf', 'uyap', 'dilekçe', 'dönüştür', 'pdf to udf'],
+      synonyms: ['udf', 'uyap', 'dilekçe', 'dönüştür', 'pdf to udf', 'çevir', 'convert'],
     },
     'pdf-gorsel': {
       name: 'PDF → JPG / Görsel',
       description: 'PDF sayfalarını PNG veya JPG görsele dönüştürür.',
-      synonyms: ['görsel', 'resim', 'jpg', 'png', 'image', 'pdf to jpg'],
+      synonyms: ['görsel', 'resim', 'jpg', 'png', 'image', 'pdf to jpg', 'çevir', 'convert', 'jpeg', 'fotoğraf', 'dönüştür'],
     },
     'word-udf': {
       name: 'Word → UDF',
       description: 'Word belgesini (.docx) UYAP Doküman Editörü dosyasına (.udf) dönüştürür.',
-      synonyms: ['word', 'docx', 'udf', 'uyap', 'dilekçe', 'dönüştür', 'word to udf'],
+      synonyms: ['word', 'docx', 'udf', 'uyap', 'dilekçe', 'dönüştür', 'word to udf', 'çevir', 'convert'],
     },
     'udf-word': {
       name: 'UDF → Word',
       description: 'UYAP Doküman Editörü dosyasını (.udf) Word belgesine (.docx) dönüştürür.',
-      synonyms: ['udf', 'uyap', 'word', 'docx', 'dilekçe', 'dönüştür', 'udf to word'],
+      synonyms: ['udf', 'uyap', 'word', 'docx', 'dilekçe', 'dönüştür', 'udf to word', 'çevir', 'convert'],
     },
     filigran: {
       name: 'Filigran',
@@ -141,12 +141,12 @@ export const messages = {
     'metin-ekle': {
       name: 'Metin ve Kaşe',
       description: 'Sayfaya serbest metin, tarih veya dosya numarası basar.',
-      synonyms: ['metin', 'yazı', 'kaşe', 'tarih', 'dosya no', 'stamp'],
+      synonyms: ['metin', 'yazı', 'kaşe', 'tarih', 'dosya no', 'stamp', 'mühür'],
     },
     'imza-ekle': {
       name: 'İmza Ekle',
       description: 'Islak imzanızın görselini sayfaya yerleştirir.',
-      synonyms: ['imza', 'ıslak imza', 'paraf', 'signature'],
+      synonyms: ['imza', 'ıslak imza', 'paraf', 'signature', 'mühür'],
     },
     sikistir: {
       name: 'Sıkıştır',
@@ -166,7 +166,7 @@ export const messages = {
     'parola-kaldir': {
       name: 'Parola Kaldır',
       description: 'Parolasını bildiğiniz bir PDF’in korumasını kaldırır.',
-      synonyms: ['parola', 'şifre', 'kilit', 'password'],
+      synonyms: ['parola', 'şifre', 'kilit', 'password', 'kilidi aç', 'şifre çöz', 'unlock'],
     },
   },
   wizard: {

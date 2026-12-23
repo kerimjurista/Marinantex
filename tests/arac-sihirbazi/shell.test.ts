@@ -75,7 +75,45 @@ describe('araç kaydı (registry)', () => {
     expect(searchTools('txt').map((tool) => tool.slug)).toContain('metin-pdf');
     expect(searchTools('kalem')[0].slug).toBe('pdf-duzenle');
     expect(searchTools('qwerty')).toEqual([]);
+    expect(searchTools('html pdf')).toEqual([]);
     expect(searchTools('  ')).toHaveLength(25);
+  });
+});
+
+describe('araç arama', () => {
+  it('kullanıcının yazdığı gibi arayınca doğru araç ilk sırada gelir', () => {
+    const wanted: Record<string, string> = {
+      'pdf birleştirme': 'pdf-birlestir',
+      "PDF'leri birleştir": 'pdf-birlestir',
+      'pdf bölme': 'pdf-bol',
+      'sayfa silme': 'sayfa-sil',
+      'sayfa döndürme': 'sayfa-duzenle',
+      'pdf sıkıştırma': 'sikistir',
+      'dosya küçült': 'sikistir',
+      'word pdf': 'word-pdf',
+      "Word'den PDF'e": 'word-pdf',
+      'pdf to word': 'pdf-word',
+      'pdf word çevirme': 'pdf-word',
+      'udf word': 'udf-word',
+      'word udf': 'word-udf',
+      'excel pdf yap': 'excel-pdf',
+      'resimden pdf': 'gorsel-pdf',
+      'şifre kaldırma': 'parola-kaldir',
+      imzala: 'imza-ekle',
+      'yazı silme': 'pdf-duzenle',
+      kvkk: 'pdf-duzenle',
+      excell: 'excel-pdf',
+      wrod: 'word-pdf',
+    };
+    for (const [query, slug] of Object.entries(wanted)) expect(searchTools(query)[0]?.slug, query).toBe(slug);
+    expect(searchTools('birleştirme')).toHaveLength(1);
+  });
+
+  it('her araç kendi adıyla ve her eş anlamlısıyla bulunur', () => {
+    for (const tool of TOOLS) {
+      expect(searchTools(tool.name)[0]?.slug, tool.name).toBe(tool.slug);
+      for (const synonym of tool.synonyms) expect(searchTools(synonym).map((item) => item.slug), synonym).toContain(tool.slug);
+    }
   });
 });
 
