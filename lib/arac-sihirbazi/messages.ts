@@ -545,6 +545,7 @@ export const messages = {
         contents: { tablolar: 'Yalnızca tablolar (her tablo ayrı sayfada)', hepsi: 'Bütün yazılar ve tablolar (tek sayfada)' },
         check: 'Tutarlar ve tarihler Excel’in hesaplayabileceği değerlere çevrilir. Sayıları aslıyla karşılaştırmadan hesaplamada kullanmayın.',
         found: (count: number) => `${count} tablo bulundu.`,
+        scanned: 'Bu belge taranmış görünüyor. PDF → Excel resimdeki yazıyı okumaz. Yazıyı almak için PDF → Word ya da PDF → Metin aracında OCR’ı kullanın.',
         recoveryHint: 'İsterseniz tablo aramadan, belgedeki bütün yazıları Excel’e aktarabiliriz.',
         recoveryLabel: 'Bütün yazılarla dene',
         outputName: 'PDF’ten Excel',

@@ -1,3 +1,5 @@
+import { PdfEngineError } from './types';
+
 // Word, Excel ve UDF dosyalarının XML'ini okumak için küçük ayrıştırıcı. DOMParser Web Worker'da yoktur.
 // Ad alanı önekleri atılır (w:p -> p); DTD işlenmez, varlık genişletme yapılmaz.
 
@@ -24,6 +26,7 @@ function decode(value: string): string {
 
 const local = (name: string) => name.slice(name.indexOf(':') + 1);
 
+/** Yarıda kesilmiş belge reddedilir: okunabilen kısmı vermek, eksik sayfayı sessizce kaybetmek olur. */
 export function parseXml(source: string): XmlNode {
   const root: XmlNode = { name: '', attrs: {}, children: [], text: '' };
   const stack = [root];
@@ -46,6 +49,7 @@ export function parseXml(source: string): XmlNode {
       if (!rest.trimEnd().endsWith('/')) stack.push(node);
     }
   }
+  if (stack.length > 1) throw new PdfEngineError('UNSUPPORTED_DOCUMENT', { reason: 'broken' });
   return root;
 }
 

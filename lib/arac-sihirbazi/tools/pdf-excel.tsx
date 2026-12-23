@@ -35,6 +35,7 @@ function PdfExcelForm({ options, onChange, files, issueId }: ToolOptionsProps<Pd
           files={files}
           pages={options.pages}
           settings={options.content}
+          blocked={files[0]?.info.hasTextLayer ? null : t.scanned}
           build={async (input, pages, signal) => {
             const client = getEngineClient();
             const output = await client.call('pdfToXlsx', input, { content: options.content, pages }, { signal });
