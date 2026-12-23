@@ -2,7 +2,7 @@
 import {WorkspaceDialog} from '@/components/ui/workspace-dialog';
 import {ConfirmDialog} from '@/components/ui/confirm-dialog';
 import {threadTitle} from '@/lib/hukuk-ai/guard';
-import {legalContext} from '@/lib/hukuk-ai/laws';
+import {LawSource} from './law-panel';
 import {historyLabels} from '@/lib/hukuk-ai/local-tools';
 import {sanitizeCitations} from '@/lib/hukuk-ai/guard';
 import {exportText} from '@/lib/hukuk-ai/export';
@@ -18,7 +18,7 @@ import {useGuest} from '@/components/guest/context';
 import {DocumentPicker,type ChosenDocument,type PendingDocument} from './document-picker';
 import {ExportChoice,MaskReview} from './mask-review';
 import {useDraftActions} from './draft-actions';
-import {caseSearchUrl} from '@/lib/hukuk-ai/review';
+import {caseSearchUrl,needsCases} from '@/lib/hukuk-ai/review';
 import {Review,AnswerCard,RealValues} from './answer';
 import { useEffect, useId, useRef, useState, useMemo, useCallback, type ReactNode } from 'react';
 import {
@@ -770,6 +770,7 @@ export function Workspace({
     <button className="rounded-lg border p-2" disabled={savingChoice} onClick={()=>void acceptChoice(nextBackup)}>Tercihi kaydet</button></div>
   </section>;
   return (
+    <LawSource.Provider value={visitor ? '/api/visitor/noblerai' : '/api/hukuk-ai/workspace'}>
     <section
       data-large={prefs.large}
       className={compact ? 'hai hai-compact' : fullscreen ? 'hai hai-full' : 'hai'}
@@ -1123,8 +1124,7 @@ export function Workspace({
                   </div>
                   {t.answer && <><RealValues.Provider value={revealed.has(t.id) ? vault : null}><AnswerCard text={t.answer} /></RealValues.Provider>
                     <TagNote text={t.answer} vault={vault} shown={revealed.has(t.id)} />
-                    {legalContext(t.answer).map(l=><a className="underline" key={l.url} href={l.url} title={l.snippet} rel="noreferrer" target="_blank">{l.title} · Maddeyi aç ↗</a>)}
-                    {t.mode==='İçtihat araştır'&&<a className="underline" href={caseSearchUrl(t.question)}>Kaynak / İçtihat Arama →</a>}
+                    {t.state!=='pending'&&needsCases(t)&&<a className="underline" href={caseSearchUrl(t.question,t.answer)}>Kaynak / İçtihat Arama →</a>}
                   </>}
                   {t.state==='failed' && <div role="status" className="hai-failed">
                     <p>Yanıt alınamadı. Sorunuz korunuyor; düzenleyebilir veya tekrar deneyebilirsiniz.</p>
@@ -1420,6 +1420,7 @@ export function Workspace({
         )}
       </div>
     </section>
+    </LawSource.Provider>
   );
 }
 

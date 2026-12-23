@@ -1,4 +1,4 @@
-// Süre hesabının tek tatil kaynağı. Sabit günler: 2429 sayılı Kanun m. 1 ve 2.
+// Süre hesabının ve 2026–2027 takviminin tek tatil kaynağı. Sabit günler: 2429 sayılı Kanun m. 1 ve 2.
 // Bayramlar: Diyanet İşleri Başkanlığı 2026 ve 2027 dini günler listesi. Son kontrol: 23.12.2026.
 export const holidayYears = [2026, 2027] as const;
 export type Holiday = { name: string; half?: boolean };
@@ -37,3 +37,6 @@ const feasts: Record<string, Holiday> = {
 export const hasHolidays = (day: string) => (holidayYears as readonly number[]).includes(Number(day.slice(0, 4)));
 /** YYYY-AA-GG biçimindeki günün tatili. half: yalnız saat 13.00’ten sonrası tatildir. */
 export const holidayOn = (day: string): Holiday | undefined => feasts[day] ?? fixed[day.slice(5)];
+/** Yılın bütün tatilleri; 19 Mayıs 2027 gibi iki tatilin çakıştığı günde ikisi de döner. */
+export const holidaysOf = (year: number): ({ date: string } & Holiday)[] =>
+  [...Object.entries(fixed).map(([day, item]) => ({ date: year + '-' + day, ...item })), ...Object.entries(feasts).filter(([day]) => day.startsWith(year + '-')).map(([date, item]) => ({ date, ...item }))].sort((a, b) => a.date.localeCompare(b.date));

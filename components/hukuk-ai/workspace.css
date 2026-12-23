@@ -340,10 +340,32 @@
   text-decoration: none;
   vertical-align: 0.05em;
 }
-.hai-markdown .hai-cite-ok {
-  background: #e7f6ec;
-  color: #14532d;
-  border: 1px solid #9fd8b2;
+/* "Madde metni" metnin varlığını söyler, onay değildir; bu yüzden yeşil veya işaretli değildir. */
+.hai-markdown .hai-cite-text {
+  background: color-mix(in srgb, var(--primary) 9%, var(--surface));
+  color: var(--primary);
+  border: 1px solid color-mix(in srgb, var(--primary) 35%, var(--surface));
+}
+.hai-markdown .hai-cite-long {
+  white-space: normal;
+}
+.hai-markdown .hai-law {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.hai-markdown .hai-law:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 .hai-markdown .hai-cite-warn {
   background: #fff6e0;
@@ -1103,10 +1125,8 @@ html[data-theme='dark-mode'] :is(.hai-failed, .hai-markdown .hai-cite-warn) {
   background: color-mix(in srgb, var(--warning) 14%, var(--surface));
   color: color-mix(in srgb, var(--warning), var(--text) 35%);
 }
-html[data-theme='dark-mode'] .hai-markdown .hai-cite-ok {
-  border-color: color-mix(in srgb, var(--success) 45%, var(--surface));
-  background: color-mix(in srgb, var(--success) 14%, var(--surface));
-  color: color-mix(in srgb, var(--success), var(--text) 35%);
+html[data-theme='dark-mode'] .hai-markdown .hai-cite-text {
+  color: color-mix(in srgb, var(--primary), var(--text) 45%);
 }
 
 /* Yazma alanının odağı çevresindeki kutuda görünür. */
@@ -1168,3 +1188,19 @@ html[data-keyboard] .hai .hai-document :is(.hai-tasks, small) { display: none; }
 .hai .hai-tag-note { margin-top: 8px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; }
 /* Soru kısadır; kutu, belge metni kadar yer kaplamaz. */
 .hai .noblerai-pdf textarea[rows='4'] { min-height: 0; height: auto; }
+
+/* Madde metni: geniş ekranda sağda, telefonda alttan açılır. */
+.hai .noblerai-dialog.hai-side { display: flex; flex-direction: column; margin: 0 0 0 auto; width: min(30rem, 94vw); height: 100dvh; max-height: 100dvh; border-radius: 20px 0 0 20px; overflow: hidden; }
+.hai .noblerai-dialog.hai-side:not([open]) { display: none; }
+.hai .hai-side > * { flex: none; }
+.hai .hai-side .hai-law-text { flex: 1 1 auto; min-height: 0; overflow: auto; overflow-wrap: anywhere; font-size: 15px; line-height: 1.65; }
+.hai .hai-side .hai-law-text:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 6px; }
+.hai .hai-side .hai-law-tag { margin: 4px 0 8px; font-size: 13px; }
+.hai .hai-side .hai-law-mark { padding-left: 10px; border-left: 3px solid var(--primary); }
+.hai .hai-side details > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+.hai .hai-side footer { align-items: center; justify-content: space-between; }
+@media (max-width: 640px) {
+  .hai .noblerai-dialog.hai-side { margin: auto 0 0; width: 100vw; max-width: 100vw; height: auto; max-height: 85dvh; border-radius: 20px 20px 0 0; padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+  .hai .hai-side footer > * { min-height: 44px; display: inline-flex; align-items: center; }
+  .hai-markdown .hai-law { padding-block: 4px; }
+}

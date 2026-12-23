@@ -60,7 +60,7 @@ export function maskText(raw: string, start: Vault): Masked {
   text = each(text, /doğum (?:tarihi|yeri)(?:(?: ve (?:tarihi|yeri|yılı))?[^\n\S]*(?:[:=][^\n\S]*[^\n,;]{2,40}(?:,[^\n\S]*\d[\d./]{3,10})?|\d[\d./]{3,9}\d)|[^\n\S]+(?!ve )\p{L}+(?:[^\n\S]*\d[\d./]{3,9}\d)?)/gu, (_m, value) => tag('BİLGİ', value));
   text = each(text, /plaka(?:sı|lı)?[^\S\n]*[:=]?[^\S\n]*\d{2}[^\S\n]?\p{L}{1,3}[^\S\n]?\d{2,5}/gu, (_m, value) => tag('BİLGİ', value));
   // Ehliyet, poliçe, abone ve sicil numaraları; sözcük kalır, numara maskelenir.
-  text = each(text, /((?<!\p{L})(?:ehliyet|sürücü belgesi|poliçe|abone(?:lik)?|sicil)(?:i|si|nin|in)?[^\S\n]*(?:no|nosu|numara(?:sı)?)?[^\S\n]*[.:=]{0,2}[^\S\n]*)((?:\p{L}{1,4}[-/ ]?)?\d(?:[\d./-]*\d)?(?:[-/]\p{L}{1,3})?)(?![\p{L}\d])/gu, (match, value) => {
+  text = each(text, /((?<!\p{L})(?:ehliyet|sürücü belgesi|poliçe|abone(?:lik)?|sicil|tesisat)(?:i|si|nin|in|ın)?[^\S\n]*(?:(?:seri|belge)[^\S\n]*)?(?:no|nosu|numara(?:sı)?)?[^\S\n]*[.:=]{0,2}[^\S\n]*)((?:\p{L}{1,4}[-/ ]?)?\d(?:[\d./-]*\d)?(?:[-/]\p{L}{1,3})?)(?![\p{L}\d])/gu, (match, value) => {
     if (!/no|numara|[:=]/u.test(match[1]) || match[2].replace(/\D/g, '').length < 3 || /^\d{1,2}[./]\d{1,2}[./]\d{4}$/.test(match[2])) return null;
     return value.slice(0, match[1].length) + tag('BİLGİ', value.slice(match[1].length));
   });

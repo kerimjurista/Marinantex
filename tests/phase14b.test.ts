@@ -1,7 +1,8 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { blocked, sanitize, sensitive } from '@/lib/hukuk-ai/context';
 import { groundPetition } from '@/lib/hukuk-ai/petition-guard';
-import { lowerSame, termNames } from '@/lib/hukuk-ai/names';
+import { fold, lowerSame, termNames } from '@/lib/hukuk-ai/names';
 import { emptyVault, maskRest, maskSuspects, maskText, roleConflicts, separateTag, settleTag, type Vault } from '@/lib/hukuk-ai/pseudonyms';
 import { approvalProblem, riskRanges } from '@/lib/hukuk-ai/redact';
 import { restoreText } from '@/lib/hukuk-ai/restore';
@@ -154,6 +155,55 @@ describe('ad da olabilen terimler', () => {
   it('numara olmayan geçişler kalır', () => {
     for (const line of ['ehliyeti 2020 yılında aldı', 'poliçe 2026 yılında', 'sicil amirliği 3 gün']) expect(mask(line).text).toBe(line);
     expect(mask('Poliçe no 12345 01.02.2026 tarihli').text).toBe('Poliçe no [BİLGİ-1] 01.02.2026 tarihli');
+  });
+});
+
+// FAZ 13 M0
+describe('adı da soyadı da terim olan kişi', () => {
+  const words = [...new Set(readFileSync('lib/hukuk-ai/names.ts', 'utf8').match(/termNames = set\(`([^`]+)/)![1].trim().split(/\s+/))];
+  const title = (word: string) => word[0].toLocaleUpperCase('tr-TR') + word.slice(1);
+  let seed = 20261223;
+  const pick = () => words[Math.floor(((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296) * words.length)];
+  const pairs = Array.from({ length: 200 }, () => {
+    const first = pick();
+    let last = first;
+    while (last === first) last = pick();
+    return title(first) + ' ' + title(last);
+  });
+  it.each<[string, (name: string) => string]>([
+    ['taraf satırı', (name) => 'DAVACI: ' + name],
+    ['Adı Soyadı', (name) => 'Adı Soyadı : ' + name],
+    ['Davacı X', (name) => `Davacı ${name} kira bedelini ödememiştir.`],
+    ['cümle ortası', (name) => `Taşınmazı geçen yıl ${name} teslim almış, anahtarı iade etmemiştir.`],
+  ])('%s: 200 çiftten hiçbiri sessiz kaçmaz', (_name, sentence) => {
+    const silent = pairs.filter((name) => {
+      const result = mask(sentence(name));
+      const doubts = result.suspects!.map(fold);
+      return name.split(' ').map(fold).some((word) => new RegExp('(?<!\\p{L})' + word + '(?!\\p{L})', 'u').test(fold(result.text)) && !doubts.includes(word));
+    });
+    expect(silent).toEqual([]);
+  });
+  it('taraf satırında maskelenir, düz cümlede sorulur', () => {
+    expect(mask('DAVACI: Adalet Küçük').text).toBe('DAVACI: [KİŞİ-1]');
+    expect(mask('Adı Soyadı : Emek Taşçı').text).toBe('adı : [KİŞİ-1]');
+    expect(mask('Davacı Vekili: Av. Adalet Küçük').text).toBe('davacı vekili: av. [KİŞİ-1]');
+    expect(mask('Davacı Adalet Kaynak kira bedelini ödememiştir.').suspects).toEqual(['Adalet', 'Kaynak']);
+    expect(mask('davacı: adalet küçük').suspects).toEqual(['adalet', 'küçük']);
+    expect(mask('Davacı: Emek Taşçı Vekili: Av. Vefa Kaynak').vault.entities.map((item) => item.value)).toEqual(['Emek Taşçı', 'Vefa Kaynak']);
+  });
+  it.each(['Davalı: Sosyal Güvenlik Kurumu Başkanlığı', 'Davalı: Maliye Hazinesi', 'DAVALI: KAT MALİKLERİ KURULU', 'Davacı: Kiraya Veren', 'Davacı: Kira Alacağı', 'İşveren: Özel Sağlık Hizmetleri'])('%s kişi değildir', (line) => {
+    expect(mask(line).vault.entities).toEqual([]);
+  });
+  it('alt satıra kayan soyadı üstteki ada aittir, belirsizse sorulur', () => {
+    const joined = mask('Kiraya veren : Hüseyin Avni\nERTÜRK\nKiracı : Melis ERTÜRK');
+    expect(joined.text).toBe('Kiraya veren : [KİŞİ-1]\nKiracı : [KİŞİ-2]');
+    expect(joined.vault.entities.map((item) => item.value)).toEqual(['Hüseyin Avni ERTÜRK', 'Melis ERTÜRK']);
+    for (const text of ['Kiraya veren : Hüseyin Kaya\nERTÜRK\nKiracı : Melis ERTÜRK', 'Kiraya veren : Hüseyin Avni\n\nERTÜRK\nKiracı : Melis ERTÜRK']) expect(mask(text).vault.entities[2]).toMatchObject({ value: 'ERTÜRK', candidates: ['[KİŞİ-1]', '[KİŞİ-2]'] });
+    expect(mask('Kiraya veren : Hüseyin Avni\nKONU\nKiracı : Melis ERTÜRK').vault.entities).toHaveLength(2);
+  });
+  it.each([['Tesisat no: 4012345', '4012345'], ['Ehliyet seri no A 123456', 'A 123456'], ['tesisat numarası 4012345678 olan', '4012345678']])('%s', (line, value) => {
+    const { vault, suspects } = mask(line);
+    expect([vault.entities.map((item) => item.tag + item.value), suspects]).toEqual([['[BİLGİ-1]' + value], []]);
   });
 });
 

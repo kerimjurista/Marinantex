@@ -33,6 +33,8 @@ type Span = {
   suffix: string;
   shape: 'full' | 'single' | 'initials' | 'initialed';
   roles: string[];
+  /** Alt satıra kaymış olabilecek soyadının üstündeki ad; aynı kişi mi diye sorulur. */
+  above?: Span;
 };
 
 const title = /^(?:bey|hanim|beyefendi|hanimefendi|teyze|amca|abi|abla|hoca)(?:$|(?:n?in|n?den|n?dan|y?e|y?a|y?i|l[ae]|l[ae]r)$)/;
@@ -40,6 +42,13 @@ const title = /^(?:bey|hanim|beyefendi|hanimefendi|teyze|amca|abi|abla|hoca)(?:$
 const roleWord = new RegExp('^(?:av$|' + roleWords.replace(/ /g, '|').replace(/\|av(?=\||$)/, '') + ')(?:l[ae]r)?(?:$|(?:n?i|n?in|n?[ae]|y[ae]|y?i|n?[dt][ae]n?|yl[ae]|l[ae]|s[iu]|s[iu]n[iae]n?|l[iu]k|ya|ye)$)');
 // Bu sözcüklerden önceki ad bir kişiye değil kuruma veya yere aittir.
 const institution = /^(?:subesi|sube|mahkemesi|mudurlugu|dairesi|noterligi|belediyesi|universitesi|hastanesi|lisesi|okulu|ilkokulu|mahallesi|mah|apartmani|sitesi|koyu|ilcesi|ili|caddesi|cad|sokagi|sokak|kaymakamligi|valiligi|barosu|adliyesi|bolgesi|havalimani|kanunu|yonetmeligi|limani|sigorta|bankasi)(?:n[iae]n?|nd[ae]n?|yl[ae])?$/;
+// Taraf satırında kişi değil kurum bildiren son sözcükler.
+const body = /^(?:kurumu|kurulusu|kurulu|baskanligi|bakanligi|hazinesi|hazine|idaresi|yonetimi|vakfi|dernegi|sendikasi|sirketi|kooperatifi|birligi|holding|hizmetleri|malikleri|odasi|federasyonu|konfederasyonu|partisi|ajansi|ofisi|bankasi|ltd|limited|anonim|sti|as|ticaret|sanayi|subesi|genel mudurlugu)$/;
+// Alt satırda tek başına duran başlıklar soyadı sayılmaz.
+const heading = new Set('konu dava talep sonuc delil esas karar tarih ek olay adalet madde ihtar teslim senet kanun gorev miras bedel hizmet imza kayit usul'.split(' '));
+// İki sözcüğü de ad olabilen ama birlikte terim olan ikililer.
+const legalPair = /^(?:esas karar|karar tarih|teslim tarih|olay tarih|dava (?:tarih|konu|deger|esas|karar)|kanun (?:madde|yol)|hizmet bedel|emek hizmet|ek (?:madde|karar|dava|senet)|is(?:ci|veren) ucret|genel mudur|sulh hukuk|tanik delil|ozel (?:hukum|kanun)|yazar kasa|gumus alti|kira bedel|asil (?:alacak|dava|karar)|taraf (?:vekil|tanik)|uzman hekim)$/;
+const roleName = new RegExp('^(?:' + roleWords + ')$');
 // Ardından ad gelen etiketler. İki noktalı yazımda küçük harfli ve bilinmeyen değer de ad sayılır.
 const label = new RegExp(
   '(?<!\\p{L})(?:(?:anne|baba|ana|es|cocuk|kardes)?[ \\t]*ad[iı]?(?:[ \\t]*(?:ve|/)?[ \\t]*soyad[iı]?(?:[ \\t]*(?:,|/|ve)[ \\t]*adresi)?)?|soyad[iı]?|isim|ismi|hesap sahibi|imza|yetkilisi|temsilcisi|muris|mirasci(?:lar)?|surucu(?:su)?|yarali|teslim eden|teslim alan|hazir bulunan(?:lar)?|ihtar eden|itiraz eden|duzenleyen|muhendis[iı]?|hekim|doktor|dr|av|avukat|prof|doc|sayin|esi|oglu|kizi|kardesi|annesi|babasi|cocuk|cocugu|komsusu|gorevli|calisani|sahit|lehtar|vekil eden|karsi taraf|(?:' + roleWords + ')(?:l[ae]r)?(?:[iu]m(?:[iu]z)?|[iu])?)(?:n[iu]n[ \\t]+ad[iı])?(?:[ \\t]*ve[ \\t]+adresi)?\\.?[ \\t]*(?:\\([^)\\n]{0,24}\\)[ \\t]*)?([:=–-]?)[ \\t]*$',
@@ -188,6 +197,33 @@ function findSpans(text: string, folded: string, tokens: Token[], entities: Enti
     return termNames.has(item.f) && !item.title && ends(item) && !(item.role && item.plain && item.f !== 'vekil');
   };
   const honorific = /^(?:bay|bayan|sayin|hanim|bey|hoca|abi)$/;
+  // "DAVACI: Adalet Küçük", "Adı Soyadı : Emek Taşçı": etiketin değeri 2–4 büyük harfli sözcükse addır; sözcükler terim olsa da.
+  const slot = (from: number) => {
+    const left = gapBefore(tokens[from].start).replace(/([:=][ \t]*)(?:(?:av|avukat|dr|prof|doc|uzm)\.?[ \t]*)+$/, '$1');
+    if (!/[:=][ \t]*(?:\d{1,2}[-.)][ \t]*)?$/.test(left)) return 0;
+    const key = left.replace(/[ \t]*\d{1,2}[-.)][ \t]*$/, '');
+    const sure = certainLabel.test(key);
+    if (!sure && !label.test(key)) return 0;
+    let size = 0;
+    for (; size < 5; size++) {
+      const item = tokens[from + size];
+      if (!item?.capital || (size && !adjacent(tokens[from + size - 1], item))) break;
+      const after = adjacent(item, tokens[from + size + 1]) ? tokens[from + size + 1] : undefined;
+      if ((item.role || item.title) && (!termNames.has(item.f) || (size && after?.first) || (size > 1 && item.title))) break;
+    }
+    // "Hakim: Vefa Uygun Katip: …": ardından iki nokta gelen son sıfat, sonraki kişinin etiketidir.
+    if (size > 2 && tokens[from + size - 1].role && /^[ \t]*[:=]/.test(text.slice(tokens[from + size - 1].end, tokens[from + size - 1].end + 4))) size--;
+    if (size < 2 || size > 4) return 0;
+    const run = tokens.slice(from, from + size);
+    const last = run[size - 1];
+    const next = tokens[from + size];
+    if (/^[ \t]*[:=]/.test(text.slice(last.end, last.end + 4)) || (last.plain && !ends(last) && !(next?.role && adjacent(last, next)))) return 0;
+    if (run.some((item) => institution.test(item.f) || body.test(item.f)) || roleName.test(run.map((item) => item.f).join(' '))) return 0;
+    return sure || run.some((item) => item.first || item.soft || item.surname || termNames.has(item.f) || !everyday(item)) ? size : 0;
+  };
+  const termBase = (item: Token) => (termNames.has(item.f) ? item.f : fold(split(item.raw, (base) => termNames.has(fold(base)))?.base ?? ''));
+  // İki sözcük birlikte bilinen tek bir terimse ("İhtiyati Tedbir") kişi adı değildir.
+  const oneTerm = (a: Token, b: Token) => a.phrase && b.phrase && [...lower(text.slice(a.start, b.end)).matchAll(known)].some((match) => match[0].length > a.raw.length + 1);
   const everyday = (token: Token) => token.common || verbLike(token.f) || ordinary.has(token.f);
   // Sözlükte olmayan ve gündelik bir sözcüğe benzemeyen sözcük.
   const unknown = (token: Token) => !blocked(token) && !token.common && !verbLike(token.f) && !token.place && token.f.length > 2;
@@ -219,6 +255,7 @@ function findSpans(text: string, folded: string, tokens: Token[], entities: Enti
         }
       }
       let single = false;
+      if (!count) count = slot(i);
       // "Davacı: Vekil Ertürk", "Kiracı: Hayati Kaya": taraf satırının başındaki terim.
       const opening = !token.first && termNames.has(token.f) && !honorific.test(token.f) && (token.capital || token.plain) && !!next && named(next) && next.capital === token.capital && !(next.first && !ends(next)) && /[:=][ \t]*(?:\d{1,2}[-.)][ \t]*)?$/.test(gapBefore(token.start)) && label.test(gapBefore(token.start));
       if (!count && (opening || !blocked(token)) && !(next && institution.test(next.f) && !token.first)) {
@@ -275,7 +312,7 @@ function findSpans(text: string, folded: string, tokens: Token[], entities: Enti
             else if (adjective && !/^(?:isimli|adli)$/.test(item.f) && /(?:l[iu]|s[iu]z|c[iu]|[^aeiou]k)$/.test(item.f)) doubts.add(item.raw);
             if (!accept) {
               // Addan sonra kalan ve soyadı olabilecek sözcük sessizce geçilmez.
-              if (count === 1 && !item.phrase && ((item.capital && !item.plain) || (!item.common && !verbLike(item.f) && !item.place))) doubts.add(item.raw);
+              if (count === 1 && !(item.phrase && !(termNames.has(item.f) && item.capital && !after?.capital)) && ((item.capital && !item.plain) || (!item.common && !verbLike(item.f) && !item.place))) doubts.add(item.raw);
               break;
             }
             count++;
@@ -317,6 +354,11 @@ function findSpans(text: string, folded: string, tokens: Token[], entities: Enti
           const acts = !!next && (/^(?:ile|bana|beni|bende|benden|benimle|bize|bizi|bizden|bizimle|ona|onu)$/.test(next.f) || /(?:[dt][iu]|[dt][iu]l[ae]r|yor|yorlar|m[iu]s)$/.test(next.f));
           if (acts || (opens && !!next && /[iuae]$/.test(next.f) && !/(?:s[iu]|l[ae]r[iu]|(?:neden|sebeb)iyle|hukuku|kirici)$/.test(next.f)) || (token.capital && /^['’]\p{Ll}/u.test(text.slice(token.end, token.end + 2)))) doubts.add(token.raw);
         }
+      }
+      // "Davacı Adalet Kaynak ödemedi": ad da olabilen iki sözcük yan yana büyük harfliyse sessiz geçilmez.
+      if (!count && next && !taken.has(i + 1) && (token.capital ? next.capital : token.plain && !next.capital && label.exec(gapBefore(token.start))?.[1])) {
+        const [a, b] = [token, next].map(termBase);
+        if (a && b && !legalPair.test(a + ' ' + b) && !((a !== token.f || b !== next.f) && oneTerm(token, next))) doubts.add(token.raw).add(next.raw);
       }
       if (!count) continue;
       const last = tokens[i + count - 1];
@@ -362,6 +404,22 @@ function findSpans(text: string, folded: string, tokens: Token[], entities: Enti
     for (const span of inside) spans.splice(spans.indexOf(span), 1);
     spans.push({ start: a.start, end: b.end, value: a.raw + ' ' + b.raw, suffix: '', shape: 'full', roles: [] });
     i++;
+  }
+  // "Kiraya veren : Hüseyin Avni⏎ERTÜRK": tek başına satırda duran soyadı üstteki ada aittir; ad zaten tamsa sorulur.
+  for (const token of tokens) {
+    if (!token.capital || lineOf(text, token.start).trim() !== token.raw || token.role || token.title || token.phrase || token.place) continue;
+    const upper = spans.find((span) => span.end <= token.start && /^[ \t]*\r?\n(?:[ \t]*\r?\n)?[ \t]*$/.test(text.slice(span.end, token.start)) && lineOf(text, span.start).trim() !== text.slice(span.start, span.end));
+    if (!upper || upper.suffix || !['full', 'single'].includes(upper.shape) || (token.common && !token.surname && !termNames.has(token.f)) || heading.has(token.f)) continue;
+    const own = spans.findIndex((span) => span.start < token.end && token.start < span.end);
+    if (own >= 0) spans.splice(own, 1);
+    const parts = nameKey(upper.value).split(' ');
+    const complete = parts.length > 1 && surnames.has(parts.at(-1)!);
+    const next = (text.slice(upper.end, token.start).match(/\n/g) ?? []).length === 1;
+    if (!complete && next && !token.first && (token.surname || !everyday(token))) {
+      upper.value += ' ' + token.raw;
+      upper.end = token.end;
+      upper.shape = 'full';
+    } else spans.push({ start: token.start, end: token.end, value: token.raw, suffix: '', shape: 'single', roles: [], above: upper });
   }
   return { spans: spans.sort((a, b) => a.start - b.start), doubts };
 }
@@ -439,6 +497,11 @@ export function maskPersons(text: string, start: Vault): { text: string; vault: 
     if (tags.has(span)) continue;
     const key = nameKey(span.value);
     const letters = key.replace(/[^\p{L}]/gu, '');
+    if (span.above) {
+      const kin = named().filter((entity) => plainKey(entity).split(' ').includes(key)).map((entity) => entity.tag);
+      groups.push({ key: key + '|' + span.start, value: span.value, roles: [], spans: [span], candidates: [...new Set([tags.get(span.above), ...kin])].filter((tag): tag is string => !!tag) });
+      continue;
+    }
     let found: Entity[];
     // Soyadı da yazılmış kısa ad kendiliğinden bağlanmaz.
     let sure = true;

@@ -103,7 +103,7 @@ kopya asıl suret örneği sureti fotokopi imzalı kaşeli onaylı tasdikli müh
 yukarıda aşağıda belirtilen sayılan gösterilen istenen tarihinde tarihli numaralı nolu sayılı günlü
 temizle temiz boya cam kapı pencere anahtar çelik kilit
 iade iadesi eksiksiz ayıpsız kusursuz sağlam hasarlı zayi
-menzil gerçekten açıkça ayrıntılı kapsamlı makul haksızca
+tesisat tesisatı menzil gerçekten açıkça ayrıntılı kapsamlı makul haksızca
 meslektaş meslekten uzmanlık sertifika diploma lisans yazılımı programı uygulaması
 yönünden bakımından açısından itibariyle itibarıyla uyarı üzerinden tarafça tarafımca tarafımıza tarafınıza
 sunuyor sunmak istiyor bekliyor belirtiyor ediyoruz edilen edilmiş edilmesi olması olmasına verilmesi verilmesini

@@ -1,8 +1,9 @@
 import {caution, sanitizeCitations, stripNotices, unverified} from '@/lib/hukuk-ai/guard';
 import { renderAnswer, citations, rulings, type Citation } from '@/lib/hukuk-ai/markdown';
-import {appealLaw,laws} from '@/lib/hukuk-ai/laws';
+import { articleLabel, cites, goneArticle, missingArticle, type Cite } from '@/lib/mevzuat/cite';
+import { LawPanel, type LawTarget } from './law-panel';
 import { legalSources } from '@/lib/legal-sources';
-import { createContext, memo, useContext, useMemo, useState } from 'react';
+import { createContext, memo, useContext, useMemo, useState, type MouseEvent } from 'react';
 import type { Vault } from '@/lib/hukuk-ai/pseudonyms';
 import { restoreHtml } from '@/lib/hukuk-ai/restore';
 import type { Source } from '@/lib/hukuk-ai/context';
@@ -26,19 +27,40 @@ export const RealValues = createContext<Vault | null>(null);
 export const Answer = memo(function Answer({ text, bare = false, labels = false }: { text: string; bare?: boolean; labels?: boolean }) {
   const { body, found } = useMemo(() => stripNotices(sanitizeCitations(text)), [text]);
   const vault = useContext(RealValues);
+  const [law, setLaw] = useState<LawTarget | null>(null);
+  // Yanıttaki madde düğmeleri tek yerden dinlenir; düğme olduğu için klavyeyle de çalışır.
+  const openLaw = (event: MouseEvent) => {
+    const key = (event.target as Element).closest<HTMLElement>('[data-law]')?.dataset.law;
+    if (!key) return;
+    const [no, article, paragraph] = key.split(':');
+    setLaw({ no, article, paragraph });
+  };
   const html = useMemo(() => {
     const rendered = renderAnswer(body, labels);
-    return vault ? restoreHtml(rendered, vault) : rendered;
+    // Nesne sabit kalır; yoksa panel açılınca metin yeniden yazılır ve odak, açan düğmeye dönemez.
+    return { __html: vault ? restoreHtml(rendered, vault) : rendered };
   }, [body, labels, vault]);
-  return <>{!bare && (found || cited(body)) && <Notice missing={found && !body} />}{body && <div className="hai-markdown" dangerouslySetInnerHTML={{ __html: html }} />}</>;
+  return <>{!bare && (found || cited(body)) && <Notice missing={found && !body} />}{body && <div className="hai-markdown" onClick={openLaw} dangerouslySetInnerHTML={html} />}{law && <LawPanel target={law} close={() => setLaw(null)} />}</>;
 });
+/** Listelerde madde satırı: metni varsa paneli açar, yoksa resmî adrese gider. */
+function LawRow({ label, url, law }: { label: string; url: string; law: Cite }) {
+  const [open, setOpen] = useState(false);
+  if (law.state === 'dış') return <><a target="_blank" rel="noreferrer" href={url}>{label} ↗</a> <b>⚠ Doğrulanmadı</b></>;
+  if (law.state === 'yok') return <>{label} <b>⚠ {missingArticle}</b></>;
+  return <>
+    <button type="button" className="underline" aria-haspopup="dialog" onClick={() => setOpen(true)}>{label} · {articleLabel}</button>
+    {law.state === 'mülga' && <b> ⚠ {goneArticle}</b>}
+    {open && <LawPanel target={law} close={() => setOpen(false)} />}
+  </>;
+}
+const sourceLaw = (item: Source) => (item.url.startsWith('https://www.mevzuat.gov.tr/') ? cites(item.title)[0] : undefined);
 export function Sources({ items }: { items: Source[] }) {
   return (
     <>
       {items.length ? (
         items.map((s) => (
-          <div key={s.url}>
-            {[...laws,appealLaw].filter(l=>l.url===s.url && l.snippet===s.snippet).map(l=><a key={l.title} href={l.url} target="_blank" rel="noreferrer">{l.title} · Doğrulandı · Kesit ↗</a>)}
+          <div key={s.url + s.title}>
+            {sourceLaw(s) && <LawRow label={s.title} url={s.url} law={sourceLaw(s)!} />}
             {s.url.startsWith('https://jurisupra.vercel.app/laws/') && (
               <a rel="noreferrer" target="_blank" href={s.url}>
                 {s.title} · Arama sonucu · Doğrulanmadı ↗
@@ -66,7 +88,7 @@ const [shortName,basisName,riskName,nextName]=answerSections;
 export function Review({text,items,documents}:{text:string;items:Source[];documents:string[]}){
  const [tab,setTab]=useState<string>(basisName);
  const statutes=citations(text),decisions=rulings(text),dates=detectedDates(text);
- const row=(c:Citation)=><li key={c.url+c.label}><a target="_blank" rel="noreferrer" title={laws.find(l=>c.label.replace(/\s+/g,' ').startsWith(l.title))?.snippet} href={c.url}>{c.label} ↗</a> <b>{c.verified?'✓ Doğrulandı':'⚠ Doğrulanmadı'}</b></li>;
+ const row=(c:Citation)=><li key={c.url+c.label}>{c.law?<LawRow label={c.label} url={c.url} law={c.law}/>:<><a target="_blank" rel="noreferrer" href={c.url}>{c.label} ↗</a> <b>⚠ Doğrulanmadı</b></>}</li>;
  return <>
  <nav className="flex flex-wrap gap-2" aria-label="İnceleme bölümleri">{[basisName,nextName].map(name=><button type="button" aria-pressed={tab===name} key={name} onClick={()=>setTab(name)}>{name}</button>)}</nav>
  {tab===basisName?<section aria-label={basisName}>

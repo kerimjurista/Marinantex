@@ -15,15 +15,17 @@ export type Block = { kind: 'heading' | 'paragraph'; center?: boolean; note?: bo
 export type Draft = { turn: string; name: string; imprint: string; blocks: Block[] };
 
 const mark = '(doğrulanmadı — resmî kaynaktan teyit edin)';
-/** Sohbetteki "Doğrulanmadı" işaretleri belgede de yazıyla kalır. */
+/** Sohbetteki uyarılar belgede de yazıyla kalır. Metni sistemde olan maddeye "doğrulandı" yazılmaz; genel uyarı belgenin sonundadır. */
+const marks = { var: '', mülga: '(yürürlükte değil)', yok: '(bu madde bulunamadı, numara yanlış olabilir)', dış: mark };
 function labelled(text: string) {
   let result = text;
-  for (const { label, verified } of citations(text)) {
-    if (verified) continue;
+  for (const { label, law } of citations(text)) {
+    const own = marks[law?.state ?? 'dış'];
+    if (!own) continue;
     const at = result.indexOf(label);
     if (at < 0) continue;
     const end = at + label.length + (/^(?:\/\d+)?(?:['’]\p{L}+)?/u.exec(result.slice(at + label.length))?.[0].length || 0);
-    if (!/^\s*[([](?:doğrulanmadı|teyit)/iu.test(result.slice(end))) result = result.slice(0, end) + ' ' + mark + result.slice(end);
+    if (!/^\s*[([](?:doğrulanmadı|teyit|yürürlükte değil|bu madde bulunamadı)/iu.test(result.slice(end))) result = result.slice(0, end) + ' ' + own + result.slice(end);
   }
   return result.replaceAll(unverified, mark);
 }

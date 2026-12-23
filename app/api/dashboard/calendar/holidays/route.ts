@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { hasHolidays, holidaysOf } from '@/lib/deadlines/holidays';
 
 const querySchema = z.object({
   from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
@@ -40,6 +41,8 @@ function isWithinRange(dateOnly: string, from: string, to: string) {
 }
 
 async function fetchYearHolidays(year: number): Promise<NagerHolidayRow[]> {
+  // Süre hesaplayıcıyla aynı veri; dış kaynak dinî bayramları tahminî veriyor ve yarım günleri bilmiyor.
+  if (hasHolidays(String(year))) return holidaysOf(year).map((item) => ({ date: item.date, localName: item.name + (item.half ? ' · yarım gün' : '') }));
   const response = await fetch(`https://date.nager.at/api/v3/PublicHolidays/${year}/TR`, {
     signal: AbortSignal.timeout(3500),
     method: 'GET',

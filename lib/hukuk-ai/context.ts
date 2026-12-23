@@ -104,7 +104,7 @@ export function excerpts(text: string, q: string) {
     .map((x) => x.v)
     .join('\n…\n');
 }
-import {instructions} from './guard';
+import {instructions,lawRule} from './guard';
 // Etiket kuralı: karşılıklar sunucuda bilinmez, bu yüzden bozulan etiket geri yerleştirilemez.
 const tagRule = 'Metindeki [KİŞİ-1], [ŞİRKET-1], [TCKN-1], [ADRES-1] gibi numaralı etiketler ayrı kişileri ve bilgileri gösterir. Etiketleri köşeli parantezi ve numarasıyla aynen koru. Birleştirme, numarasını değiştirme, taraflar arasında yer değiştirme. Yeni etiket uydurma; bilinmeyen bilgi için [AD SOYAD] gibi numarasız boşluk bırak. Ekleri kesme işaretiyle etiketin dışına yaz: [KİŞİ-1]’in. ';
 export const system = instructions+' '+tagRule+
@@ -173,6 +173,7 @@ export function context(
   mode: string,
   doc: string,
   sources: Source[],
+  law: Source[] = [],
 ) {
   const task = writingTask(q, mode, !!doc);
   const petition = doc && (task === 'objection' || task === 'response');
@@ -196,8 +197,9 @@ export function context(
           ? [t.question, t.answer.slice(0, 24000)]
           : [t.question.slice(-1000), t.answer.slice(0, 1100)],
       ),
-    kaynaklar: sources,
-    dayanak: sources.length?'Önce verilen kesitlere dayan. Kesitlerin kapsamadığı konularda ilgili kanun maddesini numarasıyla belirt.':'Metin incelemesinde soru ve belge içeriğini kullan. Dayanak olarak ilgili kanun ve madde numarasını yaz; karar künyesi ve madde metni alıntısı üretme.',
+    kaynaklar: law.length ? law : sources,
+    maddeKurali: law.length ? lawRule + ' Kırpıldığı yazan maddenin verilmeyen kısmı hakkında kesin konuşma.' : undefined,
+    dayanak: sources.length || law.length?'Önce verilen kesitlere dayan. Kesitlerin kapsamadığı konularda ilgili kanun maddesini numarasıyla belirt.':'Metin incelemesinde soru ve belge içeriğini kullan. Dayanak olarak ilgili kanun ve madde numarasını yaz; karar künyesi ve madde metni alıntısı üretme.',
     belgeTespiti: petition ? petitionFacts(doc, q, task) : undefined,
     belgeKesitleri: !doc ? undefined : task !== 'normal' || /özet|ozet/iu.test(q) ? doc : excerpts(doc, q),
     mod: mode,
