@@ -1,4 +1,7 @@
+import { SHARED_FONTS } from "./shared-fonts";
+
 const KNOWN_FONT_MAP: Record<string, string> = {
+  ...Object.fromEntries(SHARED_FONTS.map(({ name, generic }) => [name.toLowerCase(), `'${name}', ${generic}`])),
   "times new roman": "'Times New Roman', Times, serif",
   times: "'Times New Roman', Times, serif",
   georgia: "Georgia, serif",
@@ -23,8 +26,6 @@ const KNOWN_FONT_MAP: Record<string, string> = {
   "courier new": "'Courier New', Courier, monospace",
   "lucida sans": "'Lucida Sans Unicode', 'Lucida Grande', sans-serif",
   "segoe ui": "'Segoe UI', Tahoma, Geneva, Verdana, sans-serif",
-  roboto: "Roboto, Arial, sans-serif",
-  inter: "Inter, 'Segoe UI', sans-serif",
   serif: "'Times New Roman', Times, serif",
   "sans serif": "Arial, Helvetica, sans-serif",
   sans: "Arial, Helvetica, sans-serif",
@@ -38,7 +39,7 @@ function normalizeKey(value: string): string {
     .replaceAll(/['"]/g, "")
     .replaceAll(/\s+/g, " ")
     .trim()
-    .toLocaleLowerCase("tr");
+    .toLowerCase();
 }
 
 function firstFamily(value: string): string {

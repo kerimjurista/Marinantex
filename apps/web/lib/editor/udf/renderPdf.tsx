@@ -13,6 +13,7 @@ import type {
 } from "./types";
 import { INLINE_IMAGE_MAX_PT, resolveImageSize } from "./imageSize";
 import { formatPageNumber, hasContent } from "./pageParts";
+import { SHARED_FONTS } from "./shared-fonts";
 import { coveringCell, layoutTable } from "./tableLayout";
 import { firstTabStopPt, pxToPt } from "./units";
 import { DEFAULT_FONT_SIZE_PT, contentWidthPt, pageMarginsPt, resolvePagePart } from "./xmlBuilder";
@@ -20,10 +21,11 @@ import { DEFAULT_FONT_SIZE_PT, contentWidthPt, pageMarginsPt, resolvePagePart } 
 const FOOTER_BOTTOM_PT = 20;
 const SERIF = "UdfSerif";
 const SANS = "UdfSans";
-/** Calibri, Cambria ve Courier New ile harf genişlikleri aynı olan açık yazı tipleri. */
-const CALIBRI = "UdfCalibri";
-const CAMBRIA = "UdfCambria";
 const MONO = "UdfMono";
+/** Belgedeki yazı tipi adının PDF'e gömülen karşılığı. */
+const PDF_FAMILIES = new Map(
+  SHARED_FONTS.map(({ name, file }) => [name.toLowerCase(), { "Times New Roman": SERIF, Arial: SANS, "Courier New": MONO }[name] ?? `Udf${file}`]),
+);
 /** Liberation yazı tiplerinde olmayan ₺, ☐, ✓ gibi işaretler. */
 const SYMBOLS = "UdfSymbols";
 /** Sekme durakları PDF'te yoktur; sekme sabit genişlikte boşlukla gösterilir. */
@@ -35,15 +37,9 @@ const registered = new Set<string>();
 
 function registerFonts(fontBase: string) {
   if (registered.has(fontBase)) return;
-  for (const [family, file] of [
-    [SERIF, "LiberationSerif"],
-    [SANS, "LiberationSans"],
-    [CALIBRI, "LexlieuHumanist"],
-    [CAMBRIA, "LexlieuBook"],
-    [MONO, "LexlieuMono"],
-  ] as const) {
+  for (const { name, file } of SHARED_FONTS) {
     Font.register({
-      family,
+      family: PDF_FAMILIES.get(name.toLowerCase()) ?? SERIF,
       fonts: [
         { src: `${fontBase}/${file}-Regular.ttf` },
         { src: `${fontBase}/${file}-Bold.ttf`, fontWeight: "bold" },
@@ -75,9 +71,9 @@ const styles = StyleSheet.create({
 
 /** Yazı tipinin PDF'teki karşılığı; listede olmayanlar tırnaklı veya tırnaksız benzerine düşer. */
 function pdfFamily(fontFamily = ""): string {
-  const name = fontFamily.split(",")[0]?.replaceAll(/["']/g, "").trim().toLowerCase();
-  if (name === "calibri") return CALIBRI;
-  if (name === "cambria") return CAMBRIA;
+  const name = fontFamily.split(",")[0]?.replaceAll(/["']/g, "").trim().toLowerCase() ?? "";
+  const own = PDF_FAMILIES.get(name);
+  if (own) return own;
   if (/monospace|courier|consolas/i.test(fontFamily)) return MONO;
   return /sans-serif|arial|helvetica|verdana|tahoma/i.test(fontFamily) ? SANS : SERIF;
 }
