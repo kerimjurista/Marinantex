@@ -51,10 +51,10 @@ export default function ThemeManager() {
       applyTheme(e.detail.isSocialPrivate, e.detail.isAcademicPrivate);
     };
 
-    window.addEventListener('privacy-theme-change' as any, handleLocalChange as any);
+    window.addEventListener('privacy-theme-change', handleLocalChange as EventListener);
 
     return () => {
-      window.removeEventListener('privacy-theme-change' as any, handleLocalChange as any);
+      window.removeEventListener('privacy-theme-change', handleLocalChange as EventListener);
     };
   }, [supabase]);
 

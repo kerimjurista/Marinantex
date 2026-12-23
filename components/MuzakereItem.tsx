@@ -9,7 +9,7 @@ import { cn } from "@/utils/cn"; // Helper for conditional classes
 type ReactionType = "woow" | "doow" | "adil";
 
 interface MuzakereItemProps {
-  comment: any;
+  comment: import('./MuzakereSection').CommentWithReactions;
   currentUserId: string | null;
 }
 
@@ -36,13 +36,13 @@ export default function MuzakereItem({ comment, currentUserId }: MuzakereItemPro
     const prevCounts = { ...counts };
 
     // 1. Optimistic Update Logic
-    let newCounts = { ...counts };
-    let newReaction = type;
+    const newCounts = { ...counts };
+    let newReaction: ReactionType | null = type;
 
     // Logic: If clicking same reaction, remove it (toggle off). Else, switch.
     if (prevReaction === type) {
       newCounts[type] = Math.max(0, newCounts[type] - 1);
-      newReaction = null as any; 
+      newReaction = null;
     } else {
       if (prevReaction) {
         newCounts[prevReaction] = Math.max(0, newCounts[prevReaction] - 1);

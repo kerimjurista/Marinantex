@@ -125,15 +125,18 @@ export async function getPollVoters(pollId: string, optionId: string) {
     .eq('option_id', optionId)
     .order('created_at', { ascending: false });
 
-  if (error) return { success: false, error: error.message, data: [] as any[] };
+  if (error) return { success: false, error: error.message, data: [] };
 
   const mapped =
-    data?.map((row: any) => ({
-      user_id: row.user_id,
-      full_name: row.profiles?.full_name ?? null,
-      username: row.profiles?.username ?? null,
-      avatar_url: row.profiles?.avatar_url ?? null,
-    })) ?? [];
+    data?.map(row => {
+      const profile = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles;
+      return {
+        user_id: row.user_id,
+        full_name: profile?.full_name ?? null,
+        username: profile?.username ?? null,
+        avatar_url: profile?.avatar_url ?? null,
+      };
+    }) ?? [];
 
   return { success: true, data: mapped };
 }

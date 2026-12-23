@@ -6,6 +6,16 @@ import { BabylexitRecommender } from '@/lib/recommender';
 import { differenceInHours, isPast, isToday, parseISO } from 'date-fns';
 
 // Spotlight Cache (Aynen korundu)
+type FeedAuthor = { full_name: string; username: string; avatar_url: string; reputation: number };
+type RawPost = Partial<FeedAuthor> & {
+    id: string; user_id: string; created_at: string; author_id?: string;
+    author_name?: string; author_username?: string; author_avatar?: string; author_reputation?: number;
+    profiles?: FeedAuthor; my_reaction_data?: { reaction_type: string }[];
+    comment_count: number; woow_count: number; doow_count: number; adil_count: number;
+    my_reaction?: 'woow' | 'doow' | 'adil' | null; is_following?: boolean; is_event?: boolean; event_date?: string;
+};
+type RankedPost = RawPost & { score: number; is_following_author: boolean };
+
 async function getSpotlightUser() {
   const cacheKey = 'spotlight_user';
   try {
@@ -42,8 +52,8 @@ export async function fetchFeed(userId: string, searchQuery?: string) {
         .eq('id', userId)
         .single();
 
-    let rawPosts: any[] = [];
-    let rawPolls: any[] = [];
+    let rawPosts: RawPost[] = [];
+    let rawPolls: (import('@/app/types').Poll & { profiles?: FeedAuthor })[] = [];
 
     // ==========================================
     // BÖLÜM 1: POSTLARI ÇEKME
@@ -66,7 +76,7 @@ export async function fetchFeed(userId: string, searchQuery?: string) {
             .or(`username.ilike.%${query}%, full_name.ilike.%${query}%`)
             .limit(20);
 
-        let postsByUser: any[] = [];
+        let postsByUser: RawPost[] = [];
         if (matchingProfiles && matchingProfiles.length > 0) {
             const profileIds = matchingProfiles.map(p => p.id);
             const { data } = await supabase
@@ -126,7 +136,7 @@ export async function fetchFeed(userId: string, searchQuery?: string) {
                 .order('created_at', { ascending: false })
                 .limit(50);
                 
-            rawPosts = fallbackData?.map((post: any) => ({
+            rawPosts = fallbackData?.map((post) => ({
                 ...post,
                 type: 'post', 
                 author_id: post.user_id, 
@@ -137,7 +147,7 @@ export async function fetchFeed(userId: string, searchQuery?: string) {
                 my_reaction: post.my_reaction_data?.[0]?.reaction_type
             })) || [];
         } else {
-            rawPosts = rpcData.map((post: any) => ({ ...post, type: 'post' }));
+            rawPosts = rpcData.map((post: RawPost) => ({ ...post, type: 'post' }));
         }
 
         // --- ANKET FEED MODU ---
@@ -162,7 +172,7 @@ export async function fetchFeed(userId: string, searchQuery?: string) {
     // Join ile çekmek yerine, bu kullanıcının bu anketlere verdiği oyları
     // ayrı bir sorgu ile çekip manuel eşleştiriyoruz. Bu hatayı kesin çözer.
     
-    let userVotesMap = new Map<string, string>(); // poll_id -> option_id
+    const userVotesMap = new Map<string, string>(); // poll_id -> option_id
 
     if (rawPolls.length > 0 && userId) {
         const pollIds = rawPolls.map(p => p.id);
@@ -174,7 +184,7 @@ export async function fetchFeed(userId: string, searchQuery?: string) {
             .in('poll_id', pollIds);
 
         if (myVotes) {
-            myVotes.forEach((vote: any) => {
+            myVotes.forEach((vote) => {
                 userVotesMap.set(vote.poll_id, vote.option_id);
             });
         }
@@ -185,10 +195,10 @@ export async function fetchFeed(userId: string, searchQuery?: string) {
     // ==========================================
 
     // A. Postları İşle
-    let processedPosts: any[] = [];
+    let processedPosts: RankedPost[] = [];
     
     if (rawPosts.length > 0) {
-        const postIds = rawPosts.map((p: any) => p.id);
+        const postIds = rawPosts.map((p) => p.id);
         const { data: countData } = await supabase
             .from('posts')
             .select('id, comments(count)')
@@ -196,20 +206,20 @@ export async function fetchFeed(userId: string, searchQuery?: string) {
 
         const commentCountMap = new Map();
         if (countData) {
-            countData.forEach((item: any) => {
+            countData.forEach((item) => {
                 const count = item.comments?.[0]?.count || 0;
                 commentCountMap.set(item.id, count);
             });
         }
 
-        const authorIds = Array.from(new Set(rawPosts.map((p: any) => p.author_id || p.user_id))).filter(Boolean);
+        const authorIds = Array.from(new Set(rawPosts.map((p) => p.author_id || p.user_id))).filter(Boolean);
         const { data: authorsData } = await supabase
             .from('profiles')
             .select('id, full_name, username, avatar_url, reputation, is_private')
             .in('id', authorIds);
-        const authorMap = new Map(authorsData?.map((a: any) => [a.id, a]) || []);
+        const authorMap = new Map(authorsData?.map((a) => [a.id, a]) || []);
 
-        processedPosts = rawPosts.map((post: any) => {
+        processedPosts = rawPosts.map((post) => {
             const authorId = post.author_id || post.user_id;
             const authorProfile = authorMap.get(authorId);
             const commentCount = commentCountMap.get(post.id) ?? post.comment_count ?? 0;
@@ -291,9 +301,9 @@ export async function fetchFeed(userId: string, searchQuery?: string) {
     }
 
     // B. Anketleri İşle (Manual Map kullanarak)
-    const processedPolls = rawPolls.map((poll: any) => ({
+    const processedPolls = rawPolls.map((poll) => ({
         ...poll,
-        type: 'poll',
+        type: 'poll' as const,
         author_name: poll.profiles?.full_name,
         author_username: poll.profiles?.username,
         author_avatar: poll.profiles?.avatar_url,
@@ -310,7 +320,7 @@ export async function fetchFeed(userId: string, searchQuery?: string) {
     // BÖLÜM 3: BİRLEŞTİR VE SIRALA
     // ==========================================
     
-    let finalFeed: any[] = [];
+    let finalFeed: (RankedPost | (typeof processedPolls)[number])[] = [];
 
     if (searchQuery) {
         finalFeed = [...processedPosts, ...processedPolls];
@@ -318,9 +328,9 @@ export async function fetchFeed(userId: string, searchQuery?: string) {
     } else {
         processedPosts.sort((a, b) => b.score - a.score);
 
-        const personal = processedPosts.filter((p: any) => p.is_following_author || p.user_id === userId);
+        const personal = processedPosts.filter((p) => p.is_following_author || p.user_id === userId);
         const global = processedPosts.slice(0, 50);
-        const wildcard = processedPosts.filter((p: any) => (p.woow_count || 0) > 2); 
+        const wildcard = processedPosts.filter((p) => (p.woow_count || 0) > 2);
 
         let mergedPosts;
         if (personal.length > 0) {

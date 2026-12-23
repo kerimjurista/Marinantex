@@ -2,7 +2,7 @@
 
 import { useState, useTransition, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { MessageCircle, Share2, Loader2, Check, ChevronDown, ChevronUp, TrendingUp, Users, Lock } from "lucide-react";
+import { MessageCircle, Share2, Loader2, ChevronDown, ChevronUp, Users, Lock } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { tr } from "date-fns/locale";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -12,7 +12,7 @@ import { cn } from "@/utils/cn";
 import toast from 'react-hot-toast'; 
 
 // Server Actions
-import { voteDailyDebate, confirmVoteChange, getDebateComments, type Debate, type Comment } from "@/app/actions/debate";
+import { voteDailyDebate, confirmVoteChange, type Debate } from "@/app/actions/debate";
 
 import PersuasionModal from "./PersuasionModal";
 import DebateCommentColumn from "./DebateCommentColumn"; 
@@ -35,7 +35,7 @@ export default function DebateCard({ debate }: DebateCardProps) {
 
   // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [modalCandidates, setModalCandidates] = useState<any[]>([]);
+  const [modalCandidates, setModalCandidates] = useState<import('@/app/actions/debate/types').PersuasionCandidate[]>([]);
   const [pendingChoice, setPendingChoice] = useState<'A' | 'B' | null>(null);
 
   // Buton genişliğini ölçmek için ref (Maskeleme tekniği için gerekli)
@@ -149,7 +149,7 @@ export default function DebateCard({ debate }: DebateCardProps) {
         <CardHeader className="p-4 pb-2 flex flex-row items-start justify-between space-y-0">
             <div className="flex gap-3">
                <Avatar className="h-10 w-10 border border-slate-100 shadow-sm">
-                 <AvatarImage src={debate.created_by?.avatar_url} />
+                 <AvatarImage src={debate.created_by?.avatar_url ?? undefined} />
                  <AvatarFallback className="bg-slate-50 text-slate-500 font-bold">
                     {debate.created_by?.full_name?.substring(0,2).toUpperCase() || "??"}
                  </AvatarFallback>

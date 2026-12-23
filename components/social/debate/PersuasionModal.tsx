@@ -28,16 +28,7 @@ const SmallClapIcon = ({ className }: { className?: string }) => (
   </svg>
 );
 
-interface Candidate {
-  id: string;
-  content: string;
-  persuasion_count: number;
-  profiles: {
-    full_name: string;
-    avatar_url: string;
-    job_title: string;
-  };
-}
+type Candidate = import('@/app/actions/debate/types').PersuasionCandidate;
 
 interface Props {
   isOpen: boolean;
@@ -120,7 +111,7 @@ export default function PersuasionModal({
 
                 <div className="flex gap-3">
                    <Avatar className="w-10 h-10 border border-slate-100 shadow-sm">
-                     <AvatarImage src={item.profiles?.avatar_url} />
+                     <AvatarImage src={item.profiles?.avatar_url ?? undefined} />
                      <AvatarFallback className="text-xs bg-slate-200 text-slate-500">
                         {item.profiles?.full_name?.substring(0,2).toUpperCase()}
                      </AvatarFallback>
@@ -144,7 +135,7 @@ export default function PersuasionModal({
                           )}
                       </div>
                       <p className="text-xs text-slate-600 leading-relaxed line-clamp-3">
-                          "{item.content}"
+                          &quot;{item.content}&quot;
                       </p>
                    </div>
                 </div>

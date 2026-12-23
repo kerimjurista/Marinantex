@@ -32,8 +32,8 @@ export default function LexwoowPage() {
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
     
-  const [user, setUser] = useState<any>(null);
-  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [user, setUser] = useState<import('@supabase/supabase-js').User | null>(null);
+  const [, setProfile] = useState<UserProfile | null>(null);
   const [showTransition, setShowTransition] = useState(true);
 
   const [activeTab, setActiveTab] = useState<'woow' | 'profile' | 'events' | 'debate'>('debate');
@@ -72,7 +72,7 @@ export default function LexwoowPage() {
             .eq('id', authUser.id)
             .single();
         
-        if (profileData) setProfile(profileData as any);
+        if (profileData) setProfile(profileData as UserProfile);
       }
     };
 
@@ -214,7 +214,7 @@ export default function LexwoowPage() {
                       <span>Mesajlar</span>
                    </button>
 
-                   <Link href={'/market' as any} className="flex items-center gap-3 px-3 py-2.5 text-base font-medium text-slate-600 hover:bg-slate-100 rounded-full transition-all w-full">
+                   <Link href={'/market' as import('next').Route} className="flex items-center gap-3 px-3 py-2.5 text-base font-medium text-slate-600 hover:bg-slate-100 rounded-full transition-all w-full">
                       <div className="w-8 flex justify-center"><ShoppingCart size={20} /></div>
                       <span>Market</span>
                    </Link>
@@ -233,7 +233,7 @@ export default function LexwoowPage() {
                    </button>
                    
                    <button 
-                     onClick={() => router.push('/reels' as any)}
+                     onClick={() => router.push('/reels' as import('next').Route)}
                      className="flex items-center gap-3 px-3 py-2.5 text-base font-medium text-slate-600 hover:bg-rose-50 hover:text-rose-600 rounded-full transition-all w-full text-left group"
                    >
                       <div className="w-8 flex justify-center">

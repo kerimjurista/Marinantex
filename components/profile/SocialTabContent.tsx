@@ -1,6 +1,6 @@
 'use client';
 
-import { Lock, MessageSquare } from 'lucide-react';
+import { Lock } from 'lucide-react';
 import PostList from '@/components/PostList';
 
 interface SocialTabContentProps {

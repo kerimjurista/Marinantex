@@ -108,7 +108,7 @@ export default function MiniGame() {
   );
 }
 
-const GameCard = ({ title, desc, icon, color, gradient, onClick }: any) => (
+const GameCard = ({ title, desc, icon, color, gradient, onClick }: { title: string; desc: string; icon: React.ReactNode; color: string; gradient: string; onClick: () => void }) => (
   <button 
     onClick={onClick}
     className={cn(

@@ -1,11 +1,19 @@
 import { ReactRenderer } from '@tiptap/react'
 import tippy from 'tippy.js'
-import MentionList from './MentionList'
+import MentionList, { type MentionHandle } from './MentionList'
 
 // DÜZELTME BURADA: 'components/laws' değil, '@/components/laws' olmalı
-import { LAW_DATA } from '@/lib/laws'
+import { LAW_DATA, type LawItem } from '@/lib/laws'
 
-export default {
+type SuggestionProps<T> = {
+  items: T[]
+  command: (item: T) => void
+  editor: import('@tiptap/react').Editor
+  clientRect?: (() => DOMRect | null) | null
+}
+type SuggestionKeyDownProps = { event: KeyboardEvent }
+
+const suggestion = {
   items: ({ query }: { query: string }) => {
     return LAW_DATA.filter(item => 
       item.label.toLowerCase().includes(query.toLowerCase()) || 
@@ -14,11 +22,11 @@ export default {
   },
 
   render: () => {
-    let component: any
-    let popup: any
+    let component: ReactRenderer<MentionHandle>
+    let popup: import('tippy.js').Instance[] = []
 
     return {
-      onStart: (props: any) => {
+      onStart: (props: SuggestionProps<LawItem>) => {
         component = new ReactRenderer(MentionList, {
           props,
           editor: props.editor,
@@ -29,7 +37,7 @@ export default {
         }
 
         popup = tippy('body', {
-          getReferenceClientRect: props.clientRect,
+          getReferenceClientRect: () => props.clientRect?.() ?? new DOMRect(),
           appendTo: () => document.body,
           content: component.element,
           showOnCreate: true,
@@ -39,31 +47,32 @@ export default {
         })
       },
 
-      onUpdate(props: any) {
+      onUpdate(props: SuggestionProps<LawItem>) {
         component.updateProps(props)
 
         if (!props.clientRect) {
           return
         }
 
-        popup[0].setProps({
-          getReferenceClientRect: props.clientRect,
+        popup[0]?.setProps({
+          getReferenceClientRect: () => props.clientRect?.() ?? new DOMRect(),
         })
       },
 
-      onKeyDown(props: any) {
+      onKeyDown(props: SuggestionKeyDownProps) {
         if (props.event.key === 'Escape') {
-          popup[0].hide()
+          popup[0]?.hide()
           return true
         }
 
-        return component.ref?.onKeyDown(props)
+        return component.ref?.onKeyDown(props) ?? false
       },
 
       onExit() {
-        popup[0].destroy()
+        popup[0]?.destroy()
         component.destroy()
       },
     }
   },
 }
+export default suggestion

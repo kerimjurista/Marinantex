@@ -6,8 +6,10 @@ import type { Masked } from '@/lib/hukuk-ai/pseudonyms';
 import { Sheet } from './sheet';
 
 /** İçerik her zaman etiketli metindir; ham metin saklanmaz. */
-export type ChosenDocument = { name: string; content: string; origin: Origin };
-export type PendingDocument = { name: string; origin: Origin; masked: Masked };
+/** Cihazdan seçilen PDF; yalnız kullanıcı "Orijinal PDF'yi de sakla" derse yüklenir. */
+type Original = { original?: File; keep?: boolean };
+export type ChosenDocument = { name: string; content: string; origin: Origin } & Original;
+export type PendingDocument = { name: string; origin: Origin; masked: Masked } & Original;
 type Guest = ReturnType<typeof useGuest>;
 
 export function DocumentPicker({ guest, mask, close, onPick }: { guest: Guest; mask: (text: string) => Masked; close: () => void; onPick: (document: PendingDocument) => void }) {

@@ -2,7 +2,7 @@
 import { useOptimistic } from 'react';
 import { ChevronUp, ChevronDown } from 'lucide-react';
 
-export function VoteBar({ initialUp, initialDown, currentVote }: any) {
+export function VoteBar({ initialUp, initialDown, currentVote }: { initialUp: number; initialDown: number; currentVote: number | null }) {
   const [optimisticState, setOptimistic] = useOptimistic(
     { up: initialUp, down: initialDown, vote: currentVote },
     (state, action: number) => ({

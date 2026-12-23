@@ -17,7 +17,6 @@ const updateSchema = z.object({
   note: z.string().trim().max(500).optional(),
 });
 
-type InternalRole = 'lawyer' | 'assistant';
 
 interface ClientDraftRow {
   id: string;

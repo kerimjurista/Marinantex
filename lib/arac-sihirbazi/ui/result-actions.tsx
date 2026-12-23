@@ -3,7 +3,7 @@
 import { lazy, Suspense, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { Route } from 'next';
-import { FolderPlus, MessageSquareText } from 'lucide-react';
+import { FolderPlus, MessageSquareText, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { saveBlocker } from '../hooks/documents';
@@ -16,8 +16,8 @@ import { errorBox, mutedText } from './styles';
 const SaveForm = lazy(() => import('./save-form'));
 const t = messages.wizard;
 
-/** Sonucu uygulamanın geri kalanına taşıyan iki isteğe bağlı eylem. İkisi de kullanıcı istemeden çalışmaz. */
-export function ResultActions({ result, sourceCaseId, busy, onBusy }: { result: WizardResult; sourceCaseId: string | null; busy: boolean; onBusy: (busy: boolean) => void }) {
+/** İndirmenin dışındaki eylemler: yeni işlem, Belgeler'e kaydetme, Noblerai'ye gönderme. Hiçbiri kullanıcı istemeden çalışmaz. */
+export function ResultActions({ result, sourceCaseId, busy, onBusy, onNew }: { result: WizardResult; sourceCaseId: string | null; busy: boolean; onBusy: (busy: boolean) => void; onNew: () => void }) {
   const router = useRouter();
   const [saveOpen, setSaveOpen] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -38,14 +38,14 @@ export function ResultActions({ result, sourceCaseId, busy, onBusy }: { result: 
   }
 
   return (
-    <div className="space-y-3 border-t border-[var(--main-border,var(--border))] pt-5">
+    <div className="space-y-3">
       {saveOpen ? (
         <Suspense fallback={<p role="status" className={cn('text-sm', mutedText)}>{t.save.loadingCases}</p>}>
           <SaveForm result={result} sourceCaseId={sourceCaseId} onSaving={onBusy} onCancel={() => setSaveOpen(false)} />
         </Suspense>
       ) : null}
-      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-        {saveOpen ? null : (
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-center">
+        {saveOpen || saveBlocked === 'type' ? null : (
           <Button variant="outline" disabled={saveBlocked !== null || busy} onClick={() => setSaveOpen(true)}>
             <FolderPlus className="mr-2 h-4 w-4" aria-hidden />
             {t.result.saveToDocuments}
@@ -57,9 +57,13 @@ export function ResultActions({ result, sourceCaseId, busy, onBusy }: { result: 
             {t.noblerai.send}
           </Button>
         ) : null}
+        <Button variant="outline" disabled={busy} onClick={onNew}>
+          <RotateCcw className="mr-2 h-4 w-4" aria-hidden />
+          {t.result.newRun}
+        </Button>
       </div>
-      <div className={cn('space-y-1 text-xs', mutedText)}>
-        {saveBlocked ? <p>{t.save.blocked[saveBlocked]}</p> : null}
+      <div className={cn('space-y-1 text-xs sm:text-center', mutedText)}>
+        {saveBlocked === 'size' ? <p>{t.save.blocked.size}</p> : null}
         {aiBlocked === null ? <p>{t.noblerai.hint}</p> : aiBlocked !== 'type' ? <p>{t.noblerai.blocked[aiBlocked]}</p> : null}
       </div>
       {failed ? (

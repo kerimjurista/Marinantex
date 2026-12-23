@@ -1,13 +1,12 @@
 "use client";
 
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { createClient } from "@/utils/supabase/client";
-import { Send, MessageCircle } from "lucide-react";
+import { Send } from "lucide-react";
 import toast from "react-hot-toast";
 import MuzakereItem from "./MuzakereItem";
-import { cn } from "@/utils/cn"; // Assuming you have a cn utility, or remove if not
 
-type CommentWithReactions = {
+export type CommentWithReactions = {
   id: string;
   content: string;
   created_at: string;
@@ -23,7 +22,7 @@ type CommentWithReactions = {
 interface MuzakereSectionProps {
   postId: string;
   postOwnerId: string;
-  currentUser: any;
+  currentUser: import('@supabase/supabase-js').User | null;
   isOpen: boolean; // Controlled by parent
 }
 
@@ -55,7 +54,10 @@ export default function MuzakereSection({
           profiles (full_name, avatar_url)
         `)
         .eq("post_id", postId)
-        .order("created_at", { ascending: false });
+        .order("created_at", { ascending: false })
+      .overrideTypes<Array<Pick<CommentWithReactions, "id" | "content" | "created_at" | "user_id"> & {
+        profiles: CommentWithReactions["user"]
+      }>, { merge: false }>();
 
       if (commentsError) {
         toast.error("Müzakereler yüklenemedi");
@@ -65,7 +67,7 @@ export default function MuzakereSection({
 
       // Fetch all reactions for these comments in one go
       const commentIds = commentsData.map(c => c.id);
-      let reactionsMap: Record<string, any[]> = {};
+      const reactionsMap: Record<string, { user_id: string; reaction_type: NonNullable<CommentWithReactions['my_reaction']> }[]> = {};
       
       if (commentIds.length > 0) {
         const { data: reactionsData } = await supabase
@@ -82,20 +84,20 @@ export default function MuzakereSection({
       }
 
       // Merge Data
-      const formattedComments: CommentWithReactions[] = commentsData.map((c: any) => {
+      const formattedComments: CommentWithReactions[] = commentsData.map((c) => {
         const cReactions = reactionsMap[c.id] || [];
         const myReaction = currentUser 
-          ? cReactions.find((r: any) => r.user_id === currentUser.id)?.reaction_type 
+          ? cReactions.find((r) => r.user_id === currentUser.id)?.reaction_type
           : null;
 
         return {
           ...c,
           user: c.profiles, // Flatten profile
           reactions: cReactions,
-          woow_count: cReactions.filter((r: any) => r.reaction_type === 'woow').length,
-          doow_count: cReactions.filter((r: any) => r.reaction_type === 'doow').length,
-          adil_count: cReactions.filter((r: any) => r.reaction_type === 'adil').length,
-          my_reaction: myReaction
+          woow_count: cReactions.filter((r) => r.reaction_type === 'woow').length,
+          doow_count: cReactions.filter((r) => r.reaction_type === 'doow').length,
+          adil_count: cReactions.filter((r) => r.reaction_type === 'adil').length,
+          my_reaction: myReaction ?? null
         };
       });
 
@@ -114,7 +116,7 @@ export default function MuzakereSection({
         schema: 'public', 
         table: 'comments', 
         filter: `post_id=eq.${postId}` 
-      }, (payload) => {
+      }, () => {
         // Handle incoming new comment (omitted for brevity, requires fetching profile)
       })
       .subscribe();
@@ -182,7 +184,7 @@ export default function MuzakereSection({
       // Replace temp ID with real ID
       setComments((prev) => prev.map(c => c.id === tempId ? { ...c, id: data.id } : c));
 
-    } catch (err) {
+    } catch {
       // Rollback
       toast.error("Yorum gönderilemedi.");
       setComments((prev) => prev.filter(c => c.id !== tempId));
@@ -232,7 +234,7 @@ export default function MuzakereSection({
             <MuzakereItem 
               key={comment.id} 
               comment={comment} 
-              currentUserId={currentUser?.id}
+              currentUserId={currentUser?.id ?? null}
             />
           ))}
         </div>

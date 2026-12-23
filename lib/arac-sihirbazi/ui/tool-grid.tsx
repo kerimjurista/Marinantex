@@ -9,50 +9,38 @@ import { cn } from '@/lib/utils';
 import { describeError } from '../hooks/errors';
 import { useDocumentLink } from '../hooks/use-document-source';
 import { messages } from '../messages';
-import { CATEGORY_ORDER, searchTools, TOOLS, type ToolDefinition } from '../registry';
-import { errorBox, focusRing, iconTile, infoBox, mutedText } from './styles';
+import { CATEGORY_ORDER, POPULAR_FIRST, searchTools, type ToolCategory, type ToolDefinition } from '../registry';
+import { categoryTone, errorBox, focusRing, infoBox, mutedText, onPrimary } from './styles';
 
 const t = messages.grid;
 
 const card =
-  'flex h-full items-start gap-3 rounded-[var(--radius-md)] border border-[var(--main-border,var(--border))] bg-[color-mix(in_srgb,var(--main-surface-3,var(--surface)),transparent_4%)] p-4 text-left shadow-[var(--shadow-elev-0)]';
+  'flex h-full flex-col gap-3 rounded-[var(--radius-md)] border border-[var(--main-border,var(--border))] bg-[var(--surface)] p-4 text-left sm:p-5';
 
 /** Belgeyle açılınca yalnızca PDF alan araçlar listelenir. */
-const PDF_TOOLS = TOOLS.filter((tool) => tool.accepts === 'pdf');
+const PDF_TOOLS = POPULAR_FIRST.filter((tool) => tool.accepts === 'pdf');
 
-/** Kategori yalnızca arama sonucunda yazar; normal görünümde başlık zaten söyler. */
-function ToolCard({ tool, query, showCategory = false }: { tool: ToolDefinition; query: string; showCategory?: boolean }) {
+function ToolCard({ tool, query }: { tool: ToolDefinition; query: string }) {
   const Icon = tool.icon;
   const body = (
     <>
-      <span className={cn(iconTile, 'h-10 w-10')}>
-        <Icon className="h-5 w-5" aria-hidden />
+      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-sm)]" style={categoryTone[tool.category]}>
+        <Icon className="h-6 w-6" aria-hidden />
       </span>
-      <span className="min-w-0 flex-1 space-y-1">
+      <span className="min-w-0 space-y-1">
         <span className="flex flex-wrap items-center gap-2">
           <span className="font-semibold text-[var(--main-text,var(--text))]">{tool.name}</span>
           {tool.status === 'soon' ? <Badge variant="muted">{t.soon}</Badge> : null}
         </span>
         <span className={cn('block text-sm', mutedText)}>{tool.description}</span>
-        {showCategory ? (
-          <Badge variant="outline" className="mt-1">
-            {t.categories[tool.category]}
-          </Badge>
-        ) : null}
       </span>
     </>
   );
-  if (tool.status !== 'active') {
-    return (
-      <div className={cn(card, 'opacity-60')}>
-        {body}
-      </div>
-    );
-  }
+  if (tool.status !== 'active') return <div className={cn(card, 'opacity-60')}>{body}</div>;
   return (
     <Link
       href={`/tools/arac-sihirbazi/${tool.slug}${query}` as Route}
-      className={cn(card, 'transition-[border-color,box-shadow] hover:border-[color-mix(in_srgb,var(--primary),var(--main-border,var(--border))_50%)] hover:shadow-[var(--shadow-elev-1)]', focusRing)}
+      className={cn(card, 'transition-[border-color,box-shadow] hover:border-[var(--primary)] hover:shadow-[var(--shadow-elev-1)]', focusRing)}
     >
       {body}
     </Link>
@@ -61,11 +49,16 @@ function ToolCard({ tool, query, showCategory = false }: { tool: ToolDefinition;
 
 export function ToolGrid() {
   const [query, setQuery] = useState('');
-  const inputId = useId();
+  const [category, setCategory] = useState<ToolCategory | null>(null);
   const statusId = useId();
   const link = useDocumentLink();
-  const results = useMemo(() => searchTools(query, link.query ? PDF_TOOLS : TOOLS), [query, link.query]);
+  const available = link.query ? PDF_TOOLS : POPULAR_FIRST;
   const searching = query.trim().length > 0;
+  const results = useMemo(
+    () => (query.trim() ? searchTools(query, available) : category ? available.filter((tool) => tool.category === category) : available),
+    [query, category, available],
+  );
+  const filters = [null, ...CATEGORY_ORDER.filter((item) => available.some((tool) => tool.category === item))];
 
   return (
     <div className="space-y-6">
@@ -74,63 +67,70 @@ export function ToolGrid() {
           {describeError({ code: 'DOC_BAD_LINK' })}
         </p>
       ) : link.query ? (
-        <p className={infoBox}>{t.fromDocument}</p>
+        <p className={cn(infoBox, 'text-center')}>{t.fromDocument}</p>
       ) : null}
-      <div className="max-w-xl space-y-1">
-        <label htmlFor={inputId} className="text-sm font-medium">
-          {t.searchLabel}
-        </label>
+      <div className="mx-auto max-w-md">
         <div className="relative">
-          <Search className={cn('pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2', mutedText)} aria-hidden />
+          <Search className={cn('pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2', mutedText)} aria-hidden />
           <input
-            id={inputId}
             type="search"
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => {
+              // Arama bütün araçlarda yapılır; seçili tür sonucu gizlemesin.
+              setQuery(event.target.value);
+              setCategory(null);
+            }}
             placeholder={t.searchPlaceholder}
+            aria-label={t.searchLabel}
             aria-describedby={statusId}
             className={cn(
-              'min-h-[44px] w-full rounded-[var(--radius-sm)] border border-[var(--main-border,var(--border))] bg-[var(--main-surface-3,var(--surface))] py-2 pl-9 pr-3 text-sm',
+              'min-h-[48px] w-full !rounded-full border border-[var(--main-border,var(--border))] bg-[var(--surface)] py-2 !pl-11 pr-4 text-sm',
               focusRing,
             )}
           />
         </div>
-        <p id={statusId} className={cn('text-xs', mutedText)} aria-live="polite">
+        <p id={statusId} className="sr-only" aria-live="polite">
           {searching ? t.resultCount(results.length) : ''}
         </p>
       </div>
 
-      {searching ? (
-        results.length === 0 ? (
-          <p className={mutedText}>{t.empty}</p>
-        ) : (
-          <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {results.map((tool) => (
-              <li key={tool.slug}>
-                <ToolCard tool={tool} query={link.query} showCategory />
-              </li>
-            ))}
-          </ul>
-        )
-      ) : (
-        CATEGORY_ORDER.map((category) => {
-          const tools = results.filter((tool) => tool.category === category);
-          if (tools.length === 0) return null;
+      {/* Telefonda tek satırda yana kayar; geniş ekranda ortalanır. */}
+      <div role="group" aria-label={t.filterLabel} className="-mx-1 flex gap-2 overflow-x-auto px-1 py-1 md:flex-wrap md:justify-center md:overflow-visible">
+        {filters.map((item) => {
+          const active = !searching && item === category;
           return (
-            <section key={category} aria-labelledby={`kategori-${category}`} className="space-y-3">
-              <h2 id={`kategori-${category}`} className="text-base font-semibold">
-                {t.categories[category]}
-              </h2>
-              <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                {tools.map((tool) => (
-                  <li key={tool.slug}>
-                    <ToolCard tool={tool} query={link.query} />
-                  </li>
-                ))}
-              </ul>
-            </section>
+            <button
+              key={item ?? 'hepsi'}
+              type="button"
+              aria-pressed={active}
+              onClick={() => {
+                setCategory(item);
+                setQuery('');
+              }}
+              className={cn(
+                'min-h-[44px] shrink-0 whitespace-nowrap !rounded-full border px-4 text-sm font-medium transition-colors',
+                active
+                  ? cn('border-[var(--primary)] bg-[var(--primary)]', onPrimary)
+                  : 'border-[var(--main-border,var(--border))] bg-[var(--surface)] text-[var(--main-text,var(--text))] hover:border-[var(--primary)]',
+                focusRing,
+              )}
+            >
+              {item ? t.categories[item] : t.all}
+            </button>
           );
-        })
+        })}
+      </div>
+
+      {results.length === 0 ? (
+        <p className={cn('text-center', mutedText)}>{t.empty}</p>
+      ) : (
+        <ul className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-4">
+          {results.map((tool) => (
+            <li key={tool.slug}>
+              <ToolCard tool={tool} query={link.query} />
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );

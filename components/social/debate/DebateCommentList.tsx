@@ -9,7 +9,7 @@ import { Comment } from "@/app/actions/debate/types";
 import PersuasionButton from "./PersuasionButton"; // Senin yaptığın alkış butonu
 
 // --- TEKİL YORUM KARTI (Uzun metinleri gizleme özelliği ile) ---
-const CommentItem = ({ comment, debateId, userVote, userId }: { comment: Comment, debateId: string, userVote: any, userId: string }) => {
+const CommentItem = ({ comment, debateId, userVote }: { comment: Comment, debateId: string, userVote: 'A' | 'B' | null, userId: string }) => {
     const [isExpanded, setIsExpanded] = useState(false);
     
     // Metin uzunluk kontrolü (Basit bir karakter limiti kontrolü)

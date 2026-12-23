@@ -46,7 +46,7 @@ export function PortalSessionManager() {
     },
   });
 
-  const sessions = sessionsQuery.data?.items ?? [];
+  const sessions = useMemo(() => sessionsQuery.data?.items ?? [], [sessionsQuery.data?.items]);
   const storageMode = sessionsQuery.data?.storageMode ?? 'persistent';
   const statelessMode = storageMode === 'stateless';
   const activeCount = useMemo(() => sessions.filter((item) => !item.revokedAt).length, [sessions]);

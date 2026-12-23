@@ -1,4 +1,5 @@
 'use client';
+import { PART_BYTES } from '@/lib/dashboard/document-parts';
 import {WorkspaceDialog} from '@/components/ui/workspace-dialog';
 import {ConfirmDialog} from '@/components/ui/confirm-dialog';
 import {threadTitle} from '@/lib/hukuk-ai/guard';
@@ -59,7 +60,6 @@ import {
   sanitize,
   privacyRanges,
   sensitive,
-  warning,
   type Turn,
   type Thread,
 } from '@/lib/hukuk-ai/context';
@@ -99,7 +99,7 @@ async function request(body: object, endpoint = url) {
   if (!response.ok || !data) throw Error(data?.error || 'Sohbet alınamadı. Oturumunuzu kontrol edin.');
   return data;
 }
-type Doc = { id: string; name: string };
+type Doc = { id: string; name: string; pdf?: boolean };
 const groups = ['Sabitlenenler', 'Bugün', 'Dün', 'Son 7 gün', 'Son 30 gün', 'Daha eski'];
 const dayFormat = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Istanbul' });
 function group(t: Thread, today: number) {
@@ -308,6 +308,8 @@ export function Workspace({
       else setNote('Sihirbazı açmak için yeni sekmelere izin verin.');
     }catch{setNote('Metin aktarılamadı. Tarayıcı depolamasını kontrol edin.')}
   }
+  const changeRef = useRef(change);
+  useEffect(() => { changeRef.current = change; });
   function openInEditor(t: Turn) {
     try {
       if (!openWithDocument('/tools/udf', t.question.slice(0, 80), t.answer)) setNote('UDF Editörü’nü açmak için yeni sekmelere izin verin.');
@@ -320,7 +322,7 @@ export function Workspace({
     if(!pendingChange)return;
     const timer=setTimeout(()=>{
       setPendingChange(null);
-      void change(pendingChange.t,pendingChange.op,true);
+      void changeRef.current(pendingChange.t,pendingChange.op,true);
     },6500);
     return ()=>clearTimeout(timer);
   },[pendingChange]);
@@ -512,6 +514,20 @@ export function Workspace({
       error(e);
     }
   }
+  async function downloadPdf() {
+    try {
+      const result = await fetch(url, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({action:'pdf', thread, docId}),
+      });
+      if (!result.ok || result.headers.get('content-type') !== 'application/pdf') throw Error();
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(await result.blob());
+      link.download = 'Belge.pdf';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    } catch { setNote('PDF indirilemedi. Lütfen tekrar deneyin.'); }
+  }
   async function attach(f?: File, name = f?.name) {
     if (!f || !name || locked || unavailable || pending || picking) return;
     setReading(true);
@@ -519,7 +535,12 @@ export function Workspace({
     try {
       const { extractRaw, unreadableReason } = await import('@/lib/hukuk-ai/files');
       try {
-        setPending({ name, masked: maskText(await extractRaw(f), vault), origin: { name } });
+        setPending({
+          name,
+          masked: maskText(await extractRaw(f), vault),
+          origin: { name },
+          original: !visitor && /\.pdf$/i.test(f.name) ? f : undefined,
+        });
         setNote('');
       } catch (e) {
         setNote(unreadableReason(e));
@@ -557,7 +578,7 @@ export function Workspace({
   }
   function approve({ text, vault: next }: Masked) {
     if (!pending) return;
-    setFile({ name: pending.name, origin: pending.origin, content: text });
+    setFile({ name: pending.name, origin: pending.origin, content: text, original: pending.original, keep: pending.keep });
     setVault(next);
     setDocId('');
     setPending(null);
@@ -617,7 +638,7 @@ export function Workspace({
       error(e);
     }
   }
-  const reviewFile = (f: ChosenDocument) => setPending({ name: f.name, origin: f.origin, masked: { text: f.content, vault, suspects: maskText(f.content, vault).suspects } });
+  const reviewFile = (f: ChosenDocument) => setPending({ name: f.name, origin: f.origin, original: f.original, keep: f.keep, masked: { text: f.content, vault, suspects: maskText(f.content, vault).suspects } });
   /** approved: önizlemede onaylanan veya daha önce gönderilen soru; sunucunun reddedeceği içerik yine geçmez. */
   async function send(raw = draft, work = mode, approved = false) {
     if (locked || active.current || unavailable || joined) return;
@@ -701,7 +722,8 @@ export function Workspace({
           mode: work,
           anonymous: checked,
           backup,
-          document: file ? { name: anonymousName(file.name), content: file.content } : undefined,
+          document: file ? { name: anonymousName(file.name), content: file.content,
+            originalPdfBytes: !visitor && file.keep ? file.original?.size : undefined } : undefined,
           docId: (!file && docId) || undefined,
         }),
       });
@@ -729,8 +751,31 @@ export function Workspace({
             final = true;
             setThread(d.thread);
             patch({ state: d.state, sources: d.sources });
-            if (file && !visitor) {
-              setDocs((old) => [{ id, name: anonymousName(file.name) }, ...old]);
+            if (file && !visitor && d.attachmentFailed) {
+              setNote('Yanıt kaydedildi ancak PDF ve metni kaydedilemedi. Belgeyi tekrar ekleyebilirsiniz.');
+              setFile(undefined);
+            } else if (file && !visitor) {
+              let pdf = false;
+              if (file.keep && file.original) {
+                setNote('Orijinal PDF kaydediliyor…');
+                try {
+                  const original = file.original;
+                  for (let offset = 0; offset < original.size; offset += PART_BYTES) {
+                    const query = new URLSearchParams({ thread: d.thread, docId: id, part: String(offset / PART_BYTES) });
+                    const response = await fetch(url + '?' + query, {
+                      method: 'PUT', headers: { 'x-document-owner': owner }, signal: ctrl.signal,
+                      body: original.slice(offset, offset + PART_BYTES, 'application/octet-stream'),
+                    });
+                    if (!response.ok) throw Error();
+                    pdf = (await response.json()).complete === true;
+                  }
+                  if (!pdf) throw Error();
+                  setNote('Orijinal PDF sohbetinize kaydedildi.');
+                } catch {
+                  setNote('Yanıt ve belge metni kaydedildi. Orijinal PDF kaydı doğrulanamadı.');
+                }
+              }
+              setDocs((old) => [{ id, name: anonymousName(file.name), pdf }, ...old]);
               setDocId(id);
               setFile(undefined);
             }
@@ -1311,6 +1356,9 @@ export function Workspace({
                     {source?.caseTitle && <> · {[source.caseCode, source.caseTitle].filter(Boolean).join(' · ')}</>}
                   </span>
                   {file && <button type="button" disabled={locked} onClick={() => reviewFile(file)}>Metni gör</button>}
+                  {!file && !visitor && docs.some((d) => d.id === docId && d.pdf) && (
+                    <button type="button" disabled={locked} onClick={() => void downloadPdf()}>Orijinal PDF’yi indir</button>
+                  )}
                   <button
                     type="button"
                     disabled={locked}
@@ -1323,6 +1371,13 @@ export function Workspace({
                     Kaldır<span className="sr-only">: seçili belge</span>
                   </button>
                 </div>
+                {file?.original && (
+                  <label className="flex items-start gap-2 text-xs leading-5">
+                    <input type="checkbox" className="mt-1" checked={!!file.keep} disabled={locked}
+                      onChange={(e) => setFile({ ...file, keep: e.target.checked })} />
+                    Orijinal PDF’yi de Appwrite’ta (Frankfurt) sakla. Maskeleme yalnızca metne uygulanır.
+                  </label>
+                )}
                 <div className="hai-tasks" role="group" aria-label="Belgeyle yapılacak işlemler">
                   {documentTasks.map((task) => (
                     <button key={task.id} type="button" disabled={locked || unavailable || joined} onClick={() => void send(task.question, task.mode)}>

@@ -22,7 +22,7 @@ export default async function InboxPage() {
         </div>
       ) : (
         <div className="space-y-2">
-          {conversations.map((conv: any) => {
+          {conversations.map((conv) => {
             // Basit okunmamış mesaj kontrolü
             const isUnread = new Date(conv.updated_at) > new Date(conv.last_read_at);
 

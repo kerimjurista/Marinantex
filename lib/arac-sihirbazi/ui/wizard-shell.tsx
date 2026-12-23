@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import type { Route } from 'next';
-import { ArrowLeft, Check } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
@@ -20,7 +20,7 @@ import { PrivacyNote } from './privacy-note';
 import { ProcessStep } from './process-step';
 import { ResultStep } from './result-step';
 import { SelectStep } from './select-step';
-import { errorBox, focusRing, iconTile, infoBox, mutedText, onPrimary, panel } from './styles';
+import { errorBox, focusRing, infoBox, mutedText, panel } from './styles';
 
 const t = messages.wizard;
 
@@ -29,36 +29,6 @@ function stepIndex(step: WizardStep): number {
   if (step === 'configuring') return 1;
   if (step === 'processing') return 2;
   return 3;
-}
-
-function Stepper({ current }: { current: number }) {
-  return (
-    <ol aria-label={t.stepsLabel} className="grid grid-cols-4 gap-1 sm:gap-2">
-      {t.steps.map((name, index) => {
-        const done = index < current;
-        const active = index === current;
-        return (
-          <li key={name} aria-current={active ? 'step' : undefined} className="flex min-w-0 flex-col items-center gap-1 text-center sm:flex-row sm:gap-2 sm:text-left">
-            <span
-              className={cn(
-                'flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-xs font-semibold',
-                active && 'border-[var(--primary)] bg-[var(--primary)]', active && onPrimary,
-                done && 'border-[var(--primary)] text-[var(--primary)]',
-                !active && !done && 'border-[var(--main-border,var(--border))]',
-              )}
-              aria-hidden
-            >
-              {done ? <Check className="h-4 w-4" /> : index + 1}
-            </span>
-            <span className={cn('truncate text-xs sm:text-sm', active ? 'font-semibold' : mutedText)}>
-              {name}
-              {done ? <span className="sr-only"> {t.stepDone}</span> : null}
-            </span>
-          </li>
-        );
-      })}
-    </ol>
-  );
 }
 
 export function WizardShell<O>({ definition, tool }: { definition: ToolDefinition; tool: ToolModule<O> }) {
@@ -80,7 +50,6 @@ export function WizardShell<O>({ definition, tool }: { definition: ToolDefinitio
   const lastMilestone = useRef(-1);
   const [announcement, setAnnouncement] = useState('');
   const issueId = useId();
-  const Icon = definition.icon;
   const Options = tool.Options;
 
   // Adım değişince kart ekranın üstüne gelir, odak yeni adımın başlığına gider (klavye ve ekran okuyucu kullanıcıları için).
@@ -113,9 +82,13 @@ export function WizardShell<O>({ definition, tool }: { definition: ToolDefinitio
     (files: File[]) => {
       if (files.length === 0) return;
       setAnnouncement(t.select.added(files.length));
-      void wizard.addFiles(files);
+      void (async () => {
+        await wizard.addFiles(files);
+        // Tek dosyalık araçta seçecek başka bir şey yoktur; dosya kullanılabiliyorsa ayarlar açılır.
+        if (!definition.multiple) wizard.configure();
+      })();
     },
-    [wizard],
+    [wizard, definition.multiple],
   );
 
   const handles = useMemo(() => new Map(state.files.map((file) => [file.id, file.file])), [state.files]);
@@ -128,29 +101,27 @@ export function WizardShell<O>({ definition, tool }: { definition: ToolDefinitio
   const canRepeat = state.step === 'error' && isTemporary(state.error) && tool.validate(state.options, ready) === null;
   const heading = incoming.state.status === 'failed' ? t.source.heading : state.step === 'error' ? t.error.heading : t.stepStatus(current + 1, t.steps.length, t.steps[current]);
 
+  const selecting = !waiting && (state.step === 'idle' || state.step === 'selecting');
+  // Dosya seçilmeden önce sayfada yalnızca başlık ve seçim alanı durur; çerçeve sonra gelir.
+  const empty = selecting && state.files.length === 0;
+  const failed = incoming.state.status === 'failed' || state.step === 'error';
+
   return (
     // Koyu temada ana renk açık mavidir; üstündeki beyaz yazı okunmaz, yüzey rengi okunur.
     <div className="space-y-5 [&_.text-white:not(:disabled)]:!text-[var(--surface)]">
-      <div className="space-y-3">
+      <div>
         <Link href={`/tools/arac-sihirbazi${link.query}` as Route} className={cn('inline-flex min-h-[44px] items-center gap-1 text-sm underline-offset-2 hover:underline', mutedText, focusRing)}>
           <ArrowLeft className="h-4 w-4" aria-hidden />
           {t.back}
         </Link>
-        <div className="flex items-start gap-3">
-          <span className={cn(iconTile, 'h-11 w-11')}>
-            <Icon className="h-6 w-6" aria-hidden />
-          </span>
-          <div className="min-w-0">
-            <h1 className="text-xl font-semibold tracking-[-0.01em] sm:text-2xl">{definition.name}</h1>
-            <p className={cn('text-sm', mutedText)}>{definition.description}</p>
-          </div>
+        <div className="space-y-2 text-center">
+          <h1 className="text-2xl font-semibold tracking-[-0.02em] sm:text-4xl">{definition.name}</h1>
+          <p className={cn('text-base', mutedText)}>{definition.description}</p>
         </div>
       </div>
 
-      <Stepper current={current} />
-
-      <section ref={sectionRef} data-wizard-card className={cn(panel, 'scroll-mt-20')} aria-labelledby={`${issueId}-adim`}>
-        <h2 id={`${issueId}-adim`} ref={headingRef} tabIndex={-1} className="mb-4 text-base font-semibold focus:outline-none">
+      <section ref={sectionRef} data-wizard-card className={cn('scroll-mt-20', !empty && panel, state.step !== 'configuring' && 'mx-auto max-w-3xl')} aria-labelledby={`${issueId}-adim`}>
+        <h2 id={`${issueId}-adim`} ref={headingRef} tabIndex={-1} className={failed ? 'mb-4 text-lg font-semibold focus:outline-none' : 'sr-only'}>
           {heading}
         </h2>
 
@@ -178,7 +149,7 @@ export function WizardShell<O>({ definition, tool }: { definition: ToolDefinitio
           </div>
         ) : null}
 
-        {!waiting && (state.step === 'idle' || state.step === 'selecting') ? (
+        {selecting ? (
           <SelectStep
             definition={definition}
             device={device}

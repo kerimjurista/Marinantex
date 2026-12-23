@@ -2,7 +2,7 @@
 import Link from 'next/link';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BrainCircuit,  
   Paperclip,
@@ -14,7 +14,6 @@ import {
   Menu,
   Plus,
   AlertTriangle,
-  Info,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -304,16 +303,6 @@ const CHAT_MODE_LABELS: Record<ChatMode, string> = {
   [ChatMode.DOCUMENT_ANALYSIS]: 'Belgeli Mod',
 };
 
-const RESPONSE_TYPE_LABELS: Record<ResponseType, { label: string; color: string }> = {
-  [ResponseType.LEGAL_GROUNDED]: {
-    label: 'Kaynaklı Hukuki Yanıt',
-    color: 'bg-emerald-100 text-emerald-800',
-  },
-  [ResponseType.SOCIAL_UNGROUNDED]: {
-    label: 'Sosyal / Kaynaksız Yanıt',
-    color: 'bg-slate-100 text-slate-600',
-  },
-};
 
 const CITATION_STRENGTH_COLOR: Record<string, string> = {
   Yuksek: 'text-green-700',
@@ -412,11 +401,11 @@ export function SeneceaChat() {
   const [leftPaneOpen, setLeftPaneOpen] = useState(currentUiPhase === 1 ? false : true);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('sources');
   const [inspectorOpen, setInspectorOpen] = useState(false);
-  const [hasSentFirstQuery, setHasSentFirstQuery] = useState(false);
+  const [, setHasSentFirstQuery] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [result, setResult] = useState<RagResponse | null>(null);
   const [error, setError] = useState<RagUiError | null>(null);
-  const [expandedSources, setExpandedSources] = useState(false);
+  const [, setExpandedSources] = useState(false);
   const [splitViewOpen, setSplitViewOpen] = useState(false);
   const [activeSourceIndex, setActiveSourceIndex] = useState<number | null>(null);
   const [threadId, setThreadId] = useState<string | null>(null);
@@ -441,7 +430,7 @@ export function SeneceaChat() {
   const [showResearchProgress, setShowResearchProgress] = useState(false);
   const [saveCaseId, setSaveCaseId] = useState('');
   const [newCaseTitle, setNewCaseTitle] = useState('');
-  const [clientDraftTitle, setClientDraftTitle] = useState('');
+  const [clientDraftTitle] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState<string | null>(null);
@@ -464,7 +453,7 @@ export function SeneceaChat() {
   const [isEditingUserMessage, setIsEditingUserMessage] = useState(false);
   const [editingUserQuery, setEditingUserQuery] = useState('');
   const [featureFlags, setFeatureFlags] = useState<RagFeatureFlagsV1>(DEFAULT_FEATURE_FLAGS);
-  const [flagsLoading, setFlagsLoading] = useState(true);
+  const [, setFlagsLoading] = useState(true);
   const uploadInputRef = useRef<HTMLInputElement>(null);
   const composerTextareaRef = useRef<HTMLTextAreaElement>(null);
   const inlineEditTextareaRef = useRef<HTMLTextAreaElement>(null);
@@ -749,6 +738,28 @@ export function SeneceaChat() {
     setThreadId(persistedThreadId);
   }, [threadId]);
 
+  const loadThreadList = useCallback(async (): Promise<void> => {
+    if (!saveHistoryEnabled) {
+      setThreadList([]);
+      return;
+    }
+    setThreadsLoading(true);
+    setThreadsError(null);
+    try {
+      const response = await fetch('/api/senecea/threads?limit=30', { method: 'GET' });
+      const payload = (await response.json()) as { items?: ThreadListItem[]; error?: string };
+      if (!response.ok) {
+        setThreadsError(payload.error ?? 'Sohbet listesi yuklenemedi.');
+        return;
+      }
+      setThreadList(Array.isArray(payload.items) ? payload.items : []);
+    } catch {
+      setThreadsError('Sohbet listesi servisine ulasilamadi.');
+    } finally {
+      setThreadsLoading(false);
+    }
+  }, [saveHistoryEnabled]);
+
   useEffect(() => {
     if (!saveHistoryEnabled) {
       setThreadList([]);
@@ -756,7 +767,7 @@ export function SeneceaChat() {
       return;
     }
     void loadThreadList();
-  }, [saveHistoryEnabled]);
+  }, [saveHistoryEnabled, loadThreadList]);
 
   useEffect(() => {
     return () => {
@@ -1123,28 +1134,6 @@ export function SeneceaChat() {
       return true;
     } catch {
       return false;
-    }
-  }
-
-  async function loadThreadList(): Promise<void> {
-    if (!saveHistoryEnabled) {
-      setThreadList([]);
-      return;
-    }
-    setThreadsLoading(true);
-    setThreadsError(null);
-    try {
-      const response = await fetch('/api/senecea/threads?limit=30', { method: 'GET' });
-      const payload = (await response.json()) as { items?: ThreadListItem[]; error?: string };
-      if (!response.ok) {
-        setThreadsError(payload.error ?? 'Sohbet listesi yuklenemedi.');
-        return;
-      }
-      setThreadList(Array.isArray(payload.items) ? payload.items : []);
-    } catch {
-      setThreadsError('Sohbet listesi servisine ulasilamadi.');
-    } finally {
-      setThreadsLoading(false);
     }
   }
 

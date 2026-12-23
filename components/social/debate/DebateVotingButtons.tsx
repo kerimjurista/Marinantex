@@ -1,6 +1,5 @@
 'use client';
 
-import { useState } from "react";
 import { cn } from "@/utils/cn";
 import { Loader2 } from "lucide-react";
 import { motion } from "framer-motion"; // Animasyon için (yoksa npm install framer-motion)
