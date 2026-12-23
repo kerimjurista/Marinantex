@@ -116,7 +116,7 @@ Büyüme eğilimi yok; araçlardan çıkınca süreç 174–220 MB'a indi, serbe
 | Excel → PDF | Masraf tablosu (₺, tarih, yüzde, birleşik başlık, gizli sayfa), geniş sayfa, 10.000 satır (Node, 9,5 sn) | ✓ |
 | UDF → PDF | UYAP yapısında örnek ve UDF editörünün yazdığı 11 dosya | ✓ |
 | PDF → Word | Dilekçe, bilirkişi raporu, taranmış belge (OCR), 300 sayfa | ✓ macOS'un kendi dönüştürücüsü açtı; Microsoft Word'de denenmedi |
-| PDF → UDF | Aynı belgeler | ✓ UDF editörünün okuyucusu ve doğrulayıcısı kabul etti; UYAP Doküman Editörü'nde denenmedi |
+| PDF → UDF | Aynı belgeler | ✓ UDF editörünün okuyucusu ve doğrulayıcısı kabul etti. UYAP Doküman Editörü 5.4.21'de açıldı; madde numarasından sonraki sekme orada görülen farka göre düzeltildi |
 | PDF → Excel | Çizgili, çizgisiz ve sayfaya bölünmüş tablolar | ✓ Microsoft Excel'de denenmedi |
 
 Yanlış tür, bozuk, parolalı, imzalı ve taranmış dosyalar açık mesaj verir. 375 px'te taşma, dört temada düşük kontrast yok.

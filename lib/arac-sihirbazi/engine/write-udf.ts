@@ -62,7 +62,10 @@ class UdfWriter {
     // Hanging, ilk satır dışındaki satırların girintisidir.
     const hanging = first ? Math.max(0, -paragraph.firstLine) : 0;
     const left = Math.max(0, paragraph.left - hanging);
-    const tabs = paragraph.tabs.filter((tab) => tab.position > 0).sort((a, b) => a.position - b.position);
+    // Word asılı girintiyi kendiliğinden sekme durağı sayar, UYAP saymaz: madde numarasından sonraki durak yazılır.
+    // UYAP durakları LeftIndent'ten sayar (programın 5.4.21 sürümünde ölçüldü).
+    const hang = hanging > 0 && paragraph.inlines.some((inline) => inline.kind === 'tab') && !paragraph.tabs.some((tab) => Math.abs(tab.position - paragraph.left) < 1);
+    const tabs = [...paragraph.tabs, ...(hang ? [{ position: paragraph.left, align: 'left' as const, leader: null }] : [])].map((tab) => ({ ...tab, position: tab.position - left })).filter((tab) => tab.position > 0).sort((a, b) => a.position - b.position);
     return [
       `Alignment="${ALIGNMENTS[paragraph.align]}"`,
       left > 0 ? `LeftIndent="${format(left)}"` : '',
