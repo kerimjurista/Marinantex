@@ -10,6 +10,11 @@ const nextDistDir = process.env.NEXT_DIST_DIR?.trim();
 
 const nextConfig: NextConfig = {
   typedRoutes: true,
+  // Araç Sihirbazı bayrağı her derlemede sabit olarak gömülür. Tanımsızsa "false" olur; böylece
+  // kapalıyken menü öğesi ve ikonu ölü kod olarak atılır, diğer sayfaların JS'i büyümez.
+  env: {
+    NEXT_PUBLIC_FEATURE_ARAC_SIHIRBAZI: process.env.NEXT_PUBLIC_FEATURE_ARAC_SIHIRBAZI === 'true' ? 'true' : 'false',
+  },
   poweredByHeader: false,
   compress: true,
   async redirects() {
@@ -29,7 +34,7 @@ const nextConfig: NextConfig = {
           { key: 'Permissions-Policy', value: 'camera=(), geolocation=(), payment=()' },
           {
             key: 'Content-Security-Policy',
-            value: "object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
+            value: "object-src 'none'; base-uri 'self'; frame-ancestors 'none'; worker-src 'self' blob:",
           },
         ],
       },

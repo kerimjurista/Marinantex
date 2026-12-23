@@ -294,10 +294,10 @@ export function OfficeFeedPanel({ activeRole }: OfficeFeedPanelProps) {
               placeholder="Başlık (opsiyonel)"
             />
 
-            <Input aria-label="Case ID"
+            <Input aria-label="Dosya (isteğe bağlı)"
               value={postCaseId}
               onChange={(event) => setPostCaseId(event.target.value)}
-              placeholder="Case ID (opsiyonel)"
+              placeholder="Dosya (isteğe bağlı)"
             />
           </div>
 

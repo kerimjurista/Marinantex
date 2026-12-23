@@ -1,4 +1,5 @@
-import { sanitizeCitations, directions } from './guard';
+import { sanitizeCitations, directions, unverified } from './guard';
+import { lawNote } from '@/lib/mevzuat/cite';
 export const sections = ['Hukuki değerlendirme','Önemli tarihler','Riskler','Eksik bilgiler','Mevzuat','İçtihat'];
 export const reviewSchema={
   type:'OBJECT', required:sections,
@@ -55,8 +56,15 @@ export function readReview(text:string){
 }
 
 // Never put a raw question or a document fragment into a URL.
-export function caseSearchUrl(question:string){
- const q=question.toLocaleLowerCase('tr-TR');
- const topic=['iki haklı ihtar','kira artışı','kira tespiti','işe iade','kıdem tazminatı','kira','tahliye','boşanma','nafaka','zamanaşımı','tazminat','miras','sözleşme'].find(t=>q.includes(t));
+// Adrese yalnız bu listedeki sabit konu adı yazılır; kişi adı, maske etiketi veya dosya numarası geçemez.
+const caseTopics=['iki haklı ihtar','tahliye taahhüdü','kira artışı','kira tespiti','itirazın iptali','işe iade','kıdem tazminatı','fazla çalışma','haklı neden','idari para cezası','ihtiyati tedbir','ihtiyati haciz','kira','tahliye','boşanma','nafaka','zamanaşımı','tazminat','miras','sözleşme'];
+export function caseSearchUrl(question:string,answer=''){
+ const topic=[question,answer].map(text=>text.toLocaleLowerCase('tr-TR')).map(text=>caseTopics.find(t=>text.includes(t))).find(Boolean);
  return '/tools/kaynak-ictihat-arama?tab=ictihat'+(topic?'&q='+encodeURIComponent(topic):'');
+}
+/** Yanıt yargı kararına dayanıyor veya hâkimin takdirine bağlıysa arama bağlantısı gösterilir. */
+export function needsCases(turn:{question:string;answer:string;mode:string}){
+ if(turn.answer.includes(lawNote))return false;
+ if(turn.mode==='İçtihat araştır'||readReview(turn.answer)[5]||turn.answer.includes(unverified))return true;
+ return /yargıtay|danıştay|anayasa mahkemesi|içtih[aâ]t|içtihad|emsal karar|yerleşik (?:uygulama|karar)|genel kurulu|hakkaniyet|takdir yetkisi|hâkimin takdir|somut olayın özellik/u.test((turn.question+' '+turn.answer).toLocaleLowerCase('tr-TR'));
 }
