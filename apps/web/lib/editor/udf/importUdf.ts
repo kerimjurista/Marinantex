@@ -12,6 +12,7 @@ import type {
   ParagraphNode,
   TableCellNode,
   TableNode,
+  UdfListItem,
   TableRowNode,
 } from "./types";
 import { EMPTY_PARAGRAPH_PLACEHOLDER } from "./xmlBuilder";
@@ -305,6 +306,16 @@ function paragraphToTiptapNode(paragraph: ParagraphNode): JSONContent {
       content.push({ type: "hardBreak" });
       return;
     }
+    if (inline.kind === "image") {
+      content.push({
+        type: "inlineImage",
+        attrs: {
+          src: `data:${inline.mime};base64,${inline.base64}`,
+          ...(inline.widthPt && inline.heightPt ? { widthPt: inline.widthPt, heightPt: inline.heightPt } : {}),
+        },
+      });
+      return;
+    }
     if (inline.kind === "tab") {
       const marks = marksFromStyle(inline.style);
       content.push({
@@ -326,6 +337,7 @@ function paragraphToTiptapNode(paragraph: ParagraphNode): JSONContent {
   const layout = {
     textAlign: paragraph.alignment !== "left" ? paragraph.alignment : undefined,
     marginLeft: px(paragraph.indentLeft),
+    marginRight: px(paragraph.indentRight),
     textIndent: px(paragraph.firstLineIndent),
     tabStops: paragraph.tabStops,
     marginTop: px(paragraph.spaceBefore),
@@ -345,12 +357,13 @@ function paragraphToTiptapNode(paragraph: ParagraphNode): JSONContent {
 /** Art arda gelen liste paragraflarını editörün gerçek listelerine toplar. */
 function paragraphsToTiptapNodes(paragraphs: ParagraphNode[]): JSONContent[] {
   const nodes: JSONContent[] = [];
-  let previous: ParagraphNode["list"];
+  /** Açık listeler, dıştan içe. */
+  let open: Array<{ node: JSONContent; list: UdfListItem; level: number }> = [];
   for (const paragraph of paragraphs) {
     const { list } = paragraph;
     if (!list) {
       nodes.push(paragraphToTiptapNode(paragraph));
-      previous = undefined;
+      open = [];
       continue;
     }
     // Girinti ve im listenin kendisinden gelir; paragrafa ikinci kez yazılmaz.
@@ -363,26 +376,35 @@ function paragraphsToTiptapNodes(paragraphs: ParagraphNode[]): JSONContent[] {
       tabStops: undefined,
     });
     const item: JSONContent = { type: "listItem", content: [content] };
-    const continues =
-      previous?.kind === list.kind &&
-      previous.attrs.NumberType === list.attrs.NumberType &&
-      (list.kind === "bullet" || list.value === previous.value + 1);
-    previous = list;
-    const current = nodes[nodes.length - 1];
-    if (continues && current?.content) {
-      current.content.push(item);
-      continue;
+    const level = list.level ?? 1;
+    open = open.filter((entry) => entry.level <= level);
+    const current = open[open.length - 1];
+    if (current?.level === level) {
+      const { list: previous } = current;
+      const continues =
+        previous.kind === list.kind &&
+        previous.attrs.NumberType === list.attrs.NumberType &&
+        (list.kind === "bullet" || list.value === previous.value + 1);
+      if (continues) {
+        current.node.content?.push(item);
+        current.list = list;
+        continue;
+      }
+      open.pop();
     }
     const udfList = JSON.stringify(list.attrs);
-    nodes.push(
+    const node: JSONContent =
       list.kind === "bullet"
         ? { type: "bulletList", attrs: { udfList }, content: [item] }
         : {
             type: "orderedList",
             attrs: { start: list.value, listStyleType: numberTypeStyle(list.attrs.NumberType), udfList },
             content: [item],
-          },
-    );
+          };
+    // Alt liste, üst listenin son maddesinin içine girer.
+    const parent = open[open.length - 1]?.node.content;
+    (parent?.[parent.length - 1]?.content ?? nodes).push(node);
+    open.push({ node, list, level });
   }
   return nodes;
 }
@@ -399,6 +421,7 @@ function tableToTiptapNode(table: TableNode): JSONContent {
       let column = 0;
       return {
         type: "tableRow",
+        ...(row.height ? { attrs: { height: row.height } } : {}),
         content: row.cells.map((cell) => {
           while (free[column] === false) column += 1;
           const widths = table.columnWidths?.slice(column, column + cell.colSpan);
@@ -407,6 +430,9 @@ function tableToTiptapNode(table: TableNode): JSONContent {
             ...(cell.colSpan > 1 ? { colspan: cell.colSpan } : {}),
             ...(cell.rowSpan > 1 ? { rowspan: cell.rowSpan } : {}),
             ...(widths?.length === cell.colSpan ? { colwidth: widths } : {}),
+            ...(cell.background ? { background: cell.background } : {}),
+            ...(cell.verticalAlign ? { verticalAlign: cell.verticalAlign } : {}),
+            ...(cell.edges === undefined ? {} : { edges: cell.edges }),
           };
           return {
             type: "tableCell",
@@ -459,6 +485,7 @@ export function docModelToEditorJson(docModel: DocModel): JSONContent {
     showPageNumbers: page.showPageNumbers,
     pageOrientation: page.orientation,
     pageMarginPreset: page.marginPreset,
+    ...(page.margins ? { pageMargins: page.margins } : {}),
   };
   return {
     type: "doc",

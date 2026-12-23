@@ -256,7 +256,6 @@ Deger
 
 Satir A
 Deger A
-
 Karisik format ile kapanis paragrafi.
 
 ]]></content>
@@ -265,8 +264,8 @@ Karisik format ile kapanis paragrafi.
 <paragraph Alignment="1"><content family="Cambria" size="15" bold="true" startOffset="0" length="7" /></paragraph>
 <paragraph Alignment="0"><content family="Times New Roman" italic="true" startOffset="7" length="5" /><content family="Times New Roman" italic="true" startOffset="12" length="1" /><content family="Times New Roman" italic="true" startOffset="13" length="6" /></paragraph>
 <table tableName="Tablo1" columnCount="3" columnSpans="100,100,100" border="borderCell"><row rowName="row1" rowType="dataRow"><cell><paragraph Alignment="0"><content family="Times New Roman" bold="true" startOffset="19" length="5" /></paragraph></cell><cell><paragraph Alignment="0"><content family="Times New Roman" bold="true" startOffset="24" length="6" /></paragraph></cell><cell><paragraph Alignment="0"><content startOffset="30" length="1" /></paragraph></cell></row>
-<row rowName="row2" rowType="dataRow"><cell><paragraph Alignment="0"><content family="Times New Roman" startOffset="31" length="8" /></paragraph></cell><cell><paragraph Alignment="0"><content family="Times New Roman" underline="true" startOffset="39" length="8" /></paragraph></cell><cell><paragraph Alignment="0"><content startOffset="47" length="1" /></paragraph></cell></row></table>
-<paragraph Alignment="3"><content family="Times New Roman" startOffset="48" length="38" /></paragraph>
+<row rowName="row2" rowType="dataRow" columnSpans="100,200"><cell><paragraph Alignment="0"><content family="Times New Roman" startOffset="31" length="8" /></paragraph></cell><cell><paragraph Alignment="0"><content family="Times New Roman" underline="true" startOffset="39" length="8" /></paragraph></cell></row></table>
+<paragraph Alignment="3"><content family="Times New Roman" startOffset="47" length="38" /></paragraph>
 </elements>
 <styles>
 <style name="default" description="Geçerli" family="Dialog" size="12" bold="false" italic="false" foreground="-13421773" FONT_ATTRIBUTE_KEY="javax.swing.plaf.FontUIResource[family=Dialog,name=Dialog,style=plain,size=12]" />
@@ -275,8 +274,4 @@ Karisik format ile kapanis paragrafi.
 </template>"
 `;
 
-exports[`UDF compatibility harness (golden fixtures) > exports valid udf archive for fixture: scenario-10-mixed-formatting-and-table > scenario-10-mixed-formatting-and-table.warnings 1`] = `
-[
-  "Birleştirilmiş tablo hücreleri UDF'de ayrı hücreler olarak yazılır.",
-]
-`;
+exports[`UDF compatibility harness (golden fixtures) > exports valid udf archive for fixture: scenario-10-mixed-formatting-and-table > scenario-10-mixed-formatting-and-table.warnings 1`] = `[]`;

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { createAdminClient } from '@/utils/supabase/admin';
+import { attachmentHeader, HIDDEN_FROM_CLIENT } from '@/lib/portal/document-visibility';
 import { extractRequestIp, writePortalAuditEvent } from '@/lib/portal/audit';
 import { requirePortalClientAccess, resolvePortalCaseAccess } from '@/lib/portal/access';
 import { verifyPortalSignedDownloadToken } from '@/lib/portal/signed-link';
@@ -50,6 +51,7 @@ export async function GET(request: Request) {
     .eq('id', verified.payload.documentId)
     .eq('case_id', verified.payload.caseId)
     .is('deleted_at', null)
+    .not('metadata', 'cs', HIDDEN_FROM_CLIENT)
     .maybeSingle();
 
   if (documentResult.error || !documentResult.data) {
@@ -83,7 +85,7 @@ export async function GET(request: Request) {
     headers: {
       'Content-Type': documentResult.data.mime_type || 'application/octet-stream',
       'Content-Length': String(documentResult.data.file_size || fileBuffer.length),
-      'Content-Disposition': `attachment; filename="${encodeURIComponent(documentResult.data.file_name)}"`,
+      'Content-Disposition': attachmentHeader(documentResult.data.file_name),
       'Cache-Control': 'private, max-age=0, no-store',
     },
   });

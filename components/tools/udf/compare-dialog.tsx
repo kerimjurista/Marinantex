@@ -6,6 +6,7 @@ import { compareDocuments, type DiffPart } from '@/apps/web/lib/editor/review/co
 import { mapEditorJsonToDocModel } from '@/apps/web/lib/editor/udf';
 import { Button } from '@/components/ui/button';
 import { DialogError, DialogFrame } from './dialog-frame';
+import { FilePick } from './file-pick';
 import { OPENABLE_FILES, openDocumentFile, type OpenedFile } from './files';
 
 function Part({ part }: { part: DiffPart }) {
@@ -45,18 +46,7 @@ export function CompareDialog({ name, content, close }: { name: string; content:
 
   return (
     <DialogFrame title="Belgeyi karşılaştır" close={close} busy={busy} wide>
-      <label className="block space-y-1 text-sm">
-        <span>“{name}” ile karşılaştırılacak UDF veya Word dosyası</span>
-        <input
-          type="file"
-          accept={OPENABLE_FILES}
-          className="block"
-          onChange={(event) => {
-            void pick(event.target.files?.[0]);
-            event.target.value = '';
-          }}
-        />
-      </label>
+      <FilePick label={`“${name}” ile karşılaştırılacak UDF veya Word dosyası`} accept={OPENABLE_FILES} disabled={busy} onPick={(file) => void pick(file)} />
       <DialogError>{error}</DialogError>
       {rows && other && (
         <>

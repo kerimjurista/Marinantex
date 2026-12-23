@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { createAdminClient } from '@/utils/supabase/admin';
+import { attachmentHeader } from '@/lib/portal/document-visibility';
 import { extractRequestIp, writePortalAuditEvent } from '@/lib/portal/audit';
 import { requirePortalClientAccess, resolvePortalCaseAccess } from '@/lib/portal/access';
 import { extractPortalMessageAttachments } from '@/lib/portal/message-attachments';
@@ -86,7 +87,7 @@ export async function GET(request: Request, { params }: Params) {
     headers: {
       'Content-Type': attachment.mimeType || 'application/octet-stream',
       'Content-Length': String(attachment.fileSize || fileBuffer.length),
-      'Content-Disposition': `attachment; filename="${encodeURIComponent(attachment.fileName)}"`,
+      'Content-Disposition': attachmentHeader(attachment.fileName),
       'Cache-Control': 'private, max-age=0, no-store',
     },
   });

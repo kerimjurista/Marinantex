@@ -29,11 +29,19 @@ import {
   type JSONContent,
   useEditor,
 } from "@tiptap/react";
-import { ArrowRight as RightIcon, ArrowLeft as LeftIcon, Heading1, Heading2, Bold, Italic, Underline as UnderlineIcon, Strikethrough, Loader2, Redo2, Sparkles, Undo2, WandSparkles } from "lucide-react";
+import { ArrowRight as RightIcon, ArrowLeft as LeftIcon, Heading1, Heading2, Bold, Italic, Underline as UnderlineIcon, Strikethrough, Loader2, Redo2, RemoveFormatting, Sparkles, Undo2, WandSparkles } from "lucide-react";
 import StarterKit from "@tiptap/starter-kit";
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { type ComponentProps, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { createPortal, flushSync } from "react-dom";
 import { LAW_DATA } from "@/lib/laws";
+import { InlineImage } from "./extensions/inline-image-extension";
+import { insertPageBreak as insertPageBreakAt } from "../../lib/editor/page-break";
+import { parsePlainText } from "../../lib/editor/clipboard/parsePlainText";
+import { DocumentCanvas, ZOOM_STEPS, type Zoom } from "./document-canvas";
+import { SimpleToolbar, type ToolbarActions } from "./simple-toolbar";
+import { StyledTableView, TableLook } from "../../lib/editor/table/extension";
+import { Pagination } from "../../lib/editor/pagination";
+import { changeSelectedCase, clearFormatting, formatBlocks, insertPlainText } from "../../lib/editor/word-tools";
 import {
   cleanPastedHtml,
   copyInternalUdfFragment,
@@ -47,11 +55,9 @@ import {
   findTableOfContentsRange,
   listLegalBlockDefinitions,
 } from "../../lib/editor/legal-blocks";
-import {
-  findTextMatchRanges,
-  isRangeInsideWindow,
-  toSafeReplaceRanges,
-} from "../../lib/editor/find-replace";
+import { CommentMark } from "../../lib/editor/comment-mark";
+import { SuggestDelete, SuggestInsert, Suggesting } from "../../lib/editor/suggestions";
+import { findInDocument, highlightMatches, replaceMatches, revealMatch, type FindMatch } from "../../lib/editor/find-in-document";
 import {
   filterDocumentComments,
   normalizeDocumentComments,
@@ -93,6 +99,11 @@ import {
   mapEditorJsonToDocModel,
   ptToPx,
   uniqueWarningMessages,
+  pageMarginsPt,
+  readPageMargins,
+  type DocPage,
+  type PageMarginsPt,
+  type UdfSource,
 } from "../../lib/editor/udf";
 
 type Layout = "embedded" | "full";
@@ -192,12 +203,6 @@ interface OutlineItem {
   pos: number;
 }
 
-interface FindMatch {
-  from: number;
-  to: number;
-  preview: string;
-}
-
 interface FindSelectionWindow {
   from: number;
   to: number;
@@ -209,6 +214,8 @@ export interface DocumentPageMeta {
   showPageNumbers: boolean;
   pageOrientation: PageOrientationValue;
   pageMarginPreset: PageMarginPresetValue;
+  /** Elle verilen kenar boşlukları (pt); yalnız sade görünümde ayarlanır. */
+  pageMargins?: PageMarginsPt;
 }
 
 interface HorizontalScrollHint {
@@ -333,8 +340,72 @@ export interface EditorUnifiedProps {
   onChange?: (data: { json: JSONContent; html: string; text: string }) => void;
   /** Üst bilgi, yön ve kenar boşluğu gibi belge gövdesinde olmayan ayarlar. */
   onPageMetaChange?: (pageMeta: DocumentPageMeta | null) => void;
+  /** Yalnız yazı araçlarını gösterir; paylaşım, sürüm ve iş akışı panelleri ile "/" ve "@" menüleri kapanır. */
+  simple?: boolean;
+  /** Sade görünümde açılan dosyanın biçimli anteti, altbilgisi ve tam kenar boşlukları. */
+  pageSource?: UdfSource;
+  /** Sade görünümde araç çubuğunun üstü: belge adı, menüler ve düğmeler. */
+  renderSimpleHeader?: (tools: SimpleEditorTools) => ReactNode;
+  /** Sade görünümde araç çubuğundaki "Paragraf ayarları" seçilince çağrılır. */
+  onParagraphSettings?: () => void;
+  /** Sade araç çubuğuna eklenen belge araçları. */
+  toolbarActions?: ToolbarActions;
+  /** Metin seçilince çıkan küçük kutunun başındaki ek düğmeler. */
+  selectionActions?: ReactNode;
+  /** Sade görünümde araç çubuğu ile sayfa arasındaki uyarılar. */
+  notices?: ReactNode;
 }
 
+/** Sade görünümün menülerinden çağrılan editör işlemleri ve sayfa ayarları. */
+export interface SimpleEditorTools {
+  editor: Editor | null;
+  readOnly: boolean;
+  insertTable: () => void;
+  insertImage: () => void;
+  insertPageBreak: () => void;
+  find: () => void;
+  orientation: PageOrientationValue;
+  setOrientation: (value: PageOrientationValue) => void;
+  margin: PageMarginPresetValue;
+  /** Hazır ayar; elle verilen boşlukları kaldırır. */
+  setMargin: (value: PageMarginPresetValue) => void;
+  /** Sayfada geçerli kenar boşlukları (pt). */
+  margins: PageMarginsPt;
+  customMargins: boolean;
+  setMargins: (value: PageMarginsPt) => void;
+  /** Editörü yeniden kurmadan antet ayarını değiştirir; geri alma geçmişi korunur. */
+  setLetterhead: (value: Pick<DocumentPageMeta, "headerText" | "footerText" | "showPageNumbers">) => void;
+  zoom: Zoom;
+  setZoom: (value: Zoom) => void;
+  showRuler: boolean;
+  setShowRuler: (value: boolean) => void;
+  showOutline: boolean;
+  setShowOutline: (value: boolean) => void;
+}
+
+/** Sayfa kâğıdı taşanı keser; kutu kaydırılan alana eklenir ki sol kenarda yarım görünmesin. */
+const bubbleObservers = new WeakMap<object, ResizeObserver>();
+const SIMPLE_BUBBLE_OPTIONS: ComponentProps<typeof BubbleMenu>["tippyOptions"] = {
+  duration: 120,
+  maxWidth: "none",
+  appendTo: () => document.querySelector("[data-document-scroll]") ?? document.body,
+  // Kenar boşluğu, yön veya üstteki şeritler değişince seçim yer değiştirir; kutu da onunla gider.
+  onShow: (box) => {
+    const scroller = document.querySelector("[data-document-scroll]");
+    const text = scroller?.querySelector(".ProseMirror");
+    if (!scroller || !text || bubbleObservers.has(box)) return;
+    const observer = new ResizeObserver(() => void box.popperInstance?.update());
+    observer.observe(scroller);
+    observer.observe(text);
+    // Cetvel gizlenince yalnız içeriğin toplam boyu değişir.
+    for (const part of scroller.children) if (!part.contains(box.popper)) observer.observe(part);
+    bubbleObservers.set(box, observer);
+  },
+  onHidden: (box) => {
+    bubbleObservers.get(box)?.disconnect();
+    bubbleObservers.delete(box);
+  },
+};
 const DEFAULT_DOC_ID = "local-draft-document";
 const INITIAL_CONTENT: JSONContent = {
   type: "doc",
@@ -379,6 +450,24 @@ const QUICK_COLORS = [
   "#C00000", "#E67E22", "#F1C40F", "#2E7D32", "#1ABC9C",
   "#1976D2", "#283593", "#6A1B9A", "#AD1457", "#FFFFFF",
 ];
+/** Hukuk metnini değiştiren dönüşümler kapalıdır: "(c) bendi" ©, "1/2 hisse" ½ olmamalı. */
+const LEGAL_TYPOGRAPHY = {
+  emDash: false,
+  copyright: false,
+  trademark: false,
+  servicemark: false,
+  registeredTrademark: false,
+  oneHalf: false,
+  oneQuarter: false,
+  threeQuarters: false,
+  multiplication: false,
+  superscriptTwo: false,
+  superscriptThree: false,
+  leftArrow: false,
+  rightArrow: false,
+  plusMinus: false,
+  notEqual: false,
+} as const;
 const LOCAL_DOCUMENT_INDEX_KEY = "editor-unified:document-index";
 const SAFE_LINK_PROTOCOLS = new Set(["http:", "https:", "mailto:", "tel:"]);
 const statusText: Record<DocStatus,string> = { DRAFT: "Taslak", REVIEW: "İnceleme", FINAL: "Kesinleşti", ARCHIVED: "Arşiv" };
@@ -460,14 +549,16 @@ function normalizePageMeta(input: {
   showPageNumbers?: unknown;
   pageOrientation?: unknown;
   pageMarginPreset?: unknown;
+  pageMargins?: unknown;
 }): DocumentPageMeta | null {
   const headerText = typeof input.headerText === "string" ? input.headerText.trim() : "";
   const footerText = typeof input.footerText === "string" ? input.footerText.trim() : "";
   const showPageNumbers = input.showPageNumbers === true;
   const pageOrientation = normalizePageOrientation(input.pageOrientation);
   const pageMarginPreset = normalizePageMarginPreset(input.pageMarginPreset);
+  const pageMargins = readPageMargins(input.pageMargins);
   const hasCustomLayout =
-    pageOrientation !== "portrait" || pageMarginPreset !== "normal";
+    pageOrientation !== "portrait" || pageMarginPreset !== "normal" || Boolean(pageMargins);
   if (!headerText && !footerText && !showPageNumbers && !hasCustomLayout) return null;
   return {
     headerText,
@@ -475,6 +566,7 @@ function normalizePageMeta(input: {
     showPageNumbers,
     pageOrientation,
     pageMarginPreset,
+    ...(pageMargins ? { pageMargins } : {}),
   };
 }
 
@@ -1013,7 +1105,7 @@ function executeSlashCommand(input: {
       return true;
     }
     case "page_break":
-      editor.chain().focus().setHorizontalRule().insertContent("<p></p>").run();
+      insertPageBreakAt(editor);
       setMessage("Sayfa sonu eklendi.");
       return true;
     case "comment_add":
@@ -1102,6 +1194,12 @@ const BlockLayout = Extension.create({
             parseHTML: (el: HTMLElement) => el.style.marginTop || null,
             renderHTML: (attrs: { marginTop?: string | null }) =>
               attrs.marginTop ? { style: `margin-top:${attrs.marginTop}` } : {},
+          },
+          marginRight: {
+            default: null,
+            parseHTML: (el: HTMLElement) => el.style.marginRight || null,
+            renderHTML: (attrs: { marginRight?: string | null }) =>
+              attrs.marginRight ? { style: `margin-right:${attrs.marginRight}` } : {},
           },
           marginBottom: {
             default: null,
@@ -1534,6 +1632,13 @@ export default function EditorUnified({
   onReady,
   onChange,
   onPageMetaChange,
+  simple = false,
+  pageSource,
+  renderSimpleHeader,
+  onParagraphSettings,
+  toolbarActions,
+  selectionActions,
+  notices,
 }: EditorUnifiedProps) {
   const initialPageMeta = extractPageMetaFromContent(initialContent);
   const docId = documentId?.trim() || DEFAULT_DOC_ID;
@@ -1542,6 +1647,9 @@ export default function EditorUnified({
   const [status, setStatus] = useState<DocStatus>("DRAFT");
   const [wordCount, setWordCount] = useState(0);
   const [message, setMessage] = useState("");
+  const startNewPage = useCallback((target: Editor) => {
+    if (!insertPageBreakAt(target)) setMessage("Tablonun içinden yeni sayfaya geçilemez. İmleci tablonun dışına alın.");
+  }, []);
   const [remoteMentionItems, setRemoteMentionItems] = useState<MentionItem[]>([]);
   const [templates, setTemplates] = useState<TemplateItem[]>(LOCAL_TEMPLATES);
   const [clauses, setClauses] = useState<ClauseItem[]>(LOCAL_CLAUSES);
@@ -1559,6 +1667,9 @@ export default function EditorUnified({
   const [mentionPreview, setMentionPreview] = useState<MentionPreview | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isFocusMode, setIsFocusMode] = useState(false);
+  const [simpleZoom, setSimpleZoom] = useState<Zoom>(null);
+  const [showRuler, setShowRuler] = useState(true);
+  const [showOutline, setShowOutline] = useState(false);
   const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
   const [isFindBarOpen, setIsFindBarOpen] = useState(false);
   const [openToolbarMenu, setOpenToolbarMenu] = useState<ToolbarMenu>(null);
@@ -1584,6 +1695,7 @@ export default function EditorUnified({
   const [showPageNumbers, setShowPageNumbers] = useState(initialPageMeta?.showPageNumbers ?? false);
   const [pageOrientation, setPageOrientation] = useState<PageOrientationValue>(initialPageMeta?.pageOrientation ?? "portrait");
   const [pageMarginPreset, setPageMarginPreset] = useState<PageMarginPresetValue>(initialPageMeta?.pageMarginPreset ?? "normal");
+  const [pageMargins, setPageMargins] = useState<PageMarginsPt | undefined>(initialPageMeta?.pageMargins);
   const [outlineItems, setOutlineItems] = useState<OutlineItem[]>([]);
   const [findQuery, setFindQuery] = useState("");
   const [replaceQuery, setReplaceQuery] = useState("");
@@ -1667,8 +1779,13 @@ export default function EditorUnified({
         showPageNumbers,
         pageOrientation,
         pageMarginPreset,
+        pageMargins,
       }),
-    [footerText, headerText, pageMarginPreset, pageOrientation, showPageNumbers],
+    [footerText, headerText, pageMarginPreset, pageMargins, pageOrientation, showPageNumbers],
+  );
+  const simplePage = useMemo<DocPage>(
+    () => ({ headerText, footerText, showPageNumbers, orientation: pageOrientation, marginPreset: pageMarginPreset, ...(pageMargins ? { margins: pageMargins } : {}) }),
+    [footerText, headerText, pageMarginPreset, pageMargins, pageOrientation, showPageNumbers],
   );
   useEffect(() => {
     onPageMetaChange?.(canonicalPageMeta);
@@ -1790,44 +1907,6 @@ export default function EditorUnified({
         level,
         text,
         pos: pos + 1,
-      });
-    });
-    return next;
-  }, []);
-
-  const collectFindMatches = useCallback((
-    instance: Editor,
-    query: string,
-    options?: {
-      caseSensitive?: boolean;
-      wholeWord?: boolean;
-      selectionWindow?: FindSelectionWindow | null;
-    },
-  ): FindMatch[] => {
-    const needle = query.trim();
-    if (!needle) return [];
-    const next: FindMatch[] = [];
-    instance.state.doc.descendants((node, pos) => {
-      const text = node.text;
-      if (!node.isText || !text) return;
-      const ranges = findTextMatchRanges(text, needle, {
-        caseSensitive: options?.caseSensitive,
-        wholeWord: options?.wholeWord,
-        locale: "tr",
-      });
-      ranges.forEach((range) => {
-        const from = pos + range.from;
-        const to = pos + range.to;
-        if (options?.selectionWindow && !isRangeInsideWindow({ from, to }, options.selectionWindow)) {
-          return;
-        }
-        const previewStart = Math.max(0, range.from - 20);
-        const previewEnd = Math.min(text.length, range.to + 20);
-        next.push({
-          from,
-          to,
-          preview: text.slice(previewStart, previewEnd),
-        });
       });
     });
     return next;
@@ -2095,14 +2174,52 @@ export default function EditorUnified({
     immediatelyRender: false,
     extensions: [
       StarterKit, TextStyle, FontSize, BlockLayout, TextDirection, OrderedListStyle, TableStyle, FontFamily.configure({ types: ["textStyle"] }), Color, Highlight.configure({ multicolor: true }),
-      Underline, Subscript, Superscript, TaskList, TaskItem.configure({ nested: true }), Table.configure({ resizable: true }), TableRow, TableHeader, TableCell, Image.configure({ allowBase64: true }), ImageLayout,
-      LinkExtension.configure({ openOnClick: false, autolink: true, defaultProtocol: "https" }), TextAlign.configure({ types: ["heading", "paragraph"] }), CharacterCount,
-      Typography, Placeholder.configure({ placeholder: "Belge metnini yazın veya @ ile kanun maddesi ekleyin..." }), Footnote, LawMention, DynamicField,
+      Underline, Subscript, Superscript, TaskList, TaskItem.configure({ nested: true, a11y: { checkboxLabel: (node) => `Onay kutusu: ${node.textContent || "boş madde"}` } }), TableLook, Table.configure({ resizable: true, handleWidth: -1, View: StyledTableView }), TableRow, TableHeader, TableCell, Image.configure({ allowBase64: true }), ImageLayout, InlineImage,
+      // Dilekçeye yazılan e-posta adresi kendiliğinden mavi bağlantıya dönmesin.
+      LinkExtension.configure({ openOnClick: false, autolink: !simple, linkOnPaste: !simple, defaultProtocol: "https" }), TextAlign.configure({ types: ["heading", "paragraph"] }), CharacterCount,
+      Typography.configure(LEGAL_TYPOGRAPHY), Placeholder.configure({ placeholder: simple ? "Metni buraya yazın, bir şablon seçin veya dosya açın." : "Belge metnini yazın veya @ ile kanun maddesi ekleyin..." }), Footnote, LawMention, DynamicField,
+      ...(simple ? [Pagination, CommentMark, SuggestInsert, SuggestDelete, Suggesting] : []),
     ],
     content: stripEditorMetaFromContent(initialContent) ?? INITIAL_CONTENT,
+    // Sade görünümde yalnızca liste ve tırnak kısaltmaları çalışır: "---" yeni sayfa, "# " başlık, "*a*" italik olmasın.
+    enableInputRules: simple ? ["bulletList", "orderedList", "typography"] : true,
     editorProps: {
-      attributes: { class: "focus:outline-none max-w-none text-slate-900", style: "font-family:'Times New Roman',serif;" },
+      attributes: {
+        class: "focus:outline-none max-w-none text-slate-900",
+        style: "font-family:'Times New Roman',serif;",
+        // Tarayıcının yazım denetimi Türkçe sözlüğünü kullansın.
+        ...(simple ? { lang: "tr", spellcheck: "true" } : {}),
+      },
       handleKeyDown: (_view, event) => {
+        // Kod ve alıntı biçiminin sade görünümde düğmesi yoktur; kısayolu metni fark ettirmeden değiştirmesin.
+        if (simple && (event.ctrlKey || event.metaKey)) {
+          const key = event.key.toLowerCase();
+          if (key === "enter" && !event.altKey && editor?.isEditable) {
+            event.preventDefault();
+            startNewPage(editor);
+            return true;
+          }
+          // Word'deki bölünmez boşluk: "m. 5" veya "10 TL" satır sonunda ayrılmaz.
+          if (key === " " && event.shiftKey && !event.altKey && editor?.isEditable) {
+            event.preventDefault();
+            insertPlainText(editor, "\u00a0");
+            return true;
+          }
+          if ((key === " " || key === "\\") && !event.altKey && !event.shiftKey && editor?.isEditable) {
+            event.preventDefault();
+            clearFormatting(editor);
+            return true;
+          }
+          if ((key === "e" && !event.altKey && !event.shiftKey) || (key === "c" && event.altKey) || (key === "b" && event.shiftKey)) {
+            event.preventDefault();
+            return true;
+          }
+        }
+        if (simple && event.shiftKey && event.key === "F3" && editor?.isEditable) {
+          event.preventDefault();
+          changeSelectedCase(editor);
+          return true;
+        }
         const current = mentionRef.current;
         if (current) {
           if (event.key === "ArrowDown") { event.preventDefault(); updateMention({ ...current, selected: (current.selected + 1) % current.items.length }); return true; }
@@ -2173,10 +2290,18 @@ export default function EditorUnified({
             event.preventDefault();
             return true;
           }
+          // Tabloda sekme tuşu sonraki hücreye geçer.
+          if (simple && !event.shiftKey && !editor?.isActive("table")) {
+            event.preventDefault();
+            _view.dispatch(_view.state.tr.insertText("\t").scrollIntoView());
+            return true;
+          }
         }
         return false;
       },
       transformPastedHTML: cleanPastedHtml,
+      transformPastedText: (text) => text.normalize("NFC"),
+      clipboardTextParser: parsePlainText,
       clipboardTextSerializer: slicePlainText,
       // Boş satıra yapıştırınca ilk paragrafın ortalaması ve girintisi kaybolmasın.
       transformPasted: (slice, view, plain) => {
@@ -2198,15 +2323,7 @@ export default function EditorUnified({
         if (clipboardData && editor) {
           const internalPaste = pasteInternalUdfFragment(editor, clipboardData);
           if (internalPaste.handled) {
-            const modeLabel = internalPaste.mode === "custom" ? "UDF iç yapıştırma" : "HTML fallback yapıştırma";
-            const firstWarning = internalPaste.warnings[0];
-            setMessage(
-              internalPaste.mode === "text"
-                ? "Düz metin olarak yapıştırıldı."
-                : firstWarning
-                ? `${modeLabel} uygulandi. ${firstWarning}`
-                : `${modeLabel} uygulandi.`,
-            );
+            if (internalPaste.warnings[0]) setMessage(internalPaste.warnings[0]);
             event.preventDefault();
             return true;
           }
@@ -2291,6 +2408,7 @@ export default function EditorUnified({
           event.preventDefault();
           return true;
         }
+        if (!enableLegacyEvents) return false;
         const raw = dt.getData("application/x-jurix-snippet") || dt.getData("text/plain");
         if (!raw) return false;
         let title = "Alıntı"; let content = raw;
@@ -2342,6 +2460,7 @@ export default function EditorUnified({
       setShowPageNumbers(pageMeta.showPageNumbers);
       setPageOrientation(pageMeta.pageOrientation);
       setPageMarginPreset(pageMeta.pageMarginPreset);
+      setPageMargins(pageMeta.pageMargins);
     } else {
       setHeaderText("");
       setFooterText("");
@@ -2374,10 +2493,12 @@ export default function EditorUnified({
     reader.onload = () => {
       const src = typeof reader.result === "string" ? reader.result : "";
       if (!src) return;
-      editor.chain().focus().setImage({ src }).run();
+      // Sade görünümde hücredeki görsel yazıyla aynı satırda durur; UDF'ye böyle yazılır.
+      if (simple && editor.isActive("table")) editor.chain().focus().insertContent({ type: "inlineImage", attrs: { src } }).run();
+      else editor.chain().focus().setImage({ src }).run();
     };
     reader.readAsDataURL(file);
-  }, [editor]);
+  }, [editor, simple]);
 
   useEffect(() => {
     if (!editor) return;
@@ -2410,17 +2531,13 @@ export default function EditorUnified({
         editor.getText().trim().split(/\s+/).filter(Boolean).length;
       setWordCount(count);
       syncImageResizeHandle();
-      const nextMention = mentionUi(editor, mentionSource);
+      const nextMention = simple ? null : mentionUi(editor, mentionSource);
       updateMention(nextMention);
-      if (nextMention) {
-        updateSlashMenu(null);
-      } else {
-        updateSlashMenu(slashMenuUi(editor, SLASH_COMMANDS));
-      }
+      updateSlashMenu(simple || nextMention ? null : slashMenuUi(editor, SLASH_COMMANDS));
       setOutlineItems(collectOutlineItems(editor));
       const liveFindQuery = findQueryRef.current;
       if (liveFindQuery.trim()) {
-        const nextMatches = collectFindMatches(editor, liveFindQuery, {
+        const nextMatches = findInDocument(editor.state.doc, liveFindQuery, {
           caseSensitive: findCaseSensitiveRef.current,
           wholeWord: findWholeWordRef.current,
           selectionWindow: findInSelectionRef.current ? findSelectionWindowRef.current : null,
@@ -2488,6 +2605,7 @@ export default function EditorUnified({
 
     const handleSelectionUpdate = () => {
       syncImageResizeHandle();
+      if (simple) return;
       const nextMention = mentionUi(editor, mentionSource);
       updateMention(nextMention);
       if (nextMention) {
@@ -2513,7 +2631,7 @@ export default function EditorUnified({
       editor.off("update", handleUpdate);
       editor.off("selectionUpdate", handleSelectionUpdate);
     };
-  }, [apiAvailable, buildCanonicalTree, collectFindMatches, collectOutlineItems, docId, draftKey, editor, mentionSource, mode, onChange, parentManaged, readOnly, status, syncLocalDocument, updateMention, updateSlashMenu]);
+  }, [apiAvailable, buildCanonicalTree, collectOutlineItems, docId, draftKey, editor, mentionSource, mode, onChange, parentManaged, readOnly, simple, status, syncLocalDocument, updateMention, updateSlashMenu]);
 
   useEffect(() => {
     if (!editor) return;
@@ -2522,7 +2640,7 @@ export default function EditorUnified({
       setActiveFindMatch(-1);
       return;
     }
-    const nextMatches = collectFindMatches(editor, findQuery, {
+    const nextMatches = findInDocument(editor.state.doc, findQuery, {
       caseSensitive: findCaseSensitive,
       wholeWord: findWholeWord,
       selectionWindow: findInSelection ? findSelectionWindow : null,
@@ -2533,7 +2651,13 @@ export default function EditorUnified({
       if (prev < 0) return 0;
       return Math.min(prev, nextMatches.length - 1);
     });
-  }, [collectFindMatches, editor, findCaseSensitive, findInSelection, findQuery, findSelectionWindow, findWholeWord]);
+    const [first] = nextMatches;
+    if (first && isFindBarOpen && !findSelectionWindow) revealMatch(editor, first);
+  }, [editor, findCaseSensitive, findInSelection, findQuery, findSelectionWindow, findWholeWord, isFindBarOpen]);
+
+  useEffect(() => {
+    if (editor) highlightMatches(editor, isFindBarOpen ? findMatches : [], activeFindMatch);
+  }, [activeFindMatch, editor, findMatches, isFindBarOpen]);
 
   useEffect(() => {
     return () => {
@@ -3427,7 +3551,7 @@ export default function EditorUnified({
           legalHierarchy,
         })
         .run();
-      setMessage(`Numaralandırma biçimi: ${normalized}`);
+      setMessage("Numaralandırma biçimi değiştirildi.");
     },
     [editor],
   );
@@ -4559,6 +4683,8 @@ export default function EditorUnified({
       const key = event.key.toLowerCase();
       const withMod = event.ctrlKey || event.metaKey;
       if (!withMod) return;
+      // Sade görünümde önizleme, odak, yorum, not, dipnot ve iç kopyalama yoktur; kısayolları da çalışmaz.
+      if (simple && ((event.shiftKey && (key === "p" || key === "f")) || (event.altKey && ["m", "n", "d", "c"].includes(key)))) return;
 
       const target = event.target as HTMLElement | null;
       const isEditorTarget = Boolean(target?.closest(".ProseMirror")) || Boolean(editor?.isFocused);
@@ -4571,14 +4697,16 @@ export default function EditorUnified({
       }
       if (!event.shiftKey && key === "f") {
         event.preventDefault();
-        setIsFindBarOpen(true);
-        window.setTimeout(() => findInputRef.current?.focus(), 0);
+        // Kutu hemen açılır; hızlı yazılan ilk harf belgeye düşmez.
+        flushSync(() => setIsFindBarOpen(true));
+        findInputRef.current?.focus();
         return;
       }
       if (!event.shiftKey && key === "h") {
         event.preventDefault();
-        setIsFindBarOpen(true);
-        window.setTimeout(() => replaceInputRef.current?.focus(), 0);
+        // Kutu hemen açılır; hızlı yazılan ilk harf belgeye düşmez.
+        flushSync(() => setIsFindBarOpen(true));
+        replaceInputRef.current?.focus();
         return;
       }
       if (event.shiftKey && key === "f") {
@@ -4592,7 +4720,8 @@ export default function EditorUnified({
         return;
       }
 
-      if (!canEditWithShortcut || !editor) return;
+      // Editörün kendi kısayolu çalıştıysa tekrarlama: yoksa Ctrl+B açıp kapatır, Ctrl+Z iki adım geri alır.
+      if (event.defaultPrevented || !canEditWithShortcut || !editor) return;
 
       if (!event.shiftKey && key === "a") {
         event.preventDefault();
@@ -4685,12 +4814,12 @@ export default function EditorUnified({
     editor,
     insertFootnoteFromPrompt,
     saveCurrentDocument,
+    simple,
   ]);
 
   const insertPageBreak = useCallback(() => {
-    if (!editor) return;
-    editor.chain().focus().setHorizontalRule().insertContent("<p></p>").run();
-  }, [editor]);
+    if (editor) startNewPage(editor);
+  }, [editor, startNewPage]);
 
   const autoFormatPages = useCallback(() => {
     if (!editor) return;
@@ -4739,7 +4868,8 @@ export default function EditorUnified({
     const match = findMatches[safeIndex];
     if (!match) return;
     setActiveFindMatch(safeIndex);
-    editor.chain().focus().setTextSelection({ from: match.from, to: match.to }).scrollIntoView().run();
+    // Odak arama kutusunda kalır; Enter sonraki sonuca geçer, belgeye yazılmaz.
+    revealMatch(editor, match);
   }, [editor, findMatches]);
 
   const goToFindDelta = useCallback((delta: number) => {
@@ -4786,14 +4916,16 @@ export default function EditorUnified({
     const match = findMatches[safeIndex] || findMatches[0];
     if (!match) return;
 
-    editor
-      .chain()
-      .focus()
-      .setTextSelection({ from: match.from, to: match.to })
-      .insertContent(replaceQuery)
-      .run();
+    const nextWindow = replaceMatches(editor, [match], replaceQuery, findSelectionWindow);
+    setFindSelectionWindow(nextWindow);
+    // Yazılan metin aranan sözü içerse de sıra, ondan sonraki sonuçtadır.
+    const rest = findInDocument(editor.state.doc, query, { caseSensitive: findCaseSensitive, wholeWord: findWholeWord, selectionWindow: findInSelection ? nextWindow : null });
+    const nextIndex = Math.max(0, rest.findIndex((item) => item.from >= match.from + replaceQuery.length));
+    setFindMatches(rest);
+    setActiveFindMatch(rest.length ? nextIndex : -1);
+    if (rest[nextIndex]) revealMatch(editor, rest[nextIndex]);
     setMessage("Seçili eşleşme değiştirildi.");
-  }, [activeFindMatch, editor, findMatches, findQuery, replaceQuery]);
+  }, [activeFindMatch, editor, findCaseSensitive, findInSelection, findMatches, findQuery, findSelectionWindow, findWholeWord, replaceQuery]);
 
   const replaceAllFindMatches = useCallback(() => {
     if (!editor || !editor.isEditable) return;
@@ -4802,20 +4934,14 @@ export default function EditorUnified({
       setMessage("Tümünü değiştir için önce bir arama metni girin.");
       return;
     }
-    const ranges = toSafeReplaceRanges(findMatches);
-    if (!ranges.length) {
+    if (!findMatches.length) {
       setMessage("Değiştirilecek eşleşme bulunamadı.");
       return;
     }
-
-    let chain = editor.chain().focus();
-    ranges.forEach((range) => {
-      chain = chain.insertContentAt({ from: range.from, to: range.to }, replaceQuery);
-    });
-    chain.run();
+    setFindSelectionWindow(replaceMatches(editor, findMatches, replaceQuery, findSelectionWindow));
     setActiveFindMatch(-1);
-    setMessage(`${ranges.length} eşleşme değiştirildi.`);
-  }, [editor, findMatches, findQuery, replaceQuery]);
+    setMessage(`${findMatches.length} eşleşme değiştirildi.`);
+  }, [editor, findMatches, findQuery, findSelectionWindow, replaceQuery]);
 
   const editorReadOnly =
     readOnly ||
@@ -5087,7 +5213,7 @@ export default function EditorUnified({
   const tableMenuContent = (
     <div className="space-y-2">
       <div className="grid grid-cols-2 gap-2">
-        <Button label="Tablo +" onClick={() => editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()} disabled={editorReadOnly} className="h-8 px-2" />
+        <Button label="Tablo Ekle" onClick={() => editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()} disabled={editorReadOnly} className="h-8 px-2" />
         <Button label="Tablo Sil" onClick={() => editor?.chain().focus().deleteTable().run()} disabled={editorReadOnly} className="h-8 px-2" />
         <Button label="Satır +" onClick={() => editor?.chain().focus().addRowAfter().run()} disabled={editorReadOnly} className="h-8 px-2" />
         <Button label="Satır -" onClick={() => editor?.chain().focus().deleteRow().run()} disabled={editorReadOnly} className="h-8 px-2" />
@@ -5349,7 +5475,7 @@ export default function EditorUnified({
         <div style={{ zoom: zoomLevel / 100 }}>
           {showInlinePageMeta && headerText ? (
             <div className="mb-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-600">
-              Ust Bilgi: {headerText}
+              Üst Bilgi: {headerText}
             </div>
           ) : null}
           {mode === "preview" ? (
@@ -5396,6 +5522,182 @@ export default function EditorUnified({
     </div>
   );
 
+  const closeFindBar = () => {
+    setFindQuery("");
+    setFindMatches([]);
+    setActiveFindMatch(-1);
+    setFindInSelection(false);
+    setFindSelectionWindow(null);
+    setFindIncludeNotes(false);
+    setIsFindBarOpen(false);
+    // Bulunan söz seçili kalır, yazmaya oradan devam edilir.
+    editor?.view.focus();
+  };
+
+  const findBar = isFindBarOpen ? (
+          <div
+            className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50/90 p-2"
+            onKeyDown={(event) => {
+              if (event.key !== "Escape") return;
+              event.stopPropagation();
+              closeFindBar();
+            }}
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                ref={findInputRef}
+                value={findQuery}
+                onChange={(event) => {
+                  setFindQuery(event.target.value);
+                  setActiveFindMatch(-1);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    goToFindDelta(event.shiftKey ? -1 : 1);
+                  }
+                }}
+                placeholder="Belgede bul..."
+                className="h-9 min-w-[220px] flex-1 rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-700 outline-none focus:border-slate-500"
+              />
+              <input
+                ref={replaceInputRef}
+                value={replaceQuery}
+                onChange={(event) => {
+                  setReplaceQuery(event.target.value);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key !== "Enter") return;
+                  event.preventDefault();
+                  if (event.shiftKey) {
+                    replaceAllFindMatches();
+                    return;
+                  }
+                  replaceCurrentFindMatch();
+                }}
+                placeholder="Değiştir..."
+                className="h-9 min-w-[180px] flex-1 rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-700 outline-none focus:border-slate-500"
+              />
+              <label className="inline-flex h-9 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={findCaseSensitive}
+                  onChange={(event) => {
+                    setFindCaseSensitive(event.target.checked);
+                    setActiveFindMatch(-1);
+                  }}
+                />
+                Harf duyarlı
+              </label>
+              <label className="inline-flex h-9 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={findWholeWord}
+                  onChange={(event) => {
+                    setFindWholeWord(event.target.checked);
+                    setActiveFindMatch(-1);
+                  }}
+                />
+                Tam kelime
+              </label>
+              <label className="inline-flex h-9 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={findInSelection}
+                  onChange={(event) => {
+                    toggleFindScopeSelection(event.target.checked);
+                  }}
+                />
+                Seçimde
+              </label>
+              {simple ? null : (
+                <label className="inline-flex h-9 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={findIncludeNotes}
+                    onChange={(event) => {
+                      setFindIncludeNotes(event.target.checked);
+                    }}
+                  />
+                  Notlarda
+                </label>
+              )}
+              <span className="rounded-full bg-white px-2.5 py-1 text-xs font-medium text-slate-600">{findProgressLabel}</span>
+              {findIncludeNotes ? (
+                <span className="rounded-full bg-white px-2.5 py-1 text-xs font-medium text-slate-600">
+                  Not: {findMatchedNotes.length}
+                </span>
+              ) : null}
+              <button
+                type="button"
+                className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                onClick={() => goToFindDelta(-1)}
+                disabled={!findMatches.length}
+              >
+                Önceki
+              </button>
+              <button
+                type="button"
+                className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                onClick={() => goToFindDelta(1)}
+                disabled={!findMatches.length}
+              >
+                Sonraki
+              </button>
+              <button
+                type="button"
+                className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                onClick={replaceCurrentFindMatch}
+                disabled={!findMatches.length || editorReadOnly}
+              >
+                Değiştir
+              </button>
+              <button
+                type="button"
+                className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                onClick={replaceAllFindMatches}
+                disabled={!findMatches.length || editorReadOnly}
+              >
+                Tümünü Değiştir
+              </button>
+              <button
+                type="button"
+                className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                onClick={closeFindBar}
+              >
+                Kapat
+              </button>
+            </div>
+            {findIncludeNotes && findQuery.trim() ? (
+              <div className="mt-2 rounded-lg border border-slate-200 bg-white p-2">
+                <div className="mb-1.5 flex items-center justify-between">
+                  <p className="text-[11px] font-semibold text-slate-700">Not Sonuçları</p>
+                  <p className="text-[10px] text-slate-500">{findMatchedNotes.length} eşleşme</p>
+                </div>
+                {findMatchedNotes.length === 0 ? (
+                  <p className="text-[11px] text-slate-500">Notlarda eşleşen sonuç yok.</p>
+                ) : (
+                  <div className="max-h-36 space-y-1 overflow-auto">
+                    {findMatchedNotes.map((note) => (
+                      <button
+                        key={`find-note-${note.id}`}
+                        type="button"
+                        onClick={() => openFindMatchedNote(note)}
+                        className="w-full rounded-md border border-slate-200 bg-slate-50 px-2 py-1.5 text-left hover:bg-slate-100"
+                      >
+                        <p className="truncate text-[11px] font-semibold text-slate-700">
+                          {note.scope === "TEAM" ? "Ekip" : "Özel"} · {formatDate(note.createdAt)}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-slate-600">{note.body}</p>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : null}
+          </div>
+        ) : null;
+
   const toolbar = (
     <div
       className="sticky top-0 border-b border-slate-200/70 bg-white/90 backdrop-blur"
@@ -5423,7 +5725,7 @@ export default function EditorUnified({
             className="h-8 w-8 px-0"
           />
           <span className="h-5 w-px bg-slate-200" />
-          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500">Biçim</span>
+          <span className="shrink-0 whitespace-nowrap rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500">Biçim</span>
 
           <div data-toolbar-menu className="relative">
             {renderToolbarMenuTrigger("typography")}
@@ -5566,7 +5868,7 @@ export default function EditorUnified({
           </div>
 
           <span className="h-5 w-px bg-slate-200" />
-          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500">Belge</span>
+          <span className="shrink-0 whitespace-nowrap rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500">Belge</span>
 
           <div data-toolbar-menu className="relative">
             {renderToolbarMenuTrigger("insert")}
@@ -6967,168 +7269,7 @@ export default function EditorUnified({
           <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700">Okuma: {readingMinutes}dk</span>
         </div>
 
-        {isFindBarOpen ? (
-          <div className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50/90 p-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                ref={findInputRef}
-                value={findQuery}
-                onChange={(event) => {
-                  setFindQuery(event.target.value);
-                  setActiveFindMatch(-1);
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    goToFindDelta(event.shiftKey ? -1 : 1);
-                  }
-                }}
-                placeholder="Belgede bul..."
-                className="h-9 min-w-[220px] flex-1 rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-700 outline-none focus:border-slate-500"
-              />
-              <input
-                ref={replaceInputRef}
-                value={replaceQuery}
-                onChange={(event) => {
-                  setReplaceQuery(event.target.value);
-                }}
-                onKeyDown={(event) => {
-                  if (event.key !== "Enter") return;
-                  event.preventDefault();
-                  if (event.shiftKey) {
-                    replaceAllFindMatches();
-                    return;
-                  }
-                  replaceCurrentFindMatch();
-                }}
-                placeholder="Değiştir..."
-                className="h-9 min-w-[180px] flex-1 rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-700 outline-none focus:border-slate-500"
-              />
-              <label className="inline-flex h-9 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-700">
-                <input
-                  type="checkbox"
-                  checked={findCaseSensitive}
-                  onChange={(event) => {
-                    setFindCaseSensitive(event.target.checked);
-                    setActiveFindMatch(-1);
-                  }}
-                />
-                Harf duyarlı
-              </label>
-              <label className="inline-flex h-9 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-700">
-                <input
-                  type="checkbox"
-                  checked={findWholeWord}
-                  onChange={(event) => {
-                    setFindWholeWord(event.target.checked);
-                    setActiveFindMatch(-1);
-                  }}
-                />
-                Tam kelime
-              </label>
-              <label className="inline-flex h-9 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-700">
-                <input
-                  type="checkbox"
-                  checked={findInSelection}
-                  onChange={(event) => {
-                    toggleFindScopeSelection(event.target.checked);
-                  }}
-                />
-                Seçimde
-              </label>
-              <label className="inline-flex h-9 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-700">
-                <input
-                  type="checkbox"
-                  checked={findIncludeNotes}
-                  onChange={(event) => {
-                    setFindIncludeNotes(event.target.checked);
-                  }}
-                />
-                Notlarda
-              </label>
-              <span className="rounded-full bg-white px-2.5 py-1 text-xs font-medium text-slate-600">{findProgressLabel}</span>
-              {findIncludeNotes ? (
-                <span className="rounded-full bg-white px-2.5 py-1 text-xs font-medium text-slate-600">
-                  Not: {findMatchedNotes.length}
-                </span>
-              ) : null}
-              <button
-                type="button"
-                className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                onClick={() => goToFindDelta(-1)}
-                disabled={!findMatches.length}
-              >
-                Önceki
-              </button>
-              <button
-                type="button"
-                className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                onClick={() => goToFindDelta(1)}
-                disabled={!findMatches.length}
-              >
-                Sonraki
-              </button>
-              <button
-                type="button"
-                className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                onClick={replaceCurrentFindMatch}
-                disabled={!findMatches.length || editorReadOnly}
-              >
-                Değiştir
-              </button>
-              <button
-                type="button"
-                className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                onClick={replaceAllFindMatches}
-                disabled={!findMatches.length || editorReadOnly}
-              >
-                Tümünü Değiştir
-              </button>
-              <button
-                type="button"
-                className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                onClick={() => {
-                  setFindQuery("");
-                  setFindMatches([]);
-                  setActiveFindMatch(-1);
-                  setFindInSelection(false);
-                  setFindSelectionWindow(null);
-                  setFindIncludeNotes(false);
-                  setIsFindBarOpen(false);
-                }}
-              >
-                Kapat
-              </button>
-            </div>
-            {findIncludeNotes && findQuery.trim() ? (
-              <div className="mt-2 rounded-lg border border-slate-200 bg-white p-2">
-                <div className="mb-1.5 flex items-center justify-between">
-                  <p className="text-[11px] font-semibold text-slate-700">Not Sonuçları</p>
-                  <p className="text-[10px] text-slate-500">{findMatchedNotes.length} eşleşme</p>
-                </div>
-                {findMatchedNotes.length === 0 ? (
-                  <p className="text-[11px] text-slate-500">Notlarda eşleşen sonuç yok.</p>
-                ) : (
-                  <div className="max-h-36 space-y-1 overflow-auto">
-                    {findMatchedNotes.map((note) => (
-                      <button
-                        key={`find-note-${note.id}`}
-                        type="button"
-                        onClick={() => openFindMatchedNote(note)}
-                        className="w-full rounded-md border border-slate-200 bg-slate-50 px-2 py-1.5 text-left hover:bg-slate-100"
-                      >
-                        <p className="truncate text-[11px] font-semibold text-slate-700">
-                          {note.scope === "TEAM" ? "Ekip" : "Özel"} · {formatDate(note.createdAt)}
-                        </p>
-                        <p className="mt-0.5 text-[11px] text-slate-600">{note.body}</p>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            ) : null}
-          </div>
-        ) : null}
+        {findBar}
 
         <input
           ref={imageInputRef}
@@ -7394,6 +7535,117 @@ export default function EditorUnified({
       </div>
     </div>
   ) : null;
+
+  if (simple) {
+    const addImage = () => imageInputRef.current?.click();
+    // UDF'de tablo hücresine sayfa sonu yazılamaz.
+    const addPageBreak = () => {
+      if (editor?.isActive("table")) setMessage("Tablonun içinden yeni sayfaya geçilemez. İmleci tablonun dışına alın.");
+      else insertPageBreak();
+    };
+    const openFind = () => {
+      setIsFindBarOpen(true);
+      window.setTimeout(() => findInputRef.current?.focus(), 0);
+    };
+    return (
+      <div className="flex h-full min-h-0 flex-col">
+        {renderSimpleHeader?.({
+          editor,
+          readOnly: editorReadOnly,
+          insertTable: () => editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(),
+          insertImage: addImage,
+          insertPageBreak: addPageBreak,
+          find: openFind,
+          orientation: pageOrientation,
+          setOrientation: setPageOrientation,
+          margin: pageMarginPreset,
+          setMargin: (value) => {
+            setPageMarginPreset(value);
+            setPageMargins(undefined);
+          },
+          margins: pageMarginsPt({ page: simplePage, source: pageSource }),
+          customMargins: Boolean(pageMargins),
+          setMargins: setPageMargins,
+          setLetterhead: (value) => {
+            setHeaderText(value.headerText);
+            setFooterText(value.footerText);
+            setShowPageNumbers(value.showPageNumbers);
+          },
+          zoom: simpleZoom,
+          setZoom: setSimpleZoom,
+          showRuler,
+          setShowRuler,
+          showOutline,
+          setShowOutline,
+        })}
+        <SimpleToolbar
+          editor={editor}
+          readOnly={editorReadOnly}
+          colors={QUICK_COLORS}
+          blockAttrs={activeBlockAttrs}
+          listStyle={activeOrderedListStyle}
+          findOpen={isFindBarOpen}
+          findBar={findBar}
+          actions={toolbarActions}
+          zoom={simpleZoom}
+          zoomSteps={ZOOM_STEPS}
+          onZoom={setSimpleZoom}
+          onParagraph={onParagraphSettings}
+          onListStyle={(value) => setOrderedListStyle(value as OrderedListStyleValue)}
+          onIndent={(direction) => {
+            if (!editor?.isActive("listItem")) {
+              const left = parseCssPixel(activeBlockAttrs.marginLeft, 0);
+              // İlk satırı dışarıda duran paragraf sayfanın solundan taşmaz.
+              const least = Math.max(0, -parseCssPixel(activeBlockAttrs.textIndent, 0));
+              const next = clampNumber(left + direction * 24, least, 480);
+              if (editor) formatBlocks(editor, { marginLeft: next ? `${next}px` : null });
+            } else if (direction > 0) indentListItem();
+            else outdentListItem();
+          }}
+          onImage={addImage}
+          onPageBreak={addPageBreak}
+          onFind={() => (isFindBarOpen ? closeFindBar() : openFind())}
+        />
+        <input
+          ref={imageInputRef}
+          type="file"
+          accept="image/png,image/jpeg"
+          aria-label="Eklenecek görsel"
+          className="hidden"
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            if (file) insertImageFile(file);
+            event.currentTarget.value = "";
+          }}
+        />
+        {notices}
+        {editor ? <BubbleMenu editor={editor} tippyOptions={SIMPLE_BUBBLE_OPTIONS} className="flex gap-1 rounded-lg border border-slate-300 bg-white p-1 shadow-[0_10px_28px_rgba(15,23,42,0.16)]">{selectionActions}<Button label={<Bold size={16} aria-hidden />} ariaLabel="Seçimi kalın yap" title="Kalın" onClick={() => editor.chain().focus().toggleBold().run()} active={editor.isActive("bold")} /><Button label={<Italic size={16} aria-hidden />} ariaLabel="Seçimi italik yap" title="İtalik" onClick={() => editor.chain().focus().toggleItalic().run()} active={editor.isActive("italic")} /><Button label={<UnderlineIcon size={16} aria-hidden />} ariaLabel="Seçimin altını çiz" title="Altı çizili" onClick={() => editor.chain().focus().toggleUnderline().run()} active={editor.isActive("underline")} /><Button label={<RemoveFormatting size={16} aria-hidden />} ariaLabel="Seçimin biçimini temizle" title="Biçimi temizle" onClick={() => clearFormatting(editor)} /></BubbleMenu> : null}
+        <DocumentCanvas
+          editor={editor}
+          page={simplePage}
+          source={pageSource}
+          zoom={simpleZoom}
+          onZoom={setSimpleZoom}
+          showRuler={showRuler}
+          outline={showOutline}
+          onCloseOutline={() => setShowOutline(false)}
+          readOnly={editorReadOnly}
+          onEmptyClick={() => {
+            if (editorReadOnly || !editor) return;
+            // Belge tablo veya görselle bitiyorsa altına yazacak satır açılır.
+            if (!editor.state.doc.lastChild?.isTextblock) editor.commands.insertContentAt(editor.state.doc.content.size, { type: "paragraph" });
+            editor.commands.focus("end");
+          }}
+        />
+        {imageResizeHandleCard}
+        {message ? (
+          <p role="status" className="fixed bottom-12 left-1/2 z-[140] max-w-[90vw] -translate-x-1/2 rounded-lg bg-slate-900 px-4 py-2 text-sm text-white shadow-lg">
+            {message}
+          </p>
+        ) : null}
+      </div>
+    );
+  }
 
   if (layout === "embedded") {
     return (

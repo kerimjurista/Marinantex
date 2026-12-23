@@ -1,5 +1,6 @@
 import { headers } from 'next/headers';
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
+import { VISITOR } from '@/lib/udf/browser-documents';
 import { UdfWorkspace } from '@/components/tools/udf-workspace';
 
 export const metadata = {
@@ -8,8 +9,10 @@ export const metadata = {
 };
 
 export default async function UdfPage() {
-  const local = (await headers()).get('x-lexlieu-local');
-  if (local) return <UdfWorkspace owner="visitor" />;
+  const request = await headers();
+  // Bürosu olmayan üyenin belgeleri kendi adıyla saklanır; aynı bilgisayarı kullanan başkasına açılmaz.
+  const owner = request.get('x-lexlieu-member') ?? VISITOR;
+  if (request.get('x-lexlieu-local')) return <UdfWorkspace key={owner} owner={owner} />;
   const access = await requireInternalOfficeUser();
   if (!access.ok) return <p role="alert">{access.message}</p>;
   return <UdfWorkspace key={access.userId} owner={access.userId} canSaveToCase />;

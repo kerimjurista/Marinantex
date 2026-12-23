@@ -1,11 +1,13 @@
 'use client';
 
-import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { buildLetterhead, type Letterhead, type LetterheadForm, type PageNumbering } from '@/apps/web/lib/editor/udf';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { letterheadKey } from '@/lib/udf/browser-documents';
 import { fetchLetterhead, saveLetterheadToAccount } from './account-drafts';
 import { DialogError, DialogFrame } from './dialog-frame';
+import { FilePick } from './file-pick';
 
 const MAX_LOGO_BYTES = 300 * 1024;
 const LOGO_HEIGHT_PT = 54;
@@ -58,7 +60,7 @@ export function LetterheadDialog({ owner, account, current, close, onApply }: {
   close: () => void;
   onApply: (letterhead: Letterhead, warning?: string) => void;
 }) {
-  const storageKey = `lexlieu:udf-letterhead:${owner}`;
+  const storageKey = letterheadKey(owner);
   const [form, setForm] = useState<LetterheadForm>(() => ({ ...EMPTY_FORM, numbering: current.numbering }));
   const [saved, setSaved] = useState(() => readSaved(storageKey));
   const [remember, setRemember] = useState(true);
@@ -103,10 +105,7 @@ export function LetterheadDialog({ owner, account, current, close, onApply }: {
     }
   }
 
-  async function pickLogo(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) return;
+  async function pickLogo(file: File) {
     setError('');
     try {
       set('logo', await readLogo(file));
@@ -129,7 +128,7 @@ export function LetterheadDialog({ owner, account, current, close, onApply }: {
 
   return (
     <DialogFrame title="Antet ve altbilgi" close={close} busy={busy}>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2 empty:hidden">
         {saved && (
           <Button type="button" onClick={() => onApply(saved)}>
             Kayıtlı büro antetini uygula
@@ -157,7 +156,7 @@ export function LetterheadDialog({ owner, account, current, close, onApply }: {
         )}
       </div>
       {message && <p role="status" className="text-sm text-[var(--secondary)]">{message}</p>}
-      <form onSubmit={(event) => void submit(event)} className="space-y-4 border-t border-[var(--border)] pt-4">
+      <form onSubmit={(event) => void submit(event)} className={`space-y-4 ${saved || hasCurrent ? 'border-t border-[var(--border)] pt-4' : ''}`}>
         <p className="text-sm font-medium">Yeni antet yaz</p>
         <label className="block space-y-1 text-sm">
           <span>Büro adı</span>
@@ -200,10 +199,7 @@ export function LetterheadDialog({ owner, account, current, close, onApply }: {
           </label>
         </div>
         <div className="flex flex-wrap items-center gap-3 text-sm">
-          <label className="space-y-1">
-            <span className="block">Logo (PNG veya JPEG)</span>
-            <input type="file" accept="image/png,image/jpeg" onChange={(event) => void pickLogo(event)} />
-          </label>
+          <FilePick label="Logo (PNG veya JPEG)" accept="image/png,image/jpeg" onPick={(file) => void pickLogo(file)} />
           {form.logo && (
             <>
               {/* eslint-disable-next-line @next/next/no-img-element */}

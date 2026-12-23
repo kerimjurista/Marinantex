@@ -351,3 +351,31 @@ it('binds a deadline follow-up to the preceding administrative fine only',async(
  expect(appealDeadline(q,{question:'İş hukuku',answer:'Başka konu'})).toBeNull();
  expect(appealDeadline('Ödeme süresi ne kadar?',{question:'İdari para cezası',answer:'5326'})).toBeNull();
 });
+const edit = (rows: Parameters<typeof generate>[2] = health) =>
+  generate('{"metin":"kira odenmedi"}', true, rows, new AbortController().signal, token, record, 'passage');
+it('editör düzeltmesini yalnız Cloudflare’e gönderir', async () => {
+  vi.stubEnv('NOBLERAI_WORKER_KEY', 'test-worker-secret');
+  vi.stubEnv('AI_FALLBACK_ENABLED', 'false');
+  api.mockResolvedValueOnce(Response.json({ choices: [{ message: { content: 'Kira ödenmedi.' }, finish_reason: 'stop' }] }));
+  expect(await edit()).toMatchObject({ state: 'done', provider: 'cloudflare', answer: 'Kira ödenmedi.' });
+  const body = JSON.parse(api.mock.calls[0][1].body);
+  expect(body.messages[1].content).toContain('kira odenmedi');
+  expect(body.messages[0].content).toContain('[KİŞİ1]');
+  expect(body.messages[0].content.length).toBeLessThan(12000);
+  api.mockRejectedValue(new TypeError('offline'));
+  expect((await edit()).state).toBe('failed');
+  for (const [url] of api.mock.calls) expect(new URL(url).hostname).toBe('noblerai.lexlieu.workers.dev');
+});
+it('Cloudflare’in günlük hakkı dolunca 00.00 UTC’ye kadar bekler ve nedenini söyler', async () => {
+  api.mockResolvedValueOnce(Response.json({ error: 'daily' }, { status: 429 }));
+  expect(await edit()).toMatchObject({ state: 'failed', reason: 'daily' });
+  const saved = record.mock.calls[0][0];
+  expect(Date.parse(saved.cooldown) % 86400000).toBeLessThan(1000);
+  api.mockClear();
+  expect((await edit([{ ...saved, enabled: true }])).reason).toBe('daily');
+  expect(api).not.toHaveBeenCalled();
+});
+it('yarım kalan düzeltmeyi göstermez', async () => {
+  api.mockResolvedValueOnce(Response.json({ choices: [{ message: { content: 'Kira' }, finish_reason: 'length' }] }));
+  expect(await edit()).toMatchObject({ state: 'failed', reason: 'length', answer: '' });
+});

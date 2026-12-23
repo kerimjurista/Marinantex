@@ -1,3 +1,5 @@
+import { DAILY_QUESTIONS } from '@/lib/hukuk-ai/limits';
+import { bounded } from '@/lib/hukuk-ai/providers';
 import { dailyQuota } from '@/lib/hukuk-ai/quota.server';
 import { z } from 'zod';
 import { createClient } from '@/utils/supabase/server';
@@ -58,7 +60,7 @@ export async function GET() {
     try {
       const {createAdminClient} = await import('@/utils/supabase/admin');
       const {data: limits, error} = await createAdminClient().from('hai_limits').select('daily').eq('id', 1).single();
-      if (!error && limits) dailyLimit = dailyQuota(user.id, limits.daily ?? 10);
+      if (!error && limits) dailyLimit = dailyQuota(user.id, limits.daily ?? bounded(process.env.AI_DAILY_USER_LIMIT, DAILY_QUESTIONS, 1000));
     } catch {
       // Profile fields remain available when the quota service is unavailable.
     }

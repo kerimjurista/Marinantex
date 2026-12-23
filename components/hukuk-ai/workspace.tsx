@@ -7,6 +7,7 @@ import {historyLabels} from '@/lib/hukuk-ai/local-tools';
 import {sanitizeCitations} from '@/lib/hukuk-ai/guard';
 import {exportText} from '@/lib/hukuk-ai/export';
 import {ReadAnswer} from './local-tools';
+import { openWithDocument, takeDocument, type DocumentTransfer } from '@/lib/udf/document-transfer';
 import {readTransfer,transferKey,type Transfer} from '@/lib/petition-wizard/from-noblerai';
 import {anonymousName} from '@/lib/hukuk-ai/redact';
 import {emptyVault,maskText,roleConflicts,vaultAfter,type Masked,type Vault} from '@/lib/hukuk-ai/pseudonyms';
@@ -307,6 +308,13 @@ export function Workspace({
       else setNote('Sihirbazı açmak için yeni sekmelere izin verin.');
     }catch{setNote('Metin aktarılamadı. Tarayıcı depolamasını kontrol edin.')}
   }
+  function openInEditor(t: Turn) {
+    try {
+      if (!openWithDocument('/tools/udf', t.question.slice(0, 80), t.answer)) setNote('UDF Editörü’nü açmak için yeni sekmelere izin verin.');
+    } catch {
+      setNote('Metin aktarılamadı. Tarayıcı depolamasını kontrol edin.');
+    }
+  }
   const locked = busy || reading || loading || !!pendingChange;
   useEffect(()=>{
     if(!pendingChange)return;
@@ -504,14 +512,14 @@ export function Workspace({
       error(e);
     }
   }
-  async function attach(f?: File) {
-    if (!f || locked || unavailable || pending || picking) return;
+  async function attach(f?: File, name = f?.name) {
+    if (!f || !name || locked || unavailable || pending || picking) return;
     setReading(true);
     setNote('Metin bu cihazda okunuyor…');
     try {
       const { extractRaw, unreadableReason } = await import('@/lib/hukuk-ai/files');
       try {
-        setPending({ name: f.name, masked: maskText(await extractRaw(f), vault), origin: { name: f.name } });
+        setPending({ name, masked: maskText(await extractRaw(f), vault), origin: { name } });
         setNote('');
       } catch (e) {
         setNote(unreadableReason(e));
@@ -522,6 +530,18 @@ export function Workspace({
       setReading(false);
     }
   }
+  // UDF editöründen gelen belge, dosya eklenmiş gibi okunur, maskelenir ve onaya sunulur. Soru gönderilmeden bir yere gitmez.
+  const [incoming, setIncoming] = useState<DocumentTransfer | null>(null);
+  useEffect(() => {
+    const item = takeDocument();
+    if (item) setIncoming(item);
+    else if (item === null) setNote('Belge aktarılamadı. UDF Editörü’nden yeniden deneyin.');
+  }, []);
+  useEffect(() => {
+    if (!incoming || !checked || locked || unavailable || pending || picking) return;
+    setIncoming(null);
+    void attach(new File([incoming.text], 'belge.txt', { type: 'text/plain' }), `${incoming.title}.udf`);
+  });
   // Araç Sihirbazı'ndan gönderilen dosya, elle eklenmiş gibi ve bir kez okunur.
   const received = useRef(false);
   useEffect(() => {
@@ -825,7 +845,8 @@ export function Workspace({
           onCancel={() => {
             if (savingChoice) return;
             setChoiceError('');
-            if (checked) setPermissions(false);
+            // Yüzen pencerede vazgeçmek açık sayfadan çıkarmaz; soru gönderilirken izin yeniden istenir.
+            if (checked || compact) setPermissions(false);
             else location.assign('/dashboard');
           }}
         />
@@ -1178,6 +1199,7 @@ export function Workspace({
                       )}
                       <MoreActions plain={!t.answer}>
                         {t.answer && <button type="button" onClick={()=>transfer(t)}>Dilekçe Sihirbazı’nda aç ↗</button>}
+                        {t.answer && <button type="button" onClick={() => openInEditor(t)}>UDF Editörü’nde aç ↗</button>}
                         {t.answer && /\d+\s*(gün|ay|hafta)|süre/i.test(t.answer) && <a target="_blank" rel="noopener noreferrer" href={calculatorUrl(deadlineHint([deadlineFacts(t.question), facts[t.id]], todayKey()))}>Görev ve takvim tarihi seç ↗</a>}
                         {!visitor && t.state === 'done' && (
                           <>
@@ -1235,7 +1257,7 @@ export function Workspace({
             {visitor && exhausted && !joined && (
               <div className="hai-limit" role="status">
                 <h2>Üç deneme hakkınızı kullandınız.</h2>
-                <p>Ücretsiz üye olun, günde 10 soru sorun.</p>
+                <p>Ücretsiz üye olun, günde 15 soru sorun.</p>
                 <a className="hai-limit-cta" href="/signup?switch=1&next=/tools/hukuk-ai" target="_blank" rel="noopener noreferrer">
                   Ücretsiz üye ol<span className="sr-only"> (yeni sekmede açılır; bu sohbet korunur)</span>
                 </a>

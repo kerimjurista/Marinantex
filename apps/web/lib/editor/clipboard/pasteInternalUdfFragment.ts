@@ -40,19 +40,6 @@ function looksLikeInternalHtml(html: string): boolean {
   return html.includes('data-marinantex-udf-fragment="1"');
 }
 
-function plainTextToNodes(text: string): JSONContent[] {
-  const normalized = text.replaceAll("\r\n", "\n");
-  return normalized.split("\n").map((line) => {
-    if (!line) {
-      return { type: "paragraph" };
-    }
-    return {
-      type: "paragraph",
-      content: [{ type: "text", text: line }],
-    };
-  });
-}
-
 export function readInternalUdfFragment(
   dataTransfer: DataTransfer,
 ): InternalUdfClipboardFragment | null {
@@ -64,10 +51,6 @@ export function pasteInternalUdfFragment(
   editor: Editor,
   dataTransfer: DataTransfer,
 ): PasteOperationResult {
-  const hasFileItem = Array.from(dataTransfer.items ?? []).some(
-    (item) => item.kind === "file",
-  );
-
   const custom = readInternalUdfFragment(dataTransfer);
   if (custom?.tiptapNodes.length) {
     editor.chain().focus().insertContent(custom.tiptapNodes).run();
@@ -85,16 +68,6 @@ export function pasteInternalUdfFragment(
       handled: true,
       mode: "html",
       warnings: [],
-    };
-  }
-
-  const plain = dataTransfer.getData("text/plain");
-  if (!hasFileItem && !custom && !html && plain.trim()) {
-    editor.chain().focus().insertContent(plainTextToNodes(plain)).run();
-    return {
-      handled: true,
-      mode: "text",
-      warnings: ["Sadece text/plain bulundu; paragraf fallback uygulandi."],
     };
   }
 

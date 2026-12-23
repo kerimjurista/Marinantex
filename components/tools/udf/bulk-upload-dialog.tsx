@@ -7,7 +7,7 @@ import { BULK_FILES, listBulkFiles, type BulkFile } from '@/lib/udf/bulk-files';
 import { useCaseSelect } from './case-select';
 import { DialogError, DialogFrame } from './dialog-frame';
 
-type Row = BulkFile & { state: 'waiting' | 'working' | 'done' | 'skipped' | 'failed'; note?: string };
+export type Row = BulkFile & { id: string; state: 'waiting' | 'working' | 'done' | 'skipped' | 'failed'; note?: string };
 
 const STATE_TEXT: Record<Row['state'], string> = {
   waiting: 'Bekliyor',
@@ -18,14 +18,57 @@ const STATE_TEXT: Record<Row['state'], string> = {
 };
 
 /** Yüklenirken hata alan dosya yeniden denenebilir, türü desteklenmeyen denenemez. */
-const isPending = (row: Row) => row.state === 'waiting' || (row.state === 'failed' && !row.problem);
+export const isPending = (row: Row) => row.state === 'waiting' || (row.state === 'failed' && !row.problem);
 
 /** Davadaki belgelerin ad ve boyutu; aynı evrak ikinci kez eklenmesin diye okunur. */
-async function readExisting(caseId: string): Promise<Set<string>> {
+export async function readExisting(caseId: string): Promise<Set<string>> {
   const response = await fetch(`/api/dashboard/cases/documents?${new URLSearchParams({ caseId })}`, { cache: 'no-store' });
   if (!response.ok) throw new Error('Davanın belge listesi alınamadı. Yetkinizi ve bağlantınızı kontrol edin.');
   const { items } = (await response.json()) as { items: Array<{ fileName: string; fileSize: number }> };
-  return new Set(items.map((item) => `${item.fileName}|${item.fileSize}`));
+  return new Set(items.map((item) => `${item.fileName.normalize('NFC')}|${item.fileSize}`));
+}
+
+/** Belgeyi davaya ekler, aynısı varsa atlar. Eklendiyse true döner; hata satıra yazılır. */
+export async function addRowToCase(caseId: string, row: Row, existing: Set<string>, update: (next: Partial<Row>) => void): Promise<boolean> {
+  update({ state: 'working', note: undefined });
+  try {
+    const file = await row.load();
+    const key = `${file.name.normalize('NFC')}|${file.size}`;
+    if (existing.has(key)) {
+      update({ state: 'skipped', note: 'Aynı ad ve boyutta belge bu davada zaten var.' });
+      return false;
+    }
+    await uploadUdfToCase(caseId, file);
+    existing.add(key);
+    update({ state: 'done' });
+    return true;
+  } catch (cause) {
+    update({ state: 'failed', note: cause instanceof Error ? cause.message : 'Dosya eklenemedi.' });
+    return false;
+  }
+}
+
+export function BulkRows({ rows }: { rows: Row[] }) {
+  const count = (state: Row['state']) => rows.filter((row) => row.state === state).length;
+  if (!rows.length) return null;
+  return (
+    <>
+      <p role="status" className="text-sm font-medium">
+        {rows.length} dosya: {count('done')} eklendi, {count('skipped')} atlandı, {count('failed')} eklenemedi, {count('waiting') + count('working')} bekliyor.
+      </p>
+      <ul className="max-h-[40vh] space-y-2 overflow-y-auto text-sm">
+        {rows.map((row) => (
+          <li key={row.id} className="rounded-lg border border-[var(--border)] p-2">
+            <div className="flex justify-between gap-3">
+              <span className="min-w-0 break-words">{row.name}</span>
+              <span className={row.state === 'failed' ? 'shrink-0 text-red-700' : 'shrink-0 text-[var(--secondary)]'}>{STATE_TEXT[row.state]}</span>
+            </div>
+            {row.note && <p className="text-xs text-[var(--secondary)]">{row.note}</p>}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
 }
 
 export function BulkUploadDialog({ caseId, caseField, close, onUploaded }: {
@@ -46,7 +89,7 @@ export function BulkUploadDialog({ caseId, caseField, close, onUploaded }: {
     setError('');
     setBusy(true);
     const listed = await listBulkFiles(files);
-    setRows(listed.map((file) => ({ ...file, state: file.problem ? 'failed' : 'waiting', note: file.problem })));
+    setRows(listed.map((file) => ({ ...file, id: file.name, state: file.problem ? 'failed' : 'waiting', note: file.problem })));
     if (!listed.length) setError('Seçilen ZIP dosyası boş.');
     setBusy(false);
   }
@@ -61,21 +104,7 @@ export function BulkUploadDialog({ caseId, caseField, close, onUploaded }: {
       const existing = await readExisting(caseId);
       for (const [index, row] of rows.entries()) {
         if (!isPending(row)) continue;
-        update(index, { state: 'working', note: undefined });
-        try {
-          const file = await row.load();
-          const key = `${file.name}|${file.size}`;
-          if (existing.has(key)) {
-            update(index, { state: 'skipped', note: 'Aynı ad ve boyutta belge bu davada zaten var.' });
-            continue;
-          }
-          await uploadUdfToCase(caseId, file);
-          existing.add(key);
-          uploaded = true;
-          update(index, { state: 'done' });
-        } catch (cause) {
-          update(index, { state: 'failed', note: cause instanceof Error ? cause.message : 'Dosya eklenemedi.' });
-        }
+        uploaded = (await addRowToCase(caseId, row, existing, (next) => update(index, next))) || uploaded;
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Davanın belge listesi alınamadı.');
@@ -112,24 +141,7 @@ export function BulkUploadDialog({ caseId, caseField, close, onUploaded }: {
         }}
       />
       <DialogError>{error}</DialogError>
-      {rows.length > 0 && (
-        <>
-          <p role="status" className="text-sm font-medium">
-            {rows.length} dosya: {count('done')} eklendi, {count('skipped')} atlandı, {count('failed')} eklenemedi, {count('waiting') + count('working')} bekliyor.
-          </p>
-          <ul className="max-h-[40vh] space-y-2 overflow-y-auto text-sm">
-            {rows.map((row) => (
-              <li key={row.name} className="rounded-lg border border-[var(--border)] p-2">
-                <div className="flex justify-between gap-3">
-                  <span className="min-w-0 break-words">{row.name}</span>
-                  <span className={row.state === 'failed' ? 'shrink-0 text-red-700' : 'shrink-0 text-[var(--secondary)]'}>{STATE_TEXT[row.state]}</span>
-                </div>
-                {row.note && <p className="text-xs text-[var(--secondary)]">{row.note}</p>}
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
+      <BulkRows rows={rows} />
       <div className="flex justify-end gap-2">
         <Button variant="outline" disabled={busy} onClick={close}>
           Kapat

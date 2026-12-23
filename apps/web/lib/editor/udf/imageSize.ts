@@ -1,5 +1,8 @@
-import type { ImageNode } from "./types";
+import type { ImageData } from "./types";
 import { PX_PER_PT } from "./units";
+
+/** A4 sayfada normal kenar boşluğuyla kalan yazı genişliği; satır içi görsel bundan geniş gösterilmez. */
+export const INLINE_IMAGE_MAX_PT = 453;
 
 export interface ImageSizePt {
   width: number;
@@ -7,7 +10,7 @@ export interface ImageSizePt {
 }
 
 /** Görselin dosya başlığında yazan piksel boyutu. */
-export function readImagePixels({ mime, base64 }: Pick<ImageNode, "mime" | "base64">): ImageSizePt | null {
+export function readImagePixels({ mime, base64 }: Pick<ImageData, "mime" | "base64">): ImageSizePt | null {
   let bytes: string;
   try {
     // JPEG'de boyut, büyük olabilen EXIF bölümünden sonra gelir.
@@ -30,7 +33,7 @@ export function readImagePixels({ mime, base64 }: Pick<ImageNode, "mime" | "base
 }
 
 /** Görselin belgede kaplayacağı alan; sayfa genişliğini aşmaz. */
-export function resolveImageSize(node: ImageNode, maxWidth: number): ImageSizePt | null {
+export function resolveImageSize(node: ImageData, maxWidth: number): ImageSizePt | null {
   const pixels = readImagePixels(node);
   const natural = pixels && { width: pixels.width / PX_PER_PT, height: pixels.height / PX_PER_PT };
   const original = node.widthPt && node.heightPt ? { width: node.widthPt, height: node.heightPt } : natural;

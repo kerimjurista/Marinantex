@@ -5,6 +5,7 @@ export * from "./importUdf";
 export * from "./listFormat";
 export * from "./letterhead";
 export * from "./mapEditorToDocModel";
+export * from "./pageParts";
 export * from "./readSignatures";
 export * from "./readZip";
 export * from "./types";

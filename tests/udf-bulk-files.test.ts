@@ -21,6 +21,14 @@ describe("Davaya toplu ekleme", () => {
     expect((await listed[4]!.load()).type).toBe("application/pdf");
   });
 
+  it("Türkçe Windows'ta sıkıştırılmış dosya adlarını doğru okur", async () => {
+    const zip = buildZipArchive([{ name: "dilek#e $ahit.udf", data: "bir" }, { name: "itiraz-ığş.udf", data: "iki" }]);
+    // "ç" ve "ş" CP857'de tek bayttır; adın uzunluğu değişmez.
+    const legacy = zip.map((byte) => (byte === 0x23 ? 0x87 : byte === 0x24 ? 0x9f : byte));
+    const listed = await listBulkFiles([file("evrak.zip", legacy)]);
+    expect(listed.map((item) => item.name)).toEqual(["dilekçe şahit.udf", "itiraz-ığş.udf"]);
+  });
+
   it("eklenemeyecek dosyayı ve bozuk ZIP’i nedeniyle listeler", async () => {
     const listed = await listBulkFiles([file("not.exe"), file("bozuk.zip")]);
     expect(listed.map((item) => item.problem)).toEqual(["Bu dosya türü davaya eklenemiyor.", "ZIP dosyası açılamadı."]);

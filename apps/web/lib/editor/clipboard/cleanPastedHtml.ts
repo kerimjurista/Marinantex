@@ -1,3 +1,4 @@
+import { pastedEdges } from "../table/extension";
 import { cssColorToHex, cssLengthToPx, parseLineHeight } from "../udf/units";
 
 /** HTML'deki <font size="1..7"> değerlerinin punto karşılığı. */
@@ -33,7 +34,7 @@ export function cleanBlockStyle(style: Record<string, string>): Record<string, s
   if (align && ALIGNMENTS.has(align)) output["text-align"] = align;
   const lineHeight = parseLineHeight(style["line-height"]);
   if (lineHeight) output["line-height"] = String(lineHeight);
-  for (const name of ["margin-left", "margin-top", "margin-bottom", "text-indent"]) {
+  for (const name of ["margin-left", "margin-right", "margin-top", "margin-bottom", "text-indent"]) {
     const px = cssLengthToPx(style[name]);
     if (px && px > 0) output[name] = `${px}px`;
   }
@@ -113,7 +114,9 @@ function normalizeWordListMarker(paragraph: HTMLElement) {
 }
 
 /** Word, Google Dokümanlar ve UYAP Editör'den gelen HTML'yi sadeleştirir. */
-export function cleanPastedHtml(html: string): string {
+export function cleanPastedHtml(source: string): string {
+  // macOS panosunda "ş" harf ve işaret olarak ayrı gelebilir.
+  const html = source.normalize("NFC");
   // Editörün kendi kopyası zaten temizdir; ona dokunmak biçim kaybettirir.
   if (html.includes("data-pm-slice") || html.includes("data-marinantex-udf-fragment")) {
     return html;
@@ -155,6 +158,16 @@ export function cleanPastedHtml(html: string): string {
     } else if (tag === "ol") {
       const item = element.querySelector<HTMLElement>(":scope > li");
       writeStyle(element, cleanListStyle(style["list-style-type"], element.getAttribute("type"), item?.style.listStyleType));
+    } else if (tag === "td" || tag === "th") {
+      const edges = pastedEdges(element.style);
+      const background = cssColorToHex(style["background-color"] ?? element.getAttribute("bgcolor"));
+      const vertical = style["vertical-align"];
+      writeStyle(element, {
+        ...cleanInlineStyle(style),
+        ...(background && background !== "#ffffff" ? { "background-color": background } : {}),
+        ...(vertical === "middle" || vertical === "bottom" ? { "vertical-align": vertical } : {}),
+      });
+      if (edges !== undefined) element.dataset.edges = edges;
     } else if (tag !== "img") {
       writeStyle(element, cleanInlineStyle(style));
     }

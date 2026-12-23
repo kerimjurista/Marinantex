@@ -1,16 +1,20 @@
+import { hasSuggestions, withoutSuggestions } from "../suggestions";
+import { readEdges } from "./tableLayout";
 import type { JSONContent } from "@tiptap/react";
 import {
   defaultFontFamily,
   normalizeFontFamily,
 } from "./font-normalization";
-import { defaultListAttrs, hasParenthesis, listLayout, numberTypeStyle, parseListAttrs } from "./listFormat";
+import { defaultListAttrs, hasParenthesis, listLayout, matchesUyapNumbers, numberTypeStyle, parseListAttrs } from "./listFormat";
 import { cssColorToHex, cssLengthToPx, isTabStops, parseLineHeight } from "./units";
+import { readPageMargins } from "./xmlBuilder";
 import type {
   BlockNode,
   DocAlignment,
   DocModel,
   DocPage,
   DocWarning,
+  ImageData,
   ImageNode,
   InlineNode,
   InlineStyle,
@@ -45,8 +49,9 @@ function warning(
   warnings.push({ code, message, path });
 }
 
+/** macOS'ten gelen metinde "ş" iki ayrı karakter olabilir; UYAP ve PDF için tek harfe çevrilir. */
 function toSafeText(value: unknown): string {
-  return typeof value === "string" ? value : "";
+  return typeof value === "string" ? value.normalize("NFC") : "";
 }
 
 function collectText(node: JSONContent): string {
@@ -168,6 +173,12 @@ function extractStyle(
       continue;
     }
 
+    if (mark.type === "link") {
+      const href = toSafeText(mark.attrs?.href);
+      if (/^(https?:|mailto:)/i.test(href)) style.link = href;
+      continue;
+    }
+
     if (mark.type === "textStyle") {
       const attrs = (mark.attrs ?? {}) as {
         fontFamily?: unknown;
@@ -229,6 +240,13 @@ function mapInlineChildren(
       return;
     }
 
+    if (node.type === "inlineImage") {
+      const image = readImageData(node);
+      if (image) next.push({ kind: "image", ...image });
+      else warning(warnings, "UNSUPPORTED_INLINE", "Bir görsel aktarılamadı. PNG veya JPEG olarak yeniden ekleyin.", nodePath);
+      return;
+    }
+
     if (
       node.type === "lawMention" ||
       node.type === "dynamicField" ||
@@ -283,7 +301,7 @@ const HEADING_SIZES_PX: Record<number, number> = { 1: 21.33, 2: 18.67, 3: 17.33 
 function applyHeadingStyle(inlines: InlineNode[], level: unknown) {
   const fallbackSize = HEADING_SIZES_PX[Number(level)] ?? 16;
   for (const inline of inlines) {
-    if (inline.kind === "lineBreak") continue;
+    if (inline.kind === "lineBreak" || inline.kind === "image") continue;
     inline.style = { ...inline.style, bold: true, fontSize: inline.style.fontSize ?? fallbackSize };
   }
 }
@@ -291,6 +309,7 @@ function applyHeadingStyle(inlines: InlineNode[], level: unknown) {
 function paragraphLayout(attrs: Record<string, unknown>): Partial<ParagraphNode> {
   const layout = {
     indentLeft: toNumber(attrs.marginLeft),
+    indentRight: toNumber(attrs.marginRight),
     firstLineIndent: toNumber(attrs.textIndent),
     spaceBefore: toNumber(attrs.marginTop),
     spaceAfter: toNumber(attrs.marginBottom),
@@ -373,8 +392,7 @@ function mapCellParagraphs(
     }
 
     if (child.type === "image") {
-      warning(warnings, "UNSUPPORTED_BLOCK", "Tablo hücresindeki görsel aktarılamadı.", childPath);
-      paragraphs.push(paragraphFromText("[Görsel]", "image"));
+      paragraphs.push(imageParagraph(mapImageNode(child), warnings, childPath));
       return;
     }
 
@@ -441,16 +459,19 @@ function mapTableNode(
         colspan?: unknown;
         rowspan?: unknown;
         colwidth?: unknown;
+        background?: unknown;
+        verticalAlign?: unknown;
+        edges?: unknown;
       };
 
       const colSpan = Math.max(1, Math.round(toNumber(attrs.colspan) ?? 1));
       const rowSpan = Math.max(1, Math.round(toNumber(attrs.rowspan) ?? 1));
 
-      if (colSpan > 1 || rowSpan > 1) {
+      if (rowSpan > 1) {
         warning(
           warnings,
           "TABLE_SPAN_DEGRADED",
-          "Birleştirilmiş tablo hücreleri UDF'de ayrı hücreler olarak yazılır.",
+          "Alt alta birleştirilmiş hücreler UDF'de ayrı hücrelerdir; aralarındaki çizgi yazılmaz, görünüş aynı kalır.",
           cellPath,
         );
       }
@@ -458,19 +479,31 @@ function mapTableNode(
       const paragraphs = mapCellParagraphs(cellNode.content, warnings, cellPath);
       if (cellNode.type === "tableHeader") {
         for (const inline of paragraphs.flatMap((paragraph) => paragraph.inlines)) {
-          if (inline.kind !== "lineBreak") inline.style = { ...inline.style, bold: true };
+          if (inline.kind === "text" || inline.kind === "tab") inline.style = { ...inline.style, bold: true };
         }
       }
       widths.push(...(Array.isArray(attrs.colwidth) ? attrs.colwidth : [null]));
-      cells.push({ kind: "tableCell", colSpan, rowSpan, paragraphs });
+      const background = cssColorToHex(attrs.background);
+      const edges = readEdges(attrs.edges);
+      cells.push({
+        kind: "tableCell",
+        colSpan,
+        rowSpan,
+        paragraphs,
+        ...(background ? { background } : {}),
+        ...(attrs.verticalAlign === "middle" || attrs.verticalAlign === "bottom" ? { verticalAlign: attrs.verticalAlign } : {}),
+        ...(edges === undefined ? {} : { edges }),
+      });
     });
     if (rowIndex === 0 && widths.every((width) => typeof width === "number" && width > 0)) {
       columnWidths = widths as number[];
     }
 
+    const height = toNumber(rowNode.attrs?.height);
     rows.push({
       kind: "tableRow",
       cells,
+      ...(height && height > 0 ? { height } : {}),
     });
   });
 
@@ -525,6 +558,7 @@ function mapListNode(
   warnings: DocWarning[],
   path: string,
   parentNumber = "",
+  level = 1,
 ): ParagraphNode[] {
   const ordered = node.type === "orderedList";
   const attrs = node.attrs ?? {};
@@ -536,9 +570,10 @@ function mapListNode(
   const styleType = typeof attrs.listStyleType === "string" ? attrs.listStyleType : "decimal";
   const keepsStored = !ordered || numberTypeStyle(storedAttrs.NumberType) === styleType;
   const kind = ordered ? "number" as const : "bullet" as const;
-  const listAttrs = { ...defaultListAttrs(kind), ...(keepsStored ? storedAttrs : {}) };
+  const listAttrs = { ...defaultListAttrs(kind, false, level, styleType), ...(keepsStored ? storedAttrs : {}) };
+  const lastValue = start + asArray(node.content).length - 1;
   const native =
-    node.type !== "taskList" && !hierarchical && (!ordered || styleType === "decimal" || Boolean(keepsStored && storedAttrs.NumberType));
+    node.type !== "taskList" && !hierarchical && (!ordered || matchesUyapNumbers(styleType, lastValue) || Boolean(keepsStored && storedAttrs.NumberType));
   const suffix = ordered && keepsStored && hasParenthesis(storedAttrs.NumberType) ? ")" : ".";
 
   asArray(node.content).forEach((itemNode, itemIndex) => {
@@ -560,14 +595,13 @@ function mapListNode(
     const number = hierarchical
       ? `${parentNumber}${start + itemIndex}`
       : listNumber(start + itemIndex, attrs.listStyleType);
-    const checkbox = itemNode.attrs?.checked === true ? "[x] " : "[ ] ";
+    const checkbox = itemNode.attrs?.checked === true ? "☑ " : "☐ ";
     const prefix = ordered ? `${number}${suffix} ` : itemNode.type === "taskItem" ? checkbox : "• ";
-    const list = native ? { list: { kind, value: start + itemIndex, attrs: listAttrs } } : {};
+    const list = native ? { list: { kind, value: start + itemIndex, attrs: listAttrs, ...(level > 1 ? { level } : {}) } } : {};
     const itemBlocks = asArray(itemNode.content).flatMap((child, childIndex) => {
       const childPath = `${itemPath}/content/${childIndex}`;
-      return hierarchical && child.type === "orderedList" && child.attrs?.legalHierarchy === true
-        ? mapListNode(child, warnings, childPath, `${number}.`)
-        : mapNodeToBlocks(child, warnings, childPath);
+      if (child.type !== "orderedList" && child.type !== "bulletList" && child.type !== "taskList") return mapNodeToBlocks(child, warnings, childPath);
+      return mapListNode(child, warnings, childPath, hierarchical && child.attrs?.legalHierarchy === true ? `${number}.` : "", level + 1);
     });
 
     if (!itemBlocks.length) {
@@ -578,13 +612,7 @@ function mapListNode(
     itemBlocks.forEach((block, blockIndex) => {
       if (block.kind === "image" || block.kind === "pageBreak") {
         if (block.kind === "image") {
-          warning(
-            warnings,
-            "UNSUPPORTED_BLOCK",
-            "Listedeki görsel aktarılamadı.",
-            `${itemPath}/block/${blockIndex}`,
-          );
-          paragraphs.push(paragraphFromText("[Görsel]", "image"));
+          paragraphs.push({ ...imageParagraph(block, warnings, itemPath), indentLeft: LIST_INDENT_PX });
         }
         return;
       }
@@ -603,7 +631,7 @@ function mapListNode(
 
       if (blockIndex === 0) {
         const first = block.inlines[0];
-        const { fontFamily, fontSize } = first && first.kind !== "lineBreak" ? first.style : {};
+        const { fontFamily, fontSize } = first?.kind === "text" || first?.kind === "tab" ? first.style : {};
         const prefixStyle = { fontFamily: fontFamily ?? defaultFontFamily(), ...(fontSize ? { fontSize } : {}) };
         const prefixed = [...splitTextWithControls(prefix, prefixStyle), ...block.inlines];
         paragraphs.push({
@@ -615,9 +643,10 @@ function mapListNode(
           list: undefined,
           ...list,
         });
+      } else if (block.list) {
+        paragraphs.push(block);
       } else {
-        // Alt maddelerin UYAP'taki karşılığı doğrulanmadı; numaraları düz metin kalır.
-        paragraphs.push({ ...block, list: undefined, indentLeft: (block.indentLeft ?? 0) + LIST_INDENT_PX });
+        paragraphs.push({ ...block, indentLeft: (block.indentLeft ?? 0) + LIST_INDENT_PX });
       }
     });
   });
@@ -625,21 +654,34 @@ function mapListNode(
   return paragraphs;
 }
 
-function mapImageNode(node: JSONContent): ImageNode | null {
+function readImageData(node: JSONContent): ImageData | null {
   const attrs = node.attrs ?? {};
   const match = /^data:(image\/(?:png|jpeg|gif));base64,([a-z0-9+/=\s]+)$/i.exec(toSafeText(attrs.src));
   if (!match) return null;
   const widthPercent = Number(attrs.widthPercent);
   return {
-    kind: "image",
-    alignment: toAlignment(attrs.align),
-    mime: (match[1] ?? "").toLowerCase() as ImageNode["mime"],
+    mime: (match[1] ?? "").toLowerCase() as ImageData["mime"],
     base64: (match[2] ?? "").replaceAll(/\s+/g, ""),
     ...(Number(attrs.widthPt) > 0 && Number(attrs.heightPt) > 0
       ? { widthPt: Number(attrs.widthPt), heightPt: Number(attrs.heightPt) }
       : {}),
     ...(widthPercent > 0 && widthPercent < 100 ? { widthPercent } : {}),
   };
+}
+
+function mapImageNode(node: JSONContent): ImageNode | null {
+  const image = readImageData(node);
+  return image && { kind: "image", alignment: toAlignment(node.attrs?.align), ...image };
+}
+
+/** Hücrede ve listede görsel, UYAP'taki gibi paragrafın içinde durur. */
+function imageParagraph(image: ImageNode | null, warnings: DocWarning[], path: string): ParagraphNode {
+  if (!image) {
+    warning(warnings, "UNSUPPORTED_BLOCK", "Bir görsel aktarılamadı. PNG veya JPEG olarak yeniden ekleyin.", path);
+    return paragraphFromText("[Görsel]", "image");
+  }
+  const { alignment, ...inline } = image;
+  return { kind: "paragraph", alignment, inlines: [inline], preserveEmpty: false, sourceNodeType: "image" };
 }
 
 function mapNodeToBlocks(
@@ -724,7 +766,9 @@ function readPageMeta(content: JSONContent): DocPage | undefined {
   if (raw === null) return { orientation: "portrait", marginPreset: "normal", headerText: "", footerText: "", showPageNumbers: false };
   if (!raw || typeof raw !== "object") return undefined;
   const meta = raw as Record<string, unknown>;
+  const margins = readPageMargins(meta.pageMargins);
   return {
+    ...(margins ? { margins } : {}),
     orientation: meta.pageOrientation === "landscape" ? "landscape" : "portrait",
     marginPreset:
       meta.pageMarginPreset === "narrow" || meta.pageMarginPreset === "wide"
@@ -738,6 +782,10 @@ function readPageMeta(content: JSONContent): DocPage | undefined {
 
 export function mapEditorJsonToDocModel(content: JSONContent): DocModel {
   const warnings: DocWarning[] = [];
+  if (hasSuggestions(content)) {
+    warning(warnings, "SUGGESTIONS_ACCEPTED", "Belgede bekleyen öneriler var. Dosyaya kabul edilmiş hâlleri yazıldı: eklenenler var, silinmesi önerilenler yok.", "doc");
+    content = withoutSuggestions(content);
+  }
   const root: JSONContent = content.type === "doc"
     ? content
     : {
@@ -790,6 +838,7 @@ function paragraphToPlainText(paragraph: ParagraphNode): string {
     .map((inline) => {
       if (inline.kind === "tab") return "\t";
       if (inline.kind === "lineBreak") return "\n";
+      if (inline.kind === "image") return "";
       return inline.text;
     })
     .join("");

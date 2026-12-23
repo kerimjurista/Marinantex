@@ -35,6 +35,8 @@ export function WorkspaceDialog({ label, close, busy, children }: {
     const overflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     dialog.showModal();
+    // Odak alttaki düğmeye gitse de pencere başlığından görünür.
+    dialog.scrollTop = 0;
     return () => {
       dialog.close();
       document.body.style.overflow = overflow;
@@ -48,7 +50,7 @@ export function WorkspaceDialog({ label, close, busy, children }: {
         event.preventDefault();
         if (!busy) close();
       }}
-      className="m-auto max-h-[90vh] w-fit max-w-[96vw] overflow-y-auto overscroll-contain rounded-2xl border-0 bg-transparent p-0 text-[var(--text)] backdrop:bg-black/45 open:grid open:w-[min(96vw,56rem)] open:justify-items-center"
+      className="m-auto !outline-none max-h-[90vh] w-fit max-w-[96vw] overflow-y-auto overscroll-contain rounded-2xl border-0 bg-transparent p-0 text-[var(--text)] backdrop:bg-black/45 open:grid open:w-[min(96vw,56rem)] open:justify-items-center"
     >
       {children}
     </dialog>

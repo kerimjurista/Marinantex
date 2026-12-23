@@ -64,6 +64,8 @@ export async function GET(request: Request) {
     },
   });
 
+  // Bazı tarayıcılar filename içindeki yüzde kodlarını çözmez; Türkçe ad için filename* gerekir.
+  const encodedName = encodeURIComponent(documentResult.data.file_name);
   const fileBuffer = Buffer.from(documentResult.data.content_base64, 'base64');
 
   return new Response(fileBuffer, {
@@ -71,7 +73,7 @@ export async function GET(request: Request) {
     headers: {
       'Content-Type': documentResult.data.mime_type || 'application/octet-stream',
       'Content-Length': String(documentResult.data.file_size || fileBuffer.length),
-      'Content-Disposition': `attachment; filename="${encodeURIComponent(documentResult.data.file_name)}"`,
+      'Content-Disposition': `attachment; filename="${encodedName}"; filename*=UTF-8''${encodedName.replace(/['()*]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`)}`,
       'Cache-Control': 'private, max-age=60',
     },
   });
