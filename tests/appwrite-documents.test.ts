@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { appwriteDocuments } from '@/lib/dashboard/appwrite-documents';
+import { appwriteDocuments, localDocuments } from '@/lib/dashboard/appwrite-documents';
 import { PART_BYTES } from '@/lib/dashboard/document-parts';
 import { quotaMessage } from '@/lib/dashboard/document-storage';
 import { saveDocument } from '@/lib/arac-sihirbazi/hooks/documents';
@@ -8,7 +8,7 @@ const id = '11111111-1111-4111-8111-111111111111';
 const config = { project: 'test', bucket: 'unit', key: 'x'.repeat(50), plan: 'free' };
 const store = appwriteDocuments(config);
 const privateArea = { $id: 'unit', enabled: true, encryption: true, $permissions: [], fileSecurity: false, maximumFileSize: 50_000_000 };
-afterEach(() => { vi.unstubAllGlobals(); });
+afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 it('ücretli bir yapılandırmayla bağlantı açmaz', () => {
   expect(() => appwriteDocuments({ ...config, plan: 'pro' })).toThrow();
@@ -70,3 +70,25 @@ it('ortak kotayı ayrı, kişisel kotayı iki depoda birlikte hesaplar', () => {
   expect(quotaMessage([{...old,uploaded_by:'user',file_size:100*1024*1024},
     {...usage,uploaded_by:'user',file_size:1}], 'user','office',true)).toContain('Kişisel');
 });
+
+it('Vercel Production yalnız sunucuya özel ücretsiz yapılandırmayı kullanır', async () => {
+  vi.stubEnv('VERCEL_ENV', 'production');
+  vi.stubEnv('LEXLIEU_APPWRITE_STORAGE', JSON.stringify(config));
+  const api = vi.fn(async () => Response.json(privateArea));
+  vi.stubGlobal('fetch', api);
+  const storage = localDocuments();
+  expect(storage).toBeTruthy();
+  await storage!.ready();
+  expect(api).toHaveBeenCalledOnce();
+  vi.stubEnv('VERCEL_ENV', 'preview');
+  expect(localDocuments()).toBeNull();
+});
+
+it.each([undefined, 'bozuk', '{}', JSON.stringify({ ...config, plan: 'pro' })])(
+  'canlı ayar eksik, bozuk veya ücretliyse başka depoya geçmez',
+  value => {
+    vi.stubEnv('VERCEL_ENV', 'production');
+    vi.stubEnv('LEXLIEU_APPWRITE_STORAGE', value);
+    expect(() => localDocuments()).toThrow('Canlı belge deposu yapılandırması doğrulanamadı.');
+  },
+);

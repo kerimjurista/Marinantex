@@ -9,8 +9,15 @@ class MissingObject extends Error {}
 const identifier = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,35}$/);
 const schema = z.object({ project: identifier, bucket: identifier, key: z.string().min(40), plan: z.literal('free') });
 
-// Local development only. Do not package local credentials into Next builds.
+// Production uses a single server-only sensitive variable. Never fall back on a bad configuration.
 export function localDocuments() {
+  if (process.env.VERCEL_ENV === 'production') {
+    try {
+      return appwriteDocuments(JSON.parse(process.env.LEXLIEU_APPWRITE_STORAGE ?? ''));
+    } catch {
+      throw new Error('Canlı belge deposu yapılandırması doğrulanamadı.');
+    }
+  }
   if (process.env.NODE_ENV !== 'development' || process.env.VERCEL) return null;
   const path = join(homedir(), '.config', 'lexlieu', 'appwrite.json');
   const info = statSync(path, { throwIfNoEntry: false });
