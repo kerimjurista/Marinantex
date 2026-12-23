@@ -2,7 +2,7 @@
 
 PDF araç seti: birleştirme, bölme, dönüştürme, işaretleme, sıkıştırma. Bütün işlemler kullanıcının tarayıcısında yapılır; dosya sunucuya gitmez.
 
-- Rota: `/tools/arac-sihirbazi` (ızgara) ve `/tools/arac-sihirbazi/<slug>` (araç)
+- Rota: `/tools/arac-sihirbazi` (giriş: önce dosya seçilir, sonra o dosyayla çalışan araçlar çıkar) ve `/tools/arac-sihirbazi/<slug>` (araç)
 - Bayrak: `NEXT_PUBLIC_FEATURE_ARAC_SIHIRBAZI=true`. Derlemede gömülür: değiştirince yeniden derlemek gerekir. Kapalıyken rota 404 döner, menü öğesi görünmez.
 - Erişim: yalnızca büro üyeleri (`requireInternalOfficeUser()`)
 - Kurallar ve mimari kararlar: [KURALLAR.md](./KURALLAR.md). Keşif bulguları: [KESIF.md](./KESIF.md).
@@ -25,6 +25,8 @@ Tek kaynaklar:
 - Kullanıcıya görünen metinler: `messages.ts` (kenar çubuğu ve belge satırı etiketi: `nav-item.ts`)
 - Sayısal sınırlar: `engine/limits.ts`
 - Araç listesi: `registry.ts`
+
+Giriş sayfasında seçilen dosya araca bellekten geçer (`hooks/picked-files.ts`); sunucuya ya da tarayıcı deposuna yazılmaz, Araç Sihirbazı'ndan çıkınca bir dakika içinde unutulur. Dosyanın türünü `hooks/inspect-file.ts` içeriğine bakarak bulur. Dönüştürme araçlarında `registry.ts`'teki `output` alanı doldurulur; giriş sayfası "Word yap" yazısını oradan alır.
 
 ## Yeni araç nasıl eklenir
 

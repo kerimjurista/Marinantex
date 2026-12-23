@@ -1,18 +1,14 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
-import { IMAGE_HEADER_BYTES, sniffImage } from '../engine/image-type';
-import { sniffWord } from '../engine/document-type';
-import type { PdfInspection } from '../engine/inspect';
 import { activeLimits, assertInputLimits } from '../engine/limits';
-import { findPdfHeader, HEADER_SEARCH_BYTES } from '../engine/signature';
-import { PdfEngineError } from '../engine/types';
 import type { ToolDefinition } from '../registry';
 import type { ReadyFile, ToolModule } from '../tools/types';
 import { getEngineClient } from '../worker/client';
 import { toWizardError } from './errors';
 import { suggestDocumentName } from './documents';
 import { outputFileName } from './file-name';
+import { inspectFile } from './inspect-file';
 import { useLeaveWarning } from './use-leave-warning';
 import { canStart, createWizardReducer, hasSignedFile, initialWizardState, isSelectionStep, type WizardFile, type WizardState } from './wizard-machine';
 
@@ -23,34 +19,6 @@ export function readyFiles(files: readonly WizardFile[]): ReadyFile[] {
   return files.flatMap((file) =>
     file.status === 'ready' && file.info ? [{ id: file.id, name: file.name, size: file.size, info: file.info, file: file.file }] : [],
   );
-}
-
-/** PDF'i ya da görseli açılabildiği kadarıyla kontrol eder; sorun varsa hata fırlatır. null: dosya bu arada kaldırıldı. */
-async function inspectFile(file: File, accepts: ToolDefinition['accepts'], removed: () => boolean): Promise<PdfInspection | null> {
-  // Uzantıya güvenilmez: önce yalnızca ilk baytlar okunur, tür yanlışsa dosyanın tamamı hiç okunmaz.
-  const head = new Uint8Array(await file.slice(0, accepts === 'image' ? IMAGE_HEADER_BYTES : HEADER_SEARCH_BYTES + 8).arrayBuffer());
-  if (accepts === 'image') {
-    const type = sniffImage(head);
-    if (type === 'heic') throw new PdfEngineError('UNSUPPORTED_IMAGE', { reason: 'heic' });
-    if (!type) throw new PdfEngineError('UNSUPPORTED_IMAGE');
-  } else if (accepts === 'word') {
-    if (!sniffWord(head)) throw new PdfEngineError('UNSUPPORTED_DOCUMENT', { reason: 'notWord' });
-  } else if (accepts === 'udf') {
-    if (sniffWord(head) !== 'zip') throw new PdfEngineError('UNSUPPORTED_DOCUMENT', { reason: 'notUdf' });
-  } else if (accepts === 'excel') {
-    if (!['zip', 'ole'].includes(sniffWord(head) ?? '')) throw new PdfEngineError('UNSUPPORTED_DOCUMENT', { reason: 'notExcel' });
-  } else if (accepts === 'pdf' && findPdfHeader(head) < 0) throw new PdfEngineError('NOT_A_PDF');
-  // Kullanıcı dosyayı bu arada kaldırdıysa tamamı okunmaz.
-  if (removed()) return null;
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  if (accepts === 'pdf') return getEngineClient().call('inspect', bytes, {});
-  const other: PdfInspection = { pageCount: null, encrypted: false, hasSignature: false, hasTextLayer: false, pageSizes: [], pdfVersion: null, fileSize: file.size, metadata: {} };
-  if (accepts === 'word') await getEngineClient().call('inspectWord', bytes, {});
-  else if (accepts === 'excel') await getEngineClient().call('inspectExcel', bytes, {});
-  else if (accepts === 'udf') await getEngineClient().call('inspectUdf', bytes, {});
-  else if (accepts === 'text') await getEngineClient().call('inspectText', bytes, {});
-  else return { ...other, image: await getEngineClient().call('inspectImage', bytes, {}) };
-  return other;
 }
 
 class WizardAbort extends Error {
