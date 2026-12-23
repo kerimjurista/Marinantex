@@ -10,6 +10,7 @@ const SKIP = "suggest-skip";
 
 const isSuggestion = (mark: ProseMirrorMark) => mark.type.name === INSERT || mark.type.name === DELETE;
 const has = (node: ProseMirrorNode, name: string) => node.marks.some((mark) => mark.type.name === name);
+export const isDeletedNode = (node: ProseMirrorNode) => has(node, DELETE);
 
 function suggestionMark(name: string, kind: "insert" | "delete") {
   return Mark.create({
@@ -89,50 +90,94 @@ function neighbour(doc: ProseMirrorNode, from: number, to: number): SuggestionAt
   return found[0];
 }
 
+/** Satır, sütun veya tablo silme ve hücre birleştirme: tablonun yapısı öneri olarak tutulamaz. */
+function changesTable(transactions: readonly Transaction[]): boolean {
+  return transactions.some((tr) =>
+    tr.steps.some((step, index) => {
+      let found = false;
+      step.getMap().forEach((from, to) => {
+        const { content, openStart, openEnd } = tr.docs[index]!.slice(from, to);
+        if (openStart || openEnd || !content.childCount) return;
+        let table = true;
+        content.forEach((node) => {
+          if (!node.type.spec.tableRole) table = false;
+        });
+        found ||= table;
+      });
+      return found;
+    }),
+  );
+}
+
+/** Silinecek diye işaretler; henüz öneri olan metni gerçekten siler. Aralığın yeni sonunu verir. */
+function markDeleted(tr: Transaction, from: number, to: number, attrs: SuggestionAttrs): number {
+  tr.addMark(from, to, tr.doc.type.schema.marks[DELETE]!.create(attrs));
+  const own: Array<[number, number]> = [];
+  tr.doc.nodesBetween(from, to, (node, pos) => {
+    if (node.isInline && has(node, INSERT)) own.push([Math.max(pos, from), Math.min(pos + node.nodeSize, to)]);
+  });
+  let end = to;
+  for (const [start, stop] of own.reverse()) {
+    tr.delete(start, stop);
+    end -= stop - start;
+  }
+  return end;
+}
+
+function markInserted(tr: Transaction, from: number, to: number, attrs: SuggestionAttrs) {
+  const { marks } = tr.doc.type.schema;
+  tr.removeMark(from, to, marks[DELETE]);
+  tr.doc.nodesBetween(from, to, (node, pos) => {
+    if (node.isInline && !has(node, INSERT)) tr.addMark(Math.max(pos, from), Math.min(pos + node.nodeSize, to), marks[INSERT]!.create(attrs));
+  });
+}
+
+const newSuggestion = (): SuggestionAttrs => ({ id: crypto.randomUUID(), at: new Date().toISOString() });
+const onlyInline = (fragment: Fragment) => fragment.childCount > 0 && Boolean(fragment.firstChild?.isInline);
+
 function trackChanges(transactions: readonly Transaction[], before: EditorState, after: EditorState): Transaction | null {
-  const insertType = after.schema.marks[INSERT];
-  const deleteType = after.schema.marks[DELETE];
-  if (!insertType || !deleteType) return null;
+  if (!after.schema.marks[INSERT] || !after.schema.marks[DELETE] || changesTable(transactions)) return null;
   const { tr } = after;
   let caret: number | null = null;
-  for (const { from, to, newFrom, newTo } of changedRanges(transactions).reverse()) {
-    const removed = before.doc.slice(from, to);
-    const deletes = to > from && hasInline(removed.content);
-    const added = newTo > newFrom ? tr.doc.slice(newFrom, newTo).content : Fragment.empty;
-    const inserts = hasInline(added);
-    if (!deletes && !inserts) continue;
-    const attrs = neighbour(tr.doc, newFrom, newTo) ?? { id: crypto.randomUUID(), at: new Date().toISOString() };
-    if (inserts) {
-      tr.removeMark(newFrom, newTo, deleteType);
-      tr.doc.nodesBetween(newFrom, newTo, (node, pos) => {
-        if (node.isInline && !has(node, INSERT)) tr.addMark(Math.max(pos, newFrom), Math.min(pos + node.nodeSize, newTo), insertType.create(attrs));
-      });
+  const ranges = changedRanges(transactions);
+  const withText = ranges.filter(({ from, to, newFrom, newTo }) => hasInline(before.doc.slice(from, to).content) || hasInline(after.doc.slice(newFrom, newTo).content));
+  const [only] = withText;
+  const typed = only ? after.doc.slice(only.newFrom, only.newTo).content : Fragment.empty;
+  if (withText.length === 1 && only && hasInline(before.doc.slice(only.from, only.to).content) && (!hasInline(typed) || onlyInline(typed))) {
+    // Tek yerde silme: belge önceki hâline döner, böylece tablo ve listeler bozulmaz; metin yalnızca işaretlenir.
+    for (const change of [...transactions].reverse())
+      for (let index = change.steps.length - 1; index >= 0; index -= 1) tr.step(change.steps[index]!.invert(change.docs[index]!));
+    const attrs = neighbour(tr.doc, only.from, only.to) ?? newSuggestion();
+    const end = markDeleted(tr, only.from, only.to, attrs);
+    if (onlyInline(typed)) {
+      const at = TextSelection.near(tr.doc.resolve(end), -1).from;
+      tr.insert(at, typed);
+      markInserted(tr, at, at + typed.size, attrs);
+      caret = at + typed.size;
+    } else {
+      // Silme tuşu imleci silinen metnin sonuna, geri tuşu başına bırakır.
+      caret = before.selection.empty && before.selection.from <= only.from ? end : only.from;
     }
-    if (!deletes) continue;
-    // Silinen metin yerine geri konur ve silinecek diye işaretlenir.
-    const size = tr.doc.content.size;
-    const inline = removed.openStart === 0 && removed.openEnd === 0 && removed.content.firstChild?.isInline;
-    try {
-      if (inline) tr.insert(newFrom, removed.content);
-      else tr.replace(newFrom, inserts ? newFrom : newTo, new Slice(removed.content, removed.openStart, removed.openEnd));
-    } catch {
-      continue;
+  } else {
+    for (const { from, to, newFrom, newTo } of ranges.reverse()) {
+      const removed = before.doc.slice(from, to);
+      const deletes = to > from && hasInline(removed.content);
+      const inserts = newTo > newFrom && hasInline(tr.doc.slice(newFrom, newTo).content);
+      if (!deletes && !inserts) continue;
+      const attrs = neighbour(tr.doc, newFrom, newTo) ?? newSuggestion();
+      if (inserts) markInserted(tr, newFrom, newTo, attrs);
+      if (!deletes) continue;
+      // Silinen metin yerine geri konur ve silinecek diye işaretlenir.
+      const size = tr.doc.content.size;
+      const inline = removed.openStart === 0 && removed.openEnd === 0 && onlyInline(removed.content);
+      try {
+        if (inline) tr.insert(newFrom, removed.content);
+        else tr.replace(newFrom, inserts ? newFrom : newTo, new Slice(removed.content, removed.openStart, removed.openEnd));
+      } catch {
+        continue;
+      }
+      markDeleted(tr, newFrom, newFrom + tr.doc.content.size - size + (inline || inserts ? 0 : newTo - newFrom), attrs);
     }
-    let end = newFrom + tr.doc.content.size - size + (inline || inserts ? 0 : newTo - newFrom);
-    tr.addMark(newFrom, end, deleteType.create(attrs));
-    // Henüz öneri olan metni silmek, onu gerçekten siler.
-    const own: Array<[number, number]> = [];
-    tr.doc.nodesBetween(newFrom, end, (node, pos) => {
-      if (node.isInline && has(node, INSERT)) own.push([Math.max(pos, newFrom), Math.min(pos + node.nodeSize, end)]);
-    });
-    for (const [start, stop] of own.reverse()) {
-      tr.delete(start, stop);
-      end -= stop - start;
-    }
-    if (inserts) continue;
-    // Silme tuşu imleci silinen metnin sonuna, geri tuşu başına bırakır.
-    const forward = before.selection.empty && before.selection.from <= from;
-    caret = forward ? end : newFrom;
   }
   if (!tr.docChanged) return null;
   if (caret !== null && after.selection.empty) tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min(caret, tr.doc.content.size)), 1));
@@ -241,14 +286,45 @@ function joinPieces(doc: ProseMirrorNode, pieces: Piece[]): Piece[] {
   });
 }
 
+/**
+ * Birkaç paragrafa yayılan ekleme reddedilince, yalnız o metni taşıyan paragraf, liste ve tablolar da kalkar.
+ * Tek paragrafa yazılan metnin paragrafı yerinde kalır.
+ */
+function emptiedBlocks(doc: ProseMirrorNode, items: Suggestion[]): Array<{ from: number; to: number }> {
+  const ids = new Set<string>();
+  for (const { id, pieces } of items) {
+    const blocks = new Set(pieces.filter((piece) => piece.kind === "insert").map((piece) => doc.resolve(piece.from).before()));
+    if (blocks.size > 1) ids.add(id);
+  }
+  const blocks: Array<{ from: number; to: number }> = [];
+  if (!ids.size) return blocks;
+  doc.descendants((node, pos, parent) => {
+    if (node.isInline) return false;
+    let own = false;
+    let other = false;
+    node.descendants((child) => {
+      if (!child.isInline) return;
+      if (child.marks.some((mark) => mark.type.name === INSERT && ids.has(String(mark.attrs.id)))) own = true;
+      else other = true;
+    });
+    if (!own) return false;
+    if (other || /^table(Row|Cell|Header)$/.test(node.type.name) || parent?.childCount === 1) return true;
+    blocks.push({ from: pos, to: pos + node.nodeSize });
+    return false;
+  });
+  return blocks;
+}
+
 /** Öneriyi uygular veya geri çevirir; kimlik verilmezse hepsini. */
 export function resolveSuggestions(editor: Editor, accept: boolean, id?: string): void {
   const { state, view } = editor;
   const { tr } = state;
-  const pieces = listSuggestions(state.doc)
-    .filter((item) => id === undefined || item.id === id)
-    .flatMap((item) => joinPieces(state.doc, item.pieces))
-    .sort((a, b) => b.from - a.from);
+  const items = listSuggestions(state.doc).filter((item) => id === undefined || item.id === id);
+  const blocks = accept ? [] : emptiedBlocks(state.doc, items);
+  const pieces = [
+    ...items.flatMap((item) => joinPieces(state.doc, item.pieces.filter((piece) => !blocks.some((block) => block.from <= piece.from && piece.to <= block.to)))),
+    ...blocks.map((block): Piece => ({ kind: "insert", ...block })),
+  ].sort((a, b) => b.from - a.from);
   for (const { kind, from, to } of pieces) {
     if ((kind === "delete") === accept) tr.delete(from, to);
     else {

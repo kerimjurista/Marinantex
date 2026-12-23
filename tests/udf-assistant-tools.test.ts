@@ -12,12 +12,13 @@ import { describe, expect, it } from "vitest";
 import { findExhibits, missingExhibits, writeExhibits } from "@/apps/web/lib/editor/exhibits";
 import { findInDocument, replaceMatches } from "@/apps/web/lib/editor/find-in-document";
 import { applyPassage, copyBlocks, insertBlocks, markPassage, textAround } from "@/apps/web/lib/editor/passage";
+import { SuggestDelete, SuggestInsert } from "@/apps/web/lib/editor/suggestions";
 import { addTotalRow, applyFormat, changeSelectedCase, clearFormatting, parseTurkishNumber, selectionStats, sortTable } from "@/apps/web/lib/editor/word-tools";
 import { cleanAnswer, hideDetails, passageWarnings, restoreDetails, revealsDetails } from "@/lib/udf/ai-edit";
 import { STARTER_PARAGRAPHS, matches, starterContent, suggestedName } from "@/lib/udf/paragraphs";
 import { cellsIn, formatNumber, parseRange, rangeName, readCsv, readNumberFormat, readSpreadsheet, toTable, usedRange } from "@/lib/udf/spreadsheet";
 
-const schema = getSchema([StarterKit, TextAlign.configure({ types: ["paragraph", "heading"] }), Table, TableRow, TableCell, TableHeader]);
+const schema = getSchema([StarterKit, SuggestInsert, SuggestDelete, TextAlign.configure({ types: ["paragraph", "heading"] }), Table, TableRow, TableCell, TableHeader]);
 const text = (value: string, ...marks: string[]): JSONContent => ({ type: "text", text: value, ...(marks.length ? { marks: marks.map((type) => ({ type })) } : {}) });
 const p = (...content: (JSONContent | string)[]): JSONContent => ({ type: "paragraph", content: content.map((item) => (typeof item === "string" ? text(item) : item)) });
 const list = (...items: string[]): JSONContent => ({ type: "orderedList", content: items.map((item) => ({ type: "listItem", content: [p(item)] })) });
@@ -181,6 +182,13 @@ describe("önerinin belgeye yazılması", () => {
     expect(applyPassage(editor, passage, ["Davalı kira bedelini\ue000ödememiştir"])).toBe(true);
     expect(editor.state.doc.toJSON().content[0].content).toEqual([text("Davalı "), text("kira bedelini", "bold"), { type: "hardBreak" }, text("ödememiştir")]);
     expect(editor.state.plugins).toHaveLength(0);
+  });
+
+  it("silinmesi önerilen söz yerinde kalır, sonrasındaki düzeltme kaymaz", () => {
+    const { editor, lines } = open([p(text("eski ve uzun ", "suggestDelete"), "kira bedli ödenmedi")], "bedli");
+    const passage = markPassage(editor);
+    expect(applyPassage(editor, passage, [passage.lines[0]!.text.replace("bedli", "bedeli")])).toBe(true);
+    expect(lines()).toEqual(["eski ve uzun kira bedeli ödenmedi"]);
   });
 
   it("yalnız seçili bölümü değiştirir", () => {

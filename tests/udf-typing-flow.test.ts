@@ -30,6 +30,12 @@ describe('yeni sayfa', () => {
     expect(breakAt(list, 10)).toEqual({ page: ['1[bir]', '---', '2[iki]'], cursor: 'iki' });
     expect(breakAt(list, 6).page).toEqual(['1[bir]', '---', '2[|iki]']);
   });
+  it('alt maddeden bölünen liste yeni sayfada kalan maddelerle sürer', () => {
+    const nested = [{ type: 'orderedList', content: [{ type: 'listItem', content: [p('bir'), { type: 'orderedList', content: [li('alt'), li('son')] }] }, li('iki')] }];
+    expect(breakAt(nested, 11)).toEqual({ page: ['1[bira]', '---', '2[lt|son]', '2[iki]'], cursor: 'lt' });
+    expect(breakAt(nested, 17)).toEqual({ page: ['1[biralt]', '---', '2[son]', '2[iki]'], cursor: 'son' });
+    expect(breakAt(nested, 10)).toEqual({ page: ['1[bir]', '---', '1[alt|son]', '2[iki]'], cursor: 'alt' });
+  });
 });
 
 describe('düz metin yapıştırma', () => {

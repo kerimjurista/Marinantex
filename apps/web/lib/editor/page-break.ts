@@ -1,5 +1,39 @@
 import type { Editor } from "@tiptap/core";
+import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
+
+const isItem = (node: ProseMirrorNode) => node.type.name === "listItem" || node.type.name === "taskItem";
+
+/**
+ * Alt maddeden bölünen listenin yeni sayfaya geçen bölümü. Madde paragrafla başlamak zorunda olduğu için
+ * alt liste tek başına yazılır, üst liste kaldığı numaradan onun ardından sürer.
+ */
+function nestedRemainder({ selection: { $from } }: EditorState, inside: boolean): ProseMirrorNode[] {
+  let head = [$from.parent.cut($from.parentOffset)];
+  // Başından bölünen madde bütünüyle geçer ve numarası değişmez.
+  let whole = !inside;
+  for (let depth = $from.depth - 1; depth > 0; depth -= 1) {
+    const node = $from.node(depth);
+    const index = $from.index(depth);
+    const rest: ProseMirrorNode[] = [];
+    node.forEach((child, _offset, at) => {
+      if (at > index) rest.push(child);
+    });
+    if (isItem(node)) {
+      const children = [...head, ...rest];
+      whole &&= index === 0;
+      head = children[0]?.type.name === "paragraph" ? [node.type.create(node.attrs, children)] : children;
+      continue;
+    }
+    const continues = head[0] !== undefined && isItem(head[0]);
+    const items = continues ? [...head, ...rest] : rest;
+    const start = Number(node.attrs.start ?? 1) + index + (continues && whole ? 0 : 1);
+    whole &&= index === 0;
+    const list = items.length ? [node.type.create(node.type.name === "orderedList" ? { ...node.attrs, start } : node.attrs, items)] : [];
+    head = continues ? list : [...head, ...list];
+  }
+  return head;
+}
 
 /**
  * İmlecin yerinde yeni sayfaya geçer. Cümle ortasında paragrafı ikiye böler, boş satır bırakmaz;
@@ -10,7 +44,17 @@ export function pageBreakTransaction(state: EditorState): Transaction {
   const { $from } = state.selection;
   const marks = state.storedMarks ?? $from.marks();
   let boundary: number;
-  if ($from.depth === 0) {
+  let nested = false;
+  for (let depth = $from.depth - 1; depth > 0; depth -= 1) nested ||= isItem($from.node(depth)) && $from.index(depth) > 0;
+  if (nested) {
+    const blocks = nestedRemainder(state, $from.parentOffset > 0);
+    // Alt maddenin başındaysa madde bütünüyle geçer, önceki sayfada boş madde kalmaz.
+    let at = $from.pos;
+    for (let depth = $from.depth; depth > 1 && at === $from.start(depth); depth -= 1) at = $from.before(depth);
+    tr.delete(at, $from.end(1));
+    boundary = tr.mapping.map($from.after(1));
+    tr.insert(boundary, blocks);
+  } else if ($from.depth === 0) {
     boundary = $from.pos;
   } else {
     const inside = $from.parentOffset > 0;
@@ -42,7 +86,9 @@ export function pageBreakTransaction(state: EditorState): Transaction {
 
 /** Tablonun içindeyse bir şey yapmaz ve `false` döner. */
 export function insertPageBreak(editor: Editor): boolean {
-  if (editor.isActive("table")) return false;
+  // Seçim tablodan dışarı taşabilir; bölünecek yer seçimin başıdır.
+  const { $from } = editor.state.selection;
+  for (let depth = $from.depth; depth > 0; depth -= 1) if ($from.node(depth).type.spec.tableRole) return false;
   editor.view.dispatch(pageBreakTransaction(editor.state));
   editor.commands.focus();
   return true;

@@ -6,10 +6,12 @@ import TableRow from '@tiptap/extension-table-row';
 import Table from '@tiptap/extension-table';
 import TextAlign from '@tiptap/extension-text-align';
 import type { JSONContent } from '@tiptap/react';
+import type { Slice } from '@tiptap/pm/model';
 import { EditorState, TextSelection, type Transaction } from '@tiptap/pm/state';
 import { CellSelection, TableMap, mergeCells } from '@tiptap/pm/tables';
 import { describe, expect, it } from 'vitest';
 import { applyDesign, insertAtLine, insertBeside, setBorders, setShading, writeWidths } from '@/apps/web/lib/editor/table/commands';
+import { pasteCells } from '@/apps/web/lib/editor/table/paste-cells';
 import { TableLook } from '@/apps/web/lib/editor/table/extension';
 import { importDocxArchive } from '@/apps/web/lib/editor/docx/readDocx';
 import { exportUdfFromEditorJson, importUdfArchive, mapEditorJsonToDocModel } from '@/apps/web/lib/editor/udf';
@@ -131,5 +133,27 @@ describe('tablonun dosyalara yazılması', () => {
     expect(rows[2]?.[0]?.edges.top).toBe(true);
     expect(rows[0]?.[1]).toMatchObject({ continues: true, edges: { top: true, bottom: false } });
     expect(rows[1]?.[2]).toMatchObject({ cell: null, edges: { top: false, bottom: true } });
+  });
+});
+
+describe('hücre yapıştırma ve yeni satır', () => {
+  it('alt köşesi birleşik hücreler de yapışır', () => {
+    const source = schema.nodeFromJSON(table([row([cell('a'), cell('b', { rowspan: 2 })]), row([cell('c')])]));
+    let state = EditorState.create({ schema, doc: schema.nodeFromJSON(GRID) });
+    state = state.apply(state.tr.setSelection(TextSelection.create(state.doc, 4)));
+    const view = { get state() { return state; }, dispatch: (tr: Transaction) => void (state = state.apply(tr)) };
+    const paste = pasteCells().props.handlePaste as unknown as (target: typeof view, event: null, slice: Slice) => boolean;
+    expect(paste(view, null, source.slice(0, source.content.size))).toBe(true);
+    const pasted = state.doc.child(0);
+    expect(TableMap.get(pasted).problems).toBeNull();
+    expect([pasted.child(0).textContent, pasted.child(1).textContent, pasted.child(2).textContent]).toEqual(['abc', 'cf', 'ghi']);
+  });
+
+  it('üste eklenen satır başlığın değil, imlecin satırının görünüşünü ve yüksekliğini alır', () => {
+    const shaded = open(table([row([cell('a', { background: '#d9d9d9' })]), row([cell('b')], 60)]));
+    shaded.caret(shaded.editor.state.doc.child(0).child(0).nodeSize + 4);
+    insertBeside(shaded.editor, 'above');
+    const added = shaded.editor.state.doc.child(0).child(1);
+    expect([added.textContent, added.attrs.height, added.child(0).attrs.background]).toEqual(['', 60, null]);
   });
 });

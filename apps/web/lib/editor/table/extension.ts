@@ -4,6 +4,7 @@ import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { ALL_EDGES, readEdges } from "../udf/tableLayout";
 import { cssColorToHex, cssLengthToPx } from "../udf/units";
 import { insertBeside } from "./commands";
+import { pasteCells } from "./paste-cells";
 import { tableResize } from "./resize";
 
 const SIDES = [["t", "top"], ["r", "right"], ["b", "bottom"], ["l", "left"]] as const;
@@ -84,7 +85,7 @@ export const TableLook = Extension.create({
     };
   },
   addProseMirrorPlugins() {
-    return [tableResize()];
+    return [tableResize(), pasteCells()];
   },
 });
 

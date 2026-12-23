@@ -71,6 +71,15 @@ function gripAt(view: EditorView, event: MouseEvent): Grip | null {
   return null;
 }
 
+function rowElement(view: EditorView, { tablePos, line }: Grip): HTMLElement | null {
+  let pos = tablePos + 1;
+  view.state.doc.nodeAt(tablePos)?.forEach((_row, offset, index) => {
+    if (index === line - 1) pos = tablePos + 1 + offset;
+  });
+  const element = view.nodeDOM(pos);
+  return element instanceof HTMLElement ? element : null;
+}
+
 /** Word'deki kesik çizgi; ölçü, fare bırakılınca belgeye yazılır. */
 function drag(view: EditorView, grip: Grip, event: MouseEvent) {
   const lines = tableLines(view, grip.tablePos);
@@ -79,7 +88,9 @@ function drag(view: EditorView, grip: Grip, event: MouseEvent) {
   const along = column ? lines.columns : lines.rows;
   const scale = grip.table.getBoundingClientRect().width / (grip.table.offsetWidth || 1) || 1;
   const origin = along[grip.line] ?? 0;
-  const before = along[grip.line - 1] ?? origin;
+  // Satır yeni sayfanın başındaysa üstündeki çizgi önceki sayfadadır; bu yüzden kendi boyu ölçülür.
+  const row = column ? null : rowElement(view, grip);
+  const before = row ? origin - row.getBoundingClientRect().height : (along[grip.line - 1] ?? origin);
   const after = along[grip.line + 1];
   const least = before + (column ? MIN_COLUMN_PX : MIN_ROW_PX) * scale;
   const most = column && after !== undefined ? after - MIN_COLUMN_PX * scale : Infinity;

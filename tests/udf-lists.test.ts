@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { exportUdfFromEditorJson, importUdfArchive } from "@/apps/web/lib/editor/udf";
+import { importDocxArchive } from "@/apps/web/lib/editor/docx/readDocx";
+import { exportUdfFromEditorJson, importUdfArchive, mapEditorJsonToDocModel } from "@/apps/web/lib/editor/udf";
+import { createWordFile } from "@/lib/udf/word";
 import { zipLikeUyap } from "./fixtures/uyap-udf";
 
 function template(paragraphs: Array<[attrs: string, text: string]>): Record<string, string> {
@@ -119,4 +121,14 @@ describe("UDF otomatik listeler", () => {
     expect(contentXml).not.toContain("Numbered");
     expect(contentXml).toContain("d. z");
   });
+});
+
+it("iç içe listeler Word dosyasında gerçek düzeyleriyle durur", async () => {
+  const nested = { ...item("bir"), content: [...item("bir").content, { type: "bulletList", content: [item("alt"), item("alt iki")] }] };
+  const model = mapEditorJsonToDocModel({ type: "doc", content: [{ type: "orderedList", attrs: { start: 1 }, content: [nested, item("iki")] }] });
+  const file = await createWordFile(model, "Liste");
+  const { editorJson } = await importDocxArchive(new Uint8Array(await file.arrayBuffer()));
+  expect(editorJson.content).toHaveLength(1);
+  expect(editorJson.content?.[0]?.content).toHaveLength(2);
+  expect(editorJson.content?.[0]?.content?.[0]?.content?.[1]).toMatchObject({ type: "bulletList", content: [{}, {}] });
 });

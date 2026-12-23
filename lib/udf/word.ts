@@ -111,6 +111,10 @@ function tabStops(raw: string | undefined) {
   });
 }
 
+/** Word listelerinin düzey sayısı ve düzeyler arası girinti (25 punto). */
+const WORD_LEVELS = 9;
+const LEVEL_INDENT = 500;
+
 class WordWriter {
   readonly numbering: Array<{ reference: string; levels: ILevelsOptions[] }> = [];
   /** Düzeylere göre açık listeler; araya alt maddeler girse de üst liste sürer. */
@@ -123,26 +127,30 @@ class WordWriter {
     const level = list.level ?? 1;
     const open = this.lists[level - 1];
     const continues = open?.key === key && (list.kind === 'bullet' || list.value === open.value + 1);
+    // Gerçek düzey yazılır; Word'de Sekme ile alt maddeye geçilir ve dosya yeniden açılınca iç içe kalır.
+    const own = Math.min(level, WORD_LEVELS) - 1;
     if (!continues) {
       const { NumberType } = list.attrs;
       this.numbering.push({
         reference: `liste-${this.numbering.length + 1}`,
-        levels: [
-          {
-            level: 0,
-            alignment: AlignmentType.LEFT,
-            style: { paragraph: { indent } },
-            ...(list.kind === 'bullet'
-              ? { format: LevelFormat.BULLET, text: '•' }
-              : { format: NUMBER_FORMAT[numberTypeStyle(NumberType)], text: hasParenthesis(NumberType) ? '%1)' : '%1.', start: list.value }),
-          },
-        ],
+        levels: Array.from({ length: WORD_LEVELS }, (_, index) => ({
+          level: index,
+          alignment: AlignmentType.LEFT,
+          style: { paragraph: { indent: { ...indent, left: Math.max(indent.hanging, indent.left + (index - own) * LEVEL_INDENT) } } },
+          ...(list.kind === 'bullet'
+            ? { format: LevelFormat.BULLET, text: '•' }
+            : {
+                format: NUMBER_FORMAT[numberTypeStyle(NumberType)],
+                text: `%${index + 1}${hasParenthesis(NumberType) ? ')' : '.'}`,
+                start: index === own ? list.value : 1,
+              }),
+        })),
       });
     }
     const reference = continues ? open.reference : `liste-${this.numbering.length}`;
     this.lists.length = Math.min(this.lists.length, level);
     this.lists[level - 1] = { key, value: list.value, reference };
-    return { reference, level: 0 };
+    return { reference, level: own };
   }
 
   paragraph(node: ParagraphNode, maxWidth: number, pageBreakBefore = false): Paragraph {

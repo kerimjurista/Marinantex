@@ -7,8 +7,10 @@ import TableHeader from '@tiptap/extension-table-header';
 import TableRow from '@tiptap/extension-table-row';
 import { splitBlock } from '@tiptap/pm/commands';
 import { EditorState, TextSelection, type Transaction } from '@tiptap/pm/state';
+import { deleteRow } from '@tiptap/pm/tables';
 import { describe, expect, it } from 'vitest';
 import { SuggestDelete, SuggestInsert, Suggesting, hasSuggestions, listSuggestions, resolveSuggestions, setSuggesting, withoutSuggestions } from '@/apps/web/lib/editor/suggestions';
+import { findInDocument } from '@/apps/web/lib/editor/find-in-document';
 import { exportUdfFromEditorJson } from '@/apps/web/lib/editor/udf';
 
 const schema = getSchema([StarterKit, SuggestInsert, SuggestDelete]);
@@ -121,5 +123,45 @@ describe('öneri modu', () => {
     expect(state.doc.childCount).toBe(2);
     expect(state.doc.child(1).firstChild?.childCount).toBe(2);
     expect(state.doc.textContent).toBe('üst');
+  });
+
+  it('birkaç paragraf yapıştırma reddedilince boş paragraf bırakmaz', () => {
+    const doc = open('ilk', 'son');
+    const { state, view } = doc.editor;
+    view.dispatch(state.tr.insert(5, ['bir', 'iki'].map((text) => schema.nodeFromJSON(paragraph(text)))));
+    expect(doc.show()).toBe('ilk / [bir] / [iki] / son');
+    resolveSuggestions(doc.editor, false);
+    expect(doc.show()).toBe('ilk / son');
+  });
+
+  it('tablodan satır silmek ve hücreler arası silmek tabloyu bozmaz', () => {
+    const withTable = getSchema([StarterKit, Table, TableRow, TableHeader, TableCell, SuggestInsert, SuggestDelete]);
+    const row = (...texts: string[]) => ({ type: 'tableRow', content: texts.map((text) => ({ type: 'tableCell', content: [paragraph(text)] })) });
+    const start = () => {
+      let state = EditorState.create({ schema: withTable, plugins, doc: withTable.nodeFromJSON({ type: 'doc', content: [{ type: 'table', content: [row('a', 'b'), row('c', 'd')] }, paragraph('son')] }) });
+      const dispatch = (tr: Transaction) => void (state = state.apply(tr));
+      const editor = { get state() { return state; }, view: { dispatch, focus: () => undefined } } as unknown as Editor;
+      setSuggesting(editor, true);
+      return { editor, dispatch };
+    };
+    const rows = start();
+    rows.dispatch(rows.editor.state.tr.setSelection(TextSelection.create(rows.editor.state.doc, 4)));
+    deleteRow(rows.editor.state, rows.dispatch);
+    expect(rows.editor.state.doc.child(0).childCount).toBe(1);
+    expect(hasSuggestions(rows.editor.state.doc.toJSON() as JSONContent)).toBe(false);
+
+    const across = start();
+    const before = across.editor.state.doc;
+    across.dispatch(across.editor.state.tr.delete(4, 10));
+    resolveSuggestions(across.editor, false);
+    expect(across.editor.state.doc.toJSON()).toEqual(before.toJSON());
+  });
+
+  it('silinmesi önerilen söz aranmaz ve yapay zekâ düzeltmesinin yerini kaydırmaz', () => {
+    const doc = open('uzun kira bedeli');
+    doc.select(1, 6);
+    doc.backspace();
+    expect(findInDocument(doc.editor.state.doc, 'uzun')).toEqual([]);
+    expect(findInDocument(doc.editor.state.doc, 'kira')).toMatchObject([{ from: 6, to: 10 }]);
   });
 });

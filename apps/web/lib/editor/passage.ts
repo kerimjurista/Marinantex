@@ -125,21 +125,24 @@ function pieces(text: string, marks: readonly Mark[], objects: Map<string, Prose
 /** Yalnız değişen sözcükleri yazar; aynı kalan sözcüklerin kalın, italik gibi biçimleri korunur. */
 function rewriteLine(tr: Transaction, state: EditorState, range: Range, line: PassageLine, next: string, objects: Map<string, ProseMirrorNode>): void {
   let at = range.from;
+  // Silinmesi önerilen yazı metinde tek işarettir, belgede ise kendi uzunluğundadır.
+  const sizeOf = (text: string) => text.split("").reduce((sum, char) => sum + ((isObject(char) && objects.get(char)?.nodeSize) || 1), 0);
   const steps: { from: number; to: number; text: string }[] = [];
   for (const part of compareWords(line.text, next).parts) {
     const last = steps[steps.length - 1];
-    if (part.type === "same") at += part.text.length;
+    if (part.type === "same") at += sizeOf(part.text);
     else if (part.type === "removed") {
-      if (last?.to === at) last.to += part.text.length;
-      else steps.push({ from: at, to: at + part.text.length, text: "" });
-      at += part.text.length;
+      const size = sizeOf(part.text);
+      if (last?.to === at) last.to += size;
+      else steps.push({ from: at, to: at + size, text: "" });
+      at += size;
     } else if (last?.to === at) last.text += part.text;
     else steps.push({ from: at, to: at, text: part.text });
   }
   for (const step of steps.reverse()) {
     // Eklenen sözcük, yerine geçtiği veya hemen önündeki sözcüğün biçimini alır.
     const probe = step.to > step.from || step.from === range.from ? step.from + 1 : step.from;
-    const marks = state.doc.resolve(Math.min(probe, range.to)).marks();
+    const marks = state.doc.resolve(Math.min(probe, range.to)).marks().filter((mark) => mark.type.name !== "suggestDelete");
     tr.replaceWith(step.from, step.to, pieces(step.text, marks, objects, state));
   }
 }

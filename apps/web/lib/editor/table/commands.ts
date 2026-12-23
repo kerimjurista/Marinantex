@@ -49,23 +49,25 @@ function lookOf(cell: ProseMirrorNode | null | undefined) {
 }
 
 /**
- * Verilen çizgiye satır veya sütun ekler. Yeni hücreler komşusunun çizgisini,
- * rengini ve paragraf hizasını alır; sütunların toplam genişliği değişmez.
+ * Verilen çizgiye satır veya sütun ekler. Yeni hücreler `like` yönündeki komşusunun çizgisini,
+ * rengini ve paragraf hizasını, yeni satır yüksekliğini de alır; sütunların toplam genişliği değişmez.
  */
-export function insertAtLine(state: EditorState, tablePos: number, axis: "row" | "column", line: number): Transaction | null {
+export function insertAtLine(state: EditorState, tablePos: number, axis: "row" | "column", line: number, like: "before" | "after" = "before"): Transaction | null {
   const table = state.doc.nodeAt(tablePos);
   if (!table || table.type.spec.tableRole !== "table") return null;
   const map = TableMap.get(table);
   const { tr } = state;
   const rect = { map, table, tableStart: tablePos + 1, ...whole(map) };
-  const model = line > 0 ? line - 1 : line;
+  const size = axis === "row" ? map.height : map.width;
+  const after = line === 0 || (like === "after" && line < size);
+  const model = after ? line : line - 1;
   if (axis === "row") addRow(tr, rect, line);
   else addColumn(tr, rect, line);
 
   const grown = tr.doc.nodeAt(tablePos);
   if (!grown) return null;
   const next = TableMap.get(grown);
-  const other = line > 0 ? line - 1 : line + 1;
+  const other = after ? line + 1 : line - 1;
   const seen = new Set<number>();
   const count = axis === "row" ? next.width : next.height;
   for (let index = 0; index < count; index += 1) {
@@ -83,7 +85,8 @@ export function insertAtLine(state: EditorState, tablePos: number, axis: "row" |
     const align = source?.firstChild?.attrs.textAlign as string | undefined;
     if (align && paragraph?.type.name === "paragraph") tr.setNodeAttribute(tablePos + 2 + pos, "textAlign", align);
   }
-  if (axis === "column") {
+  if (axis === "row") writeRowHeights(tr, tablePos, new Map([[line, (table.child(model).attrs.height as number | null) ?? null]]));
+  else {
     const widths = readWidths(table, map);
     if (widths) {
       const total = widths.reduce((sum, width) => sum + width, 0);
@@ -106,7 +109,7 @@ export function insertBeside(editor: Editor, side: "above" | "below" | "left" | 
   const { rect, pos } = place;
   const row = side === "above" || side === "below";
   const line = { above: rect.top, below: rect.bottom, left: rect.left, right: rect.right }[side];
-  const tr = insertAtLine(editor.state, pos, row ? "row" : "column", line);
+  const tr = insertAtLine(editor.state, pos, row ? "row" : "column", line, side === "above" || side === "left" ? "after" : "before");
   if (tr) finish(editor, tr);
 }
 
@@ -278,7 +281,7 @@ export function applyDesign(editor: Editor, design: TableDesign) {
     const { top } = map.findCell(cellPos);
     const cell = table.nodeAt(cellPos)!;
     const shade = design === "header" || design === "banded" ? (top === 0 ? "#d9d9d9" : design === "banded" && top % 2 === 0 ? "#f2f2f2" : null) : null;
-    const type = headed && top === 0 ? table.type.schema.nodes.tableHeader : undefined;
+    const type = table.type.schema.nodes[headed && top === 0 ? "tableHeader" : "tableCell"];
     tr.setNodeMarkup(start + cellPos, type, { ...cell.attrs, background: shade });
   }
   if (design === "outline") {

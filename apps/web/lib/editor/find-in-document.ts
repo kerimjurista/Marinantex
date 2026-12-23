@@ -2,6 +2,7 @@ import type { Editor } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
+import { isDeletedNode as isDeleted } from "./suggestions";
 import { findTextMatchRanges, isRangeInsideWindow, toSafeReplaceRanges, type FindOptions, type MatchWindow, type ReplaceRange } from "./find-replace";
 
 export interface FindMatch extends ReplaceRange {
@@ -14,7 +15,11 @@ export function findInDocument(doc: ProseMirrorNode, query: string, options: Fin
   doc.descendants((node, pos) => {
     if (!node.isTextblock) return true;
     // Görsel ve satır sonu tek karakter sayılır, böylece konumlar belgeyle aynı kalır.
-    const text = node.textBetween(0, node.content.size, undefined, "\ufffc");
+    let text = node.textBetween(0, node.content.size, undefined, "\ufffc");
+    // Silinmesi önerilen söz aranmaz; yoksa değiştirme aynı yeri yeniden bulur.
+    node.forEach((child, offset) => {
+      if (child.isText && isDeleted(child)) text = text.slice(0, offset) + "\ufffc".repeat(child.nodeSize) + text.slice(offset + child.nodeSize);
+    });
     for (const range of findTextMatchRanges(text, query, { ...options, locale: "tr" })) {
       const match = { from: pos + 1 + range.from, to: pos + 1 + range.to };
       if (options.selectionWindow && !isRangeInsideWindow(match, options.selectionWindow)) continue;
