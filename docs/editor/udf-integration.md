@@ -217,7 +217,7 @@ This mode is intentionally best-effort, not strict round-trip fidelity.
 
 ## Sağ tık menüsü, Noblerai, ekler ve Excel
 
-- **Noblerai ile düzelt** (`components/tools/udf/ai-card.tsx`, `lib/udf/ai-edit.ts`, `POST /api/hukuk-ai/edit`): kişisel bilgiler tarayıcıda `[KİŞİ1]` gibi etiketlere çevrilir, yanıt gelince geri yazılır. Sunucu aynı denetimi tekrarlar, metni kaydetmez, yedek modele göndermez. Hak sayacı Noblerai sohbetiyle ortaktır (misafir 3, üye günlük sınır).
+- **Noblerai ile düzelt** (`components/tools/udf/ai-card.tsx`, `lib/udf/ai-edit.ts`, `POST /api/hukuk-ai/edit`): kişisel bilgiler tarayıcıda `[KİŞİ1]` gibi etiketlere çevrilir, yanıt gelince geri yazılır. Sunucu aynı denetimi tekrarlar, metni kaydetmez. Metin yalnız Cloudflare Workers AI'a (`@cf/openai/gpt-oss-120b`) gider, Google'a yedek olarak da gönderilmez. Yayından önce `workers/noblerai` yeniden dağıtılmalı (eski sürüm 4.000 karakterden uzun metni reddeder) ve `AI_FREE_VERIFIED` içinde `cloudflare` bulunmalıdır. Ücretsiz hak site geneli için günde 10.000 nöron, 00.00 UTC'de yenilenir. Üyenin günde 15 düzeltme hakkı sohbet sorularından ayrı sayılır, misafirin toplam 3 hakkı ortaktır.
 - **Yerinde yazma** (`apps/web/lib/editor/passage.ts`): yalnız değişen sözcükler değişir, kalın ve italik korunur. Satır sonu, sekme ve görsel U+E000 aralığındaki işaretlerle taşınır. Bölüm bu arada değiştiyse öneri yazılmaz.
 - **Hazır paragraflar** `lexlieu:udf-paragraphs:<sahip>` anahtarıyla bu tarayıcıda durur.
 - **Ekler** (`apps/web/lib/editor/exhibits.ts`): liste belgede düz metindir (`Ek-1: ad`), ayrıca saklanmaz. Tek PDF'te ekler sayfa görüntüsüdür; PDF birleştirme kütüphanesi yoktur.

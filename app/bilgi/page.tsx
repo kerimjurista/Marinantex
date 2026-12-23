@@ -53,7 +53,8 @@ export default function Info() {
         </p>
         <p>
           UDF Editörü’nde Noblerai ile düzeltme istediğinizde seçtiğiniz bölüm, isteğiniz ve bazı işlemlerde
-          çevresindeki metin Google Gemini’ye iletilir. Ad soyad, kimlik, iletişim ve dosya numaraları önce
+          çevresindeki metin Cloudflare Workers AI hizmetine iletilir. Cloudflare, bu içeriği model eğitiminde
+          kullanmadığını ve işlem bitince saklamadığını belirtir. Metin yurt dışındaki sunucularda işlenebilir. Ad soyad, kimlik, iletişim ve dosya numaraları önce
           tarayıcınızda etiketle değiştirilir. Tek başına yazılmış adlar ve olay ayrıntıları gizlenmeyebilir.
           Bu metinler Lexlieu’da saklanmaz, yalnız kullanım sayısı tutulur.
         </p>

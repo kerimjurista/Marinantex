@@ -32,7 +32,7 @@ test('does not call AI for invalid credentials, extra history or another model',
 test('only returns answer, never echoes prompts, reasoning or attachments', async () => {
   const r = await post({ ...question, attachment: 'private', max_tokens: 90000 }, async (model, body) => {
     assert.equal(model, question.model);
-    assert.deepEqual(body, { messages: question.messages, stream: false, max_tokens: 3000 });
+    assert.deepEqual(body, { messages: question.messages, stream: false, max_tokens: 8000 });
     return {
       choices: [{ message: { content: 'Merhaba', reasoning_content: 'private' }, finish_reason: 'stop' }],
       prompt_text: 'private',
@@ -45,8 +45,27 @@ test('only returns answer, never echoes prompts, reasoning or attachments', asyn
 });
 test('does not leak upstream errors', async () => {
   const r = await post(question, () => {
-    throw Error('neurons quota private');
+    throw Error('quota private');
   });
   assert.equal(r.status, 429);
   assert.deepEqual(await r.json(), { error: 'rate' });
+});
+test('tells the used-up daily allocation apart from a short rate limit', async () => {
+  const r = await post(question, () => {
+    throw Error('3036: you have used up your daily free allocation of 10,000 neurons');
+  });
+  assert.deepEqual([r.status, await r.json()], [429, { error: 'daily' }]);
+});
+test('accepts a long editor passage and its temperature, refuses larger input', async () => {
+  const passage = (length) => ({
+    ...question,
+    temperature: 0.15,
+    messages: [question.messages[0], { role: 'user', content: 'ş'.repeat(length) }],
+  });
+  const run = async (_, body) => {
+    assert.equal(body.temperature, 0.15);
+    return { choices: [{ message: { content: 'Metin' }, finish_reason: 'stop' }] };
+  };
+  assert.equal((await post(passage(20000), run)).status, 200);
+  assert.equal((await post(passage(24001), run)).status, 400);
 });

@@ -46,6 +46,7 @@ Yedek model yalnız izinli son metin sorusunu alır. Önceki sohbet, PDF veya be
 ## Ücretsiz kota ve bot kontrolü
 
 - Noblerai önce Gemini 3.5 Flash Lite kullanır. Yedek izni varsa ana model kullanılamadığında yalnız son anonim metin sorusu Cloudflare Workers AI'a gider. Belge, önceki mesajlar, reddedilmiş içerik ve kısmi yanıtlar aktarılmaz. İki sağlayıcı da kota hatası verirse işlem durur.
+- UDF Editörü'ndeki metin düzeltmeleri doğrudan Cloudflare Workers AI'a gider. Kişisel bilgiler önce tarayıcıda etiketlenir. Bu işlemde Gemini kullanılmaz.
 - Tarife sağlayıcı hesaplarında belirlenir. AI_FREE_VERIFIED bir izin listesidir ve fatura denetimi yapmaz. Google AI Studio Free tier ve Cloudflare Workers Free korunmalıdır.
 - Giriş, davetli kayıt, şifre sıfırlama, e-posta bağlantısı ve Noblerai soru işlemleri Turnstile kullanır. NEXT_PUBLIC_TURNSTILE_SITE_KEY istemciye açıktır. TURNSTILE_SECRET_KEY yalnız sunucuda bulunur. Üretimde eksik anahtar, farklı alan adı ve farklı işlem reddedilir. Alan adı değişirse widget ve lib/security/bot-check.ts birlikte güncellenir.
 - workers/tour/deploy.sh yalnız listelenen tanıtım görsellerini dağıtır. Sürüm yolunu değiştirirken components/guest/tour-image.tsx ile eşleştirin. Ana ekran görüntüsü Vercel'de kalır. Bu kurulum alan adının tamamı için Cloudflare WAF sağlamaz.

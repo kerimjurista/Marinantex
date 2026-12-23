@@ -31,7 +31,7 @@ beforeEach(() => {
   mock.meter.mockResolvedValue('ok');
   mock.office.mockResolvedValue({ ok: true, userId: 'uye' });
   mock.personal.mockResolvedValue({ ok: false, status: 401, message: 'Oturum bulunamadı.' });
-  mock.generate.mockResolvedValue({ state: 'done', answer: 'Kira bedeli ödenmedi.', fallbacks: 0, provider: 'gemini' });
+  mock.generate.mockResolvedValue({ state: 'done', answer: 'Kira bedeli ödenmedi.', fallbacks: 0, provider: 'cloudflare' });
   mock.rpc.mockImplementation((name: string, { op }: { op?: string }) => ({ throwOnError: async () => ({ data: name === 'hai_reserve' ? 'ok' : op === 'take' ? 0 : 1 }) }));
 });
 afterEach(() => vi.clearAllMocks());
@@ -47,9 +47,9 @@ it('misafirin hakkını yalnız yanıt gelince düşer', async () => {
   expect(mock.rpc.mock.calls.map(([, { op }]) => op)).toEqual(['take', 'release']);
 });
 
-it('üyenin kullanımını yazar, metni hiçbir kayda koymaz ve yedek modele göndermez', async () => {
+it('üyenin kullanımını yazar, metni hiçbir kayda koymaz ve yedek soru eklemez', async () => {
   expect((await call(fix)).status).toBe(200);
-  expect(mock.update).toHaveBeenCalledWith('hai_usage', expect.objectContaining({ state: 'done', provider: 'gemini' }));
+  expect(mock.update).toHaveBeenCalledWith('hai_usage', expect.objectContaining({ state: 'done', provider: 'cloudflare' }));
   expect(JSON.stringify(mock.update.mock.calls)).not.toContain('kira');
   const [prompt, document, , , , , task, , backup] = mock.generate.mock.calls[0]!;
   expect(JSON.parse(prompt).metin).toBe(fix.text);
@@ -95,4 +95,10 @@ it('boş belgeye bilgi ekler ve karar atfını doğrulanmadı diye işaretler', 
   mock.generate.mockResolvedValue({ state: 'done', answer: 'Yargıtay 3. Hukuk Dairesi 2020/15 E. kararı bu yöndedir.', fallbacks: 0 });
   const { answer } = await (await call({ action: 'add', text: '', request: 'emsal karar yaz' })).json();
   expect(answer).toContain('[doğrulanmadı]');
+});
+
+it('site geneli ücretsiz hak dolunca ne zaman açılacağını söyler', async () => {
+  mock.generate.mockResolvedValue({ state: 'failed', answer: '', fallbacks: 0, reason: 'daily' });
+  const response = await call(fix);
+  expect([response.status, (await response.json()).error]).toEqual([503, expect.stringContaining('03.00')]);
 });

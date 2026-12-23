@@ -139,7 +139,7 @@ async function handle(req: Request, who: string, guest: boolean): Promise<Respon
     if (gate === 'rate') return fail('Dakikalık veya günlük güvenlik sınırına ulaştınız. Daha sonra tekrar deneyin.', 429);
     if (gate === 'budget') return fail('Noblerai şu an yoğun, lütfen daha sonra deneyin.', 503);
     const prompt = JSON.stringify({ görev: AI_ACTIONS[action].instruction, istek: request || undefined, metin: text, çevre: around || undefined });
-    // Belge metni yedek modele gönderilmez.
+    // 'passage' yalnız Cloudflare Workers AI'a gider, yedeği yoktur.
     const result = await withRetries(
       (signal) => generate(prompt, true, health.data || [], signal, () => {}, (item) => updates.push(item), 'passage'),
       req.signal,
@@ -152,7 +152,9 @@ async function handle(req: Request, who: string, guest: boolean): Promise<Respon
           ? 'Yanıt çok uzun oldu. Daha kısa bir bölüm seçin.'
           : result.reason === 'timeout'
             ? 'Yanıt süresi doldu. Hakkınız korunuyor, tekrar deneyin.'
-            : ['daily', 'rate'].includes(result.reason || '')
+            : result.reason === 'daily'
+              ? 'Sitenin bugünkü ücretsiz düzeltme kapasitesi doldu. Hakkınız korunuyor, gece 03.00’ten sonra tekrar deneyin.'
+              : result.reason === 'rate'
               ? 'Hizmetin istek sınırına ulaşıldı. Hakkınız korunuyor, daha sonra tekrar deneyin.'
               : 'Yanıt alınamadı. Hakkınız korunuyor, tekrar deneyin.',
         503,

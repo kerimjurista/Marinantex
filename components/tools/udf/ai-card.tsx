@@ -282,7 +282,7 @@ export function AiCard({ editor, owner, start, guest, close, onDone }: {
         {view.name === 'consent' && (
           <>
             <p>
-              Aşağıdaki metin dış yapay zekâ hizmetinde (Google Gemini) işlenir. <strong>İçerik incelenebilir ve model geliştirmek için saklanabilir.</strong>
+              Aşağıdaki metin dış yapay zekâ hizmetinde (Cloudflare Workers AI) işlenir. Cloudflare, bu metni model eğitiminde kullanmadığını ve işlem bitince saklamadığını belirtiyor. <strong>Metin yine de yurt dışındaki sunuculara gidebilir.</strong>
             </p>
             <p>
               Ad soyad, kimlik, telefon, IBAN ve dosya numaraları etiketle gizlenir, asılları bu tarayıcıda kalır. Tek başına yazılmış adlar ve olayın ayrıntıları gizlenmez. Göndermeden önce okuyun.
