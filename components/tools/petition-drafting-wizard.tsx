@@ -19,11 +19,13 @@ import {
   ShieldAlert,
   Sparkles,
 } from 'lucide-react';
+import { createPdf, createWord, printPdf } from '@/components/tools/udf/files';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import EditorUnified from '@/apps/web/components/editor/editor-unified';
+import { triggerDownload } from '@/apps/web/lib/editor/udf/downloadUdf';
 import { cn } from '@/lib/utils';
 import {
   buildDeterministicPetitionDraft,
@@ -219,39 +221,9 @@ function plainTextToEditorDoc(text: string): JSONContent {
   };
 }
 
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
-}
-
 function formatSavedTime(value: Date | null): string {
   if (!value) return 'Kaydedilmedi';
   return `Kaydedildi ${value.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}`;
-}
-
-function buildPrintHtml(title: string, content: string): string {
-  return `<!doctype html>
-<html lang="tr">
-  <head>
-    <meta charset="utf-8" />
-    <title>${escapeHtml(title)}</title>
-    <style>
-      @page { size: A4; margin: 2.5cm; }
-      body {
-        font-family: "Times New Roman", Times, serif;
-        color: #111827;
-        line-height: 1.6;
-        font-size: 12pt;
-        white-space: pre-wrap;
-      }
-    </style>
-  </head>
-  <body>${escapeHtml(content)}</body>
-</html>`;
 }
 
 export function PetitionDraftingWizard({ owner }: { owner: string }) {
@@ -532,7 +504,7 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
       setActionMessage('Taslak bu cihaza kaydedilemedi. Metni indirin veya kopyalayın.');
       return false;
     }
-  }, [WIZARD_LOCAL_SAVE_KEY, documentTitle, hasCustomTitle, form, result, editableDraftText, draftInput, stepIndex, previousText, currentSnapshot]);
+  }, [owner, WIZARD_LOCAL_SAVE_KEY, documentTitle, hasCustomTitle, form, result, editableDraftText, draftInput, stepIndex, previousText, currentSnapshot]);
 
   function jumpToMissingField(field: string) {
     if (['subject', 'petition_type', 'court_name', 'date'].includes(field)) {
@@ -739,21 +711,26 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
     setStepIndex((previous) => Math.max(previous - 1, 0));
   }
 
-  function openPrintWindow() {
+  async function printDraft() {
     if (!displayedDraftText.trim()) {
       setActionMessage('Yazdırılacak metin bulunamadı.');
       return;
     }
-    const popup = window.open('', '_blank', 'width=900,height=700');
-    if (!popup) {
-      setActionMessage('Yazdırma penceresi engellendi. Tarayıcı ayarlarını kontrol edin.');
-      return;
+    if (busyExport) return;
+    setBusyExport(true);
+    try {
+      const { blob } = await createPdf(editorInitialContent, documentTitle);
+      if (await printPdf(blob)) {
+        setActionMessage('Yazdırma penceresi açıldı.');
+        return;
+      }
+      triggerDownload((documentTitle.trim() || 'Dilekçe') + '.pdf', blob);
+      setActionMessage('Bu tarayıcı belgeyi sayfadan yazdıramıyor. İndirilen PDF’i açıp oradan yazdırın.');
+    } catch {
+      setActionMessage('Belge yazdırılamadı. PDF olarak indirip yazdırmayı deneyin.');
+    } finally {
+      setBusyExport(false);
     }
-    popup.opener = null;
-    popup.document.write(buildPrintHtml(documentTitle, displayedDraftText));
-    popup.document.close();
-    popup.focus();
-    popup.print();
   }
 
   async function exportFile(kind: 'pdf' | 'docx' | 'udf') {
@@ -763,8 +740,7 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
       let blob: Blob;
       let warnings: string[] = [];
       if (kind === 'pdf') {
-        const { createPetitionPdf } = await import('@/lib/petition-wizard/export');
-        blob = await createPetitionPdf(documentTitle, displayedDraftText);
+        ({ blob, warnings } = await createPdf(editorInitialContent, documentTitle));
       } else if (kind === 'udf') {
         const { exportUdfFromEditorJson, uniqueWarningMessages } = await import('@/apps/web/lib/editor/udf');
         const udf = exportUdfFromEditorJson(editorInitialContent);
@@ -772,12 +748,7 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
         blob = new Blob([new Uint8Array(udf.archive)], { type: 'application/octet-stream' });
         warnings = uniqueWarningMessages(udf.warnings);
       } else {
-        const { Document, Packer, Paragraph } = await import('docx');
-        blob = await Packer.toBlob(
-          new Document({
-            sections: [{ children: displayedDraftText.split(/\r?\n/).map((line) => new Paragraph(line)) }],
-          }),
-        );
+        ({ blob, warnings } = await createWord(editorInitialContent, documentTitle));
       }
       const link = document.createElement('a');
       const url = URL.createObjectURL(blob);
@@ -998,7 +969,7 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
     } finally {
       setRestoreDone(true);
     }
-  }, [restoreDone, WIZARD_LOCAL_SAVE_KEY]);
+  }, [owner, restoreDone, WIZARD_LOCAL_SAVE_KEY]);
 
   useEffect(() => {
     if (!restoreDone) return;
@@ -1108,7 +1079,7 @@ export function PetitionDraftingWizard({ owner }: { owner: string }) {
               variant="outline"
               size="sm"
               disabled={busyExport || !displayedDraftText.trim()}
-              onClick={openPrintWindow}
+              onClick={() => void printDraft()}
             >
               <Printer className="h-4 w-4" />
               Yazdır

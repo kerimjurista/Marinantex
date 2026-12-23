@@ -1,5 +1,6 @@
 "use client";
 
+import InlineImage from 'next/image';
 import { useState, useEffect } from "react";
 import { Image as ImageIcon, Send, X } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -14,7 +15,7 @@ export default function CreatePostWrapper() {
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [user, setUser] = useState<any>(null);
+  const [user, setUser] = useState<import('@supabase/supabase-js').User | null>(null);
 
   useEffect(() => {
     const getUser = async () => {
@@ -73,9 +74,9 @@ export default function CreatePostWrapper() {
       // Akışı anında yenilemek için
       router.refresh();
       
-    } catch (error: any) {
+    } catch (error) {
       console.error(error);
-      toast.error("Paylaşım başarısız: " + error.message);
+      toast.error("Paylaşım başarısız: " + (error instanceof Error ? error.message : ''));
     } finally {
       setLoading(false);
     }
@@ -103,7 +104,7 @@ export default function CreatePostWrapper() {
               >
                 <X size={16} />
               </button>
-              <img src={previewUrl} alt="Preview" className="w-full max-h-80 object-cover" />
+              <InlineImage unoptimized width={1280} height={720} src={previewUrl} alt="Preview" className="w-full max-h-80 object-cover" />
             </div>
           )}
 

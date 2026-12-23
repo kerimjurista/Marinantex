@@ -1,4 +1,5 @@
 'use client';
+import NextLink from 'next/link';
 import {CaseFile,FocusedRecord} from './case-file';
 import { useState, useReducer, useEffect, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
@@ -139,7 +140,7 @@ export function RecordContent({ children }: { children: ReactNode }) {
             <DocumentEditor file={f}/>
             {f.documents?.map(d=><DocumentEditor key={d.id} file={{...f,document:d.document,note:d.note}} docId={d.id} focus={d.id===wanted}/>)}
           </div>)}
-          {!files.length && <a href="/dashboard/cases">Belge eklemek için bir dosya oluşturun</a>}
+          {!files.length && <NextLink href="/dashboard/cases">Belge eklemek için bir dosya oluşturun</NextLink>}
         </section>
       ) : file ? (
         <CaseFile key={file.id} file={file}/>

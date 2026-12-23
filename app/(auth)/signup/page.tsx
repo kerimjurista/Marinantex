@@ -43,7 +43,7 @@ export default async function SignupPage({ searchParams }: SignupPageProps) {
       <SignupShell
         title={topic?topic+' için ücretsiz üye ol':'Ücretsiz üye ol'}
         description="Kişisel hesabınızı Google ile veya e-postanıza gelen bağlantıyla açın. Davet kodu gerekmez."
-        highlights={['Kişisel sohbet geçmişi', 'Günde 10 Noblerai sorusu', 'Büro erişimi ayrı davetle']}
+        highlights={['Kişisel sohbet geçmişi', 'Günde 15 Noblerai sorusu', 'Büro erişimi ayrı davetle']}
       >
         <PersonalSignup next={params.next === '/tools/hukuk-ai' ? params.next : '/dashboard'} />
         <Link className="block text-center text-sm underline" href="/login?switch=1">

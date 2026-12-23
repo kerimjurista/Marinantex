@@ -5,8 +5,10 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { useFieldErrors } from '@/components/ui/field-errors';
 import { Button } from '@/components/ui/button';
+import { StoragePanel } from '@/components/settings/storage-panel';
 import { NobleraiPreferences } from '@/components/settings/noblerai-preferences';
 import { AppearanceSettingsPanel } from '@/components/settings/appearance-settings-panel';
+import { DAILY_EDITS } from '@/lib/hukuk-ai/limits';
 
 const USERNAME_PATTERN = /^[a-z0-9._]+$/;
 
@@ -142,7 +144,7 @@ export default function ProfilePage() {
                   Noblerai · Ücretsiz plan
                 </p>
                 <h2 className="mt-1 text-xl font-semibold">Günlük soru hakkınız</h2>
-                <p className="mt-1 text-sm">Günde {dailyLimit} soru hakkınız Türkiye saatiyle 00.00’da yenilenir.</p>
+                <p className="mt-1 text-sm">Günde {dailyLimit} soru, ayrıca UDF Editörü’nde {DAILY_EDITS} düzeltme hakkınız var. Türkiye saatiyle 00.00’da yenilenir.</p>
               </div>
               <a
                 aria-expanded={showPro}
@@ -167,6 +169,7 @@ export default function ProfilePage() {
           </>
         )}
       </section>
+      {owner && <StoragePanel key={owner} />}
       <Card className="border-[var(--border)] shadow-sm">
         <CardHeader>
           <CardTitle>Profil Ayarları</CardTitle>

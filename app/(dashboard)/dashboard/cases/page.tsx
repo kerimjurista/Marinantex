@@ -4,7 +4,7 @@ import { WorkspaceDialog } from '@/components/ui/workspace-dialog';
 import { useFieldErrors } from '@/components/ui/field-errors';
 
 
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {useGuest, WorkspaceLink as Link} from '@/components/guest/context';
 import type { Route } from 'next';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -259,7 +259,7 @@ function CasesPageContent() {
       }),
   });
 
-  const { data: teamMembers = [] } = useQuery<TeamMemberItem[], Error>({
+  const { data: fetchedMembers } = useQuery<TeamMemberItem[], Error>({
     queryKey: ['dashboard', 'cases', 'team-members'],
     enabled: createCaseModalOpen || Boolean(taskModal),
     queryFn: async () => {
@@ -274,6 +274,7 @@ function CasesPageContent() {
     },
     staleTime: 1000 * 60 * 5,
   });
+  const teamMembers = useMemo(() => fetchedMembers ?? [], [fetchedMembers]);
 
   const { data: caseFormMeta } = useQuery<
     {
@@ -320,7 +321,7 @@ function CasesPageContent() {
     staleTime: 1000 * 30,
   });
 
-  const filteredCases = data?.items ?? [];
+  const filteredCases = useMemo(() => data?.items ?? [], [data?.items]);
   const stats: DashboardCaseStats = data?.stats ?? { total: 0, open: 0, inProgress: 0, closed: 0, archived: 0 };
   const pagination = data?.pagination ?? { page: 1, pageSize, total: 0, totalPages: 1 };
 
@@ -328,7 +329,7 @@ function CasesPageContent() {
   const taskCaseOptions = filteredCases.map((item) => ({ id: item.id, title: item.title }));
   const resolvedTaskCaseId = taskModal?.mode === 'single' ? taskModal.caseId ?? '' : taskCaseId;
 
-  function resetTaskDraft(options?: { assigneeId?: string; mode?: TaskEntryMode }) {
+  const resetTaskDraft = useCallback((options?: { assigneeId?: string; mode?: TaskEntryMode }) => {
     setTaskEntryMode(options?.mode ?? 'quick');
     setTaskCaseId('');
     setTaskTitle('Takip Görevi');
@@ -352,9 +353,9 @@ function CasesPageContent() {
     setSelectedTaskDocumentIds([]);
     setTaskDueAt('');
     setTaskAssignedTo(options?.assigneeId ?? '');
-  }
+  }, []);
 
-  async function loadTaskCaseDocuments(caseId: string) {
+  const loadTaskCaseDocuments = useCallback(async (caseId: string) => {
     if (!caseId) {
       setTaskDocuments([]);
       setSelectedTaskDocumentIds([]);
@@ -383,7 +384,7 @@ function CasesPageContent() {
     } finally {
       setIsTaskDocumentsLoading(false);
     }
-  }
+  }, [request]);
 
   async function requestTaskAiAssist() {
     if (taskTitle.trim().length < 3) {
@@ -484,12 +485,12 @@ function CasesPageContent() {
     }
   }
 
-  function getPreferredTaskAssigneeId(): string {
+  const getPreferredTaskAssigneeId = useCallback((): string => {
     const currentUser = teamMembers.find((member) => member.isCurrentUser);
     return currentUser?.id ?? teamMembers[0]?.id ?? '';
-  }
+  }, [teamMembers]);
 
-  function openGeneralTaskModal() {
+  const openGeneralTaskModal = useCallback(() => {
     const requested = searchParams?.get('caseId');
     const preferredCase = filteredCases.find(item => (!requested || item.id === requested) && ['open','in_progress'].includes(item.status));
     const defaultAssigneeId = getPreferredTaskAssigneeId();
@@ -506,7 +507,7 @@ function CasesPageContent() {
         setActionMessage('Görev için dosya belgeleri yüklenemedi.');
       });
     }
-  }
+  }, [filteredCases, getPreferredTaskAssigneeId, loadTaskCaseDocuments, resetTaskDraft, searchParams]);
 
   useEffect(() => {
     const shouldOpenTaskModal = searchParams?.get('openTask') === '1';
@@ -527,7 +528,7 @@ function CasesPageContent() {
     nextParams.delete('openTask');
     const nextSearch = nextParams.toString();
     if(!guest) router.replace((nextSearch ? `${safePathname}?${nextSearch}` : safePathname) as Route, { scroll: false });
-  }, [safePathname, router, searchParams,guest]);
+  }, [safePathname, router, searchParams, guest, openGeneralTaskModal]);
 
   useEffect(() => {
     const shouldOpenQuickNote = searchParams?.get('openNote') === '1';
@@ -561,7 +562,7 @@ function CasesPageContent() {
     nextParams.delete('caseId');
     const nextSearch = nextParams.toString();
     if(!guest) router.replace((nextSearch ? `${safePathname}?${nextSearch}` : safePathname) as Route, { scroll: false });
-  }, [filteredCases, isLoading, safePathname, router, searchParams,guest]);
+  }, [filteredCases, isLoading, safePathname, router, searchParams, guest, openGeneralTaskModal]);
 
   // Müvekkil detayındaki "Dosya ekle": adreste yalnız kimlik bulunur, ad listeden okunur.
   useEffect(() => {
@@ -908,7 +909,7 @@ function CasesPageContent() {
     }
   }
 
-  async function loadCaseNotes(caseId: string) {
+  const loadCaseNotes = useCallback(async (caseId: string) => {
     setIsLoadingNoteHistory(true);
 
     try {
@@ -928,7 +929,7 @@ function CasesPageContent() {
     } finally {
       setIsLoadingNoteHistory(false);
     }
-  }
+  }, [request]);
 
   useEffect(() => {
     if (!noteModalCase) {
@@ -939,7 +940,7 @@ function CasesPageContent() {
     loadCaseNotes(noteModalCase.id).catch(() => {
       setActionMessage('Not geçmişi yüklenirken hata oluştu.');
     });
-  }, [noteModalCase]);
+  }, [noteModalCase, loadCaseNotes]);
 
   useEffect(() => {
     setSelectedCaseIds([]);

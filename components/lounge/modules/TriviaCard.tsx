@@ -43,7 +43,7 @@ export default function TriviaCard() {
               {FACTS[index].category}
             </span>
             <p className="text-xl md:text-2xl font-medium text-slate-100 leading-relaxed">
-              "{FACTS[index].text}"
+              &quot;{FACTS[index].text}&quot;
             </p>
           </motion.div>
         </AnimatePresence>

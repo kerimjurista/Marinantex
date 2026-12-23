@@ -2,9 +2,15 @@
 
 import { unstable_noStore as noStore } from 'next/cache';
 import { createClient } from '@/utils/supabase/server';
-import type { Comment, Debate } from './types';
+import { singleProfile, type Comment, type Debate } from './types';
 
-function mapDebateRecord(raw: any, userVote: 'A' | 'B' | null, changeCount: number): Debate {
+function mapDebateRecord(raw: Partial<Omit<Debate, 'created_by'>> & {
+    id: string;
+    profiles?: Comment['profiles'] | Comment['profiles'][];
+    vote_count_a?: number;
+    vote_count_b?: number;
+    is_daily_featured?: boolean;
+}, userVote: 'A' | 'B' | null, changeCount: number): Debate {
   const votesA = Number(raw?.vote_count_a ?? 0);
   const votesB = Number(raw?.vote_count_b ?? 0);
   const title = raw?.title ?? raw?.topic ?? '';
@@ -18,7 +24,7 @@ function mapDebateRecord(raw: any, userVote: 'A' | 'B' | null, changeCount: numb
     option_b: raw?.option_b ?? 'Katılmıyorum',
     ai_summary: raw?.ai_summary ?? null,
     created_at: raw?.created_at ?? new Date().toISOString(),
-    created_by: raw?.profiles ?? null,
+    created_by: raw.profiles ? singleProfile(raw.profiles) ?? null : null,
     stats: {
       a: votesA,
       b: votesB,
@@ -103,7 +109,7 @@ export async function getDailyDebate(): Promise<Debate | null> {
 
     rawDebate =
       candidates?.sort(
-        (a: any, b: any) =>
+        (a, b) =>
           Number(b?.vote_count_a ?? 0) + Number(b?.vote_count_b ?? 0) - (Number(a?.vote_count_a ?? 0) + Number(a?.vote_count_b ?? 0)),
       )[0] ?? null;
   }
@@ -150,7 +156,7 @@ export async function getDebateFeed(page = 0, limit = 10, search?: string): Prom
   });
 
   if (!rpcResult.error && Array.isArray(rpcResult.data) && rpcResult.data.length > 0) {
-    return rpcResult.data.map((row: any) => ({
+    return rpcResult.data.map((row) => ({
       id: row.id,
       title: row.title,
       topic: row.title,
@@ -208,7 +214,7 @@ export async function getDebateFeed(page = 0, limit = 10, search?: string): Prom
 
   const voteMap = new Map<string, { choice: 'A' | 'B'; change_count: number }>();
   if (user?.id) {
-    const ids = debates.map((d: any) => d.id);
+    const ids = debates.map((d) => d.id);
     const { data: votes } = await supabase
       .from('social_debate_votes')
       .select('debate_id, choice, change_count')
@@ -220,7 +226,7 @@ export async function getDebateFeed(page = 0, limit = 10, search?: string): Prom
     }
   }
 
-  return debates.map((row: any) => {
+  return debates.map((row) => {
     const vote = voteMap.get(row.id);
     return mapDebateRecord(row, vote?.choice ?? null, Number(vote?.change_count ?? 0));
   });
@@ -258,7 +264,7 @@ export async function getDebateComments(debateId: string): Promise<Comment[]> {
 
   if (error || !data) return [];
 
-  const comments = data as any[];
+  const comments: Comment[] = data.map(row => ({ ...row, profiles: singleProfile(row.profiles) }));
   const voteStatusByComment = new Map<string, 1 | -1>();
 
   if (user?.id && comments.length > 0) {

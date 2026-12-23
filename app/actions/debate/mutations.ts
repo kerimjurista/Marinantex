@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/utils/supabase/server';
-import type { VoteResponse } from './types';
+import { singleProfile, type VoteResponse } from './types';
 
 async function readDebateStats(supabase: Awaited<ReturnType<typeof createClient>>, debateId: string) {
   const { data, error } = await supabase
@@ -66,7 +66,7 @@ async function getPersuasionCandidates(
     .order('created_at', { ascending: false })
     .limit(8);
 
-  return data ?? [];
+  return (data ?? []).map(row => ({ ...row, profiles: singleProfile(row.profiles) }));
 }
 
 export async function voteDailyDebate(debateId: string, choice: 'A' | 'B'): Promise<VoteResponse> {
@@ -262,7 +262,7 @@ export async function postDebateComment(debateId: string, content: string, side:
   if (error) return { error: error.message };
 
   revalidatePath('/social');
-  return { success: true, savedData: savedComment };
+  return { success: true, savedData: { ...savedComment, profiles: singleProfile(savedComment.profiles) } };
 }
 
 export async function createDebate(formData: FormData) {

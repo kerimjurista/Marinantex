@@ -19,7 +19,7 @@ vi.mock('@/lib/config/env.server', () => ({ serverEnv: {} }));
 vi.mock('@/utils/supabase/server', () => ({ createClient: async () => ({ auth }) }));
 vi.mock('@/lib/office/team-access', () => ({ requireInternalOfficeUser: office }));
 vi.mock('@/lib/hukuk-ai/sources', () => ({ lookup: vi.fn() }));
-vi.mock('@/lib/hukuk-ai/quota.server', () => ({ dailyQuota: () => 10 }));
+vi.mock('@/lib/hukuk-ai/quota.server', () => ({ dailyQuota: () => 10, usedToday: async () => ({ questions: 0, edits: 0 }) }));
 vi.mock('@supabase/supabase-js', () => ({
   createClient: () => ({
     from: () => {

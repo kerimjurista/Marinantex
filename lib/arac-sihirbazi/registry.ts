@@ -101,6 +101,13 @@ export const TOOLS: readonly ToolDefinition[] = rows.map((row) => {
   };
 });
 
+/** "Hepsi" görünümünün sırası: en çok aranan işlemler başta, kalanlar kategori sırasında. */
+const POPULAR: readonly ToolSlug[] = ['pdf-birlestir', 'pdf-bol', 'sikistir', 'pdf-duzenle', 'pdf-word', 'word-pdf', 'pdf-udf', 'udf-pdf', 'gorsel-pdf', 'pdf-gorsel', 'pdf-excel', 'excel-pdf'];
+export const POPULAR_FIRST: readonly ToolDefinition[] = [
+  ...POPULAR.flatMap((slug) => TOOLS.filter((tool) => tool.slug === slug)),
+  ...TOOLS.filter((tool) => !POPULAR.includes(tool.slug)),
+];
+
 export const CATEGORY_ORDER: readonly ToolCategory[] = ['duzenle', 'pdfe', 'pdften', 'belge', 'isaretle', 'optimize'];
 
 export function getTool(slug: string): ToolDefinition | undefined {

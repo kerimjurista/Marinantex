@@ -6,3 +6,4 @@ export * from "./renderUyapCompatibleHtml";
 export * from "./selection";
 export * from "./types";
 export * from "./cleanPastedHtml";
+export * from "./pasteMerged";

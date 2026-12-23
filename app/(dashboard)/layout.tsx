@@ -23,7 +23,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     safePathname === '/tools/senecea1' ||
     safePathname.startsWith('/tools/senecea1/');
   const isLoungeRoute = safePathname === '/dashboard/lounge' || safePathname.startsWith('/dashboard/lounge/');
-  const isImmersiveRoute = isSeneceaRoute || isLoungeRoute;
+  // Belge editörü ekranın tamamını kullanır; menü düğmesinin yerini kendi üst çubuğunda bırakır.
+  const isDocumentRoute = safePathname === '/tools/udf';
+  const isImmersiveRoute = isSeneceaRoute || isLoungeRoute || isDocumentRoute;
 
   if (isMailWorkspaceRoute) {
     return (
@@ -43,9 +45,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <DashboardSidebar />
       </Suspense>
 
-      <div className={cn('app-main-pane flex min-w-0 flex-1 flex-col', isImmersiveRoute && 'max-md:pt-14')}>
+      <div className={cn('app-main-pane flex min-w-0 flex-1 flex-col', isImmersiveRoute && !isDocumentRoute && 'max-md:pt-14')}>
         {isImmersiveRoute ? (
-          <main id="icerik" tabIndex={-1} className="app-main-content flex min-h-0 flex-1 p-0">
+          <main id="icerik" tabIndex={-1} className={cn('app-main-content flex min-h-0 flex-1 p-0', isDocumentRoute && '!p-0')}>
             <div className="h-full min-h-0 w-full">{children}</div>
           </main>
         ) : (

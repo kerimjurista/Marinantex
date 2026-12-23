@@ -1,6 +1,5 @@
 'use client';
 
-import EventLifecycle from './EventLifecycle';
 import { useState, useRef, useEffect } from 'react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
@@ -47,7 +46,7 @@ export default function FeedPost({
   
   // Safe JSONB location parsing
   const locationName = typeof post.event_location === 'object' && post.event_location !== null
-    ? (post.event_location as any).name 
+    ? (post.event_location as { name?: string }).name
     : post.event_location;
 
   // ROZET RENDER MANTIĞI
@@ -59,10 +58,9 @@ export default function FeedPost({
     return null;
   };
 
-  if (!isVisible) return null;
-
   // Intersection Observer
   useEffect(() => {
+        if (!isVisible) return;
     if (!isExpanded || !cardRef.current) return;
     const observer = new IntersectionObserver(
       ([entry]) => {
@@ -72,7 +70,9 @@ export default function FeedPost({
     );
     observer.observe(cardRef.current);
     return () => observer.disconnect();
-  }, [isExpanded, onToggle]);
+  }, [isExpanded, onToggle, isVisible]);
+
+    if (!isVisible) return null;
 
   // YÖNLENDİRME (Detay Sayfasına Git)
   const goToFullView = () => router.push(`/post/${post.id}`);

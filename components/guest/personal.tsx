@@ -8,6 +8,7 @@ import {todayKey} from '@/lib/date';
 import {Referrals} from './referrals';
 import {useSearchParams} from 'next/navigation';
 import { useState } from 'react';
+import { StoragePanel } from '@/components/settings/storage-panel';
 import { NobleraiPreferences } from '@/components/settings/noblerai-preferences';
 import { useGuest } from './context';
 import {AccountTools} from '@/components/settings/account-tools';
@@ -51,7 +52,7 @@ export function Personal({ route }: { route: string }) {
         <p>
           {g.signedIn
             ? 'Kişisel hesap · Noblerai sohbetleriniz hesabınızda saklanır.'
-            : 'Ücretsiz üyelikle sohbetlerinizi saklayabilir ve günde 10 soru sorabilirsiniz.'}
+            : 'Ücretsiz üyelikle sohbetlerinizi saklayabilir ve günde 15 soru sorabilirsiniz.'}
         </p>
       )}
       {route==='office' && <nav aria-label="Ofis bölümleri" className="flex flex-wrap gap-2">
@@ -149,6 +150,7 @@ export function Personal({ route }: { route: string }) {
       {profile && !g.signedIn && <a href="/signup?switch=1">Ücretsiz üye ol →</a>}
       <p role="status">{message}</p>
     </section>
+    {profile && g.signedIn && <StoragePanel key={g.memberId} />}
     {profile && <><NobleraiPreferences owner={g.memberId || 'guest'}/><AppearanceSettingsPanel /></>}
     </div>
   );

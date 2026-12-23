@@ -52,9 +52,19 @@ export default function Info() {
           aktarım için m. 9 kapsamındaki mekanizmalar doğrulanmadan gerçek büro verisi kullanmayın.
         </p>
         <p>
+          UDF Editörü’nde Noblerai ile düzeltme istediğinizde seçtiğiniz bölüm, isteğiniz ve bazı işlemlerde
+          çevresindeki metin Cloudflare Workers AI hizmetine iletilir. Cloudflare, bu içeriği model eğitiminde
+          kullanmadığını ve işlem bitince saklamadığını belirtir. Metin yurt dışındaki sunucularda işlenebilir. Ad soyad, kimlik, iletişim ve dosya numaraları önce
+          tarayıcınızda etiketle değiştirilir. Tek başına yazılmış adlar ve olay ayrıntıları gizlenmeyebilir.
+          Bu metinler Lexlieu’da saklanmaz, yalnız kullanım sayısı tutulur.
+        </p>
+        <p>
           Noblerai kullanım onayı ve yedek model tercihi üyeler için hesapta, misafirler için bu tarayıcıda
           tutulur. Seçiminizi Noblerai’de “Veri tercihleri” üzerinden değiştirebilirsiniz. Üyelerin sohbetleri
-          ve ek metinleri hesaplarına kaydedilir. Misafirlerin soruları ve yanıtları Lexlieu’da kalıcı olarak
+          ve ek metinleri hesaplarına kaydedilir. Yeni PDF’lerden çıkarılan metin ve “Belgeye kaydet”
+          ile oluşturulan yanıt kopyaları Appwrite’ta (Frankfurt, Almanya) saklanır. Orijinal PDF
+          yalnızca o dosya için seçerseniz maskelenmeden aynı alana kaydedilir. Sohbet silindiğinde
+          bağlı PDF de silinir. Ayrı kaydettiğiniz yanıt kopyaları korunur. Misafirlerin soruları ve yanıtları Lexlieu’da kalıcı olarak
           saklanmaz. Üyelikten sonra açık sohbetinizi kaydetmeyi seçebilirsiniz. Üç deneme hakkı tarayıcı profiline bağlıdır.
           Aynı tarayıcı profilini kullananlar bu hakkı paylaşır. Deneme sayacı için bir yıl geçerli,
           rastgele kimlik taşıyan imzalı bir çerez kullanılır. Kullanılan hak sayısı sekmeler arasında
@@ -91,6 +101,9 @@ export default function Info() {
           Lexlieu tema ayarlarını, üzerinde çalıştığınız metinleri ve tercih kararınızı tarayıcının yerel
           depolamasında tutar. Paylaşılan cihazlarda kalıcı kayıtlar aynı tarayıcıyı kullanan kişilerce
           görülebilir. Tarayıcıdan site verilerini silmek bu metinleri de kaldırabilir.
+          Büro üyelerinin UDF Editörü taslakları, son 20 sürümü, anteti, hazır paragrafları ve şablonları ayrıca
+          hesapta (Supabase) saklanır, büro arkadaşları dahil başka kullanıcılara gösterilmez. Taslaklar
+          “Taslaklarım”, paragraf ve şablonlar kendi pencerelerinden silinebilir.
         </p>
         <p>
           İşlevsel kayıtlar yalnızca seçiminizle etkinleşir. Asistan ayarları, komut geçmişi, geri bildirimler,

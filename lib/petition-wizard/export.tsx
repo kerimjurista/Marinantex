@@ -6,9 +6,14 @@ export async function createPetitionPdf(title: string, content: string, formatte
     family: 'PetitionSans',
     src: window.location.origin + '/fonts/LiberationSans-Regular.ttf',
   });
+  // Liberation Sans'ta ₺ gibi işaretler yoktur.
+  Font.register({
+    family: 'LexlieuSymbols',
+    src: window.location.origin + '/fonts/LexlieuSymbols-Regular.ttf',
+  });
   return pdf(
     <Document title={title}>
-      <Page size="A4" style={{ padding: 56, fontFamily: 'PetitionSans', fontSize: 11, lineHeight: 1.55 }}>
+      <Page size="A4" style={{ padding: 56, fontFamily: ['PetitionSans', 'LexlieuSymbols'], fontSize: 11, lineHeight: 1.55 }}>
         {formatted && <Text style={{ fontSize: 18, marginBottom: 18, color: '#154b4b' }}>{title}</Text>}
         {formatted && (
           <Text

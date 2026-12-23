@@ -14,24 +14,6 @@ interface CaseUpdateRowLite {
   date: string;
 }
 
-interface DashboardCaseRowLite {
-  id: string;
-  title: string;
-  status: CaseStatus;
-  updated_at: string;
-  client: { full_name: string | null } | Array<{ full_name: string | null }> | null;
-}
-
-interface CaseNoteDateRowLite {
-  case_id: string;
-  created_at: string;
-}
-
-interface CaseTaskDateRowLite {
-  case_id: string | null;
-  created_at: string;
-}
-
 export interface DashboardDeadlineItem {
   id: string;
   title: string;

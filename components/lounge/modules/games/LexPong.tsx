@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { ChevronLeft, Play } from 'lucide-react';
 
-const playSound = (type: string) => {};
+const playSound: (type: string) => void = () => {};
 
 export default function LexPong({ onGameOver, onBack }: { onGameOver: (score: number) => void, onBack: () => void }) {
   const [isPlaying, setIsPlaying] = useState(false);

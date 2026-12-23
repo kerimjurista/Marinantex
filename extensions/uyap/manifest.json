@@ -1,0 +1,28 @@
+{
+  "manifest_version": 3,
+  "name": "Lexlieu UYAP Evrak Aktarımı",
+  "version": "1.0.0",
+  "description": "UYAP Avukat Portal'da açtığınız dosyanın evrakını, siz başlattığınızda Lexlieu'daki davaya aktarır.",
+  "minimum_chrome_version": "111",
+  "permissions": ["storage"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": ["https://avukat.uyap.gov.tr/*", "https://avukatbeta.uyap.gov.tr/*"],
+      "js": ["uyap-hook.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://avukat.uyap.gov.tr/*", "https://avukatbeta.uyap.gov.tr/*"],
+      "js": ["evrak.js", "uyap.js"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["https://lexlieu.vercel.app/*"],
+      "js": ["app.js"],
+      "run_at": "document_start"
+    }
+  ],
+  "icons": { "128": "icon128.png" }
+}

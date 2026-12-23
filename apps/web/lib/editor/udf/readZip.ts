@@ -89,6 +89,19 @@ export function readStoredZipEntryMap(archive: Uint8Array): Record<string, Uint8
   return map;
 }
 
+/** Türkçe Windows'un ZIP dosya adlarında kullandığı kod sayfasının (CP857) 0x80 ve sonrası. */
+const CP857 =
+  "ÇüéâäàåçêëèïîıÄÅÉæÆôöòûùİÖÜø£ØŞşáíóúñÑĞğ¿®¬½¼¡«»░▒▓│┤ÁÂÀ©╣║╗╝¢¥┐└┴┬├─┼ãÃ╚╔╩╦╠═╬¤ºªÊËÈ\ufffdÍÎÏ┘┌█▄¦Ì▀ÓßÔÒõÕµ\ufffd×ÚÛÙìÿ¯´\u00ad±\ufffd¾¶§÷¸°¨·¹³²■\u00a0";
+
+/** ZIP'teki adlar çoğunlukla UTF-8'dir; değilse dosya Türkçe Windows'ta sıkıştırılmıştır. */
+function decodeName(bytes: Uint8Array): string {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return Array.from(bytes, (byte) => (byte < 0x80 ? String.fromCharCode(byte) : CP857[byte - 0x80])).join("");
+  }
+}
+
 const END_OF_CENTRAL_DIRECTORY = 0x06054b50;
 const CENTRAL_DIRECTORY_ENTRY = 0x02014b50;
 const LOCAL_FILE_HEADER = 0x04034b50;
@@ -156,7 +169,7 @@ export function openZip(archive: Uint8Array): ZipDirectory {
       throw new Error("UDF dosyası bozuk, açılamadı.");
     }
     const nameLength = readUInt16LE(archive, cursor + 28);
-    const name = new TextDecoder().decode(archive.subarray(cursor + 46, cursor + 46 + nameLength));
+    const name = decodeName(archive.subarray(cursor + 46, cursor + 46 + nameLength));
     entries.set(name, {
       flags: readUInt16LE(archive, cursor + 8),
       method: readUInt16LE(archive, cursor + 10),

@@ -34,26 +34,13 @@ export async function GET(request: Request, { params }: Params) {
   }
 
   const admin = createAdminClient();
-  const [summaryResult, pendingActionsResult, notificationsResult] = await Promise.all([
-    admin
-      .from('ai_case_summaries')
-      .select('id, summary_text, status, source_snapshot, last_generated_at, updated_at')
-      .eq('case_id', parsedCaseId.data)
-      .maybeSingle(),
-    admin
-      .from('office_tasks')
-      .select('id, title, due_at, status, priority')
-      .eq('case_id', parsedCaseId.data)
-      .in('status', ['open', 'in_progress'])
-      .order('due_at', { ascending: true })
-      .limit(5),
-    admin
-      .from('notifications')
-      .select('id, title, body, created_at, is_read')
-      .eq('recipient_id', context.userId)
-      .order('created_at', { ascending: false })
-      .limit(5),
-  ]);
+  // Dosya özeti ve görevler büroya özeldir: iç notları, gizli belge adlarını ve görev başlıklarını taşır.
+  const notificationsResult = await admin
+    .from('notifications')
+    .select('id, title, body, created_at, is_read')
+    .eq('recipient_id', context.userId)
+    .order('created_at', { ascending: false })
+    .limit(5);
 
   await writePortalAuditEvent({
     tenantId: context.bureauId,
@@ -66,7 +53,6 @@ export async function GET(request: Request, { params }: Params) {
     result: 'success',
     metadata: {
       caseStatus: allowedCase.status,
-      hasAiSummary: Boolean(summaryResult.data?.summary_text),
     },
   }).catch(() => undefined);
 
@@ -78,27 +64,6 @@ export async function GET(request: Request, { params }: Params) {
       fileNo: allowedCase.file_no,
       updatedAt: allowedCase.updated_at,
     },
-    summary:
-      summaryResult.error || !summaryResult.data
-        ? null
-        : {
-            id: summaryResult.data.id,
-            status: summaryResult.data.status,
-            text: summaryResult.data.summary_text,
-            sourceSnapshot: summaryResult.data.source_snapshot ?? {},
-            lastGeneratedAt: summaryResult.data.last_generated_at,
-            updatedAt: summaryResult.data.updated_at,
-          },
-    pendingActions:
-      pendingActionsResult.error?.code === '42P01' || Boolean(pendingActionsResult.error)
-        ? []
-        : (pendingActionsResult.data ?? []).map((item) => ({
-            id: item.id,
-            title: item.title,
-            dueAt: item.due_at,
-            status: item.status,
-            priority: item.priority,
-          })),
     recentNotifications:
       notificationsResult.error?.code === '42P01' || Boolean(notificationsResult.error)
         ? []

@@ -1,4 +1,5 @@
 'use client';
+import { PART_BYTES } from '@/lib/dashboard/document-parts';
 import {WorkspaceDialog} from '@/components/ui/workspace-dialog';
 import {ConfirmDialog} from '@/components/ui/confirm-dialog';
 import {threadTitle} from '@/lib/hukuk-ai/guard';
@@ -7,6 +8,7 @@ import {historyLabels} from '@/lib/hukuk-ai/local-tools';
 import {sanitizeCitations} from '@/lib/hukuk-ai/guard';
 import {exportText} from '@/lib/hukuk-ai/export';
 import {ReadAnswer} from './local-tools';
+import { openWithDocument, takeDocument, type DocumentTransfer } from '@/lib/udf/document-transfer';
 import {readTransfer,transferKey,type Transfer} from '@/lib/petition-wizard/from-noblerai';
 import {anonymousName} from '@/lib/hukuk-ai/redact';
 import {emptyVault,maskText,roleConflicts,vaultAfter,type Masked,type Vault} from '@/lib/hukuk-ai/pseudonyms';
@@ -58,7 +60,6 @@ import {
   sanitize,
   privacyRanges,
   sensitive,
-  warning,
   type Turn,
   type Thread,
 } from '@/lib/hukuk-ai/context';
@@ -101,7 +102,7 @@ async function request(body: object, endpoint = url) {
   if (!response.ok || !data) throw Error(data?.error || 'Sohbet alınamadı. Oturumunuzu kontrol edin.');
   return data;
 }
-type Doc = { id: string; name: string };
+type Doc = { id: string; name: string; pdf?: boolean };
 const groups = ['Sabitlenenler', 'Bugün', 'Dün', 'Son 7 gün', 'Son 30 gün', 'Daha eski'];
 const dayFormat = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Istanbul' });
 function group(t: Thread, today: number) {
@@ -313,12 +314,21 @@ export function Workspace({
       else setNote('Sihirbazı açmak için yeni sekmelere izin verin.');
     }catch{setNote('Metin aktarılamadı. Tarayıcı depolamasını kontrol edin.')}
   }
+  const changeRef = useRef(change);
+  useEffect(() => { changeRef.current = change; });
+  function openInEditor(t: Turn) {
+    try {
+      if (!openWithDocument('/tools/udf', t.question.slice(0, 80), t.answer)) setNote('UDF Editörü’nü açmak için yeni sekmelere izin verin.');
+    } catch {
+      setNote('Metin aktarılamadı. Tarayıcı depolamasını kontrol edin.');
+    }
+  }
   const locked = busy || reading || loading || !!pendingChange;
   useEffect(()=>{
     if(!pendingChange)return;
     const timer=setTimeout(()=>{
       setPendingChange(null);
-      void change(pendingChange.t,pendingChange.op,true);
+      void changeRef.current(pendingChange.t,pendingChange.op,true);
     },6500);
     return ()=>clearTimeout(timer);
   },[pendingChange]);
@@ -514,14 +524,33 @@ export function Workspace({
       error(e);
     }
   }
-  async function attach(f?: File) {
-    if (!f || locked || unavailable || pending || picking) return;
+  async function downloadPdf() {
+    try {
+      const result = await fetch(url, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({action:'pdf', thread, docId}),
+      });
+      if (!result.ok || result.headers.get('content-type') !== 'application/pdf') throw Error();
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(await result.blob());
+      link.download = 'Belge.pdf';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    } catch { setNote('PDF indirilemedi. Lütfen tekrar deneyin.'); }
+  }
+  async function attach(f?: File, name = f?.name) {
+    if (!f || !name || locked || unavailable || pending || picking) return;
     setReading(true);
     setNote('Metin bu cihazda okunuyor…');
     try {
       const { extractRaw, unreadableReason } = await import('@/lib/hukuk-ai/files');
       try {
-        setPending({ name: f.name, masked: maskText(await extractRaw(f), vault), origin: { name: f.name } });
+        setPending({
+          name,
+          masked: maskText(await extractRaw(f), vault),
+          origin: { name },
+          original: !visitor && /\.pdf$/i.test(f.name) ? f : undefined,
+        });
         setNote('');
       } catch (e) {
         setNote(unreadableReason(e));
@@ -532,6 +561,18 @@ export function Workspace({
       setReading(false);
     }
   }
+  // UDF editöründen gelen belge, dosya eklenmiş gibi okunur, maskelenir ve onaya sunulur. Soru gönderilmeden bir yere gitmez.
+  const [incoming, setIncoming] = useState<DocumentTransfer | null>(null);
+  useEffect(() => {
+    const item = takeDocument();
+    if (item) setIncoming(item);
+    else if (item === null) setNote('Belge aktarılamadı. UDF Editörü’nden yeniden deneyin.');
+  }, []);
+  useEffect(() => {
+    if (!incoming || !checked || locked || unavailable || pending || picking) return;
+    setIncoming(null);
+    void attach(new File([incoming.text], 'belge.txt', { type: 'text/plain' }), `${incoming.title}.udf`);
+  });
   // Araç Sihirbazı'ndan gönderilen dosya, elle eklenmiş gibi ve bir kez okunur.
   const received = useRef(false);
   useEffect(() => {
@@ -547,7 +588,7 @@ export function Workspace({
   }
   function approve({ text, vault: next }: Masked) {
     if (!pending) return;
-    setFile({ name: pending.name, origin: pending.origin, content: text });
+    setFile({ name: pending.name, origin: pending.origin, content: text, original: pending.original, keep: pending.keep });
     setVault(next);
     setDocId('');
     setPending(null);
@@ -608,7 +649,7 @@ export function Workspace({
     }
   }
   const sourceOf = (t: Turn) => turns.find((item) => item.id === explained[t.id] && item.answer);
-  const reviewFile = (f: ChosenDocument) => setPending({ name: f.name, origin: f.origin, masked: { text: f.content, vault, suspects: maskText(f.content, vault).suspects } });
+  const reviewFile = (f: ChosenDocument) => setPending({ name: f.name, origin: f.origin, original: f.original, keep: f.keep, masked: { text: f.content, vault, suspects: maskText(f.content, vault).suspects } });
   /** approved: önizlemede onaylanan veya daha önce gönderilen soru; sunucunun reddedeceği içerik yine geçmez. */
   async function send(raw = draft, work = mode, approved = false, explain?: Turn) {
     if (locked || active.current || joined) return;
@@ -699,7 +740,8 @@ export function Workspace({
           anonymous: checked,
           backup,
           explain: explain && (visitor ? { answer: explain.answer, seal: explain.seal } : explain.id),
-          document: file && !explain ? { name: anonymousName(file.name), content: file.content } : undefined,
+          document: file && !explain ? { name: anonymousName(file.name), content: file.content,
+            originalPdfBytes: !visitor && file.keep ? file.original?.size : undefined } : undefined,
           docId: (!file && !explain && docId) || undefined,
         }),
       });
@@ -727,8 +769,31 @@ export function Workspace({
             final = true;
             setThread(d.thread);
             patch({ state: d.state, sources: d.sources, seal: d.seal });
-            if (file && !visitor && !explain) {
-              setDocs((old) => [{ id, name: anonymousName(file.name) }, ...old]);
+            if (file && !visitor && !explain && d.attachmentFailed) {
+              setNote('Yanıt kaydedildi ancak PDF ve metni kaydedilemedi. Belgeyi tekrar ekleyebilirsiniz.');
+              setFile(undefined);
+            } else if (file && !visitor && !explain) {
+              let pdf = false;
+              if (file.keep && file.original) {
+                setNote('Orijinal PDF kaydediliyor…');
+                try {
+                  const original = file.original;
+                  for (let offset = 0; offset < original.size; offset += PART_BYTES) {
+                    const query = new URLSearchParams({ thread: d.thread, docId: id, part: String(offset / PART_BYTES) });
+                    const response = await fetch(url + '?' + query, {
+                      method: 'PUT', headers: { 'x-document-owner': owner }, signal: ctrl.signal,
+                      body: original.slice(offset, offset + PART_BYTES, 'application/octet-stream'),
+                    });
+                    if (!response.ok) throw Error();
+                    pdf = (await response.json()).complete === true;
+                  }
+                  if (!pdf) throw Error();
+                  setNote('Orijinal PDF sohbetinize kaydedildi.');
+                } catch {
+                  setNote('Yanıt ve belge metni kaydedildi. Orijinal PDF kaydı doğrulanamadı.');
+                }
+              }
+              setDocs((old) => [{ id, name: anonymousName(file.name), pdf }, ...old]);
               setDocId(id);
               setFile(undefined);
             }
@@ -843,7 +908,8 @@ export function Workspace({
           onCancel={() => {
             if (savingChoice) return;
             setChoiceError('');
-            if (checked) setPermissions(false);
+            // Yüzen pencerede vazgeçmek açık sayfadan çıkarmaz; soru gönderilirken izin yeniden istenir.
+            if (checked || compact) setPermissions(false);
             else location.assign('/dashboard');
           }}
         />
@@ -1199,6 +1265,7 @@ export function Workspace({
                       )}
                       <MoreActions plain={!t.answer}>
                         {t.answer && <button type="button" onClick={()=>transfer(t)}>Dilekçe Sihirbazı’nda aç ↗</button>}
+                        {t.answer && <button type="button" onClick={() => openInEditor(t)}>UDF Editörü’nde aç ↗</button>}
                         {t.answer && /\d+\s*(gün|ay|hafta)|süre/i.test(t.answer) && <a target="_blank" rel="noopener noreferrer" href={calculatorUrl(deadlineHint([deadlineFacts(t.question), facts[t.id]], todayKey()))}>Görev ve takvim tarihi seç ↗</a>}
                         {!visitor && t.state === 'done' && (
                           <>
@@ -1256,7 +1323,7 @@ export function Workspace({
             {visitor && exhausted && !joined && (
               <div className="hai-limit" role="status">
                 <h2>Üç deneme hakkınızı kullandınız.</h2>
-                <p>Ücretsiz üye olun, günde 10 soru sorun. Kanun maddesi metnini (örnek: TBK 347) hak kullanmadan sorabilirsiniz.</p>
+                <p>Ücretsiz üye olun, günde 15 soru sorun. Kanun maddesi metnini (örnek: TBK 347) hak kullanmadan sorabilirsiniz.</p>
                 <a className="hai-limit-cta" href="/signup?switch=1&next=/tools/hukuk-ai" target="_blank" rel="noopener noreferrer">
                   Ücretsiz üye ol<span className="sr-only"> (yeni sekmede açılır; bu sohbet korunur)</span>
                 </a>
@@ -1310,6 +1377,9 @@ export function Workspace({
                     {source?.caseTitle && <> · {[source.caseCode, source.caseTitle].filter(Boolean).join(' · ')}</>}
                   </span>
                   {file && <button type="button" disabled={locked} onClick={() => reviewFile(file)}>Metni gör</button>}
+                  {!file && !visitor && docs.some((d) => d.id === docId && d.pdf) && (
+                    <button type="button" disabled={locked} onClick={() => void downloadPdf()}>Orijinal PDF’yi indir</button>
+                  )}
                   <button
                     type="button"
                     disabled={locked}
@@ -1322,6 +1392,13 @@ export function Workspace({
                     Kaldır<span className="sr-only">: seçili belge</span>
                   </button>
                 </div>
+                {file?.original && (
+                  <label className="flex items-start gap-2 text-xs leading-5">
+                    <input type="checkbox" className="mt-1" checked={!!file.keep} disabled={locked}
+                      onChange={(e) => setFile({ ...file, keep: e.target.checked })} />
+                    Orijinal PDF’yi de Appwrite’ta (Frankfurt) sakla. Maskeleme yalnızca metne uygulanır.
+                  </label>
+                )}
                 <div className="hai-tasks" role="group" aria-label="Belgeyle yapılacak işlemler">
                   {documentTasks.map((task) => (
                     <button key={task.id} type="button" disabled={locked || unavailable || joined} onClick={() => void send(task.question, task.mode)}>

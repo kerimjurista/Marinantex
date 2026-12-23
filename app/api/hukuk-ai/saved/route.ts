@@ -1,3 +1,4 @@
+import { objectId, storage } from '@/lib/hukuk-ai/documents.server';
 import { createHash } from 'node:crypto';
 import { createClient } from '@/utils/supabase/server';
 import { createAdminClient } from '@/utils/supabase/admin';
@@ -23,11 +24,22 @@ async function handle(req: Request) {
     if (!parsed.success) return reply({}, 400);
     const bytes = Buffer.from(JSON.stringify(parsed.data));
     if (bytes.length > 300000) return reply({}, 413);
-    const filename = createHash('sha256').update(bytes).digest('hex') + '.json';
-    const { error } = await bucket.upload(prefix + '/' + filename, bytes, {
-      contentType: 'application/json',
-      upsert: true,
-      cacheControl: '0',
+    const hash = createHash('sha256').update(bytes).digest('hex');
+    const filename = hash + '-' + bytes.length + '.json';
+    const prior = await bucket.list(prefix, { search: hash });
+    if (prior.error) return reply({}, 503);
+    if (prior.data.some(f => f.name === hash + '.json' || f.name === filename)) return reply({ saved: true });
+    const store = storage();
+    const key = objectId('answer', prefix, hash);
+    try {
+      await store.write(key, bytes.length, 0, new Blob([bytes]));
+    } catch {
+      // Retry a committed object whose index write was interrupted, without overwriting it.
+      const existing = await store.read(key, bytes.length);
+      if (!bytes.equals(Buffer.from(await existing.arrayBuffer()))) throw Error();
+    }
+    const { error } = await bucket.upload(prefix + '/' + filename, Buffer.from('{"storage":"aw1"}'), {
+      contentType: 'application/json', upsert: false, cacheControl: '0',
     });
     return error ? reply({}, 503) : reply({ saved: true });
   }
@@ -39,15 +51,23 @@ async function handle(req: Request) {
     sortBy: { column: 'created_at', order: 'desc' },
   });
   if (error) return reply({}, 503);
-  const rows = await Promise.all(
+  const items = await Promise.allSettled(
     data.slice(0, 8).map(async (file) => {
+      const ref = /^([a-f0-9]{64})-([1-9]\d{0,5})\.json$/.exec(file.name);
+      if (ref) {
+        const blob = await storage().read(objectId('answer', prefix, ref[1]), Number(ref[2]));
+        const bytes = Buffer.from(await blob.arrayBuffer());
+        if (createHash('sha256').update(bytes).digest('hex') !== ref[1]) throw Error();
+        return { ...schema.parse(JSON.parse(bytes.toString())), id: file.name };
+      }
       if (!/^[a-f0-9]{64}\.json$/.test(file.name)) throw Error();
       const result = await bucket.download(prefix + '/' + file.name);
       if (result.error) throw Error();
       return { ...schema.parse(JSON.parse(await result.data.text())), id: file.name };
     }),
   );
-  return reply({ rows, more: data.length > 8 });
+  const rows = items.flatMap(item => item.status === 'fulfilled' ? [item.value] : []);
+  return reply({ rows, partial: rows.length !== items.length, more: data.length > 8 });
 }
 export async function GET(req: Request) {
   return handle(req).catch(() => reply({}, 503));

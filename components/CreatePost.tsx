@@ -213,7 +213,7 @@ export default function CreatePost({ userId }: { userId: string }) {
           finalEventDate = new Date(`${dateInput}T${timePart}`).toISOString();
         }
 
-        const payload: any = {
+        const payload = {
           user_id: userId,
           content: content,
           image_url: imageUrl,
@@ -254,9 +254,9 @@ export default function CreatePost({ userId }: { userId: string }) {
         }
       }
 
-    } catch (error: any) {
+    } catch (error) {
       console.error("Hata:", error);
-      toast.error(error.message || "Bir şeyler ters gitti.");
+      toast.error((error instanceof Error ? error.message : '') || "Bir şeyler ters gitti.");
     } finally {
       setLoading(false);
     }
@@ -358,7 +358,7 @@ export default function CreatePost({ userId }: { userId: string }) {
                                     <MapPin size={16} className="text-gray-400" />
                                 </div>
                                 <div className="flex flex-col">
-                                    <span className="font-medium text-gray-800">"{eventLocation}"</span>
+                                    <span className="font-medium text-gray-800">&quot;{eventLocation}&quot;</span>
                                     <span className="text-[10px] text-gray-400">Özel Konum Olarak Kullan</span>
                                 </div>
                             </div>

@@ -142,6 +142,9 @@ export function AssistantPanel({
 
   const [office, setOffice] = useState(false);
   const showOffice = office || !!pendingAction || isTyping || tab !== 'chat';
+  // Sohbet ilk kez görünür olunca kurulur. Gizliyken kurulursa izin penceresi görünmeden açılır ve sayfanın tamamı tıklanmaz olur.
+  const [chatSeen, setChatSeen] = useState(false);
+  if (open && !showOffice && !chatSeen) setChatSeen(true);
 
   return (
     <div
@@ -178,7 +181,7 @@ export function AssistantPanel({
         </button>
       </div>
       <div className={showOffice ? 'hidden' : 'flex min-h-0 flex-1 flex-col'}>
-        <HukukAiChat compact />
+        {chatSeen && <HukukAiChat compact />}
       </div>
       {showOffice && open && (
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain [overflow-wrap:anywhere] [&>*]:shrink-0">

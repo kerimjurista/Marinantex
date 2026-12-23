@@ -108,6 +108,7 @@ export async function middleware(request: NextRequest) {
     ].includes(pathname);
   const visitorApi =
     pathname === '/api/visitor/noblerai' ||
+    pathname === '/api/hukuk-ai/edit' ||
     (request.method === 'GET' && pathname === '/api/dashboard/news/stream');
   function localResponse(mode: 'anonymous' | 'member') {
     const headers = new Headers(request.headers);
@@ -188,6 +189,8 @@ export async function middleware(request: NextRequest) {
   if (!profile) {
     if (pathname === '/api/visitor/noblerai')
       return NextResponse.json({ error: 'Hesabınızla devam edin.' }, { status: 403 });
+    if (pathname === '/api/dashboard/profile/storage' && request.method === 'GET' && personalMember(user))
+      return localResponse('member');
     if (visitorApi && personalMember(user)) return localResponse('member');
     if (
       (pathname === '/api/hukuk-ai/workspace' || pathname === '/api/hukuk-ai/saved') &&

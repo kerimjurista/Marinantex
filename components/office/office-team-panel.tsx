@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -214,7 +214,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
     return `${parts[0][0] ?? ''}${parts[1][0] ?? ''}`.toUpperCase();
   };
 
-  async function loadThreads(selectNewest = false) {
+  const loadThreads = useCallback(async (selectNewest = false) => {
     const response = await fetch('/api/office/team/threads', { cache: 'no-store' });
     const payload = (await response.json()) as { threads?: TeamThread[]; error?: string };
 
@@ -242,12 +242,14 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
       return;
     }
 
-    if (selectNewest || !selectedThreadId || !nextThreads.some((item) => item.id === selectedThreadId)) {
-      setSelectedThreadId(nextThreads[0].id);
-    }
-  }
+    setSelectedThreadId(current =>
+      selectNewest || !current || !nextThreads.some(item => item.id === current)
+        ? nextThreads[0].id
+        : current
+    );
+  }, [initialThreadId]);
 
-  async function loadMembers() {
+  const loadMembers = useCallback(async () => {
     const response = await fetch('/api/office/team/members', { cache: 'no-store' });
     const payload = (await response.json()) as { members?: TeamMember[]; error?: string };
 
@@ -259,13 +261,13 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
     const nextMembers = payload.members ?? [];
     setMembers(nextMembers);
 
-    if (!targetMemberId && nextMembers.some((item) => !item.isCurrentUser)) {
+    if (nextMembers.some((item) => !item.isCurrentUser)) {
       const firstOther = nextMembers.find((item) => !item.isCurrentUser);
-      setTargetMemberId(firstOther?.id ?? '');
+      setTargetMemberId(current => current || firstOther?.id || '');
     }
-  }
+  }, []);
 
-  async function loadMessages(threadId: string) {
+  const loadMessages = useCallback(async (threadId: string) => {
     const response = await fetch(`/api/office/team/messages?threadId=${encodeURIComponent(threadId)}`, {
       cache: 'no-store',
     });
@@ -278,7 +280,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
 
     setMessages(payload.messages ?? []);
     await loadThreads();
-  }
+  }, [loadThreads]);
 
   useEffect(() => {
     async function bootstrap() {
@@ -296,7 +298,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
       setStatusMessage('Ekip modülü başlatılamadı.');
       setIsLoading(false);
     });
-  }, []);
+  }, [loadMembers, loadThreads]);
 
   useEffect(() => {
     if (!selectedThreadId) {
@@ -306,7 +308,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
     loadMessages(selectedThreadId).catch(() => {
       setStatusMessage('Mesajlar yüklenemedi.');
     });
-  }, [selectedThreadId]);
+  }, [selectedThreadId, loadMessages]);
 
   async function handleCreateConversation(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();

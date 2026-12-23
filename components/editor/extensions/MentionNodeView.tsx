@@ -59,7 +59,7 @@ export default function MentionNodeView(props: NodeViewProps) {
                 <h4 className="font-bold text-amber-500 text-sm">{law.label}</h4>
               </div>
               <p className="text-sm leading-relaxed text-slate-300 italic">
-                "{law.text}"
+                &quot;{law.text}&quot;
               </p>
               <button 
                 onClick={insertText}
