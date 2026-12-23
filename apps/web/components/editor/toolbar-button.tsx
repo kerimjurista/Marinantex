@@ -36,7 +36,8 @@ export function ToolButton({
       // Pasif düğmelere verilen genel kesik çerçeve, dar araç çubuğunda kalabalık yapar.
       className={`inline-flex !h-8 !min-h-0 !min-w-[30px] shrink-0 items-center justify-center !rounded-md !border-0 !px-1 !py-1.5 text-[var(--text)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring,var(--primary))] disabled:cursor-not-allowed disabled:!bg-transparent disabled:!opacity-40 ${desktopOnly ? "max-sm:!hidden" : ""} ${
         active || menu
-          ? "bg-[color-mix(in_srgb,var(--ink-accent,#1a4447)_20%,var(--surface))]"
+          ? // Koyu temada vurgu rengi zeminle birleşir; yazı rengi payı seçili düğmeyi her temada ayırır.
+            "bg-[color-mix(in_srgb,var(--text)_12%,color-mix(in_srgb,var(--ink-accent,#1a4447)_20%,var(--surface)))]"
           : "bg-transparent hover:bg-[color-mix(in_srgb,var(--text)_8%,transparent)]"
       }`}
     >
@@ -47,9 +48,9 @@ export function ToolButton({
 }
 
 /** Birlikte duran araçlar; satır yetmezse grup bölünmeden alta iner. Telefonda gruplar satıra sığmadığı için araçlar tek tek dizilir. */
-export function ToolGroup({ last, children }: { last?: boolean; children: ReactNode }) {
+export function ToolGroup({ last, loose, children }: { last?: boolean; /** Grup dar alanda da bölünebilir. */ loose?: boolean; children: ReactNode }) {
   return (
-    <div className="contents sm:flex sm:items-center sm:gap-x-px">
+    <div className={loose ? "contents" : "contents sm:flex sm:items-center sm:gap-x-px"}>
       {children}
       {last ? null : <Divider />}
     </div>

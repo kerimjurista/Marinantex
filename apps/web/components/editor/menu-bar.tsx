@@ -163,7 +163,7 @@ export function MenuBar({ menus, onClose }: { menus: Menu[]; onClose?: () => voi
 
   const menu = open ? menus[open.index] : undefined;
   return (
-    <div ref={barRef} role="menubar" aria-label="Menü" className="flex items-center overflow-x-auto [scrollbar-width:none] max-sm:pr-6 max-sm:[mask-image:linear-gradient(to_right,#000_calc(100%-1.75rem),transparent)]" onKeyDown={handleBarKey}>
+    <div ref={barRef} role="menubar" aria-label="Menü" className="flex items-center overflow-x-auto [scrollbar-width:none] max-lg:pr-6 max-lg:[mask-image:linear-gradient(to_right,#000_calc(100%-1.75rem),transparent)]" onKeyDown={handleBarKey}>
       {menus.map((item, index) => (
         <button
           key={item.label}

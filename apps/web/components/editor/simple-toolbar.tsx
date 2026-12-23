@@ -120,6 +120,8 @@ const HIGHLIGHTS = ["#ffff00", "#fff2cc", "#ffe0b2", "#ffcdd2", "#f8bbd0", "#e1b
 const SIZES_PT = [8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72];
 const SIZE_LIMITS_PT = { min: 6, max: 96 };
 const DEFAULT_SIZE_PT = 12;
+/** Araç satırı bundan darsa telefon ve tablet düzeni kullanılır. */
+const NARROW_PX = 640;
 const IS_MAC = typeof navigator !== "undefined" && /Mac|iP(hone|ad)/.test(navigator.platform);
 const MOD = IS_MAC ? "⌘" : "Ctrl+";
 const HEADING_SIZE_PT: Record<number, number> = { 1: 16, 2: 14, 3: 13 };
@@ -271,6 +273,7 @@ export function SimpleToolbar(props: SimpleToolbarProps) {
   // Sığmayan araçlar alt satıra iner; o satır "Diğer araçlar" düğmesiyle açılır.
   const toolsRef = useRef<HTMLDivElement>(null);
   const [overflowing, setOverflowing] = useState(false);
+  const [narrow, setNarrow] = useState(false);
   // Geniş ekranda bütün araçlar baştan açıktır; telefonda sayfaya yer kalsın diye tek satır görünür.
   const [expanded, setExpanded] = useState(() => typeof window !== "undefined" && window.innerWidth >= 1024 && window.innerHeight >= 640);
   const ready = Boolean(editor);
@@ -278,6 +281,7 @@ export function SimpleToolbar(props: SimpleToolbarProps) {
     const tools = toolsRef.current;
     if (!tools) return;
     const check = () => {
+      setNarrow(tools.clientWidth < NARROW_PX);
       const buttons = tools.querySelectorAll<HTMLElement>("button");
       const first = buttons[0];
       const last = buttons[buttons.length - 1];
@@ -381,6 +385,33 @@ export function SimpleToolbar(props: SimpleToolbarProps) {
     )),
   };
 
+  // Dar alanda ilk satıra en çok kullanılan araçlar sığsın diye kalın, italik ve altı çizili öne alınır.
+  const basics = (
+    <>
+      <ToolButton icon={Bold} label="Kalın" active={editor.isActive("bold")} disabled={disabled} onClick={() => run().toggleBold().run()} />
+      <ToolButton icon={Italic} label="İtalik" active={editor.isActive("italic")} disabled={disabled} onClick={() => run().toggleItalic().run()} />
+      <ToolButton icon={Underline} label="Altı çizili" active={editor.isActive("underline")} disabled={disabled} onClick={() => run().toggleUnderline().run()} />
+    </>
+  );
+  const painterTools = (
+    <ToolGroup>
+      <ToolButton
+        icon={Paintbrush}
+        label="Biçim boyacısı: seçili biçimi kopyalar, sonra seçtiğiniz metne uygular. Çift tıklarsanız açık kalır."
+        active={Boolean(painter)}
+        disabled={disabled}
+        onClick={(_button, clicks) => {
+          if (clicks > 1 && painter) setPainter({ ...painter, locked: true });
+          else setPainter(painter ? null : { format: copyFormat(editor.state), locked: false });
+        }}
+      />
+      <ToolButton icon={RemoveFormatting} label={`Biçimi temizle (${IS_MAC ? "⌘\\" : "Ctrl+Boşluk"})`} disabled={disabled} onClick={() => clearFormatting(editor)} />
+      <PickerButton label="Yakınlaştırma" open={menu?.id === "zoom"} disabled={false} className="w-[4.6rem] max-sm:!hidden" onClick={toggleMenu("zoom")}>
+        {props.zoom ? `%${props.zoom}` : "Sığdır"}
+      </PickerButton>
+    </ToolGroup>
+  );
+
   return (
     <div data-simple-toolbar className="shrink-0 px-2 pb-2 sm:px-3">
       <div className="flex items-start gap-1 rounded-[20px] px-2 py-1 [background:color-mix(in_srgb,var(--ink-accent,#1a4447)_8%,var(--surface))]">
@@ -402,24 +433,9 @@ export function SimpleToolbar(props: SimpleToolbarProps) {
           {actions ? <ToolButton desktopOnly icon={SpellCheck} label={actions.spelling ? "Yazım denetimini kapat" : "Yazım denetimini aç"} active={actions.spelling} disabled={disabled} onClick={actions.toggleSpelling} /> : null}
           {actions ? <ToolButton desktopOnly icon={ClipboardPaste} label="Yapıştır" menu={menu?.id === "paste"} disabled={disabled} onClick={toggleMenu("paste")} /> : null}
         </ToolGroup>
-        <ToolGroup>
-          <ToolButton
-            icon={Paintbrush}
-            label="Biçim boyacısı: seçili biçimi kopyalar, sonra seçtiğiniz metne uygular. Çift tıklarsanız açık kalır."
-            active={Boolean(painter)}
-            disabled={disabled}
-            onClick={(_button, clicks) => {
-              if (clicks > 1 && painter) setPainter({ ...painter, locked: true });
-              else setPainter(painter ? null : { format: copyFormat(editor.state), locked: false });
-            }}
-          />
-          <ToolButton icon={RemoveFormatting} label={`Biçimi temizle (${IS_MAC ? "⌘\\" : "Ctrl+Boşluk"})`} disabled={disabled} onClick={() => clearFormatting(editor)} />
-          <PickerButton label="Yakınlaştırma" open={menu?.id === "zoom"} disabled={false} className="w-[4.6rem] max-sm:!hidden" onClick={toggleMenu("zoom")}>
-            {props.zoom ? `%${props.zoom}` : "Sığdır"}
-          </PickerButton>
-        </ToolGroup>
-        <ToolGroup>
-          <PickerButton label="Metin türü" open={menu?.id === "style"} disabled={disabled} className="w-[8.4rem]" onClick={toggleMenu("style")}>
+        {narrow ? <ToolGroup>{basics}</ToolGroup> : painterTools}
+        <ToolGroup loose={narrow}>
+          <PickerButton label="Metin türü" open={menu?.id === "style"} disabled={disabled} className="w-[8.4rem] max-sm:!w-[7.2rem]" onClick={toggleMenu("style")}>
             {textStyleName.label}
           </PickerButton>
           <PickerButton label="Yazı tipi" open={menu?.id === "font"} disabled={disabled} className="w-[9.6rem]" onClick={toggleMenu("font")}>
@@ -438,10 +454,9 @@ export function SimpleToolbar(props: SimpleToolbarProps) {
           />
           <ToolButton icon={Plus} label="Yazıyı büyüt" disabled={disabled || size >= SIZE_LIMITS_PT.max} onClick={() => setSize(size + 1)} />
         </ToolGroup>
+        {narrow ? painterTools : null}
         <ToolGroup>
-          <ToolButton icon={Bold} label="Kalın" active={editor.isActive("bold")} disabled={disabled} onClick={() => run().toggleBold().run()} />
-          <ToolButton icon={Italic} label="İtalik" active={editor.isActive("italic")} disabled={disabled} onClick={() => run().toggleItalic().run()} />
-          <ToolButton icon={Underline} label="Altı çizili" active={editor.isActive("underline")} disabled={disabled} onClick={() => run().toggleUnderline().run()} />
+          {narrow ? null : basics}
           <ToolButton icon={Strikethrough} label="Üstü çizili" active={editor.isActive("strike")} disabled={disabled} onClick={() => run().toggleStrike().run()} />
           <ToolButton icon={Superscript} label={`Üst simge (${MOD}.)`} active={editor.isActive("superscript")} disabled={disabled} onClick={() => run().unsetSubscript().toggleSuperscript().run()} />
           <ToolButton icon={Subscript} label={`Alt simge (${MOD},)`} active={editor.isActive("subscript")} disabled={disabled} onClick={() => run().unsetSuperscript().toggleSubscript().run()} />

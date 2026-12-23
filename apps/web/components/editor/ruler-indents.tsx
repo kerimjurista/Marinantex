@@ -75,7 +75,7 @@ export function RulerIndents({ editor, width, start, end, zoom }: { editor: Edit
             onPointerUp={finish}
             onPointerCancel={() => setDrag(null)}
           >
-            <svg viewBox="0 0 12 9" className="h-[9px] w-3" style={{ fill: "var(--ink-accent, #1a4447)", stroke: "var(--surface)" }}>
+            <svg viewBox="0 0 12 9" className="h-[9px] w-3" style={{ fill: "color-mix(in srgb, var(--ink-accent, #1a4447) 55%, var(--text))", stroke: "var(--surface)" }}>
               <path d={id === "first" ? "M1 1h10L6 8z" : "M1 8h10L6 1z"} />
             </svg>
           </span>

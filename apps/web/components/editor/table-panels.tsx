@@ -37,7 +37,7 @@ export function TableBordersPanel({ editor }: { editor: Editor }) {
             <span className="flex items-center gap-2.5">
               <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0" fill="none" aria-hidden>
                 {Object.entries(LINES).map(([name, path]) => (
-                  <path key={name} d={path} stroke={lines.includes(name as keyof typeof LINES) ? "#0f172a" : "#cbd5e1"} strokeWidth={lines.includes(name as keyof typeof LINES) ? 2 : 1} strokeDasharray={lines.includes(name as keyof typeof LINES) ? undefined : "2 2"} />
+                  <path key={name} d={path} stroke={lines.includes(name as keyof typeof LINES) ? "var(--text)" : "color-mix(in srgb, var(--text) 35%, transparent)"} strokeWidth={lines.includes(name as keyof typeof LINES) ? 2 : 1} strokeDasharray={lines.includes(name as keyof typeof LINES) ? undefined : "2 2"} />
                 ))}
               </svg>
               {label}
@@ -62,7 +62,7 @@ const DESIGNS: { id: TableDesign; label: string }[] = [
 function DesignPreview({ id }: { id: TableDesign }) {
   const line = "1px solid #0f172a";
   return (
-    <span aria-hidden className="grid h-14 w-full grid-cols-3 bg-white" style={{ border: id === "none" ? "1px dashed #cbd5e1" : id === "lines" ? undefined : line, ...(id === "lines" ? { borderBottom: line } : {}) }}>
+    <span aria-hidden className="grid h-14 w-full grid-cols-3" style={{ background: "#fff", boxShadow: "0 0 0 2px #fff", border: id === "none" ? "1px dashed #cbd5e1" : id === "lines" ? undefined : line, ...(id === "lines" ? { borderBottom: line } : {}) }}>
       {Array.from({ length: 12 }, (_, index) => {
         const row = Math.floor(index / 3);
         const inner = id === "grid" || id === "header" || id === "banded";

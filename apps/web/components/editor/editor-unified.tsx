@@ -31,7 +31,7 @@ import {
 } from "@tiptap/react";
 import { ArrowRight as RightIcon, ArrowLeft as LeftIcon, Heading1, Heading2, Bold, Italic, Underline as UnderlineIcon, Strikethrough, Loader2, Redo2, RemoveFormatting, Sparkles, Undo2, WandSparkles } from "lucide-react";
 import StarterKit from "@tiptap/starter-kit";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { type ComponentProps, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { LAW_DATA } from "@/lib/laws";
 import { InlineImage } from "./extensions/inline-image-extension";
@@ -384,7 +384,28 @@ export interface SimpleEditorTools {
 }
 
 /** Sayfa kâğıdı taşanı keser; kutu kaydırılan alana eklenir ki sol kenarda yarım görünmesin. */
-const SIMPLE_BUBBLE_OPTIONS = { duration: 120, maxWidth: "none", appendTo: () => document.querySelector("[data-document-scroll]") ?? document.body };
+const bubbleObservers = new WeakMap<object, ResizeObserver>();
+const SIMPLE_BUBBLE_OPTIONS: ComponentProps<typeof BubbleMenu>["tippyOptions"] = {
+  duration: 120,
+  maxWidth: "none",
+  appendTo: () => document.querySelector("[data-document-scroll]") ?? document.body,
+  // Kenar boşluğu, yön veya üstteki şeritler değişince seçim yer değiştirir; kutu da onunla gider.
+  onShow: (box) => {
+    const scroller = document.querySelector("[data-document-scroll]");
+    const text = scroller?.querySelector(".ProseMirror");
+    if (!scroller || !text || bubbleObservers.has(box)) return;
+    const observer = new ResizeObserver(() => void box.popperInstance?.update());
+    observer.observe(scroller);
+    observer.observe(text);
+    // Cetvel gizlenince yalnız içeriğin toplam boyu değişir.
+    for (const part of scroller.children) if (!part.contains(box.popper)) observer.observe(part);
+    bubbleObservers.set(box, observer);
+  },
+  onHidden: (box) => {
+    bubbleObservers.get(box)?.disconnect();
+    bubbleObservers.delete(box);
+  },
+};
 const DEFAULT_DOC_ID = "local-draft-document";
 const INITIAL_CONTENT: JSONContent = {
   type: "doc",

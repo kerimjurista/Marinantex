@@ -246,7 +246,7 @@ function TableSizePicker({ onInsert }: { onInsert: (rows: number, cols: number, 
               onPointerEnter={() => setSize({ rows: row, cols: col })}
               onMouseDown={keepSelection}
               onClick={() => onInsert(row, col, header)}
-              className={`h-[1.1rem] cursor-pointer !rounded-[2px] border ${row <= size.rows && col <= size.cols ? "border-teal-700 bg-teal-100" : "border-slate-300 bg-white"}`}
+              className={`h-[1.1rem] cursor-pointer !rounded-[2px] border ${row <= size.rows && col <= size.cols ? "border-teal-700 bg-[color-mix(in_srgb,#14b8a6_30%,var(--surface))]" : "border-slate-300 bg-white"}`}
             />
           );
         })}

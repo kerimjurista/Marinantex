@@ -1532,7 +1532,11 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
       {tool === 'recent' && (
         <BrowserDocumentsDialog
           title="Önceki belgeler"
-          description="Kapattığınız son 10 belge bu tarayıcıda durur. Ortak bilgisayarda işiniz bitince silin."
+          description={
+            accountOn
+              ? 'Burada yalnızca bu tarayıcıda kapattığınız son 10 belge var. Hesabınıza kaydedilenler Dosya menüsündeki “Taslaklarım”dadır.'
+              : 'Kapattığınız son 10 belge bu tarayıcıda durur. Ortak bilgisayarda işiniz bitince silin.'
+          }
           empty="Henüz önceki belge yok."
           storageKey={recents}
           close={() => setTool(null)}

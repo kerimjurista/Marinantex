@@ -69,7 +69,7 @@ export function TableBar({ editor, open, onMenu }: { editor: Editor; open: strin
       <div
         role="toolbar"
         aria-label="Tablo araçları"
-        className="flex items-center gap-x-px overflow-x-auto rounded-[20px] border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 [scrollbar-width:none]"
+        className="flex items-center gap-x-px overflow-x-auto rounded-[20px] border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 [scrollbar-width:none] max-lg:pr-7 max-lg:[mask-image:linear-gradient(to_right,#000_calc(100%-1.75rem),transparent)]"
       >
         {menu("tableDesign", TableProperties, "Tablo görünümü")}
         {menu("tableBorders", Grid2x2, "Kenarlıklar")}
