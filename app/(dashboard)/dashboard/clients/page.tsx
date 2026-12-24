@@ -5,6 +5,7 @@ import { useFieldErrors } from '@/components/ui/field-errors';
 
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { MoveToTrash, TrashLink } from '@/components/dashboard/move-to-trash';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {useGuest, WorkspaceLink as Link} from '@/components/guest/context';
 import type { Route } from 'next';
@@ -103,6 +104,7 @@ export default function ClientsPage() {
   const [draftActionMessage, setDraftActionMessage] = useState<string | null>(null);
   const [isUpdatingDraftId, setIsUpdatingDraftId] = useState<string | null>(null);
   const [clientsPage, setClientsPage] = useState(1);
+  const [trashMessage, setTrashMessage] = useState('');
   const [portalRoot, setPortalRoot] = useState<HTMLElement | null>(null);
 
   const normalizedInviteUsername = inviteUsername.trim().toLowerCase();
@@ -116,6 +118,7 @@ export default function ClientsPage() {
 
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery<
     {
+      canDelete: boolean;
       clients: ClientItem[];
       invites: ClientInviteItem[];
     },
@@ -125,6 +128,7 @@ export default function ClientsPage() {
     queryFn: async () => {
       const response = await request('/api/dashboard/clients', { cache: 'no-store' });
       const payload = (await response.json()) as {
+        canDelete?: boolean;
         clients?: ClientItem[];
         invites?: ClientInviteItem[];
         error?: string;
@@ -135,6 +139,7 @@ export default function ClientsPage() {
       }
 
       return {
+        canDelete: payload.canDelete === true,
         clients: payload.clients ?? [],
         invites: payload.invites ?? [],
       };
@@ -481,6 +486,7 @@ export default function ClientsPage() {
                   Yeni Müvekkil Ekle
                 </span>
               </Button>
+              {!guest && <TrashLink tab="muvekkiller" className="h-11 w-full rounded-xl" />}
             </div>
           </div>
         </CardHeader>
@@ -496,6 +502,8 @@ export default function ClientsPage() {
             </div>
 
           </div>
+
+          <p role="status" className={trashMessage ? 'text-sm font-medium text-slate-900' : 'sr-only'}>{trashMessage}</p>
 
           <Input aria-label="Müvekkil adına göre ara"
             placeholder="Müvekkil adına göre ara"
@@ -572,6 +580,10 @@ export default function ClientsPage() {
                               >
                                 Mesaj gönder
                               </Button>}
+                              {!guest && data?.canDelete && <MoveToTrash
+                                target={{ kind: 'client', id: item.id, name: item.fullName }}
+                                onDone={(message) => { setTrashMessage(message); void refetch(); }}
+                              />}
                             </div>
                           </td>
                           <td className="card-hide px-4 py-3">

@@ -16,9 +16,13 @@ import {
   Settings,
   UserPlus,
   Gem,
+  Trash2,
 } from 'lucide-react';
 import type { Personalization } from '@/lib/personalization/settings';
 import { aracSihirbaziNavItems } from '@/lib/arac-sihirbazi/nav-item';
+const TRASH_HREF = '/dashboard/trash';
+/** Yalnız büro hesabında açılan sayfalar; misafirin kayıtları tarayıcı sekmesinde durur, menüsünde görünmezler. */
+export const OFFICE_ONLY: readonly string[] = [TRASH_HREF];
 export const NAV_GROUPS = [
   {
     label: 'Çalışma Alanı',
@@ -46,6 +50,7 @@ export const NAV_GROUPS = [
       { href: '/dashboard/pro', label: 'Pro', icon: Gem },
       { href: '/dashboard/settings', label: 'Ayarlar', icon: Settings },
       { href: '/dashboard/invites', label: 'Davetler', icon: UserPlus },
+      { href: TRASH_HREF, label: 'Çöp Kutusu', icon: Trash2 },
     ],
   },
 ] as const;
@@ -53,12 +58,12 @@ export const NAV_GROUPS = [
 type NavItem = (typeof NAV_GROUPS)[number]['items'][number];
 
 /** Sabitlenen sayfalar kendi başlığıyla en üste taşınır, gizlenenler menüden çıkar. */
-export function personalNav({ pinned, hidden }: Pick<Personalization, 'pinned' | 'hidden'>): { label: string; items: NavItem[] }[] {
-  const all: NavItem[] = NAV_GROUPS.flatMap((group) => [...group.items]);
+export function personalNav({ pinned, hidden }: Pick<Personalization, 'pinned' | 'hidden'>, office = true): { label: string; items: NavItem[] }[] {
+  const all = NAV_GROUPS.flatMap((group): NavItem[] => [...group.items]).filter((item) => office || !OFFICE_ONLY.includes(item.href));
   const first = pinned.flatMap((href) => all.filter((item) => item.href === href));
   const rest = NAV_GROUPS.map((group) => ({
     label: group.label,
-    items: ([...group.items] as NavItem[]).filter((item) => !first.includes(item) && !hidden.includes(item.href)),
+    items: ([...group.items] as NavItem[]).filter((item) => all.includes(item) && !first.includes(item) && !hidden.includes(item.href)),
   }));
   return [{ label: 'Sabitlediklerim', items: first }, ...rest].filter((group) => group.items.length > 0);
 }

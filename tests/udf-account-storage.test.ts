@@ -16,7 +16,7 @@ const content = { type: 'doc', content: [] };
 function table(result: { data?: unknown; error?: unknown }) {
   const filters: Record<string, unknown> = {};
   const chain: Record<string, unknown> = {};
-  for (const name of ['select', 'order', 'limit', 'delete', 'upsert']) chain[name] = vi.fn(() => chain);
+  for (const name of ['select', 'order', 'limit', 'delete', 'upsert', 'is', 'not', 'update']) chain[name] = vi.fn(() => chain);
   chain.eq = vi.fn((key: string, value: unknown) => {
     filters[key] = value;
     return chain;
@@ -63,7 +63,7 @@ describe('UDF taslak uçları', () => {
 
   it('kaydı oturumdaki kullanıcı adına yapar, çakışmayı bildirir', async () => {
     const rpc = vi.fn(async () => ({ data: { state: 'conflict' }, error: null }));
-    mocked.admin.mockReturnValue({ rpc });
+    mocked.admin.mockReturnValue({ rpc, from: () => table({ data: null }).chain });
     const response = await PUT(put({ id: ID, name: 'Dilekçe', content, revision: 2, owner: 'başkası' }));
     expect(rpc).toHaveBeenCalledWith('udf_save_draft', expect.objectContaining({ p_owner: 'ben', p_bureau: 'büro', p_revision: 2 }));
     expect([response.status, (await response.json()).code]).toEqual([409, 'CONFLICT']);

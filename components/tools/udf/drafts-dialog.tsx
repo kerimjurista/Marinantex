@@ -69,7 +69,7 @@ export function DraftsDialog({ openId, close, onOpen, onDeleted }: {
               </div>
               {deleting === item.id ? (
                 <>
-                  <span className="text-sm">Sürümleriyle silinsin mi?</span>
+                  <span className="text-sm">Çöp kutusuna taşınsın mı?</span>
                   <Button size="sm" variant="outline" disabled={busy} onClick={() => setDeleting(null)}>
                     Vazgeç
                   </Button>

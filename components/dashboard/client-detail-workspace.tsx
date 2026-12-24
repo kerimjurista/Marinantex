@@ -3,6 +3,8 @@
 import { displayPortalText } from '@/lib/portal/display-text';
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { MoveToTrash } from '@/components/dashboard/move-to-trash';
 import type { Route } from 'next';
 import { useQuery } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -63,9 +65,11 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
   const [sendEmailAlso, setSendEmailAlso] = useState(true);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [isSending, setIsSending] = useState(false);
+  const [trashMessage, setTrashMessage] = useState('');
+  const router = useRouter();
 
   const { data, isLoading, isError, error, refetch } = useQuery<
-    { client: ClientDetail; linkedCases: LinkedCase[] },
+    { client: ClientDetail; linkedCases: LinkedCase[]; canDelete: boolean },
     Error
   >({
     queryKey: ['dashboard', 'client-detail', clientId],
@@ -74,6 +78,7 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
       const payload = (await response.json()) as {
         client?: ClientDetail;
         linkedCases?: LinkedCase[];
+        canDelete?: boolean;
         error?: string;
       };
 
@@ -84,6 +89,7 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
       return {
         client: payload.client,
         linkedCases: payload.linkedCases ?? [],
+        canDelete: payload.canDelete === true,
       };
     },
   });
@@ -179,7 +185,16 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
         <>
           <Card>
             <CardHeader>
-              <CardTitle>{data.client.fullName}</CardTitle>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <CardTitle>{data.client.fullName}</CardTitle>
+                {data.canDelete && (
+                  <MoveToTrash
+                    target={{ kind: 'client', id: clientId, name: data.client.fullName }}
+                    onDone={(message, moved) => (moved ? router.push('/dashboard/trash?tur=muvekkiller' as Route) : setTrashMessage(message))}
+                  />
+                )}
+              </div>
+              {trashMessage && <p role="status" className="text-sm font-medium text-slate-900">{trashMessage}</p>}
             </CardHeader>
             <CardContent className="grid gap-3 md:grid-cols-3 text-sm">
               <div>

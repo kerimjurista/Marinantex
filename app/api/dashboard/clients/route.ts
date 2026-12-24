@@ -379,6 +379,7 @@ export async function GET(request: Request) {
           });
 
     return Response.json({
+      canDelete: access.role === 'lawyer',
       clients: filteredClients,
       invites: filteredInvites,
       directory: [

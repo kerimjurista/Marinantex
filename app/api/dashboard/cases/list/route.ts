@@ -182,6 +182,7 @@ export async function GET(request: Request) {
       const [open, inProgress, closed, archived, trashed] = values;
       return Response.json({
         items,
+        canDelete: role === 'lawyer',
         pagination: { page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)) },
         stats: { open, inProgress, closed, archived, trashed, total: open + inProgress + closed + archived },
       });

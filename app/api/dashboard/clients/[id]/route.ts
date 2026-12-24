@@ -57,6 +57,7 @@ export async function GET(
   }
 
   return Response.json({
+    canDelete: access.role === 'lawyer',
     client: {
       id: clientResult.data.id,
       fullName: clientResult.data.full_name,

@@ -18,7 +18,7 @@ export function DashboardSidebar() {
   const pathname = usePathname();
   const guest = useGuest();
   const { account, settings } = usePersonalization();
-  const navGroups = personalNav(settings);
+  const navGroups = personalNav(settings, !guest);
   const safePathname = guest?.path ?? pathname ?? '';
   useEffect(() => {
     const mobile = window.matchMedia('(max-width: 767px)');

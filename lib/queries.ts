@@ -81,6 +81,8 @@ export interface DashboardCasesQueryParams {
 
 export interface DashboardCasesResult {
   items: DashboardCaseItem[];
+  /** Dosyaları çöp kutusuna taşıyabilir mi (avukat). */
+  canDelete?: boolean;
   pagination: {
     page: number;
     pageSize: number;
@@ -261,6 +263,7 @@ export async function fetchDashboardCases(params: DashboardCasesQueryParams = {}
 
   return {
     items: payload.items ?? [],
+    canDelete: payload.canDelete === true,
     pagination: payload.pagination ?? { page: 1, pageSize: 20, total: 0, totalPages: 1 },
     stats: payload.stats ?? { total: 0, open: 0, inProgress: 0, closed: 0, archived: 0 },
   };

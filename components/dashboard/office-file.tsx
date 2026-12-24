@@ -1,4 +1,6 @@
 'use client';
+import Link from 'next/link';
+import type { Route } from 'next';
 import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -54,7 +56,7 @@ export function OfficeFile({ file, refresh }: { file: FileData; refresh: () => v
         );
         return;
       }
-      set(action === 'trash' ? 'Arşiv filtresinden geri yükleyebilirsiniz.' : 'Değişiklikler kaydedildi.');
+      set(action === 'trash' ? 'Dosya çöp kutusuna taşındı. Çöp Kutusu sayfasından geri alabilir veya kalıcı silebilirsiniz.' : 'Değişiklikler kaydedildi.');
       refresh();
     } catch {
       set('Bağlantı hatası. Kaydı kontrol edin.');
@@ -71,7 +73,7 @@ export function OfficeFile({ file, refresh }: { file: FileData; refresh: () => v
       {file.linkedClients.map((c) => (
         <p key={c.id}>{[c.fullName, party[c.party || ''], c.phone, c.email].filter(Boolean).join(' · ')}</p>
       ))}
-      {removed && <strong>Çöp kutusunda</strong>}
+      {removed && <p><strong>Çöp kutusunda</strong> · <Link href={'/dashboard/trash?tur=dosyalar' as Route} className="underline">Çöp Kutusu’nu aç</Link></p>}
       {file.canEdit &&
         (removed ? (
           <button disabled={busy} onClick={() => update('restore')}>
@@ -120,7 +122,7 @@ export function OfficeFile({ file, refresh }: { file: FileData; refresh: () => v
             </details>
             <details>
               <summary className="cursor-pointer text-red-700">Dosyayı sil</summary>
-              <p>Dosya listeden kaldırılır. Arşivden geri alabilirsiniz. Belgeler ve bağlı işlemler korunur.</p>
+              <p>Dosya çöp kutusuna taşınır. Siz kalıcı silene kadar belgeleri ve bağlı işlemleriyle orada durur, geri alabilirsiniz.</p>
               <button className="my-2 rounded border p-2 text-red-700" disabled={busy} onClick={() => update('trash')}>
                 Çöp kutusuna taşı
               </button>

@@ -29,7 +29,7 @@ const doc = (n: number, extra: Row = {}): Row => ({
 
 /** Süzgeçleri gerçekten uygulayan küçük bir veritabanı; koşullu yazmaların yarış davranışı böyle denenir. */
 function database(documents: Row[]) {
-  const tables: Record<string, Row[]> = { case_documents: documents, case_timeline_events: [] };
+  const tables: Record<string, Row[]> = { case_documents: documents, case_timeline_events: [], udf_drafts: [], udf_library: [] };
   const value = (row: Row, column: string) => {
     const [name, key] = column.split('->>');
     if (!key) return row[name] ?? null;

@@ -58,10 +58,15 @@ it('retains lawyer access and client portal separation', async () => {
 });
 it.each([true, false])('exposes all visitor products without office APIs signed=%s', async (signed) => {
   state.signed = signed;
-  const { NAV_GROUPS } = await import('@/components/layout/workspace-nav');
+  const { NAV_GROUPS, OFFICE_ONLY } = await import('@/components/layout/workspace-nav');
   for (const group of NAV_GROUPS)
     for (const item of group.items) {
       const res = await get(item.href);
+      if (OFFICE_ONLY.includes(item.href)) {
+        // Misafire gösterilmez, adresi elle yazılsa da açılmaz.
+        expect(res.headers.get('x-middleware-request-x-lexlieu-local'), item.href).toBeNull();
+        continue;
+      }
       expect(res.headers.get('x-middleware-request-x-lexlieu-local'), item.href).toBe(
         signed ? 'member' : 'anonymous',
       );
