@@ -1,3 +1,6 @@
+import { PDFDocument } from 'pdf-lib';
+import { gzipSync } from 'node:zlib';
+import { readPdf, writePdf } from '@/lib/hukuk-ai/documents.server';
 import { afterEach, expect, it, vi } from 'vitest';
 import { appwriteDocuments, localDocuments } from '@/lib/dashboard/appwrite-documents';
 import { PART_BYTES } from '@/lib/dashboard/document-parts';
@@ -22,19 +25,24 @@ it.each([{ $permissions: ['read("any")'] }, { encryption: false }, { fileSecurit
     expect(api).toHaveBeenCalledOnce();
   });
 
-it('iki parçayı geri birleştirir ve eksik parçayı reddeder', async () => {
-  const objects = new Map<string, Blob>();
+function mockStorage() {
+  const objects = new Map<string, File>();
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     expect(init.redirect).toBe('error');
     if (url.endsWith('/unit')) return Response.json(privateArea);
     const body = init.body as FormData | undefined;
     const name = body ? String(body.get('fileId')) : url.split('/files/')[1].split('/')[0];
-    if (body) objects.set(name, body.get('file') as Blob);
+    if (body) objects.set(name, body.get('file') as File);
     const file = objects.get(name);
     if (!file) return new Response(null, { status: 404 });
     if (url.endsWith('/download')) return new Response(file);
-    return Response.json({ $id: name, sizeOriginal: file.size, bucketId: 'unit', chunksTotal: 1, chunksUploaded: 1 });
+    return Response.json({ $id: name, name: file.name, sizeOriginal: file.size, bucketId: 'unit', chunksTotal: 1, chunksUploaded: 1 });
   });
+  return objects;
+}
+
+it('iki parçayı geri birleştirir ve eksik parçayı reddeder', async () => {
+  mockStorage();
   const size = PART_BYTES + 3;
   await store.write(id, size, 0, new Blob([new Uint8Array(PART_BYTES)]));
   await expect(store.verify(id, size)).rejects.toThrow();
@@ -92,3 +100,59 @@ it.each([undefined, 'bozuk', '{}', JSON.stringify({ ...config, plan: 'pro' })])(
     expect(() => localDocuments()).toThrow('Canlı belge deposu yapılandırması doğrulanamadı.');
   },
 );
+
+it('Çok parçalı PDF’nin sıkışan ve ham parçalarını bayt kaybı olmadan birleştirir', async () => {
+  const files = mockStorage();
+  const pdf = await PDFDocument.create();
+  pdf.addPage();
+  pdf.setTitle('Lexlieu');
+  const original = await pdf.save();
+  const bytes = new Uint8Array(PART_BYTES + 5);
+  bytes.set(original.subarray(0, original.length - 5));
+  bytes.fill(32, original.length - 5);
+  bytes.set(new TextEncoder().encode('%%EOF'), PART_BYTES);
+  const input = new Blob([bytes]);
+  await store.write(id, input.size, 0, input.slice(0, PART_BYTES), 'application/pdf');
+  await store.write(id, input.size, 1, input.slice(PART_BYTES), 'application/pdf');
+  const [first, second] = [...files.values()];
+  expect(first.size).toBeLessThan(PART_BYTES);
+  expect(second.size).toBe(5);
+  expect(await store.retainedBytes(id, input.size)).toBe(first.size + 5);
+  await store.verify(id, input.size);
+  const output = await (await store.read(id, input.size)).arrayBuffer();
+  expect(Buffer.from(output).equals(bytes)).toBe(true);
+  expect((await PDFDocument.load(output)).getTitle()).toBe('Lexlieu');
+});
+
+it('Noblerai PDF aslını sıkıştırır, indirmede imza alanını ve tüm baytları korur', async () => {
+  const files = mockStorage();
+  vi.stubEnv('VERCEL_ENV', 'production');
+  vi.stubEnv('LEXLIEU_APPWRITE_STORAGE', JSON.stringify(config));
+  const scope = {owner:'member',bureau:'firm',thread:id,id};
+  const source = '%PDF-1.7\n/ByteRange [0 1024 2048 100] /Contents <' + '0'.repeat(2048) + '>\n%%EOF';
+  const ref = 'noblerai:aw1:10:' + source.length;
+  expect(await writePdf(scope,ref + ':pending',0,new Blob([source]))).toBe(true);
+  expect([...files.values()][0].size).toBeLessThan(source.length);
+  expect(await (await readPdf(scope,ref + ':ready')).text()).toBe(source);
+});
+
+it('PDF dışındaki belgeleri değiştirmez ve eksik eski parçayı açmaz', async () => {
+  const files = mockStorage();
+  const raw = new Blob(['a'.repeat(1024)]);
+  await store.write(id, raw.size, 0, raw, 'image/png');
+  const [[key,file]] = [...files];
+  expect(file.size).toBe(raw.size);
+  files.set(key, new File([gzipSync(await raw.text())], file.name));
+  await expect(store.verify(id,raw.size)).rejects.toThrow();
+  await expect(store.read(id,raw.size)).rejects.toThrow();
+});
+
+it('sıkıştırılmış parça açılırken kayıtlı uzunluğun dışına çıkamaz', async () => {
+  const files = mockStorage();
+  const name = id.replaceAll('-','') + '-0';
+  for (const length of [500, 5000]) {
+    const packed = gzipSync('a'.repeat(length));
+    files.set(name, new File([packed], name + '.pdf-v1.1000.' + packed.length + '.gz'));
+    await expect(store.read(id,1000)).rejects.toThrow();
+  }
+});

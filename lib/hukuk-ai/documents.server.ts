@@ -49,7 +49,7 @@ export async function writePdf(scope: Scope, content: string, index: number, blo
       (!index && await blob.slice(0, 5).text() !== '%PDF-')) throw Error('Geçersiz PDF.');
   const store = storage();
   const id = key('pdf', scope);
-  await store.write(id, ref.size, index, blob);
+  await store.write(id, ref.size, index, blob, 'application/pdf');
   if ((index + 1) * PART_BYTES < ref.size) return false;
   await store.verify(id, ref.size);
   return true;
