@@ -3,7 +3,9 @@
   "git": {
     "deploymentEnabled": {
       "codex/*": false,
-      "claude/*": false
+      "claude/*": false,
+      "feat/*": false,
+      "fix/*": false
     }
   },
   "regions": ["fra1"],
