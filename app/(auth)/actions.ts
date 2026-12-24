@@ -6,6 +6,7 @@ import { botCheck } from '@/lib/security/bot-check';
 import { z } from 'zod';
 import { redirect } from 'next/navigation';
 import { startPage } from '@/lib/personalization/start-page.server';
+import { localNext } from '@/lib/page-routes';
 import { cookies, headers } from 'next/headers';
 import { createClient } from '@/utils/supabase/server';
 import { createAdminClient } from '../../utils/supabase/admin';
@@ -144,7 +145,7 @@ export async function loginAction(
     }
     if (!profile) {
       if (personalMember(authData.user))
-        return { success: true, data: { redirectTo: payload.data.nextPath === '/tools/hukuk-ai' ? payload.data.nextPath : await startPage(authData.user.id) } };
+        return { success: true, data: { redirectTo: localNext(payload.data.nextPath) ?? (await startPage(authData.user.id)) } };
       const redirectTo = `/onboarding?next=${encodeURIComponent(
         isSafeRedirect(payload.data.nextPath) ? payload.data.nextPath : '/dashboard'
       )}`;
@@ -645,7 +646,8 @@ export async function joinPersonal(method: 'google' | 'email', email: string, pr
   if (!origin || !/^(https:\/\/lexlieu\.vercel\.app|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/.test(origin))
     return { kind: 'error', message: 'Üyelik sayfasını Lexlieu üzerinden açın.' } as const;
   const url = new URL('/auth/callback', origin);
-  if (next === '/tools/hukuk-ai') url.searchParams.set('next', next);
+  const target = localNext(next);
+  if (target) url.searchParams.set('next', target);
   const client = await createClient();
   if (method === 'google') {
     const { data,error } = await client.auth.signInWithOAuth({

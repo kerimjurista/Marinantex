@@ -63,7 +63,7 @@ export function CommandPalette() {
   // PDF araçlarının listesi yalnızca palet açılınca yüklenir; her sayfanın paketi büyümesin.
   const [findTools, setFindTools] = useState<((query: string) => CommandItem[]) | null>(null);
   useEffect(() => {
-    if (!open || findTools || guest || !isAracSihirbaziEnabled) return;
+    if (!open || findTools || !isAracSihirbaziEnabled) return;
     let current = true;
     import('@/lib/arac-sihirbazi/registry')
       .then(({ searchTools }) => {
@@ -78,7 +78,7 @@ export function CommandPalette() {
     return () => {
       current = false;
     };
-  }, [open, findTools, guest]);
+  }, [open, findTools]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {

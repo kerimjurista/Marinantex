@@ -32,6 +32,7 @@ function SignupShell({ title, description, children, roleLabel, highlights }: Si
 }
 
 import {signupMode} from '@/lib/launch';
+import { localNext } from '@/lib/page-routes';
 export default async function SignupPage({ searchParams }: SignupPageProps) {
   const params = await searchParams;
   const inviteToken = params.invite ?? '';
@@ -45,7 +46,7 @@ export default async function SignupPage({ searchParams }: SignupPageProps) {
         description="Kişisel hesabınızı Google ile veya e-postanıza gelen bağlantıyla açın. Davet kodu gerekmez."
         highlights={['Kişisel sohbet geçmişi', 'Günde 10 Noblerai sorusu', 'Büro erişimi ayrı davetle']}
       >
-        <PersonalSignup next={params.next === '/tools/hukuk-ai' ? params.next : '/dashboard'} />
+        <PersonalSignup next={localNext(params.next) ?? '/dashboard'} />
         <Link className="block text-center text-sm underline" href="/login?switch=1">
           Zaten üye misiniz? Giriş yapın
         </Link>
