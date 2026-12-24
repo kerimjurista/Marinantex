@@ -93,7 +93,7 @@ import { useGuest } from '@/components/guest/context';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { SaveUdfToCase } from '@/components/tools/save-udf-to-case';
-import { AccountDraftSync, fetchDraft, listDrafts, type DraftIdentity, type DraftSyncEvent, type StoredDraft } from '@/components/tools/udf/account-drafts';
+import { AccountDraftSync, fetchDraft, fetchRevision, listDrafts, type DraftIdentity, type DraftSyncEvent, type StoredDraft } from '@/components/tools/udf/account-drafts';
 import { AiSignsCard } from '@/components/tools/udf/ai-signs-card';
 import { FixesCard } from '@/components/tools/udf/fixes-card';
 import { IssueCount } from '@/components/tools/udf/issue-count';
@@ -132,7 +132,7 @@ import { SpreadsheetDialog } from '@/components/tools/udf/spreadsheet-dialog';
 import { ToolSearchDialog } from '@/components/tools/udf/tool-search-dialog';
 import { SignatureList } from '@/components/tools/udf/signature-list';
 import { answerText } from '@/lib/hukuk-ai/export';
-import { adoptVisitorDocuments, draftStorageKey, dropOldest, isBlank, keepRecent, readDocuments, recentKey, removeDocument, saveTemplate, templatesKey, trashKey, uniqueName, type BrowserDocument } from '@/lib/udf/browser-documents';
+import { adoptVisitorDocuments, draftStorageKey, dropOldest, isBlank, keepRecent, readDocuments, recentKey, removeDocument, removeSaved, saveTemplate, templatesKey, trashKey, uniqueName, unlinkAccount, type BrowserDocument } from '@/lib/udf/browser-documents';
 import { AI_ACTIONS, EDIT_ACTION_IDS, TRANSLATIONS, type AiAction } from '@/lib/udf/ai-edit';
 import { answerToDocument, openWithDocument, takeDocument } from '@/lib/udf/document-transfer';
 import { dictionaryLink } from '@/lib/udf/links';
@@ -385,7 +385,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
   const load = useCallback((next: Omit<OpenDocument, 'key'>, draft: DraftIdentity | null = null, keepPrevious = false) => {
     if (draftTimer.current) window.clearTimeout(draftTimer.current);
     pendingDraft.current = null;
-    sync.attach(draft, keepPrevious);
+    sync.attach(draft, keepPrevious, draft ? next.content : undefined);
     setAccountSaved(false);
     editorRef.current = null;
     contentRef.current = next.content;
@@ -442,6 +442,8 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
   /** Açık belgenin yerine başkasını açar. Kaydedilmemiş belge önce “Önceki belgeler”e konur, oraya sığmazsa sorulur. */
   const replaceDocument = useCallback(
     (action: () => void) => {
+      // Son yazılanlar da taslağa ve hesaba gitsin.
+      pendingDraft.current?.();
       const open = documentRef.current;
       const content = withPageData(contentRef.current, pageMetaRef.current, open?.content);
       if (!open || open.signedOriginal || !changedRef.current || accountSavedRef.current || isBlank(content)) {
@@ -453,6 +455,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
         name: nameRef.current.trim() || NEW_NAME,
         content,
         savedAt: new Date().toISOString(),
+        ...(sync.current ? { account: { id: sync.current.id, revision: sync.current.revision } } : {}),
       }, trashed);
       if (!kept) {
         setPendingReplace(() => action);
@@ -461,7 +464,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
       maybeRecent.current = true;
       action();
     },
-    [recents, trashed],
+    [recents, sync, trashed],
   );
 
   const openFile = useCallback(
@@ -588,6 +591,8 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
       if (!draft?.account || sync.current?.id !== draft.account.id) return;
       if (!draft.account.synced) {
         sync.queue({ name: draft.name.trim() || NEW_NAME, content: draft.content });
+        // Yeni yazı başlamadan yollanır; önceki sayfanın yarım kalan kaydıyla çakışmasın.
+        void sync.flush();
         return;
       }
       const stored = await fetchDraft(draft.account.id);
@@ -608,7 +613,49 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     };
   }, [canSaveToCase, draftKey, load, sync]);
 
+  // Aynı belge birden çok sekmede veya bilgisayarda açık olabilir; bu sekmeye dönülünce son hâliyle sürer.
+  useEffect(() => {
+    let checked = 0;
+    let active = true;
+    const idle = () => !pendingDraft.current && Boolean(documentRef.current) && !documentRef.current?.signedOriginal;
+    const follow = () => {
+      if (window.document.visibilityState !== 'visible' || !idle()) return;
+      const stored = readDraft(draftKey);
+      if (stored?.id === draftId.current && stored.savedAt !== seenDraft.current) {
+        seenDraft.current = stored.savedAt;
+        sync.supersede();
+        load({ id: stored.id, name: stored.name, content: stored.content, signedOriginal: null, restored: !stored.account?.synced }, stored.account);
+        setAccountSaved(Boolean(stored.account?.synced));
+        setStatus('Belgenin öteki sekmede yazılan son hâli açıldı');
+      } else if (stored?.id === draftId.current && stored.account && sync.idle && stored.account.id === sync.current?.id && stored.account.revision > sync.current.revision) {
+        sync.attach(stored.account);
+      }
+      void newer().catch(() => undefined);
+    };
+    /** Başka bilgisayarda yazılmışsa oradaki hâli alır. */
+    const newer = async () => {
+      const draft = sync.current;
+      if (!sync.enabled || !draft?.revision || !sync.idle || Date.now() - checked < 15_000) return;
+      checked = Date.now();
+      const unchanged = () => active && idle() && sync.idle && sync.current === draft;
+      if ((await fetchRevision(draft.id)) <= draft.revision || !unchanged()) return;
+      const stored = await fetchDraft(draft.id);
+      if (!unchanged() || stored.revision <= draft.revision) return;
+      load({ id: draftId.current, name: stored.name, content: stored.content, signedOriginal: null }, stored);
+      setAccountSaved(true);
+      setStatus('Taslağın hesabınızdaki son hâli açıldı');
+    };
+    window.document.addEventListener('visibilitychange', follow);
+    window.addEventListener('focus', follow);
+    return () => {
+      active = false;
+      window.document.removeEventListener('visibilitychange', follow);
+      window.removeEventListener('focus', follow);
+    };
+  }, [draftKey, load, sync]);
+
   handleSyncRef.current = (event) => {
+    if (event.type === 'saved' && event.upToDate) removeSaved(window.localStorage, recents, event.draft.id);
     if (event.draft !== sync.current) return;
     const local = readDraft(draftKey);
     if (event.type === 'failed') {
@@ -616,10 +663,8 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
       else setStatus(`${event.message} Taslak bu tarayıcıda duruyor.`);
       return;
     }
-    if (event.type === 'forked') {
-      setName(event.name);
-      setNotices(['Bu taslak başka bir yerde de değiştirilmiş. Buradaki hâli “kopya” adıyla ayrı bir taslak oldu, ikisi de Taslaklarım’da durur.']);
-    } else if (event.upToDate) {
+    if (event.replaced) setNotices(['Bu belge başka bir yerde de değiştirilmiş. Buradaki hâli kaydedildi; oradaki hâli Dosya > Taslaklarım > Sürümler’de duruyor.']);
+    if (event.upToDate) {
       setAccountSaved(true);
       setStatus(`Taslak hesabınızda ${TIME.format(new Date(event.updatedAt))} itibarıyla kayıtlı`);
     }
@@ -627,8 +672,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     if (!local || local.savedAt !== seenDraft.current) return;
     writeDraft(draftKey, {
       ...local,
-      ...(event.type === 'forked' ? { name: event.name } : {}),
-      account: { id: event.draft.id, revision: event.draft.revision, synced: event.type === 'saved' && event.upToDate },
+      account: { id: event.draft.id, revision: event.draft.revision, synced: event.upToDate },
     }, recents, trashed);
   };
 
@@ -650,10 +694,18 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
       const content = withPageData(contentRef.current, pageMetaRef.current, document?.content);
       const account = canSaveToCase ? sync.queue({ name: nameRef.current.trim() || NEW_NAME, content }) : null;
       const stored = readDraft(draftKey);
-      if (stored && stored.savedAt !== seenDraft.current && !isBlank(stored.content)) {
-        // Başka sekmede yazılan belge kaybolmasın; bu sekme kendi belgesiyle ayrı sürer.
-        if (stored.id === draftId.current) draftId.current = crypto.randomUUID();
-        keepRecent(window.localStorage, recents, { id: stored.id ?? crypto.randomUUID(), name: stored.name.trim() || NEW_NAME, content: stored.content, savedAt: stored.savedAt }, trashed);
+      const sameDocument = stored?.id === draftId.current;
+      // Başka sekmede yazılan belge kaybolmasın. Hesapta duran belge listeye ikinci kez eklenmez, aynı belgenin öteki hâli hesapta sürüm olur.
+      if (stored && stored.savedAt !== seenDraft.current && !isBlank(stored.content) && !(stored.account && (stored.account.synced || sameDocument))) {
+        if (maybeRecent.current) removeDocument(window.localStorage, recents, draftId.current);
+        const { account: link } = stored;
+        keepRecent(window.localStorage, recents, {
+          id: sameDocument || !stored.id ? crypto.randomUUID() : stored.id,
+          name: stored.name.trim() || NEW_NAME,
+          content: stored.content,
+          savedAt: stored.savedAt,
+          ...(link ? { account: { id: link.id, revision: link.revision } } : {}),
+        }, trashed);
         maybeRecent.current = true;
       }
       if (maybeRecent.current) {
@@ -1333,7 +1385,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     replaceDocument(() => {
       setNotices([]);
       setError('');
-      show({ name: stored.name, content: stored.content, signedOriginal: null, edited: true }, stored, oldVersion);
+      show({ id: stored.id, name: stored.name, content: stored.content, signedOriginal: null, edited: true }, stored, oldVersion);
       announce(oldVersion ? 'Eski sürüm açıldı, önceki hâli de sürümlerde durur' : 'Taslak açıldı');
     });
   }
@@ -1353,6 +1405,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
   function forgetDraft(id: string) {
     sync.forget(id);
     const local = readDraft(draftKey);
+    unlinkAccount(window.localStorage, recents, id);
     if (local?.account?.id === id) writeDraft(draftKey, { ...local, account: undefined }, recents, trashed);
   }
 
@@ -1361,7 +1414,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
       setNotices([]);
       setError('');
       oldDocument.current = place === 'old' ? item.id : null;
-      show({ ...(place === 'template' ? {} : { id: item.id }), name: item.name, content: item.content, signedOriginal: null, edited: true });
+      show({ ...(place === 'template' ? {} : { id: item.id }), name: item.name, content: item.content, signedOriginal: null, edited: true }, place === 'browser' ? item.account : null);
     });
   }
 

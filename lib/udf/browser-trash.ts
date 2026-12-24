@@ -21,6 +21,7 @@ export function readBrowserTrash(store: BrowserStore, owner: string): TrashedDoc
 export function moveToBrowserTrash(store: BrowserStore, owner: string, item: BrowserDocument, from: TrashSource, take: () => void, putBack: () => void): boolean {
   const own: TrashedDocument = { ...item, from, deletedAt: new Date().toISOString() };
   delete own.inAccount;
+  delete own.account;
   const kept = readBrowserTrash(store, owner).filter((other) => other.id !== item.id);
   take();
   for (;;) {

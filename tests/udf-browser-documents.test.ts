@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adoptVisitorDocuments, draftStorageKey, dropOldest, isBlank, keepRecent, readDocuments, recentKey, removeDocument, saveTemplate, templatesKey, uniqueName, type BrowserDocument } from "@/lib/udf/browser-documents";
+import { adoptVisitorDocuments, draftStorageKey, dropOldest, isBlank, keepRecent, readDocuments, recentKey, removeDocument, removeSaved, saveTemplate, templatesKey, uniqueName, unlinkAccount, type BrowserDocument } from "@/lib/udf/browser-documents";
 
 const KEY = "belgeler";
 const item = (id: string, text = id): BrowserDocument => ({
@@ -90,5 +90,27 @@ describe("girişsiz yazılan belgeler hesaba geçer", () => {
     expect(adoptVisitorDocuments(full, "uye")).toBe(false);
     expect(store.getItem(draftStorageKey("visitor"))).toBe(draft("m"));
     expect(adoptVisitorDocuments(store, "visitor")).toBe(false);
+  });
+});
+
+describe("hesaptaki taslağın tarayıcıdaki kopyası", () => {
+  const linked = (id: string, account: string) => ({ ...item(id), account: { id: account, revision: 1 } });
+
+  it("aynı taslak listede bir kez durur, hesaba yazılınca kalkar", () => {
+    const store = memoryStore();
+    keepRecent(store, KEY, linked("a", "t1"));
+    keepRecent(store, KEY, linked("b", "t1"));
+    keepRecent(store, KEY, item("c"));
+    expect(readDocuments(store, KEY).map(({ id }) => id)).toEqual(["c", "b"]);
+    removeSaved(store, KEY, "t1");
+    expect(readDocuments(store, KEY).map(({ id }) => id)).toEqual(["c"]);
+  });
+
+  it("taslak hesaptan silinince kopya bağımsız kalır", () => {
+    const store = memoryStore();
+    keepRecent(store, KEY, linked("a", "t1"));
+    unlinkAccount(store, KEY, "t1");
+    removeSaved(store, KEY, "t1");
+    expect(readDocuments(store, KEY)).toEqual([item("a")]);
   });
 });

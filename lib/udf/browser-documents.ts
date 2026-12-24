@@ -9,6 +9,8 @@ export type BrowserDocument = {
   savedAt: string;
   /** Kaydın hesapta da bulunduğu. Hesaptan silinirse buradan da kalkar. */
   inAccount?: boolean;
+  /** Belgenin hesaptaki taslağı; yeniden açılınca aynı taslağa yazılır. */
+  account?: { id: string; revision: number };
 };
 
 export type BrowserStore = Pick<Storage, 'getItem' | 'setItem'>;
@@ -33,9 +35,25 @@ export function readDocuments(store: BrowserStore, key: string): BrowserDocument
   }
 }
 
+type Identity = Pick<BrowserDocument, 'id' | 'account'>;
+const sameDocument = (a: Identity, b: Identity) => a.id === b.id || (a.account !== undefined && a.account.id === b.account?.id);
+
+/** Hesaba yazılan taslağın buradaki kopyası kalkar. */
+export function removeSaved(store: BrowserStore, key: string, account: string) {
+  const items = readDocuments(store, key);
+  const rest = items.filter((item) => item.account?.id !== account);
+  if (rest.length < items.length) write(store, key, rest);
+}
+
+/** Taslak hesaptan silindi; tarayıcıdaki kopya bağımsız kalır. */
+export function unlinkAccount(store: BrowserStore, key: string, account: string) {
+  const items = readDocuments(store, key);
+  if (items.some((item) => item.account?.id === account)) write(store, key, items.map((item) => (item.account?.id === account ? { ...item, account: undefined } : item)));
+}
+
 /** En yenisi başta durur. Yer yetmezse önce çöp kutusunun, sonra listenin en eskileri düşer; yeni belge hiç sığmazsa `false` döner. */
 export function keepRecent(store: BrowserStore, key: string, item: BrowserDocument, trash?: string): boolean {
-  const items = [item, ...readDocuments(store, key).filter((other) => other.id !== item.id)].slice(0, RECENT_LIMIT);
+  const items = [item, ...readDocuments(store, key).filter((other) => !sameDocument(other, item))].slice(0, RECENT_LIMIT);
   while (items.length) {
     if (write(store, key, items)) return true;
     if (!trash || !dropOldest(store, trash)) items.pop();

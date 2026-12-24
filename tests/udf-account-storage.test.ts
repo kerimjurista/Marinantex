@@ -129,19 +129,80 @@ describe('taslağı hesaba yazma', () => {
     expect(ids).toEqual([first, second]);
   });
 
-  it('çakışmada üzerine yazmaz, ayrı kopya oluşturur', async () => {
-    const saved: Array<{ id: string; name: string; revision: number }> = [];
-    const { sync, events } = setup(async ({ id, name, revision }) => {
-      saved.push({ id, name, revision });
-      if (id === ID) throw new AccountStorageError('değişti', 'CONFLICT');
-      return { revision: 1, updatedAt: '' };
-    });
-    sync.attach({ id: ID, revision: 3 });
-    sync.queue({ name: 'Dilekçe', content });
+  const written = (text: string) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] });
+  /** Sunucudaki tek taslak; kayıt kuralı veritabanı işleviyle aynıdır. */
+  function server(text: string, revision: number) {
+    const row = { id: ID, name: 'Dilekçe', revision, content: written(text) as Record<string, unknown> };
+    const versions: unknown[] = [];
+    let lost = false;
+    const events: DraftSyncEvent[] = [];
+    const sync = new AccountDraftSync(
+      (event) => events.push({ ...event, draft: { ...event.draft } } as DraftSyncEvent),
+      async (draft) => {
+        expect(draft.id).toBe(ID);
+        if (draft.revision !== row.revision) throw new AccountStorageError('değişti', 'CONFLICT');
+        if (draft.keepPrevious) versions.push(row.content);
+        Object.assign(row, { name: draft.name, content: draft.content, revision: row.revision + 1 });
+        if (lost) {
+          lost = false;
+          throw new AccountStorageError('yok', 'OFFLINE');
+        }
+        return { revision: row.revision, updatedAt: '' };
+      },
+      60_000,
+      async () => ({ ...row }),
+    );
+    sync.enabled = true;
+    return { row, versions, events, sync, loseNextAnswer: () => (lost = true) };
+  }
+
+  it('başka yerde değişen belge tek kalır, oradaki hâli sürüm olur', async () => {
+    const { row, versions, events, sync } = server('öteki', 4);
+    sync.attach({ id: ID, revision: 3 }, false, written('ilk'));
+    sync.queue({ name: 'Dilekçe', content: written('benim') });
     await sync.flush();
-    expect(saved[1]).toMatchObject({ name: 'Dilekçe (kopya)', revision: 0 });
-    expect(saved[1]?.id).not.toBe(ID);
-    expect(events.map((event) => event.type)).toEqual(['forked', 'saved']);
+    expect(row).toMatchObject({ name: 'Dilekçe', revision: 5, content: written('benim') });
+    expect(versions).toEqual([written('öteki')]);
+    expect(events).toMatchObject([{ type: 'saved', replaced: true, draft: { id: ID, revision: 5 } }]);
+  });
+
+  it('yanıtı kaybolan kendi kaydını başkasının değişikliği sanmaz', async () => {
+    const { row, versions, events, sync, loseNextAnswer } = server('ilk', 1);
+    sync.attach({ id: ID, revision: 1 }, false, written('ilk'));
+    loseNextAnswer();
+    sync.queue({ name: 'Dilekçe', content: written('a') });
+    await sync.flush();
+    sync.queue({ name: 'Dilekçe', content: written('ab') });
+    await sync.flush();
+    expect(row.content).toEqual(written('ab'));
+    expect(versions).toEqual([]);
+    expect(events.at(-1)).toMatchObject({ type: 'saved', replaced: false });
+  });
+
+  it('sürekli çakışmada durur, yazılanı bekletir', async () => {
+    let count = 0;
+    const events: DraftSyncEvent[] = [];
+    const sync = new AccountDraftSync((event) => events.push(event), async () => {
+      count += 1;
+      throw new AccountStorageError('değişti', 'CONFLICT');
+    }, 60_000, async () => ({ id: ID, name: 'x', revision: 9, content }));
+    sync.enabled = true;
+    sync.attach({ id: ID, revision: 1 });
+    sync.queue({ name: 'a', content });
+    await sync.flush();
+    expect(count).toBe(4);
+    expect([events.at(-1)?.type, sync.idle]).toEqual(['failed', false]);
+  });
+
+  it('aynı taslak yeniden açılınca bekleyen kaydın sürümünü bilir', async () => {
+    const { row, versions, sync } = server('ilk', 1);
+    sync.attach({ id: ID, revision: 1 });
+    sync.queue({ name: 'Dilekçe', content: written('a') });
+    sync.attach({ id: ID, revision: 1 });
+    sync.queue({ name: 'Dilekçe', content: written('ab') });
+    await sync.flush();
+    await sync.flush();
+    expect([row.content, versions]).toEqual([written('ab'), []]);
   });
 
   it('bağlantı koparsa içeriği tutar, silinen taslağı geri yazmaz', async () => {
