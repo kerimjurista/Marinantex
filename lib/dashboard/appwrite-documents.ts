@@ -1,8 +1,26 @@
 import { readFileSync, statSync } from 'node:fs';
+import { promisify } from 'node:util';
+import { gzip, gunzip } from 'node:zlib';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { PART_BYTES } from './document-parts';
+
+const compress = promisify(gzip);
+const expand = promisify(gunzip);
+
+// The original length still determines part boundaries and user limits. Only the
+// physical bucket stores fewer bytes. Never parse or reserialize a signed PDF.
+type Part = { name: string; bytes: number };
+function packedName(part: Part, size: number) {
+  return part.name + '.pdf-v1.' + part.bytes + '.' + size + '.gz';
+}
+
+function validSize(part: Part, data: { name?: string; sizeOriginal: number }) {
+  const size = data.sizeOriginal;
+  if (size === part.bytes) return !data.name || data.name === part.name + '.bin';
+  return Number.isSafeInteger(size) && size > 0 && size < part.bytes && data.name === packedName(part, size);
+}
 
 class MissingObject extends Error {}
 
@@ -54,22 +72,27 @@ export function appwriteDocuments(settings: unknown) {
     }));
   }
 
-  async function write(id: string, size: number, index: number, blob: Blob) {
+  async function write(id: string, size: number, index: number, blob: Blob, mimeType?: string) {
     const part = parts(id, size)[index];
     if (!part || blob.size !== part.bytes) throw new Error('Belge parçası geçersiz.');
     await ready();
     const body = new FormData();
     body.set('fileId', part.name);
-    body.set('file', blob, part.name + '.bin');
+    let payload = blob;
+    if (mimeType === 'application/pdf') {
+      const packed = await compress(new Uint8Array(await blob.arrayBuffer()), { level: 6 });
+      if (packed.length < blob.size) payload = new Blob([new Uint8Array(packed)]);
+    }
+    body.set('file', payload, payload === blob ? part.name + '.bin' : packedName(part, payload.size));
     const stored = await (await request('/files', body)).json();
-    if (stored.$id !== part.name || stored.sizeOriginal !== part.bytes) throw new Error('Yükleme doğrulanamadı.');
+    if (stored.$id !== part.name || stored.sizeOriginal !== payload.size || !validSize(part, stored)) throw new Error('Yükleme doğrulanamadı.');
   }
 
   async function verify(id: string, size: number) {
     await ready();
     for (const part of parts(id, size)) {
       const data = await (await request('/files/' + part.name)).json();
-      if (data.$id !== part.name || data.bucketId !== bucket || data.sizeOriginal !== part.bytes ||
+      if (data.$id !== part.name || data.bucketId !== bucket || !validSize(part, data) ||
           data.chunksUploaded !== data.chunksTotal || !data.chunksTotal) throw new Error('Belge eksik.');
     }
   }
@@ -79,8 +102,18 @@ export function appwriteDocuments(settings: unknown) {
     const buffers: ArrayBuffer[] = [];
     for (const part of parts(id, size)) {
       const buffer = await (await request('/files/' + part.name + '/download')).arrayBuffer();
-      if (buffer.byteLength !== part.bytes) throw new Error('Belge eksik.');
-      buffers.push(buffer);
+      if (buffer.byteLength === part.bytes) {
+        buffers.push(buffer);
+        continue;
+      }
+      // A short legacy object is not a compressed file. Check its version and
+      // both lengths before bounded decompression, then require a complete part.
+      const data = await (await request('/files/' + part.name)).json();
+      if (data.$id !== part.name || data.bucketId !== bucket ||
+          data.sizeOriginal !== buffer.byteLength || !validSize(part, data)) throw new Error('Belge eksik.');
+      const raw = await expand(new Uint8Array(buffer), { maxOutputLength: part.bytes });
+      if (raw.length !== part.bytes) throw new Error('Belge eksik.');
+      buffers.push(new Uint8Array(raw).buffer);
     }
     return new Blob(buffers);
   }
@@ -92,8 +125,8 @@ export function appwriteDocuments(settings: unknown) {
     for (const part of parts(id, size)) {
       try {
         const data = await (await request('/files/' + part.name)).json();
-        if (data.$id !== part.name || data.sizeOriginal !== part.bytes) throw new Error('Boyut doğrulanamadı.');
-        retained += part.bytes;
+        if (data.$id !== part.name || !validSize(part, data)) throw new Error('Boyut doğrulanamadı.');
+        retained += data.sizeOriginal;
       } catch (err) {
         if (!(err instanceof MissingObject)) throw err;
       }

@@ -138,7 +138,7 @@ export async function PUT(request: Request) {
     if (!store) return unavailable();
     const blob = await request.blob();
     if (!part && !await matchesType(blob, row.mime_type)) return fail('Belge içeriği seçilen türe uygun değil.');
-    await store.write(documentId, size, part, blob);
+    await store.write(documentId, size, part, blob, row.mime_type);
     return new Response(null, { status: 204 });
   } catch {
     return unavailable();
@@ -281,7 +281,7 @@ export async function POST(request: Request) {
           headers: { 'Cache-Control': 'private, no-store' },
         });
         for (let offset = 0; offset < file.size; offset += PART_BYTES) {
-          await store.write(id, file.size, offset / PART_BYTES, file.slice(offset, offset + PART_BYTES));
+          await store.write(id, file.size, offset / PART_BYTES, file.slice(offset, offset + PART_BYTES), mimeType);
         }
       } else {
         const bucket = admin.storage.from(DOCUMENT_BUCKET);
