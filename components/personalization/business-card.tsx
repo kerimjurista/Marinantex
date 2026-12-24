@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Contact, Download, Mail, RotateCw, Share2 } from 'lucide-react';
+import { Download, Mail, RotateCw, Share2 } from 'lucide-react';
 import qrcode from 'qrcode-generator';
 import { Button } from '@/components/ui/button';
 import { barLine, cardData, signatureHtml, signatureText, vcard, type CardData } from '@/lib/personalization/business-card';
@@ -181,15 +181,10 @@ export function BusinessCard() {
 
   return (
     <section
-      id="kartvizit"
       aria-label="Kartvizitim"
-      className="scroll-mt-24 space-y-5 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-sm sm:p-6"
+      className="space-y-5 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-sm sm:p-6"
     >
-      <header>
-        <h2 className="text-lg font-semibold">Kartvizitim</h2>
-        <p className="text-sm text-[var(--secondary)]">Karşınızdaki kişi arka yüzdeki karekodu okutup sizi rehberine ekler.</p>
-      </header>
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,30rem)_minmax(0,1fr)]">
+      <div className="grid gap-6 lg:grid-cols-2">
         <div className="min-w-0 space-y-4">
           <div className="mx-auto w-full max-w-[30rem] [perspective:1400px]">
             <div
@@ -221,14 +216,7 @@ export function BusinessCard() {
               return 'Görsel indirildi.';
             })}>
               <Download size={16} aria-hidden />
-              Bu yüzü indir
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => run(async () => {
-              save(new Blob([vcard(data, name || 'Ad Soyad')], { type: 'text/vcard;charset=utf-8' }), file + '.vcf');
-              return 'Rehber dosyası indirildi.';
-            })}>
-              <Contact size={16} aria-hidden />
-              Rehber dosyası
+              İndir
             </Button>
             <Button variant="outline" size="sm" onClick={() => run(copySignature)}>
               <Mail size={16} aria-hidden />
@@ -276,8 +264,7 @@ export function BusinessCard() {
           </div>
           {account.role !== 'assistant' && (
             <p className="text-xs text-[var(--secondary)]">
-              Alanlar, TBB Reklam Yasağı Yönetmeliği’nin 6. maddesinde kartvizit için sayılan bilgilerden seçildi. Yönetmelik karekoddan söz
-              etmez; basılı kartta kullanmadan önce baronuza danışın. Arabuluculuk unvanı karta yazılmaz.
+              Alanlar TBB Reklam Yasağı Yönetmeliği’nin 6. maddesine göre seçildi. Karekodu basılı kartta kullanmadan önce baronuza danışın.
             </p>
           )}
         </div>

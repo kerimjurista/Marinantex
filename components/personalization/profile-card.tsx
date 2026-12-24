@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { Camera, ImagePlus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -10,7 +10,6 @@ import type { ImageKind } from '@/lib/personalization/avatar-image';
 import { timeZone } from '@/lib/date';
 import { PhotoDialog } from './photo-dialog';
 import { usePersonalization } from './provider';
-import { PresencePicker } from './presence';
 import { MyAvatar } from './user-avatar';
 
 const ROLES = { lawyer: 'Avukat', assistant: 'Asistan', client: 'Müvekkil' } as const;
@@ -30,7 +29,8 @@ export function SaveNote() {
   );
 }
 
-export function ProfileCard() {
+/** children: hesaba ait ek alanlar; note: onların kayıt sonucu. */
+export function ProfileCard({ children, note }: { children?: ReactNode; note?: ReactNode }) {
   const { status, account, settings, setImageVersion, save, retry } = usePersonalization();
   const [file, setFile] = useState<{ file: File; kind: ImageKind } | null>(null);
   const [message, setMessage] = useState('');
@@ -103,6 +103,7 @@ export function ProfileCard() {
               {account ? (account.role ? ROLES[account.role] : 'Kişisel hesap') : 'Misafir oturumu'}
               {since && ` · Üyelik: ${since}`}
             </p>
+            {account?.email && account.name && <p className="truncate text-sm text-[var(--secondary)]">{account.email}</p>}
           </div>
           {account?.storage && (
             <div className="flex flex-wrap gap-2 sm:pt-3">
@@ -133,11 +134,6 @@ export function ProfileCard() {
           )}
         </div>
         {message && <p role="status" className="text-sm">{message}</p>}
-        {account?.storage && (
-          <p className="text-xs text-[var(--secondary)]">
-            {staff ? 'Fotoğrafınızı, unvanınızı, durumunuzu ve kısa tanıtımınızı yalnızca büronuzdaki ekip görür.' : 'Fotoğrafınızı yalnızca siz görürsünüz.'}
-          </p>
-        )}
         {account && !account.storage && (
           <p className="text-sm text-[var(--secondary)]">Profil fotoğrafı henüz açık değil. Diğer seçimleriniz bu tarayıcıda saklanır.</p>
         )}
@@ -148,6 +144,7 @@ export function ProfileCard() {
           </p>
         )}
         <div className="grid gap-4 sm:grid-cols-2">
+          {children}
           {account?.role !== 'client' && (
             <div>
               <label htmlFor="profil-unvan" className={label}>Unvan</label>
@@ -159,15 +156,20 @@ export function ProfileCard() {
           )}
           <TextField id="profil-hitap" text="Size nasıl hitap edelim?" max={40} value={settings.displayName}
             placeholder={callName({ displayName: '' }, account?.name ?? '') || 'Adınız'} commit={(displayName) => save({ displayName })} />
-          {staff && <PresencePicker id="profil-durum" />}
           {staff && (
-            <div>
+            <div className="sm:col-span-2">
               <TextField id="profil-tanitim" text="Kısa tanıtım" max={160} value={settings.about}
                 placeholder="Örn. İş hukuku ve arabuluculuk" commit={(about) => save({ about })} />
             </div>
           )}
         </div>
+        {note}
         <SaveNote />
+        {account?.storage && (
+          <p className="text-xs text-[var(--secondary)]">
+            {staff ? 'Fotoğrafınızı, unvanınızı, durumunuzu ve kısa tanıtımınızı yalnızca büronuzdaki ekip görür.' : 'Fotoğrafınızı yalnızca siz görürsünüz.'}
+          </p>
+        )}
       </div>
       {file && <PhotoDialog {...file} close={() => setFile(null)} upload={(blob) => send('PUT', file.kind, blob)} />}
     </section>

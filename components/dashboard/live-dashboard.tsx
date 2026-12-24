@@ -517,7 +517,7 @@ export function LiveDashboard() {
       {!leftColumn && !rightColumn && !shows('cases') && (
         <p className="text-sm text-[var(--text)]">
           Genel bakıştaki bölümleri gizlediniz.{' '}
-          <Link href={'/dashboard/profile#kisisellestir' as Route} className="font-semibold underline">Bölümleri seç</Link>
+          <Link href={'/dashboard/profile?bolum=gorunum' as Route} className="font-semibold underline">Bölümleri seç</Link>
         </p>
       )}
       {guest && !guest.signedIn && (

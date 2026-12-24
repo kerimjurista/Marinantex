@@ -35,7 +35,7 @@ export function GreetingCard({ today }: { today: number | undefined }) {
             </p>
           </div>
           <WorkspaceLink
-            href="/dashboard/profile#kisisellestir"
+            href="/dashboard/profile?bolum=gorunum"
             className="hidden shrink-0 rounded-full border border-white/60 px-4 py-2 text-xs font-semibold hover:bg-white/10 sm:block"
           >
             Kişiselleştir

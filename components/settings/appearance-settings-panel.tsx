@@ -15,7 +15,7 @@ import {
   SIDEBAR_DENSITY_OPTIONS,
 } from '@/lib/theme/theme-presets';
 
-export function AppearanceSettingsPanel() {
+export function AppearanceSettingsPanel({ portal = false }: { portal?: boolean }) {
   const {
     settings,
     setFontFamily,
@@ -33,9 +33,11 @@ export function AppearanceSettingsPanel() {
         <div className="flex items-center justify-between gap-3">
           <div>
             <CardTitle>Okuma ve erişilebilirlik</CardTitle>
-            <p className="mt-1 text-sm text-[var(--main-muted,var(--secondary))]">
-              Tema ve renkler Profil sayfanızdaki Kişiselleştirme bölümündedir.
-            </p>
+            {!portal && (
+              <p className="mt-1 text-sm text-[var(--main-muted,var(--secondary))]">
+                Tema ve renkler <a className="underline" href="/dashboard/profile?bolum=gorunum">profilinizin Görünüm bölümündedir</a>.
+              </p>
+            )}
           </div>
           <Button type="button" variant="outline" size="sm" onClick={resetSettings}>
             <RotateCcw className="h-4 w-4" />
