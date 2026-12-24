@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
 import { logDashboardAudit } from '@/lib/dashboard/audit';
 import { createAdminClient } from '@/utils/supabase/admin';
+import { searchText } from '@/lib/dashboard/search-text';
 import { resolveAccessibleClientIds, resolveInternalUserBureauScope } from '@/lib/dashboard/client-access';
 
 const createClientInviteSchema = z.object({
@@ -32,6 +33,7 @@ type InviteRecord = {
   created_at: string;
   invited_by?: string | null;
   invited_client_id?: string | null;
+  token?: string | null;
 };
 
 type InviteInsertData = {
@@ -91,7 +93,7 @@ function filterInvitesByScope(
 async function listInvites(admin: ReturnType<typeof createAdminClient>) {
   const queryWithClientLink = await admin
     .from('user_invites')
-    .select('id, email, full_name, username, tc_identity, contact_name, phone, party_type, target_role, expires_at, accepted_at, created_at, invited_by, invited_client_id')
+    .select('id, email, full_name, username, tc_identity, contact_name, phone, party_type, target_role, expires_at, accepted_at, created_at, invited_by, invited_client_id, token')
     .eq('target_role', 'client')
     .order('created_at', { ascending: false })
     .limit(400);
@@ -133,7 +135,7 @@ export async function GET(request: Request) {
     }
 
     const url = new URL(request.url);
-    const query = (url.searchParams.get('query') ?? '').trim().toLowerCase();
+    const query = (url.searchParams.get('query') ?? '').trim();
 
     const invitesResult = await listInvites(admin);
     const rawInvites = (invitesResult.data ?? []) as InviteRecord[];
@@ -201,7 +203,7 @@ export async function GET(request: Request) {
         };
       });
 
-      const normalizedQuery = query.toLowerCase();
+      const normalizedQuery = searchText(query);
       const allowedClientIds = new Set(mappedClients.map((item) => item.id));
       const invites = filterInvitesByScope(rawInvites, {
         bureauProfileIds: scope.bureauProfileIds,
@@ -210,7 +212,7 @@ export async function GET(request: Request) {
       const filteredClients =
         normalizedQuery.length === 0
           ? mappedClients
-          : mappedClients.filter((item) => item.fullName.toLowerCase().includes(normalizedQuery));
+          : mappedClients.filter((item) => searchText(item.fullName).includes(normalizedQuery));
 
       const mappedInvites = invites.map((item) => ({
         id: item.id,
@@ -359,15 +361,16 @@ export async function GET(request: Request) {
       acceptedAt: item.accepted_at,
       createdAt: item.created_at,
       invitedClientId: item.invited_client_id ?? null,
+      inviteUrl: item.token && !item.accepted_at && Date.parse(item.expires_at) > Date.now() ? `/signup?invite=${item.token}` : null,
     }));
 
-    const normalizedQuery = query.toLowerCase();
+    const normalizedQuery = searchText(query);
 
     const filteredClients =
       normalizedQuery.length === 0
         ? mappedClients
         : mappedClients.filter((item) => {
-            const haystack = `${item.fullName} ${item.email ?? ''} ${item.fileNo ?? ''} ${item.publicRefCode ?? ''}`.toLowerCase();
+            const haystack = searchText(`${item.fullName} ${item.email ?? ''} ${item.fileNo ?? ''} ${item.publicRefCode ?? ''}`);
             return haystack.includes(normalizedQuery);
           });
 
@@ -375,12 +378,13 @@ export async function GET(request: Request) {
       normalizedQuery.length === 0
         ? mappedInvites
         : mappedInvites.filter((item) => {
-            const haystack = `${item.fullName ?? ''} ${item.username ?? ''} ${item.email ?? ''} ${item.tcIdentity ?? ''} ${item.contactName ?? ''} ${item.phone ?? ''}`.toLowerCase();
+            const haystack = searchText(`${item.fullName ?? ''} ${item.username ?? ''} ${item.email ?? ''} ${item.tcIdentity ?? ''} ${item.contactName ?? ''} ${item.phone ?? ''}`);
             return haystack.includes(normalizedQuery);
           });
 
     return Response.json({
       canDelete: access.role === 'lawyer',
+      emailAvailable: Boolean(process.env.CLIENT_EMAIL_WEBHOOK_URL?.trim()),
       clients: filteredClients,
       invites: filteredInvites,
       directory: [

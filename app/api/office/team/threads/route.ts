@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { createAdminClient } from '@/utils/supabase/admin';
+import { findSameThread } from '@/lib/office/threads.server';
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
 import { resolveInternalUserBureauScope } from '@/lib/dashboard/client-access';
 
@@ -89,8 +90,12 @@ export async function GET() {
     threads.map(async (thread) => {
       const currentMembership = (membershipsByThread.get(thread.id) ?? []).find((item) => item.user_id === access.userId);
       const lastReadAt = currentMembership?.last_read_at;
+      // Son mesajdan sonra okunduysa saymaya gerek yok.
+      if (lastReadAt && Date.parse(lastReadAt) >= Date.parse(thread.last_message_at)) {
+        return { threadId: thread.id, unreadCount: 0 };
+      }
 
-      let query = access.supabase
+      let query = admin
         .from('office_messages')
         .select('id', { count: 'exact', head: true })
         .eq('thread_id', thread.id)
@@ -141,7 +146,7 @@ export async function POST(request: Request) {
   }
 
   if (threadType === 'role' && !payload.targetRole) {
-    return Response.json({ error: 'Role sohbeti için hedef rol gereklidir.' }, { status: 400 });
+    return Response.json({ error: 'Rol sohbeti için hedef rol gereklidir.' }, { status: 400 });
   }
 
   const admin = createAdminClient();
@@ -177,7 +182,7 @@ export async function POST(request: Request) {
     }
 
     if (threadType === 'direct' && requestedIds.length !== 1) {
-      return Response.json({ error: 'Direct sohbet için tek bir ekip üyesi seçilmelidir.' }, { status: 400 });
+      return Response.json({ error: 'Kişisel sohbet için tek bir ekip üyesi seçilmelidir.' }, { status: 400 });
     }
 
     if (requestedIds.some((id) => !scopeProfileIdSet.has(id))) {
@@ -202,37 +207,39 @@ export async function POST(request: Request) {
     scopedMembers.forEach((item) => memberSet.add(item.id));
   }
 
-  const insertThreadResult = await access.supabase
-    .from('office_threads')
-    .insert({
+  const existingId = await findSameThread(admin, {
+    userId: access.userId,
+    type: threadType,
+    targetRole: payload.targetRole ?? null,
+    memberIds: [...memberSet],
+  });
+  const threadId = existingId ?? crypto.randomUUID();
+
+  if (!existingId) {
+    const insertThreadResult = await admin.from('office_threads').insert({
+      id: threadId,
       title: payload.title ?? null,
       thread_type: threadType,
       target_role: payload.targetRole ?? null,
       created_by: access.userId,
-    })
-    .select('id')
-    .single();
+    });
+    if (insertThreadResult.error) {
+      return Response.json({ error: 'Sohbet oluşturulamadı.' }, { status: 500 });
+    }
 
-  if (insertThreadResult.error || !insertThreadResult.data) {
-    return Response.json({ error: 'Sohbet oluşturulamadı.' }, { status: 500 });
-  }
-
-  const threadId = insertThreadResult.data.id;
-  const members = [...memberSet].map((userId) => ({
-    thread_id: threadId,
-    user_id: userId,
-  }));
-
-  const membersResult = await admin.from('office_thread_members').insert(members);
-  if (membersResult.error) {
-    await admin.from('office_threads').delete().eq('id', threadId);
-    return Response.json({ error: 'Sohbet üyeleri eklenemedi.' }, { status: 500 });
+    const membersResult = await admin
+      .from('office_thread_members')
+      .insert([...memberSet].map((userId) => ({ thread_id: threadId, user_id: userId })));
+    if (membersResult.error) {
+      await admin.from('office_threads').delete().eq('id', threadId);
+      return Response.json({ error: 'Sohbet üyeleri eklenemedi.' }, { status: 500 });
+    }
   }
 
   if (payload.initialMessage) {
     const now = new Date().toISOString();
 
-    const messageResult = await access.supabase.from('office_messages').insert({
+    const messageResult = await admin.from('office_messages').insert({
       thread_id: threadId,
       sender_id: access.userId,
       body: payload.initialMessage,
@@ -242,11 +249,11 @@ export async function POST(request: Request) {
       return Response.json({ error: 'Sohbet oluşturuldu ancak ilk mesaj gönderilemedi.' }, { status: 500 });
     }
 
-    await access.supabase.from('office_threads').update({ last_message_at: now }).eq('id', threadId);
+    await admin.from('office_threads').update({ last_message_at: now }).eq('id', threadId);
   }
 
   return Response.json({
     threadId,
-    memberCount: members.length,
+    memberCount: memberSet.size,
   });
 }

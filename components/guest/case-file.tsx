@@ -188,7 +188,7 @@ export function CaseFile({ file: f }: { file: FileItem }) {
               {{ open: 'Açık yap', in_progress: 'İlerlet', closed: 'Kapat', archived: 'Arşivle' }[k]}
             </button>
           ))}
-        <a href={'/dashboard/time-billing?' + query}>Zaman ve Tahsilat</a>
+        <a href={'/dashboard/time-billing?' + query}>Çalışma ve Tahsilat</a>
         <button type="button" ref={deleteButton} className="file-delete" aria-haspopup="dialog" onClick={() => askDelete(true)}>
           Dosyayı sil
         </button>

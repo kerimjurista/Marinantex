@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
 import { createAdminClient } from '@/utils/supabase/admin';
+import { searchText } from '@/lib/dashboard/search-text';
 import { resolveInternalUserBureauScope } from '@/lib/dashboard/client-access';
 
 const listCasesQuerySchema = z.object({
@@ -32,7 +33,7 @@ function includesSearch(haystack: string, query?: string) {
     return true;
   }
 
-  return haystack.toLowerCase().includes(query.toLowerCase());
+  return searchText(haystack).includes(searchText(query));
 }
 
 export async function GET(request: Request) {
@@ -57,7 +58,7 @@ export async function GET(request: Request) {
     }
 
     const { q, status, quickView, sortBy, page, pageSize } = parsed.data;
-    const supabase = access.supabase;
+    let supabase = access.supabase;
     let scopedLawyerIds: string[] | null = null;
 
     if (access.role === 'assistant') {
@@ -82,6 +83,8 @@ export async function GET(request: Request) {
         });
       }
       scopedLawyerIds = scope.bureauProfileIds;
+      // Notlar asistanın veritabanı izninde yok; sorgular zaten büronun avukatlarıyla sınırlı.
+      supabase = admin;
     }
 
     const { role, userId: actorId } = access;

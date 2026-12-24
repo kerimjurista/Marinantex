@@ -28,19 +28,6 @@ function getStringValue(value: unknown): string | null {
   return trimmed.length > 0 ? trimmed : null;
 }
 
-function toGoogleTimestamp(value: Date) {
-  return value.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
-}
-
-function ensureDurationEnd(startIso: string, minutes = 60) {
-  const start = new Date(startIso);
-  if (Number.isNaN(start.getTime())) {
-    return null;
-  }
-  const end = new Date(start.getTime() + minutes * 60 * 1000);
-  return end.toISOString();
-}
-
 export function detectHearingScheduledAt(metadata: unknown): string | null {
   const obj = asObject(metadata);
   const candidates = [
@@ -86,35 +73,3 @@ export function isHearingLike(input: {
 
   return false;
 }
-
-export function buildGoogleCalendarLink(input: {
-  title: string;
-  description?: string | null;
-  startIso: string;
-  endIso?: string | null;
-  location?: string | null;
-}): string | null {
-  const start = new Date(input.startIso);
-  if (Number.isNaN(start.getTime())) {
-    return null;
-  }
-
-  const resolvedEndIso = input.endIso ?? ensureDurationEnd(input.startIso, 60);
-  const end = resolvedEndIso ? new Date(resolvedEndIso) : null;
-  if (!end || Number.isNaN(end.getTime())) {
-    return null;
-  }
-
-  const search = new URLSearchParams();
-  search.set('action', 'TEMPLATE');
-  search.set('text', input.title);
-  search.set('dates', `${toGoogleTimestamp(start)}/${toGoogleTimestamp(end)}`);
-  if (input.description?.trim()) {
-    search.set('details', input.description.trim());
-  }
-  if (input.location?.trim()) {
-    search.set('location', input.location.trim());
-  }
-  return `https://www.google.com/calendar/render?${search.toString()}`;
-}
-

@@ -8,6 +8,7 @@
       "fix/*": false
     }
   },
+  "regions": ["fra1"],
   "buildCommand": "npx prisma generate --schema prisma/schema.prisma && next build",
   "crons": [{ "path": "/api/cron/document-trash", "schedule": "0 2 * * *" }]
 }

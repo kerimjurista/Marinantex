@@ -38,7 +38,10 @@ function memoryDb(tables: Record<string, Row[]>) {
         insert: (value: Row | Row[]) => ((added = [value].flat().map((row) => ({ id: crypto.randomUUID(), ...row }))), query),
         eq: (key: string, value: unknown) => where((row) => row[key] === value),
         is: (key: string, value: unknown) => where((row) => (row[key] ?? null) === value),
-        or: (list: string) => where((row) => list.split(',').some((part) => row[part.split('.eq.')[0]] === part.split('.eq.')[1])),
+        or: (list: string) =>
+          list.startsWith('tags.')
+            ? where((row) => !(row.tags as string[] | undefined)?.includes('__lex_trash__'))
+            : where((row) => list.split(',').some((part) => row[part.split('.eq.')[0]] === part.split('.eq.')[1])),
         in: (key: string, values: unknown[]) => where((row) => values.includes(row[key])),
         not: (key: string) => where((row) => row[key] != null),
         gte: (key: string, value: string) => where((row) => Date.parse(String(row[key])) >= Date.parse(value)),
@@ -107,7 +110,6 @@ it('leaves tasks of other people and case tasks untouched on the personal route'
   const rows = [
     task({ assigned_to: other, created_by: other }),
     task({ assigned_to: me, created_by: other }),
-    task({ assigned_to: other, created_by: me }),
     task({ case_id: myCase }),
   ];
   tables.office_tasks.push(...rows);
@@ -115,6 +117,18 @@ it('leaves tasks of other people and case tasks untouched on the personal route'
   for (const row of rows)
     expect((await send(patchTask, { id: row.id, dueAt: later, priority: 'high', title: 'Ele geçirildi' })).status).toBe(404);
   expect(rows).toEqual(before);
+});
+
+it('lets both sides of a delegated task complete it, but only the creator edit it', async () => {
+  const mine = task({ assigned_to: other, created_by: me });
+  const received = task({ assigned_to: me, created_by: other });
+  const foreign = task({ assigned_to: other, created_by: other });
+  tables.office_tasks.push(mine, received, foreign);
+  expect((await send(patchTask, { id: received.id, done: true })).status).toBe(200);
+  expect((await send(patchTask, { id: mine.id, done: true })).status).toBe(200);
+  expect((await send(patchTask, { id: foreign.id, done: true })).status).toBe(404);
+  expect((await send(patchTask, { id: mine.id, title: 'Yeni başlık' })).status).toBe(200);
+  expect([mine.status, received.status, foreign.status, mine.title]).toEqual(['done', 'done', 'open', 'Yeni başlık']);
 });
 
 it.each([{}, { dueAt: 'yarın' }, { priority: 'acil' }, { title: 'ab' }, { title: 'Başlık', assigned_to: other }, { done: true, dueAt: later }, { dueAt: later, caseId: myCase }])(
@@ -149,6 +163,61 @@ it('refuses calendar changes to a case of another lawyer, also when the case id 
   expect((await send(patchCalendar, { ...change, caseId: myCase })).status).toBe(404);
   expect((await send(removeCalendar, { source: 'task_deadline', itemId: row.id, caseId: otherCase })).status).toBe(403);
   expect(row).toEqual(before);
+});
+
+it('lets the assignee complete, and only complete, a task in the case of a colleague', async () => {
+  const row = task({ case_id: otherCase, assigned_to: me });
+  const theirs = task({ case_id: otherCase, assigned_to: other });
+  tables.office_tasks.push(row, theirs);
+  const item = { source: 'task_deadline', caseId: otherCase, status: 'done' };
+  expect((await send(patchCalendar, { ...item, itemId: theirs.id })).status).toBe(403);
+  expect((await send(patchCalendar, { ...item, itemId: row.id, priority: 'high' })).status).toBe(403);
+  expect((await send(patchCalendar, { ...item, itemId: row.id })).status).toBe(200);
+  expect(row).toMatchObject({ status: 'done', priority: 'normal' });
+  expect(theirs.status).toBe('open');
+});
+
+const december = async (query = '') => {
+  const response = await getCalendar(new Request('https://example.org/api?from=2026-12-01&to=2026-12-31' + query));
+  return (await response.json()) as { items: Row[]; cases: Row[]; assignees: Row[] };
+};
+
+it('shows the reminders of a task that is due after the visible range', async () => {
+  const row = task({ case_id: myCase, title: 'Cevap', due_at: '2027-01-02T09:00:00Z' });
+  tables.office_tasks.push(row);
+  tables.case_timeline_events = [
+    {
+      id: 'r1', case_id: myCase, event_type: 'reminder', title: 'Cevap (3 gün kaldı)',
+      metadata: { taskId: row.id, scheduledAt: '2026-12-30T09:00:00Z', calendarSync: { kind: 'task_pre_reminder', offsetDays: 3 } },
+    },
+  ];
+  const shown = await december();
+  expect(shown.items.map((item) => item.title)).toEqual(['Cevap (3 gün kaldı)']);
+  expect(shown.assignees).toEqual([]);
+});
+
+it('does not call a past record postponed unless someone chose that', async () => {
+  const event = (id: string, metadata: Row) => ({
+    id, case_id: myCase, event_type: 'reminder', title: id, metadata: { scheduledAt: '2020-12-05T09:00:00Z', ...metadata },
+  });
+  tables.case_timeline_events = [event('eski', {}), event('ertelenen', { workflowStatus: 'postponed' })];
+  const response = await getCalendar(new Request('https://example.org/api?from=2020-12-01&to=2020-12-31'));
+  const { items } = (await response.json()) as { items: Row[] };
+  expect(items.map((item) => [item.title, item.workflowStatus])).toEqual([['eski', 'planned'], ['ertelenen', 'postponed']]);
+});
+
+it('keeps every case in the list while one is filtered and hides trashed cases', async () => {
+  tables.cases.push(
+    { id: 'c2', title: 'İkinci', lawyer_id: me },
+    { id: 'c3', title: 'Çöpteki', lawyer_id: me, tags: ['__lex_trash__'] },
+  );
+  tables.office_tasks.push(task({ case_id: 'c3', title: 'Çöpteki görev', created_at: due }), task({ case_id: 'c2', title: 'Diğer', created_at: due }));
+  const shown = await december('&caseId=' + myCase);
+  expect(shown.cases.map((item) => item.title)).toEqual(['Kira dosyası', 'İkinci']);
+  expect(shown.items).toEqual([]);
+  expect((await december()).items.map((item) => item.title)).toEqual(['Diğer']);
+  const list = (await (await getTasks()).json()) as { items: Row[] };
+  expect(list.items.map((item) => item.title)).toEqual(['Diğer']);
 });
 
 it.each(['open', 'in_progress'])('keeps a member task %s and lists it undated after removing it from the calendar', async (status) => {

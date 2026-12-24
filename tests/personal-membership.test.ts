@@ -5,7 +5,6 @@ vi.mock('@/lib/security/rate-limit',()=>({checkDistributedRateLimit:async()=>({a
 vi.mock('next/headers',()=>({headers:async()=>new Headers({origin:'https://lexlieu.vercel.app'})}));
 vi.mock('@/utils/supabase/admin',()=>({createAdminClient:()=>{throw Error('No bureau access')}}));
 vi.mock('@/utils/supabase/server',()=>({createClient:async()=>({auth:{signInWithOtp:s.otp,signInWithOAuth:s.oauth}})}));
-vi.mock('@/lib/portal/session',()=>({}));
 import {joinPersonal} from '@/app/(auth)/actions';
 beforeEach(()=>{vi.clearAllMocks();s.bot.mockResolvedValue(true)});
 it('starts Google OAuth without an email or a Turnstile token',async()=>{

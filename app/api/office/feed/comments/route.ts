@@ -1,11 +1,12 @@
 ﻿import { z } from 'zod';
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
+import { resolveInternalUserBureauScope } from '@/lib/dashboard/client-access';
 import { createAdminClient } from '@/utils/supabase/admin';
 import { logDashboardAudit } from '@/lib/dashboard/audit';
 
 const createCommentSchema = z.object({
   postId: z.string().uuid(),
-  body: z.string().min(1).max(1500),
+  body: z.string().trim().min(1).max(1500),
 });
 
 export async function POST(request: Request) {
@@ -22,10 +23,16 @@ export async function POST(request: Request) {
   const payload = parsed.data;
   const admin = createAdminClient();
 
+  const scope = await resolveInternalUserBureauScope(admin, access.userId);
+  if (!scope) {
+    return Response.json({ error: 'Büro kapsamı doğrulanamadı.' }, { status: 403 });
+  }
+
   const postCheck = await admin
     .from('feed_posts')
     .select('id')
     .eq('id', payload.postId)
+    .in('author_id', scope.bureauProfileIds)
     .is('deleted_at', null)
     .maybeSingle();
 

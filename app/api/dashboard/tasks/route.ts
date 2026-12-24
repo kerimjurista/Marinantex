@@ -136,7 +136,7 @@ export async function GET() {
 
   const [caseResult, assigneeResult] = await Promise.all([
     caseIds.length
-      ? admin.from('cases').select('id, title').in('id', caseIds)
+      ? admin.from('cases').select('id, title, tags').in('id', caseIds)
       : Promise.resolve({ data: [], error: null }),
     assigneeIds.length
       ? admin.from('profiles').select('id, full_name').in('id', assigneeIds)
@@ -154,8 +154,13 @@ export async function GET() {
   const caseTitleById = new Map((caseResult.data ?? []).map((item) => [item.id, item.title]));
   const assigneeNameById = new Map((assigneeResult.data ?? []).map((item) => [item.id, item.full_name]));
 
+  // Çöp kutusundaki dosyanın görevleri listelenmez; dosya geri yüklenince döner.
+  const trashed = new Set(
+    (caseResult.data ?? []).filter((item) => item.tags?.includes('__lex_trash__')).map((item) => item.id),
+  );
+
   return Response.json({
-    items: rows.map((row) => ({
+    items: rows.filter((row) => !row.case_id || !trashed.has(row.case_id)).map((row) => ({
       id: row.id,
       caseId: row.case_id,
       caseTitle: row.case_id ? (caseTitleById.get(row.case_id) ?? null) : null,
@@ -232,7 +237,7 @@ export async function PATCH(request: Request) {
     ])
     .safeParse(await request.json().catch(() => null));
   if (!body.success) return Response.json({ error: 'Geçersiz görev.' }, { status: 400 });
-  const { data, error } = await createAdminClient()
+  const update = createAdminClient()
     .from('office_tasks')
     .update({
       ...('done' in body.data
@@ -245,11 +250,16 @@ export async function PATCH(request: Request) {
       updated_at: new Date().toISOString(),
     })
     .eq('id', body.data.id)
-    .eq('assigned_to', access.userId)
-    .eq('created_by', access.userId)
     .is('case_id', null)
-    .not('title', 'like', TRASHED_TASK)
-    .select('id')
+    .not('title', 'like', TRASHED_TASK);
+  // Sohbet mesajından açılan görevde oluşturan ve sorumlu farklı kişiler olabilir:
+  // ikisi de tamamlayabilir, içeriğini yalnızca oluşturan değiştirir.
+  const { data, error } = await ('done' in body.data
+    ? update.or(`assigned_to.eq.${access.userId},created_by.eq.${access.userId}`)
+    : update.eq('created_by', access.userId)
+  )
+    // PostgREST, or() içindeki sütunlar da seçilmezse güncellemeyi reddeder; not() için de başlık seçilir.
+    .select('id, title, assigned_to, created_by')
     .maybeSingle();
   if (error || !data)
     return Response.json({ error: 'Kişisel görev güncellenemedi.' }, { status: error ? 500 : 404 });
@@ -268,7 +278,7 @@ export async function DELETE(request: Request) {
   if (caseId && !(await canAccessCase(admin, { caseId, userId: access.userId, role: access.role })))
     return Response.json({ error: 'Dosyaya erişilemiyor.' }, { status: 403 });
   const own = admin.from('office_tasks').select('id,title,priority,assigned_to').eq('id', id).eq('created_by', access.userId).not('title', 'like', TRASHED_TASK);
-  const {data, error} = await (caseId ? own.eq('case_id', caseId) : own.is('case_id', null).eq('assigned_to', access.userId)).maybeSingle();
+  const {data, error} = await (caseId ? own.eq('case_id', caseId) : own.is('case_id', null)).maybeSingle();
   if (error || !data) return Response.json({error:'Yalnız oluşturduğunuz görevleri silebilirsiniz.'}, {status:error?500:404});
   // Başlık bu sırada değiştiyse yeni hâlinin üstüne yazılmaz.
   const moved = await admin.from('office_tasks').update({ title: markedTitle(data.title) }).eq('id', id).eq('created_by', access.userId).eq('title', data.title).select('id').maybeSingle();

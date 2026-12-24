@@ -1,8 +1,10 @@
+import { WORKSPACE_LABELS } from '@/lib/news/topics';
+import { NO_SUMMARY } from '@/lib/news/display';
 import { splitSentences } from '@/lib/news/sentences';
 import { z } from 'zod';
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
+import { resolveInternalUserBureauScope } from '@/lib/dashboard/client-access';
 import { createAdminClient } from '@/utils/supabase/admin';
-import { publishOfficeNotification } from '@/lib/office/notifications';
 import { logDashboardAudit } from '@/lib/dashboard/audit';
 
 const NEWS_SHARE_THREAD_TITLE = 'Haber Paylasimlari';
@@ -22,24 +24,13 @@ const SEVERITY_LABELS: Record<'kritik' | 'orta' | 'bilgi', string> = {
   bilgi: 'Bilgi',
 };
 
-const WORKSPACE_LABELS: Record<'icra' | 'is' | 'kira' | 'ceza' | 'kvkk' | 'finans' | 'eticaret' | 'enerji', string> = {
-  icra: 'İcra',
-  is: 'İş',
-  kira: 'Kira',
-  ceza: 'Ceza',
-  kvkk: 'KVKK',
-  finans: 'Finans',
-  eticaret: 'E-Ticaret',
-  enerji: 'Enerji',
-};
-
 const shareSchema = z.object({
   newsId: z.string().min(3).max(180),
   title: z.string().min(1).max(500),
   source: z.string().min(1).max(200),
   sourceUrl: z.string().url(),
   summary: z.string().min(1).max(5000),
-  detailText: z.string().min(1).max(12000),
+  detailText: z.string().max(12000),
   publishedAt: z.string().min(4).max(80),
   category: z.enum(['Mevzuat', 'Duyuru', 'Ictihat', 'Sektorel']).optional(),
   severity: z.enum(['kritik', 'orta', 'bilgi']).optional(),
@@ -111,7 +102,8 @@ function pickTopSentences(primary: string, secondary: string) {
 }
 
 function formatShareMessage(payload: z.infer<typeof shareSchema>) {
-  const summaryLines = pickTopSentences(payload.summary, payload.detailText);
+  const summaryLines =
+    payload.summary === NO_SUMMARY && !payload.detailText ? [] : pickTopSentences(payload.summary, payload.detailText);
   const actionLines = (payload.actionDraft ?? [])
     .map((entry) => truncate(ensureSentencePunctuation(entry), MAX_SHARE_ACTION_LENGTH))
     .filter((entry) => entry.length > 0)
@@ -125,42 +117,46 @@ function formatShareMessage(payload: z.infer<typeof shareSchema>) {
   const severityLabel = payload.severity ? SEVERITY_LABELS[payload.severity] : 'Belirtilmedi';
 
   const lines = [
-    '[Haber Koprusu]',
+    '[Haber paylaşımı]',
     `Başlık: ${payload.title}`,
-    `Kategori / Oncelik: ${categoryLabel} / ${severityLabel}`,
+    `Kategori / Önem: ${categoryLabel} / ${severityLabel}`,
     `Kaynak: ${payload.source}`,
-    `Yayin: ${payload.publishedAt}`,
-    `Calisma Alanlari: ${workspaceLabels.length > 0 ? workspaceLabels.join(', ') : 'Belirtilmedi'}`,
+    `Yayın: ${payload.publishedAt}`,
+    `Çalışma alanları: ${workspaceLabels.length > 0 ? workspaceLabels.join(', ') : 'Belirtilmedi'}`,
     `Etiketler: ${tags.length > 0 ? tags.join(', ') : 'Belirtilmedi'}`,
-    '',
-    'Ozet:',
-    ...summaryLines.map((line) => `- ${line}`),
+    ...(summaryLines.length > 0 ? ['', 'Özet:', ...summaryLines.map((line) => `- ${line}`)] : []),
   ];
 
   if (actionLines.length > 0) {
-    lines.push('', 'Önerilen Aksiyonlar:', ...actionLines.map((line) => `- ${line}`));
+    lines.push('', 'Önerilen adımlar:', ...actionLines.map((line) => `- ${line}`));
   }
 
   if (impactLines.length > 0) {
-    lines.push('', 'Etkilenebilecek Dosyalar:', ...impactLines.map((line) => `- ${line}`));
+    lines.push('', 'Etkilenebilecek dosyalar:', ...impactLines.map((line) => `- ${line}`));
   }
 
   lines.push(
     '',
     `Kaynak bağlantısı: ${payload.sourceUrl}`,
   );
-  lines.push(`News kaydı: ${payload.newsId}`);
 
   return lines.join('\n');
 }
 
+/** Haber sohbeti büroya özeldir; üyeleri her paylaşımda büronun güncel ekibiyle tamamlanır. */
 async function ensureNewsBridgeThread(admin: ReturnType<typeof createAdminClient>, userId: string) {
+  const scope = await resolveInternalUserBureauScope(admin, userId);
+  if (!scope) {
+    throw new Error('Büro kapsamı doğrulanamadı.');
+  }
+
   const existingResult = await admin
     .from('office_threads')
     .select('id')
     .eq('thread_type', 'broadcast')
     .eq('title', NEWS_SHARE_THREAD_TITLE)
     .eq('is_archived', false)
+    .in('created_by', scope.bureauProfileIds)
     .order('created_at', { ascending: true })
     .limit(1)
     .maybeSingle();
@@ -169,30 +165,32 @@ async function ensureNewsBridgeThread(admin: ReturnType<typeof createAdminClient
     throw new Error('Köprü sohbeti okunamadı.');
   }
 
-  if (existingResult.data?.id) {
-    return existingResult.data.id;
+  let threadId = existingResult.data?.id;
+  if (!threadId) {
+    const createResult = await admin
+      .from('office_threads')
+      .insert({
+        title: NEWS_SHARE_THREAD_TITLE,
+        thread_type: 'broadcast',
+        target_role: null,
+        created_by: userId,
+        is_archived: false,
+        last_message_at: new Date().toISOString(),
+      })
+      .select('id')
+      .single();
+
+    if (createResult.error || !createResult.data?.id) {
+      throw new Error('Köprü sohbeti oluşturulamadı.');
+    }
+    threadId = createResult.data.id;
   }
 
-  const createResult = await admin
-    .from('office_threads')
-    .insert({
-      title: NEWS_SHARE_THREAD_TITLE,
-      thread_type: 'broadcast',
-      target_role: null,
-      created_by: userId,
-      is_archived: false,
-      last_message_at: new Date().toISOString(),
-    })
+  const membersResult = await admin
+    .from('profiles')
     .select('id')
-    .single();
-
-  if (createResult.error || !createResult.data?.id) {
-    throw new Error('Köprü sohbeti oluşturulamadı.');
-  }
-
-  const threadId = createResult.data.id;
-
-  const membersResult = await admin.from('profiles').select('id').in('role', ['lawyer', 'assistant']);
+    .in('id', scope.bureauProfileIds)
+    .in('role', ['lawyer', 'assistant']);
   if (membersResult.error) {
     throw new Error('Ekip üyeleri okunamadı.');
   }
@@ -257,15 +255,6 @@ export async function POST(request: Request) {
     }
 
     await admin.from('office_threads').update({ last_message_at: now }).eq('id', threadId);
-    publishOfficeNotification({
-      type: 'risk_communication',
-      category: 'messages',
-      title: 'Haber ekip kanalına paylaşıldı',
-      detail: payload.title.length > 120 ? `${payload.title.slice(0, 117)}...` : payload.title,
-      actionUrl: `/office?tab=team&threadId=${threadId}`,
-      actionLabel: 'Ekibi Aç',
-      bureauId: access.bureauId,
-    });
 
     await logDashboardAudit(admin, {
       actorUserId: access.userId,

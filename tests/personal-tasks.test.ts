@@ -34,22 +34,20 @@ it.each([
   expect((await POST(request(body))).status).toBe(400);
   expect(db).not.toHaveBeenCalled();
 });
-it('constrains changes to personal self-assigned tasks', async () => {
+it('lets only the creator or the assignee complete a task without a case', async () => {
   const q = {
     update: vi.fn().mockReturnThis(),
     eq: vi.fn().mockReturnThis(),
     is: vi.fn().mockReturnThis(),
     not: vi.fn().mockReturnThis(),
+    or: vi.fn().mockReturnThis(),
     select: vi.fn().mockReturnThis(),
     maybeSingle: () => ({ data: null }),
   };
   db.mockReturnValue({ from: () => q });
   expect((await PATCH(request({ id, done: true }))).status).toBe(404);
-  expect(q.eq.mock.calls).toEqual([
-    ['id', id],
-    ['assigned_to', id],
-    ['created_by', id],
-  ]);
+  expect(q.eq.mock.calls).toEqual([['id', id]]);
+  expect(q.or).toHaveBeenCalledWith(`assigned_to.eq.${id},created_by.eq.${id}`);
   expect(q.is).toHaveBeenCalledWith('case_id', null);
 });
 
@@ -91,7 +89,7 @@ it('scopes deletion to the authenticated creator and rejects forged owners',asyn
   expect(q.update).not.toHaveBeenCalled();
   const task = crypto.randomUUID();
   expect((await DELETE(request({id:task,caseId:null}))).status).toBe(200);
-  expect(q.eq.mock.calls).toEqual([['id',task],['created_by',id],['assigned_to',id],['id',task],['created_by',id],['title','Kontrol']]);
+  expect(q.eq.mock.calls).toEqual([['id',task],['created_by',id],['id',task],['created_by',id],['title','Kontrol']]);
   // Görev çöp kutusuna gider, satır silinmez.
   expect(q.delete).not.toHaveBeenCalled();
   expect(q.update).toHaveBeenCalledWith({title:expect.stringMatching(/^__lex_trash__.+\|Kontrol$/)});

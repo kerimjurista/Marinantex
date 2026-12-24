@@ -15,13 +15,12 @@ const ROUTE_MAP: Record<string, string> = {
   '/dashboard/news': 'Haberler',
   '/tools/dilekce-sihirbazi': 'Dilekçe Sihirbazı',
   '/tools/udf': 'UDF Editörü',
-  '/tools/sure-hesaplayici': 'Süre Hesaplayıcı',
+  '/tools/sure-hesaplayici': 'Süre ve Tahsilat',
   '/dashboard/cases': 'Dosyalar',
   '/dashboard/mail': 'E-posta',
   '/mail': 'E-posta',
   '/dashboard/clients': 'Müvekkiller',
-  '/dashboard/portal-demo': 'Müvekkil Demo',
-  '/dashboard/time-billing': 'Zaman ve Tahsilat',
+  '/dashboard/time-billing': 'Süre ve Tahsilat',
   '/dashboard/lounge': 'Lounge',
   '/dashboard/pro': 'Pro',
   '/dashboard/profile': 'Profil',
@@ -37,10 +36,6 @@ const ROUTE_MAP: Record<string, string> = {
   '/tools/calculator/interest': 'Faiz Hesaplayıcı',
   '/tools/calculator/smm': 'SMM Aracı',
   '/tools/calculator/execution': 'İcra masrafı',
-  '/portal': 'Müvekkil Portalı',
-  '/portal/cases': 'Dosya Detayı',
-  '/portal/documents': 'Portal Belgeler',
-  '/portal/search': 'Portal Arama',
 };
 
 function useBreadcrumbs(): { label: string; href: string }[] {

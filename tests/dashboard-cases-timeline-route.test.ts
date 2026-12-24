@@ -191,7 +191,7 @@ describe('/api/dashboard/cases/timeline authorization', () => {
     const payload = (await response.json()) as { error?: string };
 
     expect(response.status).toBe(403);
-    expect(payload.error).toBe('Timeline event silme için avukat yetkisi gerekir.');
+    expect(payload.error).toBe('Etkinlik silme için avukat yetkisi gerekir.');
     expect(mocked.canAccessCase).not.toHaveBeenCalled();
     expect(admin.from).not.toHaveBeenCalled();
   });

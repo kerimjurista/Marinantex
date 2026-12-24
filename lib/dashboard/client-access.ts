@@ -58,6 +58,11 @@ export async function resolveInternalUserBureauScope(
   };
 }
 
+/** Büronun dosyaları: büro kimliği yazılmamış eski kayıtlarda dosyanın avukatına bakılır. */
+export function bureauCaseFilter(scope: InternalUserBureauScope) {
+  return `bureau_id.eq.${scope.bureauId},and(bureau_id.is.null,lawyer_id.in.(${scope.bureauProfileIds.join(',')}))`;
+}
+
 export async function resolveAccessibleClientIds(
   supabase: SupabaseClient,
   input: {

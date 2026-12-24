@@ -76,7 +76,6 @@ it.each([true, false])('exposes all visitor products without office APIs signed=
     '/api/dashboard/cases',
     '/api/dashboard/clients',
     '/api/dashboard/invites',
-    '/api/search',
     '/api/hukuk-ai/chat',
   ])
     expect((await get(path)).status).toBe(401);

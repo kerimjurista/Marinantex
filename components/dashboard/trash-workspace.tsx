@@ -197,7 +197,7 @@ export function TrashWorkspace() {
           }}
         >
           {asking.length === 1 && <p className="break-words font-medium">{asking[0].name}</p>}
-          {kind === 'cases' && <p>Dosyanın belgeleri, görevleri, notları, duruşmaları ve zaman çizelgesi de silinir. Müvekkil kaydı, gönderilmiş mesajlar ve Noblerai sohbetleri kalır.</p>}
+          {kind === 'cases' && <p>Dosyanın belgeleri, görevleri, notları, duruşmaları, zaman çizelgesi ile ücret, masraf ve tahsilat kayıtları da silinir. Müvekkil kaydı, gönderilmiş mesajlar ve Noblerai sohbetleri kalır.</p>}
           {kind === 'clients' && <p>İletişim bilgileri, davetleri ve dosyalarla bağlantısı da silinir. Dosyalar, gönderilmiş mesajlar, dosya kartına yazılmış müvekkil adı ve müvekkilin portal hesabı kalır.</p>}
           {kind === 'tasks' && <p>Takvim hatırlatmaları da silinir. Görev bir dosyaya bağlıysa dosyanın geçmişindeki “görev oluşturuldu” notu kalır.</p>}
           <p>Bu işlem geri alınamaz.</p>
