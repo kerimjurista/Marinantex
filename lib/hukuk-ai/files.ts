@@ -14,6 +14,7 @@ export const unreadable = {
   empty: 'Belgede okunabilir metin yok.',
   scan: 'Taranmış sayfa okunamadı. Daha net bir tarama veya metin içeren bir belge seçin.',
   long: 'Belge 60 sayfa veya 100.000 karakter sınırını aşıyor.',
+  stalled: 'PDF okuyucusu yanıt vermedi. Belge gönderilmedi. PDF’yi yeniden seçin.',
   broken: 'Belge açılamadı. Parolalı veya bozuk olabilir.',
 } as const;
 class Unreadable extends Error {}
@@ -39,6 +40,42 @@ export async function createTurkishOcr() {
     cacheMethod: 'none',
   });
 }
+class ReaderTimeout extends Unreadable {
+  constructor() { super(unreadable.stalled); }
+}
+
+async function bounded<T>(work: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([work, new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new ReaderTimeout()), ms);
+    })]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// PDF.js veriyi worker'a aktarır. Yeni denemede eski ArrayBuffer kullanılamaz.
+async function openPdf(file: File, progress?: (message: string) => void) {
+  const pdf = await bounded(import('pdfjs-dist'), 30000);
+  pdf.GlobalWorkerOptions.workerSrc = '/hukuk-ai/pdf.worker.min.mjs';
+  for (let attempt = 0; ; attempt++) {
+    const task = pdf.getDocument({
+      data: await bounded(file.arrayBuffer(), 30000),
+      isEvalSupported: false,
+      stopAtErrors: true,
+    });
+    try {
+      const doc = await bounded(task.promise, attempt ? 30000 : 10000);
+      return { doc, task };
+    } catch (error) {
+      void task.destroy().catch(() => {});
+      if (!(error instanceof ReaderTimeout) || attempt) throw error;
+      progress?.('PDF okuyucusu yeniden başlatılıyor…');
+    }
+  }
+}
+
 async function ocr(image: File | HTMLCanvasElement) {
   const worker = await createTurkishOcr();
   try {
@@ -50,7 +87,7 @@ async function ocr(image: File | HTMLCanvasElement) {
   }
 }
 /** Maskelenmemiş metin; yalnız maskeleme fonksiyonuna verilir. */
-export async function extractRaw(file: File) {
+export async function extractRaw(file: File, progress?: (message: string) => void) {
   // Local selection may be larger than the stored copy. Read the text layer
   // before rasterization; downloads and server reservations keep their own caps.
   const localPdf = /\.pdf$/i.test(file.name) && file.size > 0;
@@ -99,19 +136,14 @@ export async function extractRaw(file: File) {
       )
       .join('\n');
   } else if (ext === 'pdf') {
-    const pdf = await import('pdfjs-dist');
-    pdf.GlobalWorkerOptions.workerSrc = '/hukuk-ai/pdf.worker.min.mjs';
-    const task = pdf.getDocument({
-      data: await file.arrayBuffer(),
-      isEvalSupported: false,
-      stopAtErrors: true,
-    });
+    const { task, doc } = await openPdf(file, progress);
+    let reader: ReturnType<typeof createTurkishOcr> | undefined;
     try {
-      const doc = await task.promise;
       if (doc.numPages > 60) throw stop('long');
       for (let i = 1; i <= doc.numPages; i++) {
-        const page = await doc.getPage(i);
-        let pageText = (await page.getTextContent()).items
+        progress?.(`PDF okunuyor · ${i} / ${doc.numPages}`);
+        const page = await bounded(doc.getPage(i), 30000);
+        let pageText = (await bounded(page.getTextContent(), 30000)).items
           .map((item) => ('str' in item ? item.str : ''))
           .join(' ')
           .trim();
@@ -121,15 +153,26 @@ export async function extractRaw(file: File) {
           if (viewport.width * viewport.height > 10000000) throw Error();
           canvas.width = viewport.width;
           canvas.height = viewport.height;
-          await page.render({ canvas, viewport }).promise;
-          pageText = await ocr(canvas);
+          progress?.(`Taranmış sayfadaki yazılar tanınıyor · ${i} / ${doc.numPages}`);
+          try {
+            await bounded(page.render({ canvas, viewport }).promise, 45000);
+            reader ??= createTurkishOcr();
+            const worker = await bounded(reader, 45000);
+            const { data } = await bounded(worker.recognize(canvas), 90000);
+            if (data.confidence < 45) throw stop('scan');
+            pageText = data.text;
+          } finally {
+            canvas.width = canvas.height = 0;
+          }
         }
+        page.cleanup();
         if (!pageText.trim()) throw stop('scan');
         text += '\n[Sayfa ' + i + '] ' + pageText;
         if (text.length > 100000) throw stop('long');
       }
     } finally {
-      await task.destroy();
+      void reader?.then(worker => worker.terminate()).catch(() => {});
+      void task.destroy().catch(() => {});
     }
   } else if (ext && ['png', 'jpg', 'jpeg'].includes(ext)) {
     const image = await createImageBitmap(file);

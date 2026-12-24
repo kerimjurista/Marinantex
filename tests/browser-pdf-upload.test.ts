@@ -66,3 +66,20 @@ it('dengeli ve güçlü seçenekler arasından sınırı geçen veya sayfa kaybe
   expect(portal.candidate).toBeUndefined();
   expect(portal.message).toContain('4 MB');
 });
+
+it.each([
+  [MAX_PDF, MAX_PDF, undefined],
+  [MAX_PDF, MAX_PDF - 1, false],
+  [MAX_PDF + 1, MAX_PDF, false],
+  [MAX_PDF + 1, MAX_PDF + 1, true],
+] as const)('asıl %i, kayıpsız %i bayt olduğunda ilk uygun aşamada durur', async (size, lossless, raster) => {
+  const levels: string[] = [];
+  const call = vi.fn(async (op, _bytes, options) => {
+    if (op === 'inspect') return inspectOk;
+    levels.push(options.level);
+    return { pageCount: 1, bytes: new Uint8Array(options.level === 'hafif' ? lossless : MAX_PDF) };
+  });
+  const result = await optimizeUpload(source(size), MAX_PDF, engine(call), signal, vi.fn());
+  expect(result.candidate?.raster).toBe(raster);
+  expect(levels).toEqual(raster ? ['hafif', 'orta'] : ['hafif']);
+});

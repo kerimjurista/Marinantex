@@ -560,7 +560,7 @@ export function Workspace({
       try {
         setPending({
           name,
-          masked: maskText(await extractRaw(f), vault),
+          masked: maskText(await extractRaw(f, setNote), vault),
           origin: { name },
           original: !visitor && selected.size <= MAX_PDF && /\.pdf$/i.test(f.name) ? selected : undefined,
         });
