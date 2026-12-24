@@ -52,7 +52,7 @@ export function Personal({ route }: { route: string }) {
         <p>
           {g.signedIn
             ? 'Kişisel hesap · Noblerai sohbetleriniz hesabınızda saklanır.'
-            : 'Ücretsiz üyelikle sohbetlerinizi saklayabilir ve günde 15 soru sorabilirsiniz.'}
+            : 'Ücretsiz üyelikle sohbetlerinizi saklayabilir ve günde 10 soru sorabilirsiniz.'}
         </p>
       )}
       {route==='office' && <nav aria-label="Ofis bölümleri" className="flex flex-wrap gap-2">

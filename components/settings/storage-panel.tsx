@@ -19,7 +19,7 @@ export function DocumentUsage({ data }: { data: Summary }) {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="font-semibold">Büro belgeleriniz</h3>
+        <h3 className="font-semibold">Belge ve PDF alanınız</h3>
         <span className="text-sm">Kişisel sınır · {size(data.limit)}</span>
       </div>
       <div role="meter" aria-label="Kişisel belge alanı" aria-valuemin={0} aria-valuemax={data.limit}
@@ -35,14 +35,18 @@ export function DocumentUsage({ data }: { data: Summary }) {
         {data.reserved > 0 && <div className="col-span-2 sm:col-span-1"><dt>Yükleme için ayrılan</dt><dd className="text-lg font-semibold">{size(data.reserved)}</dd></div>}
       </dl>
       <div className="space-y-1 text-sm">
-        <p>Büronun ortak alanında {size(data.officeLimit)} üzerinden {size(data.officeRemaining)} kaldı.</p>
+        {!data.personal && <p>Büronun ortak alanında {size(data.officeLimit)} üzerinden {size(data.officeRemaining)} kaldı.</p>}
+        <p>Noblerai PDF’leri ve çıkarılan metinler · {size(data.attachments)}</p>
+        {data.warning && <p role="status" className="rounded-lg border border-amber-500 p-3">
+          {data.stopped ? 'Ortak alan %90 sınırına ulaştı. Yeni kayıtlar durduruldu.' : 'Ortak alanın en az %70’i dolu.'}
+        </p>}
         {data.retained > 0 && <p>Kullanılan alanın {size(data.retained)} kadarı çöp kutusundaki belgelere ait. Kalıcı silince veya 15 gün dolunca boşalır.</p>}
         {data.reserved > 0 && <p>Bekleyen yüklemeler tamamlandığında yalnızca gerçek dosya boyutu sayılır.</p>}
-        {!data.canUpload && <p role="status" className="rounded-lg border border-amber-500 p-3">
-          {data.remaining < data.required ? 'Kişisel alanınız' : 'Ortak depolama alanı'} yeni yükleme için yetersiz.
-          Her yükleme başlarken {size(data.required)} boş alan gerekir.
+        {!data.canUpload && !data.stopped && <p role="status" className="rounded-lg border border-amber-500 p-3">
+          {!data.remaining ? 'Kişisel alanınız' : 'Ortak depolama alanı'} yeni yükleme için yetersiz.
+          Mevcut belgelerinizi açabilirsiniz.
         </p>}
-        <p className="text-xs text-[var(--secondary)]">Yalnızca yeni depolama alanına yüklenen büro belgeleri sayılır. Eski belgeler ve sohbetler bu kotaya dahil değildir.</p>
+        <p className="text-xs text-[var(--secondary)]">Büro belgeleri, Noblerai PDF’leri, çıkarılan PDF metinleri ve kaydedilen yanıtlar kişisel alanı paylaşır. Sohbet metinleri hariçtir. Noblerai’de eki seçip “PDF ekini sil” ile yer açabilirsiniz.</p>
       </div>
     </div>
   );
@@ -83,9 +87,7 @@ export function StoragePanel() {
             <div className="space-y-1 border-t border-[var(--border)] pt-4 text-sm">
               <h3 className="font-semibold">Noblerai’de kaydettiğiniz yanıtlar</h3>
               {usage.saved ? <p>{usage.saved.count} belge · {size(usage.saved.used)} kullanıldı.</p> : <p>Kaydedilen yanıtların boyutu alınamadı.</p>}
-              <p className="text-xs text-[var(--secondary)]">{usage.documents
-                ? 'Bu belgeler büro kotasından düşülmez.'
-                : 'Kaydedilen yanıtlar için ayrı bir kişisel kota tanımlanmamış. Ortak depolama sınırı geçerlidir.'}</p>
+              <p className="text-xs text-[var(--secondary)]">Sohbetten bağımsız olarak saklanan yanıtlar bu toplama dahildir.</p>
             </div>
           </>}
       </div>

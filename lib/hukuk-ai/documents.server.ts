@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { localDocuments } from '@/lib/dashboard/appwrite-documents';
-import { PART_BYTES } from '@/lib/dashboard/document-parts';
+import { PART_BYTES, MAX_PDF } from '@/lib/dashboard/document-parts';
 
 export function storage() {
   const store = localDocuments();
@@ -15,14 +15,16 @@ export function objectId(kind: 'answer' | 'text' | 'pdf', ...parts: string[]) {
 }
 
 type Scope = { owner: string; bureau: string; thread: string; id: string };
-function key(kind: 'text' | 'pdf', s: Scope) {
+export function key(kind: 'text' | 'pdf', s: Scope) {
   return objectId(kind, s.owner, s.bureau, s.thread.toLowerCase(), s.id.toLowerCase());
 }
 
-export const maxPdf = 10 * 1024 * 1024;
+export const maxPdf = MAX_PDF;
+// Old references must stay readable and removable after the new upload limit.
+const legacyMaxPdf = 10 * 1024 * 1024;
 export function reference(content: string) {
   const match = /^noblerai:aw1:(\d{1,6}):(\d{1,8}):(pending|ready)$/.exec(content);
-  if (!match || !Number(match[1]) || +match[1] > 400000 || +match[2] > maxPdf) return null;
+  if (!match || !Number(match[1]) || +match[1] > 400000 || +match[2] > legacyMaxPdf) return null;
   return { text: +match[1], size: +match[2], ready: match[3] === 'ready' };
 }
 
@@ -42,7 +44,7 @@ export async function readText(scope: Scope, content: string) {
 
 export async function writePdf(scope: Scope, content: string, index: number, blob: Blob) {
   const ref = reference(content);
-  if (!ref?.size || ref.ready || !Number.isSafeInteger(index) || index < 0 ||
+  if (!ref?.size || ref.size > maxPdf || ref.ready || !Number.isSafeInteger(index) || index < 0 ||
       !blob.size || blob.size !== Math.min(PART_BYTES, ref.size - index * PART_BYTES) ||
       (!index && await blob.slice(0, 5).text() !== '%PDF-')) throw Error('Geçersiz PDF.');
   const store = storage();

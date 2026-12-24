@@ -1,12 +1,12 @@
 // Dosyanın (davanın) belgeleriyle alışveriş. Yalnızca VAR OLAN /api/dashboard/cases/documents ucu çağrılır:
 // yetki, kota, tür ve boyut denetimi orada yapılır. Buradaki sınırlar kullanıcıya önceden haber vermek içindir.
 
-import { uploadDocumentParts, DOCUMENT_BUCKET, MAX_FILE } from '@/lib/dashboard/document-parts';
+import { uploadDocumentParts, DOCUMENT_BUCKET, MAX_PDF, uploadLimit } from '@/lib/dashboard/document-parts';
 
 const API = '/api/dashboard/cases/documents';
 /** Dosya detayındaki yüklemenin kullandığı özel alan; sunucu yalnızca bu alandaki yüklemeyi onaylar. */
 export { DOCUMENT_BUCKET };
-export const MAX_DOCUMENT_BYTES = MAX_FILE;
+export const MAX_DOCUMENT_BYTES = MAX_PDF;
 const MAX_NAME = 200;
 
 /** Belge ucunun kabul ettiği türler arasından sihirbazın üretebildikleri. */
@@ -51,7 +51,7 @@ export type SaveBlocker = 'type' | 'size';
 
 export function saveBlocker(output: { extension: string; size: number }): SaveBlocker | null {
   if (!SAVABLE.has(output.extension)) return 'type';
-  return output.size > MAX_DOCUMENT_BYTES ? 'size' : null;
+  return output.size > uploadLimit(output.extension) ? 'size' : null;
 }
 
 /** "sozlesme.pdf" + "birleştirilmiş" -> "sozlesme (birleştirilmiş)" */
@@ -127,6 +127,9 @@ export async function saveDocument(
   let pending = input.pending?.caseId === caseId && input.pending.fileName === fileName ? input.pending : null;
   try {
     if (!pending) {
+      if (blob.size > uploadLimit(fileName.split('.').pop() || '')) {
+        throw new DocumentError('DOC_SAVE_FAILED', 'PDF için 5 MB, diğer belgeler için 10 MB sınırı geçerlidir.');
+      }
       const prepared = await post({ action: 'prepare', caseId, fileName, mimeType, size: blob.size });
       const ticket = await json(prepared);
       const documentId = text(ticket.documentId);

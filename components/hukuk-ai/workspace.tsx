@@ -102,7 +102,7 @@ async function request(body: object, endpoint = url) {
   if (!response.ok || !data) throw Error(data?.error || 'Sohbet alınamadı. Oturumunuzu kontrol edin.');
   return data;
 }
-type Doc = { id: string; name: string; pdf?: boolean };
+type Doc = { id: string; name: string; pdf?: boolean; removable?: boolean };
 const groups = ['Sabitlenenler', 'Bugün', 'Dün', 'Son 7 gün', 'Son 30 gün', 'Daha eski'];
 const dayFormat = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Istanbul' });
 function group(t: Thread, today: number) {
@@ -182,6 +182,7 @@ export function Workspace({
     [quota, setQuota] = useState('—');
   const hits=useMemo(()=>privacyRanges(draft),[draft]);
   // file yalnız "Kontrol ettim, gönder" ile onaylanmış belgedir; onay bekleyen belge pending'dedir.
+  const [removingPdf, setRemovingPdf] = useState(false);
   const [file, setFile] = useState<ChosenDocument>(),
     [docId, setDocId] = useState(''),
     [pending, setPending] = useState<PendingDocument | null>(null),
@@ -787,7 +788,7 @@ export function Workspace({
                   setNote('Yanıt ve belge metni kaydedildi. Orijinal PDF kaydı doğrulanamadı.');
                 }
               }
-              setDocs((old) => [{ id, name: anonymousName(file.name), pdf }, ...old]);
+              setDocs((old) => [{ id, name: anonymousName(file.name), pdf, removable: /\.pdf$/i.test(file.name) }, ...old]);
               setDocId(id);
               setFile(undefined);
             }
@@ -968,6 +969,19 @@ export function Workspace({
       )}
       {drafts.dialog}
       {pdfText !== null && <PdfEditor initial={pdfText} close={() => setPdfText(null)} />}
+      {removingPdf && <ConfirmDialog title="PDF ekini sil" action="Kalıcı olarak sil" destructive
+        cancel={() => setRemovingPdf(false)} confirm={async () => {
+          setRemovingPdf(false);
+          setLoading(true);
+          try {
+            await request({action:'removePdf', thread, docId});
+            setDocs(old => old.filter(d => d.id !== docId));
+            setDocId('');
+            setNote('PDF eki silindi. Sohbetiniz korundu.');
+          } catch (e) { error(e); } finally { setLoading(false); }
+        }}>
+        <p>Seçili PDF’nin sohbet kopyası ve çıkarılan metni kalıcı olarak silinsin mi? Mesajlar ve ayrıca kaydettiğiniz belgeler korunur.</p>
+      </ConfirmDialog>}
       {asking && <ConfirmDialog title={asking.op==='delete'?'Sohbeti sil':asking.t.archived?'Arşivden çıkar':'Sohbeti arşivle'}
         action={asking.op==='delete'?'Sil':asking.t.archived?'Arşivden çıkar':'Arşivle'} destructive={asking.op==='delete'}
         cancel={()=>setAsking(null)} confirm={()=>{setPendingChange(asking);setAsking(null)}}>
@@ -1316,7 +1330,7 @@ export function Workspace({
             {visitor && exhausted && !joined && (
               <div className="hai-limit" role="status">
                 <h2>Üç deneme hakkınızı kullandınız.</h2>
-                <p>Ücretsiz üye olun, günde 15 soru sorun. Kanun maddesi metnini (örnek: TBK 347) hak kullanmadan sorabilirsiniz.</p>
+                <p>Ücretsiz üye olun, günde 10 soru sorun. Kanun maddesi metnini (örnek: TBK 347) hak kullanmadan sorabilirsiniz.</p>
                 <a className="hai-limit-cta" href="/signup?switch=1&next=/tools/hukuk-ai" target="_blank" rel="noopener noreferrer">
                   Ücretsiz üye ol<span className="sr-only"> (yeni sekmede açılır; bu sohbet korunur)</span>
                 </a>
@@ -1369,6 +1383,9 @@ export function Workspace({
                     <b>{source?.name || docs.find((d) => d.id === docId)?.name || 'Sohbet belgesi'}</b>
                     {source?.caseTitle && <> · {[source.caseCode, source.caseTitle].filter(Boolean).join(' · ')}</>}
                   </span>
+                  {!file && !visitor && docs.some(d => d.id === docId && d.removable) && (
+                    <button type="button" disabled={locked} onClick={() => setRemovingPdf(true)}>PDF ekini sil</button>
+                  )}
                   {file && <button type="button" disabled={locked} onClick={() => reviewFile(file)}>Metni gör</button>}
                   {!file && !visitor && docs.some((d) => d.id === docId && d.pdf) && (
                     <button type="button" disabled={locked} onClick={() => void downloadPdf()}>Orijinal PDF’yi indir</button>
@@ -1480,7 +1497,7 @@ export function Workspace({
                     {branches.map((name) => <option key={name}>{name}</option>)}
                   </select>
                 </label>
-                <small className="hai-formats">PDF, DOCX, UDF, TXT, JPG, PNG · 10 MB</small>
+                <small className="hai-formats">PDF · 5 MB · DOCX, UDF, TXT, JPG, PNG · 10 MB</small>
                 <small title={visitor ? 'Kalan deneme hakkı' : 'Günlük kalan soru hakkı'}>{quota==='—'?'…':quota}</small>
                 {busy ? (
                   <Icon name="Yanıtı durdur" run={() => active.current?.abort()}>

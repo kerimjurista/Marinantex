@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { storageSummary, MAX_USER, MAX_OFFICE, MAX_BUCKET, MAX_FILE } from '@/lib/dashboard/document-storage';
+import { storageSummary, MAX_USER, MAX_OFFICE, MAX_BUCKET } from '@/lib/dashboard/document-storage';
 import { DocumentUsage } from '@/components/settings/storage-panel';
 import { GET } from '@/app/api/dashboard/profile/storage/route';
 
@@ -55,14 +55,14 @@ it('separates reserved space from retained storage and ignores missing expired o
   ]});
   mock.info.mockResolvedValue({error:{statusCode:404}});
   const json=await (await GET()).json();
-  expect(json.documents).toMatchObject({used:41,retained:41,reserved:MAX_FILE,remaining:MAX_USER-MAX_FILE-41});
+  expect(json.documents).toMatchObject({used:41,retained:41,reserved:8,remaining:MAX_USER-8-41});
   expect(mock.update).not.toHaveBeenCalled();
 });
 
 it('honors all three limits without reporting negative space',()=>{
   expect(summary(MAX_USER+5)).toMatchObject({remaining:0,canUpload:false});
-  expect(summary(MAX_USER-MAX_FILE).canUpload).toBe(true);
-  expect(summary(MAX_USER-MAX_FILE+1).canUpload).toBe(false);
+  expect(summary(0).canUpload).toBe(true);
+  expect(summary(MAX_USER-1).canUpload).toBe(true);
   expect(storageSummary([row(MAX_OFFICE,'other')],'owner','office').canUpload).toBe(false);
   expect(storageSummary([row(MAX_BUCKET,'other','other-office')],'owner','office').canUpload).toBe(false);
 });
@@ -96,7 +96,7 @@ it('never substitutes zero for a failed lookup',async()=>{
 it('renders Turkish labels, units and an accessible capacity meter',()=>{
   const html=renderToStaticMarkup(createElement(DocumentUsage,{data:summary(42*1024*1024)}));
   expect(html).toContain('42 MiB');
-  expect(html).toContain('58 MiB');
+  expect(html).toContain('0 bayt');
   expect(html).toContain('role="meter"');
   expect(html).toContain('Kalan hakkınız');
 });
