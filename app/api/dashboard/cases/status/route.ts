@@ -48,7 +48,8 @@ export async function POST(request: Request) {
     })
     .in('id', uniqueCaseIds)
     .or('tags.is.null,tags.not.cs.{__lex_trash__}')
-    .select('id');
+    // Süzgeçteki sütun dönen alanlarda yoksa veritabanı servisi güncellemeyi reddediyor.
+    .select('id, tags');
 
   if (error) {
     return Response.json({ error: 'Dosya durumu güncellenemedi.' }, { status: 500 });

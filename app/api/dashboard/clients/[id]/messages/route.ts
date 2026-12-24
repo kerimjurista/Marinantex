@@ -352,7 +352,7 @@ export async function POST(
       case_id: payload.caseId,
       event_type: 'message_sent',
       title: 'Müvekkile mesaj gönderildi',
-      description: payload.body.length > 220 ? `${payload.body.slice(0, 217)}...` : payload.body,
+      description: payload.body,
       metadata: {
         messageId: message.id,
         sendEmailAlso: payload.sendEmailAlso,

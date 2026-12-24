@@ -5,6 +5,13 @@ const mocked = vi.hoisted(() => ({
   createAdminClient: vi.fn(),
   canAccessCase: vi.fn(),
   logDashboardAudit: vi.fn(),
+  resolveScope: vi.fn(),
+  resolveClients: vi.fn(),
+}));
+
+vi.mock('@/lib/dashboard/client-access', () => ({
+  resolveInternalUserBureauScope: mocked.resolveScope,
+  resolveAccessibleClientIds: mocked.resolveClients,
 }));
 
 vi.mock('@/lib/office/team-access', () => ({
@@ -24,18 +31,6 @@ vi.mock('@/lib/dashboard/audit', () => ({
 }));
 
 import { DELETE, POST } from '@/app/api/dashboard/cases/clients/route';
-
-function buildClientsLookupChain(result: unknown) {
-  const chain = {
-    select: vi.fn(),
-    in: vi.fn(),
-    is: vi.fn(),
-  };
-  chain.select.mockReturnValue(chain);
-  chain.in.mockReturnValue(chain);
-  chain.is.mockResolvedValue(result);
-  return chain;
-}
 
 function buildCaseClientsUpsertChain(result: unknown) {
   return {
@@ -87,6 +82,26 @@ describe('/api/dashboard/cases/clients authorization', () => {
     expect(admin.from).not.toHaveBeenCalled();
   });
 
+  it('POST refuses a client of another office', async () => {
+    mocked.requireInternalOfficeUser.mockResolvedValue({ ok: true, userId: 'lawyer-user', role: 'lawyer' });
+    mocked.canAccessCase.mockResolvedValue(true);
+    mocked.resolveScope.mockResolvedValue({ bureauId: 'bureau', bureauProfileIds: ['lawyer-user'] });
+    mocked.resolveClients.mockResolvedValue(new Set());
+    const admin = { from: vi.fn() };
+    mocked.createAdminClient.mockReturnValue(admin);
+    const response = await POST(
+      new Request('http://localhost/api/dashboard/cases/clients', {
+        method: 'POST',
+        body: JSON.stringify({
+          caseId: '11111111-1111-4111-8111-111111111111',
+          clientIds: ['22222222-2222-4222-8222-222222222222'],
+        }),
+      }),
+    );
+    expect(response.status).toBe(400);
+    expect(admin.from).not.toHaveBeenCalled();
+  });
+
   it('POST links clients for authorized lawyer', async () => {
     mocked.requireInternalOfficeUser.mockResolvedValue({
       ok: true,
@@ -95,16 +110,13 @@ describe('/api/dashboard/cases/clients authorization', () => {
     });
     mocked.canAccessCase.mockResolvedValue(true);
 
-    const clientsLookup = buildClientsLookupChain({
-      data: [{ id: '22222222-2222-4222-8222-222222222222' }],
-      error: null,
-    });
+    mocked.resolveScope.mockResolvedValue({ bureauId: 'bureau', bureauProfileIds: ['lawyer-user'] });
+    mocked.resolveClients.mockResolvedValue(new Set(['22222222-2222-4222-8222-222222222222']));
     const upsertChain = buildCaseClientsUpsertChain({ error: null });
     const timelineInsert = { insert: vi.fn().mockResolvedValue({ error: null }) };
     const admin = {
       from: vi
         .fn()
-        .mockReturnValueOnce(clientsLookup)
         .mockReturnValueOnce(upsertChain)
         .mockReturnValueOnce(timelineInsert),
     };

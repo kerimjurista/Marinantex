@@ -1,5 +1,7 @@
 ﻿'use client';
 import { WorkspaceDialog } from '@/components/ui/workspace-dialog';
+import { InviteLink } from '@/components/dashboard/invite-link';
+import { searchText } from '@/lib/dashboard/search-text';
 import { ClientCaseSelect } from '@/components/dashboard/client-case-select';
 import { useFieldErrors } from '@/components/ui/field-errors';
 
@@ -47,6 +49,7 @@ type ClientInviteItem = {
   acceptedAt: string | null;
   createdAt: string;
   invitedClientId?: string | null;
+  inviteUrl?: string | null;
 };
 
 type ClientDraftStatus = 'draft' | 'approved' | 'archived';
@@ -118,6 +121,7 @@ export default function ClientsPage() {
     {
       clients: ClientItem[];
       invites: ClientInviteItem[];
+      emailAvailable: boolean;
     },
     Error
   >({
@@ -127,6 +131,7 @@ export default function ClientsPage() {
       const payload = (await response.json()) as {
         clients?: ClientItem[];
         invites?: ClientInviteItem[];
+        emailAvailable?: boolean;
         error?: string;
       };
 
@@ -137,6 +142,7 @@ export default function ClientsPage() {
       return {
         clients: payload.clients ?? [],
         invites: payload.invites ?? [],
+        emailAvailable: payload.emailAvailable ?? false,
       };
     },
   });
@@ -184,7 +190,9 @@ export default function ClientsPage() {
   });
 
   const clients = useMemo(()=>data?.clients ?? [],[data]);
-  const invites = useMemo(()=>data?.invites ?? [],[data]);
+  // Yeni daveti olan e-postanın süresi dolmuş eski daveti listede tekrar etmez (liste yeniden eskiye sıralı).
+  const invites = useMemo(() => (data?.invites ?? []).filter((item, index, all) => item.acceptedAt || all.findIndex((other) => other.email === item.email) === index), [data]);
+  const emailAvailable = data?.emailAvailable ?? false;
   const clientDrafts = draftsPayload?.drafts ?? [];
   const draftSummary = draftsPayload?.summary ?? { total: 0, draft: 0, approved: 0, archived: 0 };
   const viewerRole = draftsPayload?.viewerRole ?? 'assistant';
@@ -199,13 +207,13 @@ export default function ClientsPage() {
   }, [clients]);
 
   const filteredClients = useMemo(() => {
-    const normalized = query.trim().toLocaleLowerCase('tr');
+    const normalized = searchText(query.trim());
     if (!normalized) {
       return clients;
     }
 
     return clients.filter((item) => {
-      const haystack = `${item.fullName} ${item.email ?? ''} ${item.fileNo ?? ''} ${item.publicRefCode ?? ''}`.toLocaleLowerCase('tr');
+      const haystack = searchText(`${item.fullName} ${item.email ?? ''} ${item.fileNo ?? ''} ${item.publicRefCode ?? ''}`);
       return haystack.includes(normalized);
     });
   }, [clients, query]);
@@ -347,7 +355,7 @@ export default function ClientsPage() {
         body: JSON.stringify({
           body: messageBody.trim(),
           caseId: messageCaseId.trim() || undefined,
-          sendEmailAlso: sendAsEmail,
+          sendEmailAlso: emailAvailable && sendAsEmail,
         }),
       });
 
@@ -366,7 +374,9 @@ export default function ClientsPage() {
         status === 'failed'
           ? `Mesaj kaydedildi ancak teslimde sorun var: ${payload.message?.emailError ?? 'Teslim başarısız.'}`
           : status === 'sent'
-            ? 'Mesaj gönderildi.'
+            ? messageCaseId.trim() || (emailAvailable && sendAsEmail)
+              ? 'Mesaj gönderildi.'
+              : 'Mesaj kaydedildi. Müvekkilin portalda görmesi için dosya seçerek gönderin.'
             : 'Mesaj beklemeye alındı.',
       );
       setMessageBody('');
@@ -671,9 +681,28 @@ export default function ClientsPage() {
                             Oluşturma: {formatDateTR(invite.createdAt)} - Son: {formatDateTR(invite.expiresAt)}
                           </p>
                         </div>
-                        <Badge variant={invite.acceptedAt ? 'blue' : 'orange'}>
-                          {invite.acceptedAt ? 'Kabul edildi' : 'Beklemede'}
-                        </Badge>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {invite.inviteUrl ? <InviteLink path={invite.inviteUrl} /> : null}
+                          {!guest && !invite.acceptedAt && !invite.inviteUrl ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => {
+                                setInviteFullName(invite.fullName ?? '');
+                                setInviteEmail(invite.email);
+                                setActionMessage(null);
+                                setInviteUrl(null);
+                                setInviteModalOpen(true);
+                              }}
+                            >
+                              Yeniden davet et
+                            </Button>
+                          ) : null}
+                          <Badge variant={invite.acceptedAt ? 'blue' : invite.inviteUrl || guest ? 'orange' : 'muted'}>
+                            {invite.acceptedAt ? 'Kabul edildi' : invite.inviteUrl || guest ? 'Beklemede' : 'Süresi doldu'}
+                          </Badge>
+                        </div>
                       </li>
                     ))}
                   </ul>
@@ -939,10 +968,8 @@ export default function ClientsPage() {
                 {actionMessage ? <p role="status" className="mt-3 text-xs text-slate-600">{actionMessage}</p> : null}
                 {inviteUrl ? (
                   <div className="mt-2 rounded-md border border-blue-200 bg-blue-50 p-2 text-xs text-blue-700">
-                    Davet bağlantısı:{' '}
-                    <a href={inviteUrl} className="font-medium underline">
-                      {inviteUrl}
-                    </a>
+                    <p className="mb-1">E-posta otomatik gönderilmez. Bağlantıyı kopyalayıp müvekkile iletin.</p>
+                    <InviteLink path={inviteUrl} />
                   </div>
                 ) : null}
 
@@ -1030,7 +1057,7 @@ export default function ClientsPage() {
         <WorkspaceDialog label="Mesaj gönder" close={closeMessage} busy={isSendingMessage}>
           <div className="w-full max-w-lg rounded-xl border border-slate-200 bg-white p-4 shadow-xl">
             <h2 className="text-base font-semibold text-slate-900">{messageModalClient.fullName} - Mesaj Gönder</h2>
-            <p className="mt-1 text-xs text-slate-600">Mesaj uygulama içi kaydedilir. İsterseniz e-posta olarak da gönderilir.</p>
+            <p className="mt-1 text-xs text-slate-600">Dosya seçerseniz müvekkil mesajı portaldaki dosya akışında görür.{emailAvailable ? ' İsterseniz e-posta olarak da gönderilir.' : ''}</p>
 
             <div className="mt-3 space-y-3">
               <div>
@@ -1047,10 +1074,10 @@ export default function ClientsPage() {
                 />
                 {problems.message('message')}
               </div>
-              <label className="flex items-center gap-2 text-sm text-slate-700">
+              {emailAvailable ? <label className="flex items-center gap-2 text-sm text-slate-700">
                 <input type="checkbox" checked={sendAsEmail} onChange={(event) => setSendAsEmail(event.target.checked)} />
                 E-posta olarak da gönder
-              </label>
+              </label> : null}
             </div>
 
             {messageAction ? <p role="status" className="mt-2 text-xs text-slate-600">{messageAction}</p> : null}

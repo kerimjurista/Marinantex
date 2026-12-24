@@ -192,13 +192,25 @@ it('rejects assistant edits and non-owner changes', async () => {
   expect((await change('trash')).status).toBe(403);
   expect(q.eq).toHaveBeenCalledWith('lawyer_id', 'other');
 });
-it.each(['edit', 'trash', 'restore'])('scopes %s to the owner and version', async (action) => {
+it.each([
+  ['edit', 'open'],
+  ['trash', 'open'],
+  ['restore', 'closed'],
+  ['restore', 'open'],
+])('scopes %s to the owner and version (%s)', async (action, previousStatus) => {
   mocked.requireInternalOfficeUser.mockResolvedValue({ ok: true, userId: 'owner', role: 'lawyer' });
   const read = buildCaseQueryChain({ data: { tags: action === 'restore' ? ['__lex_trash__'] : [] } });
   const write = buildCaseQueryChain({ data: { id: 'one' } });
   const update = vi.fn(() => write);
+  // Eski kayıtta önceki durum yazmıyorsa dosya açık olarak döner.
+  const history = {
+    ...Object.fromEntries(['select', 'eq', 'order', 'limit'].map((name) => [name, () => history])),
+    maybeSingle: async () => ({ data: { metadata: previousStatus === 'open' ? {} : { previousStatus } } }),
+  } as Record<string, unknown>;
+  const from = vi.fn().mockReturnValueOnce(read);
+  if (action === 'restore') from.mockReturnValueOnce(history);
   mocked.createAdminClient.mockReturnValue({
-    from: vi.fn().mockReturnValueOnce(read).mockReturnValueOnce({ update }).mockReturnValueOnce({ insert: vi.fn() }),
+    from: from.mockReturnValueOnce({ update }).mockReturnValueOnce({ insert: vi.fn() }),
   });
   expect((await change(action)).status).toBe(200);
   expect(write.eq).toHaveBeenCalledWith('lawyer_id', 'owner');
@@ -209,7 +221,7 @@ it.each(['edit', 'trash', 'restore'])('scopes %s to the owner and version', asyn
         ? { file_no: 'ABC' }
         : action === 'trash'
           ? { status: 'archived', tags: ['__lex_trash__'] }
-          : { status: 'open', tags: [] },
+          : { status: previousStatus, tags: [] },
     ),
   );
 });

@@ -120,7 +120,7 @@ export async function POST(request: Request) {
     .single();
 
   if (insertResult.error || !insertResult.data) {
-    return Response.json({ error: 'Timeline event kaydedilemedi.' }, { status: 500 });
+    return Response.json({ error: 'Etkinlik kaydedilemedi.' }, { status: 500 });
   }
 
   await logDashboardAudit(admin, {
@@ -187,7 +187,7 @@ export async function PATCH(request: Request) {
     .single();
 
   if (updateResult.error || !updateResult.data) {
-    return Response.json({ error: 'Timeline event güncellenemedi.' }, { status: 500 });
+    return Response.json({ error: 'Etkinlik güncellenemedi.' }, { status: 500 });
   }
 
   await logDashboardAudit(admin, {
@@ -229,7 +229,7 @@ export async function DELETE(request: Request) {
   const admin = createAdminClient();
 
   if (access.role !== 'lawyer') {
-    return Response.json({ error: 'Timeline event silme için avukat yetkisi gerekir.' }, { status: 403 });
+    return Response.json({ error: 'Etkinlik silme için avukat yetkisi gerekir.' }, { status: 403 });
   }
 
   const allowed = await canAccessCase(admin, {
@@ -250,7 +250,7 @@ export async function DELETE(request: Request) {
     .is('deleted_at', null);
 
   if (updateResult.error) {
-    return Response.json({ error: 'Timeline event silinemedi.' }, { status: 500 });
+    return Response.json({ error: 'Etkinlik silinemedi.' }, { status: 500 });
   }
 
   await logDashboardAudit(admin, {

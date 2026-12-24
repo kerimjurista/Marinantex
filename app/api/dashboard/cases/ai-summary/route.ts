@@ -12,8 +12,10 @@ const regenerateSchema = z.object({
   caseId: z.string().uuid(),
 });
 
+const statusLabels: Record<string, string> = { open: 'Açık', in_progress: 'İlerliyor', closed: 'Kapalı', archived: 'Arşiv' };
+
 function summarizeText(input: string, maxLen = 1200): string {
-  const cleaned = input.replace(/\s+/g, ' ').trim();
+  const cleaned = input.replace(/[^\S\n]+/g, ' ').trim();
   if (cleaned.length <= maxLen) {
     return cleaned;
   }
@@ -138,7 +140,7 @@ export async function POST(request: Request) {
   const generatedSummary = summarizeText(
     [
       `Dosya: ${caseRow.data.title}`,
-      `Durum: ${caseRow.data.status}`,
+      `Durum: ${statusLabels[caseRow.data.status] ?? caseRow.data.status}`,
       caseRow.data.overview_notes ? `Genel Bakış Notu: ${caseRow.data.overview_notes}` : '',
       `Belge Sayısı: ${documents.length}`,
       documents.length
@@ -147,14 +149,13 @@ export async function POST(request: Request) {
             .map((item) => item.file_name)
             .join(', ')}`
         : 'Belge kaydı yok.',
-      `Timeline Event Sayısı: ${timeline.length}`,
+      `Son Etkinlik Sayısı: ${timeline.length}`,
       timeline.length
         ? `Son Olaylar: ${timeline
             .slice(0, 6)
-            .map((item) => `${item.event_type} - ${item.title}`)
+            .map((item) => item.title)
             .join(' | ')}`
-        : 'Timeline kaydı yok.',
-      'Not: Bu özet placeholder mantığıyla üretilmiştir. İleri aşamada LLM servisi ile zenginleştirilecektir.',
+        : 'Zaman çizelgesi kaydı yok.',
     ]
       .filter(Boolean)
       .join('\n')
@@ -189,7 +190,7 @@ export async function POST(request: Request) {
   await admin.from('case_timeline_events').insert({
     case_id: caseId,
     event_type: 'user_action',
-    title: 'AI dosya özeti güncellendi',
+    title: 'Dosya özeti güncellendi',
     description: 'Özet yeniden oluşturuldu.',
     metadata: {
       summaryId: upsertResult.data.id,
