@@ -1,4 +1,5 @@
 import { headers } from 'next/headers';
+import { TimeSectionTabs } from '@/components/tools/time-section-tabs';
 import { DeadlineCalculator } from '@/components/tools/deadline-calculator';
 import { todayKey } from '@/lib/date';
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
@@ -13,5 +14,10 @@ export default async function DeadlineCalculatorPage() {
     const access = await requireInternalOfficeUser();
     if (!access.ok) return <p role="alert">{access.message}</p>;
   }
-  return <DeadlineCalculator today={todayKey()} />;
+  return (
+    <>
+      <TimeSectionTabs current="sure" />
+      <DeadlineCalculator today={todayKey()} />
+    </>
+  );
 }

@@ -19,6 +19,7 @@ export const VISITOR = 'visitor';
 export const draftStorageKey = (owner: string) => `lexlieu:udf-draft:${owner}`;
 export const letterheadKey = (owner: string) => `lexlieu:udf-letterhead:${owner}`;
 export const recentKey = (owner: string) => `lexlieu:udf-recent:${owner}`;
+export const trashKey = (owner: string) => `lexlieu:udf-trash:${owner}`;
 export const templatesKey = (owner: string) => `lexlieu:udf-templates:${owner}`;
 
 export function readDocuments(store: BrowserStore, key: string): BrowserDocument[] {
@@ -32,11 +33,12 @@ export function readDocuments(store: BrowserStore, key: string): BrowserDocument
   }
 }
 
-/** En yenisi başta durur. Yer yetmezse en eskiler düşer; yeni belge hiç sığmazsa `false` döner. */
-export function keepRecent(store: BrowserStore, key: string, item: BrowserDocument): boolean {
+/** En yenisi başta durur. Yer yetmezse önce çöp kutusunun, sonra listenin en eskileri düşer; yeni belge hiç sığmazsa `false` döner. */
+export function keepRecent(store: BrowserStore, key: string, item: BrowserDocument, trash?: string): boolean {
   const items = [item, ...readDocuments(store, key).filter((other) => other.id !== item.id)].slice(0, RECENT_LIMIT);
-  for (; items.length; items.pop()) {
+  while (items.length) {
     if (write(store, key, items)) return true;
+    if (!trash || !dropOldest(store, trash)) items.pop();
   }
   return false;
 }
@@ -91,11 +93,13 @@ export function adoptVisitorDocuments(store: BrowserStore & Pick<Storage, 'remov
       return false;
     }
   };
-  for (const key of [recentKey, templatesKey, paragraphsKey]) {
+  for (const key of [recentKey, templatesKey, paragraphsKey, trashKey]) {
     const theirs = readDocuments(store, key(VISITOR));
     if (!theirs.length) continue;
     const own = readDocuments(store, key(owner));
-    moved = move(key, JSON.stringify([...own, ...theirs.filter(({ id }) => !own.some((item) => item.id === id))])) || moved;
+    const done = move(key, JSON.stringify([...own, ...theirs.filter(({ id }) => !own.some((item) => item.id === id))]));
+    // Yalnız çöp kutusu taşındıysa kullanıcıya belge taşındı denmez.
+    if (key !== trashKey) moved = done || moved;
   }
   const letterhead = store.getItem(letterheadKey(VISITOR));
   if (letterhead && !store.getItem(letterheadKey(owner))) move(letterheadKey, letterhead);

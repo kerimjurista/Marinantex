@@ -6,8 +6,10 @@ import { DocumentToolLink } from '@/lib/arac-sihirbazi/ui/document-tool-link';
 import { BulkUploadDialog } from '@/components/tools/udf/bulk-upload-dialog';
 import { UyapImportDialog } from '@/components/tools/udf/uyap-import-dialog';
 import { DocumentTrash, useDocumentTrash } from './document-trash';
+import { TrashLink } from './move-to-trash';
 import {OfficeFile,NewCaseDocument,type OfficeFields} from './office-file';
 import {OfficeCaseActions} from './office-case-actions';
+import { CaseClients } from './case-clients';
 import { displayPortalText } from '@/lib/portal/display-text';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -23,7 +25,6 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs } from '@/components/ui/tabs';
 import { openInNoblerai } from '@/lib/hukuk-ai/case-documents';
 import { formatDateTR } from '@/lib/date';
-import { PetitionWizard } from '@/components/dashboard/petition-wizard';
 
 interface CaseDetailWorkspaceProps {
   caseId: string;
@@ -420,7 +421,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
         setTimelineAction(payload.error ?? 'Etkinlik silinemedi.');
         return;
       }
-      setTimelineAction('Etkinlik silindi.');
+      setTimelineAction('Etkinlik çöp kutusuna taşındı.');
       await refetchTimeline();
     } catch {
       setTimelineAction('Etkinlik silinirken ağ hatası oluştu.');
@@ -489,21 +490,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
               <CardTitle>Bağlı Müvekkiller</CardTitle>
             </CardHeader>
             <CardContent>
-              {data?.case.linkedClients.length ? (
-                <div className="flex flex-wrap gap-2">
-                  {data.case.linkedClients.map((client) => (
-                    <Link
-                      key={client.id}
-                      href={`/dashboard/clients/${client.id}` as Route}
-                      className="rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-medium text-blue-700 hover:underline"
-                    >
-                      {client.fullName}
-                    </Link>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-sm text-slate-500">Müvekkil atanmadı</p>
-              )}
+              {data ? <CaseClients caseId={caseId} linked={data.case.linkedClients} refresh={refetch} /> : null}
             </CardContent>
           </Card>
         </div>
@@ -715,11 +702,14 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
 
           <Card>
             <CardHeader>
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <CardTitle>Zaman Çizelgesi</CardTitle>
-                <Button type="button" size="sm" variant="outline" onClick={() => refetchTimeline()}>
-                  Yenile
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                  <TrashLink tab="takvim" className="h-9 px-3" />
+                  <Button type="button" size="sm" variant="outline" onClick={() => refetchTimeline()}>
+                    Yenile
+                  </Button>
+                </div>
               </div>
             </CardHeader>
             <CardContent>
@@ -803,11 +793,6 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
         </Card>
       ),
     },
-    {
-      value: 'petition',
-      label: 'Dilekçe Sihirbazı',
-      content: <PetitionWizard caseId={caseId} />,
-    },
   ];
 
   if (isLoading) {
@@ -832,7 +817,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
             <Link href={('/dashboard/calendar?openHearing=1&caseId='+encodeURIComponent(caseId)) as Route}>Duruşma ekle</Link>
             <Link href={('/dashboard/tasks?openTask=1&caseId='+encodeURIComponent(caseId)) as Route}>Görev ekle</Link>
             <Link href={('/tools/sure-hesaplayici?caseId='+encodeURIComponent(caseId)) as Route}>Süre hesapla</Link>
-            <Link href={('/dashboard/time-billing?caseId='+encodeURIComponent(caseId)) as Route}>Zaman ve Tahsilat</Link>
+            <Link href={'/tools/dilekce-sihirbazi' as Route}>Dilekçe hazırla</Link>
           </nav>}
           <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-600">
             <Badge variant={statusVariant(data.case.status)}>{statusLabel(data.case.status)}</Badge>
@@ -842,8 +827,8 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <Link href={`/cases/${caseId}/finance` as Route} className="text-sm font-medium text-blue-600 hover:underline">
-            Finans
+          <Link href={`/dashboard/time-billing?caseId=${caseId}` as Route} className="text-sm font-medium text-blue-600 hover:underline">
+            Çalışma ve Tahsilat
           </Link>
           <Link href={`/cases/${caseId}/intelligence` as Route} className="text-sm font-medium text-blue-600 hover:underline">
             Dosya Analizi

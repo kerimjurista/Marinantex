@@ -23,7 +23,7 @@ export function ParagraphsDialog({ owner, account, selected, saving, close, onIn
   onInsert: (item: BrowserDocument) => void;
 }) {
   const key = paragraphsKey(owner);
-  const { items, state, problem, remove, refresh } = useLibrary(key, account ? 'paragraph' : undefined);
+  const { items, state, problem, remove, refresh } = useLibrary(key, account ? 'paragraph' : undefined, { owner, from: 'paragraph' });
   const [query, setQuery] = useState('');
   const [adding, setAdding] = useState(saving && Boolean(selected));
   const [name, setName] = useState(() => (selected ? suggestedName(selected) : ''));
@@ -88,7 +88,7 @@ export function ParagraphsDialog({ owner, account, selected, saving, close, onIn
             </div>
             {deleting === item.id ? (
               <>
-                <span className="text-sm">Silinsin mi?</span>
+                <span className="text-sm">Çöpe taşınsın mı?</span>
                 <Button size="sm" variant="outline" onClick={() => setDeleting(null)}>
                   Vazgeç
                 </Button>
@@ -100,7 +100,7 @@ export function ParagraphsDialog({ owner, account, selected, saving, close, onIn
                     setDeleting(null);
                   }}
                 >
-                  Sil
+                  Taşı
                 </Button>
               </>
             ) : (
@@ -119,7 +119,7 @@ export function ParagraphsDialog({ owner, account, selected, saving, close, onIn
         ))}
       </ul>
       <p className="text-xs text-[var(--secondary)]">
-        Paragraf, imlecin bulunduğu paragrafın altına eklenir.{' '}
+        Paragraf, imlecin bulunduğu paragrafın altına eklenir. Sildiğiniz paragrafı UDF giriş ekranındaki Çöp Kutusu’ndan geri alabilirsiniz.{' '}
         {state === 'on' ? 'Paragraflarınız hesabınızda saklanır, giriş yaptığınız her bilgisayarda görünür.' : 'Paragraflar bu tarayıcıda durur, başka bilgisayarda görünmez.'}
       </p>
       <div className="flex justify-end">

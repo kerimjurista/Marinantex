@@ -2,7 +2,8 @@
 
 import type { ReactNode } from 'react';
 import { Check, Eye, EyeOff, Pin, PinOff } from 'lucide-react';
-import { NAV_GROUPS } from '@/components/layout/workspace-nav';
+import { useGuest } from '@/components/guest/context';
+import { NAV_GROUPS, OFFICE_ONLY } from '@/components/layout/workspace-nav';
 import { effectiveTheme, useThemeSettings } from '@/components/theme/theme-settings-provider';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/select';
@@ -74,10 +75,11 @@ function Fold({ title, children }: { title: string; children: ReactNode }) {
 export function PersonalizationPanel({ portal = false }: { portal?: boolean }) {
   const { status, account, settings, save } = usePersonalization();
   const { settings: look, systemDark, updateSettings } = useThemeSettings();
+  const guest = useGuest();
   if (status === 'error') return null;
   if (status === 'loading') return <div className="h-64 animate-pulse rounded-2xl bg-[var(--border)]" />;
 
-  const items = NAV_GROUPS.flatMap((group) => group.items.map(({ href, label, icon }) => ({ href: href as string, label, icon })));
+  const items = NAV_GROUPS.flatMap((group) => group.items.map(({ href, label, icon }) => ({ href: href as string, label, icon }))).filter(({ href }) => !guest || !OFFICE_ONLY.includes(href));
   const shown = effectiveTheme(look, systemDark);
   const dark = shown === 'dark-mode';
   // Portal temanın kendi rengini, çalışma alanı ise açık temada koyu yeşili kullanır.

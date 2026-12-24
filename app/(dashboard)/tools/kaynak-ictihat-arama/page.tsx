@@ -1,12 +1,10 @@
 import { Suspense } from 'react';
-import { KaynakIctihatSearchPage } from '@/components/tools/kaynak-ictihat-search-page';
-
-export const dynamic = 'force-dynamic';
+import { LegalSearch } from '@/components/tools/legal-search';
 
 export default function KaynakIctihatAramaRoute() {
   return (
-    <Suspense fallback={<div className="p-4 text-sm text-slate-500">Arama yükleniyor...</div>}>
-      <KaynakIctihatSearchPage />
+    <Suspense fallback={<p className="p-4 text-sm">Arama yükleniyor…</p>}>
+      <LegalSearch />
     </Suspense>
   );
 }

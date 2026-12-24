@@ -9,7 +9,7 @@ import { createAdminClient } from '@/utils/supabase/admin';
 import { canAccessCase } from '@/lib/dashboard/access';
 import { logDashboardAudit } from '@/lib/dashboard/audit';
 import { isVisibleToClient } from '@/lib/portal/document-visibility';
-import { validateUdfArchive } from '@/apps/web/lib/editor/udf/validateUdf';
+import { BAD_UDF, isUdf, matchesType, UDF_TYPE } from '@/lib/dashboard/document-check.server';
 
 const listQuerySchema = z.object({
   caseId: z.string().uuid(),
@@ -21,14 +21,6 @@ const deleteSchema = z.object({
 });
 
 const visibilitySchema = deleteSchema.extend({ clientVisible: z.boolean() });
-
-/** UDF'nin tanımlı bir MIME türü yok; tarayıcılar farklı değerler gönderir. İçeriği yüklenirken doğrulanır. */
-const UDF_TYPE = 'application/octet-stream';
-const BAD_UDF = 'Bu UDF dosyası bozuk veya UYAP yapısında değil. UDF Editörü’nde açıp yeniden indirin.';
-
-async function isUdf(file: Blob) {
-  return (await validateUdfArchive(Buffer.from(await file.arrayBuffer()))).ok;
-}
 
 export async function GET(request: Request) {
   const access = await requireInternalOfficeUser();
@@ -95,15 +87,6 @@ const uploadSchema = z.discriminatedUnion('action', [
 ]);
 
 const fail = (error: string, status = 400) => Response.json({ error }, { status });
-
-// External objects use opaque names, so inspect the first part before storing it.
-async function matchesType(blob: Blob, mime: string) {
-  const header = Buffer.from(await blob.slice(0, 8).arrayBuffer()).toString('hex');
-  if (mime === 'application/pdf') return header.startsWith('255044462d');
-  if (mime === 'image/png') return header === '89504e470d0a1a0a';
-  if (mime === 'image/jpeg') return header.startsWith('ffd8ff');
-  return (mime === fileTypes.get('docx') || mime === fileTypes.get('xlsx') || mime === UDF_TYPE) && header.startsWith('504b0304');
-}
 
 const partSchema = deleteSchema.extend({ part: z.coerce.number().int().min(0).max(4) });
 const unavailable = () => fail('Özel belge alanı kullanılamıyor. Bağlantıyı ve kotayı kontrol edin.', 503);

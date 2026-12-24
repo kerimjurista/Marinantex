@@ -1,10 +1,11 @@
 import { it, expect, vi, afterEach } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { Personal, PublicSearch } from '@/components/guest/personal';
+import { Personal } from '@/components/guest/personal';
+import { LegalSearch } from '@/components/tools/legal-search';
 import { AccountIdentity } from '@/components/settings/account-identity';
 const testState = vi.hoisted(() => ({ tab: 'notifications' }));
-vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams({ tab: testState.tab }) }));
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams({ tab: testState.tab, q: 'kira' }) }));
 vi.mock('@/components/guest/context', () => ({ useGuest: () => ({ files: () => [], signedIn: false }) }));
 vi.mock('@/components/settings/noblerai-preferences', () => ({}));
 vi.mock('@/components/settings/account-tools', () => ({}));
@@ -45,7 +46,6 @@ it('separates account requests from guest access', () => {
   expect(view(true)).toContain('Şifre yenileme');
 });
 it('carries an actual search phrase into institution links', () => {
-  vi.stubGlobal('location', { search: '?q=kira' });
-  const html = renderToStaticMarkup(createElement(PublicSearch));
+  const html = renderToStaticMarkup(createElement(LegalSearch));
   expect(html).toContain('site%3Akarararama.yargitay.gov.tr%20kira');
 });

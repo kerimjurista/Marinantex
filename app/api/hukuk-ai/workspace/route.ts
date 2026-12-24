@@ -12,6 +12,7 @@ import { admitsQuestion } from '@/lib/hukuk-ai/rate.server';
 import { personalAccess } from '@/lib/hukuk-ai/personal-access.server';
 import {challenge,meter} from '@/lib/hukuk-ai/meter.server';
 import { historyState } from '@/lib/hukuk-ai/history.server';
+import { inTrash, restoreThread, trashThread } from '@/lib/hukuk-ai/trash.server';
 import { DAILY_QUESTIONS, questionLimit } from '@/lib/hukuk-ai/limits';
 import { dailyQuota, reserveLimit, usedToday } from '@/lib/hukuk-ai/quota.server';
 import { createClient } from '@supabase/supabase-js';
@@ -53,7 +54,10 @@ const schema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('removePdf'), thread: id, docId: id }),
   z.object({ action: z.literal('pdf'), thread: id, docId: id }),
   z.object({ action: z.literal('open'), thread: id }),
+  /** Çöp kutusuna taşır; geri alma "restore", kalıcı silme "purge". */
   z.object({ action: z.literal('delete'), thread: id }),
+  z.object({ action: z.literal('restore'), thread: id }),
+  z.object({ action: z.literal('purge'), thread: id }),
   z.object({
     action: z.literal('update'),
     thread: id,
@@ -237,7 +241,13 @@ export async function POST(req: Request) {
         .throwOnError();
       return json({ ok: true });
     }
-    if (body.action === 'delete' || body.action === 'update') {
+    if (body.action === 'delete' || body.action === 'update' || body.action === 'restore' || body.action === 'purge') {
+      const trashed = await inTrash(db, personal, scope, body.thread);
+      if (trashed !== (body.action === 'restore' || body.action === 'purge')) return fail('Sohbet bulunamadı.', 404);
+      if (body.action === 'restore') {
+        await restoreThread(db, personal, scope, body.thread);
+        return json({ ok: true });
+      }
       if (
         body.action === 'update' &&
         body.changes.title &&
@@ -246,12 +256,18 @@ export async function POST(req: Request) {
         return fail(warning);
       const table = db.from(personal ? 'hai_personal_threads' : 'hai_threads');
       if (body.action === 'delete') {
+        const { data: own } = await table.select('id').match({ ...scope, id: body.thread }).maybeSingle().throwOnError();
+        if (!own) return fail('Sohbet bulunamadı.', 404);
+        await trashThread(db, personal, scope, body.thread);
+        return json({ ok: true });
+      }
+      if (body.action === 'purge') {
         const match = { ...scope, thread: body.thread };
         const {data} = await db.from(personal ? 'hai_personal_documents' : 'hai_documents')
           .select('id,content').match(match).eq('name','Belge.pdf').like('content','noblerai:aw1:%').throwOnError();
         for (const row of data) await removeAttachment({...match, id: row.id}, row.content);
       }
-      await (body.action === 'delete' ? table.delete() : table.update(body.changes))
+      await (body.action === 'purge' ? table.delete() : table.update(body.changes))
         .match({ ...scope, id: body.thread })
         .select('id')
         .single()
@@ -266,7 +282,7 @@ export async function POST(req: Request) {
         .select('id')
         .match({ ...scope, id: thread })
         .maybeSingle();
-      if (!exists.data) return fail('Sohbet bulunamadı.', 404);
+      if (!exists.data || (await inTrash(db, personal, scope, thread))) return fail('Sohbet bulunamadı.', 404);
     }
     if (body.action === 'removePdf') {
       const scoped = {...match, id: body.docId};

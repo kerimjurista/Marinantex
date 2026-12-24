@@ -4,7 +4,9 @@ import { calendarDates,dateTimeInputTR as toDateTimeLocal,formatDateTR } from '@
 import { todayKey, timeZone, istanbulDate } from '@/lib/date';
 import {useGuest,WorkspaceLink} from '@/components/guest/context';
 import { WorkspaceDialog } from '@/components/ui/workspace-dialog';
+import { TrashLink } from '@/components/dashboard/move-to-trash';
 import { useFieldErrors } from '@/components/ui/field-errors';
+import { useDebounced } from '@/lib/use-debounced';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Route } from 'next';
@@ -119,7 +121,7 @@ const CALENDAR_SOURCE_ORDER: CalendarSource[] = ['task_deadline', 'timeline_even
 
 const CALENDAR_SOURCE_LABEL: Record<CalendarSource, string> = {
   task_deadline: 'Görevler',
-  timeline_event: 'Takvim Event',
+  timeline_event: 'Takvim Etkinliği',
   limitation_acceptance: 'Süre Kayıtları',
   holiday: 'Resmi Tatiller',
 };
@@ -218,9 +220,9 @@ function startOfMonthLocal(date: Date) {
 }
 
 function addMonthsLocal(date: Date, months: number) {
-  const next = new Date(date);
-  next.setMonth(next.getMonth() + months);
-  return next;
+  // 31 Ocak'tan bir ay sonrası şubatın son günüdür; aksi halde şubat atlanır.
+  const lastDay = new Date(date.getFullYear(), date.getMonth() + months + 1, 0).getDate();
+  return new Date(date.getFullYear(), date.getMonth() + months, Math.min(date.getDate(), lastDay));
 }
 
 function toLocalDateKey(date: Date) {
@@ -266,7 +268,7 @@ function eventKindLabel(kind: CalendarEventKind) {
 
 function sourceLabel(source: CalendarSource) {
   if (source === 'task_deadline') return 'Görev';
-  if (source === 'timeline_event') return 'Takvim Event';
+  if (source === 'timeline_event') return 'Takvim Etkinliği';
   if (source === 'holiday') return 'Resmi Tatil';
   return 'Süre Onayı';
 }
@@ -510,6 +512,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
   const [viewAnchorDate, setViewAnchorDate] = useState(todayDateOnly());
 
   const [searchText, setSearchText] = useState('');
+  const searchQuery = useDebounced(searchText.trim());
   const [filterWorkflowStatus, setFilterWorkflowStatus] = useState('');
   const [filterEventType, setFilterEventType] = useState('');
   const [filterAssigneeId, setFilterAssigneeId] = useState('');
@@ -610,7 +613,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
       viewMode,
       effectiveFrom,
       effectiveTo,
-      searchText,
+      searchQuery,
       filterWorkflowStatus,
       filterEventType,
       filterAssigneeId,
@@ -628,8 +631,8 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
       if (selectedCaseId) {
         search.set('caseId', selectedCaseId);
       }
-      if (searchText.trim()) {
-        search.set('q', searchText.trim());
+      if (searchQuery) {
+        search.set('q', searchQuery);
       }
       if (filterWorkflowStatus) {
         search.set('status', filterWorkflowStatus);
@@ -720,6 +723,18 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
   const items = useMemo(()=>data?.items ?? [],[data]);
   const cases = useMemo(()=>data?.cases ?? [],[data]);
   const assignees = data?.assignees ?? [];
+  // Görev, seçili tarihlerde işi olmayan ekip üyesine de atanabilir.
+  const { data: teamMembers = [] } = useQuery<Array<{ id: string; fullName: string | null }>, Error>({
+    queryKey: ['dashboard', 'tasks', 'team-members'],
+    queryFn: async () => {
+      const response = await request('/api/office/team/members', { cache: 'no-store' });
+      const payload = (await response.json()) as { members?: Array<{ id: string; fullName: string | null }> };
+      if (!response.ok) throw new Error('Ekip üyeleri alınamadı.');
+      return payload.members ?? [];
+    },
+    staleTime: 1000 * 60 * 5,
+  });
+  const assignable = [...teamMembers, ...assignees.filter((item) => !teamMembers.some((member) => member.id === item.id))];
   const summary = data?.summary ?? { total: 0, overdue: 0, today: 0, upcoming: 0 };
   const visibleCalendarItems = useMemo(() => {
     if (!isCalendarOnly) {
@@ -933,7 +948,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
       return formatMonthHeaderLabel(monthStartDate);
     }
 
-    return `${fromDate} - ${toDate}`;
+    return `${formatDateTR(fromDate)} - ${formatDateTR(toDate)}`;
   }, [dayAnchorDate, fromDate, monthStartDate, toDate, viewMode, weekEndDate, weekStartDate]);
 
   function startEditing(item: CalendarListItem) {
@@ -952,6 +967,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
     setEditRiskLevel(item.riskLevel ?? 'medium');
     setEditConfidentiality(item.confidentiality ?? 'team');
     setEditMessage(null);
+    setFormMessage(null);
   }
 
   function cancelEditing() {
@@ -1054,7 +1070,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
         return;
       }
 
-      setEditMessage(editingItem.source === 'task_deadline' ? 'Görev takvimden kaldırıldı.' : 'Takvim kaydı silindi.');
+      setFormMessage(editingItem.source === 'task_deadline' ? 'Görev takvimden kaldırıldı.' : guest ? 'Takvim kaydı silindi.' : 'Takvim kaydı çöp kutusuna taşındı.');
       await refetch();
       cancelEditing();
     } catch {
@@ -1129,12 +1145,12 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
             <p className="my-4 text-sm">
               {editingItem.source === 'task_deadline'
                 ? 'Görev silinmez, ancak son tarihi ve takvim kaydı kaldırılır.'
-                : 'Bu takvim kaydı silinsin mi? Bu işlem geri alınamaz.'}
+                : guest ? 'Bu takvim kaydı silinsin mi? Bu işlem geri alınamaz.' : 'Bu kayıt çöp kutusuna taşınsın mı? İstediğiniz zaman geri alabilirsiniz.'}
             </p>
             <div className="flex flex-wrap justify-end gap-3">
               <Button autoFocus variant="outline" onClick={keepCalendarItem}>Vazgeç</Button>
               <Button variant="destructive" onClick={removeCalendarItem}>
-                {editingItem.source === 'task_deadline' ? 'Takvimden Kaldır' : 'Sil'}
+                {editingItem.source === 'task_deadline' ? 'Takvimden Kaldır' : guest ? 'Sil' : 'Çöp kutusuna taşı'}
               </Button>
             </div>
           </div>
@@ -1194,7 +1210,10 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                   Liste
                 </button>
               </div>
+              <div className="flex flex-wrap items-center gap-2">
+              {!guest && <TrashLink tab="takvim" />}
               <button className="calendar-new" aria-expanded={adding} onClick={()=>{setAdding(!adding);if(!adding)requestAnimationFrame(()=>document.getElementById('new-hearing-case')?.focus())}}>{adding?'Formu kapat':'+ Etkinlik ekle'}</button>
+              </div>
             </div>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -1671,7 +1690,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                 <label htmlFor="takvim-new-assigned-to" className="mb-1 block text-xs text-slate-500">Sorumlu</label>
                 <select id="takvim-new-assigned-to" value={newAssignedTo} onChange={(event) => setNewAssignedTo(event.target.value)} className={SELECT_CLASS_NAME}>
                   <option value="">Ben / Varsayılan</option>
-                  {assignees.map((item) => (
+                  {assignable.map((item) => (
                     <option key={item.id} value={item.id}>
                       {item.fullName ?? item.id}
                     </option>
@@ -1828,7 +1847,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                   <label htmlFor="takvim-edit-assigned-to" className="mb-1 block text-xs text-slate-500">Sorumlu</label>
                   <select id="takvim-edit-assigned-to" value={editAssignedTo} onChange={(event) => setEditAssignedTo(event.target.value)} className={SELECT_CLASS_NAME}>
                     <option value="">Boş / Atanmamış</option>
-                    {assignees.map((item) => (
+                    {assignable.map((item) => (
                       <option key={item.id} value={item.id}>
                         {item.fullName ?? item.id}
                       </option>
@@ -1908,6 +1927,8 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
           </CardContent>
         </Card>
       ) : null}
+
+      {formMessage && !adding ? <p role="status" className="text-sm text-slate-700">{formMessage}</p> : null}
 
       <Card className={isCalendarOnly?undefined:"agenda-flow"}>
         <CardHeader>
@@ -2535,7 +2556,18 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                             );
                           })}
                         </ul>
-                        {dayItems.length > 3 ? <p className="mt-1 text-[10px] text-slate-500">+{dayItems.length - 3} kayıt daha</p> : null}
+                        {dayItems.length > 3 ? (
+                          <button
+                            type="button"
+                            className="mt-1 text-[10px] text-slate-600 underline"
+                            onClick={() => {
+                              selectDay(dayKey, { anchor: true });
+                              setViewMode('day');
+                            }}
+                          >
+                            +{dayItems.length - 3} kayıt daha
+                          </button>
+                        ) : null}
                       </section>
                     );
                   })}
@@ -2548,7 +2580,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
             <div className="space-y-4">
               {sortedDays.map((dayKey) => (
                 <section key={dayKey} className="overflow-hidden rounded-xl border border-slate-200">
-                  <div className="border-b border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-700">{dayKey}</div>
+                  <div className="border-b border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-700">{formatDayHeaderLabel(parseDateOnly(dayKey))}</div>
                   <ul className="divide-y divide-slate-100">
                     {groupedItems[dayKey].map((item) => {
                       const googleUrl = buildGoogleCalendarUrl(item);

@@ -66,7 +66,7 @@ describe('/api/udf/library', () => {
   function table(result: Record<string, unknown>) {
     const filters: Record<string, unknown> = {};
     const chain: Record<string, unknown> = {};
-    for (const name of ['select', 'order', 'limit', 'delete', 'upsert']) chain[name] = vi.fn(() => chain);
+    for (const name of ['select', 'order', 'limit', 'delete', 'upsert', 'is', 'not', 'update']) chain[name] = vi.fn(() => chain);
     chain.eq = vi.fn((key: string, value: unknown) => ((filters[key] = value), chain));
     chain.maybeSingle = vi.fn(async () => ({ data: null, error: null, ...result }));
     chain.then = (resolve: (value: unknown) => unknown) => Promise.resolve({ data: [], error: null, ...result }).then(resolve);

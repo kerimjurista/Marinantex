@@ -2,6 +2,8 @@
 import { displayPortalText } from '@/lib/portal/display-text';
 import { WorkspaceDialog } from '@/components/ui/workspace-dialog';
 import { useFieldErrors } from '@/components/ui/field-errors';
+import { InviteLink } from '@/components/dashboard/invite-link';
+import { useDebounced } from '@/lib/use-debounced';
 
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -15,6 +17,7 @@ import { formatDateTR, istanbulDate, relativeDayTR } from '@/lib/date';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
+import { MoveToTrash, TrashLink } from '@/components/dashboard/move-to-trash';
 import { fetchDashboardCases, type DashboardCaseStats } from '@/lib/queries';
 import type { CaseStatus } from '@/types';
 
@@ -152,6 +155,7 @@ function CasesPageContent() {
   const handledNewCaseSearchRef = useRef<string | null>(null);
 
   const [query, setQuery] = useState('');
+  const search = useDebounced(query.trim());
   const [statusFilter, setStatusFilter] = useState<'all' | CaseStatus>('all');
   const [quickView, setQuickView] = useState<'all' | 'open' | 'active' | 'updated_this_week' | 'high_risk'>(
     () => (searchParams?.get('view') === 'high_risk' ? 'high_risk' : 'all'),
@@ -163,6 +167,7 @@ function CasesPageContent() {
   const [isApplyingAction, setIsApplyingAction] = useState(false);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [actionLink, setActionLink] = useState<{ href: string; label: string } | null>(null);
+  const [inviteUrl, setInviteUrl] = useState<string | null>(null);
   const [noteModalCase, setNoteModalCase] = useState<{ id: string; title: string } | null>(null);
   const [noteText, setNoteText] = useState('');
   const [notePublic, setNotePublic] = useState(false);
@@ -208,6 +213,7 @@ function CasesPageContent() {
   const [newCaseClientIds, setNewCaseClientIds] = useState<string[]>([]);
   const [newCaseClientDisplay, setNewCaseClientDisplay] = useState('');
   const [clientSearch, setClientSearch] = useState('');
+  const settledClientSearch = useDebounced(clientSearch.trim());
   const [clientInviteFormOpen, setClientInviteFormOpen] = useState(false);
   const [clientInviteFullName, setClientInviteFullName] = useState('');
   const [clientInviteEmail, setClientInviteEmail] = useState('');
@@ -247,10 +253,11 @@ function CasesPageContent() {
     Awaited<ReturnType<typeof fetchDashboardCases>>,
     Error
   >({
-    queryKey: ['dashboard', 'cases', query, statusFilter, quickView, sortBy, page, pageSize],
+    queryKey: ['dashboard', 'cases', search, statusFilter, quickView, sortBy, page, pageSize],
+    placeholderData: (previous) => previous,
     queryFn: () =>
       (guest?.list ?? fetchDashboardCases)({
-        query,
+        query: search,
         statusFilter,
         quickView,
         sortBy,
@@ -306,9 +313,10 @@ function CasesPageContent() {
   });
 
   const { data: clientDirectory = [], refetch: refetchClientDirectory } = useQuery<ClientDirectoryItem[], Error>({
-    queryKey: ['dashboard', 'cases', 'client-directory', clientSearch],
+    queryKey: ['dashboard', 'cases', 'client-directory', settledClientSearch],
+    placeholderData: (previous) => previous,
     queryFn: async () => {
-      const response = await request(`/api/dashboard/clients?query=${encodeURIComponent(clientSearch)}`, { cache: 'no-store' });
+      const response = await request(`/api/dashboard/clients?query=${encodeURIComponent(settledClientSearch)}`, { cache: 'no-store' });
       const payload = (await response.json()) as { directory?: ClientDirectoryItem[]; error?: string };
 
       if (!response.ok) {
@@ -459,6 +467,7 @@ function CasesPageContent() {
     }
 
     setIsApplyingAction(true);
+    setInviteUrl(null);
     setActionMessage(null);
     setActionLink(null);
 
@@ -553,6 +562,18 @@ function CasesPageContent() {
       setNoteModalCase({ id: preferredCase.id, title: preferredCase.title });
       setNoteText('');
       setNotePublic(false);
+    } else if (requested && !guest && !filteredCases.some((item) => item.id === requested)) {
+      // Dosya listenin ilk sayfasında değilse adı ayrıca okunur.
+      void fetch(`/api/dashboard/cases/detail?caseId=${encodeURIComponent(requested)}`, { cache: 'no-store' })
+        .then(async (response) => {
+          if (!response.ok) throw new Error();
+          const found = ((await response.json()) as { case: { id: string; title: string; status: string } }).case;
+          if (!['open', 'in_progress'].includes(found.status)) throw new Error();
+          setNoteModalCase({ id: found.id, title: found.title });
+          setNoteText('');
+          setNotePublic(false);
+        })
+        .catch(() => setActionMessage('Hızlı not için açık bir dosya seçin.'));
     } else {
       setActionMessage('Hızlı not için açık bir dosya seçin.');
     }
@@ -729,6 +750,8 @@ function CasesPageContent() {
         error?: string;
         case?: { id: string; title: string; caseCode?: string | null };
         clientCandidateCreated?: boolean;
+        linkedExistingClient?: boolean;
+        inviteUrl?: string | null;
       };
 
       if (!response.ok) {
@@ -764,11 +787,14 @@ function CasesPageContent() {
       const successMessage =
         initialTaskErrorMessage
           ? `Yeni dosya oluşturuldu ancak ilk görev açılamadı: ${initialTaskErrorMessage}`
+          : payload.linkedExistingClient
+            ? 'Yeni dosya oluşturuldu. Bu e-posta kayıtlı bir müvekkile ait olduğu için dosya o müvekkile bağlandı.'
           : payload.clientCandidateCreated
             ? 'Yeni dosya oluşturuldu. Müvekkil detayıyla bir müvekkil adayı kaydedildi.'
             : 'Yeni dosya başarıyla oluşturuldu.';
 
       setActionMessage(successMessage);
+      setInviteUrl(payload.inviteUrl ?? null);
       if (payload.case?.id) {
         setActionLink({ href: `/dashboard/cases/${payload.case.id}${payload.case.caseCode?'?kod='+encodeURIComponent(payload.case.caseCode):''}`, label: 'Yeni dosyaya git' });
       }
@@ -851,14 +877,15 @@ function CasesPageContent() {
         }),
       });
 
-      const payload = (await response.json()) as { error?: string };
+      const payload = (await response.json()) as { error?: string; inviteUrl?: string; client?: { id: string } | null };
       if (!response.ok) {
         setActionMessage(payload.error ?? 'Müvekkil daveti oluşturulamadı.');
         return;
       }
 
-      setActionMessage('Müvekkil daveti oluşturuldu. Kayıt tamamlanınca dosyaya atanabilir.');
-      setNewCaseClientIds([]);
+      setActionMessage('Müvekkil daveti oluşturuldu. Bağlantıyı müvekkile siz iletin. Müvekkil bu dosya için seçildi.');
+      setInviteUrl(payload.inviteUrl ?? null);
+      setNewCaseClientIds(payload.client ? [payload.client.id] : []);
       setNewCaseClientDisplay(clientInviteFullName.trim());
       setClientSearch(clientInviteFullName.trim());
       setClientInviteFormOpen(false);
@@ -1004,6 +1031,7 @@ function CasesPageContent() {
               </div>
             </div>
             <div className="flex flex-wrap gap-2">
+              {!guest && <TrashLink tab="dosyalar" count={stats.trashed} className="h-11 rounded-xl" />}
               <Button
                 type="button"
                 variant="outline"
@@ -1017,6 +1045,8 @@ function CasesPageContent() {
                 onClick={() => {
                   setTitleError(false);
                   setCreateCaseModalOpen(true);
+                  setActionMessage(null);
+                  setInviteUrl(null);
                   setCreateCaseStep(1);
                   setNewCaseClientIds([]);
                   setNewCaseClientDisplay('');
@@ -1159,6 +1189,7 @@ function CasesPageContent() {
                   {actionLink.label}
                 </a>
               ) : null}
+              {inviteUrl ? <InviteLink path={inviteUrl} /> : null}
             </div>
           ) : null}
 
@@ -1295,6 +1326,11 @@ function CasesPageContent() {
                               {!guest&&<Link href={'/office' as Route} className="inline-flex h-9 items-center justify-center rounded-md border border-border bg-white px-3 text-xs font-medium text-slate-700 hover:bg-muted">
                                 Mesaj
                               </Link>}</>}
+                              {!guest && data?.canDelete && !item.inTrash && <MoveToTrash
+                                target={{ kind: 'case', id: item.id, name: item.title, updatedAt: item.updatedAt }}
+                                disabled={isApplyingAction || isFetching}
+                                onDone={(message) => { setActionLink(null); setActionMessage(message); void refetch(); }}
+                              />}
                             </div>
                           </td>
                         </tr>
@@ -1811,7 +1847,8 @@ function CasesPageContent() {
               ) : null}
             </div>
 
-            {actionMessage ? <p role="alert" className="field-error mt-3 text-sm">{actionMessage}</p> : null}
+            {actionMessage ? <p role="alert" className={inviteUrl ? 'mt-3 text-sm' : 'field-error mt-3 text-sm'}>{actionMessage}</p> : null}
+            {inviteUrl ? <InviteLink path={inviteUrl} /> : null}
             <div className="sticky bottom-0 z-10 mt-4 flex flex-wrap justify-between gap-2 border-t bg-white py-3">
               <div className="flex gap-2">
                 {createCaseStep > 1 ? (

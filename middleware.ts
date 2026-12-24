@@ -1,4 +1,4 @@
-import { knownPage } from '@/lib/page-routes';
+import { knownPage, localPage } from '@/lib/page-routes';
 import { personalMember } from '@/lib/security/personal-member';
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
@@ -92,22 +92,7 @@ export async function middleware(request: NextRequest) {
   if (pathname === '/demo' || pathname === '/visitor')
     return withSecurityHeaders(NextResponse.redirect(new URL('/', request.url)));
   // Only audited local pages and isolated visitor endpoints are exposed.
-  const localView =
-    /^\/dashboard(?:\/(?:tasks|calendar|(?:cases|clients)(?:\/[a-zA-Z0-9-]+)?))?$/.test(pathname) ||
-    [
-      '/office',
-      '/dashboard/news',
-      '/dashboard/time-billing',
-      '/dashboard/pro',
-      '/dashboard/profile',
-      '/dashboard/settings',
-      '/dashboard/invites',
-      '/tools/hukuk-ai',
-      '/tools/dilekce-sihirbazi',
-      '/tools/kaynak-ictihat-arama',
-      '/tools/sure-hesaplayici',
-      '/tools/udf',
-    ].includes(pathname);
+  const localView = localPage(pathname);
   const visitorApi =
     pathname === '/api/visitor/noblerai' ||
     pathname === '/api/hukuk-ai/edit' ||
@@ -172,9 +157,13 @@ export async function middleware(request: NextRequest) {
 
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = '/login';
-    loginUrl.searchParams.set('next', pathname);
+    loginUrl.search = '';
+    loginUrl.searchParams.set('next', `${pathname}${request.nextUrl.search}`);
     return withSecurityHeaders(NextResponse.redirect(loginUrl));
   }
+
+  // Şifre bağlantısı oturum açar; bürosuz üye de yeni şifresini yazabilmelidir.
+  if (isPasswordRecoveryRoute(pathname)) return response;
 
   // The callback verifies the OAuth code before reading the new user's profile.
   if ((pathname === '/api/issue-report' && request.method === 'POST') || pathname === '/auth/callback' || (isAuthRoute(pathname) && isSwitchAccountFlow)) return response;
@@ -246,17 +235,6 @@ export async function middleware(request: NextRequest) {
     redirectUrl.pathname = getHomeRouteByRole(role);
     redirectUrl.search = '';
     return withSecurityHeaders(NextResponse.redirect(redirectUrl));
-  }
-
-  if (isPortalRoute(pathname) && pathname !== '/portal/otp') {
-    const twoFactorVerified = request.cookies.get('portal_2fa_verified')?.value === 'true';
-
-    if (!twoFactorVerified) {
-      const otpUrl = request.nextUrl.clone();
-      otpUrl.pathname = '/portal/otp';
-      otpUrl.searchParams.set('next', `${pathname}${request.nextUrl.search}`);
-      return withSecurityHeaders(NextResponse.redirect(otpUrl));
-    }
   }
 
   return response;

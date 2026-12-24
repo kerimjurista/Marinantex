@@ -3,7 +3,7 @@ import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {sample} from '@/components/guest/data';
 import {Personal} from '@/components/guest/personal';
-vi.mock('@/components/guest/context',()=>({useGuest:()=>({files:()=>[],signedIn:false})}));
+vi.mock('@/components/guest/context',()=>({useGuest:()=>({files:()=>[],signedIn:false}),WorkspaceLink:'a'}));
 vi.mock('@/components/settings/noblerai-preferences',()=>({}));
 vi.mock('@/components/settings/account-tools',()=>({}));
 vi.mock('@/components/settings/appearance-settings-panel',()=>({}));
@@ -34,4 +34,10 @@ it('shows persisted dates, avoids inventing legacy dates and excludes non-fee mi
  expect(html).toContain('20 dk');
  expect(html).not.toContain('55 dk');
  expect(html).not.toContain('75 dk');
+ expect(html).toContain('Kalan ₺40,00');
+});
+it('records a flat fee without inventing a duration and links to the calculator',()=>{
+ const html=billing([{kind:'Ücret',label:'Maktu ücret',minutes:0,amount:5000,date:'2026-12-21'}]);
+ expect(html).toMatch(/Maktu ücret +· Ücret ·/);
+ expect(html).toContain('href="/tools/sure-hesaplayici"');
 });

@@ -1,13 +1,15 @@
 'use client';
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { JSONContent } from '@tiptap/react';
 import { BookText, CalendarCheck2, CalendarDays, FilePlus2, FileText, Files, FolderOpen, LayoutGrid, LayoutTemplate, Loader2, PencilLine, Rows3, Scale, Search, Sparkles, Trash2, X } from 'lucide-react';
 import { deleteDraft, listDrafts, type DraftListItem } from '@/components/tools/udf/account-drafts';
+import { UdfTrash, useUdfTrash } from '@/components/tools/udf/udf-trash';
 import { LawLibrary } from '@/components/tools/udf/law-library';
 import { PetitionLibrary } from '@/components/tools/udf/petition-library';
 import { useLibrary } from '@/components/tools/udf/use-library';
-import { readDocuments, recentKey, removeDocument, templatesKey, type BrowserDocument } from '@/lib/udf/browser-documents';
+import { readDocuments, recentKey, removeDocument, templatesKey, writeDocuments, type BrowserDocument } from '@/lib/udf/browser-documents';
+import { moveToBrowserTrash } from '@/lib/udf/browser-trash';
 import { readOldDocuments, removeOldDocument } from '@/lib/udf/old-editor-documents';
 import { LAWS } from '@/lib/udf/laws';
 import { FREQUENT_PETITIONS, PETITIONS } from '@/lib/udf/petitions';
@@ -29,13 +31,14 @@ const PLACES: Record<Place, { label: string; tone: string }> = {
   old: { label: 'Eski editörden', tone: 'border-violet-500/40 bg-violet-500/10' },
   template: { label: 'Dilekçem', tone: 'border-cyan-500/40 bg-cyan-500/10' },
 };
-type Tab = 'documents' | 'petitions' | 'mine' | 'laws';
+type Tab = 'documents' | 'petitions' | 'mine' | 'laws' | 'trash';
 const FILTERS: Array<{ id: Place | 'all'; label: string }> = [
   { id: 'all', label: 'Tüm Belgeler' },
   { id: 'account', label: 'Hesabımda' },
   { id: 'browser', label: 'Bu tarayıcıda' },
   { id: 'old', label: 'Eski editörden' },
 ];
+const NO_ROOM = 'Tarayıcıda çöp kutusu için yer yok. Çöp kutusunu boşaltıp yeniden deneyin.';
 const CARD = 'rounded-3xl border border-[var(--border)] bg-[var(--surface)] shadow-[0_16px_34px_rgba(15,23,42,0.06)]';
 const SMALL_BUTTON =
   'inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-medium text-[var(--text)] transition hover:bg-[var(--muted)] disabled:opacity-60';
@@ -74,13 +77,17 @@ export function DocumentsHome({ owner, accountOn, accountDraftId, current, busy,
 }) {
   const [query, setQuery] = useState(() => new URLSearchParams(window.location.search).get('q') ?? '');
   const [filter, setFilter] = useState<Place | 'all'>('all');
-  const [tab, setTab] = useState<Tab>('documents');
+  const [tab, setTab] = useState<Tab>(() => (new URLSearchParams(window.location.search).has('cop') ? 'trash' : 'documents'));
   /** Belge listesinin göründüğü bölümler. */
   const list = tab === 'documents' || tab === 'mine';
   const [view, setView] = useState<'table' | 'cards'>('table');
   const [recent, setRecent] = useState(() => readDocuments(window.localStorage, recentKey(owner)));
   const [old, setOld] = useState(() => readOldDocuments(window.localStorage));
-  const templates = useLibrary(templatesKey(owner), accountOn ? 'template' : undefined);
+  const templates = useLibrary(templatesKey(owner), accountOn ? 'template' : undefined, { owner, from: 'template' });
+  const trash = useUdfTrash(owner, accountOn);
+  /** Çöp Kutusu sayfasından gelindi; telefonda bölüm ekranın altında kalmasın. */
+  const linked = useRef(tab === 'trash');
+  const [draftRound, setDraftRound] = useState(0);
   const [drafts, setDrafts] = useState<DraftListItem[] | null>(null);
   const [problem, setProblem] = useState('');
   const [deleting, setDeleting] = useState<string | null>(null);
@@ -99,7 +106,7 @@ export function DocumentsHome({ owner, accountOn, accountDraftId, current, busy,
     return () => {
       active = false;
     };
-  }, [accountOn]);
+  }, [accountOn, draftRound]);
 
   const rows = useMemo<Row[]>(() => {
     const fromBrowser = (place: 'browser' | 'old' | 'template', items: BrowserDocument[], remove: (item: BrowserDocument) => Promise<void> | void) =>
@@ -129,8 +136,15 @@ export function DocumentsHome({ owner, accountOn, accountDraftId, current, busy,
             onDraftDeleted(draft.id);
           },
         })),
-      ...fromBrowser('browser', recent.filter((item) => item.id !== current?.id), (item) => setRecent(removeDocument(window.localStorage, recentKey(owner), item.id))),
+      ...fromBrowser('browser', recent.filter((item) => item.id !== current?.id), (item) => {
+        const store = window.localStorage;
+        const before = readDocuments(store, recentKey(owner));
+        if (!moveToBrowserTrash(store, owner, item, 'browser', () => void removeDocument(store, recentKey(owner), item.id), () => void writeDocuments(store, recentKey(owner), before))) throw new Error(NO_ROOM);
+        setRecent(readDocuments(store, recentKey(owner)));
+      }),
       ...fromBrowser('old', old.filter((item) => item.id !== current?.id), (item) => {
+        // Eski kaydın yerine konması zor; önce çöpe yazılır, olmazsa belgeye dokunulmaz.
+        if (!moveToBrowserTrash(window.localStorage, owner, item, 'old', () => undefined, () => undefined)) throw new Error(NO_ROOM);
         removeOldDocument(window.localStorage, item.id);
         setOld((items) => items.filter((other) => other.id !== item.id));
       }),
@@ -158,8 +172,9 @@ export function DocumentsHome({ owner, accountOn, accountDraftId, current, busy,
     setProblem('');
     try {
       await row.remove?.();
-    } catch {
-      setProblem('Belge silinemedi. Biraz sonra yeniden deneyin.');
+      void trash.refresh();
+    } catch (cause) {
+      setProblem(cause instanceof Error && cause.message === NO_ROOM ? NO_ROOM : 'Belge silinemedi. Biraz sonra yeniden deneyin.');
     }
     setDeleting(null);
   }
@@ -168,7 +183,7 @@ export function DocumentsHome({ owner, accountOn, accountDraftId, current, busy,
   const actions = (row: Row) =>
     deleting === row.key ? (
       <span className="inline-flex flex-wrap items-center justify-end gap-2">
-        <span className="text-xs">{row.place === 'account' ? 'Eski sürümleriyle silinsin mi?' : 'Silinsin mi?'}</span>
+        <span className="text-xs">Çöp kutusuna taşınsın mı?</span>
         <button type="button" className={SMALL_BUTTON} onClick={() => setDeleting(null)}>
           Vazgeç
         </button>
@@ -267,8 +282,8 @@ export function DocumentsHome({ owner, accountOn, accountDraftId, current, busy,
           </div>
         ))}
 
-        <nav aria-label="Belge bölümleri" className="grid grid-cols-2 gap-1 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-1.5 sm:flex">
-          {([['documents', 'Belgelerim', documents.length, Files], ['petitions', 'Hazır dilekçeler', PETITIONS.length, BookText], ['mine', 'Dilekçelerim', own.length, LayoutTemplate], ['laws', 'Kanunlar', LAWS.length, Scale]] as const).map(([id, label, count, Icon]) => (
+        <nav ref={(node) => { if (node && linked.current) { linked.current = false; node.scrollIntoView(); } }} aria-label="Belge bölümleri" className="grid grid-cols-2 gap-1 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-1.5 sm:flex">
+          {([['documents', 'Belgelerim', documents.length, Files], ['petitions', 'Hazır dilekçeler', PETITIONS.length, BookText], ['mine', 'Dilekçelerim', own.length, LayoutTemplate], ['laws', 'Kanunlar', LAWS.length, Scale], ['trash', 'Çöp Kutusu', trash.items.length, Trash2]] as const).map(([id, label, count, Icon]) => (
             <button
               key={id}
               type="button"
@@ -286,6 +301,19 @@ export function DocumentsHome({ owner, accountOn, accountDraftId, current, busy,
         {tab === 'petitions' && (
           <section aria-label="Hazır dilekçeler" className={`${CARD} p-5 md:p-6`}>
             <PetitionLibrary busy={busy} onPick={onTemplate} />
+          </section>
+        )}
+
+        {tab === 'trash' && (
+          <section aria-label="Çöp Kutusu" className={`${CARD} p-5 md:p-6`}>
+            <UdfTrash
+              trash={trash}
+              onRestored={() => {
+                setRecent(readDocuments(window.localStorage, recentKey(owner)));
+                templates.refresh();
+                setDraftRound((value) => value + 1);
+              }}
+            />
           </section>
         )}
 

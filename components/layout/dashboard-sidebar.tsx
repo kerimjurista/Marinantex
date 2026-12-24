@@ -7,7 +7,7 @@ import type { Route } from 'next';
 import { Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { MyAvatar } from '@/components/personalization/user-avatar';
 import { usePersonalization } from '@/components/personalization/provider';
-import { personalNav } from './workspace-nav';
+import { NAV_PARENTS, personalNav } from './workspace-nav';
 import { useUiStore } from '@/store/ui-store';
 import { ThemeToggle } from '@/components/ui/theme-toggle';
 import { Logo } from '@/components/brand/Logo';
@@ -18,7 +18,7 @@ export function DashboardSidebar() {
   const pathname = usePathname();
   const guest = useGuest();
   const { account, settings } = usePersonalization();
-  const navGroups = personalNav(settings);
+  const navGroups = personalNav(settings, !guest);
   const safePathname = guest?.path ?? pathname ?? '';
   useEffect(() => {
     const mobile = window.matchMedia('(max-width: 767px)');
@@ -157,7 +157,7 @@ export function DashboardSidebar() {
                     const Icon = item.icon;
                     const [itemPath] = item.href.split('?');
                     const isActive =
-                      safePathname === itemPath || (itemPath !== '/dashboard' && safePathname.startsWith(itemPath));
+                      safePathname === itemPath || NAV_PARENTS[safePathname] === itemPath || (itemPath !== '/dashboard' && safePathname.startsWith(itemPath));
 
                     return (
                       <Link

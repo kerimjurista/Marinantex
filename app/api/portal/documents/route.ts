@@ -1,124 +1,99 @@
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import { findPortalCase, requirePortalClientAccess } from '@/lib/portal/access';
+import { PORTAL_MAX_FILE } from '@/lib/portal/document-visibility';
+import { localDocuments } from '@/lib/dashboard/appwrite-documents';
+import { logDashboardAudit } from '@/lib/dashboard/audit';
+import { BAD_UDF, isUdf, matchesType, UDF_TYPE } from '@/lib/dashboard/document-check.server';
+import { checkReservation, externalPath, fileTypes } from '@/lib/dashboard/document-storage';
 import { createAdminClient } from '@/utils/supabase/admin';
-import { HIDDEN_FROM_CLIENT } from '@/lib/portal/document-visibility';
-import { extractRequestIp, writePortalAuditEvent } from '@/lib/portal/audit';
-import { listPortalAccessibleCases, requirePortalClientAccess } from '@/lib/portal/access';
-import { isSupabaseMissingTableError } from '@/lib/portal/supabase-error';
 
-const querySchema = z.object({
-  caseId: z.string().uuid().optional(),
-  type: z.string().trim().max(120).optional(),
-  from: z.string().datetime().optional(),
-  to: z.string().datetime().optional(),
-  limit: z.coerce.number().int().min(1).max(500).default(200),
-});
+const fail = (error: string, status = 400) => Response.json({ error }, { status });
 
-type DocumentRow = {
-  id: string;
-  case_id: string;
-  public_ref_code: string;
-  file_name: string;
-  mime_type: string;
-  file_size: number;
-  created_at: string;
-  metadata: Record<string, unknown> | null;
-};
+/** Müvekkilin büroya gönderdiği belge; dosyanın Belgeler bölümüne düşer. */
+export async function POST(request: Request) {
+  const access = await requirePortalClientAccess();
+  if (!access.ok) return fail(access.message, access.status);
+  const { context } = access;
 
-export async function GET(request: Request) {
-  const access = await requirePortalClientAccess({ requireTwoFactor: true });
-  if (!access.ok) {
-    return Response.json({ error: access.message }, { status: access.status });
-  }
+  const form = await request.formData().catch(() => null);
+  const file = form?.get('file');
+  const caseId = z.string().uuid().safeParse(form?.get('caseId'));
+  if (!(file instanceof File) || !caseId.success) return fail('Yüklenecek belge bulunamadı.');
+  if (!(await findPortalCase(context, caseId.data))) return fail('Bu dosyaya belge gönderemezsiniz.', 403);
 
-  const parsed = querySchema.safeParse({
-    caseId: new URL(request.url).searchParams.get('caseId') ?? undefined,
-    type: new URL(request.url).searchParams.get('type') ?? undefined,
-    from: new URL(request.url).searchParams.get('from') ?? undefined,
-    to: new URL(request.url).searchParams.get('to') ?? undefined,
-    limit: new URL(request.url).searchParams.get('limit') ?? undefined,
-  });
-
-  if (!parsed.success) {
-    return Response.json({ error: 'Geçersiz belge filtresi.' }, { status: 400 });
-  }
-
-  const context = access.context;
-  let accessibleCases;
-  try {
-    accessibleCases = await listPortalAccessibleCases({
-      bureauId: context.bureauId,
-      clientId: context.clientId,
-      profileUserId: context.userId,
-    });
-  } catch {
-    return Response.json({ error: 'Dosya kapsamı doğrulanamadı.' }, { status: 500 });
-  }
-
-  const caseIds = accessibleCases.map((item) => item.id);
-  if (caseIds.length === 0) {
-    return Response.json({ items: [] });
-  }
-
-  if (parsed.data.caseId && !caseIds.includes(parsed.data.caseId)) {
-    return Response.json({ error: 'Bu dosyadaki belgelere erişim yetkiniz yok.' }, { status: 403 });
-  }
+  const fileName = file.name.normalize('NFC').replace(/[\u0000-\u001f/\\]/g, ' ').trim().slice(0, 260);
+  const extension = fileName.includes('.') ? fileName.split('.').pop()!.toLowerCase() : '';
+  const mimeType = extension === 'udf' ? UDF_TYPE : fileTypes.get(extension);
+  if (!mimeType) return fail('PDF, DOCX, UDF, XLSX, JPG veya PNG gönderin.');
+  if (!file.size || file.size > PORTAL_MAX_FILE) return fail('Belge boş olamaz ve en fazla 4 MB olabilir.', 413);
+  if (!(await matchesType(file, mimeType))) return fail('Belgenin içeriği uzantısıyla uyuşmuyor.');
+  if (extension === 'udf' && !(await isUdf(file))) return fail(BAD_UDF);
 
   const admin = createAdminClient();
-  let query = admin
-    .from('case_documents')
-    .select('id, case_id, public_ref_code, file_name, mime_type, file_size, created_at, metadata')
-    .in('case_id', parsed.data.caseId ? [parsed.data.caseId] : caseIds)
-    .is('deleted_at', null)
-    .not('metadata', 'cs', HIDDEN_FROM_CLIENT)
-    .order('created_at', { ascending: false })
-    .limit(parsed.data.limit);
-
-  if (parsed.data.type) {
-    query = query.ilike('mime_type', `%${parsed.data.type}%`);
-  }
-  if (parsed.data.from) {
-    query = query.gte('created_at', parsed.data.from);
-  }
-  if (parsed.data.to) {
-    query = query.lte('created_at', parsed.data.to);
+  const id = randomUUID();
+  const metadata = { office: context.bureauId, extension, clientVisible: true, fromClient: true };
+  let store: ReturnType<typeof localDocuments>;
+  try {
+    store = localDocuments();
+    await store?.ready();
+  } catch {
+    return fail('Belge alanı şu anda kullanılamıyor. Biraz sonra tekrar deneyin.', 503);
   }
 
-  const result = await query;
-  if (result.error && !isSupabaseMissingTableError(result.error)) {
-    return Response.json({ error: 'Belge listesi alınamadı.' }, { status: 500 });
-  }
-
-  const caseTitleById = new Map(accessibleCases.map((item) => [item.id, item.title]));
-  const rows = isSupabaseMissingTableError(result.error) ? [] : ((result.data ?? []) as DocumentRow[]);
-
-  await writePortalAuditEvent({
-    tenantId: context.bureauId,
-    actorUserId: context.userId,
-    eventType: 'portal_documents_viewed',
-    objectType: 'document_collection',
-    objectId: parsed.data.caseId ?? null,
-    ipAddress: extractRequestIp(request),
-    userAgent: request.headers.get('user-agent'),
-    result: 'success',
-    metadata: {
-      itemCount: rows.length,
-      caseFilter: parsed.data.caseId ?? null,
-      typeFilter: parsed.data.type ?? null,
-    },
-  }).catch(() => undefined);
-
-  return Response.json({
-    items: rows.map((item) => ({
-      id: item.id,
-      caseId: item.case_id,
-      caseTitle: caseTitleById.get(item.case_id) ?? 'Dosya',
-      publicRefCode: item.public_ref_code,
-      fileName: item.file_name,
-      mimeType: item.mime_type,
-      fileSize: item.file_size,
-      createdAt: item.created_at,
-      metadata: item.metadata ?? {},
-      signedUrlPath: `/api/portal/cases/${item.case_id}/documents/${item.id}/signed-url`,
-    })),
+  // Kayıt, belge depoya tam yazılana kadar silinmiş sayılır; hiçbir ekranda görünmez.
+  const reserved = await admin.from('case_documents').insert({
+    id,
+    case_id: caseId.data,
+    file_name: fileName,
+    mime_type: mimeType,
+    file_size: file.size,
+    uploaded_by: context.userId,
+    storage_path: store ? externalPath(caseId.data, id) : null,
+    content_base64: store ? null : Buffer.from(await file.arrayBuffer()).toString('base64'),
+    deleted_at: new Date().toISOString(),
+    metadata: { ...metadata, pending: true },
   });
+  if (reserved.error) return fail('Belge kaydedilemedi. Tekrar deneyin.', 503);
+
+  if (store) {
+    try {
+      const quota = await checkReservation(admin, context.userId, context.bureauId, true);
+      if (quota) {
+        await admin.from('case_documents').update({ storage_path: null }).eq('id', id);
+        return fail('Belge alanınız doldu. Büronuzla iletişime geçin.', 413);
+      }
+      await store.write(id, file.size, 0, file);
+      await store.verify(id, file.size);
+    } catch {
+      return fail('Belge yüklenemedi. Tekrar deneyin.', 503);
+    }
+  }
+
+  const saved = await admin
+    .from('case_documents')
+    .update({ deleted_at: null, metadata: { ...metadata, pending: false } })
+    .eq('id', id)
+    .select('id')
+    .maybeSingle();
+  if (saved.error || !saved.data) return fail('Belge kaydedilemedi. Tekrar deneyin.', 503);
+
+  await Promise.all([
+    admin.from('case_timeline_events').insert({
+      case_id: caseId.data,
+      event_type: 'document_upload',
+      title: 'Müvekkil belge gönderdi',
+      description: fileName,
+      metadata: { documentId: id, fromClient: true, mimeType, fileSize: file.size },
+      created_by: context.userId,
+    }),
+    logDashboardAudit(admin, {
+      actorUserId: context.userId,
+      action: 'portal_document_uploaded',
+      entityType: 'case_document',
+      entityId: id,
+      metadata: { caseId: caseId.data },
+    }),
+  ]);
+  return Response.json({ id });
 }

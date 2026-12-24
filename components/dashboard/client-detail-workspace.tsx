@@ -3,6 +3,8 @@
 import { displayPortalText } from '@/lib/portal/display-text';
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { MoveToTrash } from '@/components/dashboard/move-to-trash';
 import type { Route } from 'next';
 import { useQuery } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -11,7 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useFieldErrors } from '@/components/ui/field-errors';
 import { Badge } from '@/components/ui/badge';
-import { formatDateTR } from '@/lib/date';
+import { formatDateTimeTR, formatDateTR } from '@/lib/date';
 
 type ClientDetail = {
   id: string;
@@ -40,6 +42,7 @@ type ClientMessage = {
   publicRefCode: string;
   body: string;
   caseId: string | null;
+  fromClient: boolean;
   status: 'pending' | 'sent' | 'failed';
   createdAt: string;
   deliveries: Array<{
@@ -63,9 +66,11 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
   const [sendEmailAlso, setSendEmailAlso] = useState(true);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [isSending, setIsSending] = useState(false);
+  const [trashMessage, setTrashMessage] = useState('');
+  const router = useRouter();
 
   const { data, isLoading, isError, error, refetch } = useQuery<
-    { client: ClientDetail; linkedCases: LinkedCase[] },
+    { client: ClientDetail; linkedCases: LinkedCase[]; canDelete: boolean; emailAvailable: boolean },
     Error
   >({
     queryKey: ['dashboard', 'client-detail', clientId],
@@ -74,6 +79,8 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
       const payload = (await response.json()) as {
         client?: ClientDetail;
         linkedCases?: LinkedCase[];
+        canDelete?: boolean;
+        emailAvailable?: boolean;
         error?: string;
       };
 
@@ -84,6 +91,8 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
       return {
         client: payload.client,
         linkedCases: payload.linkedCases ?? [],
+        canDelete: payload.canDelete === true,
+        emailAvailable: payload.emailAvailable ?? false,
       };
     },
   });
@@ -110,6 +119,7 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
     },
   });
 
+  const emailAvailable = data?.emailAvailable ?? false;
   const messages = useMemo(() => messagePayload?.messages ?? [], [messagePayload]);
 
   const problems = useFieldErrors();
@@ -126,7 +136,7 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
         body: JSON.stringify({
           body: messageBody.trim(),
           caseId: messageCaseId.trim() || undefined,
-          sendEmailAlso,
+          sendEmailAlso: emailAvailable && sendEmailAlso,
         }),
       });
 
@@ -145,7 +155,7 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
         status === 'failed'
           ? `Mesaj kaydı oluştu ancak teslim başarısız: ${payload.message?.emailError ?? '-'}`
           : status === 'sent'
-            ? 'Mesaj gönderildi.'
+            ? 'Mesaj gönderildi. Müvekkil portalda görür.'
             : 'Mesaj beklemede.',
       );
 
@@ -179,7 +189,16 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
         <>
           <Card>
             <CardHeader>
-              <CardTitle>{data.client.fullName}</CardTitle>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <CardTitle>{data.client.fullName}</CardTitle>
+                {data.canDelete && (
+                  <MoveToTrash
+                    target={{ kind: 'client', id: clientId, name: data.client.fullName }}
+                    onDone={(message, moved) => (moved ? router.push('/dashboard/trash?tur=muvekkiller' as Route) : setTrashMessage(message))}
+                  />
+                )}
+              </div>
+              {trashMessage && <p role="status" className="text-sm font-medium text-slate-900">{trashMessage}</p>}
             </CardHeader>
             <CardContent className="grid gap-3 md:grid-cols-3 text-sm">
               <div>
@@ -272,10 +291,11 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
                   />
                   {problems.message('message')}
                 </div>
-                <label className="flex items-center gap-2 text-sm text-slate-700">
+                <p className="text-xs text-slate-600">Müvekkil mesajı portalın Mesajlar sayfasında görür ve oradan yanıtlar.</p>
+                {emailAvailable ? <label className="flex items-center gap-2 text-sm text-slate-700">
                   <input type="checkbox" checked={sendEmailAlso} onChange={(event) => setSendEmailAlso(event.target.checked)} />
                   E-posta olarak da gönder
-                </label>
+                </label> : null}
                 {actionMessage ? <p role="status" className="text-xs text-slate-600">{actionMessage}</p> : null}
                 <div className="flex justify-end">
                   <Button type="button" disabled={isSending} onClick={sendMessage}>
@@ -310,12 +330,16 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
                   {messages.map((message) => (
                     <li key={message.id} className="rounded-md border border-slate-200 bg-slate-50 p-3">
                       <div className="mb-1 flex flex-wrap items-center gap-2">
-                        <Badge variant={message.status === 'sent' ? 'blue' : message.status === 'failed' ? 'orange' : 'muted'}>
-                          {message.status === 'sent' ? 'gönderildi' : message.status === 'failed' ? 'başarısız' : 'beklemede'}
-                        </Badge>
+                        {message.fromClient ? (
+                          <Badge variant="success">Müvekkil yazdı</Badge>
+                        ) : (
+                          <Badge variant={message.status === 'sent' ? 'blue' : message.status === 'failed' ? 'orange' : 'muted'}>
+                            {message.status === 'sent' ? 'gönderildi' : message.status === 'failed' ? 'başarısız' : 'beklemede'}
+                          </Badge>
+                        )}
                         <span className="text-xs text-slate-500">{message.publicRefCode}</span>
                         <span className="text-xs text-slate-500" suppressHydrationWarning>
-                          {formatDateTR(message.createdAt)}
+                          {formatDateTimeTR(message.createdAt)}
                         </span>
                         {message.caseId ? (
                           <Link href={`/dashboard/cases/${message.caseId}` as Route} className="text-xs font-medium text-blue-700 hover:underline">
@@ -327,7 +351,7 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
                       <div className="mt-2 flex flex-wrap gap-1 text-[11px] text-slate-600">
                         {message.deliveries.map((delivery) => (
                           <span key={delivery.id} className="rounded-full border border-slate-200 bg-white px-2 py-0.5">
-                            {delivery.channel}: {delivery.status}
+                            {{ in_app: 'Uygulama', email: 'E-posta', whatsapp: 'WhatsApp' }[delivery.channel]}: {{ sent: 'gönderildi', failed: 'başarısız', pending: 'beklemede' }[delivery.status]}
                           </span>
                         ))}
                       </div>

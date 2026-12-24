@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
 import { isAracSihirbaziEnabled } from '@/lib/arac-sihirbazi/flag';
@@ -20,7 +21,10 @@ export default async function AracSihirbaziToolPage({ params }: Props) {
   // Bilinmeyen ya da henüz "yakında" olan araç: 404.
   const tool = getActiveTool((await params).tool);
   if (!tool) notFound();
-  const access = await requireInternalOfficeUser();
-  if (!access.ok) return <p role="alert">{access.message}</p>;
+  // Bürosuz üye ve misafir de kullanır; dosyalar tarayıcıdan çıkmaz.
+  if (!(await headers()).get('x-lexlieu-local')) {
+    const access = await requireInternalOfficeUser();
+    if (!access.ok) return <p role="alert">{access.message}</p>;
+  }
   return <ToolLoaderDynamic slug={tool.slug} />;
 }

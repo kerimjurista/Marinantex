@@ -105,7 +105,7 @@ export async function GET(
 
   const clientCheck = await admin
     .from('clients')
-    .select('id')
+    .select('id, profile_id')
     .eq('id', clientId)
     .is('deleted_at', null)
     .maybeSingle();
@@ -126,6 +126,7 @@ export async function GET(
     return Response.json({ error: 'Mesaj geçmişi alınamadı.' }, { status: 500 });
   }
 
+  const clientProfileId = clientCheck.data.profile_id;
   const messages = messagesResult.data ?? [];
   const messageIds = messages.map((item) => item.id);
 
@@ -167,7 +168,9 @@ export async function GET(
         body: message.body,
         caseId: message.case_id,
         senderUserId: message.sender_user_id,
-        status: derivedStatus,
+        fromClient: message.sender_user_id === clientProfileId,
+        // Portaldan yazılan mesajın teslim kaydı yoktur.
+        status: deliveries.length ? derivedStatus : message.status,
         createdAt: message.created_at,
         updatedAt: message.updated_at,
         deliveries: deliveries.map((item) => ({
@@ -352,7 +355,7 @@ export async function POST(
       case_id: payload.caseId,
       event_type: 'message_sent',
       title: 'Müvekkile mesaj gönderildi',
-      description: payload.body.length > 220 ? `${payload.body.slice(0, 217)}...` : payload.body,
+      description: payload.body,
       metadata: {
         messageId: message.id,
         sendEmailAlso: payload.sendEmailAlso,

@@ -9,7 +9,7 @@ export function casesDatabase(rows: CaseRow[]) {
       let range: [number, number] | null = null;
       const keep = (test: (row: Record<string, unknown>) => boolean) => { found = found.filter((r) => test(r)); return query; };
       const query = {
-        select: () => query, order: () => query, limit: () => query, is: () => query,
+        select: () => query, order: () => query, limit: () => query, is: () => query, not: () => query,
         or: () => keep((r) => !(r.tags as string[] | null)?.includes('__lex_trash__')),
         contains: (key: string, values: string[]) => keep((r) => values.every((v) => (r[key] as string[] | null)?.includes(v))),
         eq: (key: string, value: unknown) => keep((r) => r[key] === value),
