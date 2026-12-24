@@ -52,6 +52,7 @@ import {
   Save,
   Scissors,
   Scale,
+  ScanSearch,
   Search,
   Sigma,
   SeparatorHorizontal,
@@ -93,6 +94,9 @@ import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { SaveUdfToCase } from '@/components/tools/save-udf-to-case';
 import { AccountDraftSync, fetchDraft, listDrafts, type DraftIdentity, type DraftSyncEvent, type StoredDraft } from '@/components/tools/udf/account-drafts';
+import { AiSignsCard } from '@/components/tools/udf/ai-signs-card';
+import { FixesCard } from '@/components/tools/udf/fixes-card';
+import { IssueCount } from '@/components/tools/udf/issue-count';
 import { AiCard } from '@/components/tools/udf/ai-card';
 import { BatchPdfDialog } from '@/components/tools/udf/batch-pdf-dialog';
 import { syncLibrary } from '@/components/tools/udf/account-library';
@@ -134,7 +138,7 @@ import { answerToDocument, openWithDocument, takeDocument } from '@/lib/udf/docu
 import { dictionaryLink } from '@/lib/udf/links';
 import { readOldDocuments, removeOldDocument } from '@/lib/udf/old-editor-documents';
 import { ProofingClient } from '@/lib/udf/proofing/client';
-import { ownWord, readOwnWords, readProofingOn, saveOwnWords, saveProofingOn, skipIssue } from '@/lib/udf/proofing/preferences';
+import { ownWord, readOwnWords, readProofingOn, readStyleOn, saveOwnWords, saveProofingOn, saveStyleOn, skipIssue } from '@/lib/udf/proofing/preferences';
 import type { IssueKind } from '@/lib/udf/proofing/types';
 import { markdownToHtml, toMarkdown } from '@/lib/udf/markdown';
 import type { Tool as SearchTool } from '@/lib/udf/tool-search';
@@ -221,10 +225,15 @@ ${[['t', 'top'], ['r', 'right'], ['b', 'bottom'], ['l', 'left']].map(([edge, sid
 .ProseMirror .doc-issue { text-decoration: underline wavy #dc2626 1px; text-decoration-skip-ink: none; text-underline-offset: 3px; cursor: pointer; }
 /* Boşluk ve noktalama dar olduğu için dalga görünmez, düz çizgi çekilir. */
 .ProseMirror .doc-issue[data-issue="punctuation"] { text-decoration: none; box-shadow: 0 2px 0 #dc2626; background: rgb(220 38 38 / 0.10); }
+/* Hata değil öneri: mavi noktalı çizgi. */
+.ProseMirror .doc-issue[data-issue="style"] { text-decoration: underline dotted #2563eb 2px; }
+.ProseMirror .text-highlight { background: #fde68a; }
 [data-simple-page] .ProseMirror a { color: #1d4ed8; text-decoration: underline; }
 .ProseMirror p.is-editor-empty::before { content: attr(data-placeholder); float: left; height: 0; color: #64748b; pointer-events: none; }
 /* "Hata bildir" düğmesi durum çubuğunun boş bırakılan sağ ucunda durur. */
-body:has([data-document-status]) .issue-open { bottom: 3px; }`;
+body:has([data-document-status]) .issue-open { bottom: 3px; }
+/* Sağ alttaki kart açıkken asistan balonu düğmelerin üstüne binmesin. */
+body:has([role="dialog"].bottom-10.right-4) .lex-bubble { visibility: hidden; }`;
 /** Sesle yazma yapay zekâya bağlanana kadar gizli. */
 const DICTATION_READY: boolean = false;
 /** Editörün gömüldüğü yerde tablo çizgisi ve liste numarası kendiliğinden görünmez. */
@@ -324,6 +333,10 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
   const [suggestions, setSuggestions] = useState<{ key: number; active: string | null } | null>(null);
   const closeSuggestions = useCallback(() => setSuggestions(null), []);
   const [spelling, setSpelling] = useState(() => typeof window === 'undefined' || readProofingOn(window.localStorage));
+  const [style, setStyle] = useState(() => typeof window === 'undefined' || readStyleOn(window.localStorage));
+  /** Sağ alttaki denetim kartı. */
+  const [check, setCheck] = useState<{ key: number; name: 'fixes' | 'aiSigns'; all: boolean } | null>(null);
+  const closeCheck = useCallback(() => setCheck(null), []);
   const spellingRef = useRef(spelling);
   spellingRef.current = spelling;
   const [proofing] = useState(() => new ProofingClient());
@@ -382,6 +395,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     setStatus('');
     setPreviousLetterhead(null);
     setAssistant(null);
+    setCheck(null);
     setContextMenu(null);
     exhibitRows.current = [];
     draftId.current = next.id ?? crypto.randomUUID();
@@ -407,6 +421,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     setSuggestions(null);
     setContextMenu(null);
     setIssue(null);
+    setCheck(null);
     setDictation(false);
     setHome(true);
   }, []);
@@ -862,6 +877,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     setComments(null);
     setSuggestions(null);
     setDictation(false);
+    setCheck(null);
     setAssistant((open) => ({ key: (open?.key ?? 0) + 1, start }));
   }
   /** `active` verilirse o yorum, verilmezse yeni yorum yazma yeri öne çıkar. */
@@ -869,12 +885,14 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     setAssistant(null);
     setDictation(false);
     setSuggestions(null);
+    setCheck(null);
     setComments((open) => ({ key: (open?.key ?? 0) + 1, writing, active }));
   }
 
   function toggleDictation() {
     if (!dictation) {
       setAssistant(null);
+      setCheck(null);
       setComments(null);
     }
     setDictation(!dictation);
@@ -895,7 +913,21 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     setAssistant(null);
     setDictation(false);
     setComments(null);
+    setCheck(null);
     setSuggestions((open) => ({ key: (open?.key ?? 0) + 1, active }));
+  }
+  function openCheck(name: 'fixes' | 'aiSigns', all = false) {
+    if (!editorRef.current || (name === 'fixes' && !editorRef.current.isEditable)) return;
+    if (name === 'aiSigns' && editorRef.current.state.selection.empty) {
+      announce('Önce yapay zekâ izi aranacak metni seçin');
+      return;
+    }
+    setIssue(null);
+    setAssistant(null);
+    setDictation(false);
+    setComments(null);
+    setSuggestions(null);
+    setCheck((open) => ({ key: (open?.key ?? 0) + 1, name, all }));
   }
 
   /** Paylaşılan ve yazdırılan dosyada önerilerin kabul edilmiş sayıldığı söylenir. */
@@ -971,11 +1003,13 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
 
   const nextIssueRef = useRef(nextIssue);
   nextIssueRef.current = nextIssue;
+  const openFixesRef = useRef(() => openCheck('fixes'));
+  openFixesRef.current = () => openCheck('fixes');
   useEffect(() => {
     const onKey = (event: globalThis.KeyboardEvent) => {
       if (event.key !== 'F7' || event.ctrlKey || event.metaKey || event.altKey || homeRef.current || window.document.querySelector('dialog[open]')) return;
       event.preventDefault();
-      if (editorRef.current?.isEditable) nextIssueRef.current();
+      if (editorRef.current?.isEditable) (event.shiftKey ? openFixesRef : nextIssueRef).current();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -1069,14 +1103,21 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     announce(spelling ? 'Yazım denetimi kapatıldı' : 'Yazım denetimi açıldı');
   }
 
+  function toggleStyle() {
+    setIssue(null);
+    setStyle(!style);
+    saveStyleOn(window.localStorage, !style);
+    announce(style ? 'Üslup önerileri kapatıldı' : 'Üslup önerileri açıldı');
+  }
+
   useEffect(() => setOwnWords(readOwnWords(window.localStorage, owner)), [owner]);
   const refreshProofing = useCallback(() => {
     if (!readyEditor || readyEditor.isDestroyed) return;
     const on = spelling && !reading && !document?.signedOriginal;
     // Sözlük açılamazsa tarayıcının kendi denetimi devreye girer.
     readyEditor.view.dom.setAttribute('spellcheck', String(on && proofing.failed));
-    setProofing(readyEditor, on && !proofing.failed ? proofing : null, (text, kind) => skipIssue(text, kind as IssueKind, ownWords, ignoredIssues.current));
-  }, [document, ownWords, proofing, readyEditor, reading, spelling]);
+    setProofing(readyEditor, on && !proofing.failed ? proofing : null, (text, kind) => (kind === 'style' && !style) || skipIssue(text, kind as IssueKind, ownWords, ignoredIssues.current));
+  }, [document, ownWords, proofing, readyEditor, reading, spelling, style]);
   useEffect(() => {
     proofing.onFail = refreshProofing;
     refreshProofing();
@@ -1110,7 +1151,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
       return;
     }
     const found = selectNextIssue(editor);
-    if (!found) announce(proofing.busy ? 'Belge denetleniyor, biraz sonra yeniden deneyin' : 'Yazım ve noktalama hatası bulunmadı');
+    if (!found) announce(proofing.busy ? 'Belge denetleniyor, biraz sonra yeniden deneyin' : 'Yazım hatası veya öneri bulunmadı');
     // Kaydırma bitince yeri doğru okunsun.
     setIssue(null);
     if (found) window.requestAnimationFrame(() => setIssue(found));
@@ -1170,11 +1211,13 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
         label: 'Yazım önerileri',
         icon: SpellCheck,
         items: [
-          { label: 'Sonraki yazım hatası', icon: SpellCheck, shortcut: 'F7', disabled: readOnly, onSelect: nextIssue },
+          { label: 'Sonraki yazım hatası veya öneri', icon: SpellCheck, shortcut: 'F7', disabled: readOnly, onSelect: nextIssue },
+          { label: selected ? 'Seçili metni düzelt (yapay zekâsız)' : 'Bu paragrafı düzelt (yapay zekâsız)', icon: SpellCheck, shortcut: 'Shift+F7', disabled: readOnly, onSelect: () => openCheck('fixes') },
           { label: selected ? 'Seçili metnin yazımını AI ile düzelt' : 'Bu paragrafın yazımını AI ile düzelt', icon: WandSparkles, disabled: readOnly, onSelect: () => openAssistant('fix') },
         ],
       },
       { label: 'Yazım denetimi', ...(spelling ? { checked: true } : { icon: SpellCheck }), disabled: readOnly, onSelect: toggleSpelling },
+      { label: 'Seçili metinde yapay zekâ izi ara', icon: ScanSearch, disabled: !selected, onSelect: () => openCheck('aiSigns') },
       'divider',
       { label: 'Paragraf ayarları...', icon: Pilcrow, disabled: readOnly, onSelect: () => setTool('paragraph') },
       {
@@ -1458,11 +1501,14 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
           'divider',
           DICTATION_READY && { label: 'Sesle yaz', icon: Mic, disabled: readOnly, onSelect: toggleDictation },
           { label: 'Yazım denetimi', ...(spelling ? { checked: true } : { icon: SpellCheck }), disabled: signed, onSelect: toggleSpelling },
-          { label: 'Sonraki yazım hatası', icon: SpellCheck, shortcut: 'F7', disabled: readOnly, onSelect: nextIssue },
+          { label: 'Üslup önerileri', ...(style ? { checked: true } : { icon: Type }), disabled: signed || !spelling, onSelect: toggleStyle },
+          { label: 'Metni düzelt (yapay zekâsız)', icon: SpellCheck, shortcut: 'Shift+F7', disabled: readOnly, onSelect: () => openCheck('fixes') },
+          { label: 'Sonraki yazım hatası veya öneri', icon: SpellCheck, shortcut: 'F7', disabled: readOnly, onSelect: nextIssue },
           ownWords.length > 0 && { label: `Sözlüğümü boşalt (${ownWords.length} söz)`, icon: BookOpenText, onSelect: () => setTool('clearWords') },
           'divider',
           { label: 'Araç ara', icon: Search, shortcut: MOD === '⌘' ? '⌥/' : 'Alt+/', onSelect: () => setTool('search') },
           { label: 'Kontrol et', icon: ListChecks, disabled: locked, onSelect: review },
+          { label: 'Seçili metinde yapay zekâ izi ara', icon: ScanSearch, disabled: locked, onSelect: () => openCheck('aiSigns') },
           { label: 'Bilgi gizle', icon: EyeOff, disabled: locked, onSelect: () => setTool('mask') },
           { label: 'Karşılaştır', icon: GitCompare, disabled: locked, onSelect: () => setTool('compare') },
           'divider',
@@ -1473,7 +1519,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
             onSelect: () =>
               setNotices([
                 'UDF, Word ve tarama açma, PDF’e çevirme cihazınızda yapılır. PDF okuma kopyasıdır, imzalı evrakın yerini tutmaz.',
-                'Yazım ve noktalama denetimi tarayıcınızda yapılır, metin hiçbir yere gönderilmez. Sözlük: Turkspell (TDK Yazım Kılavuzu 2026).',
+                'Yazım denetimi, üslup önerileri ve yapay zekâ izi araması tarayıcınızda yapılır, metin hiçbir yere gönderilmez. Sözlük: Turkspell (TDK Yazım Kılavuzu 2026).',
                 'Ekrandaki sayfa araları yaklaşıktır. UYAP Editör yazı tipine göre birkaç satır farklı bölebilir.',
                 ...(accountOn ? ['Düzenlediğiniz belgelerin taslağı hesabınızda saklanır, “Taslaklarım”dan silebilirsiniz.'] : []),
               ]),
@@ -1693,7 +1739,21 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
               headerHidden,
               toggleHeader: () => setHeaderHidden(!headerHidden),
             }}
+            statusActions={!signed && !reading && spelling && readyEditor && !readyEditor.isDestroyed ? <IssueCount editor={readyEditor} onOpen={() => openCheck('fixes', true)} /> : null}
             selectionActions={
+              <>
+              {!signed && !reading && (
+                <button
+                  type="button"
+                  title="Metni düzelt, yapay zekâ kullanılmaz (Shift+F7)"
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2 text-xs font-medium text-slate-800 hover:bg-slate-100"
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => openCheck('fixes')}
+                >
+                  <SpellCheck className="h-4 w-4" aria-hidden />
+                  Düzelt
+                </button>
+              )}
               <button
                 type="button"
                 title={`Noblerai ile düzelt (${MOD}J)`}
@@ -1704,6 +1764,17 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
                 <PenTool className="h-4 w-4" aria-hidden />
                 Noblerai
               </button>
+              <button
+                type="button"
+                title="Seçili metinde yapay zekâ izi ara; metin yapay zekâya gönderilmez"
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2 text-xs font-medium text-slate-800 hover:bg-slate-100"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => openCheck('aiSigns')}
+              >
+                <ScanSearch className="h-4 w-4" aria-hidden />
+                AI izi
+              </button>
+              </>
             }
             pageSource={(document.content as { udfSource?: UdfSource }).udfSource}
             renderSimpleHeader={(tools) => {
@@ -1909,10 +1980,27 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
           onIgnore={() => ignoreIssue(issue)}
           onAddWord={() => addOwnWord(issue)}
           onNext={nextIssue}
-          onTurnOff={toggleSpelling}
+          onAll={() => openCheck('fixes')}
+          onTurnOff={issue.kind === 'style' ? toggleStyle : toggleSpelling}
           close={closeIssue}
         />
       )}
+      {check?.name === 'fixes' && editorRef.current && !home && !reading && (
+        <FixesCard
+          key={check.key}
+          editor={editorRef.current}
+          startAll={check.all}
+          on={spelling && !proofing.failed}
+          turnOn={() => !spelling && toggleSpelling()}
+          askAi={() => openAssistant()}
+          close={closeCheck}
+          onDone={(message) => {
+            setCheck(null);
+            announce(message);
+          }}
+        />
+      )}
+      {check?.name === 'aiSigns' && editorRef.current && !home && <AiSignsCard key={check.key} editor={editorRef.current} close={closeCheck} />}
       {tool === 'clearWords' && (
         <ConfirmDialog
           title="Sözlüğümü boşalt"

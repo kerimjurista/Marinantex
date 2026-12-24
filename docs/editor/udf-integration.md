@@ -102,6 +102,13 @@ The existing toolbar and export/menu behavior remain in place. New actions are a
 - A paragraph where most words are unknown counts as another language and is not marked. Capitalised unknown words count as names when Hunspell has no close suggestion.
 - The switch (`lexlieu:udf-yazim-denetimi`) and own words (`lexlieu:udf-sozluk:<owner>`) stay in the browser. When the engine cannot load, the browser's own spell check is used.
 
+### Style suggestions, "Metni düzelt" and AI signs
+
+- `lib/udf/proofing/style.ts` holds rules only, no AI: formal words, repeated meaning ("geri iade"), and Turkish suffix changes ("yapmış olduğu" to "yaptığı"). They run in the same worker with the kind `style` (blue dotted line). Text in quotation marks is skipped. The switch is `lexlieu:udf-uslup-onerileri`.
+- `fixes-card.tsx` shows all changes of the paragraph, selection or document. `applyFixes` writes them in one transaction, so one undo takes all back and suggesting mode keeps them as suggestions.
+- `lib/udf/ai-signs.ts` looks for signs listed in Wikipedia's "Signs of AI writing", adapted to Turkish. It runs only when the user starts it on selected text, and calls no AI. The level comes from the densest part of about 150 words. It never gives a percentage or a verdict: plain, formal AI text leaves no signs. When adding a phrase, check that laws and court decisions still give `none`.
+- Favourite laws and articles are `lawFavorites` in the personalization settings (`6098` or `6098:Madde 344`), so no table was added. They show only in the editor's law window (toolbar "Kanun"), on top of the list, not on the entry screen.
+
 ### Word-like tools
 
 - `apps/web/lib/editor/word-tools.ts`: paragraph format, format painter, clear formatting, ready-made text types, outline and counts. `text-case.ts` changes case with Turkish rules and never changes the text length, because marks are placed by position.

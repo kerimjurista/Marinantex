@@ -187,3 +187,58 @@ export function fixIssue(editor: Editor, { from, to, text }: FoundIssue, replace
   view.focus();
   return true;
 }
+
+/** Denetlenen paragraf; `start` ve `end` hatanın paragraf metnindeki yeridir. */
+export interface ProofBlock {
+  from: number;
+  to: number;
+  text: string;
+  issues: Array<FoundIssue & { start: number; end: number }>;
+  /** Sonucu henüz gelmedi. */
+  waiting: boolean;
+}
+
+/** Seçilen, seçim yoksa imlecin bulunduğu paragraflar; `all` ise bütün belge. */
+export function listProofBlocks(state: EditorState, all: boolean): ProofBlock[] {
+  const { source = null, skip = () => false } = proofKey.getState(state) ?? {};
+  const { ranges } = state.selection;
+  return readBlocks(state.doc).flatMap((block) => {
+    const from = place(block, 0, false);
+    const to = place(block, block.text.length, true);
+    if (!block.text.trim() || !(all || ranges.some(({ $from, $to }) => $from.pos <= to && $to.pos >= from))) return [];
+    const found = source?.result(block.text);
+    const issues = (found ?? []).flatMap((issue) => {
+      const text = block.text.slice(issue.from, issue.to);
+      return skip(text, issue.kind) ? [] : [{ ...issue, text, start: issue.from, end: issue.to, from: place(block, issue.from, false), to: place(block, issue.to, true) }];
+    });
+    return [{ from, to, text: block.text, issues, waiting: Boolean(source) && !found }];
+  });
+}
+
+/** Düzeltmelerin hepsini tek adımda, biçimi koruyarak işler; Ctrl+Z hepsini birden geri alır. */
+export function applyFixes(editor: Editor, fixes: Array<Pick<FoundIssue, "from" | "to"> & { replacement: string }>): boolean {
+  if (!editor.isEditable || !fixes.length) return false;
+  const { tr } = editor.state;
+  for (const { from, to, replacement } of [...fixes].sort((a, b) => b.from - a.from)) tr.insertText(replacement, from, to);
+  tr.setSelection(TextSelection.near(tr.doc.resolve(tr.mapping.map(Math.max(...fixes.map(({ to }) => to))))));
+  editor.view.dispatch(tr);
+  return true;
+}
+
+export interface TextBlock {
+  text: string;
+  place: (offset: number, end: boolean) => number;
+}
+
+/** Verilen aralıktaki metin ve belgedeki yerleri; yarım seçilen paragrafın yalnız seçili bölümü alınır. */
+export function listTextBlocks(state: EditorState, range: { from: number; to: number }): TextBlock[] {
+  return readBlocks(state.doc).flatMap((block) => {
+    const offsets = Array.from({ length: block.text.length }, (_, offset) => offset).filter((offset) => {
+      const at = place(block, offset, false);
+      return at >= range.from && at < range.to;
+    });
+    const start = offsets[0];
+    if (start === undefined) return [];
+    return [{ text: block.text.slice(start, offsets[offsets.length - 1]! + 1), place: (offset: number, end: boolean) => place(block, start + offset, end) }];
+  });
+}

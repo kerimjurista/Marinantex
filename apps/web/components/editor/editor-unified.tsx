@@ -353,6 +353,8 @@ export interface EditorUnifiedProps {
   toolbarActions?: ToolbarActions;
   /** Metin seçilince çıkan küçük kutunun başındaki ek düğmeler. */
   selectionActions?: ReactNode;
+  /** Sade görünümde durum çubuğundaki ek düğmeler. */
+  statusActions?: ReactNode;
   /** Sade görünümde araç çubuğu ile sayfa arasındaki uyarılar. */
   notices?: ReactNode;
 }
@@ -1639,6 +1641,7 @@ export default function EditorUnified({
   onParagraphSettings,
   toolbarActions,
   selectionActions,
+  statusActions,
   notices,
 }: EditorUnifiedProps) {
   const initialPageMeta = extractPageMetaFromContent(initialContent);
@@ -7631,6 +7634,7 @@ export default function EditorUnified({
           outline={showOutline}
           onCloseOutline={() => setShowOutline(false)}
           readOnly={editorReadOnly}
+          statusActions={statusActions}
           onEmptyClick={() => {
             if (editorReadOnly || !editor) return;
             // Belge tablo veya görselle bitiyorsa altına yazacak satır açılır.

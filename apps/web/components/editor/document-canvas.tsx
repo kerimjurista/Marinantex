@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { EditorContent, type Editor } from "@tiptap/react";
 import { Minus, Plus } from "lucide-react";
 import { renderUyapCompatibleHtml } from "../../lib/editor/clipboard";
@@ -163,6 +163,7 @@ export function DocumentCanvas({
   readOnly,
   onCloseOutline,
   onEmptyClick,
+  statusActions,
 }: {
   editor: Editor | null;
   page: DocPage;
@@ -177,6 +178,8 @@ export function DocumentCanvas({
   onCloseOutline: () => void;
   /** Metnin altındaki boşluğa tıklandı. */
   onEmptyClick: () => void;
+  /** Durum çubuğunda sözcük sayısının yanındaki düğmeler. */
+  statusActions?: ReactNode;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const flowRef = useRef<HTMLDivElement>(null);
@@ -415,6 +418,7 @@ export function DocumentCanvas({
           </span>
         ) : null}
         {editor ? <WordCount editor={editor} pages={paged ? pages : null} /> : null}
+        {statusActions}
         {paged ? (
           <div className="ml-auto flex items-center gap-1">
             <button type="button" aria-label="Uzaklaştır" title="Uzaklaştır" className={zoomButton} onClick={() => stepZoom(-1)}>

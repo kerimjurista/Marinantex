@@ -1,7 +1,8 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { LAWS, articleBlocks, articleIndex, articleText, citeArticle, findLaws, loadLaw, type LawArticle } from '@/lib/udf/laws';
+import { DEFAULT_PERSONALIZATION, MAX_LAW_FAVORITES, personalizationPatch, readPersonalization } from '@/lib/personalization/settings';
+import { LAWS, articleBlocks, articleIndex, articleText, citeArticle, favoriteKey, findLaws, loadLaw, readFavorites, type LawArticle } from '@/lib/udf/laws';
 
 const folder = path.join(process.cwd(), 'public/mevzuat');
 const law = (no: string) => LAWS.find((item) => item.no === no)!;
@@ -75,5 +76,22 @@ describe('Kanunlar bölümü', () => {
     const constitution = await loadLaw('2709');
     expect(citeArticle(law('2709'), constitution[articleIndex(constitution, '36')]!)).toBe('Anayasa m. 36');
     expect(constitution[articleIndex(constitution, '35')]!.title).toContain('Mülkiyet hakkı');
+  });
+
+  it('her kanun ve madde favoriye eklenebilir, kayıt kanuna ve maddeye geri çözülür', async () => {
+    for (const item of LAWS) {
+      const keys = [favoriteKey(item), ...(await loadLaw(item.no)).map((article) => favoriteKey(item, article))];
+      for (let start = 0; start < keys.length; start += MAX_LAW_FAVORITES)
+        expect(personalizationPatch.safeParse({ lawFavorites: keys.slice(start, start + MAX_LAW_FAVORITES) }).success, item.short).toBe(true);
+    }
+    expect(readFavorites(['6098:Madde 344', '6100', '6098:Geçici Madde 1', '99999', '99999:Madde 1'])).toEqual({
+      laws: [law('6100')],
+      articles: [{ law: law('6098'), labels: ['Madde 344', 'Geçici Madde 1'] }],
+    });
+  });
+
+  it('eski veya bozuk favori kaydı diğer tercihleri bozmaz', () => {
+    expect(readPersonalization({ about: 'x' }).lawFavorites).toEqual([]);
+    expect(readPersonalization({ about: 'x', lawFavorites: ['<b>'] })).toEqual({ ...DEFAULT_PERSONALIZATION, about: 'x' });
   });
 });

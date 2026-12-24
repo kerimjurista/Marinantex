@@ -2,6 +2,7 @@ import type { BrowserStore } from '../browser-documents';
 import type { IssueKind } from './types';
 
 const ON_KEY = 'lexlieu:udf-yazim-denetimi';
+const STYLE_KEY = 'lexlieu:udf-uslup-onerileri';
 const wordsKey = (owner: string) => `lexlieu:udf-sozluk:${owner}`;
 const WORD_LIMIT = 2000;
 const fold = (text: string) => text.toLocaleLowerCase('tr-TR').replace(/’/g, "'").trim();
@@ -17,6 +18,22 @@ export function readProofingOn(store: BrowserStore): boolean {
 export function saveProofingOn(store: BrowserStore, on: boolean): void {
   try {
     store.setItem(ON_KEY, on ? 'acik' : 'kapali');
+  } catch {
+    // Tercih yalnız bu açılışta geçerli olur.
+  }
+}
+
+export function readStyleOn(store: BrowserStore): boolean {
+  try {
+    return store.getItem(STYLE_KEY) !== 'kapali';
+  } catch {
+    return true;
+  }
+}
+
+export function saveStyleOn(store: BrowserStore, on: boolean): void {
+  try {
+    store.setItem(STYLE_KEY, on ? 'acik' : 'kapali');
   } catch {
     // Tercih yalnız bu açılışta geçerli olur.
   }

@@ -38,7 +38,7 @@ const CONFUSED: Array<[wrong: string, right: string]> = [
 
 const upper = (text: string) => text.toLocaleUpperCase('tr-TR');
 const lower = (text: string) => text.toLocaleLowerCase('tr-TR');
-const sameCase = (found: string, next: string) =>
+export const sameCase = (found: string, next: string) =>
   found === upper(found) ? upper(next) : found[0] === upper(found[0]!) ? upper(next[0]!) + next.slice(1) : next;
 
 export function checkPunctuation(source: string): Issue[] {

@@ -10,6 +10,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { useHydrated } from '@/hooks/use-hydrated';
 import { usePathname } from 'next/navigation';
 import {
   ACCENT_NAMES,
@@ -76,6 +77,9 @@ function createDefaultSettings(): UiAppearanceSettings {
     autoSourcePanel: true,
   };
 }
+
+/** Sunucunun çizdiği hâl: tarayıcıda saklı görünüm ve cihazın teması henüz bilinmez. */
+const SERVER_STATE = { settings: createDefaultSettings(), isClient: false, systemDark: false };
 
 function readStoredSettings(): UiAppearanceSettings {
   const completeDefaultSettings = createDefaultSettings();
@@ -263,5 +267,6 @@ export function ThemeSettingsProvider({ children }: { children: ReactNode }) {
 export function useThemeSettings() {
   const context = useContext(ThemeSettingsContext);
   if (!context) throw new Error('useThemeSettings must be used inside ThemeSettingsProvider');
-  return context;
+  const hydrated = useHydrated();
+  return useMemo(() => (hydrated ? context : { ...context, ...SERVER_STATE }), [hydrated, context]);
 }
