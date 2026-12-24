@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { BusinessCard } from '@/components/personalization/business-card';
 import { PersonalizationPanel } from '@/components/personalization/personalization-panel';
 import { PlanCard } from '@/components/personalization/plan-card';
@@ -21,20 +21,30 @@ type Profile = {
 export default function ProfilePage() {
   const { setName } = usePersonalization();
   const [profile, setProfile] = useState<Profile | null>(null);
+  // Uç iki alanı birlikte yazar; kayıtlar sıraya girer ki biri diğerini eski değere döndürmesin.
+  const latest = useRef<Profile | null>(null);
+  const queue = useRef<Promise<void>>(Promise.resolve());
   const [failed, setFailed] = useState(false);
   const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
 
   useEffect(() => {
     fetch('/api/dashboard/profile', { cache: 'no-store' })
       .then((response) => (response.ok ? response.json() : Promise.reject(new Error())))
-      .then((body: { profile: Profile }) => setProfile(body.profile))
+      .then((body: { profile: Profile }) => {
+        latest.current = body.profile;
+        setProfile(body.profile);
+      })
       .catch(() => setFailed(true));
   }, []);
 
-  async function update(patch: { fullName?: string; username?: string }) {
-    if (!profile) return;
-    const fullName = patch.fullName ?? profile.fullName;
-    const username = patch.username ?? profile.username ?? '';
+  function update(patch: { fullName?: string; username?: string }) {
+    queue.current = queue.current.then(() => send(patch));
+  }
+  async function send(patch: { fullName?: string; username?: string }) {
+    const current = latest.current;
+    if (!current) return;
+    const fullName = patch.fullName ?? current.fullName ?? '';
+    const username = patch.username ?? current.username ?? '';
     if (fullName.length < 2) return setMessage({ text: 'Ad soyad en az 2 karakter olmalı.', error: true });
     if (username && username.length < 3) return setMessage({ text: 'Kullanıcı adı en az 3 karakter olmalı.', error: true });
     setMessage({ text: 'Kaydediliyor…' });
@@ -47,7 +57,8 @@ export default function ProfilePage() {
       const body = (await response.json()) as { profile?: Profile; error?: string };
       if (!response.ok || !body.profile) return setMessage({ text: body.error ?? 'Profil güncellenemedi.', error: true });
       const saved = body.profile;
-      setProfile((current) => current && { ...current, fullName: saved.fullName, username: saved.username });
+      latest.current = { ...current, fullName: saved.fullName, username: saved.username };
+      setProfile(latest.current);
       setName(saved.fullName);
       setMessage({ text: 'Hesabınıza kaydedildi.' });
     } catch {
@@ -62,9 +73,9 @@ export default function ProfilePage() {
         {profile && (
           <>
             <TextField id="full-name" text="Ad soyad" max={120} value={profile.fullName ?? ''} placeholder="Adınız ve soyadınız"
-              commit={(fullName) => void update({ fullName })} />
+              commit={(fullName) => update({ fullName })} />
             <TextField id="username" text="Kullanıcı adı" max={40} value={profile.username ?? ''} placeholder="ornek.kullanici"
-              clean={(value) => value.toLowerCase().replace(/[^a-z0-9._]/g, '')} commit={(username) => void update({ username })} />
+              clean={(value) => value.toLowerCase().replace(/[^a-z0-9._]/g, '')} commit={(username) => update({ username })} />
           </>
         )}
         {failed && <p role="alert" className="text-sm sm:col-span-2">Ad ve kullanıcı adı alınamadı. Sayfayı yenileyin.</p>}
