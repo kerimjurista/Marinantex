@@ -11,6 +11,7 @@ import {
   normalizePetitionInput,
   maskSensitiveText,
 } from '@/lib/petition-wizard/engine';
+import { allowOfficeAi } from '@/lib/ai/office-limit.server';
 import { resolveLegalModelWithFallback } from '@/lib/ai/model-provider';
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
 
@@ -144,6 +145,14 @@ export async function POST(request: Request) {
 
   if (!normalizedInput.use_ai_refinement) {
     return Response.json(deterministicOnlyResult);
+  }
+
+  if (!(await allowOfficeAi(access.userId))) {
+    return Response.json(
+      buildDeterministicPetitionDraft(normalizedInput, {
+        extraWarnings: ['Saatlik yapay zekâ sınırına ulaştınız. Taslak yapay zekâsız hazırlandı.'],
+      }),
+    );
   }
 
   try {

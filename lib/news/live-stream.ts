@@ -129,7 +129,7 @@ const NEWS_SUMMARY_ENFORCE_TIMEOUT_MS = 4500;
 const NEWS_SUMMARY_MODEL_RESOLVE_TIMEOUT_MS = 1200;
 const NEWS_SUMMARY_ITEM_MIN_REMAINING_BUDGET_MS = 320;
 const NEWS_DISABLE_GEMINI_SUMMARY =
-  (process.env.NEWS_DISABLE_GEMINI_SUMMARY ?? 'false').toLowerCase() === 'true';
+  (process.env.NEWS_DISABLE_GEMINI_SUMMARY ?? 'true').toLowerCase() === 'true';
 const NEWS_SUMMARY_QUOTA_COOLDOWN_MS = Math.max(
   60 * 1000,
   Number.parseInt(process.env.NEWS_SUMMARY_QUOTA_COOLDOWN_MS ?? '', 10) || 10 * 60 * 1000,

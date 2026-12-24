@@ -43,7 +43,6 @@ const pages = new Set([
   '/tools/calculator/smm',
   '/tools/dilekce-sihirbazi',
   '/tools/hukuk-ai',
-  // '/tools/hukuk-ai-gecici',
   '/tools/kaynak-ictihat-arama',
   '/tools/sure-hesaplayici',
   '/tools/udf',

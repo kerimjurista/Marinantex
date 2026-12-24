@@ -1,5 +1,6 @@
 'use client';
 
+import type { Route } from 'next';
 import { useSearchParams } from 'next/navigation';
 import { WorkspaceLink } from '@/components/guest/context';
 import { cn } from '@/lib/utils';
@@ -18,7 +19,7 @@ export function TimeSectionTabs({ current }: { current: (typeof TABS)[number]['i
       {TABS.map((tab) => (
         <WorkspaceLink
           key={tab.id}
-          href={tab.href + query}
+          href={(tab.href + query) as Route}
           aria-current={tab.id === current ? 'page' : undefined}
           className={cn(
             '-mb-px inline-flex min-h-[44px] items-center border-b-2 px-3 text-sm',

@@ -23,7 +23,6 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs } from '@/components/ui/tabs';
 import { openInNoblerai } from '@/lib/hukuk-ai/case-documents';
 import { formatDateTR } from '@/lib/date';
-import { PetitionWizard } from '@/components/dashboard/petition-wizard';
 
 interface CaseDetailWorkspaceProps {
   caseId: string;
@@ -803,11 +802,6 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
         </Card>
       ),
     },
-    {
-      value: 'petition',
-      label: 'Dilekçe Sihirbazı',
-      content: <PetitionWizard caseId={caseId} />,
-    },
   ];
 
   if (isLoading) {
@@ -832,6 +826,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
             <Link href={('/dashboard/calendar?openHearing=1&caseId='+encodeURIComponent(caseId)) as Route}>Duruşma ekle</Link>
             <Link href={('/dashboard/tasks?openTask=1&caseId='+encodeURIComponent(caseId)) as Route}>Görev ekle</Link>
             <Link href={('/tools/sure-hesaplayici?caseId='+encodeURIComponent(caseId)) as Route}>Süre hesapla</Link>
+            <Link href={'/tools/dilekce-sihirbazi' as Route}>Dilekçe hazırla</Link>
           </nav>}
           <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-600">
             <Badge variant={statusVariant(data.case.status)}>{statusLabel(data.case.status)}</Badge>

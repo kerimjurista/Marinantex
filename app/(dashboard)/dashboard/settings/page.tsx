@@ -1,7 +1,6 @@
 import {AccountTools} from '@/components/settings/account-tools';
 import { AppearanceSettingsPanel } from '@/components/settings/appearance-settings-panel';
 import { MyNobleraiPreferences } from '@/components/settings/noblerai-preferences';
-import { AssistantOpsPanel } from '@/components/settings/assistant-ops-panel';
 
 export default function SettingsPage() {
   return (
@@ -9,7 +8,6 @@ export default function SettingsPage() {
       <AccountTools/>
       <AppearanceSettingsPanel />
       <MyNobleraiPreferences />
-      <AssistantOpsPanel />
     </div>
   );
 }

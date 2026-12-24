@@ -1,10 +1,12 @@
 import { generateObject } from 'ai';
 import { z } from 'zod';
+import { allowOfficeAi } from '@/lib/ai/office-limit.server';
 import { resolveLegalModelWithFallback } from '@/lib/ai/model-provider';
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
 import { createAdminClient } from '@/utils/supabase/admin';
 import { canAccessCase } from '@/lib/dashboard/access';
 import { logDashboardAudit } from '@/lib/dashboard/audit';
+import { maskSensitiveText } from '@/lib/petition-wizard/engine';
 
 const taskTypeSchema = z.enum([
   'follow_up',
@@ -103,8 +105,9 @@ function buildHeuristicSuggestion(input: SuggestTaskInput) {
   };
 }
 
-function buildPrompt(input: SuggestTaskInput, caseContext?: { title: string; status: string; fileNo: string | null; overview: string }) {
-  return [
+function buildPrompt(input: SuggestTaskInput, caseStatus?: string) {
+  // Dosya başlığı, numarası ve notları müvekkili tanıtabileceği için modele gönderilmez.
+  return maskSensitiveText([
     'Aşağıdaki hukuk görevi için ofis içi uygulanabilir görev önerisi üret.',
     'Yanıt sadece şema alanları ile sınırlı olmalı.',
     'Alt görevler kısa, eylem odaklı ve sıralı olmalı.',
@@ -115,11 +118,8 @@ function buildPrompt(input: SuggestTaskInput, caseContext?: { title: string; sta
     `Görev tipi: ${input.taskType ?? 'follow_up'}`,
     `Yasal tarih tipi: ${input.deadlineType ?? 'due_date'}`,
     `Son tarih: ${input.dueAt ?? 'Yok'}`,
-    caseContext ? `Dosya başlığı: ${caseContext.title}` : 'Dosya başlığı: Bilinmiyor',
-    caseContext ? `Dosya durumu: ${caseContext.status}` : 'Dosya durumu: Bilinmiyor',
-    caseContext ? `Dosya no: ${caseContext.fileNo ?? 'Yok'}` : 'Dosya no: Bilinmiyor',
-    caseContext ? `Dosya özeti: ${caseContext.overview || 'Yok'}` : 'Dosya özeti: Bilinmiyor',
-  ].join('\n');
+    `Dosya durumu: ${caseStatus ?? 'Bilinmiyor'}`,
+  ].join('\n'));
 }
 
 export async function POST(request: Request) {
@@ -136,7 +136,7 @@ export async function POST(request: Request) {
   const payload = parsed.data;
   const admin = createAdminClient();
 
-  let caseContext: { title: string; status: string; fileNo: string | null; overview: string } | undefined;
+  let caseStatus: string | undefined;
   if (payload.caseId) {
     const allowed = await canAccessCase(admin, {
       caseId: payload.caseId,
@@ -150,7 +150,7 @@ export async function POST(request: Request) {
 
     const caseResult = await admin
       .from('cases')
-      .select('title, status, file_no, overview_notes')
+      .select('status')
       .eq('id', payload.caseId)
       .maybeSingle();
 
@@ -162,20 +162,16 @@ export async function POST(request: Request) {
       return Response.json({ error: 'Dosya bulunamadı.' }, { status: 404 });
     }
 
-    caseContext = {
-      title: caseResult.data.title,
-      status: caseResult.data.status,
-      fileNo: caseResult.data.file_no,
-      overview: (caseResult.data.overview_notes ?? '').slice(0, 1200),
-    };
+    caseStatus = caseResult.data.status;
   }
 
   try {
+    if (!(await allowOfficeAi(access.userId))) throw new Error('office_ai_limit');
     const modelSelection = await resolveLegalModelWithFallback('summary');
     const result = await generateObject({
       model: modelSelection.model,
       schema: taskAssistResponseSchema,
-      prompt: buildPrompt(payload, caseContext),
+      prompt: buildPrompt(payload, caseStatus),
       temperature: 0.2,
     });
 
