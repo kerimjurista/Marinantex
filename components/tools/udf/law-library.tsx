@@ -42,15 +42,16 @@ function SearchBox({ label, placeholder, value, onChange, onEnter, focus }: { la
 }
 
 /** Yıldızlanan kanun ve maddeler; üyede hesapta, misafirde bu tarayıcıda durur. */
-function useFavorites() {
+function useFavorites(shown: boolean) {
   const { status, settings, save } = usePersonalization();
   const keys = settings.lawFavorites;
   const toggle = (key: string) => save({ lawFavorites: keys.includes(key) ? keys.filter((item) => item !== key) : [key, ...keys] });
-  return { keys, toggle, ready: status === 'ready', full: keys.length >= MAX_LAW_FAVORITES };
+  return { shown, keys, toggle, ready: status === 'ready', full: keys.length >= MAX_LAW_FAVORITES };
 }
 type Favorites = ReturnType<typeof useFavorites>;
 
 function StarButton({ id, name, favorites }: { id: string; name: string; favorites: Favorites }) {
+  if (!favorites.shown) return null;
   const on = favorites.keys.includes(id);
   const blocked = !on && favorites.full;
   const title = blocked ? `En çok ${MAX_LAW_FAVORITES} favori eklenebilir` : on ? 'Favorilerden çıkar' : 'Favorilere ekle';
@@ -69,12 +70,12 @@ function StarButton({ id, name, favorites }: { id: string; name: string; favorit
   );
 }
 
-/** Kanunlar: liste, kanun içinde arama, maddeyi kopyalama ve `onInsert` verilirse belgeye ekleme. `start` ilk aramadır. */
+/** Kanunlar: liste, kanun içinde arama, maddeyi kopyalama ve `onInsert` verilirse belgeye ekleme. `start` ilk aramadır. Favoriler yalnız editördeki pencerede, yani `onInsert` varken görünür. */
 export function LawLibrary({ start = '', onInsert }: { start?: string; onInsert?: (item: LawInsert) => void }) {
   const [query, setQuery] = useState(start);
   const [group, setGroup] = useState<string | null>(null);
   const [open, setOpen] = useState<{ law: Law; article: string } | null>(null);
-  const favorites = useFavorites();
+  const favorites = useFavorites(Boolean(onInsert));
   const [starred, setStarred] = useState(false);
   if (open) return <LawText key={open.law.no} law={open.law} article={open.article} favorites={favorites} onInsert={onInsert} back={() => setOpen(null)} />;
 
@@ -83,11 +84,12 @@ export function LawLibrary({ start = '', onInsert }: { start?: string; onInsert?
   const mine = readFavorites(favorites.keys);
   const { laws, article } = query.trim() ? findLaws(query) : { laws: LAWS, article: '' };
   const visible = group ? laws.filter((law) => law.group === group) : laws;
+  const browsing = !query.trim() && !group;
   return (
     <div className="space-y-4" data-law-library>
       <SearchBox label="Kanun ara" placeholder="Kanun veya madde ara: HMK 119, kat mülkiyeti, 6098..." value={query} onChange={setQuery} focus={Boolean(onInsert)} onEnter={() => query.trim() && visible[0] && setOpen({ law: visible[0], article })} />
       <div role="group" aria-label="Kanun konusu" className="flex flex-wrap gap-2">
-        {[null, 'starred', ...LAW_GROUPS].map((name) => name === 'starred' ? (
+        {[null, ...(favorites.shown ? ['starred'] : []), ...LAW_GROUPS].map((name) => name === 'starred' ? (
           <button
             key="starred"
             type="button"
@@ -140,7 +142,25 @@ export function LawLibrary({ start = '', onInsert }: { start?: string; onInsert?
           </a>
         </p>
       ) : (
-        <LawList laws={visible} article={article} favorites={favorites} onOpen={(law) => setOpen({ law, article })} />
+        <>
+          {favorites.shown && browsing && (
+            <section aria-label="Favorilerim" className="space-y-2 border-b border-[var(--border)] pb-4" data-law-favorites-top>
+              <h3 className="flex items-center gap-1.5 text-sm font-semibold text-[var(--text)]">
+                <Star className="h-4 w-4 fill-amber-400 text-amber-600" aria-hidden />
+                Favorilerim
+              </h3>
+              {favorites.keys.length ? (
+                <>
+                  {mine.laws.length > 0 && <LawList laws={mine.laws} article="" favorites={favorites} onOpen={(law) => setOpen({ law, article: '' })} />}
+                  {mine.articles.length > 0 && <StarredArticleLinks items={mine.articles} favorites={favorites} onOpen={(law, label) => setOpen({ law, article: label })} />}
+                </>
+              ) : (
+                <p className="text-sm text-[var(--secondary)]">Yıldızına tıkladığınız kanun ve maddeler burada durur.</p>
+              )}
+            </section>
+          )}
+          <LawList laws={visible} article={article} favorites={favorites} onOpen={(law) => setOpen({ law, article })} />
+        </>
       )}
       <p className="text-xs leading-5 text-[var(--secondary)]">
         Metinler Adalet Bakanlığı mevzuat arşivinden alınmıştır. Sonradan değişmiş olabilir, dilekçeye eklemeden önce güncel hâlini resmî sayfadan kontrol edin.
@@ -166,6 +186,29 @@ function LawList({ laws, article, favorites, onOpen }: { laws: readonly Law[]; a
           <StarButton id={favoriteKey(law)} name={law.name} favorites={favorites} />
         </li>
       ))}
+    </ul>
+  );
+}
+
+/** Yıldızlı maddeler, kısa kartlar hâlinde; tıklanınca madde kanunun içinde açılır. */
+function StarredArticleLinks({ items, favorites, onOpen }: { items: readonly FavoriteArticles[]; favorites: Favorites; onOpen: (law: Law, label: string) => void }) {
+  return (
+    <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+      {items.flatMap(({ law, labels }) =>
+        labels.map((label) => (
+          <li key={`${law.no}:${label}`} className="flex items-start rounded-2xl border border-[var(--border)] bg-[var(--surface)] pr-2 pt-2 transition hover:bg-[var(--muted)]">
+            <button type="button" onClick={() => onOpen(law, label)} className="flex h-full min-w-0 flex-1 items-start justify-start px-4 pb-4 pt-2 text-left">
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold text-[var(--text)]">
+                  {law.short} · {label}
+                </span>
+                <span className="mt-1 block text-xs text-[var(--secondary)]">{law.name}</span>
+              </span>
+            </button>
+            <StarButton id={`${law.no}:${label}`} name={`${law.short} ${label}`} favorites={favorites} />
+          </li>
+        )),
+      )}
     </ul>
   );
 }
