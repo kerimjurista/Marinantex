@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { WorkspaceLink } from '@/components/guest/context';
 import { timeZone } from '@/lib/date';
-import { COVERS, callName, greeting } from '@/lib/personalization/settings';
+import { callName, coverBackground, greeting } from '@/lib/personalization/settings';
 import { usePersonalization } from './provider';
 import { MyAvatar } from './user-avatar';
 
@@ -22,7 +22,7 @@ export function GreetingCard({ today }: { today: number | undefined }) {
     <section
       aria-label="Karşılama"
       className="flex min-h-[116px] items-center gap-4 rounded-[22px] p-5 sm:px-6"
-      style={{ background: COVERS[settings.cover].background, color: '#fff' }}
+      style={{ background: coverBackground(settings.cover, account?.coverVersion, true), color: '#fff' }}
     >
       {now && status !== 'loading' && (
         <>

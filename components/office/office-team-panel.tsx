@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { UserAvatar } from '@/components/personalization/user-avatar';
+import { PresenceChip } from '@/components/personalization/presence';
 import type { TeamCard } from '@/lib/personalization/team.server';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -853,6 +854,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
                                   {member.role === 'assistant' ? 'Asistan' : 'Avukat'} ·{' '}
                                   {member.isOnline ? 'Çevrimiçi' : 'Çevrimdışı'}
                                 </p>
+                                {member.presence && <PresenceChip presence={member.presence} className="text-slate-700" />}
                                 {member.about && <p className="break-words text-xs text-slate-600">{member.about}</p>}
                               </div>
                             </div>

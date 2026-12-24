@@ -41,6 +41,7 @@ export async function profileOwner() {
     ok: true as const,
     id: user.id,
     email: user.email ?? null,
+    since: user.created_at ?? null,
     name: ((profile.data?.full_name as string | undefined) ?? metaName ?? '').trim().slice(0, 120),
     role: (profile.data?.role as ProfileRole | undefined) ?? null,
     bureau: (profile.data?.bureau_id as string | null | undefined) ?? null,

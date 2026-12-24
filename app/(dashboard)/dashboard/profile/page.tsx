@@ -7,6 +7,8 @@ import { useFieldErrors } from '@/components/ui/field-errors';
 import { Button } from '@/components/ui/button';
 import { PersonalizationPanel } from '@/components/personalization/personalization-panel';
 import { ProfileCard } from '@/components/personalization/profile-card';
+import { BusinessCard } from '@/components/personalization/business-card';
+import { YearCard } from '@/components/personalization/year-card';
 import { usePersonalization } from '@/components/personalization/provider';
 import { StoragePanel } from '@/components/settings/storage-panel';
 import { NobleraiPreferences } from '@/components/settings/noblerai-preferences';
@@ -131,6 +133,8 @@ export default function ProfilePage() {
   return (
     <div className="space-y-4">
       <ProfileCard />
+      <YearCard />
+      <BusinessCard />
       <PersonalizationPanel />
       <section
         id="pro"

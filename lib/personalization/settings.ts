@@ -23,7 +23,34 @@ export const COVERS = {
   lavanta: { label: 'Lavanta', background: 'linear-gradient(120deg,#33285c 0%,#5b438c 60%,#7f568f 100%)' },
   kahve: { label: 'Kahve', background: 'linear-gradient(120deg,#33241a 0%,#694529 60%,#855f35 100%)' },
 } as const;
-export type Cover = keyof typeof COVERS;
+/** `foto`: kullanıcının kendi yüklediği kapak. */
+export type Cover = keyof typeof COVERS | 'foto';
+
+export function coverBackground(cover: Cover, version: string | null | undefined, text = false): string {
+  if (cover !== 'foto') return COVERS[cover].background;
+  if (!version) return COVERS.gece.background;
+  const image = `url("/api/profile/avatar?kind=cover&v=${version}") center/cover`;
+  // Üzerine beyaz yazı gelecekse açık renkli fotoğraf da okunur kalsın.
+  return text ? `linear-gradient(rgb(8 14 28 / .62),rgb(8 14 28 / .62)),${image}` : image;
+}
+
+/** Kartvizit görünümleri: zemin, yazı ve ince çizgi rengi. */
+export const CARD_STYLES = {
+  lacivert: { label: 'Lacivert', paper: '#101c38', ink: '#f7f3e8', line: '#cba65c' },
+  fildisi: { label: 'Fildişi', paper: '#f7f2e6', ink: '#1d2738', line: '#8a6526' },
+  komur: { label: 'Kömür', paper: '#18191c', ink: '#f1f1f1', line: '#b7bcc4' },
+  zumrut: { label: 'Zümrüt', paper: '#0d352d', ink: '#f5f1e4', line: '#cba65c' },
+  bordo: { label: 'Bordo', paper: '#4a1626', ink: '#f8efe6', line: '#d3aa73' },
+} as const;
+export type CardStyle = keyof typeof CARD_STYLES;
+
+export const PRESENCES = {
+  durusma: { label: 'Duruşmada', color: '#b42318' },
+  toplanti: { label: 'Toplantıda', color: '#b25e09' },
+  odak: { label: 'Odaklanıyor', color: '#6a3f8c' },
+  izin: { label: 'İzinde', color: '#475569' },
+} as const;
+export type PresenceState = keyof typeof PRESENCES;
 
 export const WIDGETS = [
   { id: 'greeting', label: 'Karşılama kartı' },
@@ -69,12 +96,34 @@ export const appearanceSchema = z.object({
 });
 export type SavedAppearance = z.infer<typeof appearanceSchema>;
 
+const cardSchema = z.object({
+  style: z.enum(keys(CARD_STYLES)),
+  phone: z.string().trim().max(30).regex(/^[\d+()\s-]*$/),
+  /** Boşsa hesabın e-postası yazılır. */
+  email: line(120),
+  kep: line(120),
+  web: line(120),
+  bar: line(60),
+  registry: z.string().trim().max(12).regex(/^\d*$/),
+  address: line(160),
+}).strict();
+export type BusinessCard = z.infer<typeof cardSchema>;
+
+const presenceSchema = z.object({
+  state: z.enum(keys(PRESENCES)),
+  /** Boşsa kullanıcı kaldırana kadar geçerlidir. */
+  until: z.string().datetime().nullable(),
+}).strict();
+export type Presence = z.infer<typeof presenceSchema>;
+
 const fields = {
+  card: cardSchema,
+  presence: presenceSchema.nullable(),
   title: z.enum(['', ...TITLES]),
   displayName: line(40),
   about: line(160),
   avatarColor: z.enum(keys(AVATAR_COLORS)),
-  cover: z.enum(keys(COVERS)),
+  cover: z.enum([...keys(COVERS), 'foto']),
   startPage: z.enum(START_HREFS),
   pinned: links(MAX_PINNED),
   hidden: links(40),
@@ -96,7 +145,14 @@ export const DEFAULT_PERSONALIZATION: Personalization = {
   pinned: [],
   hidden: [],
   hiddenWidgets: [],
+  card: { style: 'lacivert', phone: '', email: '', kep: '', web: '', bar: '', registry: '', address: '' },
+  presence: null,
 };
+
+/** Süresi dolan durum artık gösterilmez. */
+export function activePresence(presence: Presence | null | undefined, now = Date.now()): Presence | null {
+  return presence && (!presence.until || Date.parse(presence.until) > now) ? presence : null;
+}
 
 /** Kayıttan okur. Tanınmayan bir alan yalnız kendisi varsayılana döner, diğerleri korunur. */
 export function readPersonalization(value: unknown): Personalization {

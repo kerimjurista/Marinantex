@@ -1,20 +1,25 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, LogOut, Palette, Settings, UserCircle2 } from 'lucide-react';
+import { ChevronDown, Contact, LogOut, Palette, Settings, UserCircle2 } from 'lucide-react';
 import { logoutAndRedirectAction } from '@/app/(auth)/actions';
 import { WorkspaceLink } from '@/components/guest/context';
+import { PRESENCES } from '@/lib/personalization/settings';
 import { usePersonalization } from './provider';
+import { PresencePicker, useMyPresence } from './presence';
 import { MyAvatar } from './user-avatar';
 
 const ITEMS = [
   { href: '/dashboard/profile', label: 'Profilim', icon: UserCircle2 },
+  { href: '/dashboard/profile#kartvizit', label: 'Kartvizitim', icon: Contact },
   { href: '/dashboard/profile#kisisellestir', label: 'Kişiselleştir', icon: Palette },
   { href: '/dashboard/settings', label: 'Ayarlar', icon: Settings },
 ] as const;
 
 export function UserMenu() {
   const { account } = usePersonalization();
+  const presence = useMyPresence();
+  const staff = account?.role === 'lawyer' || account?.role === 'assistant';
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -55,13 +60,18 @@ export function UserMenu() {
         onClick={() => setOpen((value) => !value)}
         className="flex min-h-[44px] items-center gap-1.5 rounded-full border border-[var(--main-border,var(--border))] bg-[var(--surface)] py-1 pl-1 pr-2.5"
       >
-        <MyAvatar />
+        <span className="relative">
+          <MyAvatar />
+          {staff && presence && (
+            <span aria-hidden className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-[var(--surface)]" style={{ background: PRESENCES[presence.state].color }} />
+          )}
+        </span>
         <ChevronDown size={16} aria-hidden className={open ? 'rotate-180' : ''} />
       </button>
       {open && (
         <div
           id="hesap-menusu"
-          className="absolute right-0 z-40 mt-2 w-64 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1.5 text-[var(--text)] shadow-xl"
+          className="absolute right-0 z-40 mt-2 w-72 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1.5 text-[var(--text)] shadow-xl"
         >
           {account && (
             <div className="mb-1 border-b border-[var(--border)] px-3 pb-3 pt-2">
@@ -69,7 +79,12 @@ export function UserMenu() {
               <p className="truncate text-xs text-[var(--secondary)]">{account.email}</p>
             </div>
           )}
-          {ITEMS.map(({ href, label, icon: Icon }) => (
+          {staff && (
+            <div className="mb-1 border-b border-[var(--border)] px-3 pb-3 pt-1">
+              <PresencePicker id="menu-durum" />
+            </div>
+          )}
+          {ITEMS.filter((entry) => account || !entry.href.endsWith('#kartvizit')).map(({ href, label, icon: Icon }) => (
             <WorkspaceLink key={href} href={href} className={item} onClick={() => setOpen(false)}>
               <Icon size={17} aria-hidden />
               {label}

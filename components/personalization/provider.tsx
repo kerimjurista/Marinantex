@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { usePathname } from 'next/navigation';
 import { useThemeSettings, type UiAppearanceSettings } from '@/components/theme/theme-settings-provider';
 import { DEFAULT_APPEARANCE_SETTINGS } from '@/lib/theme/theme-presets';
+import type { ImageKind } from '@/lib/personalization/avatar-image';
 import { createSaveQueue } from '@/lib/personalization/save-queue';
 import {
   DEFAULT_PERSONALIZATION,
@@ -19,6 +20,9 @@ type Account = {
   email: string | null;
   role: 'lawyer' | 'assistant' | 'client' | null;
   avatarVersion: string | null;
+  coverVersion: string | null;
+  /** Hesabın açıldığı an. */
+  since: string | null;
   /** Hesap tabloları kurulu değilse tercihler bu tarayıcıda kalır. */
   storage: boolean;
 };
@@ -30,7 +34,7 @@ type Value = {
   saveState: SaveState;
   save: (patch: PersonalizationPatch) => void;
   setName: (name: string) => void;
-  setAvatarVersion: (version: string | null) => void;
+  setImageVersion: (kind: ImageKind, version: string | null) => void;
   retry: () => void;
 };
 
@@ -96,7 +100,7 @@ export function PersonalizationProvider({ children }: { children: ReactNode }) {
         setStatus('ready');
         return;
       }
-      const { id, name, email, role, avatarVersion, storage } = body;
+      const { id, name, email, role, avatarVersion, coverVersion, since, storage } = body;
       const next = storage ? readPersonalization(body.settings) : readCache(id);
       // Bu tarayıcıyı son kullanan başka bir üyeyse onun görünümü yeni üyeye geçmez.
       const target = next.appearance ?? (last && last !== GUEST && last !== id ? DEFAULT_APPEARANCE_SETTINGS : null);
@@ -106,7 +110,7 @@ export function PersonalizationProvider({ children }: { children: ReactNode }) {
         updateSettings({ ...wanted, highContrast: wanted.contrastLevel === 'high' });
       }
       synced.current = applying.current ?? '';
-      setAccount({ id, name, email, role, avatarVersion, storage });
+      setAccount({ id, name, email, role, avatarVersion, coverVersion, since, storage });
       setSettings(next);
       writeCache(id, next, !storage);
       setStatus('ready');
@@ -190,15 +194,16 @@ export function PersonalizationProvider({ children }: { children: ReactNode }) {
   }, [accountId, appearance, save]);
 
   const setName = useCallback((name: string) => setAccount((value) => value && { ...value, name }), []);
-  const setAvatarVersion = useCallback(
-    (avatarVersion: string | null) => setAccount((value) => value && { ...value, avatarVersion }),
+  const setImageVersion = useCallback(
+    (kind: ImageKind, version: string | null) =>
+      setAccount((value) => value && { ...value, [kind === 'photo' ? 'avatarVersion' : 'coverVersion']: version }),
     [],
   );
   const retry = useCallback(() => setAttempt((value) => value + 1), []);
 
   const value = useMemo(
-    () => ({ status, account, settings, saveState, save, setName, setAvatarVersion, retry }),
-    [status, account, settings, saveState, save, setName, setAvatarVersion, retry],
+    () => ({ status, account, settings, saveState, save, setName, setImageVersion, retry }),
+    [status, account, settings, saveState, save, setName, setImageVersion, retry],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

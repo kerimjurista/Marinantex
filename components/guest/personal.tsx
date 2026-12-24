@@ -9,6 +9,7 @@ import {Referrals} from './referrals';
 import {useSearchParams} from 'next/navigation';
 import { useState } from 'react';
 import { PersonalizationPanel } from '@/components/personalization/personalization-panel';
+import { BusinessCard } from '@/components/personalization/business-card';
 import { ProfileCard } from '@/components/personalization/profile-card';
 import { StoragePanel } from '@/components/settings/storage-panel';
 import { NobleraiPreferences } from '@/components/settings/noblerai-preferences';
@@ -51,6 +52,7 @@ export function Personal({ route }: { route: string }) {
     return (
       <div className="space-y-4">
         <ProfileCard />
+        <BusinessCard />
         <PersonalizationPanel />
         <section className="folio">
           <p>

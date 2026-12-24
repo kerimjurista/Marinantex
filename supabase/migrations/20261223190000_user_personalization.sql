@@ -1,4 +1,4 @@
--- Kişiselleştirme: her kullanıcının tercihleri ve profil fotoğrafı.
+-- Kişiselleştirme: her kullanıcının tercihleri, profil ve kapak fotoğrafı.
 -- Yalnızca sunucu okur ve yazar; hesap silinince kayıtlar da silinir.
 -- Yalnızca yeni nesne ekler, var olan tablo ve verilere dokunmaz.
 create table public.user_personalization (
@@ -8,13 +8,15 @@ create table public.user_personalization (
   updated_at timestamptz not null default now()
 );
 
--- Fotoğraf ayrı tabloda durur; tercihleri okumak görseli taşımaz.
+-- Profil ve kapak fotoğrafı ayrı tabloda durur; tercihleri okumak görseli taşımaz.
 create table public.user_avatars (
-  owner uuid primary key references auth.users(id) on delete cascade,
+  owner uuid not null references auth.users(id) on delete cascade,
+  kind text not null default 'photo' check (kind in ('photo', 'cover')),
   version uuid not null default gen_random_uuid(),
   -- Tarayıcıda küçültülmüş JPEG, base64.
   image text not null check (length(image) between 100 and 280000),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  primary key (owner, kind)
 );
 
 do $$

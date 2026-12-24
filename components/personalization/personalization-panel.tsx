@@ -12,12 +12,12 @@ import {
   ALWAYS_VISIBLE,
   AVATAR_COLORS,
   COVERS,
+  coverBackground,
   DEFAULT_PERSONALIZATION,
   MAX_PINNED,
   START_PAGES,
   WIDGETS,
   type AvatarColor,
-  type Cover,
 } from '@/lib/personalization/settings';
 import { cn } from '@/lib/utils';
 import { SaveNote } from './profile-card';
@@ -64,7 +64,7 @@ function Swatch({ name, label, background, checked, wide, choose }: {
 
 /** portal: müvekkil portalında menü ve genel bakış seçenekleri yoktur. */
 export function PersonalizationPanel({ portal = false }: { portal?: boolean }) {
-  const { status, settings, save } = usePersonalization();
+  const { status, account, settings, save } = usePersonalization();
   const { settings: look, systemDark, updateSettings } = useThemeSettings();
   if (status === 'error') return null;
   if (status === 'loading') return <div className="h-64 animate-pulse rounded-2xl bg-[var(--border)]" />;
@@ -161,10 +161,14 @@ export function PersonalizationPanel({ portal = false }: { portal?: boolean }) {
 
       <Group title="Kapak" hint={portal ? 'Profilinizin üst zemini.' : 'Profilinizin ve karşılama kartının zemini.'}>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-          {keys<Cover>(COVERS).map((name) => (
+          {keys<keyof typeof COVERS>(COVERS).map((name) => (
             <Swatch key={name} wide name="kisisel-kapak" label={COVERS[name].label} background={COVERS[name].background}
               checked={settings.cover === name} choose={() => save({ cover: name })} />
           ))}
+          {account?.coverVersion && (
+            <Swatch wide name="kisisel-kapak" label="Fotoğrafım" background={coverBackground('foto', account.coverVersion)}
+              checked={settings.cover === 'foto'} choose={() => save({ cover: 'foto' })} />
+          )}
         </div>
       </Group>
 

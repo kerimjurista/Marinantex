@@ -1,17 +1,23 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { Camera, Trash2 } from 'lucide-react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { Camera, ImagePlus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
-import { COVERS, TITLES, callName, type Personalization } from '@/lib/personalization/settings';
+import { TITLES, callName, coverBackground, type Personalization } from '@/lib/personalization/settings';
+import type { ImageKind } from '@/lib/personalization/avatar-image';
+import { timeZone } from '@/lib/date';
 import { PhotoDialog } from './photo-dialog';
 import { usePersonalization } from './provider';
+import { PresencePicker } from './presence';
 import { MyAvatar } from './user-avatar';
 
 const ROLES = { lawyer: 'Avukat', assistant: 'Asistan', client: 'Müvekkil' } as const;
 const label = 'mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--secondary)]';
+
+const coverButton =
+  'inline-flex min-h-9 items-center gap-1.5 rounded-full bg-black/55 px-3 text-xs font-semibold text-white hover:bg-black/70 disabled:opacity-60';
 
 export function SaveNote() {
   const { saveState, account } = usePersonalization();
@@ -25,11 +31,12 @@ export function SaveNote() {
 }
 
 export function ProfileCard() {
-  const { status, account, settings, setAvatarVersion, save, retry } = usePersonalization();
-  const [file, setFile] = useState<File | null>(null);
+  const { status, account, settings, setImageVersion, save, retry } = usePersonalization();
+  const [file, setFile] = useState<{ file: File; kind: ImageKind } | null>(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
+  const coverPicker = useRef<HTMLInputElement>(null);
 
   if (status === 'error')
     return (
@@ -44,17 +51,49 @@ export function ProfileCard() {
   const staff = account?.role === 'lawyer' || account?.role === 'assistant';
   const name = account ? account.name || account.email || 'Hesabım' : settings.displayName || 'Misafir';
 
-  async function send(method: 'PUT' | 'DELETE', body?: Blob) {
-    const response = await fetch('/api/profile/avatar?owner=' + account!.id, { method, body });
+  async function send(method: 'PUT' | 'DELETE', kind: ImageKind, body?: Blob) {
+    const response = await fetch(`/api/profile/avatar?kind=${kind}&owner=${account!.id}`, { method, body });
     const result = (await response.json().catch(() => ({}))) as { version?: string; error?: string };
     if (!response.ok) throw new Error(result.error ?? 'İşlem tamamlanamadı. Tekrar deneyin.');
-    setAvatarVersion(result.version ?? null);
-    setMessage(method === 'PUT' ? 'Profil fotoğrafınız güncellendi.' : 'Profil fotoğrafınız kaldırıldı.');
+    setImageVersion(kind, result.version ?? null);
+    if (kind === 'cover' && method === 'PUT') save({ cover: 'foto' });
+    else if (kind === 'cover' && settings.cover === 'foto') save({ cover: 'gece' });
+    const what = kind === 'photo' ? 'Profil fotoğrafınız' : 'Kapak fotoğrafınız';
+    setMessage(`${what} ${method === 'PUT' ? 'güncellendi' : 'kaldırıldı'}.`);
   }
+  async function remove(kind: ImageKind) {
+    setBusy(true);
+    await send('DELETE', kind).catch((error: Error) => setMessage(error.message));
+    setBusy(false);
+  }
+  const choose = (kind: ImageKind) => (event: ChangeEvent<HTMLInputElement>) => {
+    const chosen = event.target.files?.[0];
+    event.target.value = '';
+    setMessage('');
+    if (chosen && chosen.size > 25 * 1024 * 1024) setMessage('Fotoğraf 25 MB’tan küçük olmalı.');
+    else if (chosen) setFile({ file: chosen, kind });
+  };
+  const since = account?.since && new Date(account.since).toLocaleDateString('tr-TR', { timeZone, month: 'long', year: 'numeric' });
 
   return (
     <section aria-label="Profilim" className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-sm">
-      <div className="h-24 sm:h-28" style={{ background: COVERS[settings.cover].background }} />
+      <div className="flex h-32 items-start justify-end gap-2 p-3 sm:h-44" style={{ background: coverBackground(settings.cover, account?.coverVersion) }}>
+        {account?.storage && (
+          <>
+            <input ref={coverPicker} type="file" accept="image/*" hidden data-kind="cover" onChange={choose('cover')} />
+            <button type="button" className={coverButton} onClick={() => coverPicker.current?.click()}>
+              <ImagePlus size={15} aria-hidden />
+              {account.coverVersion ? 'Kapağı değiştir' : 'Kapak fotoğrafı ekle'}
+            </button>
+            {account.coverVersion && (
+              <button type="button" className={coverButton} disabled={busy} onClick={() => remove('cover')}>
+                <Trash2 size={15} aria-hidden />
+                Kapağı kaldır
+              </button>
+            )}
+          </>
+        )}
+      </div>
       <div className="space-y-5 p-5 pt-0 sm:px-6">
         <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
           <MyAvatar size={104} className="-mt-12 border-4 border-[var(--surface)]" />
@@ -62,6 +101,7 @@ export function ProfileCard() {
             <h2 className="truncate text-xl font-semibold">{settings.title ? `${settings.title} ${name}` : name}</h2>
             <p className="text-sm text-[var(--secondary)]">
               {account ? (account.role ? ROLES[account.role] : 'Kişisel hesap') : 'Misafir oturumu'}
+              {since && ` · Üyelik: ${since}`}
             </p>
           </div>
           {account?.storage && (
@@ -71,13 +111,8 @@ export function ProfileCard() {
                 type="file"
                 accept="image/*"
                 hidden
-                onChange={(event) => {
-                  const chosen = event.target.files?.[0];
-                  event.target.value = '';
-                  setMessage('');
-                  if (chosen && chosen.size > 25 * 1024 * 1024) setMessage('Fotoğraf 25 MB’tan küçük olmalı.');
-                  else if (chosen) setFile(chosen);
-                }}
+                data-kind="photo"
+                onChange={choose('photo')}
               />
               <Button variant="outline" size="sm" onClick={() => picker.current?.click()}>
                 <Camera size={16} aria-hidden />
@@ -88,11 +123,7 @@ export function ProfileCard() {
                   variant="ghost"
                   size="sm"
                   disabled={busy}
-                  onClick={async () => {
-                    setBusy(true);
-                    await send('DELETE').catch((error: Error) => setMessage(error.message));
-                    setBusy(false);
-                  }}
+                  onClick={() => remove('photo')}
                 >
                   <Trash2 size={16} aria-hidden />
                   Kaldır
@@ -104,7 +135,7 @@ export function ProfileCard() {
         {message && <p role="status" className="text-sm">{message}</p>}
         {account?.storage && (
           <p className="text-xs text-[var(--secondary)]">
-            {staff ? 'Fotoğrafınızı, unvanınızı ve kısa tanıtımınızı yalnızca büronuzdaki ekip görür.' : 'Fotoğrafınızı yalnızca siz görürsünüz.'}
+            {staff ? 'Fotoğrafınızı, unvanınızı, durumunuzu ve kısa tanıtımınızı yalnızca büronuzdaki ekip görür.' : 'Fotoğrafınızı yalnızca siz görürsünüz.'}
           </p>
         )}
         {account && !account.storage && (
@@ -128,8 +159,9 @@ export function ProfileCard() {
           )}
           <TextField id="profil-hitap" text="Size nasıl hitap edelim?" max={40} value={settings.displayName}
             placeholder={callName({ displayName: '' }, account?.name ?? '') || 'Adınız'} commit={(displayName) => save({ displayName })} />
+          {staff && <PresencePicker id="profil-durum" />}
           {staff && (
-            <div className="sm:col-span-2">
+            <div>
               <TextField id="profil-tanitim" text="Kısa tanıtım" max={160} value={settings.about}
                 placeholder="Örn. İş hukuku ve arabuluculuk" commit={(about) => save({ about })} />
             </div>
@@ -137,18 +169,20 @@ export function ProfileCard() {
         </div>
         <SaveNote />
       </div>
-      {file && <PhotoDialog file={file} close={() => setFile(null)} upload={(blob) => send('PUT', blob)} />}
+      {file && <PhotoDialog {...file} close={() => setFile(null)} upload={(blob) => send('PUT', file.kind, blob)} />}
     </section>
   );
 }
 
 /** Her harfte değil, alandan çıkınca veya Enter'a basınca kaydeder. */
-function TextField({ id, text, value, max, placeholder, commit }: {
+export function TextField({ id, text, value, max, placeholder, clean = (text) => text, commit }: {
   id: string;
   text: string;
   value: string;
   max: number;
   placeholder: string;
+  /** Alanın kabul etmediği karakterleri yazarken ayıklar. */
+  clean?: (value: string) => string;
   commit: (value: string) => void;
 }) {
   const [draft, setDraft] = useState(value);
@@ -162,7 +196,7 @@ function TextField({ id, text, value, max, placeholder, commit }: {
     <div>
       <label htmlFor={id} className={label}>{text}</label>
       <Input id={id} value={draft} maxLength={max} placeholder={placeholder} autoComplete="off"
-        onChange={(event) => setDraft(event.target.value)} onBlur={done}
+        onChange={(event) => setDraft(clean(event.target.value))} onBlur={done}
         onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); done(); } }} />
     </div>
   );

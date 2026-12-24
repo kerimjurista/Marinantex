@@ -127,12 +127,15 @@ describe('fotoğraf', () => {
     expect(checkAvatar(jpeg({ width: 4000, height: 4000 }))).toBe(false);
     expect(checkAvatar(jpeg({ width: 320, height: 200 }))).toBe(false);
     expect(checkAvatar(jpeg({ size: 250_000 }))).toBe(false);
+    expect(checkAvatar(jpeg({ width: 1600, height: 400 }), 'cover')).toBe(true);
+    expect(checkAvatar(jpeg(), 'cover')).toBe(false);
     expect(checkAvatar(new TextEncoder().encode('<svg onload="alert(1)">'.padEnd(300)))).toBe(false);
   });
   it('kırpma alanı görselin dışına çıkmaz', () => {
-    expect(cropRect(400, 200, { zoom: 1, x: 0, y: 0 })).toEqual({ side: 200, left: 100, top: 0 });
-    expect(cropRect(400, 200, { zoom: 2, x: 1, y: 1 })).toEqual({ side: 100, left: 300, top: 100 });
-    expect(cropRect(400, 200, { zoom: 2, x: -1, y: -1 })).toEqual({ side: 100, left: 0, top: 0 });
+    expect(cropRect(400, 200, { zoom: 1, x: 0, y: 0 })).toEqual({ side: 200, tall: 200, left: 100, top: 0 });
+    expect(cropRect(400, 200, { zoom: 2, x: 1, y: 1 })).toEqual({ side: 100, tall: 100, left: 300, top: 100 });
+    expect(cropRect(400, 200, { zoom: 2, x: -1, y: -1 })).toEqual({ side: 100, tall: 100, left: 0, top: 0 });
+    expect(cropRect(1000, 800, { zoom: 1, x: 0, y: 1 }, 4)).toEqual({ side: 1000, tall: 250, left: 0, top: 550 });
   });
   it('fotoğrafı oturumdaki kişi adına kaydeder', async () => {
     const { chain } = table();
@@ -149,6 +152,12 @@ describe('fotoğraf', () => {
     expect(all.map((response) => response.status)).toEqual([409, 409, 409]);
     expect(mocked.from).not.toHaveBeenCalled();
     expect(mocked.rpc).not.toHaveBeenCalled();
+  });
+  it('kapağı istek başkasını gösterse de yalnızca sahibinden okur', async () => {
+    const images = table({ data: { image: Buffer.from(jpeg()).toString('base64') } });
+    mocked.from.mockReturnValue(images.chain);
+    await GET_PHOTO(new Request('http://x/api/profile/avatar?kind=cover&user=' + OTHER));
+    expect(images.filters).toEqual({ owner: ME, kind: 'cover' });
   });
   it('başkasının fotoğrafını yalnızca aynı bürodaki çalışana verir', async () => {
     const image = Buffer.from(jpeg()).toString('base64');

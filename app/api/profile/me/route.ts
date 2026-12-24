@@ -10,11 +10,12 @@ export async function GET(request: Request) {
     if (!owner.ok) return reply({ error: 'Oturum doğrulanamadı.' }, owner.status);
     const [saved, photo] = await Promise.all([
       owner.db.from('user_personalization').select('settings').eq('owner', owner.id).maybeSingle(),
-      owner.db.from('user_avatars').select('version').eq('owner', owner.id).maybeSingle(),
+      owner.db.from('user_avatars').select('kind, version').eq('owner', owner.id),
     ]);
     const off = storageMissing(saved.error);
     // Geçici bir hatada varsayılanlar dönerse kayıtlı tercihlerin üzerine yazılabilir.
     if (saved.error && !off) return reply({ error: 'Tercihler alınamadı.' }, 503);
+    const version = (kind: string) => photo.data?.find((row) => row.kind === kind)?.version ?? null;
     return reply({
       member: true,
       id: owner.id,
@@ -22,7 +23,9 @@ export async function GET(request: Request) {
       email: owner.email,
       role: owner.role,
       settings: saved.data?.settings ?? null,
-      avatarVersion: photo.data?.version ?? null,
+      avatarVersion: version('photo'),
+      coverVersion: version('cover'),
+      since: owner.since,
       storage: !off,
     });
   } catch {

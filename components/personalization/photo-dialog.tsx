@@ -3,31 +3,36 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { WorkspaceDialog } from '@/components/ui/workspace-dialog';
-import { AVATAR_SIZE, MAX_AVATAR_BYTES, cropRect, type Crop } from '@/lib/personalization/avatar-image';
+import { cn } from '@/lib/utils';
+import { IMAGE_SIZES, MAX_AVATAR_BYTES, cropRect, type Crop, type ImageKind } from '@/lib/personalization/avatar-image';
 
-const VIEW = 256;
+/** Kırpma alanının genişliği; dar ekranda diyaloğa sığar. */
+const VIEW = { photo: 256, cover: 280 } as const;
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 /** Fotoğraf cihazda kırpılıp küçültülür; özgün dosya ve konum bilgisi sunucuya gitmez. */
-async function toJpeg(image: HTMLImageElement, crop: Crop): Promise<Blob> {
+async function toJpeg(image: HTMLImageElement, crop: Crop, kind: ImageKind): Promise<Blob> {
+  const { width, height } = IMAGE_SIZES[kind];
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = AVATAR_SIZE;
+  canvas.width = width;
+  canvas.height = height;
   const context = canvas.getContext('2d')!;
   // Saydam görsellerin zemini siyah çıkmasın.
   context.fillStyle = '#fff';
-  context.fillRect(0, 0, AVATAR_SIZE, AVATAR_SIZE);
+  context.fillRect(0, 0, width, height);
   context.imageSmoothingQuality = 'high';
-  const { side, left, top } = cropRect(image.naturalWidth, image.naturalHeight, crop);
-  context.drawImage(image, left, top, side, side, 0, 0, AVATAR_SIZE, AVATAR_SIZE);
-  for (const quality of [0.88, 0.7, 0.5]) {
+  const { side, tall, left, top } = cropRect(image.naturalWidth, image.naturalHeight, crop, width / height);
+  context.drawImage(image, left, top, side, tall, 0, 0, width, height);
+  for (const quality of [0.88, 0.7, 0.5, 0.35]) {
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
     if (blob && blob.size <= MAX_AVATAR_BYTES) return blob;
   }
   throw new Error('Fotoğraf hazırlanamadı. Başka bir fotoğraf seçin.');
 }
 
-export function PhotoDialog({ file, close, upload }: {
+export function PhotoDialog({ file, kind, close, upload }: {
   file: File;
+  kind: ImageKind;
   close: () => void;
   upload: (blob: Blob) => Promise<void>;
 }) {
@@ -51,13 +56,15 @@ export function PhotoDialog({ file, close, upload }: {
     };
   }, [file]);
 
-  const rect = image && cropRect(image.naturalWidth, image.naturalHeight, crop);
-  const scale = rect ? VIEW / rect.side : 1;
+  const aspect = IMAGE_SIZES[kind].width / IMAGE_SIZES[kind].height;
+  const view = VIEW[kind];
+  const rect = image && cropRect(image.naturalWidth, image.naturalHeight, crop, aspect);
+  const scale = rect ? view / rect.side : 1;
 
   function move(dx: number, dy: number) {
     if (!image || !rect) return;
     const freeX = (image.naturalWidth - rect.side) * scale;
-    const freeY = (image.naturalHeight - rect.side) * scale;
+    const freeY = (image.naturalHeight - rect.tall) * scale;
     setCrop((value) => ({
       ...value,
       x: freeX > 0.5 ? clamp(value.x - (2 * dx) / freeX, -1, 1) : 0,
@@ -80,7 +87,7 @@ export function PhotoDialog({ file, close, upload }: {
     setBusy(true);
     setError('');
     try {
-      await upload(await toJpeg(image, crop));
+      await upload(await toJpeg(image, crop, kind));
       close();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Fotoğraf kaydedilemedi.');
@@ -89,7 +96,7 @@ export function PhotoDialog({ file, close, upload }: {
   }
 
   return (
-    <WorkspaceDialog label="Profil fotoğrafını ayarla" close={close} busy={busy}>
+    <WorkspaceDialog label={kind === 'photo' ? 'Profil fotoğrafını ayarla' : 'Kapak fotoğrafını ayarla'} close={close} busy={busy}>
       <div className="w-[min(92vw,24rem)] space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
         <h2 className="text-lg font-semibold">Fotoğrafı ayarla</h2>
         {image && rect && (
@@ -106,8 +113,8 @@ export function PhotoDialog({ file, close, upload }: {
               onPointerMove={onPointerMove}
               onPointerUp={() => (drag.current = null)}
               onPointerCancel={() => (drag.current = null)}
-              className="relative mx-auto cursor-grab touch-none overflow-hidden rounded-full border border-[var(--border)] bg-white active:cursor-grabbing"
-              style={{ width: VIEW, height: VIEW }}
+              className={cn('relative mx-auto cursor-grab touch-none overflow-hidden border border-[var(--border)] bg-white active:cursor-grabbing', kind === 'photo' ? 'rounded-full' : 'rounded-xl')}
+              style={{ width: view, height: view / aspect }}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img

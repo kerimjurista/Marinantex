@@ -104,10 +104,10 @@ export default function Info() {
           Büro üyelerinin UDF Editörü taslakları, son 20 sürümü, anteti, hazır paragrafları ve şablonları ayrıca
           hesapta (Supabase) saklanır, büro arkadaşları dahil başka kullanıcılara gösterilmez. Taslaklar
           “Taslaklarım”, paragraf ve şablonlar kendi pencerelerinden silinebilir.
-          Üyelerin görünüm tercihleri, unvanı, hitap adı, kısa tanıtımı ve eklerlerse profil fotoğrafı da hesapta
+          Üyelerin görünüm tercihleri, unvanı, hitap adı, kısa tanıtımı, durumu, kartvizit bilgileri ve eklerlerse profil ile kapak fotoğrafı da hesapta
           saklanır. Fotoğraf cihazınızda küçültülür, özgün dosya gönderilmez. Avukat ve asistanların fotoğrafını,
-          unvanını ve tanıtımını aynı bürodaki avukat ve asistanlar görür. Diğer üyelerin fotoğrafını yalnızca
-          kendileri görür. Fotoğraf Profil sayfasından kaldırılabilir.
+          unvanını, durumunu ve tanıtımını aynı bürodaki avukat ve asistanlar görür. Diğer üyelerin fotoğrafını yalnızca
+          kendileri görür. Kartvizit bilgilerini ve kapağı yalnızca sahibi görür. Fotoğraflar Profil sayfasından kaldırılabilir.
         </p>
         <p>
           İşlevsel kayıtlar yalnızca seçiminizle etkinleşir. Asistan ayarları, komut geçmişi, geri bildirimler,
