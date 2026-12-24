@@ -31,24 +31,20 @@ export async function optimizeUpload(file: File, limit: number, engine: PdfEngin
   ];
   let candidate: Candidate | undefined;
   for (const [level, label] of stages) {
+    // Görüntüye dönüştürme yalnızca asıl PDF ve kayıpsız kopya sığmazsa denenir.
+    if (level !== 'hafif' && file.size <= limit) break;
     signal.throwIfAborted();
     progress(label);
-    try {
-      const output = await engine.call('compressPdf', input, { level, preserveMetadata: true }, {
-        signal, onProgress: percent => progress(label + ' · %' + percent),
-      });
-      const size = output.bytes.byteLength;
-      if (!size || size >= (candidate?.file.size ?? file.size) || size > limit || output.pageCount !== info.pageCount) continue;
-      const check = await engine.call('inspect', output.bytes, {}, { signal });
-      if (!check.pageCount || check.pageCount !== info.pageCount || check.encrypted) continue;
-      const copy = new File([new Uint8Array(output.bytes)], file.name, { type: 'application/pdf' });
-      candidate = { file: copy, pages: check.pageCount, raster: level !== 'hafif' };
-      // Prefer selectable text over a smaller image-only PDF when it already fits.
-      if (size <= PDF_TARGET || (level === 'hafif' && info.hasTextLayer)) break;
-    } catch (error) {
-      if (signal.aborted || !candidate) throw error;
-      break;
-    }
+    const output = await engine.call('compressPdf', input, { level, preserveMetadata: true }, {
+      signal, onProgress: percent => progress(label + ' · %' + percent),
+    });
+    const size = output.bytes.byteLength;
+    if (!size || size >= file.size || size > limit || output.pageCount !== info.pageCount) continue;
+    const check = await engine.call('inspect', output.bytes, {}, { signal });
+    if (!check.pageCount || check.pageCount !== info.pageCount || check.encrypted || check.hasSignature) continue;
+    const copy = new File([new Uint8Array(output.bytes)], file.name, { type: 'application/pdf' });
+    candidate = { file: copy, pages: check.pageCount, raster: level !== 'hafif' };
+    break;
   }
   if (!candidate) return { message: file.size <= limit ? 'Daha küçük bir kopya elde edilemedi.' :
     'PDF ' + pdfSize(limit) + ' sınırına indirilemedi. Sayfaları bölüp ayrı belgeler olarak deneyin.' };

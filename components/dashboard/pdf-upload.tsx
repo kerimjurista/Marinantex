@@ -25,11 +25,11 @@ export function usePdfUpload(limit = MAX_PDF, allowTextOnly = false) {
       setJob({ file, id: ++serial.current });
     });
   }, []);
-  function finish(choice: Choice) {
+  const finish = useCallback((choice: Choice) => {
     pending.current?.(choice);
     pending.current = null;
     setJob(undefined);
-  }
+  }, []);
   return { prepare, dialog: job && <Review key={job.id} allowTextOnly={allowTextOnly} source={job.file} limit={limit} finish={finish} /> };
 }
 
@@ -50,28 +50,32 @@ function Review({ source, limit, finish, allowTextOnly }: { allowTextOnly: boole
       return optimizeUpload(source, limit, engine.current, signal, setStatus);
     }
     run().then(value => {
-      if (!signal.aborted) setResult(value);
+      if (signal.aborted) return;
+      if (value.candidate && !value.candidate.raster) return finish(value.candidate.file);
+      if (source.size <= limit) return finish(source);
+      setResult(value);
     }).catch(() => {
-      if (!signal.aborted) setResult({message: 'PDF güvenle küçültülemedi. Asıl belge değiştirilmedi.'});
+      if (signal.aborted) return;
+      if (source.size <= limit) return finish(source);
+      setResult({message: 'PDF güvenle küçültülemedi. Asıl belge değiştirilmedi.'});
     });
     return () => {
       controller.abort();
       engine.current?.terminate();
       engine.current = null;
     };
-  }, [source, limit]);
-  const copy = result?.candidate;
+  }, [source, limit, finish]);
+  if (!result) return <span role="status" className="text-xs text-slate-500">{status}</span>;
+  const copy = result.candidate;
   const cancel = () => finish(null);
   return (
     <WorkspaceDialog label="PDF yükleme" close={cancel}>
       <div className="w-[min(94vw,38rem)] space-y-3 rounded-2xl bg-[var(--surface)] p-5 text-sm text-[var(--text)]">
         <h2 className="text-lg font-semibold">PDF yükleme</h2>
         <p className="break-all">{source.name} · {pdfSize(source.size)}</p>
-        <p role="status" className="font-medium">{result?.message ?? status}</p>
+        <p role="status" className="font-medium">{result.message}</p>
         {copy && <>
-          <p>{copy.raster
-            ? 'Bu kopyada sayfalar görsele dönüşür. İnce yazılar bulanıklaşabilir. Metin seçimi, bağlantılar, ekler ve etkileşimli alanlar kaybolabilir.'
-            : 'Metin ve görseller korunarak daha küçük bir kopya hazırlandı.'} Asıl PDF cihazınızda kalır.</p>
+          <p>Yükleme sınırına sığması için sayfalar görsele dönüştürüldü. İnce yazılar bulanıklaşabilir. Metin seçimi, bağlantılar, ekler ve etkileşimli alanlar kaybolabilir. Asıl PDF cihazınızda kalır.</p>
           <Preview key={page} copy={copy} page={page} engine={engine} ready={setSeen} />
           {copy.pages > 1 && <div className="flex items-center justify-center gap-3">
             <Button type="button" variant="outline" className="!text-[var(--text)]" disabled={page === 1} onClick={() => setPage(page - 1)}>Önceki</Button>
@@ -83,7 +87,6 @@ function Review({ source, limit, finish, allowTextOnly }: { allowTextOnly: boole
           <Button type="button" variant="outline" className="!text-[var(--text)]" onClick={cancel}>Vazgeç</Button>
           {allowTextOnly && source.size > limit && source.size <= PDF_SELECTION &&
             <Button type="button" variant="outline" className="!text-[var(--text)]" onClick={() => finish(source)}>Yalnız metni incele</Button>}
-          {source.size <= limit && <Button type="button" variant="outline" className="!text-[var(--text)]" onClick={() => finish(source)}>Aslını kullan</Button>}
           {copy && <Button type="button" className="enabled:!bg-[var(--text)] enabled:!bg-none enabled:!text-[var(--surface)]" disabled={seen !== page} onClick={() => finish(copy.file)}>Küçük kopyayı kullan</Button>}
         </div>
       </div>
