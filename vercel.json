@@ -3,7 +3,9 @@
   "git": {
     "deploymentEnabled": {
       "codex/*": false,
-      "claude/*": false
+      "claude/*": false,
+      "feat/*": false,
+      "fix/*": false
     }
   },
   "buildCommand": "npx prisma generate --schema prisma/schema.prisma && next build",
