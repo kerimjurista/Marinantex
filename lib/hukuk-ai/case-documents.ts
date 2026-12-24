@@ -15,7 +15,7 @@ type Row = { id: string; fileName: string; fileSize?: number | null };
 
 /** Misafir ve bireysel hesapta belgeler sekmedeki kayıtlardır; metinleri zaten elimizdedir. */
 export function localDocuments(file: ReturnType<Local['files']>[number]) {
-  return [...(file.document ? [{ id: 'main', document: file.document, note: file.note }] : []), ...(file.documents || [])];
+  return [...(file.document ? [{ id: 'main', document: file.document, note: file.note, documentDate: file.documentDate }] : []), ...(file.documents || [])];
 }
 async function rows(caseId: string): Promise<Row[]> {
   const response = await fetch(listUrl + encodeURIComponent(caseId), { cache: 'no-store' });

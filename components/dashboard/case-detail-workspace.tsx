@@ -8,11 +8,18 @@ import { BulkUploadDialog } from '@/components/tools/udf/bulk-upload-dialog';
 import { UyapImportDialog } from '@/components/tools/udf/uyap-import-dialog';
 import { DocumentTrash, useDocumentTrash } from './document-trash';
 import { TrashLink } from './move-to-trash';
-import {OfficeFile,NewCaseDocument,type OfficeFields} from './office-file';
+import { CaseInfo, NewCaseDocument, useAgenda, type OfficeFields } from './office-file';
+import { ActionMenu, menuItem, muted, panel, quietButton, solidButton } from './action-menu';
+import { CaseAgenda, CaseHeader, isActive, type CaseStatus } from './case-file-parts';
+import { CaseDocumentList } from './case-document-list';
+import { canView, DocumentViewer } from './document-viewer';
+import { DialogFrame } from '@/components/tools/udf/dialog-frame';
+import { formatName } from '@/lib/dashboard/case-document-list';
+import { Download, Eye, EyeOff, Files, Landmark, MoreHorizontal, PenLine, Plus, RefreshCw, Sparkles, Trash2, Upload } from 'lucide-react';
 import {OfficeCaseActions} from './office-case-actions';
 import { CaseClients } from './case-clients';
 import { displayPortalText } from '@/lib/portal/display-text';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import type { Route } from 'next';
 import { useQuery } from '@tanstack/react-query';
@@ -73,6 +80,7 @@ type CaseDocument = {
   uploadedBy: string | null;
   createdAt: string;
   clientVisible: boolean;
+  documentDate?: string | null;
 };
 
 type TimelineEvent = {
@@ -86,19 +94,6 @@ type TimelineEvent = {
   updatedAt: string;
 };
 
-function statusLabel(status: CaseDetailData['case']['status']) {
-  if (status === 'open') return 'Açık';
-  if (status === 'in_progress') return 'İlerliyor';
-  if (status === 'closed') return 'Kapalı';
-  return 'Arşiv';
-}
-
-function statusVariant(status: CaseDetailData['case']['status']) {
-  if (status === 'open') return 'blue' as const;
-  if (status === 'in_progress') return 'orange' as const;
-  return 'muted' as const;
-}
-
 export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
   const [overviewDraft, setOverviewDraft] = useState('');
   const [overviewAction, setOverviewAction] = useState<string | null>(null);
@@ -109,6 +104,12 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
   const [isUploading, setIsUploading] = useState(false);
   const [bulkUpload, setBulkUpload] = useState(false);
   const [uyapImport, setUyapImport] = useState(false);
+  const [writing, setWriting] = useState(false);
+  const [viewing, setViewing] = useState<CaseDocument | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [statusBusy, setStatusBusy] = useState(false);
+  const [statusMessage, setStatusMessage] = useState('');
+  const agenda = useAgenda(caseId);
   const [trashOpen, setTrashOpen] = useState(false);
   const trash = useDocumentTrash(caseId);
   const trashCount = trash.data?.items.length ?? 0;
@@ -219,6 +220,8 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
     },
   });
 
+  const downloadUrl = (id: string) => `/api/dashboard/cases/documents/download?caseId=${encodeURIComponent(caseId)}&documentId=${encodeURIComponent(id)}`;
+  const editorUrl = (id: string) => `/tools/udf?caseId=${encodeURIComponent(caseId)}&documentId=${encodeURIComponent(id)}`;
   const documents = documentPayload?.items ?? [];
   const overviewCaseId = data?.case?.id;
   const overviewNotes = data?.case?.overviewNotes;
@@ -334,6 +337,47 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
       setUploadAction('Belge görünürlüğü değiştirilirken ağ hatası oluştu.');
     } finally {
       setVisibilityBusy(null);
+    }
+  }
+
+  async function saveDocumentDate(documentId: string, documentDate: string | null) {
+    try {
+      const response = await fetch('/api/dashboard/cases/documents', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ caseId, documentId, documentDate }),
+      });
+      if (!response.ok) return ((await response.json().catch(() => ({}))) as { error?: string }).error ?? 'Tarih kaydedilemedi.';
+      await refetchDocuments();
+      return null;
+    } catch {
+      return 'Bağlantı kurulamadı. İnternetinizi kontrol edip yeniden deneyin.';
+    }
+  }
+
+  function openDocument(id: string) {
+    const item = documents.find((row) => row.id === id);
+    if (!item) return;
+    if (canView(item.mimeType)) setViewing(item);
+    else window.location.assign(/\.udf$/i.test(item.fileName) ? editorUrl(item.id) : downloadUrl(item.id));
+  }
+
+  async function changeStatus(status: CaseStatus) {
+    setStatusBusy(true);
+    setStatusMessage('');
+    try {
+      const response = await fetch('/api/dashboard/cases/status', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ caseIds: [caseId], status }),
+      });
+      if (!response.ok || response.redirected) throw new Error();
+      await Promise.all([refetch(), refetchTimeline()]);
+      setStatusMessage('Durum güncellendi.');
+    } catch {
+      setStatusMessage('Durum değiştirilemedi. Yetkinizi ve bağlantınızı kontrol edin.');
+    } finally {
+      setStatusBusy(false);
     }
   }
 
@@ -460,197 +504,163 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
     }
   }
 
+  const removed = data?.case.tags.includes('__lex_trash__') ?? false;
+  const active = !removed && isActive(data?.case.status ?? '');
+  const refreshCase = () => {
+    void refetch();
+    void refetchTimeline();
+  };
+  const refreshDocuments = () => void Promise.all([refetchDocuments(), refetchTimeline()]);
+  const query = 'caseId=' + encodeURIComponent(caseId);
+  const agendaEntries = (agenda.data ?? []).map((entry) => ({ ...entry, done: entry.taskStatus === 'done' }));
+  const caseNotes = data?.case.notes;
+
   const tabItems = [
     {
-      value: 'overview',
-      label: 'Genel Bakış',
-      content: (
-        <div className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>Genel Bakış Notu</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <Textarea aria-label="Bu dosya için serbest notlarınızı yazın"
-                value={overviewText}
-                onChange={(event) => setOverviewDraft(event.target.value)}
-                placeholder="Bu dosya için serbest notlarınızı yazın..."
-                className="min-h-[220px]"
-              />
-              {overviewAction ? <p className="text-xs text-slate-600">{overviewAction}</p> : null}
-              <div className="flex justify-end gap-2">
-                <Button type="button" variant="outline" onClick={() => setOverviewDraft(data?.case.overviewNotes ?? '')}>
-                  Sıfırla
-                </Button>
-                <Button type="button" disabled={isSavingOverview} onClick={saveOverview}>
-                  {isSavingOverview ? 'Kaydediliyor...' : 'Kaydet'}
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Bağlı Müvekkiller</CardTitle>
-            </CardHeader>
-            <CardContent>
-              {data ? <CaseClients caseId={caseId} linked={data.case.linkedClients} refresh={refetch} /> : null}
-            </CardContent>
-          </Card>
-        </div>
+      value: 'documents',
+      label: documentPayload ? `Belgeler (${documents.length})` : 'Belgeler',
+      content: trashOpen ? (
+        <DocumentTrash
+          caseId={caseId}
+          close={() => setTrashOpen(false)}
+          onChanged={() => {
+            setUploadAction(null);
+            refreshDocuments();
+          }}
+        />
+      ) : (
+        <section className={panel}>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-semibold">Belgeler</h2>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className={quietButton} onClick={() => setTrashOpen(true)}>
+                <Trash2 size={16} aria-hidden /> Çöp Kutusu{trashCount > 0 ? ` (${trashCount})` : ''}
+              </button>
+              <button type="button" aria-label="Belgeleri yenile" title="Yenile" className={`${quietButton} min-w-10 !px-0`} onClick={() => void refetchDocuments()}>
+                <RefreshCw size={16} aria-hidden />
+              </button>
+              <ActionMenu label="Belge ekle" solid disabled={isUploading} trigger={<><Plus size={16} aria-hidden /> {isUploading ? 'Yükleniyor…' : 'Belge ekle'}</>}>
+                <button type="button" className={menuItem} onClick={() => fileInput.current?.click()}><Upload size={16} aria-hidden /> Bilgisayardan seç</button>
+                <button type="button" className={menuItem} onClick={() => setBulkUpload(true)}><Files size={16} aria-hidden /> Birden çok belge ekle</button>
+                <button type="button" className={menuItem} onClick={() => setUyapImport(true)}><Landmark size={16} aria-hidden /> UYAP’tan evrak al</button>
+                <button type="button" className={menuItem} onClick={() => setWriting(true)}><PenLine size={16} aria-hidden /> Metin yazarak oluştur</button>
+              </ActionMenu>
+            </div>
+          </div>
+          <input
+            ref={fileInput}
+            aria-label="Belge seç"
+            type="file"
+            accept=".pdf,.docx,.udf,.zip,.xlsx,.jpg,.jpeg,.png,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,image/jpeg,image/png"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (!file) return;
+              uploadDocument(file).catch(() => {
+                setUploadAction('Belge yükleme sırasında beklenmeyen hata oluştu.');
+              });
+              event.currentTarget.value = '';
+            }}
+            disabled={isUploading}
+            hidden
+          />
+          {!writing && pdfUpload.dialog}
+          <p role="status" className="text-sm font-medium empty:hidden [&:not(:empty)]:mb-3">{uploadAction}</p>
+          {documentsLoading ? (
+            <div className="space-y-2">
+              <Skeleton className="h-14 w-full" />
+              <Skeleton className="h-14 w-full" />
+            </div>
+          ) : documentsError ? (
+            <p role="alert" className="text-sm text-[var(--error)]">{documentsErrorMessage?.message ?? 'Belge listesi alınamadı.'}</p>
+          ) : (
+            <CaseDocumentList
+              items={documents.map((item) => ({
+                id: item.id,
+                name: item.fileName,
+                documentDate: item.documentDate,
+                addedAt: item.createdAt,
+                format: formatName(item.fileName, item.mimeType),
+                size: item.fileSize,
+                code: item.publicRefCode,
+                clientVisible: item.clientVisible,
+              }))}
+              open={(item) => openDocument(item.id)}
+              saveDate={(item, day) => saveDocumentDate(item.id, day)}
+              menu={({ id }) => {
+                const item = documents.find((row) => row.id === id)!;
+                return (
+                  <>
+                    <a className={menuItem} href={downloadUrl(id)}><Download size={16} aria-hidden /> İndir</a>
+                    <a className={menuItem} href={openInNoblerai(caseId, id)}><Sparkles size={16} aria-hidden /> Noblerai’de aç</a>
+                    <DocumentToolLink caseId={caseId} documentId={id} mimeType={item.mimeType} className={menuItem} />
+                    <button type="button" className={menuItem} disabled={visibilityBusy === id} onClick={() => void setClientVisible(item)}>
+                      {item.clientVisible ? <EyeOff size={16} aria-hidden /> : <Eye size={16} aria-hidden />}
+                      {item.clientVisible ? 'Müvekkilden gizle' : 'Müvekkile aç'}
+                    </button>
+                    <button type="button" className={menuItem} onClick={() => void deleteDocument(id)}><Trash2 size={16} aria-hidden /> Çöp kutusuna taşı</button>
+                  </>
+                );
+              }}
+              empty={<p className={`py-8 text-center text-sm ${muted}`}>Henüz belge yok. İlk belgeyi “Belge ekle” ile yükleyin.</p>}
+            />
+          )}
+          <p className={`mt-4 text-xs ${muted}`}>
+            Yeni belgeyi müvekkil görmez; görmesini istediğinizi satırındaki menüden açın. PDF seçimi 100 MB, kayıt 5 MB. DOCX, UDF, XLSX, JPG ve PNG 10 MB.
+          </p>
+        </section>
       ),
     },
     {
-      value: 'documents',
-      label: 'Belgeler',
+      value: 'agenda',
+      label: agenda.data ? `Duruşma ve görevler (${agendaEntries.length})` : 'Duruşma ve görevler',
+      content: <CaseAgenda entries={agendaEntries} query={query} active={active} state={agenda.isLoading ? 'loading' : agenda.isError ? 'error' : undefined} />,
+    },
+    {
+      value: 'notes',
+      label: caseNotes ? `Notlar (${caseNotes.length})` : 'Notlar',
       content: (
-        <div className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>Belge Yükleme</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {pdfUpload.dialog}
-              <NewCaseDocument upload={uploadDocument} busy={isUploading}/>
-              <input aria-label="Belge seç"
-                type="file"
-                accept=".pdf,.docx,.udf,.zip,.xlsx,.jpg,.jpeg,.png,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,image/jpeg,image/png"
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  if (!file) {
-                    return;
-                  }
-                  uploadDocument(file).catch(() => {
-                    setUploadAction('Belge yükleme sırasında beklenmeyen hata oluştu.');
-                  });
-                  event.currentTarget.value = '';
-                }}
-                disabled={isUploading}
-                className="block w-full text-sm"
-              />
-              <p className="text-xs text-slate-500">PDF seçimi 100 MB, kayıt 5 MB · DOCX, UDF, XLSX, JPG veya PNG · 10 MB</p>
-              <Button type="button" size="sm" variant="outline" onClick={() => setBulkUpload(true)}>
-                Birden çok belge ekle
-              </Button>{' '}
-              <Button type="button" size="sm" variant="outline" disabled={!data} onClick={() => setUyapImport(true)}>
-                UYAP’tan evrak al
-              </Button>
-              {uyapImport && data && (
-                <UyapImportDialog
-                  caseId={caseId}
-                  caseTitle={data.case.title}
-                  close={() => setUyapImport(false)}
-                  onUploaded={() => void Promise.all([refetchDocuments(), refetchTimeline()])}
-                />
-              )}
-              {bulkUpload && (
-                <BulkUploadDialog
-                  caseId={caseId}
-                  close={() => setBulkUpload(false)}
-                  onUploaded={() => void Promise.all([refetchDocuments(), refetchTimeline()])}
-                />
-              )}
-              {uploadAction ? <p role="status" className="text-xs text-slate-600">{uploadAction}</p> : null}
-            </CardContent>
-          </Card>
-
-          {trashOpen ? (
-            <DocumentTrash
-              caseId={caseId}
-              close={() => setTrashOpen(false)}
-              onChanged={() => {
-                setUploadAction(null);
-                void Promise.all([refetchDocuments(), refetchTimeline()]);
-              }}
+        <div className="grid items-start gap-4 lg:grid-cols-2">
+          <section className={`${panel} space-y-3 text-sm`}>
+            <h2 className="text-base font-semibold">Dosya notları</h2>
+            {data && !removed && <OfficeCaseActions files={[{ id: caseId, title: data.case.title }]} single refresh={refreshCase} />}
+            {!caseNotes ? (
+              <p>Notlar alınamadı.</p>
+            ) : caseNotes.length ? (
+              <ul>
+                {caseNotes.map((note) => (
+                  <li key={note.id} className="border-t border-[var(--border)] py-3">
+                    <time className={`text-xs ${muted}`}>{formatDateTR(note.created_at)}</time>
+                    <p className="whitespace-pre-wrap break-words">{note.message}</p>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className={muted}>Henüz not yok.</p>
+            )}
+          </section>
+          <section className={`${panel} space-y-3`}>
+            <h2 className="text-base font-semibold">Genel bakış notu</h2>
+            <Textarea aria-label="Bu dosya için serbest notlarınızı yazın"
+              value={overviewText}
+              onChange={(event) => setOverviewDraft(event.target.value)}
+              placeholder="Bu dosya için serbest notlarınızı yazın..."
+              rows={9}
+              className="!min-h-[14rem]"
             />
-          ) : (
-          <Card>
-            <CardHeader>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <CardTitle>Yüklenen Belgeler</CardTitle>
-                <div className="flex flex-wrap gap-2">
-                  <Button type="button" size="sm" variant="outline" onClick={() => setTrashOpen(true)}>
-                    Çöp kutusu{trashCount > 0 ? ` (${trashCount})` : ''}
-                  </Button>
-                  <Button type="button" size="sm" variant="outline" onClick={() => refetchDocuments()}>
-                    Yenile
-                  </Button>
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent>
-              <p className="mb-3 text-xs text-slate-600">Yeni belgeyi müvekkil görmez. Görmesini istediğiniz belgeyi “Müvekkile aç” ile açın.</p>
-              {documentsLoading ? (
-                <div className="space-y-2">
-                  <Skeleton className="h-14 w-full" />
-                  <Skeleton className="h-14 w-full" />
-                </div>
-              ) : documentsError ? (
-                <p className="text-sm text-orange-600">{documentsErrorMessage instanceof Error ? documentsErrorMessage.message : 'Belge listesi alınamadı.'}</p>
-              ) : documents.length === 0 ? (
-                <p className="text-sm text-slate-500">Henüz belge yüklenmedi.</p>
-              ) : (
-                <ul className="space-y-2">
-                  {documents.map((item) => (
-                    <li key={item.id} className="rounded-md border border-slate-200 bg-slate-50 p-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          <p className="text-sm font-medium text-slate-900">{item.fileName}</p>
-                          <p className="text-xs text-slate-600">{item.publicRefCode} · {item.mimeType}</p>
-                          <p className="text-xs text-slate-500" suppressHydrationWarning>{formatDateTR(item.createdAt)}</p>
-                          <p className="text-xs font-medium text-slate-700">
-                            {item.clientVisible ? 'Müvekkil portalında görünür' : 'Yalnızca büro görür'}
-                          </p>
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                          <Button type="button" size="sm" variant="outline" disabled={visibilityBusy === item.id} onClick={() => void setClientVisible(item)}>
-                            {item.clientVisible ? 'Müvekkilden gizle' : 'Müvekkile aç'}
-                            <span className="sr-only">: {item.fileName}</span>
-                          </Button>
-                          <a
-                            href={openInNoblerai(caseId, item.id)}
-                            className="inline-flex h-9 items-center justify-center rounded-md border border-border bg-white px-3 text-xs font-medium text-slate-700 hover:bg-muted"
-                          >
-                            Noblerai’de aç<span className="sr-only">: {item.fileName}</span>
-                          </a>
-                          {/\.udf$/i.test(item.fileName) && (
-                            <a
-                              href={`/tools/udf?caseId=${encodeURIComponent(caseId)}&documentId=${encodeURIComponent(item.id)}`}
-                              className="inline-flex h-9 items-center justify-center rounded-md border border-border bg-white px-3 text-xs font-medium text-slate-700 hover:bg-muted"
-                            >
-                              Aç
-                            </a>
-                          )}
-                          <a
-                            href={`/api/dashboard/cases/documents/download?caseId=${encodeURIComponent(caseId)}&documentId=${encodeURIComponent(item.id)}`}
-                            className="inline-flex h-9 items-center justify-center rounded-md border border-border bg-white px-3 text-xs font-medium text-slate-700 hover:bg-muted"
-                          >
-                            İndir
-                          </a>
-                          <DocumentToolLink
-                            caseId={caseId}
-                            documentId={item.id}
-                            mimeType={item.mimeType}
-                            className="inline-flex h-9 items-center justify-center rounded-md border border-border bg-white px-3 text-xs font-medium text-slate-700 hover:bg-muted"
-                          />
-                          <Button type="button" size="sm" variant="outline" onClick={() => deleteDocument(item.id)}>
-                            Sil
-                          </Button>
-                        </div>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </CardContent>
-          </Card>
-          )}
+            <p role="status" className="text-sm">{overviewAction}</p>
+            <div className="flex justify-end gap-2">
+              <button type="button" className={quietButton} onClick={() => setOverviewDraft(data?.case.overviewNotes ?? '')}>Sıfırla</button>
+              <button type="button" className={solidButton} disabled={isSavingOverview} onClick={saveOverview}>
+                {isSavingOverview ? 'Kaydediliyor...' : 'Kaydet'}
+              </button>
+            </div>
+          </section>
         </div>
       ),
     },
     {
       value: 'timeline',
-      label: 'Zaman Çizelgesi',
+      label: 'Geçmiş',
       content: (
         <div className="space-y-4">
           <Card>
@@ -798,6 +808,19 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
         </Card>
       ),
     },
+    {
+      value: 'info',
+      label: 'Dosya bilgileri',
+      content: data ? (
+        <div className="grid items-start gap-4 lg:grid-cols-2">
+          <CaseInfo file={data.case} refresh={refreshCase} />
+          <section className={`${panel} space-y-3`}>
+            <h2 className="text-base font-semibold">Bağlı müvekkiller</h2>
+            <CaseClients caseId={caseId} linked={data.case.linkedClients} refresh={refetch} />
+          </section>
+        </div>
+      ) : null,
+    },
   ];
 
   if (isLoading) {
@@ -815,39 +838,49 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
 
   return (
     <section className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h1 className="break-words text-xl font-semibold text-slate-900">{data.case.title}</h1>
-          {['open','in_progress'].includes(data.case.status) && <nav className="flex flex-wrap gap-4" aria-label="Dosya işlemleri">
-            <Link href={('/dashboard/calendar?openHearing=1&caseId='+encodeURIComponent(caseId)) as Route}>Duruşma ekle</Link>
-            <Link href={('/dashboard/tasks?openTask=1&caseId='+encodeURIComponent(caseId)) as Route}>Görev ekle</Link>
-            <Link href={('/tools/sure-hesaplayici?caseId='+encodeURIComponent(caseId)) as Route}>Süre hesapla</Link>
-            <Link href={'/tools/dilekce-sihirbazi' as Route}>Dilekçe hazırla</Link>
-          </nav>}
-          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-600">
-            <Badge variant={statusVariant(data.case.status)}>{statusLabel(data.case.status)}</Badge>
-            {data.case.caseCode && <span>Dosya kodu · {data.case.caseCode}</span>}
-            {data.case.fileNo && <span>Dosya no · {data.case.fileNo}</span>}
-            <span suppressHydrationWarning>Son Güncelleme: {formatDateTR(data.case.updatedAt)}</span>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <Link href={`/dashboard/time-billing?caseId=${caseId}` as Route} className="text-sm font-medium text-blue-600 hover:underline">
-            Çalışma ve Tahsilat
-          </Link>
-          <Link href={`/cases/${caseId}/intelligence` as Route} className="text-sm font-medium text-blue-600 hover:underline">
-            Dosya Analizi
-          </Link>
-          <Button type="button" size="sm" variant="outline" onClick={() => refetch()}>
-            Yenile
-          </Button>
-        </div>
-      </div>
-      <OfficeFile file={data.case} refresh={()=>{void refetch();void refetchTimeline()}}/>
-      {!data.case.tags.includes('__lex_trash__')&&<OfficeCaseActions files={[{id:caseId,title:data.case.title}]} status={data.case.status} refresh={()=>{void refetch();void refetchTimeline()}}/>}
-      {/* Dosya yüklendikten sonra çizilir; adresteki sekme bu yüzden burada okunabilir. */}
+      <CaseHeader
+        title={data.case.title}
+        code={data.case.caseCode}
+        fileNo={data.case.fileNo}
+        status={data.case.status}
+        clients={data.case.linkedClients}
+        clientName={data.case.clientName}
+        lawyer={data.case.lawyer}
+        tags={data.case.tags.filter((tag) => tag !== '__lex_trash__')}
+        agenda={agendaEntries}
+        query={query}
+        onStatus={removed ? undefined : (status) => void changeStatus(status)}
+        busy={statusBusy}
+        links={
+          <ActionMenu label="Dosyanın diğer ekranları" trigger={<MoreHorizontal size={18} aria-hidden />} className="min-w-10 !px-0">
+            <Link href={`/dashboard/time-billing?caseId=${caseId}` as Route} className={menuItem}>Çalışma ve Tahsilat</Link>
+            <Link href={`/cases/${caseId}/intelligence` as Route} className={menuItem}>Dosya Analizi</Link>
+          </ActionMenu>
+        }
+        notice={
+          <>
+            {removed && <p className="mt-3 text-sm"><strong>Çöp kutusunda</strong> · <Link href={'/dashboard/trash?tur=dosyalar' as Route} className="underline">Çöp Kutusu’nu aç</Link></p>}
+            <p role="status" className="mt-2 text-sm empty:hidden">{statusMessage}</p>
+          </>
+        }
+      />
       <Tabs items={tabItems} initial={new URLSearchParams(window.location.search).get('sekme') === 'belgeler' ? 'documents' : undefined} />
+      {viewing && <DocumentViewer name={viewing.fileName} mimeType={viewing.mimeType} url={downloadUrl(viewing.id)} close={() => setViewing(null)} />}
+      {writing && (
+        <DialogFrame title="Metin yazarak belge oluştur" close={() => setWriting(false)} busy={isUploading}>
+          <NewCaseDocument
+            busy={isUploading}
+            upload={async (file) => {
+              const saved = await uploadDocument(file);
+              if (saved) setWriting(false);
+              return saved;
+            }}
+          />
+          <p role="status" className="text-sm">{uploadAction}</p>
+        </DialogFrame>
+      )}
+      {uyapImport && <UyapImportDialog caseId={caseId} caseTitle={data.case.title} close={() => setUyapImport(false)} onUploaded={refreshDocuments} />}
+      {bulkUpload && <BulkUploadDialog caseId={caseId} close={() => setBulkUpload(false)} onUploaded={refreshDocuments} />}
     </section>
   );
 }
-

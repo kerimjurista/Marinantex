@@ -3,7 +3,8 @@ import { addBusinessDays, format } from 'date-fns';
 import type { DashboardCaseItem, DashboardCasesQueryParams, DashboardCasesResult } from '@/lib/queries';
 
 type FileRow = DashboardCaseItem & {
- documents?:Array<{id:string;document:string;note:string}>;
+ documentDate?:string|null;
+ documents?:Array<{id:string;document:string;note:string;documentDate?:string|null;addedAt?:string}>;
  lawyer?:string;tags?:string[];details?:{partyType?:'plaintiff'|'defendant'|'consultant';email?:string;phone?:string;contactName?:string;fullName?:string};
  caseCode?: string; clientIds: string[]; document: string; note: string };
 type Person = { id: string; fullName: string; fileNo: string; updatedAt: string };
@@ -33,6 +34,32 @@ export type Sample = {
   notes: { caseId: string; message: string; createdAt: string; id: string }[];
   /** Noblerai'den Belgeler'e aktarılan, henüz dosyaya eklenmemiş taslaklar. */
 };
+// Örnek dosyaların evrakı: ad, kaç gün önce, metin. Kişiler ve olaylar kurgudur.
+const PAPERS: Array<Array<[string, number, string]>> = [
+  [
+    ['Tasarım sözleşmesi', 212, 'Taraflar üç çizimin teslimi ve bedelin iki taksitte ödenmesi konusunda anlaştı.'],
+    ['Ödeme ihtarnamesi', 96, 'Son taksitin yedi gün içinde ödenmesi istendi.'],
+    ['Dava dilekçesi', 61, 'Teslim edilen üç çizimin kalan bedelinin tahsili istendi.'],
+    ['Tensip zaptı', 54, 'Dilekçenin davalıya tebliğine ve ön inceleme duruşması için gün verilmesine karar verildi.'],
+    ['Cevap dilekçesi', 33, 'Davalı, çizimlerden birinin geç teslim edildiğini ileri sürdü.'],
+  ],
+  [
+    ['İhtarname', 74, 'Kapak görselinin dijital sürümde kullanılmasına son verilmesi istendi.'],
+    ['Dava dilekçesi tebligatı', 40, 'Dava dilekçesi davalı yayınevine tebliğ edildi.'],
+    ['Cevap dilekçesi', 27, 'Dijital kullanımın lisans kapsamında olduğu savunuldu.'],
+  ],
+  [
+    ['Kira sözleşmesi', 410, 'Atölye beş yıl süreyle kiralandı.'],
+    ['Dava dilekçesi', 88, 'Çatı onarım bedelinin kiraya verenden alınması istendi.'],
+    ['Bilirkişi raporu', 30, 'Su sızıntısının çatı kaplamasından kaynaklandığı belirtildi.'],
+    ['Bilirkişi raporuna beyan dilekçesi', 16, 'Rapordaki onarım kalemlerine ilişkin beyan sunuldu.'],
+  ],
+  [
+    ['İş sözleşmesi', 640, 'Çalışma düzeni haftalık vardiya olarak belirlendi.'],
+    ['Arabuluculuk son tutanağı', 70, 'Taraflar anlaşamadı.'],
+    ['Dava dilekçesi', 52, 'Ödenmediği ileri sürülen işçilik alacakları istendi.'],
+  ],
+];
 const lower = (s: string) => s.normalize('NFC').toLocaleLowerCase('tr');
 const staff = { id: 'staff', fullName: 'Deniz Örnek', role: 'lawyer', isCurrentUser: true };
 const team = [staff, { id: 'staff-2', fullName: 'Selin Örnek', role: 'assistant', isCurrentUser: false }];
@@ -82,6 +109,7 @@ export function sample(): Sample {
         ['İş hukuku', 'plaintiff', 'Ekin Örnek', 'ipek.ornek'],
       ] as const
     )[i];
+    const dayAgo = (days: number) => todayKey(new Date(Date.now() - days * 86400000));
     const id = 'D-' + (101 + i),
       clientId = 'M-' + (101 + i),
       fileNo = now.getFullYear() + '/' + (104 + i);
@@ -93,6 +121,8 @@ export function sample(): Sample {
       clientIds: [clientId],
       document,
       note,
+      documentDate: dayAgo([148, 180, 121, 45][i]),
+      documents: PAPERS[i].map(([name, days, text], n) => ({ id: id + '-b' + (n + 1), document: name, note: text, documentDate: dayAgo(days) })),
       status: i % 2 ? 'open' : 'in_progress',
       fileNo,
       lawyer: staff.fullName,

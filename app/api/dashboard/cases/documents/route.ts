@@ -9,6 +9,7 @@ import { createAdminClient } from '@/utils/supabase/admin';
 import { canAccessCase } from '@/lib/dashboard/access';
 import { logDashboardAudit } from '@/lib/dashboard/audit';
 import { isVisibleToClient } from '@/lib/portal/document-visibility';
+import { validDay } from '@/lib/dashboard/case-document-list';
 import { BAD_UDF, isUdf, matchesType, UDF_TYPE } from '@/lib/dashboard/document-check.server';
 
 const listQuerySchema = z.object({
@@ -20,7 +21,13 @@ const deleteSchema = z.object({
   documentId: z.string().uuid(),
 });
 
-const visibilitySchema = deleteSchema.extend({ clientVisible: z.boolean() });
+const changeSchema = deleteSchema
+  .extend({
+    clientVisible: z.boolean().optional(),
+    // Belgenin üzerindeki tarih; null girilen tarihi kaldırır.
+    documentDate: z.string().refine((value) => validDay(value) !== null).nullable().optional(),
+  })
+  .refine((value) => value.clientVisible !== undefined || value.documentDate !== undefined);
 
 export async function GET(request: Request) {
   const access = await requireInternalOfficeUser();
@@ -70,6 +77,7 @@ export async function GET(request: Request) {
       uploadedBy: item.uploaded_by,
       createdAt: item.created_at,
       clientVisible: isVisibleToClient(item.metadata),
+      documentDate: (item.metadata as { documentDate?: string | null } | null)?.documentDate ?? null,
     })),
   });
 }
@@ -328,19 +336,20 @@ export async function POST(request: Request) {
   return announce(admin, caseId, access.userId, insertResult.data);
 }
 
-/** Belgeyi müvekkil portalında açar veya gizler. */
+/** Belgeyi müvekkil portalında açar veya gizler, belge tarihini kaydeder. */
 export async function PATCH(request: Request) {
   const access = await requireInternalOfficeUser();
   if (!access.ok) {
     return Response.json({ error: access.message }, { status: access.status });
   }
 
-  const parsed = visibilitySchema.safeParse(await request.json().catch(() => null));
+  const parsed = changeSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
-    return Response.json({ error: 'Geçersiz görünürlük verisi.' }, { status: 400 });
+    return Response.json({ error: 'Geçersiz belge bilgisi.' }, { status: 400 });
   }
 
-  const { caseId, documentId, clientVisible } = parsed.data;
+  const { caseId, documentId, ...change } = parsed.data;
+  const { clientVisible, documentDate } = change;
   const admin = createAdminClient();
 
   const allowed = await canAccessCase(admin, { caseId, userId: access.userId, role: access.role });
@@ -357,7 +366,7 @@ export async function PATCH(request: Request) {
     .maybeSingle();
 
   if (existingResult.error) {
-    return Response.json({ error: 'Belge görünürlüğü değiştirilemedi.' }, { status: 500 });
+    return Response.json({ error: 'Belge bilgisi değiştirilemedi.' }, { status: 500 });
   }
   if (!existingResult.data) {
     return Response.json({ error: 'Belge bulunamadı.' }, { status: 404 });
@@ -365,24 +374,29 @@ export async function PATCH(request: Request) {
 
   const updateResult = await admin
     .from('case_documents')
-    .update({ metadata: { ...(existingResult.data.metadata as Record<string, unknown> | null), clientVisible } })
+    .update({ metadata: { ...(existingResult.data.metadata as Record<string, unknown> | null), ...change } })
     .eq('id', documentId)
     .eq('case_id', caseId)
     .is('deleted_at', null);
 
   if (updateResult.error) {
-    return Response.json({ error: 'Belge görünürlüğü değiştirilemedi.' }, { status: 500 });
+    return Response.json({ error: 'Belge bilgisi değiştirilemedi.' }, { status: 500 });
   }
 
   await logDashboardAudit(admin, {
     actorUserId: access.userId,
-    action: clientVisible ? 'case_document_shown_to_client' : 'case_document_hidden_from_client',
+    action:
+      clientVisible === undefined
+        ? 'case_document_date_changed'
+        : clientVisible
+          ? 'case_document_shown_to_client'
+          : 'case_document_hidden_from_client',
     entityType: 'case_document',
     entityId: documentId,
-    metadata: { caseId },
+    metadata: { caseId, ...(documentDate !== undefined && { documentDate }) },
   });
 
-  return Response.json({ clientVisible });
+  return Response.json(change);
 }
 
 export async function DELETE(request: Request) {

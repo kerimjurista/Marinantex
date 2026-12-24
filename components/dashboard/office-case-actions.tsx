@@ -3,27 +3,28 @@ import { useState } from 'react';
 import { useFieldErrors } from '@/components/ui/field-errors';
 export function OfficeCaseActions({
   files,
-  status,
+  single = false,
   refresh,
 }: {
   files: { id: string; title: string }[];
-  status?: string;
+  /** Dosyanın kendi sayfasında dosya seçtirmez. */
+  single?: boolean;
   refresh?: () => void;
 }) {
   const [msg, set] = useState(''),
     [busy, lock] = useState(false);
   const problems = useFieldErrors();
-  async function send(action: 'status' | 'notes', body: object) {
+  async function send(body: object) {
     lock(true);
     set('');
     try {
-      const r = await fetch('/api/dashboard/cases/' + action, {
+      const r = await fetch('/api/dashboard/cases/notes', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
       if (!r.ok || r.redirected) throw Error();
-      set(action === 'notes' ? 'Dosya notu kaydedildi.' : 'Durum güncellendi.');
+      set('Dosya notu kaydedildi.');
       refresh?.();
       return true;
     } catch {
@@ -35,21 +36,8 @@ export function OfficeCaseActions({
   }
   return (
     <section className="flex flex-wrap items-center gap-3 rounded-xl border p-3 text-sm">
-      {status &&
-        Object.entries({ open: 'Aç', in_progress: 'İlerlet', closed: 'Kapat', archived: 'Arşivle' })
-          .filter(([k]) => k !== status)
-          .map(([k, v]) => (
-            <button
-              key={k}
-              disabled={busy}
-              className="rounded-lg border px-3 py-2"
-              onClick={() => send('status', { caseIds: [files[0].id], status: k })}
-            >
-              {v}
-            </button>
-          ))}
       <details className="w-full">
-        <summary className="cursor-pointer font-semibold">{status ? 'Not ekle' : 'Duruşma Notu'}</summary>
+        <summary className="cursor-pointer font-semibold">{single ? 'Not ekle' : 'Duruşma Notu'}</summary>
         <form
           noValidate
           className="grid gap-2 py-2"
@@ -60,18 +48,18 @@ export function OfficeCaseActions({
               message = String(f.get('message')).trim();
             if (
               problems.check({
-                file: !status && !f.get('file') && 'Dosya seçin.',
+                file: !single && !f.get('file') && 'Dosya seçin.',
                 message: message.length < 3 && 'Not metni en az 3 karakter olmalı.',
               })
             ) {
               set('');
               return;
             }
-            if (await send('notes', { caseId: status ? files[0].id : f.get('file'), message, isPublicToClient: f.has('public') }))
+            if (await send({ caseId: single ? files[0].id : f.get('file'), message, isPublicToClient: f.has('public') }))
               form.reset();
           }}
         >
-          {!status && (
+          {!single && (
             <select required name="file" aria-label="Dosya" {...problems.field('file')} defaultValue="">
               <option value="">Dosya seçin</option>
               {files.map((f) => (

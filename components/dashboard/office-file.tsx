@@ -1,12 +1,11 @@
 'use client';
-import Link from 'next/link';
-import type { Route } from 'next';
 import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { formatDateTR } from '@/lib/date';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { field, panel, quietButton, solidButton } from './action-menu';
 
-type Entry = { id: string; title: string; when: string; source: string; description?: string; caseId: string };
+type Entry = { id: string; title: string; when: string; source: string; description?: string; caseId: string; status?: string | null; taskStatus?: string | null };
 export type OfficeFields = {
   lawyer?: string;
   canEdit: boolean;
@@ -23,12 +22,12 @@ type FileData = OfficeFields & {
   linkedClients: { id: string; fullName: string; phone?: string | null; email: string | null; party?: string | null }[];
 };
 const party: Record<string, string> = { plaintiff: 'Davacı', defendant: 'Davalı', consultant: 'Danışan' };
-export function OfficeFile({ file, refresh }: { file: FileData; refresh: () => void }) {
+/** Dosyanın bilgileri; avukatı düzenler, çöp kutusuna taşır veya geri alır. */
+export function CaseInfo({ file, refresh }: { file: FileData; refresh: () => void }) {
   const [msg, set] = useState(''),
-    [busy, lock] = useState(false);
+    [busy, lock] = useState(false),
+    [asking, ask] = useState(false);
   const removed = file.tags.includes('__lex_trash__');
-  const active = !removed && ['open', 'in_progress'].includes(file.status);
-  const events = useAgenda(file.id);
   async function update(action: string, fields?: FormData) {
     lock(true);
     set('');
@@ -65,135 +64,51 @@ export function OfficeFile({ file, refresh }: { file: FileData; refresh: () => v
     }
   }
   return (
-    <section className="grid min-w-0 gap-4 rounded-xl border bg-white p-4 text-sm text-slate-800">
-      <p>
-        Avukat · {file.lawyer || '—'}　 Etiketler · {file.tags.filter((t) => t !== '__lex_trash__').join(', ') || '—'}
-      </p>
-      {file.clientName && <p>{file.clientName}</p>}
+    <section className={panel + ' grid content-start gap-4 text-sm'}>
+      <h2 className="text-base font-semibold">Dosya bilgileri</h2>
       {file.linkedClients.map((c) => (
-        <p key={c.id}>{[c.fullName, party[c.party || ''], c.phone, c.email].filter(Boolean).join(' · ')}</p>
+        <p key={c.id} className="break-words">{[c.fullName, party[c.party || ''], c.phone, c.email].filter(Boolean).join(' · ')}</p>
       ))}
-      {removed && <p><strong>Çöp kutusunda</strong> · <Link href={'/dashboard/trash?tur=dosyalar' as Route} className="underline">Çöp Kutusu’nu aç</Link></p>}
+      {!file.canEdit && <p>Bu dosyanın bilgilerini yalnız sorumlu avukatı değiştirebilir.</p>}
       {file.canEdit &&
         (removed ? (
-          <button disabled={busy} onClick={() => update('restore')}>
+          <button type="button" className={quietButton} disabled={busy} onClick={() => update('restore')}>
             Geri yükle
           </button>
         ) : (
-          <>
-            <details>
-              <summary className="cursor-pointer font-semibold">Dosyayı düzenle</summary>
-              <form
-                key={file.updatedAt}
-                className="grid gap-3 py-3 sm:grid-cols-3"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void update('edit', new FormData(e.currentTarget));
-                }}
-              >
-                <label>
-                  Dosya adı
-                  <input
-                    className="block w-full rounded border p-2"
-                    name="title"
-                    required
-                    minLength={3}
-                    maxLength={180}
-                    defaultValue={file.title}
-                  />
-                </label>
-                <label>
-                  Dosya numarası
-                  <input
-                    className="block w-full rounded border p-2"
-                    name="fileNo"
-                    maxLength={64}
-                    defaultValue={file.fileNo || ''}
-                  />
-                </label>
-                <label>
-                  Etiketler (virgülle ayırın)
-                  <input className="block w-full rounded border p-2" name="tags" defaultValue={file.tags.join(', ')} />
-                </label>
-                <button className="rounded bg-slate-900 p-2 text-white" disabled={busy}>
-                  Değişiklikleri kaydet
-                </button>
-              </form>
-            </details>
-            <details>
-              <summary className="cursor-pointer text-red-700">Dosyayı sil</summary>
-              <p>Dosya çöp kutusuna taşınır. Siz kalıcı silene kadar belgeleri ve bağlı işlemleriyle orada durur, geri alabilirsiniz.</p>
-              <button className="my-2 rounded border p-2 text-red-700" disabled={busy} onClick={() => update('trash')}>
-                Çöp kutusuna taşı
-              </button>
-            </details>
-          </>
+          <form
+            key={file.updatedAt}
+            className="grid gap-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void update('edit', new FormData(e.currentTarget));
+            }}
+          >
+            <label>
+              Dosya adı
+              <input className={field + ' mt-1 block w-full'} name="title" required minLength={3} maxLength={180} defaultValue={file.title} />
+            </label>
+            <label>
+              Dosya numarası
+              <input className={field + ' mt-1 block w-full'} name="fileNo" maxLength={64} defaultValue={file.fileNo || ''} />
+            </label>
+            <label>
+              Etiketler (virgülle ayırın)
+              <input className={field + ' mt-1 block w-full'} name="tags" defaultValue={file.tags.join(', ')} />
+            </label>
+            <div className="flex flex-wrap justify-between gap-2">
+              <button type="submit" className={solidButton} disabled={busy}>Değişiklikleri kaydet</button>
+              <button type="button" className={quietButton + ' !text-[var(--error)]'} disabled={busy} onClick={() => ask(true)}>Dosyayı sil</button>
+            </div>
+          </form>
         ))}
       <span role="status">{msg}</span>
-      <div className="grid gap-4 sm:grid-cols-2">
-        {['timeline_event', 'task_deadline'].map((source) => {
-          const list = events.data?.filter((e) => e.source === source) || [];
-          return (
-            <section key={source}>
-              <h2 className="mb-2 font-semibold">
-                {source === 'timeline_event' ? 'Duruşmalar ve etkinlikler' : 'Tarihli görevler'}
-              </h2>
-              {events.isLoading
-                ? 'Yükleniyor…'
-                : events.isError
-                  ? 'Kayıtlar alınamadı.'
-                  : !list.length
-                    ? <>
-                        Kayıt yok.{' '}
-                        {active && (
-                          <a className="underline" href={'/dashboard/' + (source === 'task_deadline' ? 'tasks?openTask=1' : 'calendar?openHearing=1') + '&caseId=' + encodeURIComponent(file.id)}>
-                            {source === 'task_deadline' ? 'Görev ekle' : 'Duruşma ekle'}
-                          </a>
-                        )}
-                      </>
-                    : list.map((e) => (
-                        <article
-                          key={e.id}
-                          id={'record-' + e.id}
-                          className="scroll-mt-24 rounded p-2 target:bg-blue-50"
-                        >
-                          <a
-                            className="text-blue-800 underline"
-                            href={
-                              '/dashboard/' +
-                              (e.source === 'task_deadline' ? 'tasks' : 'calendar') +
-                              '?caseId=' +
-                              file.id +
-                              '&record=' +
-                              encodeURIComponent(e.id)
-                            }
-                          >
-                            {e.title} · {formatDateTR(e.when)}
-                          </a>
-                          <p>{e.description}</p>
-                        </article>
-                      ))}
-            </section>
-          );
-        })}
-      </div>
-      <details open>
-        <summary className="cursor-pointer font-semibold">Dosya notları</summary>
-        <div className="max-h-64 overflow-auto">
-          {file.notes === null
-            ? 'Notlar alınamadı.'
-            : file.notes.length
-              ? file.notes.map((n) => (
-                  <p key={n.id} className="whitespace-pre-wrap break-words border-b py-2">
-                    {formatDateTR(n.created_at)} · {n.message}
-                  </p>
-                ))
-              : <>
-                  Henüz not yok.{' '}
-                  {active && <a className="underline" href={'/dashboard/cases?openNote=1&caseId=' + encodeURIComponent(file.id)}>Not ekle</a>}
-                </>}
-        </div>
-      </details>
+      {asking && (
+        <ConfirmDialog title="Dosya çöp kutusuna taşınsın mı?" action="Çöp kutusuna taşı" cancel={() => ask(false)} confirm={() => { ask(false); void update('trash'); }}>
+          <p className="break-words font-medium">{file.title}</p>
+          <p>Siz kalıcı silene kadar belgeleri ve bağlı işlemleriyle çöp kutusunda durur, geri alabilirsiniz.</p>
+        </ConfirmDialog>
+      )}
     </section>
   );
 }
@@ -264,7 +179,7 @@ export function NewCaseDocument({ upload, busy }: { upload: (f: File) => Promise
   );
 }
 
-function useAgenda(id: string) {
+export function useAgenda(id: string) {
   return useQuery<Entry[]>({
     enabled: !!id,
     queryKey: ['case-agenda', id],

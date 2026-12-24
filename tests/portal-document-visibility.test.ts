@@ -204,6 +204,16 @@ describe('büronun seçimi', () => {
     expect(response.status).toBe(200);
     expect(tables.case_documents![2]!.metadata).toEqual({ extension: 'pdf', clientVisible: false });
   });
+
+  it('belge tarihi görünürlüğü değiştirmeden kaydedilir ve kaldırılır; geçersiz gün ve boş istek reddedilir', async () => {
+    const patch = (change: object) => PATCH(new Request('http://x/', { method: 'PATCH', body: JSON.stringify({ caseId: CASE, documentId: OLD, ...change }) }));
+    const before = tables.case_documents![2]!.metadata as Row;
+    expect((await patch({ documentDate: '2024-03-12' })).status).toBe(200);
+    expect(tables.case_documents![2]!.metadata).toEqual({ ...before, documentDate: '2024-03-12' });
+    for (const change of [{ documentDate: '2024-02-31' }, { documentDate: '12.03.2024' }, {}]) expect((await patch(change)).status).toBe(400);
+    expect((await patch({ documentDate: null })).status).toBe(200);
+    expect(tables.case_documents![2]!.metadata).toEqual({ ...before, documentDate: null });
+  });
 });
 
 it('indirme başlığı Türkçe adı taşır', () => {

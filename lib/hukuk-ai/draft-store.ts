@@ -56,7 +56,7 @@ export function saveGuestCopy(guest: Guest, caseId: string, name: string, text: 
   const list = (file.documents ??= []);
   const old = list.find((item) => contentKey(item.note) === contentKey(text));
   if (old) return { caseId, documentId: old.id, repeated: true };
-  const item = { id: crypto.randomUUID(), document: name, note: text };
+  const item = { id: crypto.randomUUID(), document: name, note: text, addedAt: new Date().toISOString() };
   const before = file.updatedAt;
   list.unshift(item);
   file.updatedAt = new Date().toISOString();
