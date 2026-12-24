@@ -98,6 +98,7 @@ export async function middleware(request: NextRequest) {
       '/office',
       '/dashboard/news',
       '/dashboard/time-billing',
+      '/dashboard/pro',
       '/dashboard/profile',
       '/dashboard/settings',
       '/dashboard/invites',

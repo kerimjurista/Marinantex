@@ -11,6 +11,7 @@ const pages = new Set([
   '/dashboard/mail',
   '/dashboard/news',
   '/dashboard/portal-demo',
+  '/dashboard/pro',
   '/dashboard/profile',
   '/dashboard/settings',
   '/dashboard/tasks',

@@ -23,6 +23,7 @@ const ROUTE_MAP: Record<string, string> = {
   '/dashboard/portal-demo': 'Müvekkil Demo',
   '/dashboard/time-billing': 'Zaman ve Tahsilat',
   '/dashboard/lounge': 'Lounge',
+  '/dashboard/pro': 'Pro',
   '/dashboard/profile': 'Profil',
   '/dashboard/settings': 'Ayarlar',
   '/dashboard/invites': 'Davetler',

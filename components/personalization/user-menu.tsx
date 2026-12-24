@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Contact, LogOut, Palette, Settings, UserCircle2 } from 'lucide-react';
+import { ChevronDown, Contact, Gem, LogOut, Palette, Settings, UserCircle2 } from 'lucide-react';
 import { logoutAndRedirectAction } from '@/app/(auth)/actions';
 import { WorkspaceLink } from '@/components/guest/context';
 import { PRESENCES } from '@/lib/personalization/settings';
@@ -13,6 +13,7 @@ const ITEMS = [
   { href: '/dashboard/profile', label: 'Profilim', icon: UserCircle2 },
   { href: '/dashboard/profile#kartvizit', label: 'Kartvizitim', icon: Contact },
   { href: '/dashboard/profile#kisisellestir', label: 'Kişiselleştir', icon: Palette },
+  { href: '/dashboard/pro', label: 'Pro’ya geç', icon: Gem },
   { href: '/dashboard/settings', label: 'Ayarlar', icon: Settings },
 ] as const;
 

@@ -15,6 +15,7 @@ import {
   UserCircle2,
   Settings,
   UserPlus,
+  Gem,
 } from 'lucide-react';
 import type { Personalization } from '@/lib/personalization/settings';
 import { aracSihirbaziNavItems } from '@/lib/arac-sihirbazi/nav-item';
@@ -42,6 +43,7 @@ export const NAV_GROUPS = [
     label: 'Yönetim',
     items: [
       { href: '/dashboard/profile', label: 'Profil', icon: UserCircle2 },
+      { href: '/dashboard/pro', label: 'Pro', icon: Gem },
       { href: '/dashboard/settings', label: 'Ayarlar', icon: Settings },
       { href: '/dashboard/invites', label: 'Davetler', icon: UserPlus },
     ],

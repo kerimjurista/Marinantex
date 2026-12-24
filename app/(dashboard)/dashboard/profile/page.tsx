@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { PersonalizationPanel } from '@/components/personalization/personalization-panel';
 import { ProfileCard } from '@/components/personalization/profile-card';
 import { BusinessCard } from '@/components/personalization/business-card';
+import { ProInvite } from '@/components/personalization/pro-plans';
 import { YearCard } from '@/components/personalization/year-card';
 import { usePersonalization } from '@/components/personalization/provider';
 import { StoragePanel } from '@/components/settings/storage-panel';
@@ -31,13 +32,6 @@ type ProfilePayload = {
 export default function ProfilePage() {
   const { setName } = usePersonalization();
   const [dailyLimit, setDailyLimit] = useState<number | null>();
-  const [showPro, setShowPro] = useState(false);
-  useEffect(() => {
-    const syncPlan = () => setShowPro(window.location.hash === '#plan-detay');
-    syncPlan();
-    window.addEventListener('hashchange', syncPlan);
-    return () => window.removeEventListener('hashchange', syncPlan);
-  }, []);
   const [owner, setOwner] = useState('');
   const [fullName, setFullName] = useState('');
   const [username, setUsername] = useState('');
@@ -137,7 +131,6 @@ export default function ProfilePage() {
       <BusinessCard />
       <PersonalizationPanel />
       <section
-        id="pro"
         className="scroll-mt-24 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 target:ring-2 target:ring-[var(--primary)]"
       >
         {isLoading ? <div role="status" aria-label="Plan bilgisi yükleniyor" className="h-16 animate-pulse rounded-xl bg-[var(--border)]" /> : dailyLimit === undefined ? <p>Plan bilgisi alınamadı.</p> : dailyLimit === null ? (
@@ -157,29 +150,11 @@ export default function ProfilePage() {
                 <h2 className="mt-1 text-xl font-semibold">Günlük soru hakkınız</h2>
                 <p className="mt-1 text-sm">Günde {dailyLimit} soru, ayrıca UDF Editörü’nde {DAILY_EDITS} düzeltme hakkınız var. Türkiye saatiyle 00.00’da yenilenir.</p>
               </div>
-              <a
-                aria-expanded={showPro}
-                aria-controls="plan-detay"
-                href="#plan-detay"
-                className="rounded-xl border border-[var(--border)] px-4 py-2 text-sm font-semibold"
-              >
-                Pro’ya yükselt
-              </a>
-            </div>
-            <div
-              id="plan-detay"
-              hidden={!showPro}
-              className="mt-4 scroll-mt-24 border-t border-[var(--border)] pt-4 text-sm"
-            >
-              <h3 className="font-semibold">Daha fazla soru hakkı</h3>
-              <p className="mt-1">Pro planı henüz satışa açılmadı. Mevcut planınızı kullanmaya devam edebilirsiniz.</p>
-              <a className="mt-3 inline-block underline" href="#pro">
-                Kapat
-              </a>
             </div>
           </>
         )}
       </section>
+      <ProInvite />
       {owner && <StoragePanel key={owner} />}
       <Card className="border-[var(--border)] shadow-sm">
         <CardHeader>

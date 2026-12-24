@@ -10,6 +10,7 @@ import {useSearchParams} from 'next/navigation';
 import { useState } from 'react';
 import { PersonalizationPanel } from '@/components/personalization/personalization-panel';
 import { BusinessCard } from '@/components/personalization/business-card';
+import { ProInvite } from '@/components/personalization/pro-plans';
 import { ProfileCard } from '@/components/personalization/profile-card';
 import { StoragePanel } from '@/components/settings/storage-panel';
 import { NobleraiPreferences } from '@/components/settings/noblerai-preferences';
@@ -54,6 +55,7 @@ export function Personal({ route }: { route: string }) {
         <ProfileCard />
         <BusinessCard />
         <PersonalizationPanel />
+        <ProInvite />
         <section className="folio">
           <p>
             {g.signedIn
