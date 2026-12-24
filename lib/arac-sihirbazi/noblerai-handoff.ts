@@ -23,10 +23,11 @@ function forgetAfter(delay: number): void {
   }, delay);
 }
 
-export type NobleraiBlocker = 'type' | 'size' | 'pages';
+export type NobleraiBlocker = 'type' | 'locked' | 'size' | 'pages';
 
-export function nobleraiBlocker(output: { extension: string; size: number; pageCount: number | null }): NobleraiBlocker | null {
+export function nobleraiBlocker(output: { extension: string; size: number; pageCount: number | null; locked?: boolean }): NobleraiBlocker | null {
   if (!READABLE.has(output.extension)) return 'type';
+  if (output.locked) return 'locked';
   if (output.size > MAX_BYTES) return 'size';
   return output.extension === 'pdf' && (output.pageCount ?? 0) > MAX_PAGES ? 'pages' : null;
 }

@@ -10,9 +10,9 @@ import { toolModules } from '@/lib/arac-sihirbazi/tools';
 import { knownPage } from '@/lib/page-routes';
 
 describe('araç kaydı (registry)', () => {
-  it('katalogdaki 25 araç, benzersiz slug, geçerli kategori; aktif olanların modülü var', () => {
-    expect(TOOLS).toHaveLength(25);
-    expect(new Set(TOOLS.map((tool) => tool.slug)).size).toBe(25);
+  it('katalogdaki 26 araç, benzersiz slug, geçerli kategori; aktif olanların modülü var', () => {
+    expect(TOOLS).toHaveLength(26);
+    expect(new Set(TOOLS.map((tool) => tool.slug)).size).toBe(26);
     for (const tool of TOOLS) {
       expect(CATEGORY_ORDER).toContain(tool.category);
       expect(tool.name.length).toBeGreaterThan(0);
@@ -46,6 +46,7 @@ describe('araç kaydı (registry)', () => {
       'sikistir',
       'belge-bilgileri',
       'parola-kaldir',
+      'parola-ekle',
     ]);
     // Parolalı dosyayı yalnızca parola kaldırma aracı kabul eder.
     expect(TOOLS.filter((tool) => tool.allowEncrypted).map((tool) => tool.slug)).toEqual(['parola-kaldir']);
@@ -76,7 +77,7 @@ describe('araç kaydı (registry)', () => {
     expect(searchTools('kalem')[0].slug).toBe('pdf-duzenle');
     expect(searchTools('qwerty')).toEqual([]);
     expect(searchTools('html pdf')).toEqual([]);
-    expect(searchTools('  ')).toHaveLength(25);
+    expect(searchTools('  ')).toHaveLength(26);
   });
 });
 
@@ -99,6 +100,9 @@ describe('araç arama', () => {
       'excel pdf yap': 'excel-pdf',
       'resimden pdf': 'gorsel-pdf',
       'şifre kaldırma': 'parola-kaldir',
+      'parola ekleme': 'parola-ekle',
+      'şifre koy': 'parola-ekle',
+      'pdf şifreleme': 'parola-ekle',
       imzala: 'imza-ekle',
       'yazı silme': 'pdf-duzenle',
       kvkk: 'pdf-duzenle',

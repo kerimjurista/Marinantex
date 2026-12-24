@@ -155,6 +155,7 @@ export function useWizard<O>(definition: ToolDefinition, tool: ToolModule<O>) {
           pageCount: output.pageCount,
           notes: output.notes ?? [],
           text: output.text ?? null,
+          locked: output.locked,
           original,
           before: {
             files: files.length,

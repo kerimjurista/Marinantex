@@ -30,6 +30,8 @@ export interface WizardResult {
   pageCount: number | null;
   notes: readonly string[];
   text: string | null;
+  /** Dosya parolayla açılıyor. */
+  locked?: boolean;
   /** Boyut küçültme işleminde orijinal dosyanın indirme bağlantısı; diğer araçlarda null. */
   original: { fileName: string; url: string } | null;
   /** Görselde ve parolalı PDF'te sayfa sayısı bilinmez (null). */
