@@ -1,24 +1,25 @@
 'use client';
 
+import { usePdfUpload } from '@/components/dashboard/pdf-upload';
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { PORTAL_MAX_FILE } from '@/lib/portal/document-visibility';
 
 export function PortalDocumentUpload({ caseId }: { caseId: string }) {
+  const pdfUpload = usePdfUpload(PORTAL_MAX_FILE);
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
 
-  async function upload(file: File) {
-    if (file.size > PORTAL_MAX_FILE) {
-      setNotice('Belge en fazla 4 MB olabilir.');
-      return;
-    }
+  async function upload(source: File) {
     setBusy(true);
     setNotice('');
     try {
+      const file = await pdfUpload.prepare(source);
+      if (!file) return;
+      if (file.size > PORTAL_MAX_FILE) throw new Error('Belge en fazla 4 MB olabilir.');
       const form = new FormData();
       form.set('caseId', caseId);
       form.set('file', file);
@@ -38,6 +39,7 @@ export function PortalDocumentUpload({ caseId }: { caseId: string }) {
 
   return (
     <div className="space-y-2">
+      {pdfUpload.dialog}
       <input
         ref={input}
         type="file"
@@ -54,7 +56,7 @@ export function PortalDocumentUpload({ caseId }: { caseId: string }) {
         <Button type="button" variant="outline" disabled={busy} onClick={() => input.current?.click()}>
           {busy ? 'Gönderiliyor…' : 'Belge gönder'}
         </Button>
-        <span className="text-xs text-[var(--secondary)]">PDF, Word, Excel, UDF veya fotoğraf, en fazla 4 MB</span>
+        <span className="text-xs text-[var(--secondary)]">PDF seçimi 100 MB · PDF, Word, Excel, UDF ve fotoğraf gönderimi en fazla 4 MB</span>
       </div>
       <p role="status" className="text-sm">
         {notice}

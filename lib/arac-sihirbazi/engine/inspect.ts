@@ -49,6 +49,16 @@ function fieldIsSignature(doc: PDFDocument, field: PDFObject | undefined, depth 
 }
 
 export function detectSignature(doc: PDFDocument): boolean {
+  // Check compressed objects and escaped PDF names, even outside the field tree.
+  if (doc.catalog.has(PDFName.of('Perms'))) return true;
+  for (const [, object] of doc.context.enumerateIndirectObjects()) {
+    if (!(object instanceof PDFDict)) continue;
+    if (object.has(PDFName.of('ByteRange')) || object.has(PDFName.of('SigFlags'))) return true;
+    for (const key of ['Type', 'FT']) {
+      const value = resolve(doc, object.get(PDFName.of(key)));
+      if (value instanceof PDFName && ['/Sig', '/DocTimeStamp'].includes(value.asString())) return true;
+    }
+  }
   const acroForm = resolve(doc, doc.catalog.get(PDFName.of('AcroForm')));
   if (!(acroForm instanceof PDFDict)) return false;
   const flags = resolve(doc, acroForm.get(PDFName.of('SigFlags')));

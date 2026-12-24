@@ -63,7 +63,7 @@ export async function POST(request: Request) {
         await admin.from('case_documents').update({ storage_path: null }).eq('id', id);
         return fail('Belge alanınız doldu. Büronuzla iletişime geçin.', 413);
       }
-      await store.write(id, file.size, 0, file);
+      await store.write(id, file.size, 0, file, mimeType);
       await store.verify(id, file.size);
     } catch {
       return fail('Belge yüklenemedi. Tekrar deneyin.', 503);

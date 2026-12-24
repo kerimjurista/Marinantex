@@ -30,7 +30,7 @@ export function UyapExtensionDialog({ caseId, caseTitle, close, onUploaded }: {
   // Başka bir davanın penceresine ait geç kalmış yanıt veya belge bu davaya karışmasın.
   const [connection] = useState(() => crypto.randomUUID());
   const closed = useRef(false);
-  const { rows, busy, failed, prepare, addFiles, retry } = useCaseRows(caseId, onUploaded);
+  const { dialog, rows, busy, failed, prepare, addFiles, retry } = useCaseRows(caseId, onUploaded);
 
   useEffect(() => {
     async function receive(event: MessageEvent<ExtensionMessage>) {
@@ -79,6 +79,7 @@ export function UyapExtensionDialog({ caseId, caseTitle, close, onUploaded }: {
 
   return (
     <DialogFrame title="Chrome eklentisiyle UYAP’tan çek" close={close} busy={busy} wide>
+      {dialog}
       <p className="text-sm">
         Eklenecek dava: <strong>{caseTitle}</strong>
       </p>
