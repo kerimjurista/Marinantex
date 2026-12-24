@@ -11,6 +11,7 @@ import { completeOnboardingAction } from '@/app/(auth)/actions';
 interface OnboardingFormProps {
   nextPath?: string;
   lockedRole?: 'lawyer' | 'assistant' | 'client';
+  fullName?: string;
 }
 
 const initialState: ActionResult<{ redirectTo: string }> = {
@@ -23,7 +24,7 @@ function getRoleLabel(role: 'lawyer' | 'assistant' | 'client'): string {
   return 'Müvekkil';
 }
 
-export function OnboardingForm({ nextPath, lockedRole }: OnboardingFormProps) {
+export function OnboardingForm({ nextPath, lockedRole, fullName }: OnboardingFormProps) {
   const router = useRouter();
   const [state, formAction, isPending] = useActionState(completeOnboardingAction, initialState);
 
@@ -36,7 +37,7 @@ export function OnboardingForm({ nextPath, lockedRole }: OnboardingFormProps) {
 
   return (
     <form action={formAction} className="space-y-3">
-      <Input aria-label="Ad Soyad" name="fullName" placeholder="Ad Soyad" required minLength={2} maxLength={120} />
+      <Input aria-label="Ad Soyad" name="fullName" placeholder="Ad Soyad" defaultValue={fullName} required minLength={2} maxLength={120} />
       <Input aria-label="Telefon"
         name="phone"
         type="tel"

@@ -1,6 +1,7 @@
 'use server';
 import {signupMode} from '@/lib/launch';
 
+import { acceptInvite, pendingInviteRole } from '@/lib/auth/invites.server';
 import { personalMember } from '@/lib/security/personal-member';
 import { botCheck } from '@/lib/security/bot-check';
 import { z } from 'zod';
@@ -143,11 +144,13 @@ export async function loginAction(
       return { success: false, error: 'Giriş doğrulandı ancak profil yüklenemedi. Lütfen tekrar deneyin.' };
     }
     if (!profile) {
-      if (personalMember(authData.user))
+      // Davetini henüz kullanmamış kişi kişisel alana değil, büro kaydını tamamlamaya gider.
+      const invitedRole = await pendingInviteRole(createAdminClient(), normalizedEmail);
+      if (!invitedRole && personalMember(authData.user))
         return { success: true, data: { redirectTo: payload.data.nextPath === '/tools/hukuk-ai' ? payload.data.nextPath : await startPage(authData.user.id) } };
       const redirectTo = `/onboarding?next=${encodeURIComponent(
         isSafeRedirect(payload.data.nextPath) ? payload.data.nextPath : '/dashboard'
-      )}`;
+      )}${invitedRole ? `&as=${invitedRole}` : ''}`;
       return { success: true, data: { redirectTo } };
     }
 
@@ -178,9 +181,9 @@ export async function loginAction(
 }
 
 export async function signupAction(
-  _previousState: ActionResult<{ redirectTo: string }> | undefined,
+  _previousState: ActionResult<{ redirectTo: string } | { notice: string }> | undefined,
   formData: FormData
-): Promise<ActionResult<{ redirectTo: string }>> {
+): Promise<ActionResult<{ redirectTo: string } | { notice: string }>> {
   try {
     if(signupMode()==='closed')return {success:false,error:'Yeni kayıtlar geçici olarak kapalı.'};
     const payload = signupSchema.safeParse({
@@ -189,7 +192,7 @@ export async function signupAction(
       email: formData.get('email'),
       password: formData.get('password'),
       inviteToken: formData.get('inviteToken'),
-      username: formData.get('username') ?? undefined,
+      username: formData.get('username') || undefined,
     });
 
     if (!payload.success) {
@@ -253,6 +256,7 @@ export async function signupAction(
 
     const resolvedUsername = inviteUsername ?? submittedUsername;
 
+    const origin = process.env.VERCEL_ENV === 'production' ? 'https://lexlieu.vercel.app' : (await headers()).get('origin');
     const { data: signupData, error: signupError } = await supabase.auth.signUp({
       email: normalizedEmail,
       password: payload.data.password,
@@ -260,17 +264,31 @@ export async function signupAction(
         data: {
           full_name: payload.data.fullName,
         },
+        ...(origin ? { emailRedirectTo: new URL('/auth/callback', origin).href } : {}),
       },
     });
 
+    const existingAccount = 'Bu e-postayla bir hesap zaten var. Giriş yapın; davetiniz girişten sonra tamamlanır.';
     if (signupError) {
-      return { success: false, error: 'Kayıt işlemi başarısız oldu.' };
+      return {
+        success: false,
+        error:
+          signupError.code === 'user_already_exists'
+            ? existingAccount
+            : signupError.code === 'weak_password'
+              ? 'Şifre çok zayıf. Daha uzun, harf ve rakam içeren bir şifre seçin.'
+              : 'Kayıt işlemi başarısız oldu.',
+      };
     }
 
-    if (!signupData.user) {
+    if (!signupData.user || !signupData.session) {
+      // Var olan hesapta Supabase kimliksiz bir kullanıcı döndürür ve e-posta göndermez.
+      if (signupData.user?.identities?.length === 0) return { success: false, error: existingAccount };
       return {
         success: true,
-        data: { redirectTo: '/login' },
+        data: {
+          notice: `${normalizedEmail} adresine doğrulama bağlantısı gönderdik. Bağlantıyı bu tarayıcıda açın; büro kaydınız ardından tamamlanır.`,
+        },
       };
     }
 
@@ -313,39 +331,8 @@ export async function signupAction(
       return { success: false, error: 'Hesap oluşturuldu ancak profil kaydı tamamlanamadı.' };
     }
 
-    await adminSupabase
-      .from('user_invites')
-      .update({ accepted_at: new Date().toISOString(), accepted_by: signupData.user.id })
-      .eq('id', invite.id);
-
-    if (role === 'client') {
-      const inviteRecord = invite as Record<string, unknown>;
-      const invitedClientId =
-        typeof inviteRecord.invited_client_id === 'string' && inviteRecord.invited_client_id.length > 0
-          ? inviteRecord.invited_client_id
-          : null;
-
-      if (invitedClientId) {
-        await adminSupabase
-          .from('clients')
-          .update({
-            profile_id: signupData.user.id,
-            status: 'active',
-            updated_at: new Date().toISOString(),
-          })
-          .eq('id', invitedClientId);
-      } else {
-        await adminSupabase
-          .from('clients')
-          .update({
-            profile_id: signupData.user.id,
-            status: 'active',
-            updated_at: new Date().toISOString(),
-          })
-          .eq('email', payload.data.email.toLowerCase())
-          .is('deleted_at', null);
-      }
-    }
+    if (!(await acceptInvite(adminSupabase, { inviteId: invite.id, userId: signupData.user.id, role, email: normalizedEmail })))
+      return { success: false, error: 'Hesabınız açıldı ancak büroya bağlanamadı. Lütfen yöneticinizle iletişime geçin.' };
 
     const redirectTo = role === 'client' ? '/portal' : '/dashboard';
 
@@ -519,17 +506,8 @@ export async function completeOnboardingAction(
       return { success: false, error: 'Profil kaydı tamamlanamadı. Lütfen tekrar deneyin.' };
     }
 
-    const markInviteAccepted = await adminSupabase
-      .from('user_invites')
-      .update({ accepted_at: new Date().toISOString(), accepted_by: user.id })
-      .eq('id', invite.id);
-
-    if (markInviteAccepted.error?.code === '42703') {
-      await adminSupabase
-        .from('user_invites')
-        .update({ accepted_at: new Date().toISOString() })
-        .eq('id', invite.id);
-    }
+    if (!(await acceptInvite(adminSupabase, { inviteId: invite.id, userId: user.id, role, email: normalizedEmail })))
+      return { success: false, error: 'Profiliniz açıldı ancak büroya bağlanamadı. Lütfen yöneticinizle iletişime geçin.' };
 
     if (role === 'lawyer') {
       const { data: existingCases } = await supabase

@@ -2,29 +2,6 @@ import { createClient } from '@/utils/supabase/client';
 import type { CaseStatus } from '@/types';
 import { fetchPortalWithSessionRefresh } from '@/lib/portal/client-fetch';
 
-interface CaseRowLite {
-  id: string;
-  title: string;
-  status: CaseStatus;
-}
-
-interface CaseUpdateRowLite {
-  id: string;
-  case_id: string;
-  date: string;
-}
-
-export interface DashboardDeadlineItem {
-  id: string;
-  title: string;
-  date: string;
-}
-
-export interface DashboardData {
-  briefingText: string;
-  deadlines: DashboardDeadlineItem[];
-}
-
 export interface PortalCaseItem {
   id: string;
   title: string;
@@ -88,65 +65,6 @@ export interface DashboardCasesResult {
     totalPages: number;
   };
   stats: DashboardCaseStats;
-}
-
-export async function fetchDashboardData(): Promise<DashboardData> {
-  const supabase = createClient();
-
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-
-  if (userError || !user) {
-    throw new Error('Kullanıcı oturumu doğrulanamadı.');
-  }
-
-  const [casesResult, updatesResult] = await Promise.all([
-    supabase.from('cases').select('id, title, status').order('updated_at', { ascending: false }).limit(20),
-    supabase
-      .from('case_updates')
-      .select('id, case_id, date')
-      .gte('date', new Date().toISOString())
-      .order('date', { ascending: true })
-      .limit(3),
-  ]);
-
-  if (casesResult.error) {
-    throw new Error('Dosya verileri alınamadı.');
-  }
-
-  if (updatesResult.error) {
-    throw new Error('Takvim verileri alınamadı.');
-  }
-
-  const caseList = (casesResult.data as CaseRowLite[] | null) ?? [];
-  const updateList = (updatesResult.data as CaseUpdateRowLite[] | null) ?? [];
-
-  const statusCount = {
-    open: caseList.filter((item) => item.status === 'open').length,
-    inProgress: caseList.filter((item) => item.status === 'in_progress').length,
-    closed: caseList.filter((item) => item.status === 'closed').length,
-  };
-
-  const deadlines = updateList
-    .map((item) => {
-      const relatedCase = caseList.find((caseItem) => caseItem.id === item.case_id);
-      return {
-        id: item.id,
-        title: relatedCase?.title ?? 'Dosya güncellemesi',
-        date: item.date,
-      };
-    })
-    .filter((item) => Boolean(item.date));
-
-  return {
-    briefingText:
-      caseList.length === 0
-        ? 'Henüz aktif dosya görünmüyor. Yeni dosya ekleyerek güne başlayabilirsiniz.'
-        : `Toplam ${caseList.length} dosya var. Açık: ${statusCount.open}, süreçte: ${statusCount.inProgress}, kapalı: ${statusCount.closed}.`,
-    deadlines,
-  };
 }
 
 export async function fetchPortalCases(): Promise<PortalCaseItem[]> {

@@ -1,3 +1,4 @@
+import { pendingInviteRole } from '@/lib/auth/invites.server';
 import { personalMember } from '@/lib/security/personal-member';
 import { startPage } from '@/lib/personalization/start-page.server';
 import { NextResponse } from 'next/server';
@@ -6,10 +7,6 @@ import { createAdminClient } from '@/utils/supabase/admin';
 import type { Database } from '@/types/database';
 
 type UserRole = Database['public']['Enums']['user_role'];
-
-function isKnownRole(value: string | null | undefined): value is UserRole {
-  return value === 'lawyer' || value === 'assistant' || value === 'client';
-}
 
 function isSafeRedirect(pathname: string | null): pathname is string {
   if (!pathname) {
@@ -38,9 +35,8 @@ export async function GET(request: Request) {
       redirectUrl.searchParams.set('next', next);
     }
     redirectUrl.searchParams.set('error', error);
-    if (errorDescription) {
-      redirectUrl.searchParams.set('error_description', errorDescription);
-    }
+    const errorCode = url.searchParams.get('error_code');
+    if (errorCode) redirectUrl.searchParams.set('error_code', errorCode);
 
     if (process.env.NODE_ENV !== 'production') {
       console.error('[auth/callback] Provider error', { error, errorDescription });
@@ -60,7 +56,6 @@ export async function GET(request: Request) {
       redirectUrl.searchParams.set('next', next);
     }
     redirectUrl.searchParams.set('error', 'missing_code');
-    redirectUrl.searchParams.set('error_description', 'Auth callback URL içinde code parametresi bulunamadı.');
 
     if (process.env.NODE_ENV !== 'production') {
       console.error('[auth/callback] Missing code', { search: url.search });
@@ -82,7 +77,6 @@ export async function GET(request: Request) {
       redirectUrl.searchParams.set('next', next);
     }
     redirectUrl.searchParams.set('error', 'exchange_failed');
-    redirectUrl.searchParams.set('error_description', exchangeError.message);
 
     if (process.env.NODE_ENV !== 'production') {
       console.error('[auth/callback] exchangeCodeForSession failed', exchangeError);
@@ -99,7 +93,6 @@ export async function GET(request: Request) {
   if (userError || !user) {
     const redirectUrl = new URL('/login', url.origin);
     redirectUrl.searchParams.set('error', 'no_user');
-    redirectUrl.searchParams.set('error_description', 'Oturum oluşturuldu ancak kullanıcı okunamadı.');
 
     if (process.env.NODE_ENV !== 'production') {
       console.error('[auth/callback] getUser failed', userError);
@@ -125,28 +118,17 @@ export async function GET(request: Request) {
       const redirectUrl = new URL('/login', url.origin);
       redirectUrl.searchParams.set('switch', '1');
       redirectUrl.searchParams.set('error', 'missing_email');
-      redirectUrl.searchParams.set('error_description', 'Hesap e-posta doğrulaması yapılamadı.');
       return NextResponse.redirect(redirectUrl);
     }
 
     const adminSupabase = createAdminClient();
-    const inviteLookup = await adminSupabase
-      .from('user_invites')
-      .select('target_role, expires_at, accepted_at')
-      .eq('email', normalizedEmail)
-      .order('created_at', { ascending: false })
-      .limit(5);
-
-    if (inviteLookup.error) {
+    let activeInviteRole: UserRole | null;
+    try {
+      activeInviteRole = await pendingInviteRole(adminSupabase, normalizedEmail);
+    } catch {
       await supabase.auth.signOut({ scope: 'local' });
       return NextResponse.redirect(new URL('/login?switch=1&error=invite_unavailable', url.origin));
     }
-
-    const inviteRows = (inviteLookup.data ?? []).filter((row) => {
-      const notExpired = new Date(row.expires_at).getTime() >= Date.now();
-      return notExpired && row.accepted_at === null;
-    });
-    const activeInviteRole = inviteRows.find((row) => isKnownRole(row.target_role))?.target_role;
 
     if (!activeInviteRole && personalMember(user)) {
       return NextResponse.redirect(new URL(next === '/tools/hukuk-ai' ? next : await startPage(user.id), url.origin));
@@ -160,10 +142,6 @@ export async function GET(request: Request) {
         redirectUrl.searchParams.set('as', expectedRole);
       }
       redirectUrl.searchParams.set('error', 'invite_required');
-      redirectUrl.searchParams.set(
-        'error_description',
-        'Bu hesap için aktif davet bulunamadı. Lütfen yöneticinizden davet bağlantısı isteyin.'
-      );
       return NextResponse.redirect(redirectUrl);
     }
 
@@ -188,10 +166,6 @@ export async function GET(request: Request) {
       redirectUrl.searchParams.set('as', expectedRole);
     }
     redirectUrl.searchParams.set('error', 'role_mismatch');
-    redirectUrl.searchParams.set(
-      'error_description',
-      'Bu hesap seçtiğiniz giriş türü ile eşleşmiyor. Lütfen doğru giriş türünü seçin.'
-    );
 
     return NextResponse.redirect(redirectUrl);
   }

@@ -7,6 +7,7 @@ import type { Route } from 'next';
 import { Input } from '@/components/ui/input';
 import { useFieldErrors } from '@/components/ui/field-errors';
 import { Button } from '@/components/ui/button';
+import { passwordErrorMessage, recoverySession } from '@/lib/auth/messages';
 import { createClient as createSupabaseClient } from '@/utils/supabase/client';
 
 interface ResetPasswordFormProps {
@@ -61,12 +62,17 @@ export function ResetPasswordForm({ expectedRole, nextPath }: ResetPasswordFormP
   const passwordStrength = useMemo(() => getPasswordStrength(password), [password]);
 
   useEffect(() => {
+    const recovery = recoverySession(window.location.hash);
+    // Tek kullanımlık anahtarlar adres çubuğunda ve geçmişte kalmaz.
+    if (recovery) window.history.replaceState(null, '', window.location.pathname + window.location.search);
     const supabase = createSupabaseClient();
     let isMounted = true;
+    // Bağlantı işlenene kadar tarayıcıdaki başka oturumun şifresi değiştirilemez.
+    let settled = !recovery;
 
-    void supabase.auth
-      .getSession()
+    void (recovery ? supabase.auth.setSession(recovery) : supabase.auth.getSession())
       .then(({ data }) => {
+        settled = true;
         if (isMounted) {
           setHasSession(Boolean(data.session));
         }
@@ -80,7 +86,7 @@ export function ResetPasswordForm({ expectedRole, nextPath }: ResetPasswordFormP
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (!isMounted) return;
+      if (!isMounted || !settled) return;
       setHasSession(Boolean(session));
     });
 
@@ -109,7 +115,7 @@ export function ResetPasswordForm({ expectedRole, nextPath }: ResetPasswordFormP
       const { error } = await supabase.auth.updateUser({ password });
 
       if (error) {
-        setMessage(error.message);
+        setMessage(passwordErrorMessage(error.code));
         return;
       }
 

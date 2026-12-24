@@ -2,6 +2,7 @@ import { todayKey } from '@/lib/date';
 import { z } from 'zod';
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
 import { createAdminClient } from '@/utils/supabase/admin';
+import { resolveInternalUserBureauScope } from '@/lib/dashboard/client-access';
 import { canAccessCase } from '@/lib/dashboard/access';
 import { logDashboardAudit } from '@/lib/dashboard/audit';
 import {
@@ -600,15 +601,19 @@ function toIstanbulDateOnly(whenIso: string): string | null {
   return `${year}-${month}-${day}`;
 }
 
+// Yönetici istemcisi satır kurallarını atlar; asistan yalnız kendi bürosunun dosyalarını görür (dosya listesiyle aynı kapsam).
+async function caseLawyerIds(admin: ReturnType<typeof createAdminClient>, access: { role: string; userId: string }) {
+  if (access.role === 'lawyer') return [access.userId];
+  return (await resolveInternalUserBureauScope(admin, access.userId))?.bureauProfileIds ?? [];
+}
+
 async function fetchAccessibleCasesForConflict(
   admin: ReturnType<typeof createAdminClient>,
   access: { role: string; userId: string },
 ): Promise<Array<{ id: string; title: string }>> {
   let casesQuery = admin.from('cases').select('id, title').order('updated_at', { ascending: false }).limit(1200);
 
-  if (access.role === 'lawyer') {
-    casesQuery = casesQuery.eq('lawyer_id', access.userId);
-  }
+  casesQuery = casesQuery.in('lawyer_id', await caseLawyerIds(admin, access));
 
   const result = await casesQuery;
   if (result.error) {
@@ -898,9 +903,7 @@ export async function GET(request: Request) {
     .order('updated_at', { ascending: false })
     .limit(500);
 
-  if (access.role === 'lawyer') {
-    casesQuery = casesQuery.eq('lawyer_id', access.userId);
-  }
+  casesQuery = casesQuery.in('lawyer_id', await caseLawyerIds(admin, access));
 
   if(requestedCaseId){
     if(access.role!=='lawyer'&&!await canAccessCase(admin,{caseId:requestedCaseId,userId:access.userId,role:access.role}))return Response.json({}, {status:403});
