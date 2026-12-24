@@ -10,14 +10,12 @@ import { Toggle } from '@/components/ui/toggle';
 import { ACCENTS, ACCENT_NAMES, THEME_OPTIONS, THEME_PRESETS, WORKSPACE_LIGHT_PRIMARY, type ThemePresetName } from '@/lib/theme/theme-presets';
 import {
   ALWAYS_VISIBLE,
-  AVATAR_COLORS,
   COVERS,
   coverBackground,
   DEFAULT_PERSONALIZATION,
   MAX_PINNED,
   START_PAGES,
   WIDGETS,
-  type AvatarColor,
 } from '@/lib/personalization/settings';
 import { cn } from '@/lib/utils';
 import { SaveNote } from './profile-card';
@@ -62,6 +60,16 @@ function Swatch({ name, label, background, checked, wide, choose }: {
   );
 }
 
+/** Seyrek değişen ayarlar kapalı gelir. */
+function Fold({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <details className="border-t border-[var(--border)] pt-5">
+      <summary className="cursor-pointer font-semibold">{title}</summary>
+      <div className="pt-4">{children}</div>
+    </details>
+  );
+}
+
 /** portal: müvekkil portalında menü ve genel bakış seçenekleri yoktur. */
 export function PersonalizationPanel({ portal = false }: { portal?: boolean }) {
   const { status, account, settings, save } = usePersonalization();
@@ -79,13 +87,11 @@ export function PersonalizationPanel({ portal = false }: { portal?: boolean }) {
 
   return (
     <section
-      id="kisisellestir"
-      aria-label="Kişiselleştirme"
-      className="scroll-mt-24 space-y-6 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-sm sm:p-6"
+      aria-label="Görünüm"
+      className="space-y-6 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-sm sm:p-6"
     >
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold">Kişiselleştirme</h2>
           <p className="text-sm text-[var(--secondary)]">Seçimleriniz hemen uygulanır.</p>
           <SaveNote />
         </div>
@@ -172,15 +178,6 @@ export function PersonalizationPanel({ portal = false }: { portal?: boolean }) {
         </div>
       </Group>
 
-      <Group title="Baş harflerin rengi" hint="Fotoğrafınız yokken görünür.">
-        <div className="flex flex-wrap gap-4">
-          {keys<AvatarColor>(AVATAR_COLORS).map((name) => (
-            <Swatch key={name} name="kisisel-harf" label={AVATAR_COLORS[name].label} background={AVATAR_COLORS[name].hex}
-              checked={settings.avatarColor === name} choose={() => save({ avatarColor: name })} />
-          ))}
-        </div>
-      </Group>
-
       {!portal && (
         <>
           <Group title="Açılış sayfası" hint="Giriş yaptığınızda bu sayfa açılır.">
@@ -189,7 +186,7 @@ export function PersonalizationPanel({ portal = false }: { portal?: boolean }) {
             </Select>
           </Group>
 
-          <Group title="Genel bakışta görünenler">
+          <Fold title="Genel bakışta görünenler">
             <ul className="grid gap-2 sm:grid-cols-2">
               {WIDGETS.map(({ id, label }) => {
                 const visible = !settings.hiddenWidgets.includes(id);
@@ -207,9 +204,10 @@ export function PersonalizationPanel({ portal = false }: { portal?: boolean }) {
                 );
               })}
             </ul>
-          </Group>
+          </Fold>
 
-          <Group title="Menü" hint={`En çok ${MAX_PINNED} sayfayı menünün başına sabitleyin, kullanmadıklarınızı gizleyin. Gizlenen sayfalar aramada bulunur.`}>
+          <Fold title="Menüyü düzenle">
+            <p className="mb-3 text-sm text-[var(--secondary)]">En çok {MAX_PINNED} sayfayı başa sabitleyin, kullanmadıklarınızı gizleyin.</p>
             <ul className="grid gap-2 sm:grid-cols-2">
               {items.map(({ href, label, icon: Icon }) => {
                 const pinned = settings.pinned.includes(href);
@@ -255,7 +253,7 @@ export function PersonalizationPanel({ portal = false }: { portal?: boolean }) {
                 );
               })}
             </ul>
-          </Group>
+          </Fold>
         </>
       )}
     </section>

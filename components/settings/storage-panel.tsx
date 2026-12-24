@@ -36,7 +36,6 @@ export function DocumentUsage({ data }: { data: Summary }) {
       </dl>
       <div className="space-y-1 text-sm">
         {!data.personal && <p>Büronun ortak alanında {size(data.officeLimit)} üzerinden {size(data.officeRemaining)} kaldı.</p>}
-        <p>Noblerai PDF’leri ve çıkarılan metinler · {size(data.attachments)}</p>
         {data.warning && <p role="status" className="rounded-lg border border-amber-500 p-3">
           {data.stopped ? 'Ortak alan %90 sınırına ulaştı. Yeni kayıtlar durduruldu.' : 'Ortak alanın en az %70’i dolu.'}
         </p>}
@@ -46,7 +45,11 @@ export function DocumentUsage({ data }: { data: Summary }) {
           {!data.remaining ? 'Kişisel alanınız' : 'Ortak depolama alanı'} yeni yükleme için yetersiz.
           Mevcut belgelerinizi açabilirsiniz.
         </p>}
-        <p className="text-xs text-[var(--secondary)]">Büro belgeleri, Noblerai PDF’leri, çıkarılan PDF metinleri ve kaydedilen yanıtlar kişisel alanı paylaşır. Sohbet metinleri hariçtir. Noblerai’de eki seçip “PDF ekini sil” ile yer açabilirsiniz.</p>
+        <details>
+          <summary className="cursor-pointer">Bu alana neler dahil?</summary>
+          <p className="mt-2">Noblerai PDF’leri ve çıkarılan metinler · {size(data.attachments)}</p>
+          <p className="mt-1 text-xs text-[var(--secondary)]">Büro belgeleri, Noblerai PDF’leri, çıkarılan PDF metinleri ve kaydedilen yanıtlar kişisel alanı paylaşır. Sohbet metinleri hariçtir. Noblerai’de eki seçip “PDF ekini sil” ile yer açabilirsiniz.</p>
+        </details>
       </div>
     </div>
   );

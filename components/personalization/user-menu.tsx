@@ -11,8 +11,8 @@ import { MyAvatar } from './user-avatar';
 
 const ITEMS = [
   { href: '/dashboard/profile', label: 'Profilim', icon: UserCircle2 },
-  { href: '/dashboard/profile#kartvizit', label: 'Kartvizitim', icon: Contact },
-  { href: '/dashboard/profile#kisisellestir', label: 'Kişiselleştir', icon: Palette },
+  { href: '/dashboard/profile?bolum=kartvizit', label: 'Kartvizitim', icon: Contact },
+  { href: '/dashboard/profile?bolum=gorunum', label: 'Görünüm', icon: Palette },
   { href: '/dashboard/pro', label: 'Pro’ya geç', icon: Gem },
   { href: '/dashboard/settings', label: 'Ayarlar', icon: Settings },
 ] as const;
@@ -85,7 +85,7 @@ export function UserMenu() {
               <PresencePicker id="menu-durum" />
             </div>
           )}
-          {ITEMS.filter((entry) => account || !entry.href.endsWith('#kartvizit')).map(({ href, label, icon: Icon }) => (
+          {ITEMS.filter((entry) => account || !entry.href.endsWith('=kartvizit')).map(({ href, label, icon: Icon }) => (
             <WorkspaceLink key={href} href={href} className={item} onClick={() => setOpen(false)}>
               <Icon size={17} aria-hidden />
               {label}

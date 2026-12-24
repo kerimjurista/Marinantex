@@ -10,10 +10,12 @@ import {useSearchParams} from 'next/navigation';
 import { useState } from 'react';
 import { PersonalizationPanel } from '@/components/personalization/personalization-panel';
 import { BusinessCard } from '@/components/personalization/business-card';
-import { ProInvite } from '@/components/personalization/pro-plans';
+import { PlanCard } from '@/components/personalization/plan-card';
+import { ProfileSections } from '@/components/personalization/profile-sections';
+import { DAILY_QUESTIONS } from '@/lib/hukuk-ai/limits';
 import { ProfileCard } from '@/components/personalization/profile-card';
 import { StoragePanel } from '@/components/settings/storage-panel';
-import { NobleraiPreferences } from '@/components/settings/noblerai-preferences';
+import { MyNobleraiPreferences } from '@/components/settings/noblerai-preferences';
 import { useGuest } from './context';
 import {AccountTools} from '@/components/settings/account-tools';
 import { AppearanceSettingsPanel } from '@/components/settings/appearance-settings-panel';
@@ -48,26 +50,30 @@ export function Personal({ route }: { route: string }) {
       setMessage('Tarayıcı depolaması kullanılamıyor.');
     }
   }
-  if (route === 'settings') return <><AccountTools/><AppearanceSettingsPanel /></>;
+  if (route === 'settings') return <div className="space-y-4"><AccountTools/><AppearanceSettingsPanel /><MyNobleraiPreferences /></div>;
   if (profile)
     return (
-      <div className="space-y-4">
-        <ProfileCard />
-        <BusinessCard />
-        <PersonalizationPanel />
-        <ProInvite />
-        <section className="folio">
-          <p>
-            {g.signedIn
-              ? 'Kişisel hesap · Noblerai sohbetleriniz hesabınızda saklanır.'
-              : 'Ücretsiz üyelikle sohbetlerinizi saklayabilir ve günde 10 soru sorabilirsiniz.'}
-          </p>
-          {!g.signedIn && <a href="/signup?switch=1">Ücretsiz üye ol →</a>}
-        </section>
-        {g.signedIn && <StoragePanel key={g.memberId} />}
-        <NobleraiPreferences owner={g.memberId || 'guest'} />
-        <AppearanceSettingsPanel />
-      </div>
+      <ProfileSections
+        sections={[
+          { id: 'profil', label: 'Profil', content: <ProfileCard /> },
+          { id: 'gorunum', label: 'Görünüm', content: <PersonalizationPanel /> },
+          ...(g.signedIn ? [{ id: 'kartvizit', label: 'Kartvizit', content: <BusinessCard /> }] : []),
+          {
+            id: 'plan',
+            label: g.signedIn ? 'Plan ve depolama' : 'Plan',
+            content: (
+              <div className="space-y-4">
+                <PlanCard title={g.signedIn ? 'Ücretsiz plan' : 'Misafir'}>
+                  {g.signedIn
+                    ? `Günde ${DAILY_QUESTIONS} Noblerai sorusu. Sohbetleriniz hesabınızda saklanır.`
+                    : `Ücretsiz üyelikle sohbetlerinizi saklayabilir ve günde ${DAILY_QUESTIONS} soru sorabilirsiniz.`}
+                </PlanCard>
+                {g.signedIn && <StoragePanel key={g.memberId} />}
+              </div>
+            ),
+          },
+        ]}
+      />
     );
   return (
     <div className="space-y-4">
