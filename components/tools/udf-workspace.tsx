@@ -918,6 +918,10 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
   }
   function openCheck(name: 'fixes' | 'aiSigns', all = false) {
     if (!editorRef.current || (name === 'fixes' && !editorRef.current.isEditable)) return;
+    if (name === 'aiSigns' && editorRef.current.state.selection.empty) {
+      announce('Önce yapay zekâ izi aranacak metni seçin');
+      return;
+    }
     setIssue(null);
     setAssistant(null);
     setDictation(false);
@@ -1213,7 +1217,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
         ],
       },
       { label: 'Yazım denetimi', ...(spelling ? { checked: true } : { icon: SpellCheck }), disabled: readOnly, onSelect: toggleSpelling },
-      { label: selected ? 'Seçimde yapay zekâ izi ara' : 'Yapay zekâ izi ara', icon: ScanSearch, onSelect: () => openCheck('aiSigns') },
+      { label: 'Seçili metinde yapay zekâ izi ara', icon: ScanSearch, disabled: !selected, onSelect: () => openCheck('aiSigns') },
       'divider',
       { label: 'Paragraf ayarları...', icon: Pilcrow, disabled: readOnly, onSelect: () => setTool('paragraph') },
       {
@@ -1504,7 +1508,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
           'divider',
           { label: 'Araç ara', icon: Search, shortcut: MOD === '⌘' ? '⌥/' : 'Alt+/', onSelect: () => setTool('search') },
           { label: 'Kontrol et', icon: ListChecks, disabled: locked, onSelect: review },
-          { label: 'Yapay zekâ izi ara', icon: ScanSearch, disabled: locked, onSelect: () => openCheck('aiSigns') },
+          { label: 'Seçili metinde yapay zekâ izi ara', icon: ScanSearch, disabled: locked, onSelect: () => openCheck('aiSigns') },
           { label: 'Bilgi gizle', icon: EyeOff, disabled: locked, onSelect: () => setTool('mask') },
           { label: 'Karşılaştır', icon: GitCompare, disabled: locked, onSelect: () => setTool('compare') },
           'divider',
@@ -1759,6 +1763,16 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
               >
                 <PenTool className="h-4 w-4" aria-hidden />
                 Noblerai
+              </button>
+              <button
+                type="button"
+                title="Seçili metinde yapay zekâ izi ara; metin yapay zekâya gönderilmez"
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2 text-xs font-medium text-slate-800 hover:bg-slate-100"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => openCheck('aiSigns')}
+              >
+                <ScanSearch className="h-4 w-4" aria-hidden />
+                AI izi
               </button>
               </>
             }

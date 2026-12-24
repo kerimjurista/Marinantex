@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Editor } from '@tiptap/react';
 import { ScanSearch } from 'lucide-react';
 import { showComment } from '@/apps/web/lib/editor/comment-mark';
@@ -20,8 +20,10 @@ const SHOWN = 6;
 type Place = { from: number; to: number; text: string };
 type Result = AiReport & { places: Place[] };
 
-function scan(editor: Editor): Result {
-  const blocks = listTextBlocks(editor.state);
+type Range = { from: number; to: number };
+
+function scan(editor: Editor, range: Range): Result {
+  const blocks = listTextBlocks(editor.state, range);
   const report = findAiSigns(blocks.map((block) => block.text));
   return {
     ...report,
@@ -32,10 +34,12 @@ function scan(editor: Editor): Result {
   };
 }
 
-/** Yapay zekâ yazısında sık görülen işaretleri nedenleriyle listeler; hüküm vermez. */
+/** Yapay zekâ yazısında sık görülen işaretleri nedenleriyle listeler; hüküm vermez. Yalnız açıldığında seçili olan metne bakar. */
 export function AiSignsCard({ editor, close }: { editor: Editor; close: () => void }) {
-  const [partial] = useState(() => !editor.state.selection.empty);
-  const [result, setResult] = useState<Result>(() => scan(editor));
+  /** Seçili bölüm; metin değiştikçe onunla kayar. */
+  const range = useRef<Range | null>(null);
+  range.current ??= { from: Math.min(...editor.state.selection.ranges.map(({ $from }) => $from.pos)), to: Math.max(...editor.state.selection.ranges.map(({ $to }) => $to.pos)) };
+  const [result, setResult] = useState<Result>(() => scan(editor, range.current!));
   const [stale, setStale] = useState(false);
   const [wide, setWide] = useState<AiSignKind | null>(null);
 
@@ -43,10 +47,14 @@ export function AiSignsCard({ editor, close }: { editor: Editor; close: () => vo
     highlightText(editor, result.places);
   }, [editor, result]);
   useEffect(() => {
-    const onUpdate = () => setStale(true);
-    editor.on('update', onUpdate);
+    const onChange = ({ transaction }: { transaction: { docChanged: boolean; mapping: { map: (pos: number, side?: number) => number } } }) => {
+      if (!transaction.docChanged || !range.current) return;
+      range.current = { from: transaction.mapping.map(range.current.from, -1), to: transaction.mapping.map(range.current.to, 1) };
+      setStale(true);
+    };
+    editor.on('transaction', onChange);
     return () => {
-      editor.off('update', onUpdate);
+      editor.off('transaction', onChange);
       clearHighlight(editor);
     };
   }, [editor]);
@@ -59,9 +67,7 @@ export function AiSignsCard({ editor, close }: { editor: Editor; close: () => vo
   const level = LEVELS[result.level];
 
   function rescan() {
-    // Bir işarete tıklanınca yalnız o yer seçilir; yeniden tarama bütün belgeyi okur.
-    editor.commands.setTextSelection(editor.state.selection.to);
-    setResult(scan(editor));
+    setResult(scan(editor, range.current!));
     setStale(false);
   }
 
@@ -78,14 +84,14 @@ export function AiSignsCard({ editor, close }: { editor: Editor; close: () => vo
         </div>
         <p>{level.text}</p>
         <p className="text-xs text-[var(--secondary)]">
-          {partial && !stale ? 'Seçili bölüm' : 'Belge'}: {result.words.toLocaleString('tr-TR')} sözcük, {result.signs.length} işaret
+          Seçili metin: {result.words.toLocaleString('tr-TR')} sözcük, {result.signs.length} işaret
         </p>
       </div>
       {stale && (
         <p className="flex flex-wrap items-center gap-2">
-          Belge değişti.
+          Metin değişti.
           <button type="button" className="underline" onClick={rescan}>
-            Belgeyi yeniden tara
+            Aynı bölümü yeniden tara
           </button>
         </p>
       )}
@@ -121,7 +127,7 @@ export function AiSignsCard({ editor, close }: { editor: Editor; close: () => vo
           );
         })}
       <p className="border-t border-[var(--border)] pt-3 text-xs leading-5 text-[var(--secondary)]">
-        Bu bir kanıt değildir. İnsan da bu sözleri kullanır; düzgün ve resmî yazılmış yapay zekâ metni ise çoğu kez fark edilmez. Tarama kurallarla yapılır, metin tarayıcınızdan çıkmaz.
+        Bu bir kanıt değildir. İnsan da bu sözleri kullanır; düzgün ve resmî yazılmış yapay zekâ metni ise çoğu kez fark edilmez. Tarama yapay zekâya sorulmadan, kurallarla yapılır: metin tarayıcınızdan çıkmaz, Noblerai hakkınız azalmaz.
       </p>
     </SideCard>
   );

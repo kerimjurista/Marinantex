@@ -106,7 +106,7 @@ The existing toolbar and export/menu behavior remain in place. New actions are a
 
 - `lib/udf/proofing/style.ts` holds rules only, no AI: formal words, repeated meaning ("geri iade"), and Turkish suffix changes ("yapmış olduğu" to "yaptığı"). They run in the same worker with the kind `style` (blue dotted line). Text in quotation marks is skipped. The switch is `lexlieu:udf-uslup-onerileri`.
 - `fixes-card.tsx` shows all changes of the paragraph, selection or document. `applyFixes` writes them in one transaction, so one undo takes all back and suggesting mode keeps them as suggestions.
-- `lib/udf/ai-signs.ts` looks for signs listed in Wikipedia's "Signs of AI writing", adapted to Turkish. The level comes from the densest part of about 150 words. It never gives a percentage or a verdict: plain, formal AI text leaves no signs. When adding a phrase, check that laws and court decisions still give `none`.
+- `lib/udf/ai-signs.ts` looks for signs listed in Wikipedia's "Signs of AI writing", adapted to Turkish. It runs only when the user starts it on selected text, and calls no AI. The level comes from the densest part of about 150 words. It never gives a percentage or a verdict: plain, formal AI text leaves no signs. When adding a phrase, check that laws and court decisions still give `none`.
 - Favourite laws and articles are `lawFavorites` in the personalization settings (`6098` or `6098:Madde 344`), so no table was added.
 
 ### Word-like tools

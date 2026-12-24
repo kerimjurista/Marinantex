@@ -63,9 +63,15 @@ describe('metni düzelt', () => {
     select(35);
     expect(listProofBlocks(editor.state, false).map((block) => block.text)).toEqual(['Ama duruşmadan çıkartılabilir.']);
     expect(listProofBlocks(editor.state, true).map((block) => block.issues.length)).toEqual([1, 2]);
-    expect(listTextBlocks(editor.state)).toHaveLength(2);
-    select(3, 9);
-    expect(listTextBlocks(editor.state).map((block) => block.text)).toEqual(['Birinci paragraf, ama kısa.']);
+  });
+
+  it('yapay zekâ izi yalnız seçilen yere bakar', () => {
+    const { editor } = open();
+    const { doc } = editor.state;
+    const blocks = listTextBlocks(editor.state, { from: 19, to: 34 });
+    expect(blocks.map((block) => block.text)).toEqual(['ama kısa.', 'Ama ']);
+    expect(doc.textBetween(blocks[0]!.place(4, false), blocks[0]!.place(8, true))).toBe('kısa');
+    expect(listTextBlocks(editor.state, { from: 5, to: 5 })).toEqual([]);
   });
 
   it('hepsini biçimi koruyarak tek adımda işler, tek geri almayla döner', () => {

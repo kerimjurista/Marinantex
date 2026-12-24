@@ -87,21 +87,23 @@ export function LawLibrary({ start = '', onInsert }: { start?: string; onInsert?
     <div className="space-y-4" data-law-library>
       <SearchBox label="Kanun ara" placeholder="Kanun veya madde ara: HMK 119, kat mülkiyeti, 6098..." value={query} onChange={setQuery} focus={Boolean(onInsert)} onEnter={() => query.trim() && visible[0] && setOpen({ law: visible[0], article })} />
       <div role="group" aria-label="Kanun konusu" className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          aria-pressed={onlyStarred}
-          onClick={() => {
-            setStarred(!onlyStarred);
-            setQuery('');
-          }}
-          className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition ${
-            onlyStarred ? 'border-transparent text-white [background:var(--ink-accent,#1a4447)]' : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--muted)]'
-          }`}
-        >
-          <Star className="h-3.5 w-3.5" aria-hidden />
-          Favorilerim{favorites.keys.length ? ` (${favorites.keys.length})` : ''}
-        </button>
-        {[null, ...LAW_GROUPS].map((name) => (
+        {[null, 'starred', ...LAW_GROUPS].map((name) => name === 'starred' ? (
+          <button
+            key="starred"
+            type="button"
+            aria-pressed={onlyStarred}
+            onClick={() => {
+              setStarred(!onlyStarred);
+              setQuery('');
+            }}
+            className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition ${
+              onlyStarred ? 'border-transparent text-white [background:var(--ink-accent,#1a4447)]' : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--muted)]'
+            }`}
+          >
+            <Star className="h-3.5 w-3.5" aria-hidden />
+            Favorilerim{favorites.keys.length ? ` (${favorites.keys.length})` : ''}
+          </button>
+        ) : (
           <button
             key={name ?? 'all'}
             type="button"
