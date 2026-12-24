@@ -1,6 +1,6 @@
 import { z } from 'zod';
+import { isThreadMember } from '@/lib/office/threads.server';
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
-import { publishOfficeNotification } from '@/lib/office/notifications';
 import { createAdminClient } from '@/utils/supabase/admin';
 import { resolveInternalUserBureauScope } from '@/lib/dashboard/client-access';
 
@@ -14,40 +14,6 @@ const createTaskSchema = z.object({
   dueAt: z.string().datetime().optional(),
 });
 
-export async function GET() {
-  const access = await requireInternalOfficeUser();
-  if (!access.ok) {
-    return Response.json({ error: access.message }, { status: access.status });
-  }
-
-  const membershipResult = await access.supabase
-    .from('office_thread_members')
-    .select('thread_id')
-    .eq('user_id', access.userId);
-
-  if (membershipResult.error) {
-    return Response.json({ error: 'Görevler alınamadı.' }, { status: 500 });
-  }
-
-  const threadIds = [...new Set((membershipResult.data ?? []).map((item) => item.thread_id))];
-  if (threadIds.length === 0) {
-    return Response.json({ tasks: [] });
-  }
-
-  const { data, error } = await access.supabase
-    .from('office_tasks')
-    .select('id, thread_id, title, status, priority, assigned_to, due_at, created_at')
-    .in('thread_id', threadIds)
-    .order('created_at', { ascending: false })
-    .limit(30);
-
-  if (error) {
-    return Response.json({ error: 'Görevler alınamadı.' }, { status: 500 });
-  }
-
-  return Response.json({ tasks: data ?? [] });
-}
-
 export async function POST(request: Request) {
   const access = await requireInternalOfficeUser();
   if (!access.ok) {
@@ -60,24 +26,17 @@ export async function POST(request: Request) {
   }
 
   const payload = parsed.data;
-  const membershipResult = await access.supabase
-    .from('office_thread_members')
-    .select('thread_id')
-    .eq('thread_id', payload.threadId)
-    .eq('user_id', access.userId)
-    .maybeSingle();
-
-  if (membershipResult.error || !membershipResult.data) {
+  const admin = createAdminClient();
+  if (!(await isThreadMember(admin, { threadId: payload.threadId, userId: access.userId }))) {
     return Response.json({ error: 'Bu sohbette görev oluşturma yetkiniz yok.' }, { status: 403 });
   }
 
-  const admin = createAdminClient();
   const scope = await resolveInternalUserBureauScope(admin, access.userId);
   if (!scope) {
     return Response.json({ error: 'Büro kapsamı doğrulanamadı.' }, { status: 403 });
   }
 
-  const { data: messageExists } = await access.supabase
+  const { data: messageExists } = await admin
     .from('office_messages')
     .select('id')
     .eq('id', payload.messageId)
@@ -104,7 +63,7 @@ export async function POST(request: Request) {
     return Response.json({ error: 'Görev atananı ofis kapsamı dışında.' }, { status: 400 });
   }
 
-  const { data, error } = await access.supabase
+  const { data, error } = await admin
     .from('office_tasks')
     .insert({
       source_message_id: payload.messageId,
@@ -125,16 +84,6 @@ export async function POST(request: Request) {
     return Response.json({ error: 'Mesaj görev olarak oluşturulamadı.' }, { status: 500 });
   }
 
-  publishOfficeNotification({
-    type: 'deadline_confirmed',
-    category: 'tasks',
-    title: 'Mesaj görev olarak kaydedildi',
-    detail: payload.title,
-    actionUrl: '/office',
-    actionLabel: 'Görevi Gör',
-    bureauId: access.bureauId,
-    recipientUserIds: [assigneeId],
-  });
 
   return Response.json({ task: data });
 }

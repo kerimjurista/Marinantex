@@ -832,7 +832,6 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
             <Link href={('/dashboard/calendar?openHearing=1&caseId='+encodeURIComponent(caseId)) as Route}>Duruşma ekle</Link>
             <Link href={('/dashboard/tasks?openTask=1&caseId='+encodeURIComponent(caseId)) as Route}>Görev ekle</Link>
             <Link href={('/tools/sure-hesaplayici?caseId='+encodeURIComponent(caseId)) as Route}>Süre hesapla</Link>
-            <Link href={('/dashboard/time-billing?caseId='+encodeURIComponent(caseId)) as Route}>Zaman ve Tahsilat</Link>
           </nav>}
           <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-600">
             <Badge variant={statusVariant(data.case.status)}>{statusLabel(data.case.status)}</Badge>
@@ -842,8 +841,8 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <Link href={`/cases/${caseId}/finance` as Route} className="text-sm font-medium text-blue-600 hover:underline">
-            Finans
+          <Link href={`/dashboard/time-billing?caseId=${caseId}` as Route} className="text-sm font-medium text-blue-600 hover:underline">
+            Çalışma ve Tahsilat
           </Link>
           <Link href={`/cases/${caseId}/intelligence` as Route} className="text-sm font-medium text-blue-600 hover:underline">
             Dosya Analizi

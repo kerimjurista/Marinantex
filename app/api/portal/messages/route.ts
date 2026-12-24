@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { detectRiskySentiment } from '@/lib/portal/sentiment';
-import { publishOfficeNotification } from '@/lib/office/notifications';
 import { publishPortalNotification } from '@/lib/portal/notifications';
 import { checkSimpleRateLimit } from '@/lib/source-search/simple-rate-limit';
 import { requirePortalClientAccess, resolvePortalCaseAccess } from '@/lib/portal/access';
@@ -144,15 +143,6 @@ export async function POST(request: Request) {
   }
 
   if (sentiment.isRisky) {
-    publishOfficeNotification({
-      type: 'risk_communication',
-      category: 'messages',
-      title: 'Riskli İletişim Uyarısı',
-      detail: `Dosya ${parsed.data.caseId} mesajında negatif ton algılandı: ${sentiment.matched.join(', ')}`,
-      actionUrl: `/portal/cases/${parsed.data.caseId}`,
-      actionLabel: 'Mesajı Gör',
-      bureauId: caseAccess.bureau_id ?? undefined,
-    });
   }
 
   await writePortalAuditEvent({

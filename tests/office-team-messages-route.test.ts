@@ -4,7 +4,6 @@ const mocked = vi.hoisted(() => ({
   requireInternalOfficeUser: vi.fn(),
   createAdminClient: vi.fn(),
   logDashboardAudit: vi.fn(),
-  publishOfficeNotification: vi.fn(),
 }));
 
 vi.mock('@/lib/office/team-access', () => ({
@@ -17,10 +16,6 @@ vi.mock('@/utils/supabase/admin', () => ({
 
 vi.mock('@/lib/dashboard/audit', () => ({
   logDashboardAudit: mocked.logDashboardAudit,
-}));
-
-vi.mock('@/lib/office/notifications', () => ({
-  publishOfficeNotification: mocked.publishOfficeNotification,
 }));
 
 import { GET, POST } from '@/app/api/office/team/messages/route';
@@ -56,8 +51,9 @@ describe('/api/office/team/messages membership checks', () => {
       userId: '11111111-1111-4111-8111-111111111111',
       role: 'assistant',
       bureauId: 'bureau-1',
-      supabase,
+      supabase: {},
     });
+    mocked.createAdminClient.mockReturnValue(supabase);
 
     const response = await GET(
       new Request(
@@ -84,8 +80,9 @@ describe('/api/office/team/messages membership checks', () => {
       userId: '11111111-1111-4111-8111-111111111111',
       role: 'assistant',
       bureauId: 'bureau-1',
-      supabase,
+      supabase: {},
     });
+    mocked.createAdminClient.mockReturnValue(supabase);
 
     const response = await POST(
       new Request('http://localhost/api/office/team/messages', {

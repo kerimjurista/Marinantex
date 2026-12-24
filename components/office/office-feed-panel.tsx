@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import type { Route } from 'next';
+import { useQuery } from '@tanstack/react-query';
+import { fetchDashboardCases } from '@/lib/queries';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -22,6 +24,7 @@ type FeedPost = {
   title: string | null;
   body: string;
   caseId: string | null;
+  caseTitle: string | null;
   metadata: Record<string, unknown>;
   createdAt: string;
   updatedAt: string;
@@ -78,8 +81,13 @@ export function OfficeFeedPanel({ activeRole }: OfficeFeedPanelProps) {
 
   const [commentDraftByPostId, setCommentDraftByPostId] = useState<Record<string, string>>({});
   const [expandedCommentsByPostId, setExpandedCommentsByPostId] = useState<Record<string, boolean>>({});
-  const [likedPostIds, setLikedPostIds] = useState<Record<string, boolean>>({});
   const [filter, setFilter] = useState<FeedFilter>('all');
+
+  const cases = useQuery({
+    queryKey: ['office', 'feed', 'cases'],
+    queryFn: () => fetchDashboardCases({ page: 1, pageSize: 100, itemsOnly: true, sortBy: 'updated_desc' }),
+    staleTime: 120000,
+  });
 
   const canPublishAnnouncement = activeRole === 'lawyer';
 
@@ -92,17 +100,6 @@ export function OfficeFeedPanel({ activeRole }: OfficeFeedPanelProps) {
     if (filter === 'all') return sortedItems;
     return sortedItems.filter((item) => item.postType === filter);
   }, [sortedItems, filter]);
-
-  const stats = useMemo(() => {
-    return {
-      total: items.length,
-      announcements: items.filter((i) => i.postType === 'announcement').length,
-      notes: items.filter((i) => i.postType === 'short_note').length,
-      reminders: items.filter((i) => i.postType === 'task_reminder').length,
-      files: items.filter((i) => i.postType === 'file_link').length,
-      totalComments: items.reduce((acc, item) => acc + item.comments.length, 0),
-    };
-  }, [items]);
 
   async function loadFeed() {
     setIsLoading(true);
@@ -159,7 +156,7 @@ export function OfficeFeedPanel({ activeRole }: OfficeFeedPanelProps) {
           postType,
           title: postTitle.trim() || undefined,
           body: postBody.trim(),
-          caseId: postCaseId.trim() || undefined,
+          caseId: postCaseId || undefined,
         }),
       });
 
@@ -222,14 +219,6 @@ export function OfficeFeedPanel({ activeRole }: OfficeFeedPanelProps) {
     }
   }
 
-  function toggleLike(postId: string) {
-    // Şimdilik lokal UI (backend like endpoint eklenince kalıcı yapılır)
-    setLikedPostIds((previous) => ({
-      ...previous,
-      [postId]: !previous[postId],
-    }));
-  }
-
   function toggleComments(postId: string) {
     setExpandedCommentsByPostId((previous) => ({
       ...previous,
@@ -289,19 +278,26 @@ export function OfficeFeedPanel({ activeRole }: OfficeFeedPanelProps) {
             </select>
 
             <Input aria-label="Başlık"
+              maxLength={180}
               value={postTitle}
               onChange={(event) => setPostTitle(event.target.value)}
               placeholder="Başlık (opsiyonel)"
             />
 
-            <Input aria-label="Dosya (isteğe bağlı)"
+            <select aria-label="Dosya (isteğe bağlı)"
               value={postCaseId}
               onChange={(event) => setPostCaseId(event.target.value)}
-              placeholder="Dosya (isteğe bağlı)"
-            />
+              className="h-10 min-w-0 rounded-md border border-input bg-white px-3 text-sm"
+            >
+              <option value="">Dosya (isteğe bağlı)</option>
+              {(cases.data?.items ?? []).map((item) => (
+                <option key={item.id} value={item.id}>{[item.caseCode, item.title].filter(Boolean).join(' · ')}</option>
+              ))}
+            </select>
           </div>
 
           <Textarea aria-label="Ekip ile paylaşmak istediğiniz notu yazın" {...problems.field('post')}
+            maxLength={4000}
             value={postBody}
             onChange={(event) => setPostBody(event.target.value)}
             placeholder="Ekip ile paylaşmak istediğiniz notu yazın..."
@@ -340,9 +336,7 @@ export function OfficeFeedPanel({ activeRole }: OfficeFeedPanelProps) {
         </div>
       ) : null}
 
-      {/* Ana Layout: Feed + Sağ Sidebar */}
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
-        {/* FEED */}
+      <div>
         <div className="space-y-3">
           {isLoading && filteredItems.length === 0 ? (
             <p className="text-sm text-slate-500">Ana akış yükleniyor...</p>
@@ -356,7 +350,6 @@ export function OfficeFeedPanel({ activeRole }: OfficeFeedPanelProps) {
             <ul className="space-y-3">
               {filteredItems.map((post) => {
                 const isCommentsExpanded = expandedCommentsByPostId[post.id] ?? false;
-                const isLiked = likedPostIds[post.id] ?? false;
 
                 return (
                   <li key={post.id} className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
@@ -400,7 +393,7 @@ export function OfficeFeedPanel({ activeRole }: OfficeFeedPanelProps) {
                         <div className="mt-3 inline-flex items-center rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs text-blue-700">
                           <span className="mr-1">Bağlı Dosya:</span>
                           <Link href={`/dashboard/cases/${post.caseId}` as Route} className="font-medium underline">
-                            {post.caseId}
+                            {post.caseTitle ?? 'Dosyayı aç'}
                           </Link>
                         </div>
                       ) : null}
@@ -411,18 +404,6 @@ export function OfficeFeedPanel({ activeRole }: OfficeFeedPanelProps) {
                       <div className="flex items-center gap-2">
                         <button
                           type="button"
-                          onClick={() => toggleLike(post.id)}
-                          className={
-                            isLiked
-                              ? 'inline-flex items-center rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700'
-                              : 'inline-flex items-center rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50'
-                          }
-                        >
-                          {isLiked ? 'Beğenildi' : 'Beğen'}
-                        </button>
-
-                        <button
-                          type="button"
                           onClick={() => toggleComments(post.id)}
                           className="inline-flex items-center rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50"
                         >
@@ -430,10 +411,7 @@ export function OfficeFeedPanel({ activeRole }: OfficeFeedPanelProps) {
                         </button>
                       </div>
 
-                      <div className="flex items-center gap-3 text-xs text-slate-500">
-                        <span>💬 {post.comments.length} yorum</span>
-                        <span>{isLiked ? '👍 beğendin' : '👍 beğen'}</span>
-                      </div>
+                      <span className="text-xs text-slate-500">{post.comments.length} yorum</span>
                     </div>
 
                     {/* Yorumlar */}
@@ -465,6 +443,7 @@ export function OfficeFeedPanel({ activeRole }: OfficeFeedPanelProps) {
 
                         <div className="flex items-center gap-2 pt-1">
                           <Input aria-label="Yorum yazın" {...problems.field('comment-' + post.id)}
+                            maxLength={1500}
                             value={commentDraftByPostId[post.id] ?? ''}
                             onChange={(event) =>
                               setCommentDraftByPostId((previous) => ({
@@ -493,31 +472,6 @@ export function OfficeFeedPanel({ activeRole }: OfficeFeedPanelProps) {
             </ul>
           )}
         </div>
-
-        {/* SAĞ SIDEBAR */}
-        <aside className="space-y-4">
-          <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
-            <p className="text-sm font-semibold text-slate-900">Akış Özeti</p>
-            <div className="mt-3 grid grid-cols-2 gap-2">
-              <div className="rounded-md border border-slate-200 bg-slate-50 p-2">
-                <p className="text-[11px] text-slate-500">Toplam</p>
-                <p className="text-sm font-semibold text-slate-900">{stats.total}</p>
-              </div>
-              <div className="rounded-md border border-slate-200 bg-slate-50 p-2">
-                <p className="text-[11px] text-slate-500">Yorum</p>
-                <p className="text-sm font-semibold text-slate-900">{stats.totalComments}</p>
-              </div>
-              <div className="rounded-md border border-slate-200 bg-slate-50 p-2">
-                <p className="text-[11px] text-slate-500">Duyuru</p>
-                <p className="text-sm font-semibold text-slate-900">{stats.announcements}</p>
-              </div>
-              <div className="rounded-md border border-slate-200 bg-slate-50 p-2">
-                <p className="text-[11px] text-slate-500">Görev</p>
-                <p className="text-sm font-semibold text-slate-900">{stats.reminders}</p>
-              </div>
-            </div>
-          </div>
-        </aside>
       </div>
     </div>
   );

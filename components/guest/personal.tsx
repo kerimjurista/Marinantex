@@ -8,6 +8,7 @@ import {todayKey} from '@/lib/date';
 import {Referrals} from './referrals';
 import {useSearchParams} from 'next/navigation';
 import { useState } from 'react';
+import { TimeSectionTabs } from '@/components/tools/time-section-tabs';
 import { PersonalizationPanel } from '@/components/personalization/personalization-panel';
 import { BusinessCard } from '@/components/personalization/business-card';
 import { PlanCard } from '@/components/personalization/plan-card';
@@ -77,6 +78,7 @@ export function Personal({ route }: { route: string }) {
     );
   return (
     <div className="space-y-4">
+    {billing && <TimeSectionTabs current="tahsilat" />}
     <section className="folio">
       {route==='office' && <nav aria-label="Ofis bölümleri" className="flex flex-wrap gap-2">
         {tabs.map(([key,tab])=><button key={key} type="button" aria-pressed={officeTab===tab} onClick={()=>{
@@ -96,6 +98,7 @@ export function Personal({ route }: { route: string }) {
             <strong>
               {rows.reduce((n, r) => n + (r.kind==='Ücret'?r.minutes:0), 0)} dk ·{' '}
               {entryTypes.map(kind=><span key={kind} className="mr-3">{kind} {currency.format(rows.filter(r=>(r.kind || 'Tahsilat')===kind).reduce((n,r)=>n+Math.round(r.amount*100),0)/100)}</span>)}
+              <span>Kalan {currency.format(rows.reduce((n,r)=>n+Math.round(r.amount*100)*((r.kind || 'Tahsilat')==='Tahsilat'?-1:1),0)/100)}</span>
             </strong>
           )}
           <form noValidate className={billing?'grid gap-x-4 sm:grid-cols-2':''}
@@ -114,7 +117,7 @@ export function Personal({ route }: { route: string }) {
               if(problems.check({
                 label:!row.label&&(billing?'İş açıklamasını yazın.':'Notunuzu yazın.'),
                 date:billing&&(!row.date||!valid('date'))&&'İşlem tarihini eksiksiz girin.',
-                minutes:billing&&kind==='Ücret'&&(!Number.isInteger(row.minutes)||row.minutes<1||!valid('minutes'))&&'Çalışma süresini dakika olarak, tam sayı girin.',
+                minutes:billing&&kind==='Ücret'&&!!f.get('minutes')&&(!Number.isInteger(row.minutes)||row.minutes<1||!valid('minutes'))&&'Çalışma süresini dakika olarak, tam sayı girin.',
                 amount:billing&&(!f.get('amount')||!valid('amount'))&&'Tutarı girin.',
               })){setMessage('');return;}
               if(!save([row, ...rows]))return;setKind("Ücret");if(billing)setMessage("Kayıt bu sekmeye eklendi.");
@@ -140,8 +143,8 @@ export function Personal({ route }: { route: string }) {
                 </label>
                 <label>İşlem tarihi<input type="date" {...problems.field('date')} required name="date" defaultValue={todayKey()}/>{problems.message('date')}</label>
                 {kind==='Ücret'&&<label>
-                  Süre (dk)
-                  <input type="number" {...problems.field('minutes')} min={1} name="minutes" required />
+                  Süre (dk, isteğe bağlı)
+                  <input type="number" {...problems.field('minutes')} min={1} name="minutes" />
                   {problems.message('minutes')}
                 </label>}
                 <label>
@@ -157,11 +160,11 @@ export function Personal({ route }: { route: string }) {
           {rows.map((r, i) => (
             <div className="flex flex-wrap items-center justify-between gap-2 border-b py-3" key={i}>
               <span className="min-w-0 grow basis-48">
-                {billing&&<time className='block text-sm' dateTime={r.date}>{r.date?.split('-').reverse().join('.')||'Tarih belirtilmedi'}</time>}{r.label} {billing && (r.kind==='Ücret'?' · ' + r.minutes + ' dk · ':' · ') + (r.kind || 'Tahsilat') + ' · ' + currency.format(r.amount) + (r.caseId ? ' · ' + (g.files().find(file=>file.id===r.caseId)?.title || 'Dosya bulunamadı') : '')}
+                {billing&&<time className='block text-sm' dateTime={r.date}>{r.date?.split('-').reverse().join('.')||'Tarih belirtilmedi'}</time>}{r.label} {billing && (r.kind==='Ücret'&&r.minutes?' · ' + r.minutes + ' dk · ':' · ') + (r.kind || 'Tahsilat') + ' · ' + currency.format(r.amount) + (r.caseId ? ' · ' + (g.files().find(file=>file.id===r.caseId)?.title || 'Dosya bulunamadı') : '')}
               </span>
               {billing&&<button onClick={async()=>{
                 try{await (await import('@/lib/hukuk-ai/files')).download(
-                [r.date?.split('-').reverse().join('.')||'Tarih belirtilmedi',r.label,r.kind||'Tahsilat',currency.format(r.amount),r.kind==='Ücret'?r.minutes+' dk':'','Yalnız hesap bilgilendirmesi. Fatura veya makbuz yerine geçmez.'].join('\n'),'pdf','Hesap özeti')}
+                [r.date?.split('-').reverse().join('.')||'Tarih belirtilmedi',r.label,r.kind||'Tahsilat',currency.format(r.amount),r.kind==='Ücret'&&r.minutes?r.minutes+' dk':'','Yalnız hesap bilgilendirmesi. Fatura veya makbuz yerine geçmez.'].join('\n'),'pdf','Hesap özeti')}
                 catch{setMessage('PDF oluşturulamadı.')}
               }}>PDF özet</button>}
               <button onClick={() => save(rows.filter((_, j) => i !== j))}>Kaldır</button>

@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
-import { publishOfficeNotification } from '@/lib/office/notifications';
 import { createAdminClient } from '@/utils/supabase/admin';
 import { logDashboardAudit } from '@/lib/dashboard/audit';
 import { resolveInternalUserBureauScope } from '@/lib/dashboard/client-access';
@@ -156,7 +155,7 @@ export async function POST(request: Request) {
   let lastErrorMessage: string | null = null;
 
   for (let attempt = 1; attempt <= 3; attempt += 1) {
-    const response = await access.supabase
+    const response = await admin
       .from('office_broadcasts')
       .insert({
         sender_id: access.userId,
@@ -232,16 +231,6 @@ export async function POST(request: Request) {
 
   await admin.from('office_threads').update({ last_message_at: now }).eq('id', threadId);
 
-  publishOfficeNotification({
-    type: 'risk_communication',
-    category: 'messages',
-    title: `Ekip duyurusu: ${payload.title}`,
-    detail: payload.body.length > 120 ? `${payload.body.slice(0, 117)}...` : payload.body,
-    actionUrl: `/office?tab=team&threadId=${threadId}`,
-    actionLabel: 'Duyuruyu Gör',
-    bureauId: access.bureauId,
-    recipientUserIds: recipientsResult.recipientIds,
-  });
 
   await logDashboardAudit(admin, {
     actorUserId: access.userId,

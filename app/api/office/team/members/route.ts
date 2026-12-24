@@ -27,17 +27,6 @@ export async function GET() {
   }
 
   const memberIds = (data ?? []).map((item) => item.id);
-  const recentThreshold = new Date(Date.now() - 5 * 60 * 1000).toISOString();
-  const recentMessagesResult = memberIds.length
-    ? await admin
-        .from('office_messages')
-        .select('sender_id, created_at')
-        .in('sender_id', memberIds)
-        .gte('created_at', recentThreshold)
-    : { data: [], error: null };
-
-  const onlineMemberIdSet = new Set((recentMessagesResult.data ?? []).map((item) => item.sender_id));
-
   const cards = await teamCards(admin, memberIds);
 
   return Response.json({
@@ -46,7 +35,6 @@ export async function GET() {
       fullName: item.full_name ?? 'İsimsiz Kullanıcı',
       role: item.role,
       isCurrentUser: item.id === access.userId,
-      isOnline: onlineMemberIdSet.has(item.id),
       ...cards.get(item.id),
     })),
   });

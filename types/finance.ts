@@ -4,18 +4,6 @@ export interface InterestPeriod {
   annualRatePercent: string;
 }
 
-export interface LedgerEntry {
-  id: string;
-  caseId: string;
-  direction: 'in' | 'out';
-  type: 'payment' | 'expense' | 'interest_accrual';
-  category: string;
-  amount: string;
-  currency: 'TRY' | 'USD' | 'EUR' | 'XAU';
-  transactionDate: string;
-  createdAt: string;
-}
-
 export interface TaxConfig {
   isKdvExempt: boolean;
   defaultStopajRate: string;

@@ -4,7 +4,6 @@ const mocked = vi.hoisted(() => ({
   requireInternalOfficeUser: vi.fn(),
   createAdminClient: vi.fn(),
   resolveInternalUserBureauScope: vi.fn(),
-  publishOfficeNotification: vi.fn(),
 }));
 
 vi.mock('@/lib/office/team-access', () => ({
@@ -19,11 +18,7 @@ vi.mock('@/lib/dashboard/client-access', () => ({
   resolveInternalUserBureauScope: mocked.resolveInternalUserBureauScope,
 }));
 
-vi.mock('@/lib/office/notifications', () => ({
-  publishOfficeNotification: mocked.publishOfficeNotification,
-}));
-
-import { GET, POST } from '@/app/api/office/team/tasks/route';
+import { POST } from '@/app/api/office/team/tasks/route';
 
 function buildLookupChain(result: { data: unknown; error: unknown }) {
   const chain = {
@@ -40,36 +35,6 @@ function buildLookupChain(result: { data: unknown; error: unknown }) {
 describe('/api/office/team/tasks scope checks', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-  });
-
-  it('GET returns empty list when user is not a member of any thread', async () => {
-    const membershipChain = {
-      select: vi.fn(),
-      eq: vi.fn(),
-    };
-    membershipChain.select.mockReturnValue(membershipChain);
-    membershipChain.eq.mockResolvedValue({ data: [], error: null });
-
-    const supabase = {
-      from: vi.fn((table: string) => {
-        if (table === 'office_thread_members') return membershipChain;
-        throw new Error(`Unexpected table: ${table}`);
-      }),
-    };
-
-    mocked.requireInternalOfficeUser.mockResolvedValue({
-      ok: true,
-      userId: '11111111-1111-4111-8111-111111111111',
-      role: 'assistant',
-      bureauId: 'bureau-1',
-      supabase,
-    });
-
-    const response = await GET();
-    const payload = (await response.json()) as { tasks?: unknown[] };
-
-    expect(response.status).toBe(200);
-    expect(payload.tasks).toEqual([]);
   });
 
   it('POST rejects assignee outside office scope', async () => {
@@ -95,9 +60,9 @@ describe('/api/office/team/tasks scope checks', () => {
       userId: '11111111-1111-4111-8111-111111111111',
       role: 'assistant',
       bureauId: 'bureau-1',
-      supabase,
+      supabase: {},
     });
-    mocked.createAdminClient.mockReturnValue({});
+    mocked.createAdminClient.mockReturnValue(supabase);
     mocked.resolveInternalUserBureauScope.mockResolvedValue({
       bureauId: 'bureau-1',
       bureauProfileIds: [
