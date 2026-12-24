@@ -7,12 +7,11 @@ import { botCheck } from '@/lib/security/bot-check';
 import { z } from 'zod';
 import { redirect } from 'next/navigation';
 import { startPage } from '@/lib/personalization/start-page.server';
-import { cookies, headers } from 'next/headers';
+import { headers } from 'next/headers';
 import { createClient } from '@/utils/supabase/server';
 import { createAdminClient } from '../../utils/supabase/admin';
 import type { ActionResult } from '@/types';
 import type { UserRole } from '@/types';
-import { clearPortalSessionCookies, getPortalSessionCookies, revokePortalSessionByRefreshToken } from '@/lib/portal/session';
 import { checkDistributedRateLimit } from '@/lib/security/rate-limit';
 
 const loginSchema = z.object({
@@ -344,27 +343,7 @@ export async function signupAction(
 
 export async function logoutAction(): Promise<ActionResult<null>> {
   try {
-    const cookieStore = await cookies();
-    const sessionCookies = getPortalSessionCookies(cookieStore);
     const supabase = await createClient();
-
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
-    if (user && sessionCookies.refreshToken) {
-      const profileResult = await supabase.from('profiles').select('bureau_id').eq('id', user.id).maybeSingle();
-      if (profileResult.data?.bureau_id) {
-        await revokePortalSessionByRefreshToken({
-          refreshToken: sessionCookies.refreshToken,
-          userId: user.id,
-          tenantId: profileResult.data.bureau_id,
-          reason: 'logout',
-        }).catch(() => undefined);
-      }
-    }
-
-    clearPortalSessionCookies(cookieStore);
 
     await bridgeApiLogout();
     const { error } = await supabase.auth.signOut();
@@ -552,29 +531,8 @@ export async function completeOnboardingAction(
       }
     }
 
-    if (role === 'client') {
-      const { data: existingAnnouncements } = await supabase
-        .from('portal_announcements')
-        .select('id')
-        .eq('user_id', user.id)
-        .limit(1);
-
-      if (!existingAnnouncements || existingAnnouncements.length === 0) {
-        await supabase.from('portal_announcements').insert({
-          user_id: user.id,
-          title: 'Portal Tanıtımı',
-          body: 'Burada ofis tarafından sizinle paylaşılan dosyalar görünecek. Mesaj gönderebilir, güncellemeleri takip edebilirsiniz.',
-        });
-      }
-    }
-
     const defaultRedirect = role === 'client' ? '/portal' : '/dashboard';
-    const redirectTo =
-      role === 'client'
-        ? `/portal/otp?next=${encodeURIComponent(isSafeRedirect(payload.data.nextPath) ? payload.data.nextPath : '/portal')}`
-        : isSafeRedirect(payload.data.nextPath)
-          ? payload.data.nextPath
-          : defaultRedirect;
+    const redirectTo = isSafeRedirect(payload.data.nextPath) ? payload.data.nextPath : defaultRedirect;
     return { success: true, data: { redirectTo } };
   } catch {
     return { success: false, error: 'Beklenmeyen bir hata oluştu. Lütfen tekrar deneyin.' };

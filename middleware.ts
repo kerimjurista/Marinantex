@@ -252,17 +252,6 @@ export async function middleware(request: NextRequest) {
     return withSecurityHeaders(NextResponse.redirect(redirectUrl));
   }
 
-  if (isPortalRoute(pathname) && pathname !== '/portal/otp') {
-    const twoFactorVerified = request.cookies.get('portal_2fa_verified')?.value === 'true';
-
-    if (!twoFactorVerified) {
-      const otpUrl = request.nextUrl.clone();
-      otpUrl.pathname = '/portal/otp';
-      otpUrl.searchParams.set('next', `${pathname}${request.nextUrl.search}`);
-      return withSecurityHeaders(NextResponse.redirect(otpUrl));
-    }
-  }
-
   return response;
 }
 

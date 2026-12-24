@@ -20,7 +20,6 @@ const ROUTE_MAP: Record<string, string> = {
   '/dashboard/mail': 'E-posta',
   '/mail': 'E-posta',
   '/dashboard/clients': 'Müvekkiller',
-  '/dashboard/portal-demo': 'Müvekkil Demo',
   '/dashboard/time-billing': 'Süre ve Tahsilat',
   '/dashboard/lounge': 'Lounge',
   '/dashboard/pro': 'Pro',
@@ -36,10 +35,6 @@ const ROUTE_MAP: Record<string, string> = {
   '/tools/calculator/interest': 'Faiz Hesaplayıcı',
   '/tools/calculator/smm': 'SMM Aracı',
   '/tools/calculator/execution': 'İcra masrafı',
-  '/portal': 'Müvekkil Portalı',
-  '/portal/cases': 'Dosya Detayı',
-  '/portal/documents': 'Portal Belgeler',
-  '/portal/search': 'Portal Arama',
 };
 
 function useBreadcrumbs(): { label: string; href: string }[] {

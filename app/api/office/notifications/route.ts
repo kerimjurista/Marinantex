@@ -32,7 +32,7 @@ export async function GET() {
     .gte('created_at', since)
     .is('deleted_at', null)
     .or(`uploaded_by.is.null,uploaded_by.neq.${access.userId}`);
-  const [messages, tasks, documents] = await Promise.all([
+  const [messages, tasks, documents, clientMessages] = await Promise.all([
     threadIds.length
       ? admin
           .from('office_messages')
@@ -61,8 +61,18 @@ export async function GET() {
       .order('created_at', { ascending: false })
       .limit(LIMIT)
       .returns<{ id: string; file_name: string; case_id: string; created_at: string; cases: { title: string; tags: string[] | null } }[]>(),
+    admin
+      .from('messages')
+      .select('id, client_id, body, created_at, clients!inner(full_name)')
+      .eq('metadata->>source', 'portal')
+      .eq('metadata->>bureauId', scope.bureauId)
+      .is('deleted_at', null)
+      .gte('created_at', since)
+      .order('created_at', { ascending: false })
+      .limit(LIMIT)
+      .returns<{ id: string; client_id: string; body: string; created_at: string; clients: { full_name: string } }[]>(),
   ]);
-  if (messages.error || tasks.error || documents.error) {
+  if (messages.error || tasks.error || documents.error || clientMessages.error) {
     return Response.json({ error: 'Bildirimler alınamadı.' }, { status: 500 });
   }
 
@@ -74,6 +84,14 @@ export async function GET() {
       // Duyuru ve haber kayıtlarının ilk satırı yalnızca kaynağı belirten bir işarettir.
       detail: short(row.body.replace(/^\[[^\]\n]*\]\n/, '')),
       actionUrl: `/office?tab=team&threadId=${row.thread_id}`,
+      createdAt: row.created_at,
+    })),
+    ...clientMessages.data.map((row) => ({
+      id: row.id,
+      category: 'messages' as const,
+      title: `Müvekkil mesajı: ${row.clients.full_name}`,
+      detail: short(row.body),
+      actionUrl: `/dashboard/clients/${row.client_id}`,
       createdAt: row.created_at,
     })),
     ...tasks.data.map((row) => ({

@@ -28,10 +28,8 @@
     "test:api": "npm run test -w @marinantex/api",
     "test:udf:compat": "node scripts/run-udf-compat-check.mjs",
     "smoke:test": "node scripts/smoke-tests.mjs",
-    "smoke:portal:endpoints": "node scripts/portal-endpoint-smoke.mjs",
     "smoke:security:cases": "node scripts/security-smoke-cases.mjs",
     "regression:cases:launch": "node scripts/regression-cases-launch.mjs",
-    "staging:portal:v2": "node scripts/portal-v2-staging-ops.mjs",
     "eval:rag-v3": "node scripts/run-rag-v3-evals.mjs",
     "report:evidence:gaps": "python3 backend/scripts/generate_evidence_gap_report.py",
     "backfill:rag:metadata-quality": "python3 backend/scripts/backfill_rag_v3_metadata_quality.py",
@@ -47,8 +45,7 @@
     "docker:prod-local:logs": "docker compose -f docker-compose.prod-local.yml logs -f",
     "prisma:generate": "prisma generate --schema prisma/schema.prisma",
     "prisma:migrate": "prisma migrate dev --schema prisma/schema.prisma",
-    "prisma:seed": "prisma db seed --schema prisma/schema.prisma",
-    "seed:portal:demo": "tsx scripts/seed-portal-demo.ts"
+    "prisma:seed": "prisma db seed --schema prisma/schema.prisma"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

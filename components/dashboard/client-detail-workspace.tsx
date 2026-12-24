@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useFieldErrors } from '@/components/ui/field-errors';
 import { Badge } from '@/components/ui/badge';
-import { formatDateTR } from '@/lib/date';
+import { formatDateTimeTR, formatDateTR } from '@/lib/date';
 
 type ClientDetail = {
   id: string;
@@ -40,6 +40,7 @@ type ClientMessage = {
   publicRefCode: string;
   body: string;
   caseId: string | null;
+  fromClient: boolean;
   status: 'pending' | 'sent' | 'failed';
   createdAt: string;
   deliveries: Array<{
@@ -148,9 +149,7 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
         status === 'failed'
           ? `Mesaj kaydı oluştu ancak teslim başarısız: ${payload.message?.emailError ?? '-'}`
           : status === 'sent'
-            ? messageCaseId.trim() || (emailAvailable && sendEmailAlso)
-              ? 'Mesaj gönderildi.'
-              : 'Mesaj kaydedildi. Müvekkilin portalda görmesi için dosya seçerek gönderin.'
+            ? 'Mesaj gönderildi. Müvekkil portalda görür.'
             : 'Mesaj beklemede.',
       );
 
@@ -277,7 +276,7 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
                   />
                   {problems.message('message')}
                 </div>
-                <p className="text-xs text-slate-600">Dosya seçerseniz müvekkil mesajı portaldaki dosya akışında görür.</p>
+                <p className="text-xs text-slate-600">Müvekkil mesajı portalın Mesajlar sayfasında görür ve oradan yanıtlar.</p>
                 {emailAvailable ? <label className="flex items-center gap-2 text-sm text-slate-700">
                   <input type="checkbox" checked={sendEmailAlso} onChange={(event) => setSendEmailAlso(event.target.checked)} />
                   E-posta olarak da gönder
@@ -316,12 +315,16 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
                   {messages.map((message) => (
                     <li key={message.id} className="rounded-md border border-slate-200 bg-slate-50 p-3">
                       <div className="mb-1 flex flex-wrap items-center gap-2">
-                        <Badge variant={message.status === 'sent' ? 'blue' : message.status === 'failed' ? 'orange' : 'muted'}>
-                          {message.status === 'sent' ? 'gönderildi' : message.status === 'failed' ? 'başarısız' : 'beklemede'}
-                        </Badge>
+                        {message.fromClient ? (
+                          <Badge variant="success">Müvekkil yazdı</Badge>
+                        ) : (
+                          <Badge variant={message.status === 'sent' ? 'blue' : message.status === 'failed' ? 'orange' : 'muted'}>
+                            {message.status === 'sent' ? 'gönderildi' : message.status === 'failed' ? 'başarısız' : 'beklemede'}
+                          </Badge>
+                        )}
                         <span className="text-xs text-slate-500">{message.publicRefCode}</span>
                         <span className="text-xs text-slate-500" suppressHydrationWarning>
-                          {formatDateTR(message.createdAt)}
+                          {formatDateTimeTR(message.createdAt)}
                         </span>
                         {message.caseId ? (
                           <Link href={`/dashboard/cases/${message.caseId}` as Route} className="text-xs font-medium text-blue-700 hover:underline">

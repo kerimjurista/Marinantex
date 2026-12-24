@@ -32,7 +32,7 @@ export default async function OnboardingPage({ searchParams }: OnboardingPagePro
   const { data: profile } = await supabase.from('profiles').select('role').eq('id', user.id).maybeSingle();
 
   if (profile?.role) {
-    const destination = profile.role === 'client' ? '/portal/otp?next=%2Fportal' : '/dashboard';
+    const destination = profile.role === 'client' ? '/portal' : '/dashboard';
     redirect(destination);
   }
 

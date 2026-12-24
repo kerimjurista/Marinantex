@@ -5,26 +5,17 @@ vi.mock('@/utils/supabase/admin', () => ({ createAdminClient: mocked.createAdmin
 vi.mock('@/lib/office/team-access', () => ({ requireInternalOfficeUser: async () => ({ ok: true, userId: 'u', bureauId: 'b', role: 'lawyer' }) }));
 vi.mock('@/lib/dashboard/access', () => ({ canAccessCase: async () => true }));
 vi.mock('@/lib/dashboard/audit', () => ({ logDashboardAudit: vi.fn() }));
-vi.mock('@/lib/portal/audit', () => ({ extractRequestIp: () => null, writePortalAuditEvent: async () => undefined }));
 vi.mock('@/lib/portal/access', () => ({
   requirePortalClientAccess: async () => ({ ok: true, context: { userId: 'c', clientId: 'cl', bureauId: 'b' } }),
-  resolvePortalCaseAccess: async () => ({ id: CASE }),
-  listPortalAccessibleCases: async () => [{ id: CASE, title: 'Dava', status: 'open', updatedAt: '' }],
+  findPortalCase: async (_context: unknown, id: string) => (id === CASE ? { id: CASE, title: 'Dava' } : null),
 }));
-vi.mock('@/lib/portal/signed-link', () => ({
-  createPortalSignedDownloadToken: () => ({ token: 't', expiresAt: '' }),
-  verifyPortalSignedDownloadToken: () => ({ valid: true, payload: { userId: 'c', tenantId: 'b', caseId: CASE, documentId: HIDDEN } }),
-}));
+vi.mock('@/lib/security/rate-limit', () => ({ checkDistributedRateLimit: async () => ({ allowed: true }) }));
 
 import { PATCH, POST } from '@/app/api/dashboard/cases/documents/route';
-import { GET as listAll } from '@/app/api/portal/documents/route';
-import { GET as download } from '@/app/api/portal/documents/download/route';
-import { GET as listCase } from '@/app/api/portal/cases/[caseId]/documents/route';
-import { GET as signedUrl } from '@/app/api/portal/cases/[caseId]/documents/[documentId]/signed-url/route';
-import { GET as timeline } from '@/app/api/portal/cases/[caseId]/timeline/route';
-import { GET as caseDetail } from '@/app/api/portal/cases/[caseId]/route';
-import { GET as hearings } from '@/app/api/portal/hearings/route';
-import { GET as search } from '@/app/api/portal/search/route';
+import { POST as sendDocument } from '@/app/api/portal/documents/route';
+import { GET as download } from '@/app/api/portal/documents/[documentId]/route';
+import { POST as sendMessage } from '@/app/api/portal/messages/route';
+import { loadDocuments, loadHearings, loadTimeline } from '@/lib/portal/data.server';
 import { bucketOptions, MAX_FILE } from '@/lib/dashboard/document-storage';
 import { attachmentHeader } from '@/lib/portal/document-visibility';
 
@@ -75,7 +66,7 @@ function fakeAdmin() {
         single: async () => ({ data: (run().data as Row[])[0] ?? null, error: null }),
         then: (resolve: (value: unknown) => unknown) => resolve(run()),
       };
-      for (const same of ['select', 'is', 'order', 'limit', 'ilike', 'gte', 'lte', 'range']) query[same] = () => query;
+      for (const same of ['select', 'is', 'order', 'limit', 'ilike', 'gte', 'lte', 'range', 'returns']) query[same] = () => query;
       return query;
     },
   };
@@ -83,8 +74,8 @@ function fakeAdmin() {
 
 const row = (id: string, name: string, metadata: Row) => ({ id, case_id: CASE, file_name: name, content_base64: 'YQ==', file_size: 1, metadata });
 const params = <T extends object>(value: T) => ({ params: Promise.resolve(value) });
-const names = async (response: Response, key: string) =>
-  ((await response.json()) as Record<string, Array<{ fileName: string }>>)[key]!.map((item) => item.fileName);
+const cases = [{ id: CASE, title: 'Dava', status: 'open' as const, updatedAt: '', fileNo: null }];
+const visibleIds = async () => (await loadDocuments(CASE, 'c')).map((item) => item.id);
 
 beforeEach(() => {
   mocked.createAdminClient.mockImplementation(fakeAdmin);
@@ -97,52 +88,85 @@ beforeEach(() => {
 });
 
 describe('müvekkile kapalı belge', () => {
-  it('portalın belge listelerinde ve aramasında çıkmaz, eski belgeler açık kalır', async () => {
-    const expected = ['açık.udf', 'eski.pdf'];
-    expect(await names(await listCase(new Request('http://x/'), params({ caseId: CASE })), 'items')).toEqual(expected);
-    expect(await names(await listAll(new Request('http://x/')), 'items')).toEqual(expected);
-    expect(await names(await search(new Request('http://x/?q=belge')), 'documents')).toEqual(expected);
+  it('belge listesinde çıkmaz, eski belgeler açık kalır', async () => {
+    expect((await loadDocuments(CASE, 'c')).map((item) => item.fileName)).toEqual(['açık.udf', 'eski.pdf']);
   });
 
-  it('bağlantısı bilinse de indirilemez', async () => {
-    expect((await signedUrl(new Request('http://x/'), params({ caseId: CASE, documentId: HIDDEN }))).status).toBe(404);
-    expect((await signedUrl(new Request('http://x/'), params({ caseId: CASE, documentId: SHOWN }))).status).toBe(200);
-    expect((await download(new Request('http://x/?token=t'))).status).toBe(404);
+  it('adresi bilinse de indirilemez', async () => {
+    const get = (documentId: string) => download(new Request('http://x/'), params({ documentId }));
+    expect((await get(HIDDEN)).status).toBe(404);
+    expect((await get(SHOWN)).status).toBe(200);
+    tables.case_documents![1]!.case_id = HIDDEN;
+    expect((await get(SHOWN)).status).toBe(404);
   });
 
-  it('zaman çizelgesinde adıyla görünmez', async () => {
-    const { items } = (await (await timeline(new Request('http://x/'), params({ caseId: CASE }))).json()) as { items: Array<{ id: string }> };
-    expect(items.map((item) => item.id)).toEqual(['e1', 'e2']);
+  it('başka müvekkilin gönderdiği belge görünmez ve indirilmez', async () => {
+    Object.assign(tables.case_documents![1]!, { uploaded_by: 'baska', metadata: { clientVisible: true, fromClient: true } });
+    expect(await visibleIds()).toEqual([OLD]);
+    expect((await download(new Request('http://x/'), params({ documentId: SHOWN }))).status).toBe(404);
+  });
+
+  it('gelişmelerde adıyla görünmez', async () => {
+    expect((await loadTimeline(CASE, await visibleIds())).map((item) => item.id)).toEqual(['e1', 'e2']);
   });
 });
 
-it('görevler, iç notlar ve elle eklenen kayıtlar müvekkile gitmez', async () => {
+it('görev, iç not, elle eklenen kayıt ve mesaj gelişmelerde görünmez, açık not bir kez görünür', async () => {
   const events: Array<[string, Row]> = [
     ['görev', { taskId: 't', dueAt: '2026-12-25T09:00:00Z' }],
-    ['iç not', { isPublicToClient: false }],
+    ['iç not', { isPublicToClient: false, noteId: 'n1' }],
     ['elle eklenen Duruşma notu', {}],
     ['haber notu', { origin: 'dashboard_news' }],
-    ['açık not', { isPublicToClient: true }],
+    ['açık not', { isPublicToClient: true, noteId: 'n2' }],
     ['mesaj', { messageId: 'm' }],
     ['durum', { status: 'open' }],
     ['Duruşma', { eventKind: 'hearing', scheduledAt: '2027-01-05T09:00:00Z' }],
+    ['Eski duruşma', { eventKind: 'hearing', scheduledAt: '2026-01-05T09:00:00Z' }],
+    ['Ertelenen duruşma', { eventKind: 'hearing', scheduledAt: '2027-01-06T09:00:00Z', workflowStatus: 'postponed' }],
     ['Duruşma hazırlığı görevi', { taskId: 't', scheduledAt: '2027-01-04T09:00:00Z' }],
   ];
   tables.case_timeline_events = events.map(([title, metadata]) => ({
     id: title, case_id: CASE, event_type: 'reminder', title, description: null, metadata, created_at: '2026-12-22',
   }));
-  const line = (await (await timeline(new Request('http://x/'), params({ caseId: CASE }))).json()) as { items: Array<{ title: string }> };
-  expect(line.items.map((item) => item.title)).toEqual(['açık not', 'mesaj', 'durum', 'Duruşma']);
-  const calendar = (await (await hearings(new Request('http://x/'))).json()) as { items: Array<{ title: string }> };
-  expect(calendar.items.map((item) => item.title)).toEqual(['Duruşma']);
+  tables.case_updates = [
+    { id: 'n1', case_id: CASE, message: 'gizli', is_public_to_client: false, date: '2026-12-22' },
+    { id: 'n2', case_id: CASE, message: 'paylaşılan', is_public_to_client: true, date: '2026-12-23' },
+  ];
+  const line = await loadTimeline(CASE, []);
+  expect(line.map((item) => item.id)).toEqual(['n2', 'durum', 'Duruşma', 'Eski duruşma', 'Ertelenen duruşma']);
+  expect(JSON.stringify(line)).not.toContain('gizli');
+  expect((await loadHearings(cases, new Date('2026-12-24T12:00:00Z'))).map((item) => item.title)).toEqual(['Duruşma']);
 });
 
-it('dosya ayrıntısı büro özetini ve görevleri göndermez', async () => {
-  tables.office_tasks = [{ id: 't', case_id: CASE, title: 'gizli görev', status: 'open' }];
-  tables.ai_case_summaries = [{ id: 's', case_id: CASE, summary_text: 'gizli özet' }];
-  const response = await caseDetail(new Request('http://x/'), params({ caseId: CASE }));
-  expect(response.status).toBe(200);
-  expect(await response.text()).not.toContain('gizli');
+describe('müvekkilin gönderdikleri', () => {
+  const send = (name: string, content: string, caseId = CASE) => {
+    const form = new FormData();
+    form.set('caseId', caseId);
+    form.set('file', new File([content], name));
+    return sendDocument(new Request('http://x/', { method: 'POST', body: form }));
+  };
+
+  it('belge dosyaya müvekkile açık olarak eklenir', async () => {
+    expect((await send('dekont.pdf', '%PDF-1.7')).status).toBe(200);
+    expect(tables.case_documents!.at(-1)).toMatchObject({ file_name: 'dekont.pdf', uploaded_by: 'c', deleted_at: null, metadata: { clientVisible: true, pending: false } });
+    expect(tables.case_timeline_events!.at(-1)).toMatchObject({ title: 'Müvekkil belge gönderdi', event_type: 'document_upload' });
+  });
+
+  it('uzantısına uymayan, desteklenmeyen veya başka dosyaya giden belge kaydedilmez', async () => {
+    expect((await send('sahte.pdf', '<html>')).status).toBe(400);
+    expect((await send('program.exe', 'MZ')).status).toBe(400);
+    expect((await send('a.pdf', '%PDF-1.7', HIDDEN)).status).toBe(403);
+    expect(tables.case_documents).toHaveLength(3);
+  });
+
+  it('mesaj büroyla ortak kayda yazılır, başka dosyaya yazılamaz', async () => {
+    const write = (body: Row) => sendMessage(new Request('http://x/', { method: 'POST', body: JSON.stringify(body) }));
+    expect((await write({ message: 'Merhaba', caseId: CASE })).status).toBe(200);
+    expect(tables.messages).toMatchObject([{ client_id: 'cl', case_id: CASE, sender_user_id: 'c', body: 'Merhaba', metadata: { source: 'portal', bureauId: 'b' } }]);
+    expect((await write({ message: 'Merhaba', caseId: HIDDEN })).status).toBe(403);
+    expect((await write({ message: '   ' })).status).toBe(400);
+    expect(tables.messages).toHaveLength(1);
+  });
 });
 
 describe('büronun seçimi', () => {

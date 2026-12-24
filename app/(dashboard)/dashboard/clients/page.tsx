@@ -374,9 +374,7 @@ export default function ClientsPage() {
         status === 'failed'
           ? `Mesaj kaydedildi ancak teslimde sorun var: ${payload.message?.emailError ?? 'Teslim başarısız.'}`
           : status === 'sent'
-            ? messageCaseId.trim() || (emailAvailable && sendAsEmail)
-              ? 'Mesaj gönderildi.'
-              : 'Mesaj kaydedildi. Müvekkilin portalda görmesi için dosya seçerek gönderin.'
+            ? 'Mesaj gönderildi. Müvekkil portalda görür.'
             : 'Mesaj beklemeye alındı.',
       );
       setMessageBody('');
@@ -1057,7 +1055,7 @@ export default function ClientsPage() {
         <WorkspaceDialog label="Mesaj gönder" close={closeMessage} busy={isSendingMessage}>
           <div className="w-full max-w-lg rounded-xl border border-slate-200 bg-white p-4 shadow-xl">
             <h2 className="text-base font-semibold text-slate-900">{messageModalClient.fullName} - Mesaj Gönder</h2>
-            <p className="mt-1 text-xs text-slate-600">Dosya seçerseniz müvekkil mesajı portaldaki dosya akışında görür.{emailAvailable ? ' İsterseniz e-posta olarak da gönderilir.' : ''}</p>
+            <p className="mt-1 text-xs text-slate-600">Müvekkil mesajı portalın Mesajlar sayfasında görür ve oradan yanıtlar.{emailAvailable ? ' İsterseniz e-posta olarak da gönderilir.' : ''}</p>
 
             <div className="mt-3 space-y-3">
               <div>

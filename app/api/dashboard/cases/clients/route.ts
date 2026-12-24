@@ -125,6 +125,15 @@ export async function DELETE(request: Request) {
     return Response.json({ error: 'Müvekkil eşleşmesi kaldırılamadı.' }, { status: 500 });
   }
 
+  // Dosyadaki doğrudan hesap bağı da kalkmazsa müvekkil dosyayı portalda görmeye devam eder.
+  const client = await admin.from('clients').select('profile_id').eq('id', payload.clientId).maybeSingle();
+  const detached = client.error || !client.data?.profile_id
+    ? client
+    : await admin.from('cases').update({ client_id: null }).eq('id', payload.caseId).eq('client_id', client.data.profile_id);
+  if (detached.error) {
+    return Response.json({ error: 'Müvekkilin portal erişimi kaldırılamadı. Tekrar deneyin.' }, { status: 500 });
+  }
+
   await admin.from('case_timeline_events').insert({
     case_id: payload.caseId,
     event_type: 'user_action',

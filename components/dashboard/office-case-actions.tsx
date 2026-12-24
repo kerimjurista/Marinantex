@@ -67,7 +67,7 @@ export function OfficeCaseActions({
               set('');
               return;
             }
-            if (await send('notes', { caseId: status ? files[0].id : f.get('file'), message, isPublicToClient: false }))
+            if (await send('notes', { caseId: status ? files[0].id : f.get('file'), message, isPublicToClient: f.has('public') }))
               form.reset();
           }}
         >
@@ -92,6 +92,9 @@ export function OfficeCaseActions({
             aria-label="Not metni"
           />
           {problems.message('message')}
+          <label className="flex items-center gap-2">
+            <input type="checkbox" name="public" /> Müvekkil portalda görsün
+          </label>
           <button className="rounded bg-slate-900 p-2 text-white" disabled={busy}>
             Notu kaydet
           </button>

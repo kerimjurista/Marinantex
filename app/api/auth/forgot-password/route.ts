@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { serverEnv } from '@/lib/config/env.server';
-import { extractRequestIp } from '@/lib/portal/audit';
+import { extractRequestIp } from '@/lib/security/request-ip';
 import { checkDistributedRateLimit } from '@/lib/security/rate-limit';
 
 function parsePositiveInt(raw: string | undefined, fallback: number): number {

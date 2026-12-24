@@ -49,7 +49,7 @@ export async function GET(
   const linkedCasesResult = scope
     ? await admin
         .from('cases')
-        .select('id, title, status, file_no, updated_at')
+        .select('id, title, status, file_no, updated_at, tags')
         .in('id', caseIds)
         .or(bureauCaseFilter(scope))
         .order('updated_at', { ascending: false })
@@ -75,7 +75,7 @@ export async function GET(
       createdAt: clientResult.data.created_at,
       updatedAt: clientResult.data.updated_at,
     },
-    linkedCases: (linkedCasesResult.data ?? []).map((item) => ({
+    linkedCases: (linkedCasesResult.data ?? []).filter((item) => !item.tags?.includes('__lex_trash__')).map((item) => ({
       id: item.id,
       title: item.title,
       status: item.status,

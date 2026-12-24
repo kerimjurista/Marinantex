@@ -1,190 +1,59 @@
 import { z } from 'zod';
-import { detectRiskySentiment } from '@/lib/portal/sentiment';
-import { publishPortalNotification } from '@/lib/portal/notifications';
-import { checkSimpleRateLimit } from '@/lib/source-search/simple-rate-limit';
-import { requirePortalClientAccess, resolvePortalCaseAccess } from '@/lib/portal/access';
-import { extractRequestIp, writePortalAuditEvent } from '@/lib/portal/audit';
-import { isSupabaseMissingTableError } from '@/lib/portal/supabase-error';
-import { normalizePortalMessageAttachments } from '@/lib/portal/message-attachments';
+import { findPortalCase, requirePortalClientAccess } from '@/lib/portal/access';
+import { logDashboardAudit } from '@/lib/dashboard/audit';
+import { checkDistributedRateLimit } from '@/lib/security/rate-limit';
 import { createAdminClient } from '@/utils/supabase/admin';
 
 const bodySchema = z.object({
   message: z.string().trim().min(1).max(4000),
-  caseId: z.string().uuid(),
-  attachments: z
-    .array(
-      z.object({
-        fileName: z.string().trim().min(1).max(180),
-        mimeType: z.string().trim().max(120).optional(),
-        fileSize: z.number().int().positive().max(5 * 1024 * 1024).optional(),
-        contentBase64: z.string().trim().min(1).max(10_000_000),
-      }),
-    )
-    .max(8)
-    .optional()
-    .default([]),
+  caseId: z.string().uuid().nullish(),
 });
 
-function parsePositiveInt(raw: string | undefined, fallback: number): number {
-  if (!raw) return fallback;
-  const parsed = Number(raw);
-  if (!Number.isFinite(parsed) || parsed <= 0) return fallback;
-  return Math.trunc(parsed);
-}
-
+/** Müvekkilin büroya yazdığı mesaj; büronun mesajlarıyla aynı kayıtta durur. */
 export async function POST(request: Request) {
-  const parsed = bodySchema.safeParse(await request.json());
+  const access = await requirePortalClientAccess();
+  if (!access.ok) return Response.json({ error: access.message }, { status: access.status });
 
-  if (!parsed.success) {
-    return new Response('Mesaj verisi geçersiz.', { status: 400 });
-  }
-
-  const access = await requirePortalClientAccess({ requireTwoFactor: true });
-  if (!access.ok) {
-    return Response.json({ error: access.message }, { status: access.status });
-  }
+  const parsed = bodySchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return Response.json({ error: 'Mesaj boş veya 4000 karakterden uzun olamaz.' }, { status: 400 });
 
   const { context } = access;
-  const ipAddress = extractRequestIp(request);
-  const userAgent = request.headers.get('user-agent');
-  const rateLimitKey = `portal:messages:user:${context.userId}:ip:${ipAddress}`;
-  const rateLimit = checkSimpleRateLimit(
-    rateLimitKey,
-    parsePositiveInt(process.env.PORTAL_MESSAGE_RATE_LIMIT_PER_MINUTE, 18),
-    parsePositiveInt(process.env.PORTAL_MESSAGE_RATE_LIMIT_WINDOW_MS, 60_000)
-  );
-
-  if (!rateLimit.allowed) {
-    return Response.json(
-      { error: 'Çok fazla mesaj gönderildi. Lütfen kısa süre sonra tekrar deneyin.' },
-      {
-        status: 429,
-        headers: {
-          'x-ratelimit-limit': String(rateLimit.limit),
-          'x-ratelimit-remaining': String(rateLimit.remaining),
-          'x-ratelimit-reset': String(rateLimit.resetAt),
-        },
-      }
-    );
-  }
-
-  const caseAccess = await resolvePortalCaseAccess({
-    caseId: parsed.data.caseId,
-    clientId: context.clientId,
-    profileUserId: context.userId,
-    bureauId: context.bureauId,
+  const limit = await checkDistributedRateLimit({
+    key: context.userId,
+    limit: 15,
+    windowMs: 60_000,
+    prefix: 'marinantex:portal:messages',
   });
+  if (!limit.allowed) return Response.json({ error: 'Kısa sürede çok fazla mesaj gönderdiniz. Biraz sonra tekrar deneyin.' }, { status: 429 });
 
-  if (!caseAccess) {
-    return Response.json({ error: 'Bu dosya için mesaj gönderim yetkiniz yok.' }, { status: 403 });
-  }
-
-  const sentiment = detectRiskySentiment(parsed.data.message);
-  let attachments;
-  try {
-    attachments = normalizePortalMessageAttachments(parsed.data.attachments ?? []);
-  } catch (error) {
-    return Response.json(
-      { error: error instanceof Error ? error.message : 'Ekler doğrulanamadı.' },
-      { status: 400 },
-    );
+  const caseId = parsed.data.caseId ?? null;
+  if (caseId && !(await findPortalCase(context, caseId))) {
+    return Response.json({ error: 'Bu dosya için mesaj gönderemezsiniz.' }, { status: 403 });
   }
 
   const admin = createAdminClient();
-  let persistedMessageId: string | null = null;
-  let persistedToLedger = false;
-
-  const insertResult = await admin
-    .from('portal_case_messages')
+  const saved = await admin
+    .from('messages')
     .insert({
-      tenant_id: context.bureauId,
-      case_id: parsed.data.caseId,
       client_id: context.clientId,
+      case_id: caseId,
       sender_user_id: context.userId,
+      message_type: 'direct',
       body: parsed.data.message,
-      metadata: {
-        sentiment: {
-          risky: sentiment.isRisky,
-          matched: sentiment.matched,
-        },
-        attachments,
-        source: 'portal',
-      },
+      // Büronun bildirimleri bu iki alanla bulunur.
+      metadata: { source: 'portal', bureauId: context.bureauId },
+      status: 'sent',
     })
     .select('id')
-    .maybeSingle();
+    .single();
+  if (saved.error || !saved.data) return Response.json({ error: 'Mesaj kaydedilemedi. Tekrar deneyin.' }, { status: 500 });
 
-  if (insertResult.error && !isSupabaseMissingTableError(insertResult.error)) {
-    await writePortalAuditEvent({
-      tenantId: context.bureauId,
-      actorUserId: context.userId,
-      eventType: 'portal_message_sent',
-      objectType: 'portal_case_message',
-      objectId: null,
-      ipAddress,
-      userAgent,
-      result: 'error',
-      metadata: {
-        caseId: parsed.data.caseId,
-        clientId: context.clientId,
-        messageLength: parsed.data.message.length,
-        attachmentCount: attachments.length,
-        rateLimitKey,
-        risky: sentiment.isRisky,
-        riskyKeywords: sentiment.matched,
-      },
-    });
-    return Response.json({ error: 'Mesaj kaydedilemedi.' }, { status: 500 });
-  }
-
-  if (!insertResult.error && insertResult.data?.id) {
-    persistedMessageId = insertResult.data.id;
-    persistedToLedger = true;
-  }
-
-  if (sentiment.isRisky) {
-  }
-
-  await writePortalAuditEvent({
-    tenantId: context.bureauId,
+  await logDashboardAudit(admin, {
     actorUserId: context.userId,
-    eventType: 'portal_message_sent',
-    objectType: 'portal_case_message',
-    objectId: persistedMessageId,
-    ipAddress,
-    userAgent,
-    result: 'success',
-    metadata: {
-      caseId: parsed.data.caseId,
-      clientId: context.clientId,
-      messageLength: parsed.data.message.length,
-      attachmentCount: attachments.length,
-      rateLimitKey,
-      risky: sentiment.isRisky,
-      riskyKeywords: sentiment.matched,
-    },
+    action: 'portal_message_sent',
+    entityType: 'message',
+    entityId: saved.data.id,
+    metadata: { caseId, clientId: context.clientId },
   });
-
-  publishPortalNotification({
-    tenantId: context.bureauId,
-    userId: context.userId,
-    clientId: context.clientId,
-    type: 'message_received',
-    category: 'messages',
-    title: 'Mesajınız iletildi',
-    detail: sentiment.isRisky
-      ? 'Mesajınız kaydedildi ve risk işaretiyle ofis ekibine iletildi.'
-      : 'Mesajınız ofis ekibine iletildi.',
-    actionUrl: `/portal/cases/${parsed.data.caseId}`,
-    actionLabel: 'Dosyayı Aç',
-  });
-
-  return Response.json({
-    accepted: true,
-    persisted: persistedToLedger,
-    messageId: persistedMessageId,
-    attachmentCount: attachments.length,
-    risky: sentiment.isRisky,
-    matchedKeywords: sentiment.matched,
-  });
+  return Response.json({ id: saved.data.id });
 }

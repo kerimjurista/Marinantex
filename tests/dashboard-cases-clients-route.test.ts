@@ -177,8 +177,11 @@ describe('/api/dashboard/cases/clients authorization', () => {
 
     const deleteChain = buildCaseClientsDeleteChain({ error: null });
     const timelineInsert = { insert: vi.fn().mockResolvedValue({ error: null }) };
+    const profile = { select: () => profile, eq: () => profile, maybeSingle: async () => ({ data: { profile_id: 'client-user' }, error: null }) };
+    const detach = vi.fn();
+    const caseRow = { update: (row: object) => (detach(row), caseRow), eq: vi.fn(() => caseRow), error: null };
     const admin = {
-      from: vi.fn().mockReturnValueOnce(deleteChain).mockReturnValueOnce(timelineInsert),
+      from: vi.fn((table: string) => ({ case_clients: deleteChain, clients: profile, cases: caseRow, case_timeline_events: timelineInsert })[table]),
     };
     mocked.createAdminClient.mockReturnValue(admin);
 
@@ -196,6 +199,8 @@ describe('/api/dashboard/cases/clients authorization', () => {
 
     expect(response.status).toBe(200);
     expect(payload.success).toBe(true);
+    expect(detach).toHaveBeenCalledWith({ client_id: null });
+    expect(caseRow.eq).toHaveBeenCalledWith('client_id', 'client-user');
     expect(mocked.logDashboardAudit).toHaveBeenCalled();
   });
 });

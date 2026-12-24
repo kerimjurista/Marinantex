@@ -8,6 +8,7 @@ import { UyapImportDialog } from '@/components/tools/udf/uyap-import-dialog';
 import { DocumentTrash, useDocumentTrash } from './document-trash';
 import {OfficeFile,NewCaseDocument,type OfficeFields} from './office-file';
 import {OfficeCaseActions} from './office-case-actions';
+import { CaseClients } from './case-clients';
 import { displayPortalText } from '@/lib/portal/display-text';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -488,21 +489,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
               <CardTitle>Bağlı Müvekkiller</CardTitle>
             </CardHeader>
             <CardContent>
-              {data?.case.linkedClients.length ? (
-                <div className="flex flex-wrap gap-2">
-                  {data.case.linkedClients.map((client) => (
-                    <Link
-                      key={client.id}
-                      href={`/dashboard/clients/${client.id}` as Route}
-                      className="rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-medium text-blue-700 hover:underline"
-                    >
-                      {client.fullName}
-                    </Link>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-sm text-slate-500">Müvekkil atanmadı</p>
-              )}
+              {data ? <CaseClients caseId={caseId} linked={data.case.linkedClients} refresh={refetch} /> : null}
             </CardContent>
           </Card>
         </div>

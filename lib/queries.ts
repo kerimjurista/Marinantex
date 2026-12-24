@@ -1,20 +1,4 @@
-import { createClient } from '@/utils/supabase/client';
 import type { CaseStatus } from '@/types';
-import { fetchPortalWithSessionRefresh } from '@/lib/portal/client-fetch';
-
-export interface PortalCaseItem {
-  id: string;
-  title: string;
-  status: CaseStatus;
-  updatedAt: string;
-}
-
-export interface PortalAnnouncementItem {
-  id: string;
-  title: string;
-  body: string;
-  createdAt: string;
-}
 
 export interface DashboardCaseItem {
   caseCode?: string | null;
@@ -65,81 +49,6 @@ export interface DashboardCasesResult {
     totalPages: number;
   };
   stats: DashboardCaseStats;
-}
-
-export async function fetchPortalCases(): Promise<PortalCaseItem[]> {
-  const response = await fetchPortalWithSessionRefresh('/api/portal/cases', {
-    cache: 'no-store',
-  });
-
-  const responseText = await response.text();
-  let payload:
-    | {
-        items?: Array<{
-          id: string;
-          title: string;
-          status: CaseStatus;
-          updatedAt: string;
-        }>;
-        error?: string;
-      }
-    | undefined;
-
-  if (responseText) {
-    try {
-      payload = JSON.parse(responseText) as {
-        items?: Array<{
-          id: string;
-          title: string;
-          status: CaseStatus;
-          updatedAt: string;
-        }>;
-        error?: string;
-      };
-    } catch {
-      payload = undefined;
-    }
-  }
-
-  if (!response.ok) {
-    throw new Error(payload?.error ?? 'Paylaşılan dosyalar alınamadı.');
-  }
-
-  const rows = payload?.items ?? [];
-
-  return rows.map((item) => ({ ...item }));
-}
-
-export async function fetchPortalAnnouncements(): Promise<PortalAnnouncementItem[]> {
-  const supabase = createClient();
-
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-
-  if (userError || !user) {
-    throw new Error('Kullanıcı oturumu doğrulanamadı.');
-  }
-
-  const { data, error } = await supabase
-    .from('portal_announcements')
-    .select('id, title, body, created_at')
-    .eq('user_id', user.id)
-    .order('created_at', { ascending: false })
-    .limit(3);
-
-  if (error) {
-    throw new Error('Portal duyuruları alınamadı.');
-  }
-
-  const rows = (data as Array<{ id: string; title: string; body: string; created_at: string }> | null) ?? [];
-  return rows.map((item) => ({
-    id: item.id,
-    title: item.title,
-    body: item.body,
-    createdAt: item.created_at,
-  }));
 }
 
 export async function fetchDashboardCases(params: DashboardCasesQueryParams = {}): Promise<DashboardCasesResult> {
