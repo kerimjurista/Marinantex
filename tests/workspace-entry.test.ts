@@ -26,7 +26,7 @@ vi.mock('@supabase/ssr', () => ({
   }),
 }));
 import { middleware } from '@/middleware';
-import { NAV_GROUPS } from '@/components/layout/workspace-nav';
+import { NAV_GROUPS, OFFICE_ONLY } from '@/components/layout/workspace-nav';
 import { localNext } from '@/lib/page-routes';
 import { TOOLS } from '@/lib/arac-sihirbazi/registry';
 const NAV_HREFS = (): string[] => NAV_GROUPS.flatMap((group) => group.items.map((item) => item.href));
@@ -67,6 +67,11 @@ it.each([true, false])('exposes all visitor products without office APIs signed=
   for (const group of NAV_GROUPS)
     for (const item of group.items) {
       const res = await get(item.href);
+      if (OFFICE_ONLY.includes(item.href)) {
+        // Misafire gösterilmez, adresi elle yazılsa da açılmaz.
+        expect(res.headers.get('x-middleware-request-x-lexlieu-local'), item.href).toBeNull();
+        continue;
+      }
       expect(res.headers.get('x-middleware-request-x-lexlieu-local'), item.href).toBe(
         signed ? 'member' : 'anonymous',
       );

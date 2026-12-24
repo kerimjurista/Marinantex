@@ -69,6 +69,8 @@ export async function resolveAccessibleClientIds(
     clientIds: string[];
     bureauId: string;
     bureauProfileIds: string[];
+    /** Çöp kutusundaki müvekkiller için aynı yetki kuralı. */
+    trashed?: boolean;
   },
 ): Promise<Set<string>> {
   const candidateClientIds = [...new Set(input.clientIds.filter(Boolean))];
@@ -79,11 +81,13 @@ export async function resolveAccessibleClientIds(
 
   const profileIdSet = new Set(input.bureauProfileIds);
 
-  const { data: clientRows, error: clientsError } = await supabase
+  const clientQuery = supabase
     .from('clients')
     .select('id, profile_id, created_by')
-    .in('id', candidateClientIds)
-    .is('deleted_at', null);
+    .in('id', candidateClientIds);
+  const { data: clientRows, error: clientsError } = await (input.trashed
+    ? clientQuery.not('deleted_at', 'is', null)
+    : clientQuery.is('deleted_at', null));
 
   if (clientsError) {
     return allowedClientIds;

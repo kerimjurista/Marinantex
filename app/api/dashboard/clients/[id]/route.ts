@@ -60,6 +60,7 @@ export async function GET(
   }
 
   return Response.json({
+    canDelete: access.role === 'lawyer',
     emailAvailable: Boolean(process.env.CLIENT_EMAIL_WEBHOOK_URL?.trim()),
     client: {
       id: clientResult.data.id,

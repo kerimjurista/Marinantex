@@ -128,7 +128,7 @@ import { SpreadsheetDialog } from '@/components/tools/udf/spreadsheet-dialog';
 import { ToolSearchDialog } from '@/components/tools/udf/tool-search-dialog';
 import { SignatureList } from '@/components/tools/udf/signature-list';
 import { answerText } from '@/lib/hukuk-ai/export';
-import { adoptVisitorDocuments, draftStorageKey, dropOldest, isBlank, keepRecent, readDocuments, recentKey, removeDocument, saveTemplate, templatesKey, uniqueName, type BrowserDocument } from '@/lib/udf/browser-documents';
+import { adoptVisitorDocuments, draftStorageKey, dropOldest, isBlank, keepRecent, readDocuments, recentKey, removeDocument, saveTemplate, templatesKey, trashKey, uniqueName, type BrowserDocument } from '@/lib/udf/browser-documents';
 import { AI_ACTIONS, EDIT_ACTION_IDS, TRANSLATIONS, type AiAction } from '@/lib/udf/ai-edit';
 import { answerToDocument, openWithDocument, takeDocument } from '@/lib/udf/document-transfer';
 import { dictionaryLink } from '@/lib/udf/links';
@@ -255,8 +255,8 @@ function readDraft(key: string): Draft | null {
   }
 }
 
-/** Açık belge her şeyden önce gelir; yer yetmezse önceki belgelerin en eskileri silinir. */
-function writeDraft(key: string, draft: Draft, recent: string): boolean {
+/** Açık belge her şeyden önce gelir; yer yetmezse önce çöp kutusunun, sonra önceki belgelerin en eskileri silinir. */
+function writeDraft(key: string, draft: Draft, recent: string, trash: string): boolean {
   const text = JSON.stringify(draft);
   do {
     try {
@@ -265,7 +265,7 @@ function writeDraft(key: string, draft: Draft, recent: string): boolean {
     } catch {
       // Yer açılıp yeniden denenir.
     }
-  } while (dropOldest(window.localStorage, recent));
+  } while (dropOldest(window.localStorage, trash) || dropOldest(window.localStorage, recent));
   return false;
 }
 
@@ -277,6 +277,7 @@ function selectedBlocksWithoutComments({ state }: Editor): JSONContent | null {
 export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; canSaveToCase?: boolean }) {
   const draftKey = draftStorageKey(owner);
   const recents = recentKey(owner);
+  const trashed = trashKey(owner);
   const [document, setDocument] = useState<OpenDocument | null>(null);
   /** Giriş ekranı; ilk belge açılana kadar editör kurulmaz. */
   const [home, setHome] = useState(true);
@@ -437,7 +438,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
         name: nameRef.current.trim() || NEW_NAME,
         content,
         savedAt: new Date().toISOString(),
-      });
+      }, trashed);
       if (!kept) {
         setPendingReplace(() => action);
         return;
@@ -445,7 +446,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
       maybeRecent.current = true;
       action();
     },
-    [recents],
+    [recents, trashed],
   );
 
   const openFile = useCallback(
@@ -613,7 +614,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
       ...local,
       ...(event.type === 'forked' ? { name: event.name } : {}),
       account: { id: event.draft.id, revision: event.draft.revision, synced: event.type === 'saved' && event.upToDate },
-    }, recents);
+    }, recents, trashed);
   };
 
   function currentContent(): JSONContent {
@@ -637,7 +638,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
       if (stored && stored.savedAt !== seenDraft.current && !isBlank(stored.content)) {
         // Başka sekmede yazılan belge kaybolmasın; bu sekme kendi belgesiyle ayrı sürer.
         if (stored.id === draftId.current) draftId.current = crypto.randomUUID();
-        keepRecent(window.localStorage, recents, { id: stored.id ?? crypto.randomUUID(), name: stored.name.trim() || NEW_NAME, content: stored.content, savedAt: stored.savedAt });
+        keepRecent(window.localStorage, recents, { id: stored.id ?? crypto.randomUUID(), name: stored.name.trim() || NEW_NAME, content: stored.content, savedAt: stored.savedAt }, trashed);
         maybeRecent.current = true;
       }
       if (maybeRecent.current) {
@@ -650,7 +651,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
         content,
         savedAt: savedAt.toISOString(),
         ...(account ? { account: { id: account.id, revision: account.revision, synced: false } } : {}),
-      }, recents);
+      }, recents, trashed);
       if (saved) seenDraft.current = savedAt.toISOString();
       if (saved && oldDocument.current === draftId.current) {
         oldDocument.current = null;
@@ -661,7 +662,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     };
     pendingDraft.current = save;
     draftTimer.current = window.setTimeout(save, 800);
-  }, [canSaveToCase, document, draftKey, recents, sync]);
+  }, [canSaveToCase, document, draftKey, recents, sync, trashed]);
 
   useEffect(() => {
     if (!document?.edited) return;
@@ -1309,7 +1310,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
   function forgetDraft(id: string) {
     sync.forget(id);
     const local = readDraft(draftKey);
-    if (local?.account?.id === id) writeDraft(draftKey, { ...local, account: undefined }, recents);
+    if (local?.account?.id === id) writeDraft(draftKey, { ...local, account: undefined }, recents, trashed);
   }
 
   function openStored(item: BrowserDocument, place: 'browser' | 'old' | 'template') {
@@ -1780,6 +1781,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
           }
           empty="Henüz önceki belge yok."
           storageKey={recents}
+          trash={{ owner, from: 'browser' }}
           close={() => setTool(null)}
           onOpen={(item) => {
             setTool(null);
@@ -1832,6 +1834,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
           description="Dilekçeleriniz bu tarayıcıda durur. Değişen yerlere {{müvekkil}} veya {{esas no}} gibi alanlar yazarsanız her belgede kolayca bulursunuz."
           empty="Henüz kendi dilekçeniz yok. Açık belgeyi “Bu belgeyi Dilekçelerim’e ekle” ile ekleyebilirsiniz."
           storageKey={templatesKey(owner)}
+          trash={{ owner, from: 'template' }}
           account={accountOn ? 'template' : undefined}
           accountDescription="Dilekçeleriniz hesabınızda saklanır, giriş yaptığınız her bilgisayarda görünür. Değişen yerlere {{müvekkil}} veya {{esas no}} gibi alanlar yazarsanız her belgede kolayca bulursunuz."
           close={() => setTool(null)}

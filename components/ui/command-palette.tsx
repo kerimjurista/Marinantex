@@ -6,7 +6,7 @@ import { useGuest } from '@/components/guest/context';
 import { useRouter } from 'next/navigation';
 import type { Route } from 'next';
 import { ArrowRight, Search, Wallet, X } from 'lucide-react';
-import { NAV_GROUPS } from '@/components/layout/workspace-nav';
+import { NAV_GROUPS, OFFICE_ONLY } from '@/components/layout/workspace-nav';
 import { isAracSihirbaziEnabled } from '@/lib/arac-sihirbazi/flag';
 import { ARAC_SIHIRBAZI_NAV_LABEL } from '@/lib/arac-sihirbazi/nav-item';
 import { cn } from '@/lib/utils';
@@ -26,7 +26,7 @@ const COMMAND_ITEMS: CommandItem[] = NAV_GROUPS.flatMap((group) =>
     ...item,
     id: item.href,
     group: group.label,
-    keywords: [item.href, ...(item.href === '/dashboard' ? ['panel', 'özet'] : []), ...(item.href === '/tools/sure-hesaplayici' ? ['süre hesaplayıcı', 'tebliğ', 'itiraz', 'istinaf', 'temyiz', 'adli tatil', 'son gün'] : [])],
+    keywords: [item.href, ...(item.href === '/dashboard' ? ['panel', 'özet'] : []), ...(item.href === '/dashboard/trash' ? ['silinenler', 'silinen', 'geri al'] : []), ...(item.href === '/tools/sure-hesaplayici' ? ['süre hesaplayıcı', 'tebliğ', 'itiraz', 'istinaf', 'temyiz', 'adli tatil', 'son gün'] : [])],
   })),
 );
 COMMAND_ITEMS.push({id:'tahsilat',label:'Çalışma ve Tahsilat',icon:Wallet,group:'Çalışma Alanı',keywords:['zaman','ücret','masraf','ödeme','fatura'],href:'/dashboard/time-billing'});
@@ -145,7 +145,7 @@ export function CommandPalette() {
             group: 'Dosya sonuçları',
           }))
       : [];
-  const filtered = [...matches, ...filterItems(query), ...(query.trim() && findTools ? findTools(query) : [])];
+  const filtered = [...matches, ...filterItems(query).filter((item) => !guest || !OFFICE_ONLY.includes(item.href)), ...(query.trim() && findTools ? findTools(query) : [])];
   const grouped = groupItems(filtered);
   // Oklar ekrandaki sırayı izler; sonuçlar gruplanarak gösterilir.
   const ordered = Object.values(grouped).flat();

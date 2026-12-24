@@ -1,4 +1,5 @@
 import { purgeExpired } from '@/lib/dashboard/document-trash';
+import { purgeExpiredUdf } from '@/lib/udf/account-trash.server';
 import { createAdminClient } from '@/utils/supabase/admin';
 
 export const dynamic = 'force-dynamic';
@@ -14,8 +15,9 @@ export async function GET(request: Request) {
     return Response.json({ error: 'Yetkisiz.' }, { status: 401 });
   }
   try {
-    const { failed } = await purgeExpired(createAdminClient());
-    if (!failed) return Response.json({ ok: true });
+    const admin = createAdminClient();
+    const [{ failed }, udfDone] = await Promise.all([purgeExpired(admin), purgeExpiredUdf(admin)]);
+    if (!failed && udfDone) return Response.json({ ok: true });
     console.error('document_trash_purge_failed', failed);
   } catch {
     console.error('document_trash_purge_unavailable');

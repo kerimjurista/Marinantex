@@ -1,4 +1,5 @@
-﻿import { z } from 'zod';
+﻿import { TRASHED_TASK } from '@/lib/dashboard/task-trash';
+import { z } from 'zod';
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
 import { createAdminClient } from '@/utils/supabase/admin';
 import { searchText } from '@/lib/dashboard/search-text';
@@ -101,7 +102,8 @@ export async function GET(request: Request) {
         );
       if(status!=='archived')casesQuery=casesQuery.or('tags.is.null,tags.not.cs.{__lex_trash__}');
       if (expand) {
-        casesQuery = casesQuery.is('case_clients.deleted_at', null).is('case_clients.clients.deleted_at', null);
+        casesQuery = casesQuery.is('case_clients.deleted_at', null).is('case_clients.clients.deleted_at', null)
+          .not('office_tasks.title', 'like', TRASHED_TASK);
         for (const referencedTable of ['case_updates', 'office_tasks']) {
           casesQuery = casesQuery
             .order('created_at', { referencedTable, ascending: false })
@@ -185,6 +187,7 @@ export async function GET(request: Request) {
       const [open, inProgress, closed, archived, trashed] = values;
       return Response.json({
         items,
+        canDelete: role === 'lawyer',
         pagination: { page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)) },
         stats: { open, inProgress, closed, archived, trashed, total: open + inProgress + closed + archived },
       });
@@ -286,6 +289,7 @@ export async function GET(request: Request) {
             .from('office_tasks')
             .select('case_id, created_at')
             .in('case_id', caseIds)
+            .not('title', 'like', TRASHED_TASK)
             .order('created_at', { ascending: false })
         : Promise.resolve({ data: [], error: null }),
       caseIds.length

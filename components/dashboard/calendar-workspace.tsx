@@ -4,6 +4,7 @@ import { calendarDates,dateTimeInputTR as toDateTimeLocal,formatDateTR } from '@
 import { todayKey, timeZone, istanbulDate } from '@/lib/date';
 import {useGuest,WorkspaceLink} from '@/components/guest/context';
 import { WorkspaceDialog } from '@/components/ui/workspace-dialog';
+import { TrashLink } from '@/components/dashboard/move-to-trash';
 import { useFieldErrors } from '@/components/ui/field-errors';
 import { useDebounced } from '@/lib/use-debounced';
 
@@ -1069,7 +1070,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
         return;
       }
 
-      setFormMessage(editingItem.source === 'task_deadline' ? 'Görev takvimden kaldırıldı.' : 'Takvim kaydı silindi.');
+      setFormMessage(editingItem.source === 'task_deadline' ? 'Görev takvimden kaldırıldı.' : guest ? 'Takvim kaydı silindi.' : 'Takvim kaydı çöp kutusuna taşındı.');
       await refetch();
       cancelEditing();
     } catch {
@@ -1144,12 +1145,12 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
             <p className="my-4 text-sm">
               {editingItem.source === 'task_deadline'
                 ? 'Görev silinmez, ancak son tarihi ve takvim kaydı kaldırılır.'
-                : 'Bu takvim kaydı silinsin mi? Bu işlem geri alınamaz.'}
+                : guest ? 'Bu takvim kaydı silinsin mi? Bu işlem geri alınamaz.' : 'Bu kayıt çöp kutusuna taşınsın mı? İstediğiniz zaman geri alabilirsiniz.'}
             </p>
             <div className="flex flex-wrap justify-end gap-3">
               <Button autoFocus variant="outline" onClick={keepCalendarItem}>Vazgeç</Button>
               <Button variant="destructive" onClick={removeCalendarItem}>
-                {editingItem.source === 'task_deadline' ? 'Takvimden Kaldır' : 'Sil'}
+                {editingItem.source === 'task_deadline' ? 'Takvimden Kaldır' : guest ? 'Sil' : 'Çöp kutusuna taşı'}
               </Button>
             </div>
           </div>
@@ -1209,7 +1210,10 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                   Liste
                 </button>
               </div>
+              <div className="flex flex-wrap items-center gap-2">
+              {!guest && <TrashLink tab="takvim" />}
               <button className="calendar-new" aria-expanded={adding} onClick={()=>{setAdding(!adding);if(!adding)requestAnimationFrame(()=>document.getElementById('new-hearing-case')?.focus())}}>{adding?'Formu kapat':'+ Etkinlik ekle'}</button>
+              </div>
             </div>
           </CardHeader>
           <CardContent className="space-y-4">

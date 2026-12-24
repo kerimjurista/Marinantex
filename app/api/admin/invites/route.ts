@@ -1,3 +1,4 @@
+import { withoutTrashedClients } from '@/lib/dashboard/record-trash';
 import { z } from 'zod';
 import { createClient } from '@/utils/supabase/server';
 import { createAdminClient } from '@/utils/supabase/admin';
@@ -46,7 +47,7 @@ export async function GET() {
   const admin = createAdminClient();
   const { data, error } = await admin
     .from('user_invites')
-    .select('id, email, target_role, expires_at, accepted_at, created_at')
+    .select('id, email, target_role, expires_at, accepted_at, created_at, invited_client_id')
     .eq('invited_by', access.userId)
     .order('created_at', { ascending: false })
     .limit(50);
@@ -55,7 +56,14 @@ export async function GET() {
     return Response.json({ error: 'Davet listesi alınamadı.' }, { status: 500 });
   }
 
-  return Response.json({ invites: data ?? [] });
+  try {
+    const invites = (await withoutTrashedClients(admin, data ?? [])).map((row) => ({
+      id: row.id, email: row.email, target_role: row.target_role, expires_at: row.expires_at, accepted_at: row.accepted_at, created_at: row.created_at,
+    }));
+    return Response.json({ invites });
+  } catch {
+    return Response.json({ error: 'Davet listesi alınamadı.' }, { status: 500 });
+  }
 }
 
 export async function POST(request: Request) {

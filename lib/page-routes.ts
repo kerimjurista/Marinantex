@@ -15,6 +15,7 @@ const pages = new Set([
   '/dashboard/settings',
   '/dashboard/tasks',
   '/dashboard/time-billing',
+  '/dashboard/trash',
   '/demo',
   '/forbidden',
   '/forgot-password',

@@ -17,6 +17,7 @@ import { formatDateTR, istanbulDate, relativeDayTR } from '@/lib/date';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
+import { MoveToTrash, TrashLink } from '@/components/dashboard/move-to-trash';
 import { fetchDashboardCases, type DashboardCaseStats } from '@/lib/queries';
 import type { CaseStatus } from '@/types';
 
@@ -1030,6 +1031,7 @@ function CasesPageContent() {
               </div>
             </div>
             <div className="flex flex-wrap gap-2">
+              {!guest && <TrashLink tab="dosyalar" count={stats.trashed} className="h-11 rounded-xl" />}
               <Button
                 type="button"
                 variant="outline"
@@ -1324,6 +1326,11 @@ function CasesPageContent() {
                               {!guest&&<Link href={'/office' as Route} className="inline-flex h-9 items-center justify-center rounded-md border border-border bg-white px-3 text-xs font-medium text-slate-700 hover:bg-muted">
                                 Mesaj
                               </Link>}</>}
+                              {!guest && data?.canDelete && !item.inTrash && <MoveToTrash
+                                target={{ kind: 'case', id: item.id, name: item.title, updatedAt: item.updatedAt }}
+                                disabled={isApplyingAction || isFetching}
+                                onDone={(message) => { setActionLink(null); setActionMessage(message); void refetch(); }}
+                              />}
                             </div>
                           </td>
                         </tr>

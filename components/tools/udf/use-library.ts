@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { readDocuments, removeDocument, type BrowserDocument } from '@/lib/udf/browser-documents';
+import { readDocuments, removeDocument, writeDocuments, type BrowserDocument } from '@/lib/udf/browser-documents';
+import { moveToBrowserTrash, type TrashSource } from '@/lib/udf/browser-trash';
 import { AccountStorageError } from './account-drafts';
 import { removeFromAccount, syncLibrary, type LibraryKind } from './account-library';
 
-/** Tarayıcıdaki kayıtlar; hesapta saklama açıksa hesapla eşitlenir. */
-export function useLibrary(storageKey: string, account?: LibraryKind) {
+/** Tarayıcıdaki kayıtlar; hesapta saklama açıksa hesapla eşitlenir. `trash` verilirse silinenler çöp kutusuna gider. */
+export function useLibrary(storageKey: string, account?: LibraryKind, trash?: { owner: string; from: TrashSource }) {
   const [items, setItems] = useState<BrowserDocument[]>(() => readDocuments(window.localStorage, storageKey));
   /** "off": bu kayıtlar yalnız tarayıcıda. */
   const [state, setState] = useState<'off' | 'loading' | 'on'>(account ? 'loading' : 'off');
@@ -42,7 +43,15 @@ export function useLibrary(storageKey: string, account?: LibraryKind) {
         return;
       }
     }
-    removeDocument(window.localStorage, storageKey, item.id);
+    const store = window.localStorage;
+    const before = readDocuments(store, storageKey);
+    const take = () => void removeDocument(store, storageKey, item.id);
+    // Hesaptaki kayıt sunucunun çöp kutusuna gitti, tarayıcıda ikinci kopyası tutulmaz.
+    if (!trash || item.inAccount) take();
+    else if (!moveToBrowserTrash(store, trash.owner, item, trash.from, take, () => void writeDocuments(store, storageKey, before))) {
+      setProblem('Tarayıcıda çöp kutusu için yer yok. Çöp kutusunu boşaltıp yeniden deneyin.');
+      return;
+    }
     setItems((all) => all.filter((other) => other.id !== item.id));
   }
 

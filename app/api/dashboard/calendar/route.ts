@@ -1,3 +1,4 @@
+import { TRASHED_TASK } from '@/lib/dashboard/task-trash';
 import { todayKey } from '@/lib/date';
 import { z } from 'zod';
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
@@ -480,6 +481,7 @@ async function fetchCaseTasks(
       'id, case_id, title, description, status, priority, due_at, assigned_to, task_type, deadline_type, risk_level, confidentiality_level',
     )
     .in('case_id', caseIds)
+    .not('title', 'like', TRASHED_TASK)
     .not('due_at', 'is', null)
     .in('status', statuses)
     .gte('due_at', rangeStart)
@@ -506,6 +508,7 @@ async function fetchCaseTasks(
     .from('office_tasks')
     .select('id, case_id, title, description, status, priority, due_at, assigned_to')
     .in('case_id', caseIds)
+    .not('title', 'like', TRASHED_TASK)
     .not('due_at', 'is', null)
     .in('status', statuses)
     .gte('due_at', rangeStart)
@@ -687,6 +690,7 @@ async function detectCalendarConflicts(
     .select('id, case_id, title, due_at, status')
     .in('case_id', caseIds)
     .eq('assigned_to', options.assigneeId)
+    .not('title', 'like', TRASHED_TASK)
     .not('due_at', 'is', null)
     .in('status', ['open', 'in_progress'])
     .gte('due_at', rangeStart)
@@ -700,6 +704,7 @@ async function detectCalendarConflicts(
           .select('id, case_id, title, due_at')
           .in('case_id', caseIds)
           .eq('assigned_to', options.assigneeId)
+          .not('title', 'like', TRASHED_TASK)
           .not('due_at', 'is', null)
           .gte('due_at', rangeStart)
           .lte('due_at', rangeEnd)
@@ -1478,6 +1483,7 @@ export async function PATCH(request: Request) {
       )
       .eq('id', payload.itemId)
       .eq('case_id', payload.caseId)
+      .not('title', 'like', TRASHED_TASK)
       .maybeSingle();
 
     if (existingTask.error) {
@@ -1751,6 +1757,7 @@ export async function DELETE(request: Request) {
       .select('id, case_id, title, due_at, priority, assigned_to, task_type, deadline_type, risk_level, confidentiality_level')
       .eq('id', payload.itemId)
       .eq('case_id', payload.caseId)
+      .not('title', 'like', TRASHED_TASK)
       .maybeSingle();
 
     if (existingTask.error) {

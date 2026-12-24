@@ -1,3 +1,4 @@
+import { TRASHED_TASK } from '@/lib/dashboard/task-trash';
 import { createAdminClient } from '@/utils/supabase/admin';
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
 import {
@@ -47,6 +48,7 @@ export async function GET() {
       .from('office_tasks')
       .select('title,due_at')
       .or(tasks.filter)
+      .not('title', 'like', TRASHED_TASK)
       .gte('due_at', now.toISOString())
       .lte('due_at', new Date(now.getTime() + 90 * 60 * 1000).toISOString())
       .in('status', ['open', 'in_progress'])
@@ -66,6 +68,7 @@ export async function GET() {
         .from('office_tasks')
         .select('status,due_at,updated_at')
         .or(tasks.filter)
+        .not('title', 'like', TRASHED_TASK)
         .order('updated_at', { ascending: false })
         .limit(300);
       if (!rows.error) {

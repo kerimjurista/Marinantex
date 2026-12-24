@@ -1,4 +1,5 @@
-﻿import { z } from 'zod';
+﻿import { withoutTrashedClients } from '@/lib/dashboard/record-trash';
+import { z } from 'zod';
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
 import { logDashboardAudit } from '@/lib/dashboard/audit';
 import { createAdminClient } from '@/utils/supabase/admin';
@@ -283,10 +284,10 @@ export async function GET(request: Request) {
     });
     const scopedClients = clients.filter((item) => accessibleClientIds.has(item.id));
     const clientIds = scopedClients.map((item) => item.id);
-    const invites = filterInvitesByScope(rawInvites, {
+    const invites = await withoutTrashedClients(admin, filterInvitesByScope(rawInvites, {
       bureauProfileIds: scope.bureauProfileIds,
       allowedClientIds: accessibleClientIds,
-    });
+    }));
 
     const caseClientsResult = clientIds.length
       ? await admin
@@ -382,6 +383,7 @@ export async function GET(request: Request) {
           });
 
     return Response.json({
+      canDelete: access.role === 'lawyer',
       emailAvailable: Boolean(process.env.CLIENT_EMAIL_WEBHOOK_URL?.trim()),
       clients: filteredClients,
       invites: filteredInvites,
@@ -447,7 +449,7 @@ export async function POST(request: Request) {
     let usedAtomicCreate = false;
     const activeInviteResult = await admin
       .from('user_invites')
-      .select('id')
+      .select('id, invited_by, invited_client_id')
       .eq('target_role', 'client')
       .ilike('email', normalizedEmail)
       .is('accepted_at', null)
@@ -459,6 +461,11 @@ export async function POST(request: Request) {
     }
 
     if ((activeInviteResult.data ?? []).length > 0) {
+      // Çöpteki müvekkilin daveti listede görünmez; engelin nedeni yalnız aynı büroya söylenir.
+      const own = (activeInviteResult.data ?? []).filter((item) => scope.bureauProfileIds.includes(item.invited_by));
+      if (own.length && !(await withoutTrashedClients(admin, own)).length) {
+        return Response.json({ error: 'Bu e-posta çöp kutusundaki bir müvekkile ait. Müvekkili geri alın veya kalıcı silin.' }, { status: 409 });
+      }
       return Response.json({ error: duplicateAccountOrInviteMessage }, { status: 409 });
     }
 

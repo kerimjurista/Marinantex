@@ -1,3 +1,4 @@
+import { TRASHED_TASK } from '@/lib/dashboard/task-trash';
 import type { OfficeNotification } from '@/lib/office/notifications';
 import { bureauCaseFilter, resolveInternalUserBureauScope } from '@/lib/dashboard/client-access';
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
@@ -50,6 +51,7 @@ export async function GET() {
       .select('id, title, created_at')
       .eq('assigned_to', access.userId)
       .neq('created_by', access.userId)
+      .not('title', 'like', TRASHED_TASK)
       .neq('status', 'done')
       .gte('created_at', since)
       .order('created_at', { ascending: false })

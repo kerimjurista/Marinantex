@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { markTrashed, TRASHED_AT } from '@/lib/udf/account-trash.server';
 import { MAX_DRAFT_BYTES, databaseFailure, readJsonBody, udfError, udfJson, udfStorageScope } from '@/lib/udf/account-storage.server';
 
 export const dynamic = 'force-dynamic';
@@ -27,6 +28,7 @@ export async function GET(request: Request) {
       .select('id, name, updated_at')
       .eq('owner', owner)
       .eq('bureau', bureau)
+      .is(TRASHED_AT, null)
       .order('updated_at', { ascending: false })
       .limit(200);
     if (error) return databaseFailure(error, 'Taslaklar alınamadı.');
@@ -42,6 +44,7 @@ export async function GET(request: Request) {
     .eq('id', id)
     .eq('owner', owner)
     .eq('bureau', bureau)
+    .is(TRASHED_AT, null)
     .maybeSingle<{ id: string; name: string; revision: number; updated_at?: string; content?: unknown }>();
   if (draft.error) return databaseFailure(draft.error, 'Taslak açılamadı.');
   if (!draft.data) return udfError('Taslak bulunamadı.', 404);
@@ -85,17 +88,24 @@ export async function PUT(request: Request) {
   if (error) return databaseFailure(error, 'Taslak kaydedilemedi.');
   const result = data as { state: 'saved' | 'conflict' | 'missing' | 'full'; revision?: number; updatedAt?: string };
   if (result.state === 'saved') return udfJson({ revision: result.revision, updatedAt: result.updatedAt });
-  if (result.state === 'full') return udfError('En çok 200 taslak saklanabilir. Eski taslakları silin.', 409, 'FULL');
+  if (result.state === 'full') return udfError('En çok 200 taslak saklanabilir. Eski taslakları silip çöp kutusunu boşaltın.', 409, 'FULL');
+  if (result.state === 'conflict') {
+    // Çöp kutusundaki taslak, açık kalan sekmeden kopya olarak geri gelmesin.
+    const trashed = await scope.db.from('udf_drafts').select('id').eq('id', id).eq('owner', scope.owner).eq('bureau', scope.bureau).not(TRASHED_AT, 'is', null).maybeSingle();
+    if (trashed.data) result.state = 'missing';
+  }
   if (result.state === 'missing') return udfError('Bu taslak hesaptan silinmiş.', 409, 'MISSING');
   return udfError('Taslak başka bir yerde değiştirildi.', 409, 'CONFLICT');
 }
 
+/** Taslağı çöp kutusuna taşır. Zaten silinmişse sorun sayılmaz. */
 export async function DELETE(request: Request) {
   const scope = await udfStorageScope();
   if (!scope.ok) return scope.response;
   const id = uuid.safeParse(new URL(request.url).searchParams.get('id'));
   if (!id.success) return udfError('Geçersiz taslak.', 400);
-  const { error } = await scope.db.from('udf_drafts').delete().eq('id', id.data).eq('owner', scope.owner).eq('bureau', scope.bureau);
+  const { state, error } = await markTrashed(scope, 'udf_drafts', id.data, true);
   if (error) return databaseFailure(error, 'Taslak silinemedi.');
+  if (state === 'busy') return udfError('Taslak şu anda kaydediliyor. Yeniden deneyin.', 409);
   return udfJson({ ok: true });
 }

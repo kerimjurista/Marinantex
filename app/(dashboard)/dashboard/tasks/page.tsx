@@ -1,4 +1,5 @@
 'use client';
+import { TrashLink } from '@/components/dashboard/move-to-trash';
 import {OfficeRecord} from '@/components/dashboard/office-file';
 import { WorkspaceDialog } from '@/components/ui/workspace-dialog';
 import { useFieldErrors } from '@/components/ui/field-errors';
@@ -468,7 +469,7 @@ function DashboardTasksPageContent() {
         warning=payload.warning;
       }
       setChange(null);
-      setStatusMessage(warning || (remove?'Görev silindi.':'Görev güncellendi.'));
+      setStatusMessage(warning || (remove?(guest?'Görev silindi.':'Görev çöp kutusuna taşındı.'):'Görev güncellendi.'));
       await refetchTasks();
     }catch{setChangeError('Görev değiştirilemedi. Tekrar deneyin.');}
     finally{setUpdating('');}
@@ -557,13 +558,16 @@ function DashboardTasksPageContent() {
                 Kişisel görevlerinizi ve dosyalarınıza bağlı işleri takip edin.
               </p>
             </div>
-            <Button
-              type="button"
-              onClick={() => openCreateModal('quick')}
-              className="h-11 rounded-xl bg-gradient-to-r from-blue-600 to-slate-900 px-4 text-sm font-semibold text-white shadow-sm hover:from-blue-700 hover:to-slate-950"
-            >
-              + Görev Ekle
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              {!guest && <TrashLink tab="gorevler" className="h-11 rounded-xl" />}
+              <Button
+                type="button"
+                onClick={() => openCreateModal('quick')}
+                className="h-11 rounded-xl bg-gradient-to-r from-blue-600 to-slate-900 px-4 text-sm font-semibold text-white shadow-sm hover:from-blue-700 hover:to-slate-950"
+              >
+                + Görev Ekle
+              </Button>
+            </div>
           </div>
         </CardHeader>
 
@@ -777,7 +781,7 @@ function DashboardTasksPageContent() {
           if(due instanceof HTMLInputElement && due.validity.badInput){problems.check({due:'Tarih ve saati eksiksiz girin.'});return;}
           void changeTask();
         }}>
-          {change.remove?<p>“{change.task.title}” görevi kalıcı olarak silinsin mi?</p>:
+          {change.remove?<p>“{change.task.title}” görevi {guest?'kalıcı olarak silinsin mi?':'çöp kutusuna taşınsın mı? İstediğiniz zaman geri alabilirsiniz.'}</p>:
           <div className="space-y-3 text-sm">
             <label className="block">Görev başlığı<Input {...problems.field('title')} maxLength={180} value={change.title} onChange={e=>setChange({...change,title:e.target.value})}/></label>
             {problems.message('title')}
@@ -793,7 +797,7 @@ function DashboardTasksPageContent() {
           {changeError && <p role="alert" className="mt-3 text-sm text-red-700">{changeError}</p>}
           <div className="mt-4 flex justify-end gap-2">
             <Button type="button" variant="outline" disabled={!!updating} onClick={()=>setChange(null)}>Vazgeç</Button>
-            <Button type="submit" disabled={!!updating}>{change.remove?'Görevi sil':'Kaydet'}</Button>
+            <Button type="submit" disabled={!!updating}>{change.remove?(guest?'Görevi sil':'Çöp kutusuna taşı'):'Kaydet'}</Button>
           </div>
         </form>
       </WorkspaceDialog>}
