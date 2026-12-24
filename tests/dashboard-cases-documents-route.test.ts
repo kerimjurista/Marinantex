@@ -139,7 +139,7 @@ describe('POST /api/dashboard/cases/documents', () => {
     expect(mocked.logDashboardAudit).toHaveBeenCalledOnce();
   });
 
-  const prepare = {action:'prepare',fileName:'proof.pdf',mimeType:'application/pdf',size:MAX_FILE};
+  const prepare = {action:'prepare',fileName:'proof.pdf',mimeType:'application/pdf',size:5*1024*1024};
   it('issues a write-once upload token without marking the document visible',async()=>{
     const {bucket,chain}=setup();
     const res=await POST(json(prepare));
@@ -164,6 +164,7 @@ describe('POST /api/dashboard/cases/documents', () => {
   });
   it('rejects zero bytes, oversize and mismatched types',async()=>{
     setup();
+    expect((await POST(json({...prepare,size:prepare.size+1}))).status).toBe(413);
     for(const options of [{size:0},{size:MAX_FILE+1},{mimeType:'image/png'}]){
       expect((await POST(json({...prepare,...options}))).status).toBe(400);
     }
@@ -214,8 +215,8 @@ describe('POST /api/dashboard/cases/documents', () => {
   it('permits the final full slot at the exact shared limit', async () => {
     const { chain, bucket } = setup();
     chain.range.mockResolvedValue({ data: [
-      { file_size: MAX_BUCKET - MAX_FILE, uploaded_by: 'other', metadata: { office: 'another' } },
-      { file_size: MAX_FILE, uploaded_by: 'actor', metadata: { office: 'office', pending: true } },
+      { file_size: MAX_BUCKET - prepare.size, uploaded_by: 'other', metadata: { office: 'another' } },
+      { file_size: prepare.size, uploaded_by: 'actor', metadata: { office: 'office', pending: true } },
     ] });
     expect((await POST(json(prepare))).status).toBe(200);
     expect(bucket.createSignedUploadUrl).toHaveBeenCalledOnce();
@@ -245,7 +246,10 @@ describe('Yerel özel belge deposu', () => {
   afterEach(() => { vi.restoreAllMocks(); });
   function connected() {
     const state = setup();
-    const store = { ready: vi.fn(), write: vi.fn(), read: vi.fn(), verify: vi.fn(), retainedBytes: vi.fn(), remove: vi.fn() };
+    state.chain.range.mockResolvedValue({data:[]});
+    Object.assign(state.chain,{like:vi.fn().mockReturnThis()});
+    Object.assign(state.bucket,{list:vi.fn().mockResolvedValue({data:[]})});
+    const store = { inventory:vi.fn().mockResolvedValue(new Map()), ready: vi.fn(), write: vi.fn(), read: vi.fn(), verify: vi.fn(), retainedBytes: vi.fn(), remove: vi.fn() };
     vi.spyOn(external, 'localDocuments').mockReturnValue(store);
     return { ...state, store };
   }
@@ -266,7 +270,8 @@ describe('Yerel özel belge deposu', () => {
     expect(chain.eq).toHaveBeenCalledWith('uploaded_by', 'actor');
     expect(chain.eq).toHaveBeenCalledWith('metadata->>office', 'office');
     expect(store.write).toHaveBeenCalledWith(documentId, 5, 0, expect.any(Blob));
-    expect(storage.from).not.toHaveBeenCalled();
+    expect(storage.from).toHaveBeenCalledWith('noblerai-private-v1');
+    expect(storage.from).not.toHaveBeenCalledWith('case-documents-private-v1');
   });
   it('yetkisiz, süresi geçmiş veya türü yanlış parçayı reddeder', async () => {
     const { chain, store } = connected();

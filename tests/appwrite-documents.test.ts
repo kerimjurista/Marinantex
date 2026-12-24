@@ -55,10 +55,10 @@ it('sihirbaz özel belgeyi anahtar almadan parçalara ayırır ve tamamlar', asy
     }
     return Response.json({ provider: 'appwrite', documentId: id });
   });
-  const blob = new Blob([new Uint8Array(PART_BYTES * 5)]);
+  const blob = new Blob([new Uint8Array(PART_BYTES + 1)]);
   const fallback = vi.fn();
   expect(await saveDocument({ caseId: id, fileName: 'test.pdf', blob, mimeType: 'application/pdf' }, fallback)).toBe(id);
-  expect(calls).toEqual(Array(5).fill(PART_BYTES));
+  expect(calls).toEqual([PART_BYTES,1]);
   expect(fallback).not.toHaveBeenCalled();
 });
 

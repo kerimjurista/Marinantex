@@ -316,7 +316,7 @@ export const messages = {
       savedHint: 'Dosyanın “Belgeler” sekmesinde bulabilirsiniz.',
       open: 'Dosyayı aç',
       blocked: {
-        size: 'Belgeler’e en fazla 20 MB dosya kaydedilebilir. Dosyayı indirebilir ya da önce sıkıştırabilirsiniz.',
+        size: 'PDF için 5 MB, diğer belgeler için 10 MB sınırı geçerlidir. Dosyayı indirebilir ya da önce sıkıştırabilirsiniz.',
       },
     },
     noblerai: {
@@ -325,7 +325,7 @@ export const messages = {
       failed: 'Dosya Noblerai’ye aktarılamadı. İndirip oradan ekleyebilirsiniz.',
       blocked: {
         locked: 'Noblerai parolalı PDF okuyamaz.',
-        size: 'Noblerai en fazla 10 MB dosya okuyabilir.',
+        size: 'Noblerai PDF için 5 MB, diğer belgeler için 10 MB kabul eder.',
         pages: 'Noblerai en fazla 60 sayfalık PDF okuyabilir.',
       },
     },

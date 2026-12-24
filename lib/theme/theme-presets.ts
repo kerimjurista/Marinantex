@@ -98,6 +98,24 @@ const THEME_ALIASES: Record<string, ThemePresetName> = {
 
 export const DEFAULT_THEME: ThemePresetName = 'light-mode';
 
+/** Çalışma alanında açık temanın düğme rengi; globals.css bu alanda temanın mavisini değiştirir. */
+export const WORKSPACE_LIGHT_PRIMARY = '#195653';
+
+export const ACCENT_NAMES = ['default', 'navy', 'teal', 'green', 'bronze', 'burgundy', 'plum', 'slate'] as const;
+export type AccentName = (typeof ACCENT_NAMES)[number];
+
+/** Vurgu renkleri; değerler app/globals.css içindeki data-accent kurallarıyla aynıdır. */
+export const ACCENTS: Record<Exclude<AccentName, 'default'>, { label: string; light: string; dark: string }> = {
+  navy: { label: 'Lacivert', light: '#1e3a6e', dark: '#9db8f2' },
+  teal: { label: 'Petrol', light: '#0f5f66', dark: '#63c7cd' },
+  green: { label: 'Yeşil', light: '#2d6545', dark: '#7fcb9b' },
+  bronze: { label: 'Bronz', light: '#855321', dark: '#e0b07a' },
+  burgundy: { label: 'Bordo', light: '#8a2f46', dark: '#f09bae' },
+  plum: { label: 'Mor', light: '#6a3f8c', dark: '#c9a5ea' },
+  slate: { label: 'Gri', light: '#475569', dark: '#b3c0d3' },
+};
+
+
 export function normalizeThemePreset(value: string | null | undefined): ThemePresetName {
   if (!value) return DEFAULT_THEME;
   if (value in THEME_PRESETS) return value as ThemePresetName;
@@ -118,6 +136,9 @@ export type SidebarDensitySetting = 'comfortable' | 'normal' | 'compact';
 export type ContrastLevelSetting = 'normal' | 'high';
 
 export interface UiAppearanceSettings {
+  /** Açıkken koyu temaya cihazın ayarı karar verir. */
+  followSystem: boolean;
+  accent: AccentName;
   theme: ThemePresetName;
   fontFamily: FontFamilySetting;
   fontSize: FontSizeSetting;
@@ -129,6 +150,8 @@ export interface UiAppearanceSettings {
 }
 
 export const DEFAULT_APPEARANCE_SETTINGS: UiAppearanceSettings = {
+  followSystem: false,
+  accent: 'default',
   theme: DEFAULT_THEME,
   fontFamily: 'inter',
   fontSize: 'medium',

@@ -34,7 +34,7 @@ export function AppearanceSettingsPanel() {
           <div>
             <CardTitle>Okuma ve erişilebilirlik</CardTitle>
             <p className="mt-1 text-sm text-[var(--main-muted,var(--secondary))]">
-              Temayı yan menüden değiştirebilirsiniz.
+              Tema ve renkler Profil sayfanızdaki Kişiselleştirme bölümündedir.
             </p>
           </div>
           <Button type="button" variant="outline" size="sm" onClick={resetSettings}>

@@ -1,7 +1,7 @@
 ﻿'use client';
 
 import { createClient } from '@/utils/supabase/client';
-import { uploadDocumentParts, DOCUMENT_BUCKET, MAX_FILE } from '@/lib/dashboard/document-parts';
+import { uploadDocumentParts, DOCUMENT_BUCKET, uploadLimit } from '@/lib/dashboard/document-parts';
 import { DocumentToolLink } from '@/lib/arac-sihirbazi/ui/document-tool-link';
 import { BulkUploadDialog } from '@/components/tools/udf/bulk-upload-dialog';
 import { UyapImportDialog } from '@/components/tools/udf/uyap-import-dialog';
@@ -265,8 +265,8 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
     setUploadAction(null);
 
     try {
-      if (file.size === 0 || file.size > MAX_FILE) {
-        setUploadAction('Boş veya 20 MB üzerindeki belgeler yüklenemez.');
+      if (file.size === 0 || file.size > uploadLimit(file.name.split('.').pop() || '')) {
+        setUploadAction('Boş belge yüklenemez. PDF sınırı 5 MB, diğer belgeler için 10 MB.');
         return false;
       }
       const post = (data: object) => fetch('/api/dashboard/cases/documents', {
@@ -536,7 +536,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
                 disabled={isUploading}
                 className="block w-full text-sm"
               />
-              <p className="text-xs text-slate-500">PDF, DOCX, UDF, XLSX, JPG veya PNG · En fazla 20 MB</p>
+              <p className="text-xs text-slate-500">PDF · 5 MB · DOCX, UDF, XLSX, JPG veya PNG · 10 MB</p>
               <Button type="button" size="sm" variant="outline" onClick={() => setBulkUpload(true)}>
                 Birden çok belge ekle
               </Button>{' '}

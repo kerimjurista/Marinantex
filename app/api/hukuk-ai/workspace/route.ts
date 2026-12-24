@@ -1,3 +1,4 @@
+import { reserveAssistant } from '@/lib/dashboard/document-storage';
 import { maxPdf, reference, saveText, readText, writePdf, readPdf, removeAttachment } from '@/lib/hukuk-ai/documents.server';
 import { PART_BYTES } from '@/lib/dashboard/document-parts';
 import {appealDeadline} from '@/lib/hukuk-ai/laws';
@@ -11,7 +12,7 @@ import { admitsQuestion } from '@/lib/hukuk-ai/rate.server';
 import { personalAccess } from '@/lib/hukuk-ai/personal-access.server';
 import {challenge,meter} from '@/lib/hukuk-ai/meter.server';
 import { historyState } from '@/lib/hukuk-ai/history.server';
-import { DAILY_QUESTIONS } from '@/lib/hukuk-ai/limits';
+import { DAILY_QUESTIONS, questionLimit } from '@/lib/hukuk-ai/limits';
 import { dailyQuota, reserveLimit, usedToday } from '@/lib/hukuk-ai/quota.server';
 import { createClient } from '@supabase/supabase-js';
 import { z } from 'zod';
@@ -49,6 +50,7 @@ const schema = z.discriminatedUnion('action', [
       .min(1)
       .max(3),
   }),
+  z.object({ action: z.literal('removePdf'), thread: id, docId: id }),
   z.object({ action: z.literal('pdf'), thread: id, docId: id }),
   z.object({ action: z.literal('open'), thread: id }),
   z.object({ action: z.literal('delete'), thread: id }),
@@ -167,7 +169,7 @@ export async function POST(req: Request) {
       const { data, error } = await db.from('hai_limits').select('daily,rpm').eq('id', 1).single();
       if (error) throw error;
       return {
-        daily: data.daily ?? bounded(process.env.AI_DAILY_USER_LIMIT, DAILY_QUESTIONS, 1000),
+        daily: questionLimit(data.daily ?? bounded(process.env.AI_DAILY_USER_LIMIT, DAILY_QUESTIONS, 1000)),
         rpm: data.rpm ?? bounded(process.env.AI_USER_REQUESTS_PER_MINUTE, 3, 60),
       };
     };
@@ -266,6 +268,15 @@ export async function POST(req: Request) {
         .maybeSingle();
       if (!exists.data) return fail('Sohbet bulunamadı.', 404);
     }
+    if (body.action === 'removePdf') {
+      const scoped = {...match, id: body.docId};
+      const table = db.from(personal ? 'hai_personal_documents' : 'hai_documents');
+      const {data} = await table.select('content').match(scoped).eq('name','Belge.pdf').single();
+      if (!data || !reference(data.content)) return fail('PDF eki bulunamadı.',404);
+      await removeAttachment(scoped,data.content);
+      await table.delete().match({...scoped,content:data.content}).select('id').single().throwOnError();
+      return json({ok:true});
+    }
     if (body.action === 'pdf') {
       const scoped = { ...match, id: body.docId };
       const {data} = await db.from(personal ? 'hai_personal_documents' : 'hai_documents')
@@ -292,10 +303,10 @@ export async function POST(req: Request) {
           .order('created_at', { ascending: false })
           .throwOnError(),
         db.from(personal ? 'hai_personal_documents' : 'hai_documents')
-          .select('id').match(match).eq('name','Belge.pdf').like('content','noblerai:aw1:%:ready').throwOnError(),
+          .select('id,content').match(match).eq('name','Belge.pdf').like('content','noblerai:aw1:%').throwOnError(),
       ]);
-      const pdfIds = new Set(originals.data.map(row => row.id));
-      return json({ turns: turns.data, docs: docs.data.map(row => ({...row, pdf: pdfIds.has(row.id)})) });
+      const pdfIds = new Map(originals.data.map(row => [row.id,reference(row.content)]));
+      return json({ turns: turns.data, docs: docs.data.map(row => ({...row, pdf: !!pdfIds.get(row.id)?.ready, removable: !!pdfIds.get(row.id)})) });
     }
     const question = sanitize(body.question);
     let doc = sanitize(body.document?.content || '');
@@ -362,12 +373,16 @@ export async function POST(req: Request) {
       });
     }
     if(gate==='budget')return fail('Noblerai şu an yoğun, lütfen daha sonra deneyin.',503);
+    const hold = !explain && body.document?.name.toLowerCase().endsWith('.pdf')
+      ? await reserveAssistant(db,owner,Buffer.byteLength(doc) + (body.document.originalPdfBytes ?? 0)) : null;
+    if (hold?.error) return fail(hold.error,413);
     const { data: slot, error } = await db.rpc('hai_reserve', {
       who: owner,
       rid: body.request,
       daily_limit: reserveLimit(dailyQuota(owner, config.daily), used.edits),
       rpm_limit: config.rpm,
     });
+    if (error || slot !== 'ok') await hold?.release();
     if (error) throw error;
     if (slot !== 'ok')
       return fail(
@@ -458,6 +473,7 @@ export async function POST(req: Request) {
           };
           if (payload.document?.name === 'Belge.pdf' && (result.state === 'done' || result.state === 'partial')) {
             try {
+              if (!hold) throw Error('Alan ayrılmadı.');
               payload.document.content = await saveText({...match, id: body.request}, doc, body.document?.originalPdfBytes);
             } catch {
               // Keep the completed conversation without silently persisting PDF data elsewhere.
@@ -497,6 +513,7 @@ export async function POST(req: Request) {
             .match({ id: body.request, owner, state: 'active' });
           send({ error: 'İşlem tamamlanamadı. Sohbet geçmişini kontrol edin.' });
         } finally {
+          await hold?.release();
           if (!signal.aborted) controller.close();
         }
       },

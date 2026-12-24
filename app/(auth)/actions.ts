@@ -5,6 +5,7 @@ import { personalMember } from '@/lib/security/personal-member';
 import { botCheck } from '@/lib/security/bot-check';
 import { z } from 'zod';
 import { redirect } from 'next/navigation';
+import { startPage } from '@/lib/personalization/start-page.server';
 import { cookies, headers } from 'next/headers';
 import { createClient } from '@/utils/supabase/server';
 import { createAdminClient } from '../../utils/supabase/admin';
@@ -143,7 +144,7 @@ export async function loginAction(
     }
     if (!profile) {
       if (personalMember(authData.user))
-        return { success: true, data: { redirectTo: payload.data.nextPath === '/tools/hukuk-ai' ? payload.data.nextPath : '/dashboard' } };
+        return { success: true, data: { redirectTo: payload.data.nextPath === '/tools/hukuk-ai' ? payload.data.nextPath : await startPage(authData.user.id) } };
       const redirectTo = `/onboarding?next=${encodeURIComponent(
         isSafeRedirect(payload.data.nextPath) ? payload.data.nextPath : '/dashboard'
       )}`;
@@ -164,8 +165,11 @@ export async function loginAction(
       };
     }
 
-    const defaultRedirect = profile.role === 'client' ? '/portal' : '/dashboard';
-    const redirectTo = isSafeRedirect(payload.data.nextPath) ? payload.data.nextPath : defaultRedirect;
+    const redirectTo = isSafeRedirect(payload.data.nextPath)
+      ? payload.data.nextPath
+      : profile.role === 'client'
+        ? '/portal'
+        : await startPage(authData.user.id);
 
     return { success: true, data: { redirectTo } };
   } catch {

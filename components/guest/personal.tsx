@@ -8,6 +8,10 @@ import {todayKey} from '@/lib/date';
 import {Referrals} from './referrals';
 import {useSearchParams} from 'next/navigation';
 import { useState } from 'react';
+import { PersonalizationPanel } from '@/components/personalization/personalization-panel';
+import { BusinessCard } from '@/components/personalization/business-card';
+import { ProInvite } from '@/components/personalization/pro-plans';
+import { ProfileCard } from '@/components/personalization/profile-card';
 import { StoragePanel } from '@/components/settings/storage-panel';
 import { NobleraiPreferences } from '@/components/settings/noblerai-preferences';
 import { useGuest } from './context';
@@ -45,16 +49,29 @@ export function Personal({ route }: { route: string }) {
     }
   }
   if (route === 'settings') return <><AccountTools/><AppearanceSettingsPanel /></>;
+  if (profile)
+    return (
+      <div className="space-y-4">
+        <ProfileCard />
+        <BusinessCard />
+        <PersonalizationPanel />
+        <ProInvite />
+        <section className="folio">
+          <p>
+            {g.signedIn
+              ? 'Kişisel hesap · Noblerai sohbetleriniz hesabınızda saklanır.'
+              : 'Ücretsiz üyelikle sohbetlerinizi saklayabilir ve günde 10 soru sorabilirsiniz.'}
+          </p>
+          {!g.signedIn && <a href="/signup?switch=1">Ücretsiz üye ol →</a>}
+        </section>
+        {g.signedIn && <StoragePanel key={g.memberId} />}
+        <NobleraiPreferences owner={g.memberId || 'guest'} />
+        <AppearanceSettingsPanel />
+      </div>
+    );
   return (
     <div className="space-y-4">
     <section className="folio">
-      {profile && (
-        <p>
-          {g.signedIn
-            ? 'Kişisel hesap · Noblerai sohbetleriniz hesabınızda saklanır.'
-            : 'Ücretsiz üyelikle sohbetlerinizi saklayabilir ve günde 15 soru sorabilirsiniz.'}
-        </p>
-      )}
       {route==='office' && <nav aria-label="Ofis bölümleri" className="flex flex-wrap gap-2">
         {tabs.map(([key,tab])=><button key={key} type="button" aria-pressed={officeTab===tab} onClick={()=>{
  const url=new URL(location.href);url.searchParams.set('tab',key);window.history.pushState(null,'',url)
@@ -68,7 +85,7 @@ export function Personal({ route }: { route: string }) {
         <Referrals owner={g.memberId||'guest'}/>
       ) : (
         <>
-          <p>Bu sekmeye özel {billing ? 'çalışma kayıtları' : profile ? 'görünen ad' : 'notlar'}</p>
+          <p>Bu sekmeye özel {billing ? 'çalışma kayıtları' : 'notlar'}</p>
           {billing && (
             <strong>
               {rows.reduce((n, r) => n + (r.kind==='Ücret'?r.minutes:0), 0)} dk ·{' '}
@@ -89,17 +106,17 @@ export function Personal({ route }: { route: string }) {
               };
               const valid=(name:string)=>{const el=form.elements.namedItem(name);return el instanceof HTMLInputElement&&el.validity.valid};
               if(problems.check({
-                label:!row.label&&(billing?'İş açıklamasını yazın.':profile?'Görünen adı yazın.':'Notunuzu yazın.'),
+                label:!row.label&&(billing?'İş açıklamasını yazın.':'Notunuzu yazın.'),
                 date:billing&&(!row.date||!valid('date'))&&'İşlem tarihini eksiksiz girin.',
                 minutes:billing&&kind==='Ücret'&&(!Number.isInteger(row.minutes)||row.minutes<1||!valid('minutes'))&&'Çalışma süresini dakika olarak, tam sayı girin.',
                 amount:billing&&(!f.get('amount')||!valid('amount'))&&'Tutarı girin.',
               })){setMessage('');return;}
-              if(!save(profile ? [row] : [row, ...rows]))return;setKind("Ücret");if(billing)setMessage("Kayıt bu sekmeye eklendi.");
+              if(!save([row, ...rows]))return;setKind("Ücret");if(billing)setMessage("Kayıt bu sekmeye eklendi.");
               e.currentTarget.reset();
             }}
           >
             <label>
-              {billing ? 'İş açıklaması' : profile ? 'Görünen ad' : 'Ofis notu'}
+              {billing ? 'İş açıklaması' : 'Ofis notu'}
               <input name="label" {...problems.field('label')} required maxLength={300} />
               {problems.message('label')}
             </label>
@@ -146,12 +163,9 @@ export function Personal({ route }: { route: string }) {
           ))}
         </>
       )}
-      {!profile && !billing && !invites && <a href="/dashboard/tasks">Görevlerimi aç →</a>}
-      {profile && !g.signedIn && <a href="/signup?switch=1">Ücretsiz üye ol →</a>}
+      {!billing && !invites && <a href="/dashboard/tasks">Görevlerimi aç →</a>}
       <p role="status">{message}</p>
     </section>
-    {profile && g.signedIn && <StoragePanel key={g.memberId} />}
-    {profile && <><NobleraiPreferences owner={g.memberId || 'guest'}/><AppearanceSettingsPanel /></>}
     </div>
   );
 }

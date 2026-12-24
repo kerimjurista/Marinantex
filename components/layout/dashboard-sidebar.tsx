@@ -5,7 +5,9 @@ import { useGuest, WorkspaceLink as Link } from '@/components/guest/context';
 import { usePathname } from 'next/navigation';
 import type { Route } from 'next';
 import { Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
-import { NAV_GROUPS } from './workspace-nav';
+import { MyAvatar } from '@/components/personalization/user-avatar';
+import { usePersonalization } from '@/components/personalization/provider';
+import { personalNav } from './workspace-nav';
 import { useUiStore } from '@/store/ui-store';
 import { ThemeToggle } from '@/components/ui/theme-toggle';
 import { Logo } from '@/components/brand/Logo';
@@ -15,6 +17,8 @@ export function DashboardSidebar() {
   const { isSidebarOpen, toggleSidebar, setSidebarOpen } = useUiStore();
   const pathname = usePathname();
   const guest = useGuest();
+  const { account, settings } = usePersonalization();
+  const navGroups = personalNav(settings);
   const safePathname = guest?.path ?? pathname ?? '';
   useEffect(() => {
     const mobile = window.matchMedia('(max-width: 767px)');
@@ -131,7 +135,7 @@ export function DashboardSidebar() {
               isSidebarOpen ? 'pb-24' : 'pb-12',
             )}
           >
-            {NAV_GROUPS.map((group) => (
+            {navGroups.map((group) => (
               <section
                 key={group.label}
                 className={cn(
@@ -227,9 +231,20 @@ export function DashboardSidebar() {
               'max-h-[30dvh] overflow-y-auto shrink-0 border-t border-[var(--sidebar-border,var(--border))]',
               'bg-[color-mix(in_srgb,var(--sidebar-bg-1,var(--surface)),var(--bg)_10%)]/95 backdrop-blur-sm',
               // collapsed modda footer içeriği merkezde
-              isSidebarOpen ? 'p-3' : 'p-2 flex items-center justify-center',
+              isSidebarOpen ? 'space-y-2 p-3' : 'flex flex-col items-center gap-2 p-2',
             )}
           >
+            {(!guest || guest.signedIn) && (
+              <Link
+                href="/dashboard/profile"
+                aria-label="Profilim"
+                title={isSidebarOpen ? undefined : 'Profilim'}
+                className="flex min-w-0 items-center gap-2.5 rounded-xl p-1 text-sm text-[var(--sidebar-text,var(--text))] hover:bg-[var(--sidebar-hover,color-mix(in_srgb,var(--surface),var(--primary)_8%))]"
+              >
+                <MyAvatar />
+                {isSidebarOpen && <span className="truncate font-medium">{account?.name || 'Profilim'}</span>}
+              </Link>
+            )}
             <div
               className={cn(
                 'rounded-2xl border border-[color-mix(in_srgb,var(--sidebar-border,var(--border)),white_8%)]',

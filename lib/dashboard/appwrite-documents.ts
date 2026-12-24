@@ -112,5 +112,27 @@ export function appwriteDocuments(settings: unknown) {
     }
   }
 
-  return { ready, write, verify, read, retainedBytes, remove };
+  // Count physical bytes too: orphaned parts and test files share the Free bucket.
+  async function inventory() {
+    await ready();
+    const sizes = new Map<string, number>();
+    const page = z.object({
+      total: z.number().int().nonnegative(),
+      files: z.array(z.object({ $id: identifier, sizeOriginal: z.number().int().nonnegative() })),
+    });
+    for (;;) {
+      const query = new URLSearchParams();
+      query.append('queries[]', JSON.stringify({method:'limit', values:[100]}));
+      query.append('queries[]', JSON.stringify({method:'offset', values:[sizes.size]}));
+      const {files, total} = page.parse(await (await request('/files?' + query)).json());
+      for (const file of files) {
+        if (sizes.has(file.$id)) throw Error('Depolama listesi değişti.');
+        sizes.set(file.$id, file.sizeOriginal);
+      }
+      if (sizes.size === total) return sizes;
+      if (!files.length || sizes.size > total) throw Error('Depolama listesi eksik.');
+    }
+  }
+
+  return { ready, write, verify, read, retainedBytes, remove, inventory };
 }
