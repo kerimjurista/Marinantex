@@ -1,6 +1,7 @@
 import { pendingInviteRole } from '@/lib/auth/invites.server';
 import { personalMember } from '@/lib/security/personal-member';
 import { startPage } from '@/lib/personalization/start-page.server';
+import { localNext } from '@/lib/page-routes';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/utils/supabase/server';
 import { createAdminClient } from '@/utils/supabase/admin';
@@ -131,7 +132,7 @@ export async function GET(request: Request) {
     }
 
     if (!activeInviteRole && personalMember(user)) {
-      return NextResponse.redirect(new URL(next === '/tools/hukuk-ai' ? next : await startPage(user.id), url.origin));
+      return NextResponse.redirect(new URL(localNext(next) ?? (await startPage(user.id)), url.origin));
     }
 
     if (!activeInviteRole) {

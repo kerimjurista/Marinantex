@@ -4,6 +4,7 @@ import { lazy, Suspense, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { Route } from 'next';
 import { FolderPlus, MessageSquareText, RotateCcw } from 'lucide-react';
+import { useGuest } from '@/components/guest/context';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { saveBlocker } from '../hooks/documents';
@@ -21,7 +22,8 @@ export function ResultActions({ result, sourceCaseId, busy, onBusy, onNew }: { r
   const router = useRouter();
   const [saveOpen, setSaveOpen] = useState(false);
   const [failed, setFailed] = useState(false);
-  const saveBlocked = saveBlocker(result);
+  // Bürosuz hesabın sunucuda dosyası yoktur; kaydetme düğmesi hiç gösterilmez.
+  const saveBlocked = useGuest() ? 'type' : saveBlocker(result);
   const aiBlocked = nobleraiBlocker(result);
 
   async function sendToNoblerai() {

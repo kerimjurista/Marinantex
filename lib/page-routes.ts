@@ -52,3 +52,29 @@ export function knownPage(path: string) {
   return pages.has(path) || /^\/(dashboard\/(cases|clients)|portal\/cases|messages|profile|post|shared|tools\/arac-sihirbazi)\/[^/]+$/.test(path)
     || /^\/cases\/[^/]+\/(finance|intelligence)$/.test(path);
 }
+
+const localPages = new Set([
+  '/office',
+  '/dashboard/news',
+  '/dashboard/time-billing',
+  '/dashboard/pro',
+  '/dashboard/profile',
+  '/dashboard/settings',
+  '/dashboard/invites',
+  '/tools/hukuk-ai',
+  '/tools/dilekce-sihirbazi',
+  '/tools/kaynak-ictihat-arama',
+  '/tools/sure-hesaplayici',
+  '/tools/udf',
+]);
+/** Bürosu olmayan üyenin ve misafirin açabildiği sayfalar. Menüye eklenen sayfa buraya da eklenmezse o hesaplar Genel bakış'a atılır. */
+export function localPage(path: string) {
+  return localPages.has(path) ||
+    /^\/dashboard(?:\/(?:tasks|calendar|(?:cases|clients)(?:\/[a-zA-Z0-9-]+)?))?$/.test(path) ||
+    /^\/tools\/arac-sihirbazi(?:\/[a-z0-9-]+)?$/.test(path);
+}
+/** Bürosuz üyenin girişten sonra döneceği sayfa. İstenen sayfa yoksa ya da açılamıyorsa null: başlangıç sayfası seçilir. */
+export function localNext(next: string | null | undefined): string | null {
+  if (typeof next !== 'string' || next === '/dashboard') return null;
+  return localPage(next.split(/[?#]/)[0]) ? next : null;
+}

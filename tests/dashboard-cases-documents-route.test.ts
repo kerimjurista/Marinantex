@@ -269,7 +269,7 @@ describe('Yerel özel belge deposu', () => {
     expect((await put()).status).toBe(204);
     expect(chain.eq).toHaveBeenCalledWith('uploaded_by', 'actor');
     expect(chain.eq).toHaveBeenCalledWith('metadata->>office', 'office');
-    expect(store.write).toHaveBeenCalledWith(documentId, 5, 0, expect.any(Blob));
+    expect(store.write).toHaveBeenCalledWith(documentId, 5, 0, expect.any(Blob), 'application/pdf');
     expect(storage.from).toHaveBeenCalledWith('noblerai-private-v1');
     expect(storage.from).not.toHaveBeenCalledWith('case-documents-private-v1');
   });
