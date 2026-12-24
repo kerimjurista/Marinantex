@@ -8,12 +8,12 @@ import { createCheckpoint, percentOf } from './runtime';
 import { PdfEngineError, type EngineContext, type PdfOutput } from './types';
 
 /** Kayıpsız: kullanılmayan nesneler ve belge bilgileri silinir, sıkıştırılmamış akışlar sıkıştırılır. */
-async function compressLossless(input: Uint8Array, ctx: EngineContext): Promise<PdfOutput> {
+async function compressLossless(input: Uint8Array, ctx: EngineContext, preserveMetadata = false): Promise<PdfOutput> {
   const checkpoint = createCheckpoint(ctx);
   await checkpoint(0);
   const doc = await loadPdf(input);
   await checkpoint(30);
-  stripMetadata(doc);
+  if (!preserveMetadata) stripMetadata(doc);
   deflateRawStreams(doc);
   await checkpoint(60);
   const result = { bytes: await savePdf(doc), pageCount: doc.getPageCount() };
@@ -35,9 +35,9 @@ async function compressRaster(input: Uint8Array, { dpi, quality }: { dpi: number
   return { bytes, pageCount: target.getPageCount() };
 }
 
-export async function compressPdf(input: Uint8Array, options: { level: CompressLevel }, ctx: EngineContext): Promise<PdfOutput> {
+export async function compressPdf(input: Uint8Array, options: { level: CompressLevel; preserveMetadata?: boolean }, ctx: EngineContext): Promise<PdfOutput> {
   assertInputLimits([input]);
-  if (options.level === 'hafif') return compressLossless(input, ctx);
+  if (options.level === 'hafif') return compressLossless(input, ctx, options.preserveMetadata);
   if (!isRasterLevel(options.level) || !RASTER_LEVELS[options.level]) throw new PdfEngineError('INVALID_OPTIONS', { reason: 'level' });
   return compressRaster(input, RASTER_LEVELS[options.level], ctx);
 }

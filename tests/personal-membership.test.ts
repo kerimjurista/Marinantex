@@ -25,6 +25,12 @@ it('allows a new email account without a role and refuses external redirects',as
  expect((await joinPersonal('email','test@example.org','proof','//foreign.example')).kind).toBe('sent');
  expect(s.otp).toHaveBeenCalledWith({email:'test@example.org',options:{shouldCreateUser:true,emailRedirectTo:'https://lexlieu.vercel.app/auth/callback'}});
 });
+it('returns new members to the page they came from',async()=>{
+ s.otp.mockResolvedValue({error:null});
+ await joinPersonal('email','test@example.org','proof','/tools/arac-sihirbazi/pdf-birlestir');
+ const back=new URL(s.otp.mock.calls[0][0].options.emailRedirectTo);
+ expect(back.searchParams.get('next')).toBe('/tools/arac-sihirbazi/pdf-birlestir');
+});
 it('reports failed delivery',async()=>{
  s.otp.mockResolvedValue({error:{status:429}});
  expect((await joinPersonal('email','test@example.org','proof','/')).kind).toBe('error');

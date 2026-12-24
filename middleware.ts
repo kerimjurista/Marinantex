@@ -1,4 +1,4 @@
-import { knownPage } from '@/lib/page-routes';
+import { knownPage, localPage } from '@/lib/page-routes';
 import { personalMember } from '@/lib/security/personal-member';
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
@@ -92,22 +92,7 @@ export async function middleware(request: NextRequest) {
   if (pathname === '/demo' || pathname === '/visitor')
     return withSecurityHeaders(NextResponse.redirect(new URL('/', request.url)));
   // Only audited local pages and isolated visitor endpoints are exposed.
-  const localView =
-    /^\/dashboard(?:\/(?:tasks|calendar|(?:cases|clients)(?:\/[a-zA-Z0-9-]+)?))?$/.test(pathname) ||
-    [
-      '/office',
-      '/dashboard/news',
-      '/dashboard/time-billing',
-      '/dashboard/pro',
-      '/dashboard/profile',
-      '/dashboard/settings',
-      '/dashboard/invites',
-      '/tools/hukuk-ai',
-      '/tools/dilekce-sihirbazi',
-      '/tools/kaynak-ictihat-arama',
-      '/tools/sure-hesaplayici',
-      '/tools/udf',
-    ].includes(pathname);
+  const localView = localPage(pathname);
   const visitorApi =
     pathname === '/api/visitor/noblerai' ||
     pathname === '/api/hukuk-ai/edit' ||

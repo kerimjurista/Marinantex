@@ -1,5 +1,6 @@
 ﻿'use client';
 
+import { usePdfUpload } from '@/components/dashboard/pdf-upload';
 import { createClient } from '@/utils/supabase/client';
 import { uploadDocumentParts, DOCUMENT_BUCKET, uploadLimit } from '@/lib/dashboard/document-parts';
 import { DocumentToolLink } from '@/lib/arac-sihirbazi/ui/document-tool-link';
@@ -104,6 +105,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
   const [isSavingOverview, setIsSavingOverview] = useState(false);
 
   const [uploadAction, setUploadAction] = useState<string | null>(null);
+  const pdfUpload = usePdfUpload();
   const [isUploading, setIsUploading] = useState(false);
   const [bulkUpload, setBulkUpload] = useState(false);
   const [uyapImport, setUyapImport] = useState(false);
@@ -261,13 +263,15 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
     }
   }
 
-  async function uploadDocument(file: File) {
+  async function uploadDocument(source: File) {
     setIsUploading(true);
     setUploadAction(null);
 
     try {
+      const file = await pdfUpload.prepare(source);
+      if (!file) return false;
       if (file.size === 0 || file.size > uploadLimit(file.name.split('.').pop() || '')) {
-        setUploadAction('Boş belge yüklenemez. PDF sınırı 5 MB, diğer belgeler için 10 MB.');
+        setUploadAction(file.size === 0 ? 'Boş belge yüklenemez.' : 'PDF kayıt sınırı 5 MB, diğer belgeler için 10 MB.');
         return false;
       }
       const post = (data: object) => fetch('/api/dashboard/cases/documents', {
@@ -506,6 +510,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
               <CardTitle>Belge Yükleme</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
+              {pdfUpload.dialog}
               <NewCaseDocument upload={uploadDocument} busy={isUploading}/>
               <input aria-label="Belge seç"
                 type="file"
@@ -523,7 +528,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
                 disabled={isUploading}
                 className="block w-full text-sm"
               />
-              <p className="text-xs text-slate-500">PDF · 5 MB · DOCX, UDF, XLSX, JPG veya PNG · 10 MB</p>
+              <p className="text-xs text-slate-500">PDF seçimi 100 MB, kayıt 5 MB · DOCX, UDF, XLSX, JPG veya PNG · 10 MB</p>
               <Button type="button" size="sm" variant="outline" onClick={() => setBulkUpload(true)}>
                 Birden çok belge ekle
               </Button>{' '}

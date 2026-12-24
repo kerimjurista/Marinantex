@@ -3,6 +3,8 @@ import { NextRequest } from 'next/server';
 const state = vi.hoisted(() => {
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://fixture.invalid');
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'fixture');
+  // Canlıda açık; kapalı sayılırsa menüdeki Araç Sihirbazı aşağıdaki denetimden kaçar.
+  vi.stubEnv('NEXT_PUBLIC_FEATURE_ARAC_SIHIRBAZI', 'true');
   return { signed: false, role: '', provider:'google', verified:true };
 });
 vi.mock('@supabase/ssr', () => ({
@@ -24,6 +26,10 @@ vi.mock('@supabase/ssr', () => ({
   }),
 }));
 import { middleware } from '@/middleware';
+import { NAV_GROUPS, OFFICE_ONLY } from '@/components/layout/workspace-nav';
+import { localNext } from '@/lib/page-routes';
+import { TOOLS } from '@/lib/arac-sihirbazi/registry';
+const NAV_HREFS = (): string[] => NAV_GROUPS.flatMap((group) => group.items.map((item) => item.href));
 const get = (path: string) => middleware(new NextRequest('https://fixture.invalid' + path));
 beforeEach(() => {
   state.signed = false;
@@ -58,7 +64,6 @@ it('retains lawyer access and client portal separation', async () => {
 });
 it.each([true, false])('exposes all visitor products without office APIs signed=%s', async (signed) => {
   state.signed = signed;
-  const { NAV_GROUPS, OFFICE_ONLY } = await import('@/components/layout/workspace-nav');
   for (const group of NAV_GROUPS)
     for (const item of group.items) {
       const res = await get(item.href);
@@ -81,6 +86,32 @@ it.each([true, false])('exposes all visitor products without office APIs signed=
     expect((await get(path)).status).toBe(401);
   expect((await get('/api/hukuk-ai/workspace')).status).toBe(signed ? 200 : 401);
   expect((await get('/api/visitor/noblerai')).status).toBe(signed ? 403 : 200);
+});
+
+it.each([true, false])('opens every document tool without a bureau signed=%s', async (signed) => {
+  state.signed = signed;
+  expect(NAV_HREFS()).toContain('/tools/arac-sihirbazi');
+  for (const tool of TOOLS) {
+    const res = await get(`/tools/arac-sihirbazi/${tool.slug}`);
+    expect(res.headers.get('location'), tool.slug).toBeNull();
+    expect(res.headers.get('x-middleware-request-x-lexlieu-local'), tool.slug).toBe(signed ? 'member' : 'anonymous');
+  }
+});
+it('still sends members away from bureau-only pages', async () => {
+  state.signed = true;
+  for (const path of ['/dashboard/mail', '/dashboard/corpus', '/cases/ornek/finance', '/portal'])
+    expect((await get(path)).headers.get('location'), path).toBe('https://fixture.invalid/dashboard');
+});
+it('returns to the requested address with its query after signing in', async () => {
+  const location = new URL((await get('/portal/messages?q=kira')).headers.get('location')!);
+  expect(location.pathname).toBe('/login');
+  expect(Object.fromEntries(location.searchParams)).toEqual({ next: '/portal/messages?q=kira' });
+});
+it('keeps the requested page for members only when they can open it', () => {
+  for (const next of ['/tools/arac-sihirbazi', '/tools/arac-sihirbazi/pdf-birlestir', '/tools/hukuk-ai', '/dashboard/tasks?record=1'])
+    expect(localNext(next)).toBe(next);
+  for (const next of [undefined, null, '', '/dashboard', '/dashboard/mail', '/portal', '/api/profile/me', '//kotu.example', 'https://kotu.example', '/\\kotu.example', '/tools/arac-sihirbazi/../../api'])
+    expect(localNext(next)).toBeNull();
 });
 
 it('requires verification for email members and isolates bureau access',async()=>{
