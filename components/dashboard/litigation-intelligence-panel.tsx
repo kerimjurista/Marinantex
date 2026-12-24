@@ -12,8 +12,8 @@ import {
   type JurisdictionDiffResponse,
   type JurisdictionRuleSet,
 } from '@/lib/litigation/jurisdiction';
-import { ingestResponseSchema, type IngestResponse } from '@/lib/litigation/ingest';
 import { chainAuditResponseSchema, type ChainAuditResponse } from '@/lib/litigation/chain-audit';
+import { formatDateTR } from '@/lib/date';
 import { calculateAdvisoryLimitationDate } from '@/lib/litigation/prescription';
 
 const CosmographLiveGraph = dynamic(
@@ -53,39 +53,6 @@ async function fetchJurisdictionDiff(leftCode: string, rightCode: string): Promi
   return jurisdictionDiffResponseSchema.parse(json);
 }
 
-function randomBase64(byteLength: number): string {
-  const bytes = new Uint8Array(byteLength);
-  crypto.getRandomValues(bytes);
-  return btoa(String.fromCharCode(...bytes));
-}
-
-async function sendDesktopIngest(caseId: string): Promise<IngestResponse> {
-  const response = await fetch('/api/litigation/ingest', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      caseId,
-      ciphertext: randomBase64(96),
-      nonce: randomBase64(12),
-      authTag: randomBase64(16),
-      senderDeviceId: 'desktop-agent-pilot',
-      recipientKeyId: 'case-key-v1',
-      signature: randomBase64(64),
-      sequence: Date.now(),
-      sentAt: new Date().toISOString(),
-    }),
-  });
-
-  if (!response.ok) {
-    throw new Error('Desktop ingest başarısız.');
-  }
-
-  const json = await response.json();
-  return ingestResponseSchema.parse(json);
-}
-
 async function fetchChainAudit(caseId: string): Promise<ChainAuditResponse> {
   const response = await fetch(`/api/litigation/cases/${caseId}/chain/audit`, {
     cache: 'no-store',
@@ -110,9 +77,6 @@ export function LitigationIntelligencePanel({ caseId }: LitigationIntelligencePa
   const [diffResult, setDiffResult] = useState<JurisdictionDiffResponse | null>(null);
   const [diffLoading, setDiffLoading] = useState(false);
   const [diffError, setDiffError] = useState<string | null>(null);
-  const [ingestLoading, setIngestLoading] = useState(false);
-  const [ingestError, setIngestError] = useState<string | null>(null);
-  const [ingestAck, setIngestAck] = useState<IngestResponse | null>(null);
   const [auditLoading, setAuditLoading] = useState(false);
   const [auditError, setAuditError] = useState<string | null>(null);
   const [auditResult, setAuditResult] = useState<ChainAuditResponse | null>(null);
@@ -145,26 +109,12 @@ export function LitigationIntelligencePanel({ caseId }: LitigationIntelligencePa
     };
   }, []);
 
-  const advisory = calculateAdvisoryLimitationDate({
-    startDate,
-    baseDurationDays: Number(durationDays),
-    events: [
-      {
-        id: 'evt-1',
-        caseId,
-        eventDate: '2025-06-01',
-        eventType: 'tolling_start',
-        note: 'Uzlaşma görüşmeleri',
-      },
-      {
-        id: 'evt-2',
-        caseId,
-        eventDate: '2025-07-01',
-        eventType: 'tolling_end',
-        note: 'Uzlaşma sona erdi',
-      },
-    ],
-  });
+  const days = Number(durationDays);
+  const validInput = /^\d{4}-\d{2}-\d{2}$/.test(startDate) && Number.isInteger(days) && days > 0 && days <= 36500;
+  // Yalnızca girilen tarih ve süre hesaplanır; durma ve kesilme bu alanda girilemediği için eklenmez.
+  const estimatedDate = validInput
+    ? calculateAdvisoryLimitationDate({ startDate, baseDurationDays: days, events: [] }).estimatedDate
+    : null;
 
   const acceptAdvisory = async () => {
     const response = await fetch('/api/litigation/limitations/accept', {
@@ -174,7 +124,7 @@ export function LitigationIntelligencePanel({ caseId }: LitigationIntelligencePa
       },
       body: JSON.stringify({
         caseId,
-        estimatedDate: advisory.estimatedDate,
+        estimatedDate,
         accepted,
       }),
     });
@@ -184,7 +134,7 @@ export function LitigationIntelligencePanel({ caseId }: LitigationIntelligencePa
       return;
     }
 
-    setStatusText('Advisory tarih kaydı onaylandı.');
+    setStatusText('Tarih kaydedildi.');
   };
 
   const compareJurisdictions = async () => {
@@ -211,21 +161,6 @@ export function LitigationIntelligencePanel({ caseId }: LitigationIntelligencePa
       setDiffError('Kural seti karşılaştırması alınamadı.');
     } finally {
       setDiffLoading(false);
-    }
-  };
-
-  const runDesktopIngestPilot = async () => {
-    setIngestLoading(true);
-    setIngestError(null);
-
-    try {
-      const ack = await sendDesktopIngest(caseId);
-      setIngestAck(ack);
-    } catch {
-      setIngestAck(null);
-      setIngestError('Desktop ingest pilot çağrısı başarısız oldu.');
-    } finally {
-      setIngestLoading(false);
     }
   };
 
@@ -280,16 +215,16 @@ export function LitigationIntelligencePanel({ caseId }: LitigationIntelligencePa
             />
           </div>
           <p className="text-sm text-slate-700">
-            Tahmini Tarih: <strong>{advisory.estimatedDate}</strong>
+            Tahmini Tarih: <strong>{estimatedDate ? formatDateTR(estimatedDate) : '—'}</strong>
           </p>
           <p className="text-xs text-orange-700">
-            Bu tarih tahminidir. İşlem yapmadan önce dayanak belgelerle doğrulayın.
+            Bu tarih tahminidir; zamanaşımını durduran veya kesen olaylar hesaba katılmaz. İşlem yapmadan önce dayanak belgelerle doğrulayın.
           </p>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={accepted} onChange={(event) => setAccepted(event.target.checked)} />
             Tarihi inceledim, manuel olarak doğrulayıp kabul ediyorum.
           </label>
-          <Button onClick={acceptAdvisory} disabled={!accepted}>
+          <Button onClick={acceptAdvisory} disabled={!accepted || !estimatedDate}>
             Kabul & Kayıt Et
           </Button>
           {statusText ? <p className="text-sm text-blue-700">{statusText}</p> : null}
@@ -305,30 +240,11 @@ export function LitigationIntelligencePanel({ caseId }: LitigationIntelligencePa
         </CardHeader>
         <CardContent className="space-y-3 text-sm text-slate-700">
           <p>OCR → Çıkarım → Grafikleme → Bundle Export adımları SHA-256/Merkle kökü ile doğrulanır.</p>
-          <Button type="button" variant="outline" onClick={runDesktopIngestPilot} disabled={ingestLoading}>
-            {ingestLoading ? 'Pilot gönderiliyor...' : 'Desktop Ingest Pilot'}
-          </Button>
           <Button type="button" variant="outline" onClick={runChainAudit} disabled={auditLoading}>
             {auditLoading ? 'Audit çalışıyor...' : 'Chain Audit'}
           </Button>
 
-          {ingestError ? <p className="text-xs text-orange-700">{ingestError}</p> : null}
           {auditError ? <p className="text-xs text-orange-700">{auditError}</p> : null}
-
-          {ingestAck ? (
-            <div className="rounded-md border border-slate-200 bg-slate-50 p-2 text-xs">
-              <p>
-                Payload: <strong>{ingestAck.payloadHash.slice(0, 16)}...</strong>
-              </p>
-              <p>
-                Chain: <strong>{ingestAck.chainHash.slice(0, 16)}...</strong>
-              </p>
-              <p>
-                Önceki:{' '}
-                <strong>{ingestAck.previousHash ? `${ingestAck.previousHash.slice(0, 16)}...` : 'GENESIS'}</strong>
-              </p>
-            </div>
-          ) : null}
 
           {auditResult ? (
             <div className="rounded-md border border-slate-200 bg-slate-50 p-2 text-xs">

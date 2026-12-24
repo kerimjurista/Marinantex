@@ -1,4 +1,4 @@
-import { addDays, parseISO } from 'date-fns';
+import { addDays, format, parseISO } from 'date-fns';
 import type { AdvisoryDateResult, LimitationEvent } from '@/lib/litigation/types';
 import { addMoney, toMoney } from '@/utils/money';
 
@@ -38,7 +38,7 @@ export function calculateAdvisoryLimitationDate(input: PrescriptionInput): Advis
   const estimatedDate = addDays(parseISO(input.startDate), Number(effectiveDuration.toFixed(0)));
 
   return {
-    estimatedDate: estimatedDate.toISOString().slice(0, 10),
+    estimatedDate: format(estimatedDate, 'yyyy-MM-dd'),
     advisoryLabel: 'advisory_estimated',
     requiresUserAcceptance: true,
   };

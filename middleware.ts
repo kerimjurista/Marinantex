@@ -172,9 +172,13 @@ export async function middleware(request: NextRequest) {
 
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = '/login';
-    loginUrl.searchParams.set('next', pathname);
+    loginUrl.search = '';
+    loginUrl.searchParams.set('next', `${pathname}${request.nextUrl.search}`);
     return withSecurityHeaders(NextResponse.redirect(loginUrl));
   }
+
+  // Şifre bağlantısı oturum açar; bürosuz üye de yeni şifresini yazabilmelidir.
+  if (isPasswordRecoveryRoute(pathname)) return response;
 
   // The callback verifies the OAuth code before reading the new user's profile.
   if ((pathname === '/api/issue-report' && request.method === 'POST') || pathname === '/auth/callback' || (isAuthRoute(pathname) && isSwitchAccountFlow)) return response;
@@ -246,17 +250,6 @@ export async function middleware(request: NextRequest) {
     redirectUrl.pathname = getHomeRouteByRole(role);
     redirectUrl.search = '';
     return withSecurityHeaders(NextResponse.redirect(redirectUrl));
-  }
-
-  if (isPortalRoute(pathname) && pathname !== '/portal/otp') {
-    const twoFactorVerified = request.cookies.get('portal_2fa_verified')?.value === 'true';
-
-    if (!twoFactorVerified) {
-      const otpUrl = request.nextUrl.clone();
-      otpUrl.pathname = '/portal/otp';
-      otpUrl.searchParams.set('next', `${pathname}${request.nextUrl.search}`);
-      return withSecurityHeaders(NextResponse.redirect(otpUrl));
-    }
   }
 
   return response;

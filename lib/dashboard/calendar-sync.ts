@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 export type TaskReminderSyncKind = 'task_deadline' | 'task_pre_reminder';
 
 const PRE_REMINDER_OFFSETS = [7, 3, 1] as const;
+export const LONGEST_REMINDER_DAYS = Math.max(...PRE_REMINDER_OFFSETS);
 
 interface TimelineReminderRow {
   id: string;
@@ -274,7 +275,7 @@ export async function syncTaskReminderTimelineEvents(
 
   const desired = desiredReminderDefinitions(dueAtIso);
 
-  for (const reminder of desired) {
+  await Promise.all(desired.map(async (reminder) => {
     const key = reminderKey(reminder.kind, reminder.offsetDays);
     const existing = existingByKey.get(key);
 
@@ -298,7 +299,7 @@ export async function syncTaskReminderTimelineEvents(
         throw new Error('task_reminder_update_failed');
       }
 
-      continue;
+      return;
     }
 
     const insertResult = await supabase.from('case_timeline_events').insert({
@@ -313,7 +314,7 @@ export async function syncTaskReminderTimelineEvents(
     if (insertResult.error) {
       throw new Error('task_reminder_insert_failed');
     }
-  }
+  }));
 
   const desiredKeys = new Set(desired.map((reminder) => reminderKey(reminder.kind, reminder.offsetDays)));
   const removableIds = [

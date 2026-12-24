@@ -1,16 +1,6 @@
-import { CaseFinancePanel } from '@/components/dashboard/case-finance-panel';
+import { redirect } from 'next/navigation';
 
-interface CaseFinancePageProps {
-  params: Promise<{ id: string }>;
-}
-
-export default async function CaseFinancePage({ params }: CaseFinancePageProps) {
-  const { id } = await params;
-
-  return (
-    <section className="space-y-4">
-      <h1 className="text-xl font-semibold text-[var(--main-text,var(--text))]">Dosya Finansı</h1>
-      <CaseFinancePanel caseId={id} />
-    </section>
-  );
+/** Eski dosya finansı adresi; kayıtlar artık Çalışma ve Tahsilat sayfasındadır. */
+export default async function CaseFinancePage({ params }: { params: Promise<{ id: string }> }) {
+  redirect(`/dashboard/time-billing?caseId=${encodeURIComponent((await params).id)}`);
 }

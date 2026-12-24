@@ -1,31 +1,14 @@
 import { z } from 'zod';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import { isThreadMember } from '@/lib/office/threads.server';
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
-import { publishOfficeNotification } from '@/lib/office/notifications';
 import { createAdminClient } from '@/utils/supabase/admin';
 import { logDashboardAudit } from '@/lib/dashboard/audit';
-import type { Database } from '@/types/database';
 
 const sendMessageSchema = z.object({
   threadId: z.string().uuid(),
   body: z.string().min(1).max(4000),
   metadata: z.record(z.string(), z.unknown()).optional(),
 });
-
-async function hasThreadMembership(supabase: SupabaseClient<Database>, input: { threadId: string; userId: string }) {
-  const membershipResult = await supabase
-    .from('office_thread_members')
-    .select('thread_id')
-    .eq('thread_id', input.threadId)
-    .eq('user_id', input.userId)
-    .maybeSingle();
-
-  if (membershipResult.error) {
-    return false;
-  }
-
-  return Boolean(membershipResult.data);
-}
 
 export async function GET(request: Request) {
   const access = await requireInternalOfficeUser();
@@ -45,12 +28,13 @@ export async function GET(request: Request) {
     return Response.json({ error: 'threadId geçersiz.' }, { status: 400 });
   }
 
-  const isMember = await hasThreadMembership(access.supabase, { threadId, userId: access.userId });
+  const admin = createAdminClient();
+  const isMember = await isThreadMember(admin, { threadId, userId: access.userId });
   if (!isMember) {
     return Response.json({ error: 'Bu sohbeti görüntüleme yetkiniz yok.' }, { status: 403 });
   }
 
-  const { data, error } = await access.supabase
+  const { data, error } = await admin
     .from('office_messages')
     .select('id, thread_id, sender_id, body, metadata, is_deleted, edited_at, created_at')
     .eq('thread_id', threadId)
@@ -61,7 +45,7 @@ export async function GET(request: Request) {
     return Response.json({ error: 'Mesajlar alınamadı.' }, { status: 500 });
   }
 
-  await access.supabase
+  await admin
     .from('office_thread_members')
     .update({ last_read_at: new Date().toISOString() })
     .eq('thread_id', threadId)
@@ -82,17 +66,17 @@ export async function POST(request: Request) {
   }
 
   const payload = parsed.data;
-  const isMember = await hasThreadMembership(access.supabase, { threadId: payload.threadId, userId: access.userId });
+  const admin = createAdminClient();
+  const isMember = await isThreadMember(admin, { threadId: payload.threadId, userId: access.userId });
   if (!isMember) {
     return Response.json({ error: 'Bu sohbete mesaj gönderme yetkiniz yok.' }, { status: 403 });
   }
-  const admin = createAdminClient();
 
   let insertResponse: { data: { id: string } | null; error: { message?: string } | null } | null = null;
   let lastErrorMessage: string | null = null;
 
   for (let attempt = 1; attempt <= 3; attempt += 1) {
-    const response = await access.supabase
+    const response = await admin
       .from('office_messages')
       .insert({
         thread_id: payload.threadId,
@@ -127,26 +111,7 @@ export async function POST(request: Request) {
   const data = insertResponse.data;
 
   const now = new Date().toISOString();
-  await access.supabase.from('office_threads').update({ last_message_at: now }).eq('id', payload.threadId);
-
-  const recipientsResult = await admin
-    .from('office_thread_members')
-    .select('user_id')
-    .eq('thread_id', payload.threadId);
-  const recipientUserIds = (recipientsResult.data ?? [])
-    .map((item) => item.user_id)
-    .filter((userId) => userId !== access.userId);
-
-  publishOfficeNotification({
-    type: 'risk_communication',
-    category: 'messages',
-    title: 'Ekip mesajı geldi',
-    detail: payload.body.length > 100 ? `${payload.body.slice(0, 97)}...` : payload.body,
-    actionUrl: '/office',
-    actionLabel: 'Ekibi Aç',
-    bureauId: access.bureauId,
-    recipientUserIds,
-  });
+  await admin.from('office_threads').update({ last_message_at: now }).eq('id', payload.threadId);
 
   await logDashboardAudit(admin, {
     actorUserId: access.userId,

@@ -23,7 +23,7 @@ export function OfficeDashboard({ activeRole, initialTab, initialTeamThreadId }:
   const safeSearchParams = searchParams ?? new URLSearchParams();
 
   const tabs: Array<{ id: OfficeTab; label: string; icon: typeof Bell }> = [
-    { id: 'notifications', label: 'Operasyon', icon: Bell },
+    { id: 'notifications', label: 'Bildirimler', icon: Bell },
     { id: 'team', label: 'Ekip', icon: Users },
     { id: 'feed', label: 'Ana Akış', icon: Sparkles },
   ];

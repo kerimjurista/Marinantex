@@ -1,6 +1,6 @@
 ﻿import { requireInternalOfficeUser } from '@/lib/office/team-access';
 import { createAdminClient } from '@/utils/supabase/admin';
-import { canAccessClient } from '@/lib/dashboard/client-access';
+import { bureauCaseFilter, canAccessClient, resolveInternalUserBureauScope } from '@/lib/dashboard/client-access';
 
 export async function GET(
   _request: Request,
@@ -44,11 +44,14 @@ export async function GET(
   }
 
   const caseIds = [...new Set((caseLinksResult.data ?? []).map((item) => item.case_id))];
-  const linkedCasesResult = caseIds.length
+  // Aynı müvekkil başka bir büronun dosyasına da bağlı olabilir; o dosyalar burada görünmez.
+  const scope = caseIds.length ? await resolveInternalUserBureauScope(admin, access.userId) : null;
+  const linkedCasesResult = scope
     ? await admin
         .from('cases')
-        .select('id, title, status, file_no, updated_at')
+        .select('id, title, status, file_no, updated_at, tags')
         .in('id', caseIds)
+        .or(bureauCaseFilter(scope))
         .order('updated_at', { ascending: false })
     : { data: [], error: null };
 
@@ -57,6 +60,7 @@ export async function GET(
   }
 
   return Response.json({
+    emailAvailable: Boolean(process.env.CLIENT_EMAIL_WEBHOOK_URL?.trim()),
     client: {
       id: clientResult.data.id,
       fullName: clientResult.data.full_name,
@@ -71,7 +75,7 @@ export async function GET(
       createdAt: clientResult.data.created_at,
       updatedAt: clientResult.data.updated_at,
     },
-    linkedCases: (linkedCasesResult.data ?? []).map((item) => ({
+    linkedCases: (linkedCasesResult.data ?? []).filter((item) => !item.tags?.includes('__lex_trash__')).map((item) => ({
       id: item.id,
       title: item.title,
       status: item.status,

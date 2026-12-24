@@ -1,6 +1,6 @@
 ﻿import { requireInternalOfficeUser } from '@/lib/office/team-access';
 import { createAdminClient } from '@/utils/supabase/admin';
-import { canAccessClient } from '@/lib/dashboard/client-access';
+import { bureauCaseFilter, canAccessClient, resolveInternalUserBureauScope } from '@/lib/dashboard/client-access';
 
 export async function GET(
   _request: Request,
@@ -73,11 +73,14 @@ export async function GET(
   const links = linksResult.data ?? [];
   const caseIds = [...new Set(links.map((item) => item.case_id))];
 
-  const casesResult = caseIds.length
+  // Aynı müvekkil başka bir büronun dosyasına da bağlı olabilir; o dosyalar burada görünmez.
+  const scope = caseIds.length ? await resolveInternalUserBureauScope(admin, access.userId) : null;
+  const casesResult = scope
     ? await admin
         .from('cases')
         .select('id, title, status, file_no, updated_at')
         .in('id', caseIds)
+        .or(bureauCaseFilter(scope))
     : { data: [], error: null };
 
   if (casesResult.error) {

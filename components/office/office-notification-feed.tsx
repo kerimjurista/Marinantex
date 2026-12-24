@@ -1,171 +1,112 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import type { Route } from 'next';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { useQuery } from '@tanstack/react-query';
+import { Button } from '@/components/ui/button';
+import { timeZone } from '@/lib/date';
 import type { OfficeNotification } from '@/lib/office/notifications';
+import { cn } from '@/lib/utils';
+
+const TABS = [
+  { id: 'all', label: 'Tümü' },
+  { id: 'messages', label: 'Mesajlar' },
+  { id: 'tasks', label: 'Görevler' },
+  { id: 'documents', label: 'Belgeler' },
+] as const;
+
+type Feed = { userId: string; items: OfficeNotification[] };
+const seenKey = (userId: string) => 'lexlieu.office.seen.' + userId;
+
+async function load(): Promise<Feed> {
+  const response = await fetch('/api/office/notifications', { cache: 'no-store' });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok || !payload) throw new Error(payload?.error ?? 'Bildirimler alınamadı.');
+  return payload as Feed;
+}
 
 export function OfficeNotificationFeed() {
-  const [events, setEvents] = useState<OfficeNotification[]>([]);
-  const [status, setStatus] = useState<'connecting' | 'connected' | 'disconnected'>('connecting');
-  const [activeTab, setActiveTab] = useState<'all' | 'hearings' | 'messages' | 'tasks' | 'documents'>('all');
-  const [readIds, setReadIds] = useState<Record<string, true>>({});
+  const [tab, setTab] = useState<(typeof TABS)[number]['id']>('all');
+  const [seen, setSeen] = useState(0);
+  const feed = useQuery({ queryKey: ['office', 'notifications'], queryFn: load, refetchInterval: 60000 });
+  const userId = feed.data?.userId;
+  const items = feed.data?.items ?? [];
+  const isNew = (item: OfficeNotification) => Date.parse(item.createdAt) > seen;
+  const unread = items.filter(isNew).length;
+  const shown = items.filter((item) => tab === 'all' || item.category === tab);
 
   useEffect(() => {
-    const source = new EventSource('/api/office/notifications/stream');
-
-    source.addEventListener('open', () => {
-      setStatus('connected');
-    });
-
-    source.addEventListener('notification', (event) => {
-      const payload = JSON.parse((event as MessageEvent).data) as OfficeNotification;
-      setEvents((previous) => [payload, ...previous].slice(0, 30));
-    });
-
-    source.addEventListener('error', () => {
-      setStatus('disconnected');
-    });
-
-    return () => {
-      source.close();
-    };
-  }, []);
-
-  const statusLabel = useMemo(() => {
-    if (status === 'connected') return 'Bağlı';
-    if (status === 'disconnected') return 'Bağlantı kesildi';
-    return 'Bağlanıyor';
-  }, [status]);
-
-  const filteredEvents = useMemo(() => {
-    if (activeTab === 'all') {
-      return events;
+    if (!userId) return;
+    try {
+      setSeen(Number(localStorage.getItem(seenKey(userId))) || 0);
+    } catch {
+      // Depolama kapalıysa okunma bilgisi yalnızca bu ekranda kalır.
     }
+  }, [userId]);
 
-    return events.filter((item) => item.category === activeTab);
-  }, [activeTab, events]);
-
-  const unreadCount = useMemo(() => {
-    return events.filter((item) => !readIds[item.id]).length;
-  }, [events, readIds]);
-
-  const tabs: Array<{ id: 'all' | 'hearings' | 'messages' | 'tasks' | 'documents'; label: string }> = [
-    { id: 'all', label: 'Tümü' },
-    { id: 'hearings', label: 'Duruşmalar' },
-    { id: 'messages', label: 'Mesajlar' },
-    { id: 'tasks', label: 'Görevler' },
-    { id: 'documents', label: 'Belgeler' },
-  ];
-
-  const markRead = (id: string) => {
-    setReadIds((previous) => ({ ...previous, [id]: true }));
-  };
-
-  const markAllAsRead = () => {
-    const next: Record<string, true> = {};
-    events.forEach((item) => {
-      next[item.id] = true;
-    });
-    setReadIds(next);
-  };
-
-  const categoryLabel: Record<OfficeNotification['category'], string> = {
-    hearings: 'Duruşma',
-    messages: 'Mesaj',
-    tasks: 'Görev',
-    documents: 'Belge',
-  };
+  function markSeen() {
+    const newest = Math.max(seen, ...items.map((item) => Date.parse(item.createdAt)));
+    setSeen(newest);
+    try {
+      localStorage.setItem(seenKey(userId!), String(newest));
+    } catch {
+      // Yukarıdaki gibi.
+    }
+  }
 
   return (
-    <Card className="border-slate-200 shadow-sm">
-      <CardHeader className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <CardTitle className="text-base">Operasyon Akışı</CardTitle>
-          <div className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs text-slate-600">
-            <span className={status === 'connected' ? 'h-2 w-2 rounded-full bg-emerald-500' : 'h-2 w-2 rounded-full bg-orange-500'} />
-            {statusLabel}
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-          <span>Okunmamış bildirim: {unreadCount}</span>
-          <button
-            type="button"
-            onClick={markAllAsRead}
-            disabled={events.length === 0}
-            className="rounded-md border border-border bg-white px-2 py-1 font-medium text-slate-700 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            Tümünü okundu yap
-          </button>
-        </div>
-      </CardHeader>
-      <CardContent>
-        <div className="mb-3 flex flex-wrap gap-2">
-          {tabs.map((tab) => (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap gap-2">
+          {TABS.map((item) => (
             <button
-              key={tab.id}
+              key={item.id}
               type="button"
-              onClick={() => setActiveTab(tab.id)}
-              className={
-                activeTab === tab.id
-                  ? 'rounded-md bg-slate-900 px-3 py-1 text-xs font-medium text-white'
-                  : 'rounded-md border border-border bg-white px-3 py-1 text-xs font-medium text-slate-700'
-              }
+              aria-pressed={tab === item.id}
+              onClick={() => setTab(item.id)}
+              className={cn(
+                'rounded-md border px-3 py-1.5 text-xs font-medium',
+                tab === item.id ? 'border-slate-900 bg-slate-900 text-white' : 'border-border bg-white text-slate-700',
+              )}
             >
-              {tab.label}
+              {item.label}
             </button>
           ))}
         </div>
-
-        {filteredEvents.length === 0 ? (
-          <p className="text-sm text-slate-600">Henüz bildirim bulunmuyor. Yeni olaylar burada görünecek.</p>
-        ) : (
-          <ul className="space-y-2 text-sm">
-            {filteredEvents.map((item) => (
-              <li
-                key={item.id}
-                className={
-                  readIds[item.id]
-                    ? 'rounded-xl border border-border bg-white p-3 shadow-sm'
-                    : 'rounded-xl border border-blue-200 bg-blue-50 p-3 shadow-sm'
-                }
-              >
-                <div className="mb-1 flex items-center justify-between gap-2">
-                  <p className="font-medium text-slate-800">{item.title}</p>
-                  <span className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-600">
-                    {categoryLabel[item.category]}
-                  </span>
-                </div>
-                <p className="text-xs text-slate-600">{item.detail}</p>
-                <div className="mt-2 flex items-center justify-between gap-2">
-                  <p className="text-[11px] text-slate-400">{new Date(item.createdAt).toLocaleString('tr-TR')}</p>
-                  <div className="flex items-center gap-2">
-                    {item.actionUrl ? (
-                      <Link
-                        href={item.actionUrl as Route}
-                        onClick={() => markRead(item.id)}
-                        className="rounded-md border border-border bg-white px-2 py-1 text-[11px] font-medium text-slate-700"
-                      >
-                        {item.actionLabel ?? 'Aç'}
-                      </Link>
-                    ) : null}
-                    {!readIds[item.id] ? (
-                      <button
-                        type="button"
-                        onClick={() => markRead(item.id)}
-                        className="rounded-md border border-border bg-white px-2 py-1 text-[11px] font-medium text-slate-700"
-                      >
-                        Okundu
-                      </button>
-                    ) : null}
-                  </div>
-                </div>
-              </li>
-            ))}
-          </ul>
+        {unread > 0 && (
+          <Button type="button" size="sm" variant="outline" onClick={markSeen}>
+            {unread} yeni bildirimi okundu yap
+          </Button>
         )}
-      </CardContent>
-    </Card>
+      </div>
+
+      {feed.isError && (
+        <p role="alert" className="text-sm text-slate-700">
+          {feed.error.message}{' '}
+          <button type="button" className="underline" onClick={() => void feed.refetch()}>Tekrar dene</button>
+        </p>
+      )}
+      {feed.isLoading && <p className="text-sm text-slate-600">Yükleniyor...</p>}
+      {feed.data && !shown.length && (
+        <p className="text-sm text-slate-600">Son iki haftada bildirim yok. Ekip mesajları, size verilen görevler ve yeni belgeler burada görünür.</p>
+      )}
+      <ul className="space-y-2 text-sm">
+        {shown.map((item) => (
+          <li key={item.category + item.id}>
+            <Link
+              href={item.actionUrl as Route}
+              className={cn('block rounded-xl border p-3 shadow-sm', isNew(item) ? 'border-blue-200 bg-blue-50' : 'border-border bg-white')}
+            >
+              <span className="flex flex-wrap items-baseline justify-between gap-x-3">
+                <span className="font-medium text-slate-800">{item.title}{isNew(item) && <span className="sr-only"> (yeni)</span>}</span>
+                <span className="text-xs text-slate-500">{new Date(item.createdAt).toLocaleString('tr-TR', { timeZone, dateStyle: 'short', timeStyle: 'short' })}</span>
+              </span>
+              <span className="mt-1 block whitespace-pre-line break-words text-slate-600">{item.detail}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

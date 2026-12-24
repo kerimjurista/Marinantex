@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { signupAction } from '@/app/(auth)/actions';
 import type { ActionResult } from '@/types';
 
-const initialState: ActionResult<{ redirectTo: string }> = {
+const initialState: ActionResult<{ redirectTo: string } | { notice: string }> = {
   success: false,
 };
 
@@ -54,11 +54,14 @@ export function SignupForm({ inviteToken, prefilledEmail, prefilledFullName, pre
   const passwordStrength = useMemo(() => getPasswordStrength(password), [password]);
 
   useEffect(() => {
-    if (state.success && state.data?.redirectTo) {
+    if (state.success && state.data && 'redirectTo' in state.data) {
       router.push(state.data.redirectTo as Route);
       router.refresh();
     }
   }, [router, state]);
+
+  if (state.success && state.data && 'notice' in state.data)
+    return <p role="status" className="text-sm">{state.data.notice}</p>;
 
   return (
     <form

@@ -1,5 +1,6 @@
 import { generateObject, generateText } from 'ai';
 import { z } from 'zod';
+import { allowOfficeAi } from '@/lib/ai/office-limit.server';
 import { resolveLegalModelWithFallback } from '@/lib/ai/model-provider';
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
 
@@ -116,6 +117,10 @@ export async function POST(request: Request) {
   const parsed = assistInputSchema.safeParse(rawBody);
   if (!parsed.success) {
     return Response.json({ error: 'Asistan isteği geçersiz.' }, { status: 400 });
+  }
+
+  if (!(await allowOfficeAi(access.userId))) {
+    return Response.json({ error: 'Saatlik yapay zekâ sınırına ulaştınız. Bir saat sonra yeniden deneyin.' }, { status: 429 });
   }
 
   try {

@@ -5,7 +5,8 @@ import { usePathname } from 'next/navigation';
 import { QueryClientProvider, QueryClient } from '@tanstack/react-query';
 import { GuestContext, useGuest, WorkspaceLink } from './context';
 import { useFieldErrors } from '@/components/ui/field-errors';
-import { Personal, PublicSearch } from './personal';
+import { LegalSearch } from '@/components/tools/legal-search';
+import { Personal } from './personal';
 import { guestSource, sample } from './data';
 import { AssistantShellGate } from '@/components/assistant/assistant-shell-gate';
 export function LocalRecords({ children, memberId }: { children: ReactNode; memberId: string | null }) {
@@ -62,7 +63,7 @@ export function RecordContent({ children }: { children: ReactNode }) {
   if (!guest) return children;
   const route = guest.path.replace(/^\/dashboard\/|^\//, '');
   if(['calendar','tasks'].includes(route)&&new URLSearchParams(location.search).has('record'))return <FocusedRecord route={route}/>;
-  if (route==='tools/kaynak-ictihat-arama')return <PublicSearch/>;
+  if (route==='tools/kaynak-ictihat-arama')return <LegalSearch/>;
   if (['office','time-billing','settings','invites','profile'].includes(route)) return <Personal key={route} route={route}/>;
   if (!route.startsWith('cases/') && !route.startsWith('clients/')) return children;
   const files = guest.files();

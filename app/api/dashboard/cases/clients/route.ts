@@ -2,6 +2,7 @@
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
 import { createAdminClient } from '@/utils/supabase/admin';
 import { canAccessCase } from '@/lib/dashboard/access';
+import { resolveAccessibleClientIds, resolveInternalUserBureauScope } from '@/lib/dashboard/client-access';
 import { logDashboardAudit } from '@/lib/dashboard/audit';
 
 const linkSchema = z.object({
@@ -39,17 +40,15 @@ export async function POST(request: Request) {
     return Response.json({ error: 'Bu dosyada müvekkil eşleme yetkiniz yok.' }, { status: 403 });
   }
 
-  const clientsResult = await admin
-    .from('clients')
-    .select('id')
-    .in('id', payload.clientIds)
-    .is('deleted_at', null);
+  const clientIds = [...new Set(payload.clientIds)];
+  const scope = await resolveInternalUserBureauScope(admin, access.userId);
+  const accessibleIds = scope ? await resolveAccessibleClientIds(admin, { clientIds, ...scope }) : new Set<string>();
 
-  if (clientsResult.error || (clientsResult.data ?? []).length !== payload.clientIds.length) {
+  if (accessibleIds.size !== clientIds.length) {
     return Response.json({ error: 'Seçilen müvekkillerden bazıları bulunamadı.' }, { status: 400 });
   }
 
-  const insertRows = payload.clientIds.map((clientId) => ({
+  const insertRows = clientIds.map((clientId) => ({
     case_id: payload.caseId,
     client_id: clientId,
     relation_note: payload.relationNote ?? null,
@@ -70,9 +69,9 @@ export async function POST(request: Request) {
     case_id: payload.caseId,
     event_type: 'user_action',
     title: 'Müvekkil eşleştirmesi güncellendi',
-    description: `${payload.clientIds.length} müvekkil dosyaya bağlandı.`,
+    description: `${clientIds.length} müvekkil dosyaya bağlandı.`,
     metadata: {
-      clientIds: payload.clientIds,
+      clientIds,
       relationNote: payload.relationNote ?? null,
     },
     created_by: access.userId,
@@ -84,11 +83,11 @@ export async function POST(request: Request) {
     entityType: 'case',
     entityId: payload.caseId,
     metadata: {
-      clientIds: payload.clientIds,
+      clientIds,
     },
   });
 
-  return Response.json({ linkedCount: payload.clientIds.length });
+  return Response.json({ linkedCount: clientIds.length });
 }
 
 export async function DELETE(request: Request) {
@@ -124,6 +123,15 @@ export async function DELETE(request: Request) {
 
   if (updateResult.error) {
     return Response.json({ error: 'Müvekkil eşleşmesi kaldırılamadı.' }, { status: 500 });
+  }
+
+  // Dosyadaki doğrudan hesap bağı da kalkmazsa müvekkil dosyayı portalda görmeye devam eder.
+  const client = await admin.from('clients').select('profile_id').eq('id', payload.clientId).maybeSingle();
+  const detached = client.error || !client.data?.profile_id
+    ? client
+    : await admin.from('cases').update({ client_id: null }).eq('id', payload.caseId).eq('client_id', client.data.profile_id);
+  if (detached.error) {
+    return Response.json({ error: 'Müvekkilin portal erişimi kaldırılamadı. Tekrar deneyin.' }, { status: 500 });
   }
 
   await admin.from('case_timeline_events').insert({

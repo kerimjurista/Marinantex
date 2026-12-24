@@ -4,7 +4,6 @@ import {
   CalendarDays,
   CheckSquare,
   Users,
-  Wallet,
   Building2,
   Newspaper,
   PenTool,
@@ -28,13 +27,12 @@ export const NAV_GROUPS = [
       { href: '/dashboard/calendar', label: 'Takvim', icon: CalendarDays },
       { href: '/dashboard/tasks', label: 'Görevler', icon: CheckSquare },
       { href: '/dashboard/clients', label: 'Müvekkiller', icon: Users },
-      { href: '/dashboard/time-billing', label: 'Zaman ve Tahsilat', icon: Wallet },
+      { href: '/tools/sure-hesaplayici', label: 'Süre ve Tahsilat', icon: CalendarClock },
       { href: '/office?tab=notifications', label: 'Ofisim', icon: Building2 },
       { href: '/dashboard/news', label: 'Haberler', icon: Newspaper },
       { href: '/tools/hukuk-ai', label: 'Noblerai', icon: PenTool },
       { href: '/tools/dilekce-sihirbazi', label: 'Dilekçe Sihirbazı', icon: FileSignature },
       ...aracSihirbaziNavItems,
-      { href: '/tools/sure-hesaplayici', label: 'Süre Hesaplayıcı', icon: CalendarClock },
       { href: '/tools/udf', label: 'UDF Editörü', icon: FileType },
       { href: '/tools/kaynak-ictihat-arama', label: 'Kaynak / İçtihat Arama', icon: Search },
     ],
@@ -50,12 +48,15 @@ export const NAV_GROUPS = [
   },
 ] as const;
 
+/** Kendi menü satırı olmayan sayfalar, bağlı oldukları satırla açılır. */
+export const NAV_PARENTS: Record<string, string> = { '/dashboard/time-billing': '/tools/sure-hesaplayici' };
+
 type NavItem = (typeof NAV_GROUPS)[number]['items'][number];
 
 /** Sabitlenen sayfalar kendi başlığıyla en üste taşınır, gizlenenler menüden çıkar. */
 export function personalNav({ pinned, hidden }: Pick<Personalization, 'pinned' | 'hidden'>): { label: string; items: NavItem[] }[] {
   const all: NavItem[] = NAV_GROUPS.flatMap((group) => [...group.items]);
-  const first = pinned.flatMap((href) => all.filter((item) => item.href === href));
+  const first = [...new Set(pinned.map((href) => NAV_PARENTS[href] ?? href))].flatMap((href) => all.filter((item) => item.href === href));
   const rest = NAV_GROUPS.map((group) => ({
     label: group.label,
     items: ([...group.items] as NavItem[]).filter((item) => !first.includes(item) && !hidden.includes(item.href)),

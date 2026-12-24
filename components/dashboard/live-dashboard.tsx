@@ -16,7 +16,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
-import { fetchDashboardCases, fetchDashboardData, type DashboardCaseItem } from '@/lib/queries';
+import { fetchDashboardCases, type DashboardCaseItem } from '@/lib/queries';
 import { formatDateTR } from '@/lib/date';
 import { attentionItems, fetchAgendaRecords, recordHref, type AgendaRecord } from '@/lib/dashboard/attention';
 import { cn } from '@/lib/utils';
@@ -236,17 +236,6 @@ export function LiveDashboard() {
   }, []);
 
   const {
-    data: liveOverview,
-    isLoading: isOverviewLoading,
-    isError: isOverviewError,
-    error: overviewError,
-  } = useQuery({
-    queryKey: [scope, 'overview'],
-    queryFn: fetchDashboardData,
-    enabled: !localRecords,
-  });
-
-  const {
     data: liveCases,
     isLoading: isCasesLoading,
     isError: isCasesError,
@@ -282,10 +271,10 @@ export function LiveDashboard() {
   });
   const agendaRecords = localRecords?.events ?? liveAgenda;
   // Sayaçlar ile "Dikkat gerektiren işler" aynı kayıtlardan hesaplanır.
-  const overviewData = useMemo(()=>agendaRecords ? { deadlines: attentionItems(agendaRecords).upcoming.map(({id,title,when}) => ({id,title,date:when})) } : liveOverview,[agendaRecords,liveOverview]);
+  const overviewData = useMemo(()=>({ deadlines: attentionItems(agendaRecords ?? []).upcoming.map(({id,title,when}) => ({id,title,date:when})) }),[agendaRecords]);
   const casesData = useMemo(()=>localRecords ? { items: localRecords.cases } : liveCases,[localRecords,liveCases]);
   const summary = useMemo(() => {
-    const deadlines = overviewData?.deadlines ?? [];
+    const deadlines = overviewData.deadlines;
 
     const criticalDeadlineCount = deadlines.filter((item) => {
       const days = toDaysUntil(item.date);
@@ -501,11 +490,7 @@ export function LiveDashboard() {
 
   const revealClass = isReady ? 'translate-y-0 opacity-100' : 'translate-y-1.5 opacity-0';
   const ongoingCases = casesData?.items ?? [];
-  const summaryError = isOverviewError && !agendaRecords
-    ? overviewError instanceof Error
-      ? overviewError.message
-      : 'Özet verisi alınamadı.'
-    : null;
+  const summaryError = isAgendaError && !agendaRecords ? 'Özet verisi alınamadı. Sayfayı yenileyin.' : null;
   const { settings: personal } = usePersonalization();
   const shows = (id: WidgetId) => !personal.hiddenWidgets.includes(id);
   const leftColumn = shows('priorities') || shows('attention');
@@ -537,7 +522,7 @@ export function LiveDashboard() {
           <CardContent className="space-y-3">
             {summaryError ? (
               <div className="rounded-xl border border-[var(--warning)] bg-[var(--surface)] px-4 py-3 text-sm text-[var(--text)]">{summaryError}</div>
-            ) : isOverviewLoading || isAgendaLoading ? (
+            ) : isAgendaLoading ? (
               <div className="space-y-3">
                 {Array.from({ length: 3 }).map((_, index) => (
                   <Skeleton key={`today-skeleton-${index}`} className="h-[74px] w-full rounded-xl" />
