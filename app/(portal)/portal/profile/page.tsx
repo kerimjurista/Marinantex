@@ -11,7 +11,7 @@ export default async function PortalProfilePage() {
     <div className="space-y-4">
       <ProfileCard />
       <PersonalizationPanel portal />
-      <AppearanceSettingsPanel />
+      <AppearanceSettingsPanel portal />
     </div>
   );
 }

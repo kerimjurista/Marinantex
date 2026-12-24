@@ -1,238 +1,113 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { useFieldErrors } from '@/components/ui/field-errors';
-import { Button } from '@/components/ui/button';
-import { PersonalizationPanel } from '@/components/personalization/personalization-panel';
-import { ProfileCard } from '@/components/personalization/profile-card';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { BusinessCard } from '@/components/personalization/business-card';
-import { ProInvite } from '@/components/personalization/pro-plans';
+import { PersonalizationPanel } from '@/components/personalization/personalization-panel';
+import { PlanCard } from '@/components/personalization/plan-card';
+import { ProfileCard, TextField } from '@/components/personalization/profile-card';
+import { ProfileSections } from '@/components/personalization/profile-sections';
 import { YearCard } from '@/components/personalization/year-card';
 import { usePersonalization } from '@/components/personalization/provider';
 import { StoragePanel } from '@/components/settings/storage-panel';
-import { NobleraiPreferences } from '@/components/settings/noblerai-preferences';
-import { AppearanceSettingsPanel } from '@/components/settings/appearance-settings-panel';
 import { DAILY_EDITS } from '@/lib/hukuk-ai/limits';
 
-const USERNAME_PATTERN = /^[a-z0-9._]+$/;
-
-type ProfilePayload = {
-  profile: {
-    id: string;
-    dailyLimit?: number | null;
-    fullName: string;
-    username: string | null;
-    email: string | null;
-    role: 'lawyer' | 'assistant' | 'client';
-  };
+type Profile = {
+  id: string;
+  dailyLimit?: number | null;
+  fullName: string;
+  username: string | null;
 };
 
 export default function ProfilePage() {
   const { setName } = usePersonalization();
-  const [dailyLimit, setDailyLimit] = useState<number | null>();
-  const [owner, setOwner] = useState('');
-  const [fullName, setFullName] = useState('');
-  const [username, setUsername] = useState('');
-  const [email, setEmail] = useState('');
-  const [role, setRole] = useState<string>('');
-  const [isLoading, setIsLoading] = useState(true);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
-
-  const normalizedUsername = username.trim().toLowerCase();
-  const usernameProvided = normalizedUsername.length > 0;
-  const usernameValid =
-    !usernameProvided || (normalizedUsername.length >= 3 && USERNAME_PATTERN.test(normalizedUsername));
+  const [profile, setProfile] = useState<Profile | null>(null);
+  // Uç iki alanı birlikte yazar; kayıtlar sıraya girer ki biri diğerini eski değere döndürmesin.
+  const latest = useRef<Profile | null>(null);
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const [failed, setFailed] = useState(false);
+  const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
 
   useEffect(() => {
-    async function loadProfile() {
-      setIsLoading(true);
-      setMessage(null);
-
-      try {
-        const response = await fetch('/api/dashboard/profile', { cache: 'no-store' });
-        const payload = (await response.json()) as ProfilePayload & { error?: string };
-
-        if (!response.ok || !payload.profile) {
-          setMessage(payload.error ?? 'Profil bilgisi yüklenemedi.');
-          setIsLoading(false);
-          return;
-        }
-
-        setOwner(payload.profile.id);
-        setDailyLimit(payload.profile.dailyLimit);
-        setFullName(payload.profile.fullName ?? '');
-        setUsername(payload.profile.username ?? '');
-        setEmail(payload.profile.email ?? '');
-        setRole(payload.profile.role ?? '');
-      } catch {
-        setMessage('Profil bilgisi yüklenemedi.');
-      } finally {
-        setIsLoading(false);
-      }
-    }
-
-    loadProfile().catch(() => {
-      setMessage('Profil bilgisi yüklenemedi.');
-      setIsLoading(false);
-    });
+    fetch('/api/dashboard/profile', { cache: 'no-store' })
+      .then((response) => (response.ok ? response.json() : Promise.reject(new Error())))
+      .then((body: { profile: Profile }) => {
+        latest.current = body.profile;
+        setProfile(body.profile);
+      })
+      .catch(() => setFailed(true));
   }, []);
 
-  const problems = useFieldErrors();
-  async function saveProfile(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-
-    if (
-      problems.check({
-        fullName: fullName.trim().length < 2 && 'Ad soyad en az 2 karakter olmalı.',
-        username: !usernameValid && 'Kullanıcı adı en az 3 karakter olmalıdır. Yalnızca a-z, 0-9, nokta ve alt çizgi kullanabilirsiniz.',
-      })
-    ) return;
-
-    setIsSubmitting(true);
-    setMessage(null);
-
+  function update(patch: { fullName?: string; username?: string }) {
+    queue.current = queue.current.then(() => send(patch));
+  }
+  async function send(patch: { fullName?: string; username?: string }) {
+    const current = latest.current;
+    if (!current) return;
+    const fullName = patch.fullName ?? current.fullName ?? '';
+    const username = patch.username ?? current.username ?? '';
+    if (fullName.length < 2) return setMessage({ text: 'Ad soyad en az 2 karakter olmalı.', error: true });
+    if (username && username.length < 3) return setMessage({ text: 'Kullanıcı adı en az 3 karakter olmalı.', error: true });
+    setMessage({ text: 'Kaydediliyor…' });
     try {
       const response = await fetch('/api/dashboard/profile', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          fullName: fullName.trim(),
-          username: normalizedUsername || undefined,
-        }),
+        body: JSON.stringify({ fullName, username: username || undefined }),
       });
-
-      const payload = (await response.json()) as ProfilePayload & { error?: string };
-
-      if (!response.ok || !payload.profile) {
-        setMessage(payload.error ?? 'Profil güncellenemedi.');
-        return;
-      }
-
-      setFullName(payload.profile.fullName ?? fullName.trim());
-      setName(payload.profile.fullName ?? fullName.trim());
-      setUsername(payload.profile.username ?? '');
-      setEmail(payload.profile.email ?? email);
-      setRole(payload.profile.role ?? role);
-      setMessage('Profil başarıyla güncellendi.');
+      const body = (await response.json()) as { profile?: Profile; error?: string };
+      if (!response.ok || !body.profile) return setMessage({ text: body.error ?? 'Profil güncellenemedi.', error: true });
+      const saved = body.profile;
+      latest.current = { ...current, fullName: saved.fullName, username: saved.username };
+      setProfile(latest.current);
+      setName(saved.fullName);
+      setMessage({ text: 'Hesabınıza kaydedildi.' });
     } catch {
-      setMessage('Profil güncellenemedi.');
-    } finally {
-      setIsSubmitting(false);
+      setMessage({ text: 'Profil güncellenemedi. Bağlantınızı kontrol edin.', error: true });
     }
   }
 
-  return (
+  const limit = profile?.dailyLimit;
+  const account = (
     <div className="space-y-4">
-      <ProfileCard />
-      <YearCard />
-      <BusinessCard />
-      <PersonalizationPanel />
-      <section
-        className="scroll-mt-24 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 target:ring-2 target:ring-[var(--primary)]"
-      >
-        {isLoading ? <div role="status" aria-label="Plan bilgisi yükleniyor" className="h-16 animate-pulse rounded-xl bg-[var(--border)]" /> : dailyLimit === undefined ? <p>Plan bilgisi alınamadı.</p> : dailyLimit === null ? (
-          <div>
-            <h2 className="text-xl font-semibold">Noblerai · Özel erişim</h2>
-            <p className="mt-1 text-sm">
-              Standart plan kotasından muafsınız. Günlük ve dakikalık güvenlik sınırları ile sağlayıcı kotaları geçerlidir. Kalan hakkınızı Noblerai’de görebilirsiniz.
-            </p>
-          </div>
-        ) : (
+      <ProfileCard note={message && <p role={message.error ? 'alert' : 'status'} className="text-sm">{message.text}</p>}>
+        {profile && (
           <>
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <p className="text-xs font-medium uppercase tracking-widest text-[var(--secondary)]">
-                  Noblerai · Ücretsiz plan
-                </p>
-                <h2 className="mt-1 text-xl font-semibold">Günlük soru hakkınız</h2>
-                <p className="mt-1 text-sm">Günde {dailyLimit} soru, ayrıca UDF Editörü’nde {DAILY_EDITS} düzeltme hakkınız var. Türkiye saatiyle 00.00’da yenilenir.</p>
-              </div>
-            </div>
+            <TextField id="full-name" text="Ad soyad" max={120} value={profile.fullName ?? ''} placeholder="Adınız ve soyadınız"
+              commit={(fullName) => update({ fullName })} />
+            <TextField id="username" text="Kullanıcı adı" max={40} value={profile.username ?? ''} placeholder="ornek.kullanici"
+              clean={(value) => value.toLowerCase().replace(/[^a-z0-9._]/g, '')} commit={(username) => update({ username })} />
           </>
         )}
-      </section>
-      <ProInvite />
-      {owner && <StoragePanel key={owner} />}
-      <Card className="border-[var(--border)] shadow-sm">
-        <CardHeader>
-          <CardTitle>Profil Ayarları</CardTitle>
-          <p className="text-sm text-[var(--secondary)]">Adınızı, soyadınızı ve kullanıcı adınızı güncelleyin.</p>
-        </CardHeader>
-        <CardContent>
-          {isLoading ? (
-            <p className="text-sm text-[var(--secondary)]">Yükleniyor...</p>
-          ) : (
-            <form noValidate onSubmit={saveProfile} className="space-y-3">
-              <div>
-                <label htmlFor="full-name" className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--secondary)]">
-                  Ad Soyad
-                </label>
-                <Input id="full-name" {...problems.field('fullName')}
-                  value={fullName}
-                  onChange={(event) => setFullName(event.target.value)}
-                  minLength={2}
-                  maxLength={120}
-                  required
-                />
-                {problems.message('fullName')}
-              </div>
-
-              <div>
-                <label htmlFor="username" className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--secondary)]">
-                  Kullanıcı adı
-                </label>
-                <Input id="username" {...problems.field('username')}
-                  value={username}
-                  onChange={(event) => setUsername(event.target.value.toLowerCase())}
-                  placeholder="ornek.kullanici"
-                  minLength={3}
-                  maxLength={40}
-                />
-                <p className="mt-1 text-xs text-[var(--secondary)]">Opsiyonel. Sadece a-z, 0-9, . ve _ kullanın.</p>
-                {problems.message('username') ?? (usernameProvided && !usernameValid ? (
-                  <p className="mt-1 text-xs text-[var(--warning)]">Kullanıcı adı biçimi geçersiz.</p>
-                ) : null)}
-              </div>
-
-              <div>
-                <label htmlFor="email" className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--secondary)]">
-                  E-posta
-                </label>
-                <Input id="email" value={email} readOnly />
-              </div>
-
-              <div>
-                <p className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--secondary)]">
-                  Rol
-                </p>
-                <output className="block py-2 font-medium">{
-                    role === 'lawyer'
-                      ? 'Avukat'
-                      : role === 'assistant'
-                        ? 'Asistan'
-                        : role === 'client'
-                          ? 'Müvekkil'
-                          : '-'
-                  }</output>
-              </div>
-
-              {message ? <p role="status" className="text-sm text-[var(--secondary)]">{message}</p> : null}
-
-              <div className="flex justify-end">
-                <Button type="submit" disabled={isSubmitting}>
-                  {isSubmitting ? 'Kaydediliyor...' : 'Kaydet'}
-                </Button>
-              </div>
-            </form>
-          )}
-        </CardContent>
-      </Card>
-
-      {owner && <NobleraiPreferences owner={owner} />}
-      <AppearanceSettingsPanel />
+        {failed && <p role="alert" className="text-sm sm:col-span-2">Ad ve kullanıcı adı alınamadı. Sayfayı yenileyin.</p>}
+      </ProfileCard>
+      <YearCard />
     </div>
+  );
+  const plan = (
+    <div className="space-y-4">
+      {profile ? (
+        <PlanCard title={limit === null ? 'Özel erişim' : 'Ücretsiz plan'} invite={limit !== null}>
+          {limit === undefined
+            ? 'Günlük soru hakkınız şu an alınamadı.'
+            : limit === null
+              ? 'Standart plan kotasından muafsınız. Günlük ve dakikalık güvenlik sınırları ile sağlayıcı kotaları geçerlidir.'
+              : `Günde ${limit} Noblerai sorusu ve UDF Editörü’nde ${DAILY_EDITS} düzeltme. Her gece 00.00’da yenilenir.`}
+        </PlanCard>
+      ) : failed ? <p role="alert">Plan bilgisi alınamadı.</p> : <div role="status" aria-label="Plan bilgisi yükleniyor" className="h-24 animate-pulse rounded-2xl bg-[var(--border)]" />}
+      {profile && <StoragePanel key={profile.id} />}
+    </div>
+  );
+
+  return (
+    <Suspense>
+      <ProfileSections
+        sections={[
+          { id: 'profil', label: 'Profil', content: account },
+          { id: 'gorunum', label: 'Görünüm', content: <PersonalizationPanel /> },
+          { id: 'kartvizit', label: 'Kartvizit', content: <BusinessCard /> },
+          { id: 'plan', label: 'Plan ve depolama', content: plan },
+        ]}
+      />
+    </Suspense>
   );
 }

@@ -82,19 +82,3 @@ export function ProPlans() {
     </div>
   );
 }
-
-/** Profil sayfalarından Pro sayfasına giden satır. */
-export function ProInvite() {
-  return (
-    <section id="pro" aria-label="Lexlieu Pro" className="flex flex-wrap items-center justify-between gap-4 rounded-2xl p-5 sm:p-6"
-      style={{ background: 'linear-gradient(120deg,#0b1428,#1d2f57)', color: '#f7f3e8' }}>
-      <div>
-        <h2 className="font-serif text-2xl">Lexlieu Pro</h2>
-        <p className="mt-1 text-sm">Daha çok Noblerai hakkı ve Pro’ya özel tasarımlar. Ayda {lira(PRO_MONTHLY)}.</p>
-      </div>
-      <WorkspaceLink href="/dashboard/pro" className="rounded-full px-5 py-2.5 text-sm font-semibold hover:brightness-110" style={{ background: '#cba65c', color: '#101c38' }}>
-        Pro’yu incele
-      </WorkspaceLink>
-    </section>
-  );
-}

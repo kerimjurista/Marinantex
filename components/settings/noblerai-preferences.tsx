@@ -2,8 +2,15 @@
 import { useState, useEffect } from 'react';
 import { modes } from '@/lib/hukuk-ai/context';
 import { defaults, preferences, savePreferences } from '@/lib/hukuk-ai/preferences';
+import { usePersonalization } from '@/components/personalization/provider';
 import { PenTool, RotateCcw } from 'lucide-react';
-export function NobleraiPreferences({ owner }: { owner: string }) {
+/** Hesap bilgisi gelince o hesabın, üye değilse misafirin tercihleri. */
+export function MyNobleraiPreferences() {
+  const { status, account } = usePersonalization();
+  return status === 'ready' ? <NobleraiPreferences owner={account?.id ?? 'guest'} /> : null;
+}
+
+function NobleraiPreferences({ owner }: { owner: string }) {
   const [prefs, setPrefs] = useState(defaults);
   const [message, setMessage] = useState('');
   useEffect(() => {
