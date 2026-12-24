@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
+import { useHydrated } from '@/hooks/use-hydrated';
 import { useThemeSettings, type UiAppearanceSettings } from '@/components/theme/theme-settings-provider';
 import { DEFAULT_APPEARANCE_SETTINGS } from '@/lib/theme/theme-presets';
 import type { ImageKind } from '@/lib/personalization/avatar-image';
@@ -39,6 +40,8 @@ type Value = {
 };
 
 const Context = createContext<Value | null>(null);
+/** Sunucunun çizdiği hâl: hesap ve kayıtlı tercihler henüz bilinmez. */
+const SERVER_STATE = { status: 'loading', account: null, settings: DEFAULT_PERSONALIZATION, saveState: 'idle' } as const;
 const OWNER_KEY = 'lexlieu.personal.owner';
 const GUEST = 'guest';
 const cacheKey = (owner: string) => 'lexlieu.personal.v1.' + owner;
@@ -211,5 +214,6 @@ export function PersonalizationProvider({ children }: { children: ReactNode }) {
 export function usePersonalization(): Value {
   const value = useContext(Context);
   if (!value) throw new Error('usePersonalization must be used inside PersonalizationProvider');
-  return value;
+  const hydrated = useHydrated();
+  return useMemo(() => (hydrated ? value : { ...value, ...SERVER_STATE }), [hydrated, value]);
 }
