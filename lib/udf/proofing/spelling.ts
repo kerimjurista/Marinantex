@@ -78,6 +78,8 @@ export class SpellChecker {
     if (!list) {
       list = this.speller.suggest(word);
       if (!list.length && isUpper(word)) list = this.speller.suggest(lower(word)).map(upper);
+      // Yavaş bilgisayarda sözlük büyük harfli söze küçük harfli öneri döndürebiliyor.
+      if (isUpper(word)) list = list.map(upper);
       this.suggested.set(word, (list = [...new Set(list)].slice(0, 5)));
     }
     return list;

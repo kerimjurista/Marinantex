@@ -75,6 +75,8 @@ export const START_PAGES = [
 const START_HREFS = START_PAGES.map((page) => page.href) as [string, ...string[]];
 
 export const MAX_PINNED = 6;
+/** Yıldızlanan kanun ("6098") ve maddeler ("6098:Madde 344"). */
+export const MAX_LAW_FAVORITES = 100;
 /** Bu bağlantılar gizlenemez; gizlenirse kullanıcı ayarlarına dönemez. */
 export const ALWAYS_VISIBLE = ['/dashboard', '/dashboard/profile', '/dashboard/settings'];
 
@@ -127,6 +129,7 @@ const fields = {
   startPage: z.enum(START_HREFS),
   pinned: links(MAX_PINNED),
   hidden: links(40),
+  lawFavorites: z.array(z.string().max(40).regex(/^\d{1,5}(?::[\p{L}\d ()/-]{1,30})?$/u)).max(MAX_LAW_FAVORITES),
   hiddenWidgets: z.array(z.enum(WIDGETS.map((item) => item.id) as [WidgetId, ...WidgetId[]])).max(WIDGETS.length),
   appearance: appearanceSchema,
 };
@@ -144,6 +147,7 @@ export const DEFAULT_PERSONALIZATION: Personalization = {
   startPage: '/dashboard',
   pinned: [],
   hidden: [],
+  lawFavorites: [],
   hiddenWidgets: [],
   card: { style: 'lacivert', phone: '', email: '', kep: '', web: '', bar: '', registry: '', address: '' },
   presence: null,

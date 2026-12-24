@@ -1,5 +1,6 @@
-export type IssueKind = 'spelling' | 'punctuation';
-/** Paragraf metnindeki yeriyle bir yazım veya noktalama hatası. */
+/** `style` hata değildir, daha iyi bir söyleyiş önerisidir. */
+export type IssueKind = 'spelling' | 'punctuation' | 'style';
+/** Paragraf metnindeki yeriyle bir hata veya öneri. */
 export type Issue = {
   from: number;
   to: number;

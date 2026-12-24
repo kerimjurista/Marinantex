@@ -53,6 +53,25 @@ export function findLaws(query: string): { laws: Law[]; article: string } {
   return { laws: article ? search(words) : [], article };
 }
 
+/** Yıldızlı kayıt: bütün kanun için "6098", tek madde için "6098:Madde 344". */
+export const favoriteKey = (law: Law, article?: LawArticle) => (article ? `${law.no}:${article.label}` : law.no);
+
+export type FavoriteArticles = { law: Law; labels: string[] };
+/** Kayıtları kanunlara ve maddelere ayırır; listeden kalkmış kanunlar atlanır. */
+export function readFavorites(keys: readonly string[]): { laws: Law[]; articles: FavoriteArticles[] } {
+  const laws = keys.flatMap((key) => LAWS.find((law) => law.no === key) ?? []);
+  const articles: FavoriteArticles[] = [];
+  for (const key of keys) {
+    const at = key.indexOf(':');
+    const law = at > 0 && LAWS.find((item) => item.no === key.slice(0, at));
+    if (!law) continue;
+    const group = articles.find((item) => item.law === law);
+    if (group) group.labels.push(key.slice(at + 1));
+    else articles.push({ law, labels: [key.slice(at + 1)] });
+  }
+  return { laws, articles };
+}
+
 /** "119", "18/b", "ek 2" ve "geçici 1" yazımlarının listedeki yeri; bulunmazsa -1. */
 export function articleIndex(articles: readonly LawArticle[], query: string): number {
   const match = /^(?:(ek geçici|ek|geçici) )?(?:(?:m|md|madde)\.? ?)?(\d+(?:\/[a-zçğıöşü]{1,2})?)$/u.exec(foldLaw(query));

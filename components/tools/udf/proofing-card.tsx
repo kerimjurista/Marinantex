@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Editor } from '@tiptap/react';
-import { ArrowRight, BookPlus, EyeOff, X } from 'lucide-react';
+import { ArrowRight, BookPlus, EyeOff, SpellCheck, X } from 'lucide-react';
 import type { FoundIssue } from '@/apps/web/lib/editor/proofing';
 
 const EDGE = 8;
@@ -19,7 +19,7 @@ function shown(editor: Editor, { from, to, text }: FoundIssue, suggestion: strin
 }
 
 /** Altı çizili yere tıklanınca açılan öneriler. */
-export function ProofingCard({ editor, issue, left, onFix, onIgnore, onAddWord, onNext, onTurnOff, close }: {
+export function ProofingCard({ editor, issue, left, onFix, onIgnore, onAddWord, onNext, onAll, onTurnOff, close }: {
   editor: Editor;
   issue: FoundIssue;
   /** Belgede kalan hata sayısı. */
@@ -28,6 +28,8 @@ export function ProofingCard({ editor, issue, left, onFix, onIgnore, onAddWord, 
   onIgnore: () => void;
   onAddWord: () => void;
   onNext: () => void;
+  onAll: () => void;
+  /** Üslup önerisinde yalnız üslup önerilerini, hatada bütün denetimi kapatır. */
   onTurnOff: () => void;
   close: () => void;
 }) {
@@ -79,7 +81,7 @@ export function ProofingCard({ editor, issue, left, onFix, onIgnore, onAddWord, 
     >
       <div className="flex items-start gap-2 px-2.5 pb-1.5 pt-1">
         <p className="min-w-0 flex-1 text-xs leading-5 text-[var(--secondary)]">
-          <span className="font-semibold text-red-700 dark:text-red-400">{issue.kind === 'spelling' ? 'Yazım' : 'Noktalama'}: </span>
+          <span className={`font-semibold ${issue.kind === 'style' ? 'text-blue-700 dark:text-blue-400' : 'text-red-700 dark:text-red-400'}`}>{issue.kind === 'style' ? 'Öneri' : issue.kind === 'spelling' ? 'Yazım' : 'Noktalama'}: </span>
           {issue.message}
         </p>
         <button type="button" aria-label="Yazım önerilerini kapat" onClick={close}>
@@ -106,12 +108,16 @@ export function ProofingCard({ editor, issue, left, onFix, onIgnore, onAddWord, 
         {left > 1 && (
           <button type="button" className={ROW} onClick={onNext}>
             <ArrowRight className="h-4 w-4 shrink-0" aria-hidden />
-            Sonraki hata ({left - 1} tane daha)
+            Sonraki ({left - 1} tane daha)
           </button>
         )}
+        <button type="button" className={ROW} onClick={onAll}>
+          <SpellCheck className="h-4 w-4 shrink-0" aria-hidden />
+          Paragrafın bütün düzeltmeleri
+        </button>
         <button type="button" className={ROW} onClick={onTurnOff}>
           <X className="h-4 w-4 shrink-0" aria-hidden />
-          Yazım denetimini kapat
+          {issue.kind === 'style' ? 'Üslup önerilerini kapat' : 'Yazım denetimini kapat'}
         </button>
       </div>
     </div>
