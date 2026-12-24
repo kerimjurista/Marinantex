@@ -98,6 +98,7 @@ export async function middleware(request: NextRequest) {
       '/office',
       '/dashboard/news',
       '/dashboard/time-billing',
+      '/dashboard/pro',
       '/dashboard/profile',
       '/dashboard/settings',
       '/dashboard/invites',
@@ -110,7 +111,7 @@ export async function middleware(request: NextRequest) {
   const visitorApi =
     pathname === '/api/visitor/noblerai' ||
     pathname === '/api/hukuk-ai/edit' ||
-    (request.method === 'GET' && pathname === '/api/dashboard/news/stream');
+    (request.method === 'GET' && (pathname === '/api/dashboard/news/stream' || pathname === '/api/profile/me'));
   function localResponse(mode: 'anonymous' | 'member') {
     const headers = new Headers(request.headers);
     headers.set('x-lexlieu-local', mode);
@@ -192,7 +193,8 @@ export async function middleware(request: NextRequest) {
       return NextResponse.json({ error: 'Hesabınızla devam edin.' }, { status: 403 });
     if (pathname === '/api/dashboard/profile/storage' && request.method === 'GET' && personalMember(user))
       return localResponse('member');
-    if (visitorApi && personalMember(user)) return localResponse('member');
+    if ((visitorApi || pathname === '/api/profile/me' || pathname === '/api/profile/avatar') && personalMember(user))
+      return localResponse('member');
     if (
       (pathname === '/api/hukuk-ai/workspace' || pathname === '/api/hukuk-ai/saved') &&
       personalMember(user)

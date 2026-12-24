@@ -1,6 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { UserAvatar } from '@/components/personalization/user-avatar';
+import { PresenceChip } from '@/components/personalization/presence';
+import type { TeamCard } from '@/lib/personalization/team.server';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -17,7 +20,7 @@ type TeamMember = {
   role: 'lawyer' | 'assistant';
   isCurrentUser: boolean;
   isOnline?: boolean;
-};
+} & Partial<TeamCard>;
 
 type TeamThread = {
   id: string;
@@ -134,6 +137,10 @@ function parseNewsBridgeMessage(message: TeamMessage): ParsedNewsBridgeMessage |
   return parsed;
 }
 
+function MemberAvatar({ name, member, size }: { name: string; member?: TeamMember; size?: number }) {
+  return <UserAvatar name={name} color={member?.avatarColor} version={member?.avatarVersion} userId={member?.id} size={size} />;
+}
+
 export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanelProps) {
   const canBroadcast = activeRole === 'lawyer';
   const [members, setMembers] = useState<TeamMember[]>([]);
@@ -205,13 +212,6 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
     if (thread.thread_type === 'role') return thread.target_role === 'assistant' ? '#Asistanlar' : '#Avukatlar';
     if (thread.thread_type === 'broadcast') return 'Duyuru';
     return 'Grup';
-  };
-
-  const getInitials = (name: string) => {
-    const parts = name.trim().split(/\s+/).filter(Boolean);
-    if (parts.length === 0) return 'K';
-    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-    return `${parts[0][0] ?? ''}${parts[1][0] ?? ''}`.toUpperCase();
   };
 
   const loadThreads = useCallback(async (selectNewest = false) => {
@@ -618,9 +618,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
                               }
                             >
                               <div className="mb-1 flex items-center gap-2">
-                                <div className="flex h-6 w-6 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-[10px] font-semibold text-slate-600">
-                                  {getInitials(senderName)}
-                                </div>
+                                <MemberAvatar name={senderName} member={members.find((item) => item.id === message.sender_id)} size={24} />
                                 <p className="text-xs font-medium text-slate-800">{senderName}</p>
                               </div>
 
@@ -842,8 +840,8 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
                         <div className="flex items-center justify-between gap-2">
                           <div className="min-w-0">
                             <div className="flex items-center gap-2">
-                              <div className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-[10px] font-semibold text-slate-600">
-                                {getInitials(member.fullName)}
+                              <div className="relative shrink-0">
+                                <MemberAvatar name={member.fullName} member={member} />
                                 <span
                                   className={`absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border border-white ${
                                     member.isOnline ? 'bg-green-500' : 'bg-slate-400'
@@ -851,11 +849,13 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
                                 />
                               </div>
                               <div className="min-w-0">
-                                <p className="truncate text-sm font-medium text-slate-900">{member.fullName}</p>
+                                <p className="truncate text-sm font-medium text-slate-900">{member.title} {member.fullName}</p>
                                 <p className="text-xs text-slate-600">
                                   {member.role === 'assistant' ? 'Asistan' : 'Avukat'} ·{' '}
                                   {member.isOnline ? 'Çevrimiçi' : 'Çevrimdışı'}
                                 </p>
+                                {member.presence && <PresenceChip presence={member.presence} className="text-slate-700" />}
+                                {member.about && <p className="break-words text-xs text-slate-600">{member.about}</p>}
                               </div>
                             </div>
                           </div>

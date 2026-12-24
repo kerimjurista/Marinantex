@@ -1362,7 +1362,7 @@ export function Workspace({
             {exhausted && visitor !== 'guest' && (
               <div className="hai-upgrade" role="status">
                 <span>Bugünkü hakkınız doldu. Türkiye saatiyle 00.00’da yenilenir. Kanun maddesi metnini (örnek: TBK 347) yine sorabilirsiniz.</span>
-                <a href="/dashboard/profile#plan-detay" target="_blank" rel="noreferrer">
+                <a href="/dashboard/pro" target="_blank" rel="noreferrer">
                   Pro’ya yükselt ↗
                 </a>
               </div>

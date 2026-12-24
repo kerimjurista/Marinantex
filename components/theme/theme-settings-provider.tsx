@@ -12,10 +12,12 @@ import {
 } from 'react';
 import { usePathname } from 'next/navigation';
 import {
+  ACCENT_NAMES,
   DARK_THEMES,
   DEFAULT_THEME,
   DEFAULT_APPEARANCE_SETTINGS,
   normalizeThemePreset,
+  type AccentName,
   type ContrastLevelSetting,
   type FontFamilySetting,
   type FontSizeSetting,
@@ -31,6 +33,8 @@ const LEGACY_THEME_KEY = 'theme';
 export type DefaultMode = 'chat' | 'review' | 'research';
 
 export interface UiAppearanceSettings {
+  followSystem: boolean;
+  accent: AccentName;
   theme: ThemePresetName;
   fontFamily: FontFamilySetting;
   fontSize: FontSizeSetting;
@@ -46,6 +50,7 @@ export interface UiAppearanceSettings {
 interface ThemeSettingsContextValue {
   settings: UiAppearanceSettings;
   isClient: boolean;
+  systemDark: boolean;
   setTheme: (value: ThemePresetName) => void;
   setFontFamily: (value: FontFamilySetting) => void;
   setFontSize: (value: FontSizeSetting) => void;
@@ -84,6 +89,8 @@ function readStoredSettings(): UiAppearanceSettings {
 
     const merged = { ...completeDefaultSettings, ...parsed };
     merged.theme = normalizeThemePreset(persistedTheme ?? parsed.theme ?? DEFAULT_THEME);
+    merged.followSystem = parsed.followSystem === true;
+    if (!ACCENT_NAMES.includes(merged.accent)) merged.accent = 'default';
 
     const parsedContrastLevel: ContrastLevelSetting = parsed.contrastLevel === 'high' ? 'high' : 'normal';
     const parsedHighContrast = typeof parsed.highContrast === 'boolean' ? parsed.highContrast : undefined;
@@ -101,19 +108,27 @@ function isSocialRoute(pathname: string | null | undefined) {
   return pathname === '/social' || pathname.startsWith('/social/');
 }
 
-function resolveThemeForPath(pathname: string | null | undefined, theme: ThemePresetName): ThemePresetName {
-  if (isSocialRoute(pathname)) return 'reading-mode';
-  return theme;
+/** Cihaz koyu temadaysa koyu, değilse seçili açık tema kullanılır. */
+export function effectiveTheme(settings: Pick<UiAppearanceSettings, 'theme' | 'followSystem'>, systemDark: boolean): ThemePresetName {
+  if (!settings.followSystem) return settings.theme;
+  if (systemDark) return 'dark-mode';
+  return DARK_THEMES.includes(settings.theme) ? DEFAULT_THEME : settings.theme;
 }
 
-function applyDomAttributes(settings: UiAppearanceSettings, pathname: string | null | undefined) {
+function resolveThemeForPath(pathname: string | null | undefined, settings: UiAppearanceSettings, systemDark: boolean): ThemePresetName {
+  if (isSocialRoute(pathname)) return 'reading-mode';
+  return effectiveTheme(settings, systemDark);
+}
+
+function applyDomAttributes(settings: UiAppearanceSettings, pathname: string | null | undefined, systemDark: boolean) {
   if (typeof document === 'undefined') return;
 
   const root = document.documentElement;
   const resolvedHighContrast = settings.contrastLevel === 'high' || settings.highContrast;
-  const resolvedTheme = resolveThemeForPath(pathname, settings.theme);
+  const resolvedTheme = resolveThemeForPath(pathname, settings, systemDark);
 
   root.setAttribute('data-theme', resolvedTheme);
+  root.setAttribute('data-accent', settings.accent);
   root.setAttribute('data-font-family', settings.fontFamily);
   root.setAttribute('data-font-size', settings.fontSize);
   root.setAttribute('data-line-height', settings.lineHeight);
@@ -137,9 +152,19 @@ export function ThemeSettingsProvider({ children }: { children: ReactNode }) {
   const [isClient, setIsClient] = useState(false);
   const pathname = usePathname();
 
+  const [systemDark, setSystemDark] = useState(false);
+
   useLayoutEffect(() => {
-    applyDomAttributes(settings, pathname);
-  }, [settings, pathname]);
+    const query = window.matchMedia('(prefers-color-scheme: dark)');
+    const sync = () => setSystemDark(query.matches);
+    sync();
+    query.addEventListener('change', sync);
+    return () => query.removeEventListener('change', sync);
+  }, []);
+
+  useLayoutEffect(() => {
+    applyDomAttributes(settings, pathname, systemDark);
+  }, [settings, pathname, systemDark]);
 
   useEffect(() => {
     setSettings(readStoredSettings());
@@ -173,7 +198,7 @@ export function ThemeSettingsProvider({ children }: { children: ReactNode }) {
     setSettings((previous) => ({ ...previous, ...value }));
   }, []);
 
-  const setTheme = useCallback((value: ThemePresetName) => updateSettings({ theme: value }), [updateSettings]);
+  const setTheme = useCallback((value: ThemePresetName) => updateSettings({ theme: value, followSystem: false }), [updateSettings]);
   const setFontFamily = useCallback((value: FontFamilySetting) => updateSettings({ fontFamily: value }), [updateSettings]);
   const setFontSize = useCallback((value: FontSizeSetting) => updateSettings({ fontSize: value }), [updateSettings]);
   const setLineHeight = useCallback((value: LineHeightSetting) => updateSettings({ lineHeight: value }), [updateSettings]);
@@ -190,21 +215,16 @@ export function ThemeSettingsProvider({ children }: { children: ReactNode }) {
   const setDefaultMode = useCallback((value: DefaultMode) => updateSettings({ defaultMode: value }), [updateSettings]);
   const setAutoSourcePanel = useCallback((value: boolean) => updateSettings({ autoSourcePanel: value }), [updateSettings]);
 
+  // Tema ve vurgu rengi Kişiselleştirme bölümünde sıfırlanır.
   const resetSettings = useCallback(() => {
-    setSettings({
-      ...DEFAULT_APPEARANCE_SETTINGS,
-      theme: DEFAULT_THEME,
-      contrastLevel: DEFAULT_APPEARANCE_SETTINGS.contrastLevel,
-      highContrast: DEFAULT_APPEARANCE_SETTINGS.highContrast,
-      defaultMode: 'chat',
-      autoSourcePanel: true,
-    });
+    setSettings(({ theme, followSystem, accent }) => ({ ...createDefaultSettings(), theme, followSystem, accent }));
   }, []);
 
   const contextValue = useMemo<ThemeSettingsContextValue>(
     () => ({
       settings,
       isClient,
+      systemDark,
       setTheme,
       setFontFamily,
       setFontSize,
@@ -233,6 +253,7 @@ export function ThemeSettingsProvider({ children }: { children: ReactNode }) {
       updateSettings,
       resetSettings,
       isClient,
+      systemDark,
     ],
   );
 

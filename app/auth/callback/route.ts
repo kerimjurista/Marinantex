@@ -1,4 +1,5 @@
 import { personalMember } from '@/lib/security/personal-member';
+import { startPage } from '@/lib/personalization/start-page.server';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/utils/supabase/server';
 import { createAdminClient } from '@/utils/supabase/admin';
@@ -148,7 +149,7 @@ export async function GET(request: Request) {
     const activeInviteRole = inviteRows.find((row) => isKnownRole(row.target_role))?.target_role;
 
     if (!activeInviteRole && personalMember(user)) {
-      return NextResponse.redirect(new URL(next==='/tools/hukuk-ai'?next:'/dashboard', url.origin));
+      return NextResponse.redirect(new URL(next === '/tools/hukuk-ai' ? next : await startPage(user.id), url.origin));
     }
 
     if (!activeInviteRole) {
@@ -195,8 +196,7 @@ export async function GET(request: Request) {
     return NextResponse.redirect(redirectUrl);
   }
 
-  const defaultDestination = role === 'client' ? '/portal' : '/dashboard';
-  const destination = isSafeRedirect(next) ? next : defaultDestination;
+  const destination = isSafeRedirect(next) ? next : role === 'client' ? '/portal' : await startPage(user.id);
 
   return NextResponse.redirect(new URL(destination, url.origin));
 }
