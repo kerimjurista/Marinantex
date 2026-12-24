@@ -695,8 +695,8 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
       const account = canSaveToCase ? sync.queue({ name: nameRef.current.trim() || NEW_NAME, content }) : null;
       const stored = readDraft(draftKey);
       const sameDocument = stored?.id === draftId.current;
-      // Başka sekmede yazılan belge kaybolmasın. Hesapta duran belge listeye ikinci kez eklenmez, aynı belgenin öteki hâli hesapta sürüm olur.
-      if (stored && stored.savedAt !== seenDraft.current && !isBlank(stored.content) && !(stored.account && (stored.account.synced || sameDocument))) {
+      // Başka sekmede yazılan belge kaybolmasın. Hesapta duran belge listeye ikinci kez eklenmez; gitmemiş olan, hesaba yazılınca listeden kalkar.
+      if (stored && stored.savedAt !== seenDraft.current && !isBlank(stored.content) && !stored.account?.synced) {
         if (maybeRecent.current) removeDocument(window.localStorage, recents, draftId.current);
         const { account: link } = stored;
         keepRecent(window.localStorage, recents, {
