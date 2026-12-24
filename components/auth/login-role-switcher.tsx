@@ -2,6 +2,8 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import type { Route } from 'next';
+import { localNext } from '@/lib/page-routes';
 import { GoogleAuthButton } from '@/components/auth/google-auth-button';
 import { LoginForm } from '@/components/auth/login-form';
 import { MagicLinkForm } from '@/components/auth/magic-link-form';
@@ -15,7 +17,7 @@ interface LoginRoleSwitcherProps {
 export function LoginRoleSwitcher({ nextPath, errorMessage }: LoginRoleSwitcherProps) {
   const [byLink, setByLink] = useState(false);
   const [email, setEmail] = useState('');
-  const noblerai = nextPath === '/tools/hukuk-ai';
+  const target = localNext(nextPath);
 
   return (
     <div className="space-y-5">
@@ -40,9 +42,9 @@ export function LoginRoleSwitcher({ nextPath, errorMessage }: LoginRoleSwitcherP
       <div className="auth-foot">
         <p>
           Hesabınız yok mu?{' '}
-          <Link href={noblerai ? '/signup?switch=1&next=/tools/hukuk-ai' : '/signup?switch=1'}>Ücretsiz üye ol</Link>
+          <Link href={(target ? `/signup?switch=1&next=${encodeURIComponent(target)}` : '/signup?switch=1') as Route}>Ücretsiz üye ol</Link>
         </p>
-        <Link href={noblerai ? '/tools/hukuk-ai' : '/dashboard'}>Üye olmadan devam et</Link>
+        <Link href={(target ?? '/dashboard') as Route}>Üye olmadan devam et</Link>
       </div>
     </div>
   );

@@ -1,3 +1,4 @@
+import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
 import { isAracSihirbaziEnabled } from '@/lib/arac-sihirbazi/flag';
@@ -12,8 +13,11 @@ export const metadata = isAracSihirbaziEnabled
 
 export default async function AracSihirbaziPage() {
   if (!isAracSihirbaziEnabled) notFound();
-  const access = await requireInternalOfficeUser();
-  if (!access.ok) return <p role="alert">{access.message}</p>;
+  // Bürosuz üye ve misafir de kullanır; dosyalar tarayıcıdan çıkmaz.
+  if (!(await headers()).get('x-lexlieu-local')) {
+    const access = await requireInternalOfficeUser();
+    if (!access.ok) return <p role="alert">{access.message}</p>;
+  }
   return (
     <div className="space-y-6">
       <ToolGrid />
