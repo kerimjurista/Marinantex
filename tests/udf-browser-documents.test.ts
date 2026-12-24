@@ -102,15 +102,18 @@ describe("hesaptaki taslağın tarayıcıdaki kopyası", () => {
     keepRecent(store, KEY, linked("b", "t1"));
     keepRecent(store, KEY, item("c"));
     expect(readDocuments(store, KEY).map(({ id }) => id)).toEqual(["c", "b"]);
-    removeSaved(store, KEY, "t1");
-    expect(readDocuments(store, KEY).map(({ id }) => id)).toEqual(["c"]);
+    // Başka sekmenin gönderemediği yazı, bu sekmenin kaydıyla silinmez.
+    removeSaved(store, KEY, "t1", item("eski"));
+    expect(ids(store)).toEqual(["c", "b"]);
+    removeSaved(store, KEY, "t1", item("b"));
+    expect(ids(store)).toEqual(["c"]);
   });
 
   it("taslak hesaptan silinince kopya bağımsız kalır", () => {
     const store = memoryStore();
     keepRecent(store, KEY, linked("a", "t1"));
     unlinkAccount(store, KEY, "t1");
-    removeSaved(store, KEY, "t1");
+    removeSaved(store, KEY, "t1", item("a"));
     expect(readDocuments(store, KEY)).toEqual([item("a")]);
   });
 });

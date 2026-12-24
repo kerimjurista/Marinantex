@@ -8,7 +8,7 @@ import { UdfTrash, useUdfTrash } from '@/components/tools/udf/udf-trash';
 import { LawLibrary } from '@/components/tools/udf/law-library';
 import { PetitionLibrary } from '@/components/tools/udf/petition-library';
 import { useLibrary } from '@/components/tools/udf/use-library';
-import { readDocuments, recentKey, removeDocument, removeSaved, templatesKey, writeDocuments, type BrowserDocument } from '@/lib/udf/browser-documents';
+import { readDocuments, recentKey, removeDocument, templatesKey, writeDocuments, type BrowserDocument } from '@/lib/udf/browser-documents';
 import { moveToBrowserTrash } from '@/lib/udf/browser-trash';
 import { readOldDocuments, removeOldDocument } from '@/lib/udf/old-editor-documents';
 import { LAWS } from '@/lib/udf/laws';
@@ -119,6 +119,11 @@ export function DocumentsHome({ owner, accountOn, accountDraftId, current, busy,
         open: () => onOpen(item, place),
         remove: () => remove(item),
       }));
+    const discard = (item: BrowserDocument) => {
+      const store = window.localStorage;
+      const before = readDocuments(store, recentKey(owner));
+      return moveToBrowserTrash(store, owner, item, 'browser', () => void removeDocument(store, recentKey(owner), item.id), () => void writeDocuments(store, recentKey(owner), before));
+    };
     // Hesaptaki taslağın buradaki kopyası ayrı satır olmaz; hesaba gitmemiş yazı varsa o hâli açılır.
     const copies = new Map(recent.flatMap((item) => (item.account ? [[item.account.id, item] as const] : [])));
     const listed = new Set(drafts?.map(({ id }) => id));
@@ -140,17 +145,17 @@ export function DocumentsHome({ owner, accountOn, accountDraftId, current, busy,
           open: () => (copy ? onOpen(copy, 'browser') : onOpenDraft(draft.id)),
           remove: async () => {
             await deleteDraft(draft.id);
-            removeSaved(window.localStorage, recentKey(owner), draft.id);
-            setRecent(readDocuments(window.localStorage, recentKey(owner)));
             setDrafts((items) => items?.filter((item) => item.id !== draft.id) ?? null);
             onDraftDeleted(draft.id);
+            // Hesaba gitmemiş yazı da çöpten geri alınabilsin; çöpte yer yoksa listede ayrı belge olarak kalır.
+            const unsent = copies.get(draft.id);
+            if (unsent) discard(unsent);
+            setRecent(readDocuments(window.localStorage, recentKey(owner)));
           },
         })),
       ...fromBrowser('browser', recent.filter((item) => item.id !== current?.id && !(item.account && (listed.has(item.account.id) || (current && item.account.id === accountDraftId)))), (item) => {
-        const store = window.localStorage;
-        const before = readDocuments(store, recentKey(owner));
-        if (!moveToBrowserTrash(store, owner, item, 'browser', () => void removeDocument(store, recentKey(owner), item.id), () => void writeDocuments(store, recentKey(owner), before))) throw new Error(NO_ROOM);
-        setRecent(readDocuments(store, recentKey(owner)));
+        if (!discard(item)) throw new Error(NO_ROOM);
+        setRecent(readDocuments(window.localStorage, recentKey(owner)));
       }),
       ...fromBrowser('old', old.filter((item) => item.id !== current?.id), (item) => {
         // Eski kaydın yerine konması zor; önce çöpe yazılır, olmazsa belgeye dokunulmaz.

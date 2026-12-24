@@ -38,10 +38,18 @@ export function readDocuments(store: BrowserStore, key: string): BrowserDocument
 type Identity = Pick<BrowserDocument, 'id' | 'account'>;
 const sameDocument = (a: Identity, b: Identity) => a.id === b.id || (a.account !== undefined && a.account.id === b.account?.id);
 
-/** Hesaba yazılan taslağın buradaki kopyası kalkar. */
-export function removeSaved(store: BrowserStore, key: string, account: string) {
+/** Veritabanı alan sırasını değiştirir; karşılaştırma sıradan etkilenmez. */
+export function sameContent(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
+  const [left, right] = [a, b].map((value) => Object.entries(value).filter(([, item]) => item !== undefined));
+  return left.length === right.length && left.every(([key, value]) => sameContent(value, (b as Record<string, unknown>)[key]));
+}
+
+/** Hesaba yazılan taslağın buradaki kopyası kalkar. Yazılandan farklıysa, örneğin başka sekmenin gönderemediği hâliyse, durur. */
+export function removeSaved(store: BrowserStore, key: string, account: string, saved: Pick<BrowserDocument, 'name' | 'content'>) {
   const items = readDocuments(store, key);
-  const rest = items.filter((item) => item.account?.id !== account);
+  const rest = items.filter((item) => item.account?.id !== account || item.name !== saved.name || !sameContent(item.content, saved.content));
   if (rest.length < items.length) write(store, key, rest);
 }
 

@@ -655,7 +655,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
   }, [draftKey, load, sync]);
 
   handleSyncRef.current = (event) => {
-    if (event.type === 'saved' && event.upToDate) removeSaved(window.localStorage, recents, event.draft.id);
+    if (event.type === 'saved') removeSaved(window.localStorage, recents, event.draft.id, event.snapshot);
     if (event.draft !== sync.current) return;
     const local = readDraft(draftKey);
     if (event.type === 'failed') {

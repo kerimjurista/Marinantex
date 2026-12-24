@@ -1,5 +1,6 @@
 import type { JSONContent } from '@tiptap/react';
 import type { Letterhead } from '@/apps/web/lib/editor/udf';
+import { sameContent } from '@/lib/udf/browser-documents';
 
 export type DraftIdentity = { id: string; revision: number };
 export type DraftSnapshot = { name: string; content: JSONContent };
@@ -44,21 +45,13 @@ export const saveLetterheadToAccount = ({ header, footer, numbering }: Letterhea
 
 export type DraftSyncEvent =
   /** `replaced`: taslak başka yerde de değişmişti; oradaki hâli eski sürümlere ayrıldı. */
-  | { type: 'saved'; draft: DraftIdentity; updatedAt: string; upToDate: boolean; replaced: boolean }
+  | { type: 'saved'; draft: DraftIdentity; snapshot: DraftSnapshot; updatedAt: string; upToDate: boolean; replaced: boolean }
   | { type: 'failed'; draft: DraftIdentity; code: string; message: string };
 
 type OpenDraft = DraftIdentity & { keepPrevious?: boolean; detached?: boolean };
 
 const MAX_CONFLICTS = 3;
 const KNOWN_LIMIT = 4;
-
-/** Veritabanı alan sırasını değiştirir; karşılaştırma sıradan etkilenmez. */
-function sameContent(a: unknown, b: unknown): boolean {
-  if (a === b) return true;
-  if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
-  const [left, right] = [a, b].map((value) => Object.entries(value).filter(([, item]) => item !== undefined));
-  return left.length === right.length && left.every(([key, value]) => sameContent(value, (b as Record<string, unknown>)[key]));
-}
 
 /** Açık taslağı hesaba yazar. Aynı anda tek istek gider; belge değişse de bekleyen kayıt kendi taslağına yazılır. */
 export class AccountDraftSync {
@@ -144,7 +137,7 @@ export class AccountDraftSync {
         for (const same of [draft, this.current, ...this.pending.keys()]) if (same?.id === draft.id) same.revision = Math.max(same.revision, saved.revision);
         draft.keepPrevious = false;
         this.remember(snapshot.content);
-        if (!draft.detached) this.report({ type: 'saved', draft, updatedAt: saved.updatedAt, upToDate: ![...this.pending.keys()].some(({ id }) => id === draft.id), replaced: replaced.delete(draft) });
+        if (!draft.detached) this.report({ type: 'saved', draft, snapshot, updatedAt: saved.updatedAt, upToDate: ![...this.pending.keys()].some(({ id }) => id === draft.id), replaced: replaced.delete(draft) });
       } catch (cause) {
         if (draft.detached) continue;
         let code = cause instanceof AccountStorageError ? cause.code : 'FAILED';
