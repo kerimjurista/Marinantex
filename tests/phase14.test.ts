@@ -34,7 +34,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe('M0 küçük işler', () => {
   it('yalnız çalışma dallarının yayını kapalı', () => {
-    expect(JSON.parse(readFileSync('vercel.json', 'utf8')).git.deploymentEnabled).toEqual({ 'codex/*': false, 'claude/*': false });
+    expect(JSON.parse(readFileSync('vercel.json', 'utf8')).git.deploymentEnabled).toEqual({ 'codex/*': false, 'claude/*': false, 'feat/*': false, 'fix/*': false });
   });
   it('mesaj formunda yalnız müvekkile bağlı ve erişilebilen dosyalar gelir', async () => {
     const calls: string[] = [];
