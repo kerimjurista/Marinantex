@@ -1,11 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocked = vi.hoisted(() => ({ access: vi.fn(), audit: vi.fn(), admin: vi.fn() }));
+const mocked = vi.hoisted(() => ({ access: vi.fn(), audit: vi.fn(), admin: vi.fn(), attachment: vi.fn() }));
 vi.mock('@/lib/office/team-access', () => ({ requireInternalOfficeUser: mocked.access }));
 vi.mock('@/lib/dashboard/audit', () => ({ logDashboardAudit: mocked.audit }));
 vi.mock('@/utils/supabase/admin', () => ({ createAdminClient: mocked.admin }));
+vi.mock('@/utils/supabase/server', () => ({ createClient: async () => ({ auth: { getUser: async () => ({ data: { user: { id: 'avukat' } }, error: null }) }, from: mocked.admin().from }) }));
+vi.mock('@supabase/supabase-js', () => ({ createClient: mocked.admin }));
+vi.mock('@/lib/config/env.server', () => ({ serverEnv: {} }));
+vi.mock('@/lib/hukuk-ai/quota.server', () => ({ dailyQuota: () => 10, reserveLimit: () => 10, usedToday: async () => ({ questions: 0, edits: 0 }) }));
+vi.mock('@/lib/hukuk-ai/documents.server', async (load) => ({ ...(await load<object>()), removeAttachment: mocked.attachment }));
 
+import { GET as GET_ADMIN_INVITES } from '@/app/api/admin/invites/route';
+import { GET as GET_CLIENTS } from '@/app/api/dashboard/clients/route';
+import { DELETE as DELETE_EVENT, GET as GET_TIMELINE } from '@/app/api/dashboard/cases/timeline/route';
+import { DELETE as DELETE_CALENDAR } from '@/app/api/dashboard/calendar/route';
+import { DELETE as DELETE_TASK, GET as GET_TASKS, PATCH as PATCH_TASK } from '@/app/api/dashboard/tasks/route';
 import { DELETE, GET, POST } from '@/app/api/dashboard/trash/route';
+import { POST as NOBLERAI } from '@/app/api/hukuk-ai/workspace/route';
 import { DELETE as DELETE_DRAFT, GET as GET_DRAFTS, PUT as PUT_DRAFT } from '@/app/api/udf/drafts/route';
 import { DELETE as DELETE_LIBRARY, GET as GET_LIBRARY } from '@/app/api/udf/library/route';
 import { DELETE as PURGE_UDF, GET as GET_UDF, POST as RESTORE_UDF } from '@/app/api/udf/trash/route';
@@ -33,6 +44,7 @@ function database(over: Record<string, Row[]> = {}) {
       { id: THEIRS, title: 'Ortağın', lawyer_id: 'ortak', bureau_id: 'buro', tags: TAG, updated_at: ago(1) },
     ],
     clients: [], case_clients: [], case_documents: [], case_updates: [], case_timeline_events: [], case_ledgers: [], office_tasks: [], user_invites: [], udf_drafts: [], udf_library: [],
+    hai_threads: [], hai_turns: [], hai_documents: [], hai_personal_threads: [], hai_personal_turns: [], hai_personal_documents: [], hai_limits: [{ id: 1, daily: 10, rpm: 3 }], hai_usage: [],
     ...over,
   };
   const value = (row: Row, column: string): unknown => {
@@ -49,8 +61,10 @@ function database(over: Record<string, Row[]> = {}) {
       for (const [child, key] of Object.entries(CHILDREN)) tables[child] = tables[child].filter((row) => !ids.includes(row[key]));
       for (const task of tables.office_tasks) if (ids.includes(task.case_id)) task.case_id = null;
     }
+    if (/^hai_.*threads$/.test(table)) for (const child of ['turns', 'documents']) tables[table.replace('threads', child)] = tables[table.replace('threads', child)].filter((row) => !ids.includes(row.thread));
     if (table === 'clients') tables.case_clients = tables.case_clients.filter((row) => !ids.includes(row.client_id));
   };
+  const like = (row: Row, column: string, wanted: string) => String(value(row, column)).startsWith(wanted.replace(/%$/, ''));
   function from(table: string) {
     const tests: Array<(row: Row) => boolean> = [];
     let change: Row | null = null, deleting = false, max = Infinity;
@@ -61,24 +75,42 @@ function database(over: Record<string, Row[]> = {}) {
       if (deleting) drop(table, hits);
       return copy;
     };
+    const one = () => {
+      const result = Promise.resolve({ data: run()[0] ?? null, error: null });
+      return Object.assign(result, { throwOnError: () => result });
+    };
     const where = (test: (row: Row) => boolean) => (tests.push(test), query);
     const query = {
       select: () => query,
-      insert: async (row: Row) => (tables[table].push(row), { error: null }),
+      insert: (row: Row) => {
+        const clash = row.id && tables[table].some((item) => item.id === row.id);
+        if (!clash) tables[table].push({ id: `yeni-${tables[table].length}`, created_at: new Date().toISOString(), ...row });
+        const result = { error: clash ? { code: '23505' } : null };
+        return Object.assign(Promise.resolve(result), { throwOnError: async () => result });
+      },
       update: (next: Row) => ((change = next), query),
       delete: () => ((deleting = true), query),
       eq: (column: string, wanted: unknown) => where((row) => value(row, column) === wanted),
       neq: (column: string, wanted: unknown) => where((row) => value(row, column) !== wanted),
       in: (column: string, wanted: unknown[]) => where((row) => wanted.includes(value(row, column))),
       is: (column: string, wanted: unknown) => where((row) => value(row, column) === wanted),
-      not: (column: string, _: string, wanted: unknown) => where((row) => value(row, column) !== wanted),
+      not: (column: string, operator: string, wanted: unknown) => where((row) => (operator === 'like' ? !like(row, column, wanted as string) : value(row, column) !== wanted)),
+      like: (column: string, wanted: string) => where((row) => like(row, column, wanted)),
+      match: (wanted: Row) => where((row) => Object.entries(wanted).every(([column, item]) => value(row, column) === item)),
+      or: (list: string) => where((row) => list.split(',').some((part) => {
+        const [, column, operator, wanted] = /^(.+)\.(eq|neq|is)\.(.+)$/.exec(part)!;
+        const found = value(row, column);
+        return operator === 'is' ? found === null : (found === wanted) === (operator === 'eq');
+      })),
+      throwOnError: () => query,
+      single: () => one(),
       contains: (column: string, wanted: string[]) => where((row) => wanted.every((item) => (value(row, column) as string[] | null)?.includes(item))),
       lt: (column: string, limit: string) => where((row) => value(row, column) !== null && String(value(row, column)) < limit),
       gt: (column: string, limit: string) => where((row) => value(row, column) !== null && String(value(row, column)) > limit),
       order: () => query,
       returns: () => query,
       limit: (count: number) => ((max = count), query),
-      maybeSingle: async () => ({ data: run()[0] ?? null, error: null }),
+      maybeSingle: () => one(),
       then: (done: (result: object) => unknown) => Promise.resolve({ data: run(), error: null }).then(done),
     };
     return query;
@@ -110,7 +142,7 @@ describe('ortak çöp kutusu listesi', () => {
     expect(await names('cases')).toEqual(['Çöpteki']);
     expect(await names('documents')).toEqual(['belge-10.pdf']);
     as('yardimci', 'assistant');
-    expect((await list('cases')).canManage).toBe(false);
+    expect(await list('cases')).toMatchObject({ canRestore: false, canPurge: false });
     expect(await names('cases')).toEqual(['Çöpteki', 'Ortağın']);
     as('yabanci', 'lawyer', 'baska');
     expect([await names('cases'), await names('documents')]).toEqual([[], []]);
@@ -248,13 +280,19 @@ describe('UDF çöp kutusu', () => {
     expect(tables.udf_drafts.map((item) => item.id)).toEqual([uuid(31)]);
   });
 
-  it('dilekçe çöpe gider, hazır paragraf doğrudan silinir', async () => {
+  it('dilekçe ve hazır paragraf çöpe gider, geri gelir, kalıcı silinir', async () => {
     const { tables } = database({ udf_library: [row(40), row(41, { kind: 'paragraph' })] });
     await DELETE_LIBRARY(url(40));
     await DELETE_LIBRARY(url(41));
-    expect(tables.udf_library.map((item) => item.id)).toEqual([uuid(40)]);
-    expect(await trash()).toEqual(['belge 40']);
+    expect((await (await GET_UDF()).json()).items.map((item: Row) => item.kind).sort()).toEqual(['paragraph', 'template']);
     expect((await (await GET_LIBRARY(new Request('http://x/api?kind=template'))).json()).items).toEqual([]);
+    const paragraphs = async () => (await (await GET_LIBRARY(new Request('http://x/api?kind=paragraph'))).json()).items.length;
+    expect(await paragraphs()).toBe(0);
+    expect((await RESTORE_UDF(url(41, 'paragraph'))).status).toBe(200);
+    expect(await paragraphs()).toBe(1);
+    await DELETE_LIBRARY(url(41));
+    await PURGE_UDF(url(41, 'paragraph'));
+    expect(tables.udf_library.map((item) => item.id)).toEqual([uuid(40)]);
   });
 
   it('günlük temizlik yalnız süresi dolanı siler', async () => {
@@ -263,5 +301,154 @@ describe('UDF çöp kutusu', () => {
     expect(await purgeExpiredUdf(admin)).toBe(true);
     expect(tables.udf_drafts.map((item) => item.id)).toEqual([uuid(31), uuid(32)]);
     expect(tables.udf_library).toEqual([]);
+  });
+});
+
+describe('görev çöp kutusu', () => {
+  const due = '2027-02-01T09:00:00.000Z';
+  const task = (n: number, extra: Row = {}): Row => ({ id: uuid(n), case_id: null, title: `Görev ${n}`, description: null, status: 'open', priority: 'high', assigned_to: 'avukat', created_by: 'avukat', due_at: due, created_at: ago(3), updated_at: ago(3), ...extra });
+  const shown = async () => (await (await GET_TASKS()).json()).items.map((item: Row) => item.title);
+  const drop = (n: number, caseId: string | null = null) => DELETE_TASK(send({ id: uuid(n), caseId }, 'DELETE'));
+  const live = (tables: Record<string, Row[]>) => tables.case_timeline_events.filter((row) => row.event_type === 'reminder' && !row.deleted_at).length;
+
+  it('silinen görev listeden kalkar, düzenlenemez, geri alınınca eskisi gibidir', async () => {
+    const { tables } = database({ office_tasks: [task(50), task(51)] });
+    const before = structuredClone(tables.office_tasks[0]);
+    expect((await drop(50)).status).toBe(200);
+    expect([await shown(), await names('tasks')]).toEqual([['Görev 51'], ['Görev 50']]);
+    expect((await PATCH_TASK(send({ id: uuid(50), done: true }, 'PATCH'))).status).toBe(404);
+    expect((await drop(50)).status).toBe(404);
+    expect((await POST(send({ kind: 'tasks', id: uuid(50), action: 'restore' }))).status).toBe(200);
+    expect(tables.office_tasks[0]).toEqual(before);
+    expect(await names('tasks')).toEqual([]);
+  });
+
+  it('dosya görevinin hatırlatmaları çöpe gidince kalkar, geri alınca gelir, kalıcı silinince yok olur', async () => {
+    const { tables } = database({ office_tasks: [task(50, { case_id: OPEN })], case_timeline_events: [{ id: 'not', case_id: OPEN, event_type: 'user_action', title: 'Yeni görev oluşturuldu', metadata: { taskId: uuid(50) }, deleted_at: null }] });
+    const turn = () => POST(send({ kind: 'tasks', id: uuid(50), action: 'restore' }));
+    await drop(50, OPEN);
+    expect((await list('tasks')).items[0].detail).toBe('Açık');
+    await turn();
+    expect(live(tables)).toBe(4);
+    await drop(50, OPEN);
+    expect(live(tables)).toBe(0);
+    // Görevin hatırlatmaları takvim çöpünde ayrıca görünmez.
+    expect(await names('events')).toEqual([]);
+    expect((await DELETE(send({ kind: 'tasks', id: uuid(50) }, 'DELETE'))).status).toBe(200);
+    expect(tables.office_tasks).toEqual([]);
+    expect(tables.case_timeline_events.map((row) => row.id)).toEqual(['not']);
+  });
+
+  it('kişi yalnız kendi oluşturduğu görevi görür, geri alır ve siler; çöpte olmayan silinmez', async () => {
+    const { tables } = database({ office_tasks: [task(50), task(51, { created_by: 'yardimci', assigned_to: 'yardimci' })] });
+    await drop(50);
+    as('yardimci', 'assistant');
+    expect(await names('tasks')).toEqual([]);
+    expect((await POST(send({ kind: 'tasks', id: uuid(50), action: 'restore' }))).status).toBe(404);
+    expect((await DELETE(send({ kind: 'tasks', id: uuid(50) }, 'DELETE'))).status).toBe(404);
+    expect((await DELETE(send({ kind: 'tasks', id: uuid(51) }, 'DELETE'))).status).toBe(404);
+    expect(tables.office_tasks).toHaveLength(2);
+    // Asistan kendi görevini yönetebilir.
+    await drop(51);
+    expect(await list('tasks')).toMatchObject({ canRestore: true, canPurge: true });
+    expect((await DELETE(send({ kind: 'tasks', id: uuid(51) }, 'DELETE'))).status).toBe(200);
+    expect(tables.office_tasks.map((row) => row.id)).toEqual([uuid(50)]);
+  });
+});
+
+describe('takvim çöp kutusu', () => {
+  const event = (n: number, extra: Row = {}): Row => ({ id: uuid(n), case_id: OPEN, event_type: 'reminder', title: `Kayıt ${n}`, description: null, metadata: { scheduledAt: '2027-02-01T09:00:00.000Z' }, created_by: 'avukat', deleted_at: null, ...extra });
+  const act = (id: number) => POST(send({ kind: 'events', id: uuid(id), action: 'restore' }));
+  const purge = (id: number) => DELETE(send({ kind: 'events', id: uuid(id) }, 'DELETE'));
+
+  it('takvimden ve dosya geçmişinden silinenler çöpe gider, geri gelir, kalıcı silinir', async () => {
+    const { tables } = database({ case_timeline_events: [event(60), event(61, { event_type: 'note' })] });
+    expect((await DELETE_CALENDAR(send({ source: 'timeline_event', itemId: uuid(60), caseId: OPEN }, 'DELETE'))).status).toBe(200);
+    expect((await DELETE_EVENT(send({ caseId: OPEN, eventId: uuid(61) }, 'DELETE'))).status).toBe(200);
+    expect((await names('events')).sort()).toEqual(['Kayıt 60', 'Kayıt 61']);
+    expect((await act(60)).status).toBe(200);
+    expect((await (await GET_TIMELINE(new Request('http://x/api?caseId=' + OPEN))).json()).items.map((item: Row) => item.title)).toEqual(['Kayıt 60']);
+    expect((await purge(60)).status).toBe(404);
+    expect((await purge(61)).status).toBe(200);
+    expect(tables.case_timeline_events.map((row) => row.id)).toEqual([uuid(60)]);
+  });
+
+  it('asistan takvim kaydını geri alır ama kalıcı silemez; başka avukatın kaydına kimse dokunamaz', async () => {
+    const gone = { deleted_at: ago(1) };
+    const { tables } = database({ case_timeline_events: [event(60, gone), event(61, { ...gone, event_type: 'note' }), event(62, { ...gone, case_id: THEIRS })] });
+    expect(await names('events')).toEqual(['Kayıt 60', 'Kayıt 61']);
+    expect([(await act(62)).status, (await purge(62)).status]).toEqual([404, 404]);
+    as('yardimci', 'assistant');
+    expect(await list('events')).toMatchObject({ canRestore: true, canPurge: false });
+    expect(await names('events')).toEqual(['Kayıt 60', 'Kayıt 62']);
+    expect([(await purge(60)).status, (await act(61)).status, (await act(60)).status]).toEqual([403, 404, 200]);
+    as('yabanci', 'lawyer', 'baska');
+    expect(await names('events')).toEqual([]);
+    expect((await act(61)).status).toBe(404);
+    expect(tables.case_timeline_events).toHaveLength(3);
+  });
+
+  it('görevin kendi hatırlatması buradan geri alınamaz', async () => {
+    database({ case_timeline_events: [event(60, { deleted_at: ago(1), metadata: { taskId: uuid(50) } })] });
+    expect(await names('events')).toEqual([]);
+    expect([(await act(60)).status, (await purge(60)).status]).toEqual([404, 404]);
+  });
+});
+
+describe('Noblerai çöp kutusu', () => {
+  const own = { owner: 'avukat', bureau: 'buro' };
+  const talk = (n: number, extra: Row = {}): Row => ({ ...own, id: uuid(n), title: `Sohbet ${n}`, pinned: false, archived: false, updated_at: ago(1), ...extra });
+  const ask = async (action: string, thread?: number) => {
+    const response = await NOBLERAI(new Request('http://x/api', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action, ...(thread && { thread: uuid(thread) }) }) }));
+    return { status: response.status, body: await response.json() };
+  };
+  const both = async () => { const { body } = await ask('list'); return [body.threads, body.trash].map((rows: Row[]) => rows.map((row) => row.title)); };
+  const full = () => database({
+    hai_threads: [talk(70), talk(71), talk(72, { owner: 'ortak' })],
+    hai_turns: [{ ...own, id: 's', thread: uuid(70), question: 'soru', answer: 'yanıt' }],
+    hai_documents: [{ ...own, id: 'ek', thread: uuid(70), name: 'Belge.pdf', content: 'metin' }],
+  });
+
+  it('silinen sohbet çöpe gider, açılamaz, geri alınınca soruları ve ekiyle döner', async () => {
+    const { tables } = full();
+    expect((await ask('delete', 70)).status).toBe(200);
+    expect(await both()).toEqual([['Sohbet 71'], ['Sohbet 70']]);
+    expect([(await ask('open', 70)).status, (await ask('delete', 70)).status]).toEqual([404, 404]);
+    expect(mocked.attachment).not.toHaveBeenCalled();
+    expect((await ask('restore', 70)).status).toBe(200);
+    expect(await both()).toEqual([['Sohbet 70', 'Sohbet 71'], []]);
+    expect((await ask('open', 70)).body).toMatchObject({ turns: [{ question: 'soru' }], docs: [{ id: 'ek' }] });
+    expect(tables.hai_documents).toHaveLength(1);
+  });
+
+  it('kalıcı silme sorularını, yanıtlarını ve eklerini de siler; çöpte olmayana ve başkasınınkine dokunmaz', async () => {
+    const { tables } = full();
+    expect([(await ask('purge', 70)).status, (await ask('purge', 72)).status, (await ask('restore', 72)).status]).toEqual([404, 404, 404]);
+    expect((await ask('delete', 72)).status).toBe(404);
+    expect(tables.hai_documents.some((row) => row.thread === uuid(72) && row.owner === 'ortak')).toBe(false);
+    await ask('delete', 70);
+    expect((await ask('purge', 70)).status).toBe(200);
+    expect(tables.hai_threads.map((row) => row.id)).toEqual([uuid(71), uuid(72)]);
+    expect(tables.hai_turns).toEqual([]);
+    expect(tables.hai_documents.filter((row) => row.thread === uuid(70))).toEqual([]);
+  });
+});
+
+describe('çöpteki müvekkilin daveti', () => {
+  it('iki davet listesinde de görünmez, müvekkil geri alınınca döner', async () => {
+    const invite = (n: number, extra: Row): Row => ({ id: uuid(n), email: `m${n}@example.com`, target_role: 'client', invited_by: 'avukat', invited_client_id: null, accepted_at: null, created_at: ago(1), ...extra });
+    const person = (n: number, extra: Row = {}): Row => ({ id: uuid(n), full_name: `Kişi ${n}`, created_by: 'avukat', profile_id: null, source_invite_id: null, deleted_at: null, ...extra });
+    const { tables } = database({
+      clients: [person(20, { deleted_at: ago(1) }), person(21), person(22, { deleted_at: ago(1), source_invite_id: uuid(82) })],
+      user_invites: [invite(80, { invited_client_id: uuid(20) }), invite(81, { invited_client_id: uuid(21) }), invite(82, {}), invite(83, {})],
+    });
+    const lists = async () => {
+      const page = await (await GET_CLIENTS(new Request('http://x/api'))).json();
+      return [page.invites, page.directory.filter((row: Row) => row.type === 'invite'), (await (await GET_ADMIN_INVITES()).json()).invites].map((rows: Row[]) => rows.map((row) => row.email));
+    };
+    const kept = ['m81@example.com', 'm83@example.com'];
+    expect(await lists()).toEqual([kept, kept, kept]);
+    for (const row of tables.clients) row.deleted_at = null;
+    expect((await lists()).map((rows) => rows.length)).toEqual([4, 4, 4]);
   });
 });

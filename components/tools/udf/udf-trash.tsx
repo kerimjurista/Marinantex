@@ -7,12 +7,14 @@ import { daysLeft, TRASH_DAYS } from '@/lib/dashboard/trash-days';
 import { purgeFromBrowserTrash, readBrowserTrash, restoreFromBrowserTrash, type TrashSource } from '@/lib/udf/browser-trash';
 import { AccountStorageError, request } from './account-drafts';
 
-type AccountTrash = { id: string; name: string; kind: 'draft' | 'template'; deletedAt: string };
-type TrashEntry = { key: string; id: string; name: string; place: string; deletedAt: string; source: { account: 'draft' | 'template' } | { browser: TrashSource } };
+type AccountKind = 'draft' | 'template' | 'paragraph';
+type AccountTrash = { id: string; name: string; kind: AccountKind; deletedAt: string };
+type TrashEntry = { key: string; id: string; name: string; place: string; deletedAt: string; source: { account: AccountKind } | { browser: TrashSource } };
 
 const TRASH = '/api/udf/trash';
 const DATE = new Intl.DateTimeFormat('tr-TR', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Istanbul' });
-const PLACES: Record<TrashSource, string> = { browser: 'Bu tarayıcıda', old: 'Eski editörden', template: 'Dilekçem, bu tarayıcıda' };
+const PLACES: Record<TrashSource, string> = { browser: 'Bu tarayıcıda', old: 'Eski editörden', template: 'Dilekçem, bu tarayıcıda', paragraph: 'Hazır paragraf, bu tarayıcıda' };
+const ACCOUNT_PLACES: Record<AccountKind, string> = { draft: 'Hesabımda', template: 'Dilekçem, hesabımda', paragraph: 'Hazır paragraf, hesabımda' };
 
 /** Editörün çöp kutusu: hesaptan ve bu tarayıcıdan silinen belgeler birlikte. */
 export function useUdfTrash(owner: string, accountOn: boolean) {
@@ -30,7 +32,7 @@ export function useUdfTrash(owner: string, accountOn: boolean) {
     if (accountOn) {
       try {
         account = (await request<{ items: AccountTrash[] }>(TRASH)).items.map((item) => ({
-          key: `account:${item.id}`, id: item.id, name: item.name, place: item.kind === 'draft' ? 'Hesabımda' : 'Dilekçem, hesabımda', deletedAt: item.deletedAt, source: { account: item.kind },
+          key: `account:${item.id}`, id: item.id, name: item.name, place: ACCOUNT_PLACES[item.kind], deletedAt: item.deletedAt, source: { account: item.kind },
         }));
       } catch (cause) {
         if (!(cause instanceof AccountStorageError) || cause.code !== 'STORAGE_OFF') failure = 'Hesabınızdaki çöp kutusuna ulaşılamadı, yalnız bu tarayıcıdan silinenler görünüyor.';
@@ -90,7 +92,7 @@ export function UdfTrash({ trash, onRestored }: { trash: ReturnType<typeof useUd
         )}
       </div>
       <p className="mt-1 text-sm text-[var(--secondary)]">
-        Silinen belgeler {TRASH_DAYS} gün burada kalır. Süre dolunca kalıcı olarak silinir ve geri getirilemez.
+        Silinen belgeler ve hazır paragraflar {TRASH_DAYS} gün burada kalır. Süre dolunca kalıcı olarak silinir ve geri getirilemez.
       </p>
       <p role="status" className={message ? 'mt-3 text-sm font-medium' : 'sr-only'}>{message}</p>
       {problem && <p role="alert" className="mt-3 text-sm">{problem}</p>}
@@ -129,7 +131,7 @@ export function UdfTrash({ trash, onRestored }: { trash: ReturnType<typeof useUd
       </ul>
       {asking && (
         <ConfirmDialog
-          title={asking.length === 1 ? 'Belge kalıcı olarak silinsin mi?' : `${asking.length} belge kalıcı olarak silinsin mi?`}
+          title={asking.length === 1 ? 'Kayıt kalıcı olarak silinsin mi?' : `${asking.length} kayıt kalıcı olarak silinsin mi?`}
           action="Kalıcı sil"
           cancel={() => setAsking(null)}
           confirm={() => {
@@ -139,12 +141,12 @@ export function UdfTrash({ trash, onRestored }: { trash: ReturnType<typeof useUd
               async () => {
                 for (const item of selected) await purge(item);
               },
-              selected.length === 1 ? `“${selected[0].name}” kalıcı olarak silindi.` : `${selected.length} belge kalıcı olarak silindi.`,
+              selected.length === 1 ? `“${selected[0].name}” kalıcı olarak silindi.` : `${selected.length} kayıt kalıcı olarak silindi.`,
             );
           }}
         >
           {asking.length === 1 && <p className="break-words font-medium">{asking[0].name}</p>}
-          <p>Belge eski sürümleriyle birlikte silinir. Bu işlem geri alınamaz.</p>
+          <p>Belgeler eski sürümleriyle birlikte silinir. Bu işlem geri alınamaz.</p>
         </ConfirmDialog>
       )}
     </div>

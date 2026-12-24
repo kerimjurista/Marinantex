@@ -46,6 +46,7 @@ import {
   X,
   Copy,
   RotateCcw,
+  ArrowLeft,
   ThumbsUp,
   ThumbsDown,
   Archive,
@@ -172,7 +173,9 @@ export function Workspace({
   const [thread, setThread] = useState(''),
     [search, setSearch] = useState(''),
     [tag,setTag]=useState(''), [caseCode,setCaseCode]=useState(''),
-    [archive, setArchive] = useState(false);
+    [archive, setArchive] = useState(false),
+    [trash, setTrash] = useState<HistoryState['trash']>([]),
+    [bin, setBin] = useState(false);
   const [branch, setBranch] = useState<Branch>('Otomatik');
   // Sadeleştirilen yanıtın hangi yanıttan üretildiği; "Yeniden oluştur" aynı yanıtı kullanır.
   const [explained, setExplained] = useState<Record<string, string>>({});
@@ -227,7 +230,12 @@ export function Workspace({
     setMode(chosen.mode);
     setHideSuggestions(!chosen.suggestions);
     if (!visitor && chosen.history && (feed.current?.clientWidth || 0) > 965) setPanel('history');
-  }, [owner, visitor]);
+    // Ortak çöp kutusundaki "Noblerai sohbetleri" bağlantısı.
+    if (!visitor && !compact && new URLSearchParams(window.location.search).has('cop')) {
+      setPanel('history');
+      setBin(true);
+    }
+  }, [owner, visitor, compact]);
   useEffect(() => {
     if (!visitor) return;
     function read() {
@@ -416,6 +424,7 @@ export function Workspace({
       setHistoryStatus('ready');
       restoreChoice(data.consent);
       setThreads(data.threads);
+      setTrash(data.trash);
       setAdmin(data.admin);
       setQuota(data.limit === null ? '—' : Math.max(0, data.limit - data.used) + ' / ' + data.limit);
     },
@@ -475,8 +484,8 @@ export function Workspace({
     setAway(false);
     if (window.innerWidth < 1320) setPanel('');
   }
-  async function open(id = '') {
-    if (locked) return;
+  async function open(id = '', force = false) {
+    if (locked && !force) return;
     setLoading(true);
     try {
       const data = id ? await request({ action: 'open', thread: id }) : { turns: [], docs: [] };
@@ -497,7 +506,7 @@ export function Workspace({
   }
   async function change(t: Thread, op: string, confirmed=false) {
     if (locked&&!confirmed) return;
-    if(!confirmed && ['archive','delete'].includes(op)){
+    if(!confirmed && ['archive','delete','purge'].includes(op)){
       setAsking({t,op});
       return;
     }
@@ -511,10 +520,15 @@ export function Workspace({
     if (op === 'archive') changes.archived = !t.archived;
     try {
       await request(
-        op === 'delete' ? { action: 'delete', thread: t.id } : { action: 'update', thread: t.id, changes },
+        op === 'delete' || op === 'restore' || op === 'purge' ? { action: op, thread: t.id } : { action: 'update', thread: t.id, changes },
       );
-      if (op === 'delete' && thread === t.id) await open();
+      // Bekleyen silme uygulanırken ekran hâlâ kilitlidir; silinen sohbet yine de kapanmalı.
+      if (op === 'delete' && thread === t.id) {
+        await open('', true);
+        setPanel('history');
+      }
       await refresh();
+      if (op === 'restore') setNote(`“${t.title}” geri alındı.`);
     } catch (e) {
       error(e);
     }
@@ -842,7 +856,7 @@ export function Workspace({
     <h2 className="text-xl font-semibold">Gizlilik ve veri</h2>
     <h3 className="font-semibold">Saklama</h3>
     <ul className="list-disc pl-5">
-      <li>{visitor?'Misafir sohbeti sayfadan ayrıldığınızda temizlenir. Deneme sayacı ayrıca tutulur.':'Sorular, yanıtlar ve çıkarılan belge metinleri hesabınıza kaydedilir. Geçmişten silebilirsiniz.'}{!visitor && <> Saklama süreleri için <a className="underline" href="/bilgi#kvkk" target="_blank" rel="noreferrer">kişisel veriler sayfasına</a> bakın.</>}</li>
+      <li>{visitor?'Misafir sohbeti sayfadan ayrıldığınızda temizlenir. Deneme sayacı ayrıca tutulur.':'Sorular, yanıtlar ve çıkarılan belge metinleri hesabınıza kaydedilir. Geçmişten çöp kutusuna taşıyabilir, oradan kalıcı olarak silebilirsiniz.'}{!visitor && <> Saklama süreleri için <a className="underline" href="/bilgi#kvkk" target="_blank" rel="noreferrer">kişisel veriler sayfasına</a> bakın.</>}</li>
       <li>{visitor?'Yedek tercihleri bu tarayıcıda saklanır.':'Yedek tercihi hesabınızda saklanır.'}</li>
     </ul>
     <h3 className="font-semibold">Dış hizmette inceleme</h3>
@@ -982,11 +996,11 @@ export function Workspace({
         }}>
         <p>Seçili PDF’nin sohbet kopyası ve çıkarılan metni kalıcı olarak silinsin mi? Mesajlar ve ayrıca kaydettiğiniz belgeler korunur.</p>
       </ConfirmDialog>}
-      {asking && <ConfirmDialog title={asking.op==='delete'?'Sohbeti sil':asking.t.archived?'Arşivden çıkar':'Sohbeti arşivle'}
-        action={asking.op==='delete'?'Sil':asking.t.archived?'Arşivden çıkar':'Arşivle'} destructive={asking.op==='delete'}
+      {asking && <ConfirmDialog title={asking.op==='delete'?'Sohbet çöp kutusuna taşınsın mı?':asking.op==='purge'?'Sohbet kalıcı olarak silinsin mi?':asking.t.archived?'Arşivden çıkar':'Sohbeti arşivle'}
+        action={asking.op==='delete'?'Çöp kutusuna taşı':asking.op==='purge'?'Kalıcı sil':asking.t.archived?'Arşivden çıkar':'Arşivle'} destructive={asking.op!=='archive'}
         cancel={()=>setAsking(null)} confirm={()=>{setPendingChange(asking);setAsking(null)}}>
         <p className="break-words font-medium">{asking.t.title}</p>
-        <p>{asking.op==='delete'?'Sohbet ve ekleri kalıcı olarak silinsin mi?':asking.t.archived?'Arşivden çıkarılsın mı?':'Sohbet arşivlensin mi?'}</p>
+        <p>{asking.op==='delete'?'Siz kalıcı silene kadar çöp kutusunda kalır, istediğiniz zaman geri alabilirsiniz.':asking.op==='purge'?'Sorular, yanıtlar ve ekler silinir. Ayrıca kaydettiğiniz belgeler kalır. Bu işlem geri alınamaz.':asking.t.archived?'Arşivden çıkarılsın mı?':'Sohbet arşivlensin mi?'}</p>
       </ConfirmDialog>}
       {pendingChange && <div role="status" className="flex justify-between p-3">İşlem 6 saniye sonra uygulanacak.<button type="button" onClick={()=>setPendingChange(null)}>Geri al</button></div>}
       <header className="hai-bar">
@@ -1049,7 +1063,7 @@ export function Workspace({
               <Plus />
               Yeni sohbet
             </button>
-            <label className="hai-row">
+            {!bin && <><label className="hai-row">
               <Search />
               <input
                 type="search"
@@ -1074,7 +1088,32 @@ export function Workspace({
             <button onClick={() => setArchive(!archive)}>
               <Archive />
               {archive ? 'Tüm sohbetlere dön' : 'Arşiv'}
+            </button></>}
+            <button onClick={() => setBin(!bin)}>
+              {bin ? <ArrowLeft /> : <Trash2 />}
+              {bin ? 'Sohbetlere dön' : 'Çöp Kutusu' + (trash.length ? ` (${trash.length})` : '')}
             </button>
+            {bin && historyStatus === 'ready' && (
+              <>
+                <p>{trash.length ? 'Sohbetler siz kalıcı silene kadar burada kalır.' : 'Çöp kutusu boş.'}</p>
+                {trash.map((t) => (
+                  <div key={t.id} className="hai-thread">
+                    <p className="break-words font-medium">
+                      {t.title}
+                      <small className="block font-normal">{new Date(t.deletedAt).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul',dateStyle:'short',timeStyle:'short'})} tarihinde silindi</small>
+                    </p>
+                    <div className="flex flex-wrap gap-1">
+                      <button disabled={locked} onClick={() => change(t, 'restore')}>
+                        <RotateCcw />Geri al<span className="sr-only">: {t.title}</span>
+                      </button>
+                      <button disabled={locked} onClick={() => change(t, 'purge')}>
+                        <Trash2 />Kalıcı sil<span className="sr-only">: {t.title}</span>
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </>
+            )}
             {historyStatus === 'loading' && (
               <div className="hai-wait" role="status">
                 Sohbetler yükleniyor…
@@ -1094,7 +1133,7 @@ export function Workspace({
                 Geçmişi yeniden yükle
               </button>
             )}
-            {historyStatus === 'ready' && !buckets.some((b) => b.length) && (
+            {!bin && historyStatus === 'ready' && !buckets.some((b) => b.length) && (
               <p>
                 {search
                   ? 'Eşleşen başlık yok.'
@@ -1103,7 +1142,7 @@ export function Workspace({
                     : 'İlk yanıtınızdan sonra sohbetiniz burada görünecek.'}
               </p>
             )}
-            {groups.map((label, i) => {
+            {!bin && groups.map((label, i) => {
               const items = buckets[i];
               return items.length ? (
                 <div key={label}>

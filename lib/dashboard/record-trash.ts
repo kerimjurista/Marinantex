@@ -1,11 +1,13 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { InternalOfficeRole } from '@/lib/office/team-access';
+import { trashedEvents } from './calendar-trash';
 import { resolveAccessibleClientIds, resolveInternalUserBureauScope } from './client-access';
 import { purgeDocument, TRASH_COLUMNS, type TrashRow } from './document-trash';
+import { trashedTasks } from './task-trash';
 import { daysLeft, trashCutoff } from './trash-days';
 
 export const CASE_TRASH_TAG = '__lex_trash__';
-export const TRASH_KINDS = ['documents', 'cases', 'clients'] as const;
+export const TRASH_KINDS = ['documents', 'cases', 'clients', 'tasks', 'events'] as const;
 export type TrashKind = (typeof TRASH_KINDS)[number];
 
 export type TrashItem = {
@@ -13,7 +15,7 @@ export type TrashItem = {
   name: string;
   detail: string;
   deletedAt: string;
-  /** Yalnız belgelerde vardır; dosya ve müvekkil süreyle silinmez. */
+  /** Yalnız belgelerde vardır; ötekiler süreyle silinmez. */
   daysLeft?: number;
   purging?: boolean;
   /** Belgenin dosyası. */
@@ -33,8 +35,10 @@ async function lawyers(admin: SupabaseClient, { userId, role }: Actor): Promise<
 
 export async function listTrash(admin: SupabaseClient, actor: Actor, kind: TrashKind): Promise<TrashItem[]> {
   if (kind === 'clients') return trashedClients(admin, actor);
+  if (kind === 'tasks') return (await trashedTasks(admin, actor.userId)).map(({ title, ...task }) => ({ ...task, name: title }));
   const owners = await lawyers(admin, actor);
   if (!owners.length) return [];
+  if (kind === 'events') return trashedEvents(admin, owners, actor.role);
 
   if (kind === 'cases') {
     const { data, error } = await admin.from('cases')
@@ -84,6 +88,20 @@ async function trashedClients(admin: SupabaseClient, { userId }: Actor): Promise
     detail: [row.email, row.file_no].filter(Boolean).join(' · '),
     deletedAt: row.deleted_at,
   }));
+}
+
+/** Müvekkili çöp kutusunda olan davetleri ayıklar. Müvekkil geri alınınca davet yeniden görünür. */
+export async function withoutTrashedClients<T extends { id: string; invited_client_id?: string | null }>(admin: SupabaseClient, invites: T[]): Promise<T[]> {
+  if (!invites.length) return invites;
+  const linked = [...new Set(invites.flatMap((invite) => invite.invited_client_id ?? []))];
+  const loose = invites.filter((invite) => !invite.invited_client_id).map((invite) => invite.id);
+  const trashed = (column: string, ids: string[]) =>
+    ids.length ? admin.from('clients').select('id, source_invite_id').in(column, ids).not('deleted_at', 'is', null) : { data: [], error: null };
+  const results = await Promise.all([trashed('id', linked), trashed('source_invite_id', loose)]);
+  if (results.some(({ error }) => error)) throw new Error('Davet listesi alınamadı.');
+  const hidden = new Set(results.flatMap(({ data }) => (data ?? []).flatMap((row) => [row.id, row.source_invite_id])));
+  // Boş alanlar birbirine eşit sayılmasın: bağlantısı olmayan davet yalnız kendi kimliğiyle aranır.
+  return invites.filter((invite) => !hidden.has(invite.id) && !(invite.invited_client_id && hidden.has(invite.invited_client_id)));
 }
 
 async function ownsClient(admin: SupabaseClient, userId: string, clientId: string, trashed: boolean) {

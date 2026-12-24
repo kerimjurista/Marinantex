@@ -63,8 +63,8 @@ export default function Info() {
           tutulur. Seçiminizi Noblerai’de “Veri tercihleri” üzerinden değiştirebilirsiniz. Üyelerin sohbetleri
           ve ek metinleri hesaplarına kaydedilir. Yeni PDF’lerden çıkarılan metin ve “Belgeye kaydet”
           ile oluşturulan yanıt kopyaları Appwrite’ta (Frankfurt, Almanya) saklanır. Orijinal PDF
-          yalnızca o dosya için seçerseniz maskelenmeden aynı alana kaydedilir. Sohbet silindiğinde
-          bağlı PDF de silinir. Ayrı kaydettiğiniz yanıt kopyaları korunur. Misafirlerin soruları ve yanıtları Lexlieu’da kalıcı olarak
+          yalnızca o dosya için seçerseniz maskelenmeden aynı alana kaydedilir. Silinen sohbet önce çöp kutusuna
+          gider ve siz kalıcı silene kadar orada saklanır. Kalıcı silindiğinde bağlı PDF de silinir. Ayrı kaydettiğiniz yanıt kopyaları korunur. Misafirlerin soruları ve yanıtları Lexlieu’da kalıcı olarak
           saklanmaz. Üyelikten sonra açık sohbetinizi kaydetmeyi seçebilirsiniz. Üç deneme hakkı tarayıcı profiline bağlıdır.
           Aynı tarayıcı profilini kullananlar bu hakkı paylaşır. Deneme sayacı için bir yıl geçerli,
           rastgele kimlik taşıyan imzalı bir çerez kullanılır. Kullanılan hak sayısı sekmeler arasında
@@ -75,7 +75,7 @@ export default function Info() {
           verdiğinizde ana hizmet yanıt veremezse yalnızca son anonim metin sorusu etkinleştirilmiş Cloudflare Workers AI hizmetine gönderilebilir. Yedeğe belge ve sohbet geçmişi
           gönderilmez. Ücretsiz hizmette içerik ürün geliştirmede kullanılabilir ve insanlar tarafından
           incelenebilir. Kişisel, gizli veya müvekkile ait bilgi girmeyin. Yeni sohbet açmak üyelerin önceki
-          kayıtlarını silmez. Sohbeti geçmiş menüsünden silebilir, diğer kayıtlar için aşağıdaki başvuru bölümüne bakabilirsiniz.
+          kayıtlarını silmez. Sohbeti geçmiş menüsünden çöp kutusuna taşıyıp oradan kalıcı silebilir, diğer kayıtlar için aşağıdaki başvuru bölümüne bakabilirsiniz.
           <a href="https://ai.google.dev/gemini-api/terms" className="underline">
             {' '}
             Google Gemini koşulları

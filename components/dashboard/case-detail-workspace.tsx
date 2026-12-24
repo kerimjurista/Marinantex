@@ -6,6 +6,7 @@ import { DocumentToolLink } from '@/lib/arac-sihirbazi/ui/document-tool-link';
 import { BulkUploadDialog } from '@/components/tools/udf/bulk-upload-dialog';
 import { UyapImportDialog } from '@/components/tools/udf/uyap-import-dialog';
 import { DocumentTrash, useDocumentTrash } from './document-trash';
+import { TrashLink } from './move-to-trash';
 import {OfficeFile,NewCaseDocument,type OfficeFields} from './office-file';
 import {OfficeCaseActions} from './office-case-actions';
 import { displayPortalText } from '@/lib/portal/display-text';
@@ -420,7 +421,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
         setTimelineAction(payload.error ?? 'Etkinlik silinemedi.');
         return;
       }
-      setTimelineAction('Etkinlik silindi.');
+      setTimelineAction('Etkinlik çöp kutusuna taşındı.');
       await refetchTimeline();
     } catch {
       setTimelineAction('Etkinlik silinirken ağ hatası oluştu.');
@@ -715,11 +716,14 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
 
           <Card>
             <CardHeader>
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <CardTitle>Zaman Çizelgesi</CardTitle>
-                <Button type="button" size="sm" variant="outline" onClick={() => refetchTimeline()}>
-                  Yenile
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                  <TrashLink tab="takvim" className="h-9 px-3" />
+                  <Button type="button" size="sm" variant="outline" onClick={() => refetchTimeline()}>
+                    Yenile
+                  </Button>
+                </div>
               </div>
             </CardHeader>
             <CardContent>

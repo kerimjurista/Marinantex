@@ -79,7 +79,7 @@ describe('yıl özeti', () => {
   const db = (results: Record<string, unknown>) => ({
     from: (table: string) => {
       const chain: Record<string, unknown> = {};
-      for (const name of ['select', 'eq', 'gte', 'lt']) chain[name] = () => chain;
+      for (const name of ['select', 'eq', 'not', 'gte', 'lt']) chain[name] = () => chain;
       chain.then = (resolve: (value: unknown) => unknown) => Promise.resolve(results[table]).then(resolve);
       return chain;
     },

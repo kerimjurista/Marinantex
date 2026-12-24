@@ -1,3 +1,4 @@
+import { TRASHED_TASK } from '@/lib/dashboard/task-trash';
 import { z } from 'zod';
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
 import { publishOfficeNotification } from '@/lib/office/notifications';
@@ -38,6 +39,7 @@ export async function GET() {
     .from('office_tasks')
     .select('id, thread_id, title, status, priority, assigned_to, due_at, created_at')
     .in('thread_id', threadIds)
+    .not('title', 'like', TRASHED_TASK)
     .order('created_at', { ascending: false })
     .limit(30);
 

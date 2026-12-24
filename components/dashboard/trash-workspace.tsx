@@ -14,7 +14,7 @@ import { TRASH_DAYS } from '@/lib/dashboard/trash-days';
 import type { TrashItem, TrashKind } from '@/lib/dashboard/record-trash';
 import { formatDateTR } from '@/lib/date';
 
-type Trash = { canManage: boolean; items: TrashItem[] };
+type Trash = { canRestore: boolean; canPurge: boolean; items: TrashItem[] };
 const NETWORK = 'Bağlantı kurulamadı. İnternetinizi kontrol edip yeniden deneyin.';
 /** Bir istekte silinebilecek en çok belge (sunucudaki sınırla aynı). */
 const BATCH = 50;
@@ -28,6 +28,8 @@ const TABS: Record<string, { kind: TrashKind; label: string; one: string; note: 
   },
   dosyalar: { kind: 'cases', label: 'Dosyalar', one: 'Dosya', note: 'Silinen dosyalar siz kalıcı silene kadar burada kalır.' },
   muvekkiller: { kind: 'clients', label: 'Müvekkiller', one: 'Müvekkil', note: 'Silinen müvekkiller siz kalıcı silene kadar burada kalır.' },
+  gorevler: { kind: 'tasks', label: 'Görevler', one: 'Görev', note: 'Sildiğiniz görevler siz kalıcı silene kadar burada kalır.' },
+  takvim: { kind: 'events', label: 'Takvim', one: 'Takvim kaydı', note: 'Silinen takvim ve dosya geçmişi kayıtları kalıcı silinene kadar burada kalır.' },
 };
 
 async function call(url: string, method = 'GET', body?: object) {
@@ -38,15 +40,15 @@ async function call(url: string, method = 'GET', body?: object) {
   }).catch(() => {
     throw new Error(NETWORK);
   });
-  const payload = (await response.json().catch(() => ({}))) as Partial<Trash> & { error?: string };
+  const payload = (await response.json().catch(() => ({}))) as Partial<Trash> & { error?: string; warning?: string };
   if (!response.ok) throw new Error(payload.error ?? (response.status === 409 ? 'Kayıt bu sırada değişti. Yeniden deneyin.' : 'İşlem tamamlanamadı.'));
   return payload;
 }
 
-async function restore(kind: TrashKind, item: TrashItem) {
+async function restore(kind: TrashKind, item: TrashItem): Promise<string | void> {
   if (kind === 'documents') await call('/api/dashboard/cases/documents/trash', 'POST', { caseId: item.caseId, documentId: item.id });
   else if (kind === 'cases') await call('/api/dashboard/cases/detail', 'PATCH', { caseId: item.id, updatedAt: item.updatedAt, action: 'restore' });
-  else await call('/api/dashboard/trash', 'POST', { kind, id: item.id, action: 'restore' });
+  else return (await call('/api/dashboard/trash', 'POST', { kind, id: item.id, action: 'restore' })).warning;
 }
 
 async function purge(kind: TrashKind, items: TrashItem[]) {
@@ -73,7 +75,7 @@ export function TrashWorkspace() {
     refetchOnMount: 'always',
     queryFn: async () => {
       const payload = await call(`/api/dashboard/trash?kind=${kind}`);
-      return { canManage: payload.canManage === true, items: payload.items ?? [] };
+      return { canRestore: payload.canRestore === true, canPurge: payload.canPurge === true, items: payload.items ?? [] };
     },
   });
   const [asking, setAsking] = useState<TrashItem[] | null>(null);
@@ -81,18 +83,18 @@ export function TrashWorkspace() {
   const [message, setMessage] = useState('');
   const title = useRef<HTMLDivElement>(null);
   const items = data?.items ?? [];
-  const canManage = data?.canManage === true;
+  const canPurge = data?.canPurge === true;
+  const canRestore = data?.canRestore === true;
 
-  async function run(work: () => Promise<void>, done: string) {
+  async function run(work: () => Promise<string | void>, done: string) {
     setBusy(true);
     setMessage('');
     try {
-      await work();
-      setMessage(done);
+      setMessage((await work()) || done);
     } catch (problem) {
       setMessage(problem instanceof Error ? problem.message : NETWORK);
     } finally {
-      // Dosya, müvekkil ve belge listeleri de değişti.
+      // Kaydın döndüğü veya çıktığı listeler de değişti.
       await queries.invalidateQueries({ queryKey: ['dashboard'] });
       setBusy(false);
       // İşlem yapılan satır kalktı; klavye odağı kaybolmasın.
@@ -107,7 +109,7 @@ export function TrashWorkspace() {
           <div ref={title} tabIndex={-1} className="outline-none">
             <CardTitle>Çöp Kutusu</CardTitle>
           </div>
-          {canManage && kind === 'documents' && items.length > 1 && (
+          {canPurge && kind === 'documents' && items.length > 1 && (
             <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setAsking(items)}>
               Tümünü kalıcı sil
             </Button>
@@ -132,11 +134,14 @@ export function TrashWorkspace() {
           <Link href={'/tools/udf?cop' as Route} className="inline-flex h-10 items-center rounded-lg border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50">
             UDF belgeleri
           </Link>
+          <Link href={'/tools/hukuk-ai?cop' as Route} className="inline-flex h-10 items-center rounded-lg border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50">
+            Noblerai sohbetleri
+          </Link>
         </nav>
       </CardHeader>
       <CardContent aria-busy={busy || isLoading}>
         <p className="mb-3 text-sm text-slate-600">{note}</p>
-        {data && !canManage && <p className="mb-3 text-sm text-slate-600">Geri alma ve kalıcı silme avukat hesabıyla yapılır.</p>}
+        {data && !canPurge && <p className="mb-3 text-sm text-slate-600">{canRestore ? 'Kalıcı silme' : 'Geri alma ve kalıcı silme'} avukat hesabıyla yapılır.</p>}
         <p role="status" className={message ? 'mb-3 text-sm font-medium text-slate-900' : 'sr-only'}>{message}</p>
         {isLoading ? (
           <Skeleton className="h-14 w-full" />
@@ -159,7 +164,7 @@ export function TrashWorkspace() {
                     {item.daysLeft !== undefined && ` · ${item.purging ? 'Silme yarım kaldı, yeniden denenecek' : `${item.daysLeft} gün kaldı`}`}
                   </p>
                 </div>
-                {canManage && (
+                {canRestore && (
                   <div className="flex flex-wrap gap-2">
                     {!item.purging && (
                       <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void run(() => restore(kind, item), `“${item.name}” geri alındı.`)}>
@@ -167,10 +172,12 @@ export function TrashWorkspace() {
                         Geri al<span className="sr-only">: {item.name}</span>
                       </Button>
                     )}
-                    <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setAsking([item])}>
-                      <Trash2 size={14} aria-hidden className="mr-1.5" />
-                      Kalıcı sil<span className="sr-only">: {item.name}</span>
-                    </Button>
+                    {canPurge && (
+                      <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setAsking([item])}>
+                        <Trash2 size={14} aria-hidden className="mr-1.5" />
+                        Kalıcı sil<span className="sr-only">: {item.name}</span>
+                      </Button>
+                    )}
                   </div>
                 )}
               </li>
@@ -192,6 +199,7 @@ export function TrashWorkspace() {
           {asking.length === 1 && <p className="break-words font-medium">{asking[0].name}</p>}
           {kind === 'cases' && <p>Dosyanın belgeleri, görevleri, notları, duruşmaları ve zaman çizelgesi de silinir. Müvekkil kaydı, gönderilmiş mesajlar ve Noblerai sohbetleri kalır.</p>}
           {kind === 'clients' && <p>İletişim bilgileri, davetleri ve dosyalarla bağlantısı da silinir. Dosyalar, gönderilmiş mesajlar, dosya kartına yazılmış müvekkil adı ve müvekkilin portal hesabı kalır.</p>}
+          {kind === 'tasks' && <p>Takvim hatırlatmaları da silinir. Görev bir dosyaya bağlıysa dosyanın geçmişindeki “görev oluşturuldu” notu kalır.</p>}
           <p>Bu işlem geri alınamaz.</p>
         </ConfirmDialog>
       )}

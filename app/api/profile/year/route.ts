@@ -1,3 +1,4 @@
+import { TRASHED_TASK } from '@/lib/dashboard/task-trash';
 import { profileOwner, reply } from '@/lib/personalization/access.server';
 import { summaryYear, yearRange, type YearSummary } from '@/lib/personalization/year';
 
@@ -15,7 +16,7 @@ export async function GET() {
       owner.db.from(table).select('*', { count: 'exact', head: true }).eq(person, owner.id).gte('created_at', from).lt('created_at', to);
     const results = await Promise.all([
       count('cases', 'lawyer_id'),
-      count('office_tasks', 'assigned_to').eq('status', 'done'),
+      count('office_tasks', 'assigned_to').eq('status', 'done').not('title', 'like', TRASHED_TASK),
       count('udf_drafts', 'owner'),
     ]);
     const labels = ['açılan dosya', 'tamamlanan görev', 'hazırlanan UDF taslağı'];

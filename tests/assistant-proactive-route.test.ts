@@ -9,7 +9,7 @@ vi.mock('@/utils/supabase/admin', () => ({
       const chain: Record<string, unknown> = {
         then: (done: (value: unknown) => void) => done({ data: table === 'cases' ? [{ id: 'dosya-1' }] : [], error: null }),
       };
-      for (const name of ['select', 'eq', 'or', 'gte', 'lte', 'in', 'order', 'limit'])
+      for (const name of ['select', 'eq', 'or', 'not', 'gte', 'lte', 'in', 'order', 'limit'])
         chain[name] = (...args: unknown[]) => (calls.push([table, name, args]), chain);
       return chain;
     },

@@ -1,3 +1,4 @@
+import { markedTitle, TRASHED_TASK } from '@/lib/dashboard/task-trash';
 import { canAccessCase } from '@/lib/dashboard/access';
 import { syncTaskReminderTimelineEvents } from '@/lib/dashboard/calendar-sync';
 import { z } from 'zod';
@@ -58,6 +59,7 @@ export async function GET() {
     const query = admin
       .from('office_tasks')
       .select(extendedSelect)
+      .not('title', 'like', TRASHED_TASK)
       .order('created_at', { ascending: false })
       .limit(300);
     if (options.caseIds && options.caseIds.length > 0) {
@@ -78,6 +80,7 @@ export async function GET() {
     const query = admin
       .from('office_tasks')
       .select(legacySelect)
+      .not('title', 'like', TRASHED_TASK)
       .order('created_at', { ascending: false })
       .limit(300);
     if (options.caseIds && options.caseIds.length > 0) {
@@ -245,6 +248,7 @@ export async function PATCH(request: Request) {
     .eq('assigned_to', access.userId)
     .eq('created_by', access.userId)
     .is('case_id', null)
+    .not('title', 'like', TRASHED_TASK)
     .select('id')
     .maybeSingle();
   if (error || !data)
@@ -252,6 +256,7 @@ export async function PATCH(request: Request) {
   return Response.json({ id: data.id });
 }
 
+/** Görevi çöp kutusuna taşır. */
 export async function DELETE(request: Request) {
   const access = await requireInternalOfficeUser();
   if (!access.ok) return Response.json({ error: access.message }, { status: access.status });
@@ -262,19 +267,20 @@ export async function DELETE(request: Request) {
   const admin = createAdminClient();
   if (caseId && !(await canAccessCase(admin, { caseId, userId: access.userId, role: access.role })))
     return Response.json({ error: 'Dosyaya erişilemiyor.' }, { status: 403 });
-  const deletion = admin.from('office_tasks').delete().eq('id', id).eq('created_by', access.userId);
-  const scoped = caseId ? deletion.eq('case_id', caseId) :
-    deletion.is('case_id', null).eq('assigned_to', access.userId);
-  const {data, error} = await scoped.select('id,title,priority,assigned_to,task_type,deadline_type,risk_level,confidentiality_level').maybeSingle();
+  const own = admin.from('office_tasks').select('id,title,priority,assigned_to').eq('id', id).eq('created_by', access.userId).not('title', 'like', TRASHED_TASK);
+  const {data, error} = await (caseId ? own.eq('case_id', caseId) : own.is('case_id', null).eq('assigned_to', access.userId)).maybeSingle();
   if (error || !data) return Response.json({error:'Yalnız oluşturduğunuz görevleri silebilirsiniz.'}, {status:error?500:404});
+  // Başlık bu sırada değiştiyse yeni hâlinin üstüne yazılmaz.
+  const moved = await admin.from('office_tasks').update({ title: markedTitle(data.title) }).eq('id', id).eq('created_by', access.userId).eq('title', data.title).select('id').maybeSingle();
+  if (moved.error || !moved.data) return Response.json({error:'Görev çöp kutusuna taşınamadı. Yeniden deneyin.'}, {status:moved.error?500:409});
   if (caseId) {
     try {
       await syncTaskReminderTimelineEvents(admin, {
         taskId: id, caseId, taskTitle:data.title, taskDescription:null, dueAt:null,
-        taskType:data.task_type,deadlineType:data.deadline_type,riskLevel:data.risk_level,confidentiality:data.confidentiality_level,priority:data.priority, assignedTo:data.assigned_to, createdBy:access.userId,
+        taskType:null,deadlineType:null,riskLevel:null,confidentiality:null,priority:data.priority, assignedTo:data.assigned_to, createdBy:access.userId,
       });
     } catch {
-      return Response.json({id, warning:'Görev silindi. Takvim hatırlatmalarını kontrol edin.'});
+      return Response.json({id, warning:'Görev çöp kutusuna taşındı. Takvim hatırlatmalarını kontrol edin.'});
     }
   }
   return Response.json({id});

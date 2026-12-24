@@ -1,4 +1,5 @@
-﻿import { requireInternalOfficeUser } from '@/lib/office/team-access';
+﻿import { TRASHED_TASK } from '@/lib/dashboard/task-trash';
+import { requireInternalOfficeUser } from '@/lib/office/team-access';
 
 export async function GET() {
   const access = await requireInternalOfficeUser();
@@ -12,10 +13,11 @@ export async function GET() {
   const endOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).toISOString();
 
   const [pendingTasksResult, dueTodayTasksResult, documentsTodayResult, membershipsResult] = await Promise.all([
-    supabase.from('office_tasks').select('id', { count: 'exact', head: true }).in('status', ['open', 'in_progress']),
+    supabase.from('office_tasks').select('id', { count: 'exact', head: true }).not('title', 'like', TRASHED_TASK).in('status', ['open', 'in_progress']),
     supabase
       .from('office_tasks')
       .select('id', { count: 'exact', head: true })
+      .not('title', 'like', TRASHED_TASK)
       .in('status', ['open', 'in_progress'])
       .gte('due_at', startOfDay)
       .lt('due_at', endOfDay),

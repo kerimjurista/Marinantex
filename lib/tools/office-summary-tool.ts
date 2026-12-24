@@ -1,3 +1,4 @@
+import { TRASHED_TASK } from '@/lib/dashboard/task-trash';
 import { listTasksForUser } from '@/lib/assistant/repository';
 import { createAdminClient } from '@/utils/supabase/admin';
 import type { AssistantTool, ToolExecutionInput } from '@/lib/tools/types';
@@ -25,6 +26,7 @@ async function loadCalendarItems(userId: string) {
       .from('office_tasks')
       .select('id,title,due_at,priority,status')
       .eq('assigned_to', userId)
+      .not('title', 'like', TRASHED_TASK)
       .gte('due_at', dayStart.toISOString())
       .lt('due_at', dayEnd.toISOString())
       .order('due_at', { ascending: true })

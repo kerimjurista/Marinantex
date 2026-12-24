@@ -1,5 +1,6 @@
 import { it, expect, vi, beforeEach } from 'vitest';
 import { POST, PATCH, DELETE } from '../app/api/dashboard/tasks/route';
+import { TRASHED_TASK } from '../lib/dashboard/task-trash';
 const { auth, db } = vi.hoisted(() => ({ auth: vi.fn(), db: vi.fn() }));
 vi.mock('@/lib/office/team-access', () => ({ requireInternalOfficeUser: auth }));
 vi.mock('@/utils/supabase/admin', () => ({ createAdminClient: db }));
@@ -38,6 +39,7 @@ it('constrains changes to personal self-assigned tasks', async () => {
     update: vi.fn().mockReturnThis(),
     eq: vi.fn().mockReturnThis(),
     is: vi.fn().mockReturnThis(),
+    not: vi.fn().mockReturnThis(),
     select: vi.fn().mockReturnThis(),
     maybeSingle: () => ({ data: null }),
   };
@@ -60,6 +62,7 @@ it.each(['assistant', 'lawyer'])('limits %s task queries even without matching c
     limit: vi.fn().mockReturnThis(),
     is: vi.fn().mockReturnThis(),
     or: vi.fn().mockReturnThis(),
+    not: vi.fn().mockReturnThis(),
     data: [],
   };
   db.mockReturnValue({ from: (name: string) => (name === 'cases' ? cases : tasks) });
@@ -69,22 +72,28 @@ it.each(['assistant', 'lawyer'])('limits %s task queries even without matching c
     expect(cases.eq).toHaveBeenCalledWith('bureau_id', 'office');
     expect(tasks.is).toHaveBeenCalledWith('case_id', null);
   } else expect(cases.eq).toHaveBeenCalledWith('lawyer_id', id);
+  expect(tasks.not).toHaveBeenCalledWith('title', 'like', TRASHED_TASK);
   expect(tasks.or).toHaveBeenCalledWith('assigned_to.eq.' + id + ',created_by.eq.' + id);
 });
 
 it('scopes deletion to the authenticated creator and rejects forged owners',async()=>{
   const q = {
-    delete: vi.fn().mockReturnThis(),
+    delete: vi.fn(),
+    update: vi.fn().mockReturnThis(),
     eq: vi.fn().mockReturnThis(),
     is: vi.fn().mockReturnThis(),
+    not: vi.fn().mockReturnThis(),
     select: vi.fn().mockReturnThis(),
-    maybeSingle: () => ({data:{id}}),
+    maybeSingle: () => ({data:{id,title:'Kontrol'}}),
   };
   db.mockReturnValue({from:()=>q});
   expect((await DELETE(request({id,caseId:null,created_by:id}))).status).toBe(400);
-  expect(q.delete).not.toHaveBeenCalled();
+  expect(q.update).not.toHaveBeenCalled();
   const task = crypto.randomUUID();
   expect((await DELETE(request({id:task,caseId:null}))).status).toBe(200);
-  expect(q.eq.mock.calls).toEqual([['id',task],['created_by',id],['assigned_to',id]]);
+  expect(q.eq.mock.calls).toEqual([['id',task],['created_by',id],['assigned_to',id],['id',task],['created_by',id],['title','Kontrol']]);
+  // Görev çöp kutusuna gider, satır silinmez.
+  expect(q.delete).not.toHaveBeenCalled();
+  expect(q.update).toHaveBeenCalledWith({title:expect.stringMatching(/^__lex_trash__.+\|Kontrol$/)});
   expect(q.is).toHaveBeenCalledWith('case_id',null);
 });

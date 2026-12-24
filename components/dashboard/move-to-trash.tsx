@@ -11,7 +11,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 const NETWORK = 'Bağlantı kurulamadı. İnternetinizi kontrol edip yeniden deneyin.';
 
 /** Ekranın çöp kutusuna götüren düğmesi. */
-export function TrashLink({ tab, count, className }: { tab: 'belgeler' | 'dosyalar' | 'muvekkiller'; count?: number; className?: string }) {
+export function TrashLink({ tab, count, className }: { tab: 'belgeler' | 'dosyalar' | 'muvekkiller' | 'gorevler' | 'takvim'; count?: number; className?: string }) {
   return (
     <Link href={`/dashboard/trash?tur=${tab}` as Route} className={cn('inline-flex h-10 items-center justify-center rounded-md border border-input bg-background px-4 text-sm font-medium hover:bg-muted', className)}>
       <Trash2 size={16} aria-hidden className="mr-1.5" />

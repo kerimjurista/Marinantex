@@ -4,9 +4,12 @@ import { DAILY_QUESTIONS, questionLimit } from './limits';
 import { dailyQuota, usedToday } from './quota.server';
 import { bounded } from './providers';
 import type { Thread } from './context';
+import { splitTrash, type TrashedThread } from './trash.server';
 
 export type HistoryState = {
   threads: Thread[];
+  /** Çöp kutusundaki sohbetler. */
+  trash: TrashedThread[];
   used: number;
   limit: number | null;
   consent: boolean | null;
@@ -19,19 +22,19 @@ export async function historyState(
   bureau: string,
   consent: unknown,
 ): Promise<HistoryState> {
-  const [threads, usage, config] = await Promise.all([
-    db
+  const [history, usage, config] = await Promise.all([
+    splitTrash(db, personal, { owner, bureau }, db
       .from(personal ? 'hai_personal_threads' : 'hai_threads')
       .select('id,title,updated_at,pinned,archived')
       .match({ owner, bureau })
       .order('updated_at', { ascending: false })
-      .throwOnError(),
+      .throwOnError()),
     usedToday(db, owner),
     db.from('hai_limits').select('daily,rpm').eq('id', 1).single(),
   ]);
   if (config.error) throw config.error;
   return {
-    threads: threads.data,
+    ...history,
     used: usage.questions,
     limit: Math.min(windows().day, dailyQuota(owner, questionLimit(config.data.daily ?? bounded(process.env.AI_DAILY_USER_LIMIT, DAILY_QUESTIONS, 1000))) ?? windows().day),
     consent: typeof consent === 'boolean' ? consent : null,

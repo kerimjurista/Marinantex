@@ -10,6 +10,7 @@ import {
 } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
 import { createAdminClient } from '@/utils/supabase/admin';
+import { markedTitle, TRASHED_TASK } from '@/lib/dashboard/task-trash';
 import type {
   AssistantConversationSummary,
   AssistantMessageItem,
@@ -120,6 +121,7 @@ async function listOfficeTasksForUser(user: SessionUser): Promise<UnifiedTaskIte
             .from('office_tasks')
             .select('id,title,description,due_at,status,priority,case_id,assigned_to,created_by,created_at,updated_at')
             .in('case_id', caseIds)
+            .not('title', 'like', TRASHED_TASK)
             .order('created_at', { ascending: false })
             .limit(320)
         : Promise.resolve({ data: [] as OfficeTaskRow[], error: null as { message?: string } | null });
@@ -128,6 +130,7 @@ async function listOfficeTasksForUser(user: SessionUser): Promise<UnifiedTaskIte
       .from('office_tasks')
       .select('id,title,description,due_at,status,priority,case_id,assigned_to,created_by,created_at,updated_at')
       .or(`assigned_to.eq.${user.id},created_by.eq.${user.id}`)
+      .not('title', 'like', TRASHED_TASK)
       .order('created_at', { ascending: false })
       .limit(220);
 
@@ -203,6 +206,7 @@ async function updateOfficeTaskStatusForUser(
       .from('office_tasks')
       .select('id,case_id,assigned_to,created_by')
       .eq('id', payload.taskId)
+      .not('title', 'like', TRASHED_TASK)
       .maybeSingle<{ id: string; case_id: string | null; assigned_to: string | null; created_by: string | null }>();
 
     if (detailResult.error || !detailResult.data) {
@@ -247,6 +251,7 @@ async function updateOfficeTaskDueAtForUser(
       .from('office_tasks')
       .select('id,case_id,assigned_to,created_by')
       .eq('id', payload.taskId)
+      .not('title', 'like', TRASHED_TASK)
       .maybeSingle<{ id: string; case_id: string | null; assigned_to: string | null; created_by: string | null }>();
 
     if (detailResult.error || !detailResult.data) {
@@ -290,31 +295,23 @@ async function deleteOfficeTasksForUser(user: SessionUser, taskIds: string[]) {
     const admin = createAdminClient();
     const rowsResult = await admin
       .from('office_tasks')
-      .select('id,case_id,assigned_to,created_by')
-      .in('id', taskIds);
+      .select('id,case_id,title,assigned_to,created_by')
+      .in('id', taskIds)
+      .not('title', 'like', TRASHED_TASK);
 
     if (rowsResult.error || !rowsResult.data || rowsResult.data.length === 0) {
       return 0;
     }
 
-    const rows = rowsResult.data as Array<{ id: string; case_id: string | null; assigned_to: string | null; created_by: string | null }>;
-    const allowedIds: string[] = [];
+    const rows = rowsResult.data as Array<{ id: string; title: string; case_id: string | null; assigned_to: string | null; created_by: string | null }>;
+    // Görev, oluşturan kişinin çöp kutusuna gider.
+    let moved = 0;
     for (const row of rows) {
-      const allowed = await hasOfficeTaskAccess(user, row);
-      if (allowed) {
-        allowedIds.push(row.id);
-      }
+      if (!(await hasOfficeTaskAccess(user, row))) continue;
+      const result = await admin.from('office_tasks').update({ title: markedTitle(row.title) }).eq('id', row.id).eq('title', row.title).select('id').maybeSingle();
+      if (!result.error && result.data) moved += 1;
     }
-
-    if (allowedIds.length === 0) {
-      return 0;
-    }
-
-    const deleteResult = await admin.from('office_tasks').delete().in('id', allowedIds);
-    if (deleteResult.error) {
-      return 0;
-    }
-    return allowedIds.length;
+    return moved;
   } catch {
     return 0;
   }

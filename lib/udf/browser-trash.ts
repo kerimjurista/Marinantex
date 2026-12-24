@@ -1,8 +1,9 @@
 import { trashCutoff } from '@/lib/dashboard/trash-days';
 import { readDocuments, recentKey, templatesKey, trashKey, writeDocuments, type BrowserDocument, type BrowserStore } from './browser-documents';
+import { paragraphsKey } from './paragraphs';
 
 /** Belgenin silinmeden önceki yeri. "old": kaldırılan editörden kalan belge. */
-export type TrashSource = 'browser' | 'old' | 'template';
+export type TrashSource = 'browser' | 'old' | 'template' | 'paragraph';
 export type TrashedDocument = BrowserDocument & { deletedAt: string; from: TrashSource };
 
 /** Bu tarayıcıdaki çöp kutusu. Süresi dolanlar okunurken silinir. */
@@ -36,7 +37,7 @@ export function restoreFromBrowserTrash(store: BrowserStore, owner: string, id: 
   const found = all.find((item) => item.id === id);
   if (!found) return false;
   const item: BrowserDocument = { id, name: found.name, content: found.content, savedAt: found.savedAt };
-  const key = found.from === 'template' ? templatesKey(owner) : recentKey(owner);
+  const key = found.from === 'template' ? templatesKey(owner) : found.from === 'paragraph' ? paragraphsKey(owner) : recentKey(owner);
   // Önce çöpten çıkar ki aynı belge için iki kat yer gerekmesin.
   writeDocuments(store, trashKey(owner), all.filter((other) => other.id !== id));
   const list = [item, ...readDocuments(store, key).filter((other) => other.id !== id)].sort((a, b) => b.savedAt.localeCompare(a.savedAt));

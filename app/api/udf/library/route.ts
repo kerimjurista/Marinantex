@@ -61,14 +61,13 @@ export async function PUT(request: Request) {
   return udfJson({ ok: true });
 }
 
-/** Dilekçe çöp kutusuna gider, hazır paragraf doğrudan silinir. */
+/** Dilekçeyi veya hazır paragrafı çöp kutusuna taşır. */
 export async function DELETE(request: Request) {
   const scope = await udfStorageScope();
   if (!scope.ok) return scope.response;
   const id = uuid.safeParse(new URL(request.url).searchParams.get('id'));
   if (!id.success) return udfError('Geçersiz kayıt.', 400);
-  const removed = await scope.db.from('udf_library').delete().eq('id', id.data).eq('owner', scope.owner).eq('bureau', scope.bureau).eq('kind', 'paragraph');
-  const { error } = removed.error ? removed : await markTrashed(scope, 'udf_library', id.data, true);
+  const { error } = await markTrashed(scope, 'udf_library', id.data, true);
   if (error) return databaseFailure(error, 'Kayıt silinemedi.');
   return udfJson({ ok: true });
 }
