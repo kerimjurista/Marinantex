@@ -1385,7 +1385,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     replaceDocument(() => {
       setNotices([]);
       setError('');
-      show({ id: stored.id, name: stored.name, content: stored.content, signedOriginal: null, edited: true }, stored, oldVersion);
+      show({ name: stored.name, content: stored.content, signedOriginal: null, edited: true }, stored, oldVersion);
       announce(oldVersion ? 'Eski sürüm açıldı, önceki hâli de sürümlerde durur' : 'Taslak açıldı');
     });
   }

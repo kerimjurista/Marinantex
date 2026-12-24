@@ -96,17 +96,14 @@ describe("girişsiz yazılan belgeler hesaba geçer", () => {
 describe("hesaptaki taslağın tarayıcıdaki kopyası", () => {
   const linked = (id: string, account: string) => ({ ...item(id), account: { id: account, revision: 1 } });
 
-  it("aynı taslak listede bir kez durur, hesaba yazılınca kalkar", () => {
+  it("hesaba yazılan hâli kalkar, gitmemiş hâli durur", () => {
     const store = memoryStore();
     keepRecent(store, KEY, linked("a", "t1"));
     keepRecent(store, KEY, linked("b", "t1"));
     keepRecent(store, KEY, item("c"));
-    expect(readDocuments(store, KEY).map(({ id }) => id)).toEqual(["c", "b"]);
     // Başka sekmenin gönderemediği yazı, bu sekmenin kaydıyla silinmez.
-    removeSaved(store, KEY, "t1", item("eski"));
-    expect(ids(store)).toEqual(["c", "b"]);
     removeSaved(store, KEY, "t1", item("b"));
-    expect(ids(store)).toEqual(["c"]);
+    expect(ids(store)).toEqual(["c", "a"]);
   });
 
   it("taslak hesaptan silinince kopya bağımsız kalır", () => {

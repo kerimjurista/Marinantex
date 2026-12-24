@@ -141,7 +141,6 @@ export class AccountDraftSync {
       } catch (cause) {
         if (draft.detached) continue;
         let code = cause instanceof AccountStorageError ? cause.code : 'FAILED';
-        const newest = this.pending.get(draft) ?? snapshot;
         if (code === 'CONFLICT') {
           // Belge tek kalır: buradaki hâl yazılır, başka yerde yazılan eski sürümlerde durur.
           const round = (conflicts.get(draft) ?? 0) + 1;
@@ -158,10 +157,11 @@ export class AccountDraftSync {
                 replaced.add(draft);
               }
               // Okunurken yazılan veya başka sekmeden alınan yeni hâl korunur.
-              this.pending.set(draft, this.pending.get(draft) ?? newest);
+              this.pending.set(draft, this.pending.get(draft) ?? snapshot);
               this.remember(snapshot.content);
               continue;
             } catch (problem) {
+              if (draft.detached) continue;
               if (problem instanceof AccountStorageError && problem.code !== 'CONFLICT') code = problem.code;
             }
           }
@@ -170,7 +170,7 @@ export class AccountDraftSync {
         if (code === 'OFFLINE' || code === 'FAILED') this.remember(snapshot.content);
         if (code === 'STORAGE_OFF') this.enabled = false;
         // Bağlantı sorununda içerik bekler, sonraki değişiklikte yeniden denenir.
-        if (code === 'OFFLINE' || code === 'FAILED') this.pending.set(draft, newest);
+        if (code === 'OFFLINE' || code === 'FAILED') this.pending.set(draft, this.pending.get(draft) ?? snapshot);
         failed.add(draft);
         this.report({ type: 'failed', draft, code, message: cause instanceof Error ? cause.message : 'Taslak hesaba kaydedilemedi.' });
       }

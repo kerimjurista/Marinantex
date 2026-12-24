@@ -194,6 +194,31 @@ describe('taslağı hesaba yazma', () => {
     expect([events.at(-1)?.type, sync.idle]).toEqual(['failed', false]);
   });
 
+  it('çakışma okunamazken yazılan yeni hâli eskisiyle değiştirmez', async () => {
+    const sent: unknown[] = [];
+    let conflict = true;
+    const sync: AccountDraftSync = new AccountDraftSync(
+      () => undefined,
+      async (draft) => {
+        if (conflict) throw new AccountStorageError('değişti', 'CONFLICT');
+        sent.push(draft.content);
+        return { revision: 2, updatedAt: '' };
+      },
+      60_000,
+      async () => {
+        sync.queue({ name: 'a', content: written('yeni') });
+        throw new AccountStorageError('yok', 'OFFLINE');
+      },
+    );
+    sync.enabled = true;
+    sync.attach({ id: ID, revision: 1 });
+    sync.queue({ name: 'a', content: written('eski') });
+    await sync.flush();
+    conflict = false;
+    await sync.flush();
+    expect(sent).toEqual([written('yeni')]);
+  });
+
   it('aynı taslak yeniden açılınca bekleyen kaydın sürümünü bilir', async () => {
     const { row, versions, sync } = server('ilk', 1);
     sync.attach({ id: ID, revision: 1 });

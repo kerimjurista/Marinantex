@@ -35,9 +35,6 @@ export function readDocuments(store: BrowserStore, key: string): BrowserDocument
   }
 }
 
-type Identity = Pick<BrowserDocument, 'id' | 'account'>;
-const sameDocument = (a: Identity, b: Identity) => a.id === b.id || (a.account !== undefined && a.account.id === b.account?.id);
-
 /** Veritabanı alan sırasını değiştirir; karşılaştırma sıradan etkilenmez. */
 export function sameContent(a: unknown, b: unknown): boolean {
   if (a === b) return true;
@@ -61,7 +58,7 @@ export function unlinkAccount(store: BrowserStore, key: string, account: string)
 
 /** En yenisi başta durur. Yer yetmezse önce çöp kutusunun, sonra listenin en eskileri düşer; yeni belge hiç sığmazsa `false` döner. */
 export function keepRecent(store: BrowserStore, key: string, item: BrowserDocument, trash?: string): boolean {
-  const items = [item, ...readDocuments(store, key).filter((other) => !sameDocument(other, item))].slice(0, RECENT_LIMIT);
+  const items = [item, ...readDocuments(store, key).filter((other) => other.id !== item.id)].slice(0, RECENT_LIMIT);
   while (items.length) {
     if (write(store, key, items)) return true;
     if (!trash || !dropOldest(store, trash)) items.pop();
