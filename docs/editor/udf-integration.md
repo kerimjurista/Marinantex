@@ -154,7 +154,7 @@ The existing toolbar and export/menu behavior remain in place. New actions are a
 
 - `supabase/migrations/20261222100000_udf_account_storage.sql`: drafts, versions and letterhead. It must be applied by hand. Until then the API answers `STORAGE_OFF` and the page works with the browser copy only.
 - `app/api/udf/drafts`, `app/api/udf/letterhead`: every query is limited to the signed-in user and their current office. The tables are closed to the browser.
-- `components/tools/udf/account-drafts.ts`: sends the open draft 2.5 seconds after the last change. If the draft was changed elsewhere, the local text becomes a separate copy instead of overwriting.
+- `components/tools/udf/account-drafts.ts`: sends the open draft 2.5 seconds after the last change. One document is always one draft: if it was changed elsewhere, the local text is saved over it and the other text is kept as an earlier version (`Sürümler`). A tab that comes back into view takes the newest text from the other tab or the account first. Closed documents in `udf-recent` carry `account`, the id of their draft, so reopening one continues the same draft.
 - `supabase/migrations/20261223140000_udf_library.sql`, `app/api/udf/library`, `components/tools/udf/account-library.ts`: ready paragraphs and own templates, at most 200 of each. Same rules and the same `STORAGE_OFF` fallback.
 - Signed documents are never stored as drafts. Guests have browser storage only.
 
