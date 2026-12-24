@@ -3,6 +3,7 @@ import { docxToPdf, inspectWord } from '../engine/docx';
 import { editPdf, isolatePage, readPageLines } from '../engine/editor';
 import { imagesToPdf, inspectImage } from '../engine/images';
 import { inspect } from '../engine/inspect';
+import { lockPdf } from '../engine/lock';
 import { clearMetadata, readMetadata, writeMetadata } from '../engine/metadata';
 import { compressPdf } from '../engine/optimize';
 import { extractPages, mergePdfs, organizePages, removePages, rotatePages, splitPdf, splitPdfForDownload } from '../engine/pages';
@@ -65,6 +66,7 @@ export const engineOps = {
   clearMetadata,
   compressPdf,
   unlockPdf,
+  lockPdf,
 } satisfies Record<string, (input: never, options: never, ctx: EngineContext) => Promise<unknown>>;
 
 export type EngineOps = typeof engineOps;

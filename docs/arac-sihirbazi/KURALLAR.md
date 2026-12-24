@@ -160,8 +160,9 @@ Kabul testi: `İstanbul'da şuğlı öğe ÇARPİŞTI — IıİiĞŞçöü` çı
 | PDF → Word (`pdf-word`), PDF → UDF (`pdf-udf`) | PDF'i düzenlenebilir belgeye çevirir | Düzen, yazının yerinden çıkarılır; kullanıcı aslıyla karşılaştırmalıdır |
 | Word → UDF (`word-udf`), UDF → Word (`udf-word`) | İki belge biçimini PDF'e uğramadan çevirir | Otomatik madde numaraları düz yazı olur; UDF'te birleşik hücre ve hücre rengi yoktur; e-imza geçmez |
 | PDF → Excel (`pdf-excel`) | Tabloları Excel'e aktarır | OCR yok |
+| Parola Ekle (`parola-ekle`) | PDF'i kullanıcının belirlediği parolayla kilitler (AES-256, PDF 2.0 standardı) | Unutulan parola kurtarılamaz; Acrobat 9 ve öncesi açamaz |
 
-Bu kararla aşağıdaki ilk iki kapsam dışı maddesi geçersizdir. Dönüştürme yine tarayıcıda yapılır, sunucuya dosya gitmez.
+Bu kararla aşağıdaki ilk iki kapsam dışı maddesi ile "Parola koyma" maddesi geçersizdir. Parola ekleme yeni kütüphane getirmez: nesneleri `engine/lock.ts` tarayıcının WebCrypto'suyla şifreler. Dönüştürme yine tarayıcıda yapılır, sunucuya dosya gitmez.
 
 ### Kapsam dışı (menüde yer almaz, "yakında" diye de konmaz)
 - **Word/Excel ↔ PDF:** Tarayıcıda güvenilir yapılamaz, sunucu veya ücretli servis ister.

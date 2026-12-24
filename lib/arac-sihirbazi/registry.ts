@@ -13,6 +13,7 @@ import {
   Info,
   KeyRound,
   LayoutGrid,
+  LockKeyhole,
   Minimize2,
   PenLine,
   Scale,
@@ -88,6 +89,7 @@ const rows: Row[] = [
   { slug: 'sikistir', icon: Minimize2, category: 'optimize', accepts: 'pdf', status: 'active' },
   { slug: 'belge-bilgileri', icon: Info, category: 'optimize', accepts: 'pdf', status: 'active' },
   { slug: 'parola-kaldir', icon: KeyRound, category: 'optimize', accepts: 'pdf', status: 'active', allowEncrypted: true },
+  { slug: 'parola-ekle', icon: LockKeyhole, category: 'optimize', accepts: 'pdf', status: 'active' },
 ];
 
 export const TOOLS: readonly ToolDefinition[] = rows.map((row) => {

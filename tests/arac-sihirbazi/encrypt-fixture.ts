@@ -1,4 +1,4 @@
-// Testler için gerçek şifreli PDF üretir (uygulama kodunda şifreleme YOKTUR; yalnızca çözme vardır).
+// Testler için gerçek şifreli PDF üretir (uygulama yalnızca AES-256 R6 ile şifreler: engine/lock.ts; eski yöntemleri yalnızca çözer).
 // Motorun koduna bilerek dayanmaz: özetler ve AES node:crypto'dan, RC4 buradan gelir. Üretilen dosyanın
 // doğruluğu testte ayrıca pdf.js ile açılarak sınanır.
 import { createCipheriv, createHash, randomBytes } from 'node:crypto';
