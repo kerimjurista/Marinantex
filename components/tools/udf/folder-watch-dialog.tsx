@@ -21,7 +21,7 @@ export function FolderWatchDialog({ caseId, caseTitle, close, onUploaded }: {
 }) {
   const [folder, setFolder] = useState<WatchedFolder | null>(null);
   const [error, setError] = useState('');
-  const { rows, busy, failed, prepare, addFiles, retry } = useCaseRows(caseId, onUploaded);
+  const { dialog, rows, busy, failed, prepare, addFiles, retry } = useCaseRows(caseId, onUploaded);
 
   useEffect(() => {
     if (!folder) return;
@@ -77,6 +77,7 @@ export function FolderWatchDialog({ caseId, caseTitle, close, onUploaded }: {
 
   return (
     <DialogFrame title="UYAP klasöründen otomatik ekle" close={close} busy={busy} wide>
+      {dialog}
       <p className="text-sm">
         Eklenecek dava: <strong>{caseTitle}</strong>
       </p>

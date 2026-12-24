@@ -1,4 +1,4 @@
-import { activeLimits } from '../engine/limits';
+import { activeLimits, LIMITS } from '../engine/limits';
 import { PdfEngineError } from '../engine/types';
 import type { OpInput, OpName, OpOptions, OpResult } from './ops';
 import { isWorkerResponse, type WorkerRequest, type WorkerResponse } from './protocol';
@@ -40,7 +40,7 @@ function copyInput(input: Uint8Array | Uint8Array[]): { input: Uint8Array | Uint
   return { input: Array.isArray(input) ? copies : copies[0], transfer: copies.map((bytes) => bytes.buffer as ArrayBuffer) };
 }
 
-export function createEngineClient(createWorker: () => WorkerLike) {
+export function createEngineClient(createWorker: () => WorkerLike, limits = activeLimits) {
   let worker: WorkerLike | null = null;
   let nextId = 1;
   const pending = new Map<number, Pending>();
@@ -139,7 +139,7 @@ export function createEngineClient(createWorker: () => WorkerLike) {
       });
       const copied = copyInput(input as Uint8Array | Uint8Array[]);
       startWatchdog();
-      target.postMessage({ id, op, payload: { input: copied.input }, options, limits: activeLimits() }, copied.transfer);
+      target.postMessage({ id, op, payload: { input: copied.input }, options, limits: limits() }, copied.transfer);
     });
   }
 
@@ -163,4 +163,12 @@ export function getEngineClient() {
     );
   }
   return shared;
+}
+
+/** Yükleme iptal edildiğinde diğer araçların işlerini kesmemek için ayrı worker. */
+export function createUploadClient() {
+  return createEngineClient(
+    () => new Worker(new URL('./pdf.worker.ts', import.meta.url), { type: 'module' }) as unknown as WorkerLike,
+    () => ({ ...activeLimits(), maxFileBytes: LIMITS.maxFileBytes, renderBatch: 1 }),
+  );
 }

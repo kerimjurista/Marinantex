@@ -1,5 +1,6 @@
 'use client';
-import { PART_BYTES } from '@/lib/dashboard/document-parts';
+import { usePdfUpload } from '@/components/dashboard/pdf-upload';
+import { MAX_PDF, PART_BYTES } from '@/lib/dashboard/document-parts';
 import {WorkspaceDialog} from '@/components/ui/workspace-dialog';
 import {ConfirmDialog} from '@/components/ui/confirm-dialog';
 import {threadTitle} from '@/lib/hukuk-ai/guard';
@@ -326,6 +327,7 @@ export function Workspace({
   }
   const changeRef = useRef(change);
   useEffect(() => { changeRef.current = change; });
+  const pdfUpload = usePdfUpload(MAX_PDF, true);
   const locked = busy || reading || loading || !!pendingChange;
   useEffect(()=>{
     if(!pendingChange)return;
@@ -552,13 +554,15 @@ export function Workspace({
     setReading(true);
     setNote('Metin bu cihazda okunuyor…');
     try {
+      const selected = visitor ? f : await pdfUpload.prepare(f);
+      if (!selected) { setNote(''); return; }
       const { extractRaw, unreadableReason } = await import('@/lib/hukuk-ai/files');
       try {
         setPending({
           name,
           masked: maskText(await extractRaw(f), vault),
           origin: { name },
-          original: !visitor && /\.pdf$/i.test(f.name) ? f : undefined,
+          original: !visitor && selected.size <= MAX_PDF && /\.pdf$/i.test(f.name) ? selected : undefined,
         });
         setNote('');
       } catch (e) {
@@ -784,7 +788,7 @@ export function Workspace({
             } else if (file && !visitor && !explain) {
               let pdf = false;
               if (file.keep && file.original) {
-                setNote('Orijinal PDF kaydediliyor…');
+                setNote('Seçilen PDF kaydediliyor…');
                 try {
                   const original = file.original;
                   for (let offset = 0; offset < original.size; offset += PART_BYTES) {
@@ -797,9 +801,9 @@ export function Workspace({
                     pdf = (await response.json()).complete === true;
                   }
                   if (!pdf) throw Error();
-                  setNote('Orijinal PDF sohbetinize kaydedildi.');
+                  setNote('Seçilen PDF sohbetinize kaydedildi.');
                 } catch {
-                  setNote('Yanıt ve belge metni kaydedildi. Orijinal PDF kaydı doğrulanamadı.');
+                  setNote('Yanıt ve belge metni kaydedildi. Seçilen PDF kaydı doğrulanamadı.');
                 }
               }
               setDocs((old) => [{ id, name: anonymousName(file.name), pdf, removable: /\.pdf$/i.test(file.name) }, ...old]);
@@ -872,6 +876,7 @@ export function Workspace({
   </section>;
   return (
     <LawSource.Provider value={visitor ? '/api/visitor/noblerai' : '/api/hukuk-ai/workspace'}>
+    {pdfUpload.dialog}
     <section
       data-large={prefs.large}
       className={compact ? 'hai hai-compact' : fullscreen ? 'hai hai-full' : 'hai'}
@@ -1427,7 +1432,7 @@ export function Workspace({
                   )}
                   {file && <button type="button" disabled={locked} onClick={() => reviewFile(file)}>Metni gör</button>}
                   {!file && !visitor && docs.some((d) => d.id === docId && d.pdf) && (
-                    <button type="button" disabled={locked} onClick={() => void downloadPdf()}>Orijinal PDF’yi indir</button>
+                    <button type="button" disabled={locked} onClick={() => void downloadPdf()}>Kaydedilen PDF’yi indir</button>
                   )}
                   <button
                     type="button"
@@ -1445,7 +1450,7 @@ export function Workspace({
                   <label className="flex items-start gap-2 text-xs leading-5">
                     <input type="checkbox" className="mt-1" checked={!!file.keep} disabled={locked}
                       onChange={(e) => setFile({ ...file, keep: e.target.checked })} />
-                    Orijinal PDF’yi de Appwrite’ta (Frankfurt) sakla. Maskeleme yalnızca metne uygulanır.
+                    Seçilen PDF’yi de Appwrite’ta (Frankfurt) sakla. Maskeleme yalnızca metne uygulanır.
                   </label>
                 )}
                 <div className="hai-tasks" role="group" aria-label="Belgeyle yapılacak işlemler">
@@ -1536,7 +1541,7 @@ export function Workspace({
                     {branches.map((name) => <option key={name}>{name}</option>)}
                   </select>
                 </label>
-                <small className="hai-formats">PDF · 5 MB · DOCX, UDF, TXT, JPG, PNG · 10 MB</small>
+                <small className="hai-formats">PDF seçimi 100 MB, kayıt 5 MB · En fazla 60 sayfa · DOCX, UDF, TXT, JPG, PNG · 10 MB</small>
                 <small title={visitor ? 'Kalan deneme hakkı' : 'Günlük kalan soru hakkı'}>{quota==='—'?'…':quota}</small>
                 {busy ? (
                   <Icon name="Yanıtı durdur" run={() => active.current?.abort()}>

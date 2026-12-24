@@ -1,11 +1,13 @@
 'use client';
 
+import { usePdfUpload } from '@/components/dashboard/pdf-upload';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { listBulkFiles } from '@/lib/udf/bulk-files';
 import { addRowToCase, isPending, readExisting, type Row } from './bulk-upload-dialog';
 
 /** Pencere açıkken sonradan gelen dosyaları sırayla davaya ekler ve durumlarını tutar. */
 export function useCaseRows(caseId: string, onUploaded: () => void) {
+  const { prepare: preparePdf, dialog } = usePdfUpload();
   const [rows, setRows] = useState<Row[]>([]);
   const [busy, setBusy] = useState(false);
   const existing = useRef(new Set<string>());
@@ -25,12 +27,12 @@ export function useCaseRows(caseId: string, onUploaded: () => void) {
           results.set(row.id, { ...results.get(row.id)!, ...next });
           setRows((current) => current.map((item) => (item.id === row.id ? { ...item, ...next } : item)));
         };
-        uploaded = (await addRowToCase(caseId, row, existing.current, update)) || uploaded;
+        uploaded = (await addRowToCase(caseId, row, existing.current, update, preparePdf)) || uploaded;
       }
       if (uploaded) uploadedRef.current();
       return [...results.values()];
     },
-    [caseId],
+    [caseId, preparePdf],
   );
 
   /** Davadaki belgeleri okur; dosya eklemeden önce çağrılır. Belge adlarını döndürür. */
@@ -60,5 +62,5 @@ export function useCaseRows(caseId: string, onUploaded: () => void) {
     setBusy(false);
   }
 
-  return { rows, busy, failed: rows.filter((row) => row.state === 'failed' && isPending(row)).length, prepare, addFiles, retry };
+  return { dialog, rows, busy, failed: rows.filter((row) => row.state === 'failed' && isPending(row)).length, prepare, addFiles, retry };
 }

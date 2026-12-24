@@ -1,3 +1,4 @@
+import { PDF_SELECTION } from '@/lib/dashboard/pdf-upload';
 import { uploadLimit } from '@/lib/dashboard/document-parts';
 import { sanitize } from './context';
 import { columns, textParts, type Row } from './contract';
@@ -50,7 +51,11 @@ async function ocr(image: File | HTMLCanvasElement) {
 }
 /** Maskelenmemiş metin; yalnız maskeleme fonksiyonuna verilir. */
 export async function extractRaw(file: File) {
-  const block = documentBlock(file.name, file.size);
+  // Local selection may be larger than the stored copy. Read the text layer
+  // before rasterization; downloads and server reservations keep their own caps.
+  const localPdf = /\.pdf$/i.test(file.name) && file.size > 0;
+  if (localPdf && file.size > PDF_SELECTION) throw new Unreadable('En fazla 100 MB PDF seçebilirsiniz.');
+  const block = localPdf ? null : documentBlock(file.name, file.size);
   if (block) throw new Unreadable(block);
   const ext = file.name.split('.').pop()?.toLowerCase();
   let text = '';
