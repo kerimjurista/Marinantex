@@ -97,17 +97,6 @@ const GOOGLE_NEWS_SOURCES: DomainSourceConfig[] = [
 const TRUSTED_OFFICIAL_SOURCE_IDS = new Set(GOOGLE_NEWS_SOURCES.map((source) => source.id));
 const SOURCE_DOMAIN_BY_ID = new Map(GOOGLE_NEWS_SOURCES.map((source) => [source.id, source.domain.toLowerCase()] as const));
 const TRUSTED_OFFICIAL_SOURCE_DOMAINS = [...new Set(GOOGLE_NEWS_SOURCES.map((source) => source.domain.toLowerCase()))];
-const WORKSPACE_RULES: Array<{ workspace: WorkspaceTag; keywords: string[] }> = [
-  { workspace: 'icra', keywords: ['icra', 'haciz', 'takip', 'tebligat', 'iflas'] },
-  { workspace: 'is', keywords: ['is hukuku', 'isci', 'isveren', 'kidem', 'fesih', 'ise iade'] },
-  { workspace: 'kira', keywords: ['kira', 'kiraci', 'tahliye', 'tufe'] },
-  { workspace: 'ceza', keywords: ['ceza', 'sorusturma', 'kovusturma', 'suclama'] },
-  { workspace: 'kvkk', keywords: ['kvkk', 'kisisel veri', 'veri ihlali', 'acik riza'] },
-  { workspace: 'finans', keywords: ['finans', 'banka', 'kredi', 'tcmb', 'spk', 'bddk', 'teminat'] },
-  { workspace: 'eticaret', keywords: ['eticaret', 'e-ticaret', 'mesafeli satis', 'pazaryeri'] },
-  { workspace: 'enerji', keywords: ['enerji', 'epdk', 'elektrik', 'dogalgaz'] },
-];
-
 const CRITICAL_SEVERITY_KEYWORDS = ['yururluk', 'zorunlu', 'ceza', 'iptal', 'son tarih', 'idari para cezasi'];
 const MEDIUM_SEVERITY_KEYWORDS = ['guncelleme', 'duzenleme', 'rehber', 'karar', 'taslak'];
 const STOP_WORDS = new Set(['ve', 'ile', 'icin', 'olan', 'gibi', 'hakkinda', 'karar', 'duyuru', 'kanun', 'yonetmelik']);
@@ -128,8 +117,8 @@ const NEWS_SUMMARY_ENFORCE_MAX_ITEMS = 24;
 const NEWS_SUMMARY_ENFORCE_TIMEOUT_MS = 4500;
 const NEWS_SUMMARY_MODEL_RESOLVE_TIMEOUT_MS = 1200;
 const NEWS_SUMMARY_ITEM_MIN_REMAINING_BUDGET_MS = 320;
-const NEWS_DISABLE_GEMINI_SUMMARY =
-  (process.env.NEWS_DISABLE_GEMINI_SUMMARY ?? 'true').toLowerCase() === 'true';
+// Özetler Noblerai'nin ücretsiz model hakkını tüketir; yalnızca bilerek açılırsa çalışır.
+const NEWS_DISABLE_GEMINI_SUMMARY = process.env.NEWS_GEMINI_SUMMARY !== 'true';
 const NEWS_SUMMARY_QUOTA_COOLDOWN_MS = Math.max(
   60 * 1000,
   Number.parseInt(process.env.NEWS_SUMMARY_QUOTA_COOLDOWN_MS ?? '', 10) || 10 * 60 * 1000,
@@ -211,9 +200,8 @@ const directSummarySchema = z.object({
   details: z.array(z.string().min(1).max(260)).min(1).max(4),
 });
 
-function normalize(input: string) {
-  return input.toLocaleLowerCase('tr-TR');
-}
+// Anahtar sözcük listeleri Türkçe harfsiz yazılıdır; metin de aynı biçime getirilir.
+const normalize = fold;
 
 function hasSummaryModelConfig() {
   if (NEWS_DISABLE_GEMINI_SUMMARY) {
@@ -670,17 +658,7 @@ function escapeRegExp(text: string) {
 }
 
 function compactForCompare(text: string) {
-  return normalize(text)
-    .replace(/ı/g, 'i')
-    .replace(/ğ/g, 'g')
-    .replace(/ü/g, 'u')
-    .replace(/ş/g, 's')
-    .replace(/ö/g, 'o')
-    .replace(/ç/g, 'c')
-    .replace(/â/g, 'a')
-    .replace(/î/g, 'i')
-    .replace(/û/g, 'u')
-    .replace(/[^a-z0-9]+/gi, '');
+  return normalize(text).replace(/[^a-z0-9]+/gi, '');
 }
 
 function hasLowQualitySnippet(text: string) {
@@ -2507,90 +2485,6 @@ function classifySeverity(text: string): NewsSeverity {
   return 'bilgi';
 }
 
-function inferWorkspaces(text: string): WorkspaceTag[] {
-  const normalizedText = normalize(text);
-  const matched = WORKSPACE_RULES.filter((rule) => rule.keywords.some((keyword) => normalizedText.includes(keyword))).map((rule) => rule.workspace);
-  if (matched.length > 0) {
-    return [...new Set(matched)];
-  }
-  return [];
-}
-
-function inferTags(title: string, summary: string, workspaces: WorkspaceTag[]) {
-  const normalizedText = normalize(`${title} ${summary}`);
-  const tags = new Set<string>();
-
-  workspaces.forEach((workspace) => tags.add(workspace));
-  if (normalizedText.includes('duyuru')) tags.add('duyuru');
-  if (normalizedText.includes('kanun')) tags.add('kanun');
-  if (normalizedText.includes('teblig')) tags.add('teblig');
-  if (normalizedText.includes('karar')) tags.add('karar');
-  if (normalizedText.includes('rehber')) tags.add('rehber');
-  if (normalizedText.includes('yururluk')) tags.add('yururluk');
-
-  const titleTokens = normalizedText
-    .split(/[^a-z0-9]+/i)
-    .map((token) => token.trim())
-    .filter((token) => token.length >= 4 && !STOP_WORDS.has(token))
-    .slice(0, 4);
-
-  titleTokens.forEach((token) => tags.add(token));
-
-  return [...tags].slice(0, 6);
-}
-
-function getCaseSearchText(caseItem: DashboardCaseLite) {
-  return normalize(`${caseItem.title} ${caseItem.fileNo ?? ''} ${caseItem.clientDisplayName ?? ''} ${caseItem.tags.join(' ')}`);
-}
-
-function suggestImpactedCases(item: Pick<LiveNewsItem, 'title' | 'summary' | 'tags' | 'workspaces'>, activeCases: DashboardCaseLite[]) {
-  const titleTokens = normalize(item.title)
-    .split(/[^a-z0-9]+/i)
-    .map((token) => token.trim())
-    .filter((token) => token.length >= 4 && !STOP_WORDS.has(token))
-    .slice(0, 8);
-
-  const scored = activeCases
-    .map((caseItem) => {
-      const haystack = getCaseSearchText(caseItem);
-      let score = 0;
-      const reasons: string[] = [];
-
-      const matchedWorkspaces = item.workspaces.filter((workspace) => haystack.includes(workspace));
-      if (matchedWorkspaces.length > 0) {
-        score += matchedWorkspaces.length * 3;
-        reasons.push(`çalışma alanı: ${matchedWorkspaces.join(', ')}`);
-      }
-
-      const matchedTags = item.tags.filter((tag) => haystack.includes(normalize(tag)));
-      if (matchedTags.length > 0) {
-        score += matchedTags.length * 2;
-        reasons.push(`etiket: ${matchedTags.slice(0, 3).join(', ')}`);
-      }
-
-      const matchedTokens = titleTokens.filter((token) => haystack.includes(token));
-      if (matchedTokens.length > 0) {
-        score += matchedTokens.length;
-        reasons.push(`konu: ${matchedTokens.slice(0, 3).join(', ')}`);
-      }
-
-      return {
-        caseItem,
-        score,
-        reason: reasons.join(' | '),
-      };
-    })
-    .filter((entry) => entry.score >= 3)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 5);
-
-  return scored.map((entry) => ({
-    id: entry.caseItem.id,
-    title: entry.caseItem.title,
-    reason: entry.reason || 'konu benzerliği',
-  }));
-}
-
 function buildActionDraft(category: NewsCategory, severity: NewsSeverity, workspaces: WorkspaceTag[]) {
   const actions = [
     'Kaynak metni aç ve değişikliğin kapsamını doğrula.',
@@ -2615,6 +2509,7 @@ function buildActionDraft(category: NewsCategory, severity: NewsSeverity, worksp
 
 import {suitable,directArticle,sourceCategory,headlineSeverity,distinctDetail,maskNames} from './editorial';
 import { newsCopy } from './display';
+import { fold, impactedCases, tagsOf, workspacesOf } from './topics';
 
 function mapRawToLiveItem(source: RawFeedItem, activeCases: DashboardCaseLite[]): LiveNewsItem {
   const rawItem = { ...source, summary: maskNames(source.summary), detailText: maskNames(source.detailText ?? '') };
@@ -2639,8 +2534,8 @@ function mapRawToLiveItem(source: RawFeedItem, activeCases: DashboardCaseLite[])
   const severity = headlineSeverity(rawItem.title, classifySeverity(rawItem.title));
   const copy=newsCopy(rawItem.title,isFallbackSummary(summary)?'':summary,rawItem.sourceName);
   detailText=isFallbackDetail(detailText)?'':distinctDetail(copy.title,copy.summary,detailText,rawItem.sourceName);
-  const workspaces = inferWorkspaces(textCorpus);
-  const tags = inferTags(rawItem.title, `${summary} ${detailText}`, workspaces);
+  const workspaces = workspacesOf(textCorpus);
+  const tags = tagsOf(copy.title, workspaces);
 
   const preferredSourceUrl = rawItem.link;
 
@@ -2665,7 +2560,7 @@ function mapRawToLiveItem(source: RawFeedItem, activeCases: DashboardCaseLite[])
 
   return {
     ...previewItem,
-    impactCases: suggestImpactedCases(previewItem, activeCases),
+    impactCases: impactedCases(previewItem, activeCases),
   };
 }
 

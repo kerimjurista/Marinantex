@@ -31,7 +31,6 @@
     "smoke:portal:endpoints": "node scripts/portal-endpoint-smoke.mjs",
     "smoke:security:cases": "node scripts/security-smoke-cases.mjs",
     "regression:cases:launch": "node scripts/regression-cases-launch.mjs",
-    "smoke:search:live": "node scripts/live-search-smoke.mjs",
     "staging:portal:v2": "node scripts/portal-v2-staging-ops.mjs",
     "eval:rag-v3": "node scripts/run-rag-v3-evals.mjs",
     "report:evidence:gaps": "python3 backend/scripts/generate_evidence_gap_report.py",

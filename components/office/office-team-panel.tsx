@@ -57,11 +57,10 @@ function normalizeWhitespace(text: string) {
   return text.replace(/\s+/g, ' ').trim();
 }
 
-function parseLineValue(line: string, prefix: string) {
-  if (!line.startsWith(prefix)) {
-    return '';
-  }
-  return normalizeWhitespace(line.slice(prefix.length));
+/** Eski iletiler Türkçe harfsiz başlıklarla kayıtlı; ikisi de okunur. */
+function parseLineValue(line: string, ...prefixes: string[]) {
+  const prefix = prefixes.find((item) => line.startsWith(item));
+  return prefix ? normalizeWhitespace(line.slice(prefix.length)) : '';
 }
 
 function parseNewsBridgeMessage(message: TeamMessage): ParsedNewsBridgeMessage | null {
@@ -75,7 +74,7 @@ function parseNewsBridgeMessage(message: TeamMessage): ParsedNewsBridgeMessage |
     return null;
   }
 
-  const hasBridgeMarker = lines[0] === '[Haber Koprusu]' || lines[0] === '[Haber Paylasimi]';
+  const hasBridgeMarker = ['[Haber paylaşımı]', '[Haber Koprusu]', '[Haber Paylasimi]'].includes(lines[0]);
   if (!hasBridgeMarker && !isFromMetadata) {
     return null;
   }
@@ -97,15 +96,15 @@ function parseNewsBridgeMessage(message: TeamMessage): ParsedNewsBridgeMessage |
   let section: 'summary' | 'actions' | 'impact' | null = null;
 
   for (const line of lines) {
-    if (line === 'Ozet:') {
+    if (line === 'Özet:' || line === 'Ozet:') {
       section = 'summary';
       continue;
     }
-    if (line === 'Önerilen Aksiyonlar:') {
+    if (line === 'Önerilen adımlar:' || line === 'Önerilen Aksiyonlar:') {
       section = 'actions';
       continue;
     }
-    if (line === 'Etkilenebilecek Dosyalar:') {
+    if (line === 'Etkilenebilecek dosyalar:' || line === 'Etkilenebilecek Dosyalar:') {
       section = 'impact';
       continue;
     }
@@ -120,10 +119,10 @@ function parseNewsBridgeMessage(message: TeamMessage): ParsedNewsBridgeMessage |
 
     section = null;
     parsed.title = parseLineValue(line, 'Başlık: ') || parsed.title;
-    parsed.categoryPriority = parseLineValue(line, 'Kategori / Oncelik: ') || parsed.categoryPriority;
+    parsed.categoryPriority = parseLineValue(line, 'Kategori / Önem: ', 'Kategori / Oncelik: ') || parsed.categoryPriority;
     parsed.source = parseLineValue(line, 'Kaynak: ') || parsed.source;
-    parsed.publishedAt = parseLineValue(line, 'Yayin: ') || parsed.publishedAt;
-    parsed.workspaces = parseLineValue(line, 'Calisma Alanlari: ') || parsed.workspaces;
+    parsed.publishedAt = parseLineValue(line, 'Yayın: ', 'Yayin: ') || parsed.publishedAt;
+    parsed.workspaces = parseLineValue(line, 'Çalışma alanları: ', 'Calisma Alanlari: ') || parsed.workspaces;
     parsed.tags = parseLineValue(line, 'Etiketler: ') || parsed.tags;
     parsed.sourceUrl = parseLineValue(line, 'Kaynak bağlantısı: ') || parsed.sourceUrl;
     parsed.newsId = parseLineValue(line, 'News kaydı: ') || parsed.newsId;
@@ -640,7 +639,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
                                 <div className="space-y-2">
                                   <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-2.5">
                                     <div className="flex flex-wrap items-center justify-between gap-2">
-                                      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-emerald-700">Haber Köprüsü</p>
+                                      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-emerald-700">Haber paylaşımı</p>
                                       {newsBridge.categoryPriority ? (
                                         <span className="rounded-full border border-emerald-300 bg-white px-2 py-0.5 text-[10px] text-emerald-700">
                                           {newsBridge.categoryPriority}
@@ -669,7 +668,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
 
                                   {newsBridge.actionPoints.length > 0 ? (
                                     <div>
-                                      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">Önerilen Aksiyonlar</p>
+                                      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">Önerilen adımlar</p>
                                       <ul className="mt-1 space-y-1 text-xs text-slate-700">
                                         {newsBridge.actionPoints.slice(0, 3).map((point, index) => (
                                           <li key={`${message.id}-action-${index}`} className="rounded-md border border-slate-200 bg-white px-2 py-1">
@@ -682,7 +681,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
 
                                   {newsBridge.impactPoints.length > 0 ? (
                                     <div>
-                                      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">Etkilenebilecek Dosyalar</p>
+                                      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">Etkilenebilecek dosyalar</p>
                                       <ul className="mt-1 space-y-1 text-xs text-slate-700">
                                         {newsBridge.impactPoints.slice(0, 3).map((point, index) => (
                                           <li key={`${message.id}-impact-${index}`} className="rounded-md border border-slate-200 bg-white px-2 py-1">

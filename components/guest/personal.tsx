@@ -1,9 +1,5 @@
 'use client';
-import { googleSearchUrl, legalSources, type LegalSource } from '@/lib/legal-sources';
 import { useFieldErrors } from '@/components/ui/field-errors';
-import { articleTitle, cites, lawUrl } from '@/lib/mevzuat/cite';
-import { topicList } from '@/lib/mevzuat/topics';
-import { LawSource, useArticle } from '@/components/hukuk-ai/law-panel';
 import {todayKey} from '@/lib/date';
 import {Referrals} from './referrals';
 import {useSearchParams} from 'next/navigation';
@@ -176,47 +172,5 @@ export function Personal({ route }: { route: string }) {
       <p role="status">{message}</p>
     </section>
     </div>
-  );
-}
-const portals = Object.values(legalSources);
-const excerpts = topicList.flatMap(({topic,articles})=>articles.map(key=>{const [no,article]=key.split(':');return {key,no,article,topic,title:articleTitle(no,article),url:lawUrl(no)}}));
-const examples = excerpts.filter(item=>['6098:344','6100:317','5326:27'].includes(item.key));
-/** Arama sayfasındaki madde satırı; metnin başı sunucudaki tek kaynaktan okunur. */
-function LawExcerpt({ item }: { item: (typeof excerpts)[number] }) {
-  const { data } = useArticle(item.no, item.article);
-  const text = data?.text.replace(/\s+/g, ' ') ?? '';
-  return <a target="_blank" rel="noopener noreferrer" href={item.url}>{item.title} · {text ? text.slice(0, 200) + (text.length > 200 ? ' …' : '') : item.topic} ↗</a>;
-}
-export function PublicSearch() {
-  const member = useGuest()?.memberId;
-  const [query,setQuery] = useState(()=>new URLSearchParams(location.search).get('q')?.slice(0,180) || '');
-  const [portal,setPortal] = useState<string>(portals[0].url);
-  const term=query.trim();
-  const link=(site:LegalSource)=>googleSearchUrl(site,term);
-  const lowered=term.toLocaleLowerCase('tr-TR');
-  const named=cites(term).filter(item=>item.state==='var').map(({no,article})=>({key:no+':'+article,no,article,topic:'Madde metni',title:articleTitle(no,article),url:lawUrl(no)}));
-  const matches=[...new Map([...named,...excerpts.filter(item=>term && (item.title+' '+item.topic).toLocaleLowerCase('tr-TR').includes(lowered))].map(item=>[item.key,item])).values()].slice(0,8);
-  return (
-    <section className="folio">
-      <p>Seçtiğiniz kurumun Google tarafından dizine eklenen sayfalarında arama yapılır. Arama ifadesi Google’a iletilir. Kişisel bilgi girmeyin.</p>
-      <form onSubmit={e=>{e.preventDefault(); if(term) window.open(link(portals.find(site=>site.url===portal)||portals[0]),'_blank','noopener,noreferrer')}}>
-        <label>Aranacak ifade<input type="search" placeholder="Örn. kira bedelinin tespiti" required maxLength={180} aria-describedby={term?undefined:"arama-ipucu"} value={query} onChange={e=>setQuery(e.target.value)}/></label>
-        <div className="flex flex-wrap items-center gap-3 py-4">
-          <select className="rounded-lg border bg-[var(--surface)] p-3" value={portal} aria-label="Kurum" onChange={e=>setPortal(e.target.value)}>
-            {portals.map(site=><option key={site.url} value={site.url}>{site.name}</option>)}
-          </select>
-          <button disabled={!term} aria-describedby={term?undefined:"arama-ipucu"} type="submit">Ara ↗</button>
-          {!term&&<span id="arama-ipucu" className="text-sm">Aramak için bir ifade yazın</span>}
-        </div>
-      </form>
-      {!term&&<div className="flex flex-wrap items-center gap-2 py-3"><span className="text-sm">Örnek aramalar:</span>{examples.map(item=><button type="button" className="folio-secondary" key={item.key} onClick={()=>setQuery(item.title)}>{item.title}</button>)}</div>}
-      {term && <>
-        <h2 className="folio-sub font-semibold">Yerel mevzuat kesitleri · {matches.length} sonuç</h2>
-        {!matches.length && <p>Yerel kesitlerde eşleşme bulunamadı. Kurum aramasını deneyin.</p>}
-        <LawSource.Provider value={member?'/api/hukuk-ai/workspace':'/api/visitor/noblerai'}>{matches.map(item=><LawExcerpt key={item.key} item={item}/>)}</LawSource.Provider>
-        <h2 className="folio-sub mt-6 font-semibold">Kurum sitelerinde ara</h2>
-        {portals.map(site=><a key={site.url} target="_blank" rel="noopener noreferrer" href={link(site)}>{site.name} · “{term}” ↗</a>)}
-      </>}
-    </section>
   );
 }

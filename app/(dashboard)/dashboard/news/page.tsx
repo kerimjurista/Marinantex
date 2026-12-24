@@ -1,14 +1,18 @@
 'use client';
 
 import { useGuest } from '@/components/guest/context';
-import { optionalStorage } from '@/lib/browser-preferences';
+import { choice, optionalStorage } from '@/lib/browser-preferences';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import type { Route } from 'next';
 import { Badge } from '@/components/ui/badge';
 import type { BadgeVariant } from '@/components/ui/badge';
 import { timeZone } from '@/lib/date';
+import { NO_SUMMARY } from '@/lib/news/display';
 import { isRecentPublication, publicationLabel } from '@/lib/news/publication';
+import { WORKSPACE_LABELS } from '@/lib/news/topics';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -25,21 +29,11 @@ const REFRESH_INTERVAL_MS = 3 * 60 * 1000;
 const NEWS_REQUEST_TIMEOUT_MS = 30000;
 const NEWS_INTERACTION_TIMEOUT_MS = 12000;
 const NEWS_READ_STORAGE_KEY = 'dashboard.news.readIds.v1';
-const NEWS_SAVED_STORAGE_KEY = 'dashboard.news.savedIds.v1';
+const NEWS_SAVED_STORAGE_KEY = 'dashboard.news.saved.v2';
+const NEWS_SAVED_IDS_STORAGE_KEY = 'dashboard.news.savedIds.v1';
 const NEWS_MUTED_TAGS_STORAGE_KEY = 'dashboard.news.mutedTags.v1';
 const TAG_MUTE_WINDOW_DAYS = 30;
 const ALL_FILTER = 'all';
-
-const WORKSPACE_LABELS: Record<WorkspaceTag, string> = {
-  icra: 'İcra',
-  is: 'İş',
-  kira: 'Kira',
-  ceza: 'Ceza',
-  kvkk: 'KVKK',
-  finans: 'Finans',
-  eticaret: 'E-Ticaret',
-  enerji: 'Enerji',
-};
 
 const CATEGORY_LABELS: Record<NewsCategory, string> = {
   Mevzuat: 'Mevzuat',
@@ -72,28 +66,17 @@ const CATEGORY_CHIPS: Array<{ id: NewsCategory | typeof ALL_FILTER; label: strin
 
 type NewsInteractionAction = 'mark_read' | 'mark_unread' | 'mark_saved' | 'mark_unsaved' | 'mark_shared';
 
-type NewsInteractionState = {
-  isRead: boolean;
-  isSaved: boolean;
-  shareCount: number;
-  lastSharedAt: string | null;
-  updatedAt: string | null;
-};
+/** Kaydedilen haber akıştan çıksa da listelenebilsin diye başlığı ve kaynağıyla tutulur. */
+type SavedNews = Pick<LiveNewsItem, 'id' | 'title' | 'source' | 'sourceUrl'>;
 
 type NewsInteractionsGetPayload = {
-  states?: Record<string, NewsInteractionState>;
+  states?: Record<string, { isRead: boolean; isSaved: boolean }>;
+  saved?: SavedNews[];
   error?: string;
 };
 
 type NewsInteractionsPostPayload = {
-  state?: {
-    newsId: string;
-    isRead: boolean;
-    isSaved: boolean;
-    shareCount: number;
-    lastSharedAt: string | null;
-    updatedAt: string | null;
-  };
+  state?: { newsId: string; isRead: boolean; isSaved: boolean };
   error?: string;
 };
 
@@ -185,6 +168,33 @@ function writeStoredIds(key: string, ids: string[]) {
   }
 }
 
+const toSaved = ({ id, title, source, sourceUrl }: SavedNews): SavedNews => ({ id, title, source, sourceUrl });
+
+function readStoredSaved(): SavedNews[] {
+  try {
+    const parsed: unknown = JSON.parse(optionalStorage.getItem(NEWS_SAVED_STORAGE_KEY) ?? '[]');
+    if (!Array.isArray(parsed)) return [];
+    return (parsed as Partial<SavedNews>[]).filter(
+      (item): item is SavedNews =>
+        typeof item?.id === 'string' &&
+        typeof item.title === 'string' &&
+        typeof item.source === 'string' &&
+        typeof item.sourceUrl === 'string' &&
+        item.sourceUrl.startsWith('https://'),
+    );
+  } catch {
+    return [];
+  }
+}
+
+function writeStoredSaved(items: SavedNews[]) {
+  try {
+    optionalStorage.setItem(NEWS_SAVED_STORAGE_KEY, JSON.stringify(items));
+  } catch {
+    // Ignore storage quota/runtime errors.
+  }
+}
+
 function readStoredMutedTagRecords() {
   if (typeof window === 'undefined') {
     return [] as MutedTagRecord[];
@@ -247,11 +257,14 @@ export default function DashboardNewsPage() {
   const [severityFilter, setSeverityFilter] = useState<NewsSeverity | typeof ALL_FILTER>(ALL_FILTER);
   const [keywordFilter, setKeywordFilter] = useState<string | typeof ALL_FILTER>(ALL_FILTER);
   const [readIds, setReadIds] = useState<string[]>([]);
-  const [savedIds, setSavedIds] = useState<string[]>([]);
+  const [savedNews, setSavedNews] = useState<SavedNews[]>([]);
+  const [onlySaved, setOnlySaved] = useState(false);
+  const savedIds = useMemo(() => savedNews.map((item) => item.id), [savedNews]);
   const [busyItemIds, setBusyItemIds] = useState<string[]>([]);
   const [expandedSummaryId, setExpandedSummaryId] = useState<string | null>(null);
   const [mutedTagRecords, setMutedTagRecords] = useState<MutedTagRecord[]>([]);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
+  const [chatUrl, setChatUrl] = useState<string | null>(null);
 
   const activeMutedTagRecords = useMemo(() => {
     const now = Date.now();
@@ -276,25 +289,26 @@ export default function DashboardNewsPage() {
   }, []);
 
   const applyInteractionState = useCallback(
-    (newsId: string, state: { isRead: boolean; isSaved: boolean }) => {
+    (news: SavedNews, state: { isRead: boolean; isSaved: boolean }) => {
+      const newsId = news.id;
       setReadIds((prev) => {
         if (state.isRead) {
           return prev.includes(newsId) ? prev : [...prev, newsId];
         }
         return prev.filter((id) => id !== newsId);
       });
-      setSavedIds((prev) => {
+      setSavedNews((prev) => {
         if (state.isSaved) {
-          return prev.includes(newsId) ? prev : [...prev, newsId];
+          return prev.some((item) => item.id === newsId) ? prev : [toSaved(news), ...prev];
         }
-        return prev.filter((id) => id !== newsId);
+        return prev.filter((item) => item.id !== newsId);
       });
     },
     [],
   );
 
   const syncInteraction = useCallback(
-    async (newsId: string, action: NewsInteractionAction) => {
+    async (news: SavedNews, action: NewsInteractionAction) => {
       if(visitor)return;
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), NEWS_INTERACTION_TIMEOUT_MS);
@@ -302,14 +316,20 @@ export default function DashboardNewsPage() {
         const response = await fetch('/api/dashboard/news/interactions', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ newsId, action }),
+          body: JSON.stringify({
+            newsId: news.id,
+            action,
+            ...(news.sourceUrl.startsWith('https://') && {
+              news: { title: news.title, source: news.source, sourceUrl: news.sourceUrl },
+            }),
+          }),
           signal: controller.signal,
         });
         const payload = (await response.json()) as NewsInteractionsPostPayload;
         if (!response.ok || !payload.state) {
           throw new Error(payload.error ?? 'Etkileşim kaydedilemedi.');
         }
-        applyInteractionState(newsId, {
+        applyInteractionState(news, {
           isRead: payload.state.isRead,
           isSaved: payload.state.isSaved,
         });
@@ -323,11 +343,6 @@ export default function DashboardNewsPage() {
   const loadInteractionStates = useCallback(async (newsItems: LiveNewsItem[]) => {
     if(visitor)return;
     const ids = [...new Set(newsItems.map((item) => item.id))];
-    if (ids.length === 0) {
-      setReadIds([]);
-      setSavedIds([]);
-      return;
-    }
 
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), NEWS_INTERACTION_TIMEOUT_MS);
@@ -343,9 +358,8 @@ export default function DashboardNewsPage() {
 
       const stateMap = payload.states ?? {};
       const nextReadIds = ids.filter((id) => stateMap[id]?.isRead);
-      const nextSavedIds = ids.filter((id) => stateMap[id]?.isSaved);
       setReadIds(nextReadIds);
-      setSavedIds(nextSavedIds);
+      setSavedNews(payload.saved ?? []);
     } catch {
       // Keep previous in-memory state if interaction fetch fails.
     } finally {
@@ -381,6 +395,13 @@ export default function DashboardNewsPage() {
       }
 
       setItems(payload.items);
+      // Önceki sürüm yalnızca haber numarasını saklıyordu; akışta duranlar yeni listeye taşınır.
+      const oldIds = readStoredIds(NEWS_SAVED_IDS_STORAGE_KEY);
+      if (oldIds.length > 0) {
+        const found = payload.items.filter((item) => oldIds.includes(item.id)).map(toSaved);
+        setSavedNews((prev) => [...prev, ...found.filter((item) => !prev.some((saved) => saved.id === item.id))]);
+        writeStoredIds(NEWS_SAVED_IDS_STORAGE_KEY, []);
+      }
       setSources(payload.sources ?? []);
       setFollowupKeywords(payload.followupKeywords?.length ? payload.followupKeywords : DEFAULT_KEYWORDS);
       setLastSyncedAt(payload.generatedAt ?? new Date().toISOString());
@@ -399,7 +420,7 @@ export default function DashboardNewsPage() {
 
   useEffect(() => {
     setReadIds(readStoredIds(NEWS_READ_STORAGE_KEY));
-    setSavedIds(readStoredIds(NEWS_SAVED_STORAGE_KEY));
+    setSavedNews(readStoredSaved());
     setMutedTagRecords(readStoredMutedTagRecords());
   }, []);
 
@@ -408,8 +429,8 @@ export default function DashboardNewsPage() {
   }, [readIds]);
 
   useEffect(() => {
-    writeStoredIds(NEWS_SAVED_STORAGE_KEY, savedIds);
-  }, [savedIds]);
+    writeStoredSaved(savedNews);
+  }, [savedNews]);
 
   useEffect(() => {
     if (activeMutedTagRecords.length === mutedTagRecords.length) {
@@ -437,13 +458,18 @@ export default function DashboardNewsPage() {
 
     const timer = setTimeout(() => {
       setActionMessage(null);
-    }, 4000);
+      setChatUrl(null);
+    }, chatUrl ? 12000 : 4000);
 
     return () => clearTimeout(timer);
-  }, [actionMessage]);
+  }, [actionMessage, chatUrl]);
 
   const filteredItems = useMemo(() => {
     return items.filter((item) => {
+      if (onlySaved && !savedIds.includes(item.id)) {
+        return false;
+      }
+
       if (categoryFilter !== ALL_FILTER && item.category !== categoryFilter) {
         return false;
       }
@@ -481,7 +507,16 @@ export default function DashboardNewsPage() {
       const haystack = `${item.title} ${item.summary} ${item.detailText} ${item.source} ${item.tags.join(' ')}`;
       return normalize(haystack).includes(q);
     });
-  }, [items, categoryFilter, keywordFilter, mutedTagSet, search, severityFilter, workspaceFilter]);
+  }, [items, categoryFilter, keywordFilter, mutedTagSet, onlySaved, savedIds, search, severityFilter, workspaceFilter]);
+
+  /** Kaydedilmiş ama artık akışta olmayan haberler. */
+  const olderSaved = useMemo(() => {
+    if (!onlySaved) return [];
+    const q = normalize(search.trim());
+    return savedNews.filter(
+      (saved) => !items.some((item) => item.id === saved.id) && normalize(`${saved.title} ${saved.source}`).includes(q),
+    );
+  }, [items, onlySaved, savedNews, search]);
 
   const healthySourceCount = useMemo(() => sources.filter((source) => source.success).length, [sources]);
   const totalSourceCount = sources.length;
@@ -490,16 +525,17 @@ export default function DashboardNewsPage() {
     [filteredItems, readIds],
   );
 
-  async function toggleRead(id: string) {
+  async function toggleRead(item: SavedNews) {
+    const { id } = item;
     if (busyItemIds.includes(id)) {
       return;
     }
     const wasRead = readIds.includes(id);
     const nextRead = !wasRead;
-    applyInteractionState(id, { isRead: nextRead, isSaved: savedIds.includes(id) });
+    applyInteractionState(item, { isRead: nextRead, isSaved: savedIds.includes(id) });
     setItemBusy(id, true);
     try {
-      await syncInteraction(id, nextRead ? 'mark_read' : 'mark_unread');
+      await syncInteraction(item, nextRead ? 'mark_read' : 'mark_unread');
       setActionMessage(nextRead ? 'Haber okundu olarak işaretlendi.' : 'Haber okunmamış olarak işaretlendi.');
     } catch {
       setActionMessage('Okundu durumu bu cihazda kaydedildi. Sunucu senkronu başarısız.');
@@ -508,17 +544,24 @@ export default function DashboardNewsPage() {
     }
   }
 
-  async function toggleSave(id: string) {
+  async function toggleSave(item: SavedNews) {
+    const { id } = item;
     if (busyItemIds.includes(id)) {
       return;
     }
     const wasSaved = savedIds.includes(id);
     const nextSaved = !wasSaved;
-    applyInteractionState(id, { isRead: readIds.includes(id), isSaved: nextSaved });
+    applyInteractionState(item, { isRead: readIds.includes(id), isSaved: nextSaved });
     setItemBusy(id, true);
     try {
-      await syncInteraction(id, nextSaved ? 'mark_saved' : 'mark_unsaved');
-      setActionMessage(nextSaved ? 'Haber kaydedildi.' : 'Haber kayıtlardan kaldırıldı.');
+      await syncInteraction(item, nextSaved ? 'mark_saved' : 'mark_unsaved');
+      setActionMessage(
+        !nextSaved
+          ? 'Haber kayıtlardan kaldırıldı.'
+          : visitor && choice() !== true
+            ? 'Haber yalnızca bu sayfa açıkken kayıtlı kalır. Kalıcı olması için Çerez Tercihleri bölümünde “İşlevsel” seçeneğini açın.'
+            : 'Haber kaydedildi.',
+      );
     } catch {
       setActionMessage('Kaydet durumu bu cihazda güncellendi. Sunucu senkronu başarısız.');
     } finally {
@@ -545,7 +588,7 @@ export default function DashboardNewsPage() {
           source: item.source,
           sourceUrl: item.sourceUrl,
           summary: item.summary,
-          detailText: item.detailText,
+          detailText: item.detailText ?? '',
           publishedAt: publicationLabel(item),
           category: item.category,
           severity: item.severity,
@@ -563,25 +606,11 @@ export default function DashboardNewsPage() {
         throw new Error(payload.error ?? 'Haber ekip kanalına paylaşılamadı.');
       }
 
-      applyInteractionState(item.id, { isRead: true, isSaved: true });
-      try {
-        await syncInteraction(item.id, 'mark_shared');
-        await syncInteraction(item.id, 'mark_saved');
-      } catch {
-        // Share bridge succeeded; interaction sync can retry later.
-      }
-
-      try {
-        await navigator.clipboard.writeText(`${item.title} - ${item.sourceUrl}`);
-      } catch {
-        // Clipboard is best-effort.
-      }
-
-      if (payload.redirectUrl && typeof window !== 'undefined') {
-        window.open(payload.redirectUrl, '_blank', 'noopener,noreferrer');
-      }
-
-      setActionMessage('Haber ekip kanalına paylaşıldı. Ekip sayfası yeni sekmede açıldı.');
+      applyInteractionState(item, { isRead: true, isSaved: savedIds.includes(item.id) });
+      setChatUrl(payload.redirectUrl ?? null);
+      setActionMessage('Haber ekip sohbetine paylaşıldı.');
+      // Paylaşım tamamlandı; okundu bilgisi yazılamazsa kullanıcı yeniden paylaşmak zorunda kalmaz.
+      await syncInteraction(item, 'mark_shared').catch(() => undefined);
     } catch (error) {
       setActionMessage(error instanceof Error ? error.message : 'Paylaşım sırasında hata oluştu.');
     } finally {
@@ -602,14 +631,13 @@ export default function DashboardNewsPage() {
 
     setItemBusy(item.id, true);
     try {
-      const detail = truncateText(item.detailText||item.summary, 1800);
+      const detail = truncateText(item.detailText || (item.summary === NO_SUMMARY ? '' : item.summary), 1800);
       const timelineDescription = [
         `Haber başlığı: ${item.title}`,
         `Kaynak: ${item.source}`,
         `Yayın tarihi: ${publicationLabel(item)}`,
         '',
-        detail,
-        '',
+        ...(detail ? [detail, ''] : []),
         `Kaynak bağlantısı: ${item.sourceUrl}`,
       ].join('\n');
 
@@ -726,7 +754,7 @@ export default function DashboardNewsPage() {
             <div className="space-y-1.5">
               <h2 className="text-2xl font-semibold tracking-tight text-[var(--text)]">Haber Akışı</h2>
               <p className="max-w-3xl text-sm leading-6 text-[var(--secondary)]">
-                Hukuki gelişmeler sade bir akış içinde listelenir. Özet, detay ve kaynak bağlantısı her kayıtta birlikte yer alır.
+                Hukuki gelişmeler resmî kaynak bağlantılarıyla listelenir.
               </p>
             </div>
             <Button type="button" size="sm" variant="outline" disabled={isRefreshing} onClick={() => loadNews(true)}>
@@ -822,6 +850,18 @@ export default function DashboardNewsPage() {
                 </button>
               );
             })}
+            <button
+              type="button"
+              aria-pressed={onlySaved}
+              onClick={() => setOnlySaved((prev) => !prev)}
+              className={`rounded-full border px-3 py-1 text-xs transition ${
+                onlySaved
+                  ? 'border-[var(--primary)] bg-[color-mix(in_srgb,var(--primary),transparent_88%)] text-[var(--primary)]'
+                  : 'border-[var(--border)] text-[var(--secondary)] hover:text-[var(--text)]'
+              }`}
+            >
+              Kaydedilenler ({savedNews.length})
+            </button>
             {activeMutedTagRecords.length > 0 ? (
               <button
                 type="button"
@@ -839,8 +879,16 @@ export default function DashboardNewsPage() {
       </Card>
 
       {actionMessage ? (
-        <div className="rounded-xl border border-[var(--border)] bg-[color-mix(in_srgb,var(--surface),var(--primary)_4%)] px-3 py-2 text-xs text-[var(--secondary)]">
+        <div
+          role="status"
+          className="sticky top-20 z-20 flex flex-wrap items-center gap-x-3 rounded-xl border border-[var(--border)] bg-[color-mix(in_srgb,var(--surface),var(--primary)_4%)] px-3 py-2 text-xs text-[var(--text)] shadow-md"
+        >
           {actionMessage}
+          {chatUrl ? (
+            <Link href={chatUrl as Route} className="font-medium underline underline-offset-4">
+              Sohbeti aç
+            </Link>
+          ) : null}
         </div>
       ) : null}
 
@@ -868,10 +916,10 @@ export default function DashboardNewsPage() {
         </div>
       ) : (
         <div className="space-y-3">
-          {filteredItems.length === 0 ? (
+          {filteredItems.length === 0 && olderSaved.length > 0 ? null : filteredItems.length === 0 ? (
             <Card className="border-[var(--border)]">
               <CardContent className="pt-6">
-                {items.length ? <p className="text-sm text-[var(--secondary)]">Bu filtrelerle eşleşen haber bulunamadı.</p> : (
+                {items.length || onlySaved ? <p className="text-sm text-[var(--secondary)]">{onlySaved && !savedNews.length ? 'Henüz haber kaydetmediniz.' : 'Bu filtrelerle eşleşen haber bulunamadı.'}</p> : (
                   <nav aria-label="Resmî haber kaynakları">
                     <p className="mb-3 text-sm">Şu anda listelenecek haber yok. Duyurulara doğrudan ulaşabilirsiniz.</p>
                     <div className="flex flex-wrap gap-3 text-sm font-medium underline underline-offset-4">
@@ -910,17 +958,19 @@ export default function DashboardNewsPage() {
                   </CardHeader>
 
                   <CardContent className="space-y-3">
-                    <div className="rounded-xl border border-[var(--border)] bg-[color-mix(in_srgb,var(--surface),var(--primary)_3%)] p-3">
-                      <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[var(--secondary)]">Kısa Özet</p>
-                      <p className="mt-1 text-sm leading-6 text-[var(--text)]">{item.summary}</p>
-                    </div>
+                    {item.summary !== NO_SUMMARY ? (
+                      <div className="rounded-xl border border-[var(--border)] bg-[color-mix(in_srgb,var(--surface),var(--primary)_3%)] p-3">
+                        <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[var(--secondary)]">Kısa Özet</p>
+                        <p className="mt-1 text-sm leading-6 text-[var(--text)]">{item.summary}</p>
+                      </div>
+                    ) : null}
 
                     {isSummaryExpanded&&detailText&&<p className="rounded-xl border p-3 text-sm leading-6">{detailText}</p>}
                     <div className="flex flex-wrap gap-2">
-                      <Button type="button" size="sm" variant="outline" onClick={() => toggleRead(item.id)} disabled={isBusy}>
+                      <Button type="button" size="sm" variant="outline" onClick={() => toggleRead(item)} disabled={isBusy}>
                         {isRead ? 'Okunmamış Yap' : 'Okundu'}
                       </Button>
-                      <Button type="button" size="sm" variant="outline" onClick={() => toggleSave(item.id)} disabled={isBusy}>
+                      <Button type="button" size="sm" variant="outline" onClick={() => toggleSave(item)} disabled={isBusy}>
                         {isSaved ? 'Kaydı Kaldır' : 'Kaydet'}
                       </Button>
                       {detailText&&<Button
@@ -939,52 +989,46 @@ export default function DashboardNewsPage() {
                       >
                         Kaynağı aç ↗
                       </a>
+                      <Button type="button" size="sm" variant="outline" onClick={() => shareItem(item)} disabled={isBusy}>
+                        {visitor ? 'Bağlantıyı kopyala' : 'Ekiple paylaş'}
+                      </Button>
                     </div>
 
-                    {isSummaryExpanded ? (
-                      <div className="space-y-3 rounded-xl border border-[var(--border)] bg-[color-mix(in_srgb,var(--surface),var(--primary)_3%)] p-3">
-                        {item.tags.length > 0 ? (
-                          <div className="flex flex-wrap gap-1.5">
-                            {item.tags.slice(0, 6).map((tag) => (
-                              <button
-                                key={`${item.id}-${tag}`}
-                                type="button"
-                                onClick={() => muteTagForThirtyDays(tag)}
-                                className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-xs text-[var(--secondary)] hover:text-[var(--text)]"
-                                title="Bu etiketi 30 gün sessize al"
-                              >
-                                #{tag}
-                              </button>
-                            ))}
-                          </div>
-                        ) : null}
-
-                        {item.impactCases.length > 0 ? (
-                          <div className="space-y-2">
-                            <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[var(--secondary)]">Etkilenen Dosyalar</p>
-                            <ul className="space-y-1 text-xs text-[var(--secondary)]">
-                              {item.impactCases.map((affected) => (
-                                <li key={`${item.id}-${affected.id}`}>
-                                  <span className="font-medium text-[var(--text)]">{affected.title}</span> | {affected.reason}
-                                </li>
-                              ))}
-                            </ul>
-                          </div>
-                        ) : null}
-
+                    {item.impactCases.length > 0 ? (
+                      <div className="space-y-2 rounded-xl border border-[var(--border)] bg-[color-mix(in_srgb,var(--surface),var(--primary)_3%)] p-3">
+                        <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[var(--secondary)]">İlgili olabilecek dosyalar</p>
+                        <ul className="space-y-1 text-xs text-[var(--secondary)]">
+                          {item.impactCases.map((affected) => (
+                            <li key={`${item.id}-${affected.id}`}>
+                              <span className="font-medium text-[var(--text)]">{affected.title}</span> | {affected.reason}
+                            </li>
+                          ))}
+                        </ul>
                         <div className="flex flex-wrap gap-2">
-                          <Button type="button" size="sm" variant="outline" onClick={() => shareItem(item)} disabled={isBusy}>
-                            {isBusy ? 'Paylaşılıyor...' : 'Paylaş'}
+                          <Button type="button" size="sm" variant="outline" onClick={() => addToCase(item)} disabled={isBusy}>
+                            Bu dosyalara not ekle
                           </Button>
-                          <Button type="button" size="sm" variant="outline" onClick={() => addToCase(item)}>
-                            Dosyaya Ekle
+                          <Button type="button" size="sm" variant="outline" onClick={() => openTasksForImpactedCases(item)} disabled={isBusy}>
+                            Bu dosyalara görev aç
                           </Button>
-                          {item.impactCases.length > 0 ? (
-                            <Button type="button" size="sm" onClick={() => openTasksForImpactedCases(item)}>
-                              Görev Aç
-                            </Button>
-                          ) : null}
                         </div>
+                      </div>
+                    ) : null}
+
+                    {item.tags.length > 0 ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {item.tags.slice(0, 6).map((tag) => (
+                          <button
+                            key={`${item.id}-${tag}`}
+                            type="button"
+                            onClick={() => muteTagForThirtyDays(tag)}
+                            className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-xs text-[var(--secondary)] hover:text-[var(--text)]"
+                            title="Bu etiketi 30 gün sessize al"
+                            aria-label={`${tag} etiketini 30 gün sessize al`}
+                          >
+                            #{tag}
+                          </button>
+                        ))}
                       </div>
                     ) : null}
                   </CardContent>
@@ -992,6 +1036,22 @@ export default function DashboardNewsPage() {
               );
             })
           )}
+          {olderSaved.map((saved) => (
+            <Card key={saved.id} className="border-[var(--border)] bg-[var(--surface)] shadow-sm">
+              <CardHeader className="space-y-2 pb-2">
+                <CardTitle as="h3" className="text-[17px] leading-snug">{saved.title}</CardTitle>
+                <CardDescription>{saved.source} · Artık güncel akışta değil</CardDescription>
+              </CardHeader>
+              <CardContent className="flex flex-wrap items-center gap-3">
+                <Button type="button" size="sm" variant="outline" onClick={() => toggleSave(saved)} disabled={busyItemIds.includes(saved.id)}>
+                  Kaydı Kaldır
+                </Button>
+                <a href={saved.sourceUrl} target="_blank" rel="noopener noreferrer" className="text-xs font-medium underline underline-offset-4">
+                  Kaynağı aç ↗
+                </a>
+              </CardContent>
+            </Card>
+          ))}
         </div>
       )}
 
@@ -999,12 +1059,9 @@ export default function DashboardNewsPage() {
         <CardContent className="p-4">
           <details>
             <summary className="cursor-pointer text-sm font-medium text-[var(--text)]">
-              Kaynak Sağlığı ve Bildirim Ayarları
+              Kaynakların durumu
             </summary>
-            <div className="mt-3 grid gap-4 lg:grid-cols-2">
-              <div className="space-y-2">
-                <p>Bildirim modu · Yakında</p>
-              </div>
+            <div className="mt-3">
               <div className="max-h-[220px] space-y-2 overflow-y-auto">
                 {sources.map((source) => (
                   <div key={source.id} className="flex items-center justify-between rounded-lg border border-[var(--border)] px-2.5 py-2">

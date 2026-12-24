@@ -1,3 +1,5 @@
+import { WORKSPACE_LABELS } from '@/lib/news/topics';
+import { NO_SUMMARY } from '@/lib/news/display';
 import { splitSentences } from '@/lib/news/sentences';
 import { z } from 'zod';
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
@@ -22,24 +24,13 @@ const SEVERITY_LABELS: Record<'kritik' | 'orta' | 'bilgi', string> = {
   bilgi: 'Bilgi',
 };
 
-const WORKSPACE_LABELS: Record<'icra' | 'is' | 'kira' | 'ceza' | 'kvkk' | 'finans' | 'eticaret' | 'enerji', string> = {
-  icra: 'İcra',
-  is: 'İş',
-  kira: 'Kira',
-  ceza: 'Ceza',
-  kvkk: 'KVKK',
-  finans: 'Finans',
-  eticaret: 'E-Ticaret',
-  enerji: 'Enerji',
-};
-
 const shareSchema = z.object({
   newsId: z.string().min(3).max(180),
   title: z.string().min(1).max(500),
   source: z.string().min(1).max(200),
   sourceUrl: z.string().url(),
   summary: z.string().min(1).max(5000),
-  detailText: z.string().min(1).max(12000),
+  detailText: z.string().max(12000),
   publishedAt: z.string().min(4).max(80),
   category: z.enum(['Mevzuat', 'Duyuru', 'Ictihat', 'Sektorel']).optional(),
   severity: z.enum(['kritik', 'orta', 'bilgi']).optional(),
@@ -111,7 +102,8 @@ function pickTopSentences(primary: string, secondary: string) {
 }
 
 function formatShareMessage(payload: z.infer<typeof shareSchema>) {
-  const summaryLines = pickTopSentences(payload.summary, payload.detailText);
+  const summaryLines =
+    payload.summary === NO_SUMMARY && !payload.detailText ? [] : pickTopSentences(payload.summary, payload.detailText);
   const actionLines = (payload.actionDraft ?? [])
     .map((entry) => truncate(ensureSentencePunctuation(entry), MAX_SHARE_ACTION_LENGTH))
     .filter((entry) => entry.length > 0)
@@ -125,31 +117,28 @@ function formatShareMessage(payload: z.infer<typeof shareSchema>) {
   const severityLabel = payload.severity ? SEVERITY_LABELS[payload.severity] : 'Belirtilmedi';
 
   const lines = [
-    '[Haber Koprusu]',
+    '[Haber paylaşımı]',
     `Başlık: ${payload.title}`,
-    `Kategori / Oncelik: ${categoryLabel} / ${severityLabel}`,
+    `Kategori / Önem: ${categoryLabel} / ${severityLabel}`,
     `Kaynak: ${payload.source}`,
-    `Yayin: ${payload.publishedAt}`,
-    `Calisma Alanlari: ${workspaceLabels.length > 0 ? workspaceLabels.join(', ') : 'Belirtilmedi'}`,
+    `Yayın: ${payload.publishedAt}`,
+    `Çalışma alanları: ${workspaceLabels.length > 0 ? workspaceLabels.join(', ') : 'Belirtilmedi'}`,
     `Etiketler: ${tags.length > 0 ? tags.join(', ') : 'Belirtilmedi'}`,
-    '',
-    'Ozet:',
-    ...summaryLines.map((line) => `- ${line}`),
+    ...(summaryLines.length > 0 ? ['', 'Özet:', ...summaryLines.map((line) => `- ${line}`)] : []),
   ];
 
   if (actionLines.length > 0) {
-    lines.push('', 'Önerilen Aksiyonlar:', ...actionLines.map((line) => `- ${line}`));
+    lines.push('', 'Önerilen adımlar:', ...actionLines.map((line) => `- ${line}`));
   }
 
   if (impactLines.length > 0) {
-    lines.push('', 'Etkilenebilecek Dosyalar:', ...impactLines.map((line) => `- ${line}`));
+    lines.push('', 'Etkilenebilecek dosyalar:', ...impactLines.map((line) => `- ${line}`));
   }
 
   lines.push(
     '',
     `Kaynak bağlantısı: ${payload.sourceUrl}`,
   );
-  lines.push(`News kaydı: ${payload.newsId}`);
 
   return lines.join('\n');
 }
