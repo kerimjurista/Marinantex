@@ -76,7 +76,6 @@ it.each([true, false])('exposes all visitor products without office APIs signed=
     '/api/dashboard/cases',
     '/api/dashboard/clients',
     '/api/dashboard/invites',
-    '/api/search',
     '/api/hukuk-ai/chat',
   ])
     expect((await get(path)).status).toBe(401);
@@ -99,9 +98,9 @@ it('still sends members away from bureau-only pages', async () => {
     expect((await get(path)).headers.get('location'), path).toBe('https://fixture.invalid/dashboard');
 });
 it('returns to the requested address with its query after signing in', async () => {
-  const location = new URL((await get('/portal/search?q=kira')).headers.get('location')!);
+  const location = new URL((await get('/portal/messages?q=kira')).headers.get('location')!);
   expect(location.pathname).toBe('/login');
-  expect(Object.fromEntries(location.searchParams)).toEqual({ next: '/portal/search?q=kira' });
+  expect(Object.fromEntries(location.searchParams)).toEqual({ next: '/portal/messages?q=kira' });
 });
 it('keeps the requested page for members only when they can open it', () => {
   for (const next of ['/tools/arac-sihirbazi', '/tools/arac-sihirbazi/pdf-birlestir', '/tools/hukuk-ai', '/dashboard/tasks?record=1'])

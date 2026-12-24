@@ -1,3 +1,5 @@
+> Bu plan uygulanmadı. Portal Aralık 2026'da sadeleştirildi: Dosyalarım, dosya sayfası, Mesajlar ve Profilim (`app/(portal)`, `lib/portal`). Aşağısı yalnızca geçmiş kaydıdır.
+
 # Client Portal V2 Enterprise Architecture (Existing-System Integrated)
 
 ## 1) Executive Scope

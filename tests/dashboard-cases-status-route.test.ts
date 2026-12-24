@@ -106,6 +106,8 @@ describe('POST /api/dashboard/cases/status', () => {
     );
     const payload = (await response.json()) as { updatedCount?: number };
 
+    // Süzgeçteki sütun seçilmezse PostgREST güncellemeyi reddediyor.
+    expect(updateChain.select).toHaveBeenCalledWith('id, tags');
     expect(response.status).toBe(200);
     expect(payload.updatedCount).toBe(1);
     expect(updateChain.in).toHaveBeenCalledWith('id', ['11111111-1111-4111-8111-111111111111']);

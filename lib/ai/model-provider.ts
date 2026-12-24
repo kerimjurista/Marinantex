@@ -1,9 +1,8 @@
 import { cohere } from '@ai-sdk/cohere';
 import { google } from '@ai-sdk/google';
 import { openai } from '@ai-sdk/openai';
-import { generateObject, streamText } from 'ai';
+import type { streamText } from 'ai';
 import { serverEnv } from '@/lib/config/env.server';
-import { modelHealthSchema } from '@/lib/ai/schemas';
 
 export type LegalModelTier = 'drafting' | 'summary';
 type SupportedModel = Parameters<typeof streamText>[0]['model'];
@@ -14,145 +13,18 @@ interface LegalModelSelection {
   modelId: string;
 }
 
-const SUMMARY_PRIMARY_MODEL_ID = 'gemini-2.0-flash';
-const SUMMARY_FALLBACK_MODEL_ID = 'gemini-2.0-flash-lite';
-const FORCE_GEMINI_SUMMARY =
-  (process.env.NEWS_FORCE_GEMINI_SUMMARY ?? 'true').toLowerCase() !== 'false';
-const DRAFTING_PRIMARY_MODEL_ID =
-  process.env.LEGAL_DRAFTING_GEMINI_MODEL?.trim()
-  || process.env.HUKUK_AI_TIER1_MODEL?.trim()
-  || process.env.GEMINI_MODEL?.trim()
-  || 'gemini-3.0-flash';
-const DRAFTING_FALLBACK_MODEL_ID =
-  process.env.LEGAL_DRAFTING_GEMINI_FALLBACK_MODEL?.trim()
-  || 'gemini-2.0-flash';
+/** Noblerai sohbetinin kullandığı model. Eski gemini-2.0 modellerini Google 1 Haziran 2026'da kapattı. */
+export const LEGAL_MODEL_ID = 'gemini-3.5-flash-lite';
 
-export const getLegalModel = (tier: LegalModelTier = 'drafting'): SupportedModel => {
-  if (!serverEnv.GOOGLE_GENERATIVE_AI_API_KEY) {
-    return getFallbackDraftingModel();
-  }
-
-  if (tier === 'summary') {
-    return google(SUMMARY_PRIMARY_MODEL_ID);
-  }
-
-  return google(DRAFTING_PRIMARY_MODEL_ID);
-};
-
-function getFallbackSummaryModel(): SupportedModel {
-  if (serverEnv.COHERE_API_KEY) {
-    return cohere('command-r') as unknown as SupportedModel;
-  }
-
-  return openai('gpt-4o-mini') as SupportedModel;
-}
-
-function getFallbackDraftingModel(): SupportedModel {
-  if (serverEnv.COHERE_API_KEY) {
-    return cohere('command-r-plus') as unknown as SupportedModel;
-  }
-
-  return openai('gpt-4o') as SupportedModel;
-}
-
-async function checkModelHealth(model: SupportedModel, timeoutMs = 10_000): Promise<boolean> {
-  const timeoutPromise = new Promise<boolean>((resolve) => {
-    setTimeout(() => resolve(false), timeoutMs);
-  });
-
-  const testPromise = generateObject({
-    model,
-    schema: modelHealthSchema,
-    prompt: 'Return {"ok": true}.',
-    temperature: 0,
-  })
-    .then((result) => result.object.ok)
-    .catch(() => false);
-
-  return Promise.race([testPromise, timeoutPromise]);
-}
-
+/** Google anahtarı yoksa öteki sağlayıcı seçilir; istek göndermeden, ek deneme çağrısı yapmadan karar verir. */
 export async function resolveLegalModelWithFallback(tier: LegalModelTier = 'drafting'): Promise<LegalModelSelection> {
-  if (tier === 'summary') {
-    if (!serverEnv.GOOGLE_GENERATIVE_AI_API_KEY) {
-      const fallbackSummaryModel = getFallbackSummaryModel();
-      return {
-        model: fallbackSummaryModel,
-        providerName: serverEnv.COHERE_API_KEY ? 'cohere' : 'openai',
-        modelId: serverEnv.COHERE_API_KEY ? 'command-r' : 'gpt-4o-mini',
-      };
-    }
-
-    if (FORCE_GEMINI_SUMMARY) {
-      const forcedSummaryModel = google(SUMMARY_PRIMARY_MODEL_ID) as SupportedModel;
-      return {
-        model: forcedSummaryModel,
-        providerName: 'google',
-        modelId: SUMMARY_PRIMARY_MODEL_ID,
-      };
-    }
-
-    const summaryModel = google(SUMMARY_PRIMARY_MODEL_ID) as SupportedModel;
-    const isSummaryPrimaryHealthy = await checkModelHealth(summaryModel);
-    if (isSummaryPrimaryHealthy) {
-      return {
-        model: summaryModel,
-        providerName: 'google',
-        modelId: SUMMARY_PRIMARY_MODEL_ID,
-      };
-    }
-
-    const summaryFallbackModel = google(SUMMARY_FALLBACK_MODEL_ID) as SupportedModel;
-    const isSummaryFallbackHealthy = await checkModelHealth(summaryFallbackModel);
-    if (isSummaryFallbackHealthy) {
-      return {
-        model: summaryFallbackModel,
-        providerName: 'google',
-        modelId: SUMMARY_FALLBACK_MODEL_ID,
-      };
-    }
-
-    const fallbackSummaryModel = getFallbackSummaryModel();
-    return {
-      model: fallbackSummaryModel,
-      providerName: serverEnv.COHERE_API_KEY ? 'cohere' : 'openai',
-      modelId: serverEnv.COHERE_API_KEY ? 'command-r' : 'gpt-4o-mini',
-    };
+  if (serverEnv.GOOGLE_GENERATIVE_AI_API_KEY) {
+    return { model: google(LEGAL_MODEL_ID) as SupportedModel, providerName: 'google', modelId: LEGAL_MODEL_ID };
   }
-
-  if (!serverEnv.GOOGLE_GENERATIVE_AI_API_KEY) {
-    const fallbackDraftingModel = getFallbackDraftingModel();
-    return {
-      model: fallbackDraftingModel,
-      providerName: serverEnv.COHERE_API_KEY ? 'cohere' : 'openai',
-      modelId: serverEnv.COHERE_API_KEY ? 'command-r-plus' : 'gpt-4o',
-    };
+  if (serverEnv.COHERE_API_KEY) {
+    const modelId = tier === 'summary' ? 'command-r' : 'command-r-plus';
+    return { model: cohere(modelId) as unknown as SupportedModel, providerName: 'cohere', modelId };
   }
-
-  const primaryModel = getLegalModel('drafting');
-  const isPrimaryHealthy = await checkModelHealth(primaryModel);
-
-  if (isPrimaryHealthy) {
-    return {
-      model: primaryModel,
-      providerName: 'google',
-      modelId: DRAFTING_PRIMARY_MODEL_ID,
-    };
-  }
-
-  const draftingFallbackModel = google(DRAFTING_FALLBACK_MODEL_ID) as SupportedModel;
-  const isDraftingFallbackHealthy = await checkModelHealth(draftingFallbackModel);
-  if (isDraftingFallbackHealthy) {
-    return {
-      model: draftingFallbackModel,
-      providerName: 'google',
-      modelId: DRAFTING_FALLBACK_MODEL_ID,
-    };
-  }
-
-  return {
-    model: getFallbackDraftingModel(),
-    providerName: serverEnv.COHERE_API_KEY ? 'cohere' : 'openai',
-    modelId: serverEnv.COHERE_API_KEY ? 'command-r-plus' : 'gpt-4o',
-  };
+  const modelId = tier === 'summary' ? 'gpt-4o-mini' : 'gpt-4o';
+  return { model: openai(modelId) as SupportedModel, providerName: 'openai', modelId };
 }

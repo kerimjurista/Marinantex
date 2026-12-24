@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { dateTimeInputTR, formatDateTR, istanbulDate } from '@/lib/date';
 import { fetchDashboardCases } from '@/lib/queries';
+import { searchText } from '@/lib/dashboard/search-text';
 
 type TaskType =
   | 'follow_up'
@@ -83,7 +84,7 @@ type TaskAiAssistPayload = {
 };
 
 const TASK_TYPE_OPTIONS: Array<{ value: TaskType; label: string }> = [
-  { value: 'follow_up', label: '' },
+  { value: 'follow_up', label: 'Takip' },
   { value: 'petition_drafting', label: 'Dilekçe Hazırlama' },
   { value: 'contract_review', label: 'Sözleşme İnceleme' },
   { value: 'precedent_research', label: 'İçtihat Araştırması' },
@@ -238,7 +239,7 @@ function DashboardTasksPageContent() {
           return true;
         }
 
-        const haystack = [
+        const haystack = searchText([
           task.title,
           task.description ?? '',
           task.caseTitle ?? '',
@@ -246,10 +247,9 @@ function DashboardTasksPageContent() {
           task.taskType,
           task.deadlineType,
         ]
-          .join(' ')
-          .toLocaleLowerCase('tr');
+          .join(' '));
 
-        return haystack.includes(query.trim().toLocaleLowerCase('tr'));
+        return haystack.includes(searchText(query.trim()));
       }),
     [overdueOnly, priorityFilter, query, statusFilter, tasks],
   );

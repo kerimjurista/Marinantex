@@ -18,7 +18,7 @@ type InviteItem = {
 export default function InvitesPage() {
   const [email, setEmail] = useState('');
   const [targetRole, setTargetRole] = useState<'lawyer' | 'assistant' | 'client'>('client');
-  const [expiresInDays, setExpiresInDays] = useState(7);
+  const [expiresInDays, setExpiresInDays] = useState('7');
   const [inviteUrl, setInviteUrl] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -50,7 +50,14 @@ export default function InvitesPage() {
   const problems = useFieldErrors();
   async function handleCreateInvite(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (problems.check({ email: !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && 'Geçerli bir e-posta adresi girin.' })) return;
+    const days = Number(expiresInDays);
+    if (
+      problems.check({
+        email: !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && 'Geçerli bir e-posta adresi girin.',
+        days: !(Number.isInteger(days) && days >= 1 && days <= 30) && '1 ile 30 gün arasında girin.',
+      })
+    )
+      return;
     setIsSubmitting(true);
     setInviteUrl(null);
     setMessage(null);
@@ -59,7 +66,7 @@ export default function InvitesPage() {
       const response = await fetch('/api/admin/invites', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, targetRole, expiresInDays }),
+        body: JSON.stringify({ email: email.trim(), targetRole, expiresInDays: days }),
       });
 
       const payload = (await response.json()) as {
@@ -117,13 +124,17 @@ export default function InvitesPage() {
               <option value="assistant">Asistan</option>
               <option value="lawyer">Avukat</option>
             </select>
-            <Input aria-label="Geçerlilik süresi (gün)"
+            <div>
+              <Input aria-label="Geçerlilik süresi (gün)"
+              {...problems.field('days')}
               type="number"
               min={1}
               max={30}
               value={expiresInDays}
-              onChange={(event) => setExpiresInDays(Number(event.target.value) || 7)}
+              onChange={(event) => setExpiresInDays(event.target.value)}
             />
+            {problems.message('days')}
+            </div>
             <Button type="submit" disabled={isSubmitting}>
               {isSubmitting ? 'Oluşturuluyor...' : 'Davet Oluştur'}
             </Button>

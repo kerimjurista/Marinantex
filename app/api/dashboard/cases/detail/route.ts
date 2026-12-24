@@ -190,12 +190,27 @@ export async function PATCH(request: Request) {
   if (!own.data) return Response.json({}, { status: 403 });
   const tags: string[] = own.data.tags || [];
   if (tags.includes('__lex_trash__') !== (input.action === 'restore')) return Response.json({}, { status: 409 });
-  const patch =
+  const patch: { status?: string; tags: string[]; title?: string; file_no?: string | null } =
     input.action === 'edit'
       ? { title: input.title, file_no: input.fileNo || null, tags: input.tags }
       : input.action === 'trash'
         ? { status: 'archived', tags: [...tags, '__lex_trash__'] }
         : { status: 'open', tags: tags.filter((t) => t !== '__lex_trash__') };
+  if (input.action === 'restore') {
+    // Çöpe taşınırken yazılan durum; eski kayıtlarda yoksa dosya açık olarak döner.
+    const trashed = await admin
+      .from('case_timeline_events')
+      .select('metadata')
+      .eq('case_id', input.caseId)
+      .eq('title', 'Dosya çöp kutusuna taşındı')
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    const previous = z
+      .enum(['open', 'in_progress', 'closed', 'archived'])
+      .safeParse((trashed.data?.metadata as { previousStatus?: unknown } | null)?.previousStatus);
+    if (previous.success) patch.status = previous.data;
+  }
   const result = await admin
     .from('cases')
     .update({ ...patch, updated_at: new Date().toISOString() })
@@ -211,6 +226,7 @@ export async function PATCH(request: Request) {
       case_id: input.caseId,
       event_type: 'user_action',
       created_by: access.userId,
+      metadata: input.action === 'trash' ? { previousStatus: own.data.status } : {},
       title: {
         trash: 'Dosya çöp kutusuna taşındı',
         edit: 'Dosya bilgileri düzenlendi',

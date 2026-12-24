@@ -7,7 +7,7 @@ const MONTHS = 'ocak|subat|mart|nisan|mayis|haziran|temmuz|agustos|eylul|ekim|ka
 const DAYS = 'pazartesi|sali|carsamba|persembe|cuma|cumartesi|pazar';
 const TITLE_FILLER = new RegExp(`\\b(${MONTHS}|${DAYS}|pdf|docx?|sayili|sayisi|sayi|tarihi|tarihli|tarih|gunlu|resmi gazete)\\b`, 'g');
 const INSTITUTION_ONLY =
-  /^(t\.? ?c\.? )?(turkiye buyuk millet meclisi|turkiye barolar birligi|anayasa mahkemesi|rekabet kurumu|kisisel verileri koruma kurumu|sermaye piyasasi kurulu|(danistay|yargitay)( (baskanligi|resmi sitesi))?)$/;
+  /^(t\.? ?c\.? )?(turkiye buyuk millet meclisi|turkiye barolar birligi|anayasa mahkemesi|rekabet kurumu|kisisel verileri koruma kurumu|sermaye piyasasi kurulu|(danistay|yargitay)( (baskanligi(ndan)?|resmi sitesi))?)$/;
 // Kurum adı çıkarıldığında geriye konu anlatan bir başlık kalmalı.
 function meaningfulTitle(title: string, sourceName: string) {
   const own = newsCopy(title, '', sourceName).title;

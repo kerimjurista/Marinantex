@@ -99,7 +99,10 @@ function parse(law, { paragraphs, notes }) {
     if (!text) continue;
     const shown = parts.filter((part) => part.text.trim());
     const bold = shown.every((part) => part.bold);
-    const match = shown[0].bold || /^(?:ek|geçici) madde/iu.test(text) ? head.exec(text) : null;
+    // "GEÇİCİ MADDE": düzenli ifade İ ile i harfini eşleştirmez; uzunluk değişmeden I yapılır.
+    const upper = text.replaceAll('İ', 'I');
+    const match = shown[0].bold || /^(?:ek|geçici) madde/iu.test(upper) ? head.exec(upper) : null;
+    if (match?.[1]) match[1] = text.slice(0, match[1].length);
     // Kanun metninin sonu: işlenemeyen hükümler ve değişiklik çizelgesi.
     const tail = text.search(/(?:\d{1,2}\/\d{1,2}\/\d{4} TARİHLİ [Vv][Ee] )?\d{4} SAYILI KANUNA|İŞLENEMEYEN HÜKÜMLER/u);
     if (reached() && tail >= 0 && !match) break;

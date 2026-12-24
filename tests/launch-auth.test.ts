@@ -24,9 +24,9 @@ vi.mock('@/utils/supabase/server', () => ({
 }));
 vi.mock('@/utils/supabase/admin', () => ({
   createAdminClient: () => ({
-    from: () => ({ select: () => ({ eq: () => ({ order: () => ({
-      limit: async () => ({ data: state.invite ? [{target_role: 'assistant', expires_at:'2099-01-01', accepted_at:null}] : [] }),
-    }) }) }) }),
+    from: () => ({ select: () => ({ eq: () => ({ is: () => ({ gt: () => ({ order: () => ({
+      limit: async () => ({ data: state.invite ? [{target_role: 'assistant'}] : [] }),
+    }) }) }) }) }) }),
   }),
 }));
 

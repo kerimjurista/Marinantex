@@ -299,6 +299,14 @@ function buildPartySection(parties: PetitionParty[]): string {
   return lines.length > 0 ? lines.join('\n') : '- TARAFLAR: belirtilmemiş';
 }
 
+/** "Ankara 3. İş Mahkemesi" → "… MAHKEMESİ SAYIN HÂKİMLİĞİNE"; savcılık, müdürlük, daire ve kurul yalnız yönelme eki alır. */
+export function authorityHeading(name: string): string {
+  const upper = (name.trim() || 'belirtilmemiş').toLocaleUpperCase('tr-TR');
+  if (/[IİUÜ]N[AE]$/u.test(upper)) return upper;
+  if (/[IİUÜ]$/u.test(upper) && !upper.endsWith('MAHKEMESİ')) return upper + (/[IU]$/u.test(upper) ? 'NA' : 'NE');
+  return /MAHKEME|ASLİYE|SULH|BELİRTİLMEMİŞ/u.test(upper) ? `${upper} SAYIN HÂKİMLİĞİNE` : upper;
+}
+
 function chronologyToLines(chronology: PetitionChronologyItem[], fallbackSummary: string): string[] {
   const events = chronology.filter(item => item.event).map(item => {
     const event = item.event.replace(/[.]+$/, '');
@@ -338,7 +346,7 @@ export function buildDeterministicPetitionDraft(
     .join('\n\n');
 
   const draftSections = [
-    `${(normalized.court_name || 'belirtilmemiş').toLocaleUpperCase('tr-TR')} SAYIN HÂKİMLİĞİNE`,
+    authorityHeading(normalized.court_name),
     'TARAFLAR:',
     buildPartySection(normalized.parties),
     `KONU: ${normalized.subject || 'belirtilmemiş'}`,

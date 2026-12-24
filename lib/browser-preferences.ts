@@ -10,6 +10,7 @@ export const optionalKeys = [
   'babylexit_assistant_settings_v1',
   'dashboard.news.readIds.v1',
   'dashboard.news.savedIds.v1',
+  'dashboard.news.saved.v2',
   'dashboard.news.mutedTags.v1',
 ];
 export function choice(): boolean | null {

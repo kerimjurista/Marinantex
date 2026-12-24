@@ -8,7 +8,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 it('returns available source health without a second round of requests when one feed hangs', async () => {
-  vi.stubEnv('NEWS_DISABLE_GEMINI_SUMMARY', 'true');
+  vi.stubEnv('NEWS_GEMINI_SUMMARY', 'false');
   const { buildDashboardNewsPayload } = await import('@/lib/news/live-stream');
   vi.useFakeTimers();
   const request = vi.fn(async (url: string) => {

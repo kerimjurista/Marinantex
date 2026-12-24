@@ -19,7 +19,6 @@ type TeamMember = {
   fullName: string;
   role: 'lawyer' | 'assistant';
   isCurrentUser: boolean;
-  isOnline?: boolean;
 } & Partial<TeamCard>;
 
 type TeamThread = {
@@ -58,11 +57,10 @@ function normalizeWhitespace(text: string) {
   return text.replace(/\s+/g, ' ').trim();
 }
 
-function parseLineValue(line: string, prefix: string) {
-  if (!line.startsWith(prefix)) {
-    return '';
-  }
-  return normalizeWhitespace(line.slice(prefix.length));
+/** Eski iletiler Türkçe harfsiz başlıklarla kayıtlı; ikisi de okunur. */
+function parseLineValue(line: string, ...prefixes: string[]) {
+  const prefix = prefixes.find((item) => line.startsWith(item));
+  return prefix ? normalizeWhitespace(line.slice(prefix.length)) : '';
 }
 
 function parseNewsBridgeMessage(message: TeamMessage): ParsedNewsBridgeMessage | null {
@@ -76,7 +74,7 @@ function parseNewsBridgeMessage(message: TeamMessage): ParsedNewsBridgeMessage |
     return null;
   }
 
-  const hasBridgeMarker = lines[0] === '[Haber Koprusu]' || lines[0] === '[Haber Paylasimi]';
+  const hasBridgeMarker = ['[Haber paylaşımı]', '[Haber Koprusu]', '[Haber Paylasimi]'].includes(lines[0]);
   if (!hasBridgeMarker && !isFromMetadata) {
     return null;
   }
@@ -98,15 +96,15 @@ function parseNewsBridgeMessage(message: TeamMessage): ParsedNewsBridgeMessage |
   let section: 'summary' | 'actions' | 'impact' | null = null;
 
   for (const line of lines) {
-    if (line === 'Ozet:') {
+    if (line === 'Özet:' || line === 'Ozet:') {
       section = 'summary';
       continue;
     }
-    if (line === 'Önerilen Aksiyonlar:') {
+    if (line === 'Önerilen adımlar:' || line === 'Önerilen Aksiyonlar:') {
       section = 'actions';
       continue;
     }
-    if (line === 'Etkilenebilecek Dosyalar:') {
+    if (line === 'Etkilenebilecek dosyalar:' || line === 'Etkilenebilecek Dosyalar:') {
       section = 'impact';
       continue;
     }
@@ -121,10 +119,10 @@ function parseNewsBridgeMessage(message: TeamMessage): ParsedNewsBridgeMessage |
 
     section = null;
     parsed.title = parseLineValue(line, 'Başlık: ') || parsed.title;
-    parsed.categoryPriority = parseLineValue(line, 'Kategori / Oncelik: ') || parsed.categoryPriority;
+    parsed.categoryPriority = parseLineValue(line, 'Kategori / Önem: ', 'Kategori / Oncelik: ') || parsed.categoryPriority;
     parsed.source = parseLineValue(line, 'Kaynak: ') || parsed.source;
-    parsed.publishedAt = parseLineValue(line, 'Yayin: ') || parsed.publishedAt;
-    parsed.workspaces = parseLineValue(line, 'Calisma Alanlari: ') || parsed.workspaces;
+    parsed.publishedAt = parseLineValue(line, 'Yayın: ', 'Yayin: ') || parsed.publishedAt;
+    parsed.workspaces = parseLineValue(line, 'Çalışma alanları: ', 'Calisma Alanlari: ') || parsed.workspaces;
     parsed.tags = parseLineValue(line, 'Etiketler: ') || parsed.tags;
     parsed.sourceUrl = parseLineValue(line, 'Kaynak bağlantısı: ') || parsed.sourceUrl;
     parsed.newsId = parseLineValue(line, 'News kaydı: ') || parsed.newsId;
@@ -158,6 +156,9 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const problems = useFieldErrors();
   const initialThreadAppliedRef = useRef(false);
+  const messageTurn = useRef(0);
+  const messageBoxRef = useRef<HTMLDivElement>(null);
+  const lastMessageId = messages.at(-1)?.id;
 
   const selectedThread = useMemo(
     () => threads.find((item) => item.id === selectedThreadId) ?? null,
@@ -183,17 +184,17 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
   );
 
   const getThreadDisplayName = (thread: TeamThread) => {
+    if (thread.thread_type === 'direct') {
+      const names = (thread.member_names ?? []).filter((name) => name.trim().length > 0);
+      return names.length > 0 ? names.join(', ') : 'Bireysel Sohbet';
+    }
+
     if (thread.title?.trim()) {
       // Bu başlıklar sohbeti bulmak için aranıyor; kayıt değişmez, yalnızca görünüm düzelir.
       return thread.title
         .replace('Ofis Duyurulari', 'Ofis Duyuruları')
         .replace('Tum Ofis', 'Tüm Ofis')
         .replace('Haber Paylasimlari', 'Haber Paylaşımları');
-    }
-
-    if (thread.thread_type === 'direct') {
-      const names = (thread.member_names ?? []).filter((name) => name.trim().length > 0);
-      return names.length > 0 ? names.join(', ') : 'Bireysel Sohbet';
     }
 
     if (thread.thread_type === 'role') {
@@ -268,11 +269,14 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
   }, []);
 
   const loadMessages = useCallback(async (threadId: string) => {
+    const turn = ++messageTurn.current;
     const response = await fetch(`/api/office/team/messages?threadId=${encodeURIComponent(threadId)}`, {
       cache: 'no-store',
     });
     const payload = (await response.json()) as { messages?: TeamMessage[]; error?: string };
 
+    // Başka sohbete geçildiyse geciken yanıt ekrandaki mesajların yerine yazılmaz.
+    if (turn !== messageTurn.current) return;
     if (!response.ok) {
       setStatusMessage(payload.error ?? 'Mesajlar alınamadı.');
       return;
@@ -305,10 +309,25 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
       return;
     }
 
+    setMessages([]);
     loadMessages(selectedThreadId).catch(() => {
       setStatusMessage('Mesajlar yüklenemedi.');
     });
   }, [selectedThreadId, loadMessages]);
+
+  // Karşı tarafın yazdıkları, sayfa açıkken yenilemeden görünür.
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      void (selectedThreadId ? loadMessages(selectedThreadId) : loadThreads()).catch(() => undefined);
+    }, 20000);
+    return () => window.clearInterval(timer);
+  }, [selectedThreadId, loadMessages, loadThreads]);
+
+  useEffect(() => {
+    const box = messageBoxRef.current;
+    if (box) box.scrollTop = box.scrollHeight;
+  }, [lastMessageId]);
 
   async function handleCreateConversation(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -344,7 +363,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
         setNewMessage('');
         if (payload.threadId) {
           setSelectedThreadId(payload.threadId);
-          await loadThreads();
+          await loadMessages(payload.threadId);
         }
         setStatusMessage('Duyuru tüm ofise gönderildi.');
         return;
@@ -358,12 +377,6 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
           memberIds: composeMode === 'person' ? [targetMemberId] : undefined,
           targetRole: composeMode === 'role' ? targetRole : undefined,
           initialMessage: newMessage.trim(),
-          title:
-            composeMode === 'person'
-              ? `DM: ${memberNameById.get(targetMemberId) ?? 'Ekip Üyesi'}`
-              : composeMode === 'role'
-                ? `${targetRole === 'assistant' ? 'Asistanlar' : 'Avukatlar'} Sohbeti`
-                : undefined,
         }),
       });
 
@@ -375,8 +388,8 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
 
       setNewMessage('');
       setSelectedThreadId(payload.threadId);
-      await loadThreads(true);
-      setStatusMessage('Sohbet oluşturuldu ve mesaj gönderildi.');
+      await loadMessages(payload.threadId);
+      setStatusMessage('Mesaj gönderildi.');
     } catch {
       setStatusMessage('İşlem sırasında beklenmeyen hata oluştu.');
     } finally {
@@ -415,7 +428,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
       }
 
       setMessageDraft('');
-      await Promise.all([loadMessages(selectedThreadId), loadThreads()]);
+      await loadMessages(selectedThreadId);
     } catch {
       setStatusMessage('Mesaj gönderilirken hata oluştu.');
     } finally {
@@ -480,7 +493,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => loadThreads(true)}
+                onClick={() => void (selectedThreadId ? loadMessages(selectedThreadId) : loadThreads())}
                 disabled={isLoading || isSubmitting}
               >
                 Yenile
@@ -565,7 +578,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
             </div>
 
             {/* ORTA PANEL: MESAJLAR */}
-            <div className="flex min-h-[680px] flex-col rounded-xl border border-slate-200 bg-white">
+            <div className="flex h-[680px] flex-col rounded-xl border border-slate-200 bg-white">
               <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-3 py-2.5">
                 <div className="min-w-0">
                   <p className="truncate text-sm font-medium text-slate-800">
@@ -583,7 +596,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
                 ) : null}
               </div>
 
-              <div className="flex-1 overflow-y-auto p-3">
+              <div ref={messageBoxRef} className="flex-1 overflow-y-auto p-3">
                 {!selectedThreadId ? (
                   <div className="flex h-full items-center justify-center">
                     <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50 px-4 py-6 text-center">
@@ -626,7 +639,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
                                 <div className="space-y-2">
                                   <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-2.5">
                                     <div className="flex flex-wrap items-center justify-between gap-2">
-                                      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-emerald-700">Haber Köprüsü</p>
+                                      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-emerald-700">Haber paylaşımı</p>
                                       {newsBridge.categoryPriority ? (
                                         <span className="rounded-full border border-emerald-300 bg-white px-2 py-0.5 text-[10px] text-emerald-700">
                                           {newsBridge.categoryPriority}
@@ -655,7 +668,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
 
                                   {newsBridge.actionPoints.length > 0 ? (
                                     <div>
-                                      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">Önerilen Aksiyonlar</p>
+                                      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">Önerilen adımlar</p>
                                       <ul className="mt-1 space-y-1 text-xs text-slate-700">
                                         {newsBridge.actionPoints.slice(0, 3).map((point, index) => (
                                           <li key={`${message.id}-action-${index}`} className="rounded-md border border-slate-200 bg-white px-2 py-1">
@@ -668,7 +681,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
 
                                   {newsBridge.impactPoints.length > 0 ? (
                                     <div>
-                                      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">Etkilenebilecek Dosyalar</p>
+                                      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">Etkilenebilecek dosyalar</p>
                                       <ul className="mt-1 space-y-1 text-xs text-slate-700">
                                         {newsBridge.impactPoints.slice(0, 3).map((point, index) => (
                                           <li key={`${message.id}-impact-${index}`} className="rounded-md border border-slate-200 bg-white px-2 py-1">
@@ -738,6 +751,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
               <form onSubmit={handleSendMessage} className="border-t border-slate-200 p-3">
                 <div className="flex items-center gap-2">
                   <Input aria-label="Mesaj" {...problems.field('reply')}
+                    maxLength={4000}
                     value={messageDraft}
                     onChange={(event) => setMessageDraft(event.target.value)}
                     placeholder={selectedThreadId ? 'Seçili sohbete mesaj yazın...' : 'Önce sohbet seçin'}
@@ -801,6 +815,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
                     </select>
                   ) : (
                     <Input aria-label="Duyuru başlığı"
+                      maxLength={180}
                       value={broadcastTitle}
                       onChange={(event) => setBroadcastTitle(event.target.value)}
                       placeholder="Duyuru başlığı"
@@ -810,6 +825,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
                   {composeMode === 'person' && problems.message('member')}
 
                   <Input aria-label="Mesaj metni" {...problems.field('first')}
+                    maxLength={composeMode === 'all' ? 3700 : 4000}
                     value={newMessage}
                     onChange={(event) => setNewMessage(event.target.value)}
                     placeholder={composeMode === 'all' ? 'Tüm ofise duyuru mesajı...' : 'İlk mesajınızı yazın...'}
@@ -842,17 +858,11 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
                             <div className="flex items-center gap-2">
                               <div className="relative shrink-0">
                                 <MemberAvatar name={member.fullName} member={member} />
-                                <span
-                                  className={`absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border border-white ${
-                                    member.isOnline ? 'bg-green-500' : 'bg-slate-400'
-                                  }`}
-                                />
                               </div>
                               <div className="min-w-0">
                                 <p className="truncate text-sm font-medium text-slate-900">{member.title} {member.fullName}</p>
                                 <p className="text-xs text-slate-600">
-                                  {member.role === 'assistant' ? 'Asistan' : 'Avukat'} ·{' '}
-                                  {member.isOnline ? 'Çevrimiçi' : 'Çevrimdışı'}
+                                  {member.role === 'assistant' ? 'Asistan' : 'Avukat'}
                                 </p>
                                 {member.presence && <PresenceChip presence={member.presence} className="text-slate-700" />}
                                 {member.about && <p className="break-words text-xs text-slate-600">{member.about}</p>}

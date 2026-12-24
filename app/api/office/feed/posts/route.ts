@@ -1,12 +1,14 @@
 ﻿import { z } from 'zod';
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
+import { canAccessCase } from '@/lib/dashboard/access';
+import { resolveInternalUserBureauScope } from '@/lib/dashboard/client-access';
 import { createAdminClient } from '@/utils/supabase/admin';
 import { logDashboardAudit } from '@/lib/dashboard/audit';
 
 const createPostSchema = z.object({
   postType: z.enum(['announcement', 'short_note', 'task_reminder', 'file_link']),
   title: z.string().trim().max(180).optional(),
-  body: z.string().min(1).max(4000),
+  body: z.string().trim().min(1).max(4000),
   caseId: z.string().uuid().optional(),
   metadata: z.record(z.string(), z.unknown()).optional(),
 });
@@ -19,9 +21,15 @@ export async function GET() {
 
   const admin = createAdminClient();
 
+  const scope = await resolveInternalUserBureauScope(admin, access.userId);
+  if (!scope) {
+    return Response.json({ error: 'Büro kapsamı doğrulanamadı.' }, { status: 403 });
+  }
+
   const postsResult = await admin
     .from('feed_posts')
     .select('id, author_id, post_type, title, body, case_id, metadata, created_at, updated_at')
+    .in('author_id', scope.bureauProfileIds)
     .is('deleted_at', null)
     .order('created_at', { ascending: false })
     .limit(150);
@@ -31,16 +39,12 @@ export async function GET() {
   }
 
   const posts = postsResult.data ?? [];
-  const authorIds = [...new Set(posts.map((item) => item.author_id))];
+  const caseIds = [...new Set(posts.flatMap((item) => item.case_id ?? []))];
   const postIds = posts.map((item) => item.id);
 
-  const [authorsResult, commentRowsResult] = await Promise.all([
-    authorIds.length
-      ? admin
-          .from('profiles')
-          .select('id, full_name, role')
-          .in('id', authorIds)
-      : Promise.resolve({ data: [], error: null }),
+  const [authorsResult, commentRowsResult, casesResult] = await Promise.all([
+    // Yorumu yazan kişi gönderi sahibi olmayabilir; adlar bütün ekip için okunur.
+    admin.from('profiles').select('id, full_name, role').in('id', scope.bureauProfileIds),
     postIds.length
       ? admin
           .from('feed_comments')
@@ -48,6 +52,9 @@ export async function GET() {
           .in('post_id', postIds)
           .is('deleted_at', null)
           .order('created_at', { ascending: true })
+      : Promise.resolve({ data: [], error: null }),
+    caseIds.length
+      ? admin.from('cases').select('id, title').in('id', caseIds)
       : Promise.resolve({ data: [], error: null }),
   ]);
 
@@ -61,6 +68,8 @@ export async function GET() {
       },
     ])
   );
+
+  const caseTitleById = new Map((casesResult.data ?? []).map((item) => [item.id, item.title]));
 
   const commentRows = (commentRowsResult.data ?? []) as Array<{
     id: string;
@@ -100,6 +109,7 @@ export async function GET() {
         title: item.title,
         body: item.body,
         caseId: item.case_id,
+        caseTitle: caseTitleById.get(item.case_id) ?? null,
         metadata: item.metadata ?? {},
         createdAt: item.created_at,
         updatedAt: item.updated_at,
@@ -132,6 +142,10 @@ export async function POST(request: Request) {
   }
 
   const admin = createAdminClient();
+
+  if (payload.caseId && !(await canAccessCase(admin, { caseId: payload.caseId, userId: access.userId, role: access.role }))) {
+    return Response.json({ error: 'Dosya bulunamadı.' }, { status: 404 });
+  }
 
   const insertResult = await admin
     .from('feed_posts')

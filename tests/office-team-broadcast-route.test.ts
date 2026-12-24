@@ -5,7 +5,6 @@ const mocked = vi.hoisted(() => ({
   createAdminClient: vi.fn(),
   resolveInternalUserBureauScope: vi.fn(),
   logDashboardAudit: vi.fn(),
-  publishOfficeNotification: vi.fn(),
 }));
 
 vi.mock('@/lib/office/team-access', () => ({
@@ -22,10 +21,6 @@ vi.mock('@/lib/dashboard/client-access', () => ({
 
 vi.mock('@/lib/dashboard/audit', () => ({
   logDashboardAudit: mocked.logDashboardAudit,
-}));
-
-vi.mock('@/lib/office/notifications', () => ({
-  publishOfficeNotification: mocked.publishOfficeNotification,
 }));
 
 import { POST } from '@/app/api/office/team/broadcast/route';

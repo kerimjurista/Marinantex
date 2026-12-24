@@ -131,7 +131,16 @@ export async function POST(request: Request) {
 
   const parsed = createCaseSchema.safeParse(await request.json());
   if (!parsed.success) {
-    return Response.json({ error: 'Geçersiz dosya verisi.' }, { status: 400 });
+    const field = parsed.error.issues[0]?.path.filter((part) => typeof part === 'string').join('.');
+    const reasons: Record<string, string> = {
+      title: 'Dosya başlığı 3 ile 180 karakter arasında olmalı.',
+      tags: 'Etiket en çok 30 karakter olabilir.',
+      'clientDetails.email': 'Müvekkil e-postası geçerli değil.',
+      fileNo: 'Dosya numarası en çok 64 karakter olabilir.',
+      'clientDetails.fileNo': 'Dosya numarası en çok 64 karakter olabilir.',
+      'clientDetails.phone': 'Telefon en çok 40 karakter olabilir.',
+    };
+    return Response.json({ error: reasons[field ?? ''] ?? 'Geçersiz dosya verisi.' }, { status: 400 });
   }
 
   const payload = parsed.data;
@@ -141,6 +150,7 @@ export async function POST(request: Request) {
     return Response.json({ error: 'Büro kapsamı doğrulanamadı.' }, { status: 403 });
   }
   let createdClientCandidate = false;
+  let inviteUrl: string | null = null;
 
   const normalizedClientDetails = payload.clientDetails
     ? {
@@ -215,6 +225,43 @@ export async function POST(request: Request) {
     }
   }
 
+  // Aynı e-postayla ikinci müvekkil kaydı açılmaz; bürodaki kayıt varsa dosya ona bağlanır.
+  let linkedExistingClient = false;
+  let emailInUse = false;
+  if (clientsTableAvailable && selectedClientIds.length === 0 && normalizedClientDetails?.fullName && normalizedClientDetails.email) {
+    const sameEmail = await admin
+      .from('clients')
+      .select('id')
+      .eq('email', normalizedClientDetails.email)
+      .is('deleted_at', null)
+      .limit(20);
+    const ids = (sameEmail.data ?? []).map((item) => item.id as string);
+    if (ids.length > 0) {
+      emailInUse = true;
+      const accessible = await resolveAccessibleClientIds(admin, {
+        clientIds: ids,
+        bureauId: scope.bureauId,
+        bureauProfileIds: scope.bureauProfileIds,
+      });
+      const existing = ids.find((id) => accessible.has(id));
+      if (existing) {
+        selectedClientIds.push(existing);
+        linkedExistingClient = true;
+      }
+    }
+  }
+
+  // cases.client_id müvekkil kaydını değil, müvekkilin hesabını gösterir; hesabı yoksa boş kalır.
+  let clientProfileId: string | null = null;
+  if (selectedClientIds.length > 0) {
+    if (clientsTableAvailable) {
+      const first = await admin.from('clients').select('profile_id').eq('id', selectedClientIds[0]).maybeSingle();
+      clientProfileId = first.data?.profile_id ?? null;
+    } else {
+      clientProfileId = selectedClientIds[0];
+    }
+  }
+
   const resolvedCaseCode = payload.autoCode ? generateCaseCode() : payload.caseCode ?? null;
   const nowIso = new Date().toISOString();
   const normalizedTags = payload.tags
@@ -231,7 +278,7 @@ export async function POST(request: Request) {
       client_display_name: selectedClientIds.length === 0 ? normalizedClientDetails?.fullName ?? null : null,
       status: payload.status,
       lawyer_id: resolvedLawyerId,
-      client_id: payload.clientId ?? null,
+      client_id: clientProfileId,
       bureau_id: scope.bureauId,
       updated_at: nowIso,
     })
@@ -246,7 +293,7 @@ export async function POST(request: Request) {
             title: payload.title,
             status: payload.status,
             lawyer_id: resolvedLawyerId,
-            client_id: payload.clientId ?? null,
+            client_id: clientProfileId,
             bureau_id: scope.bureauId,
             updated_at: nowIso,
           })
@@ -262,7 +309,7 @@ export async function POST(request: Request) {
             title: payload.title,
             status: payload.status,
             lawyer_id: resolvedLawyerId,
-            client_id: payload.clientId ?? null,
+            client_id: clientProfileId,
             updated_at: nowIso,
           })
           .select('id, title, status, updated_at')
@@ -359,7 +406,7 @@ export async function POST(request: Request) {
           tc_identity: normalizedClientDetails?.tcIdentity,
           party_type: normalizedClientDetails?.partyType,
           file_no: normalizedClientDetails?.fileNo,
-          status: normalizedClientDetails?.email ? 'invited' : 'active',
+          status: normalizedClientDetails?.email && !emailInUse ? 'invited' : 'active',
           created_by: access.userId,
         })
         .select('id, email')
@@ -379,7 +426,7 @@ export async function POST(request: Request) {
           }
         );
 
-        if (clientCandidate.data.email) {
+        if (clientCandidate.data.email && !emailInUse) {
           const token = `${crypto.randomUUID().replace(/-/g, '')}${crypto.randomUUID().replace(/-/g, '')}`;
           const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
 
@@ -403,6 +450,7 @@ export async function POST(request: Request) {
             .single();
 
           if (!inviteInsert.error && inviteInsert.data) {
+            inviteUrl = `/signup?invite=${token}`;
             await admin
               .from('clients')
               .update({ source_invite_id: inviteInsert.data.id })
@@ -450,6 +498,8 @@ export async function POST(request: Request) {
       updatedAt: data.updated_at,
     },
     clientCandidateCreated: createdClientCandidate,
+    linkedExistingClient,
+    inviteUrl,
   });
 }
 
