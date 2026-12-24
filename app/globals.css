@@ -2165,3 +2165,23 @@ html[data-theme='dark-mode'] :is(.lex-workspace,.lex-assistant) :is(.text-teal-8
 html[data-theme='dark-mode'] :is(.lex-workspace,.lex-assistant) :is(.border-teal-200,.border-gray-200,.border-slate-200,.border-slate-300,.border-blue-200) {
   border-color: var(--border);
 }
+
+/* Kişisel vurgu rengi; değerler lib/theme/theme-presets.ts içindeki ACCENTS ile aynıdır. Yüksek kontrast seçiliyse uygulanmaz.
+   Çalışma alanı kendi rengini ayrıca tanımladığı için orada yeniden verilir. */
+html[data-accent='navy'] { --accent-day: #1e3a6e; --accent-night: #9db8f2; }
+html[data-accent='teal'] { --accent-day: #0f5f66; --accent-night: #63c7cd; }
+html[data-accent='green'] { --accent-day: #2d6545; --accent-night: #7fcb9b; }
+html[data-accent='bronze'] { --accent-day: #855321; --accent-night: #e0b07a; }
+html[data-accent='burgundy'] { --accent-day: #8a2f46; --accent-night: #f09bae; }
+html[data-accent='plum'] { --accent-day: #6a3f8c; --accent-night: #c9a5ea; }
+html[data-accent='slate'] { --accent-day: #475569; --accent-night: #b3c0d3; }
+html[data-accent]:not([data-accent='default'], [data-contrast-level='high']),
+html[data-accent]:not([data-accent='default'], [data-contrast-level='high']) .lex-workspace {
+  --primary: var(--accent-day);
+  --ink-accent: var(--accent-day);
+  --soft-accent: color-mix(in srgb, var(--primary) 12%, var(--surface));
+}
+html[data-theme='dark-mode'][data-accent]:not([data-accent='default'], [data-contrast-level='high']),
+html[data-theme='dark-mode'][data-accent]:not([data-accent='default'], [data-contrast-level='high']) .lex-workspace {
+  --primary: var(--accent-night);
+}

@@ -24,6 +24,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       className="lex-typefaces"
       // fallback (JS çalışmazsa)
       data-theme="light-mode"
+      data-accent="default"
       data-font-family="inter"
       data-font-size="medium"
       data-line-height="normal"
@@ -86,6 +87,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 };
                 var normalizedTheme = themeMap[themeRaw] || themeRaw || 'light-mode';
                 if (!allowedThemes[normalizedTheme]) normalizedTheme = 'light-mode';
+                // Koyu temaya cihazın ayarı karar veriyorsa ilk boyamada uygula.
+                var shownTheme = normalizedTheme;
+                if (parsed.followSystem === true) {
+                  if (window.matchMedia('(prefers-color-scheme: dark)').matches) shownTheme = 'dark-mode';
+                  else if (normalizedTheme === 'dark-mode') shownTheme = 'light-mode';
+                }
+                if (/^[a-z]+$/.test(parsed.accent || '')) root.setAttribute('data-accent', parsed.accent);
                 var pathname = window.location.pathname || '';
                 var isSocialRoute =
                   pathname === '/social' ||
@@ -97,7 +105,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                   pathname.indexOf('/dashboard/mail/') === 0;
                 var effectiveTheme = isMailRoute
                   ? 'light-mode'
-                  : (isSocialRoute ? 'reading-mode' : normalizedTheme);
+                  : (isSocialRoute ? 'reading-mode' : shownTheme);
 
                 root.setAttribute('data-theme', effectiveTheme);
                 localStorage.setItem('${THEME_STORAGE_KEY}', normalizedTheme);

@@ -1,4 +1,5 @@
 import { createAdminClient } from '@/utils/supabase/admin';
+import { teamCards } from '@/lib/personalization/team.server';
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
 import { resolveInternalUserBureauScope } from '@/lib/dashboard/client-access';
 
@@ -37,6 +38,8 @@ export async function GET() {
 
   const onlineMemberIdSet = new Set((recentMessagesResult.data ?? []).map((item) => item.sender_id));
 
+  const cards = await teamCards(admin, memberIds);
+
   return Response.json({
     members: (data ?? []).map((item) => ({
       id: item.id,
@@ -44,6 +47,7 @@ export async function GET() {
       role: item.role,
       isCurrentUser: item.id === access.userId,
       isOnline: onlineMemberIdSet.has(item.id),
+      ...cards.get(item.id),
     })),
   });
 }
