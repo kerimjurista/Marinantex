@@ -60,7 +60,7 @@ export function Personal({ route }: { route: string }) {
           <p>
             {g.signedIn
               ? 'Kişisel hesap · Noblerai sohbetleriniz hesabınızda saklanır.'
-              : 'Ücretsiz üyelikle sohbetlerinizi saklayabilir ve günde 15 soru sorabilirsiniz.'}
+              : 'Ücretsiz üyelikle sohbetlerinizi saklayabilir ve günde 10 soru sorabilirsiniz.'}
           </p>
           {!g.signedIn && <a href="/signup?switch=1">Ücretsiz üye ol →</a>}
         </section>

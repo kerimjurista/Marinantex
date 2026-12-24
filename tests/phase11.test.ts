@@ -190,7 +190,7 @@ describe('M2 dosyadan seçme', () => {
   it('okunamayan belgenin nedeni yazılır', async () => {
     expect(documentBlock('Tablo.xlsx', 10)).toBe(unreadable.sheet);
     expect(documentBlock('Sunum.pptx', 10)).toBe(unreadable.type);
-    expect(documentBlock('Büyük.pdf', 11 * 1024 * 1024)).toBe(unreadable.size);
+    expect(documentBlock('Büyük.pdf', 5 * 1024 * 1024 + 1)).toBe(unreadable.pdfSize);
     expect(documentBlock('Boş.pdf', 0)).toBe(unreadable.empty);
     expect(documentBlock('Karar.pdf', 10)).toBeNull();
     const reason = (file: File) => extract(file).then(() => '', unreadableReason);

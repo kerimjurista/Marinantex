@@ -1,11 +1,13 @@
+import { claims, claim, savedUsage, sharedBytes, STOP, WARN } from './shared-storage.server';
 import { localDocuments } from './appwrite-documents';
 import { attachmentHeader } from '@/lib/portal/document-visibility';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 export const DOCUMENT_BUCKET = 'case-documents-private-v1';
 const MiB = 1024 * 1024;
+// Physical Supabase bucket limit for legacy transfers. New upload limits live in document-parts.
 export const MAX_FILE = 20 * MiB;
-export const MAX_USER = 100 * MiB;
+export const MAX_USER = 10 * MiB;
 export const MAX_OFFICE = 250 * MiB;
 export const MAX_BUCKET = 800 * MiB;
 
@@ -91,6 +93,7 @@ export async function documentDownload(admin: SupabaseClient, caseId: string, ro
 }
 
 type UsageRow = {
+  id?: string;
   storage_path?: string;
   file_size: number;
   uploaded_by: string | null;
@@ -101,7 +104,7 @@ type UsageRow = {
 function totals(rows: UsageRow[], userId: string, office: string, external: boolean) {
   let used = 0, retained = 0, reserved = 0, officeBytes = 0, total = 0;
   for (const row of rows) {
-    const size = row.metadata.pending ? MAX_FILE : Number(row.file_size);
+    const size = Number(row.file_size);
     if (!Number.isSafeInteger(size) || size < 0) throw new Error('Belge boyutu doğrulanamadı.');
     if (Boolean(row.storage_path?.startsWith('appwrite-v1/')) === external) total += size;
     if (row.metadata.office === office) officeBytes += size;
@@ -115,14 +118,20 @@ function totals(rows: UsageRow[], userId: string, office: string, external: bool
   return { used, retained, reserved, userBytes: used + reserved, officeBytes, total };
 }
 
-export function storageSummary(rows: UsageRow[], userId: string, office: string, external = false) {
-  const { used, retained, reserved, userBytes, officeBytes, total } = totals(rows, userId, office, external);
+export function storageSummary(rows: UsageRow[], userId: string, office: string, external = false,
+  shared?: Awaited<ReturnType<typeof sharedBytes>>) {
+  const base = totals(rows, userId, office, external);
+  const { retained, officeBytes, total } = base;
+  const used = base.used + (shared?.used ?? 0);
+  const reserved = base.reserved + (shared?.reserved ?? 0);
+  const userBytes = used + reserved;
   const remaining = Math.max(0, MAX_USER - userBytes);
   const officeRemaining = Math.max(0, MAX_OFFICE - officeBytes);
   const available = Math.max(0, Math.min(remaining, officeRemaining, (external ? externalLimit : MAX_BUCKET) - total));
-  // A new signed upload reserves a full file slot even for a smaller document.
-  return { used, retained, reserved, remaining, limit: MAX_USER, officeRemaining,
-    officeLimit: MAX_OFFICE, required: MAX_FILE, canUpload: available >= MAX_FILE };
+  const occupied = shared?.total ?? (external ? total : 0);
+  return { used, retained, reserved, remaining, limit: MAX_USER, officeRemaining, personal: !office,
+    warning: occupied >= WARN, stopped: occupied >= STOP, attachments: (shared?.used ?? 0) - (shared?.saved.used ?? 0),
+    officeLimit: MAX_OFFICE, canUpload: available > 0 && occupied < STOP };
 }
 
 export function quotaMessage(rows: UsageRow[], userId: string, office: string, external = false) {
@@ -167,16 +176,45 @@ async function readUsage(admin: SupabaseClient) {
   return { rows, expired };
 }
 
+
 export async function profileStorage(admin: SupabaseClient, userId: string, office: string) {
+  if (!localDocuments()) {
+    const rows = office ? (await readUsage(admin)).rows : [];
+    const saved = await savedUsage(admin,userId).catch(() => null);
+    return {documents: office ? storageSummary(rows,userId,office) : null, saved};
+  }
+  const pending = await claims(admin,userId);
   const { rows } = await readUsage(admin);
-  return storageSummary(rows, userId, office, !!localDocuments());
+  const shared = await sharedBytes(admin,userId,rows,pending);
+  return { documents: storageSummary(rows,userId,office,true,shared), saved: shared.saved };
 }
 
-export async function checkReservation(admin: SupabaseClient, userId: string, office: string, external = false) {
+export async function checkReservation(admin: SupabaseClient, userId: string, office: string,
+  external = false, marker?: string) {
+  const pending = external ? await claims(admin,userId,marker) : null;
   const { rows, expired } = await readUsage(admin);
   if (!external && expired.length) {
     await admin.from('case_documents').update({ storage_path: null })
       .in('id', expired).eq('metadata->>pending', 'true').not('deleted_at', 'is', null);
   }
+  if (pending) {
+    const shared = await sharedBytes(admin,userId,rows,pending);
+    if (shared.total >= STOP) return 'Ortak alan %90 sınırına ulaştı. Yeni kayıtlar durduruldu.';
+    if (shared.used + shared.reserved + totals(rows,userId,office,true).userBytes > MAX_USER)
+      return 'Kişisel depolama sınırı 10 MB. Profilinizden alan kullanımını kontrol edin.';
+    if (marker) return null;
+  }
   return quotaMessage(rows, userId, office, external);
+}
+
+export async function reserveAssistant(admin: SupabaseClient, userId: string, bytes: number) {
+  const hold = await claim(admin,userId,bytes);
+  try {
+    const error = await checkReservation(admin,userId,'',true,hold.name);
+    if (error) await hold.release();
+    return {error,release:hold.release};
+  } catch (error) {
+    await hold.release();
+    throw error;
+  }
 }

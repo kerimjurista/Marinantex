@@ -1,3 +1,4 @@
+import { reserveAssistant } from '@/lib/dashboard/document-storage';
 import { objectId, storage } from '@/lib/hukuk-ai/documents.server';
 import { createHash } from 'node:crypto';
 import { createClient } from '@/utils/supabase/server';
@@ -16,7 +17,8 @@ async function handle(req: Request) {
     data: { user },
   } = await (await createClient()).auth.getUser();
   if (!user || user.id !== req.headers.get('x-document-owner')) return reply({}, 403);
-  const bucket = createAdminClient().storage.from('noblerai-private-v1');
+  const admin = createAdminClient();
+  const bucket = admin.storage.from('noblerai-private-v1');
   const prefix = user.id;
   if (req.method === 'POST') {
     if (Number(req.headers.get('content-length')) > 300000) return reply({}, 413);
@@ -29,19 +31,23 @@ async function handle(req: Request) {
     const prior = await bucket.list(prefix, { search: hash });
     if (prior.error) return reply({}, 503);
     if (prior.data.some(f => f.name === hash + '.json' || f.name === filename)) return reply({ saved: true });
-    const store = storage();
-    const key = objectId('answer', prefix, hash);
+    const hold = await reserveAssistant(admin,prefix,bytes.length);
+    if (hold.error) return reply({error:hold.error},413);
     try {
-      await store.write(key, bytes.length, 0, new Blob([bytes]));
-    } catch {
-      // Retry a committed object whose index write was interrupted, without overwriting it.
-      const existing = await store.read(key, bytes.length);
-      if (!bytes.equals(Buffer.from(await existing.arrayBuffer()))) throw Error();
-    }
-    const { error } = await bucket.upload(prefix + '/' + filename, Buffer.from('{"storage":"aw1"}'), {
-      contentType: 'application/json', upsert: false, cacheControl: '0',
-    });
-    return error ? reply({}, 503) : reply({ saved: true });
+      const store = storage();
+      const key = objectId('answer', prefix, hash);
+      try {
+        await store.write(key, bytes.length, 0, new Blob([bytes]));
+      } catch {
+        // Retry a committed object whose index write was interrupted, without overwriting it.
+        const existing = await store.read(key, bytes.length);
+        if (!bytes.equals(Buffer.from(await existing.arrayBuffer()))) throw Error();
+      }
+      const { error } = await bucket.upload(prefix + '/' + filename, Buffer.from('{"storage":"aw1"}'), {
+        contentType: 'application/json', upsert: false, cacheControl: '0',
+      });
+      return error ? reply({}, 503) : reply({ saved: true });
+    } finally { await hold.release(); }
   }
   const offset = Number(new URL(req.url).searchParams.get('offset'));
   if (!Number.isSafeInteger(offset) || offset < 0) return reply({}, 400);

@@ -1,5 +1,6 @@
 import {expect,it,vi} from 'vitest';
 import {GET,POST} from '@/app/api/hukuk-ai/saved/route';
+vi.mock('@/lib/dashboard/document-storage',()=>({reserveAssistant:async()=>({error:null,release:async()=>{}})}));
 const objects = vi.hoisted(() => new Map<string,Blob>());
 vi.mock('@/lib/dashboard/appwrite-documents',()=>({localDocuments:()=>({
   write:(id:string,_size:number,_index:number,blob:Blob)=>{if(objects.has(id)) throw Error();objects.set(id,blob)},

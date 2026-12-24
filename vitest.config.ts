@@ -9,6 +9,8 @@ export default defineConfig({
   },
   resolve: {
     alias: {
+      // Case-insensitive macOS volumes also match the legacy Input.js.
+      '@/components/ui/input': path.resolve(__dirname, 'components/ui/input.tsx'),
       '@': path.resolve(__dirname, '.'),
     },
   },

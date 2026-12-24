@@ -1,3 +1,4 @@
+import { uploadLimit } from '@/lib/dashboard/document-parts';
 import { sanitize } from './context';
 import { columns, textParts, type Row } from './contract';
 import { docxTable } from './draft';
@@ -7,6 +8,7 @@ import { sourceLink } from './export';
 export const unreadable = {
   type: 'Bu dosya türü okunamıyor. PDF, DOCX, UDF, TXT, JPG veya PNG seçin.',
   sheet: 'Excel dosyaları okunamıyor. Tabloyu PDF olarak kaydedip ekleyin.',
+  pdfSize: 'PDF 5 MB sınırını aşıyor.',
   size: 'Belge 10 MB sınırını aşıyor.',
   empty: 'Belgede okunabilir metin yok.',
   scan: 'Taranmış sayfa okunamadı. Daha net bir tarama veya metin içeren bir belge seçin.',
@@ -22,7 +24,7 @@ export function documentBlock(name: string, size?: number | null): string | null
   if (['xlsx', 'xls'].includes(ext)) return unreadable.sheet;
   if (!['pdf', 'docx', 'udf', 'txt', 'jpg', 'jpeg', 'png'].includes(ext) && !/\.udf\.zip$/i.test(name)) return unreadable.type;
   if (size === 0) return unreadable.empty;
-  if (size && size > 10 * 1024 * 1024) return unreadable.size;
+  if (size && size > uploadLimit(ext)) return ext === 'pdf' ? unreadable.pdfSize : unreadable.size;
   return null;
 }
 /** Türkçe yazı tanıma; dosyaları bu siteden yükler ve cihazda çalışır. */

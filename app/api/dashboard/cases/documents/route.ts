@@ -1,3 +1,4 @@
+import { MAX_PDF, MAX_FILE as NEW_FILE_LIMIT } from '@/lib/dashboard/document-parts';
 ﻿import { randomUUID } from 'node:crypto';
 import { localDocuments } from '@/lib/dashboard/appwrite-documents';
 import { PART_BYTES } from '@/lib/dashboard/document-parts';
@@ -213,7 +214,7 @@ export async function POST(request: Request) {
   }
 
   const parsed = uploadSchema.safeParse(body);
-  if (!parsed.success) return fail('Dosya bilgilerini kontrol edin. Boş veya 20 MB üzerindeki belgeler yüklenemez.');
+  if (!parsed.success) return fail('Dosya bilgilerini kontrol edin. Boş veya 10 MB üzerindeki belgeler yüklenemez.');
   const input = parsed.data;
   const caseId = input.caseId.toLowerCase();
   const admin = createAdminClient();
@@ -232,6 +233,8 @@ export async function POST(request: Request) {
     // Müvekkil portalı yalnızca açıkça izin verilen yeni belgeleri gösterir.
     const clientVisible = input.clientVisible === true;
     const fileName = input.fileName.normalize('NFC').replace(/[\u0000-\u001f/\\]/g, ' ').trim();
+    if (input.size > NEW_FILE_LIMIT) return fail('Belge en fazla 10 MB olabilir.', 413);
+    if (/\.pdf$/i.test(fileName) && input.size > MAX_PDF) return fail('PDF en fazla 5 MB olabilir.', 413);
     const extension = fileName.includes('.') ? fileName.split('.').pop()?.toLowerCase() : '';
     const udf = extension === 'udf';
     const mimeType = udf ? UDF_TYPE : fileTypes.get(extension || '');
