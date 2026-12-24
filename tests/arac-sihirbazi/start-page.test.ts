@@ -100,7 +100,8 @@ describe('dosyaya göre araçlar', () => {
     expect(slugs('excel')).toEqual(['excel-pdf']);
     expect(slugs('image')).toEqual(['gorsel-pdf']);
     expect(slugs('text')).toEqual(['metin-pdf']);
-    expect(slugs('pdf')).toHaveLength(17);
+    expect(slugs('pdf')).toHaveLength(18);
+    expect(slugs('pdf')).toContain('parola-ekle');
     expect(slugs('pdf')).not.toContain('parola-kaldir');
     const all = (['pdf', 'word', 'udf', 'excel', 'image', 'text'] as const).flatMap((kind) => slugs(kind)).concat(slugs('pdf', 1, true));
     expect([...all].sort()).toEqual(TOOLS.map((tool) => tool.slug).sort());

@@ -20,7 +20,7 @@ const PADDING = Uint8Array.from([
 const name = (value: string) => PDFName.of(value);
 const isName = (value: PDFObject | undefined, expected: string) => value === name(expected);
 
-function concat(...parts: Uint8Array[]): Uint8Array {
+export function concat(...parts: Uint8Array[]): Uint8Array {
   const output = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
   let offset = 0;
   for (const part of parts) {
@@ -143,7 +143,7 @@ function legacyOwnerKey(password: Uint8Array, security: Security): Uint8Array | 
 }
 
 /** Algoritma 2.B (AES-256, R6); R5'te tek SHA-256. */
-async function modernHash(password: Uint8Array, salt: Uint8Array, userBytes: Uint8Array, revision: number): Promise<Uint8Array> {
+export async function modernHash(password: Uint8Array, salt: Uint8Array, userBytes: Uint8Array, revision: number): Promise<Uint8Array> {
   let key = await sha(256, concat(password, salt, userBytes));
   if (revision < 6) return key;
   for (let round = 0, last = 0; round < 64 || last > round - 32; round++) {
@@ -222,36 +222,39 @@ function createDecryptor(key: Uint8Array, security: Security) {
 
 type ObjectDecryptor = ReturnType<ReturnType<typeof createDecryptor>>;
 
-function toHexString(bytes: Uint8Array): PDFHexString {
+export function toHexString(bytes: Uint8Array): PDFHexString {
   let hex = '';
   for (const byte of bytes) hex += byte.toString(16).padStart(2, '0');
   return PDFHexString.of(hex);
 }
 
-/** Nesnenin içindeki tüm dizgileri çözer. Dizgi olmayan nesneler olduğu gibi kalır. */
-async function decryptStrings(object: PDFObject, method: Method, decrypt: ObjectDecryptor): Promise<PDFObject> {
-  if (method === 'none') return object;
-  if (object instanceof PDFString || object instanceof PDFHexString) return toHexString(await decrypt(method, object.asBytes()));
+/** Nesnenin içindeki tüm dizgileri change'ten geçirir (çözer ya da şifreler). Dizgi olmayan nesneler olduğu gibi kalır. */
+export async function mapStrings(object: PDFObject, change: (bytes: Uint8Array) => Promise<Uint8Array>): Promise<PDFObject> {
+  if (object instanceof PDFString || object instanceof PDFHexString) return toHexString(await change(object.asBytes()));
   if (object instanceof PDFDict) {
     // İmza değeri (/Contents) şifrelenmez; /ByteRange imza sözlüğünü ele verir.
     const signature = object.has(name('ByteRange'));
     for (const [key, value] of object.entries()) {
       if (signature && isName(key, 'Contents')) continue;
-      const next = await decryptStrings(value, method, decrypt);
+      const next = await mapStrings(value, change);
       if (next !== value) object.set(key, next);
     }
   } else if (object instanceof PDFArray) {
     for (let i = 0; i < object.size(); i++) {
       const value = object.get(i);
-      const next = await decryptStrings(value, method, decrypt);
+      const next = await mapStrings(value, change);
       if (next !== value) object.set(i, next);
     }
   }
   return object;
 }
 
+async function decryptStrings(object: PDFObject, method: Method, decrypt: ObjectDecryptor): Promise<PDFObject> {
+  return method === 'none' ? object : mapStrings(object, (bytes) => decrypt(method, bytes));
+}
+
 /** Akışın kendi /Crypt süzgeci varsa (genelde Identity) içerik şifresizdir; süzgeç listeden çıkarılır. */
-function removeCryptFilter(dict: PDFDict): boolean {
+export function removeCryptFilter(dict: PDFDict): boolean {
   const filter = dict.lookup(name('Filter'));
   if (isName(filter, 'Crypt')) {
     dict.delete(name('Filter'));

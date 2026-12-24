@@ -47,6 +47,8 @@ export interface ToolOutput {
   text?: string;
   /** Amaç dosyayı küçültmek: boyut farkı yüzdeyle gösterilir; küçülmediyse orijinal önerilir. */
   compareSize?: boolean;
+  /** Çıktı parolayla açılır; içeriğini okuyan adımlara (Noblerai) gönderilemez. */
+  locked?: boolean;
 }
 
 /** Belirli bir hatadan sonra önerilen, isteğe bağlı ikinci yol (ör. taranmış belgede OCR). */

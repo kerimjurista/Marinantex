@@ -60,6 +60,7 @@ Bilinen sınırlar:
 - Orta ve Agresif sıkıştırma sayfayı resme çevirir; metin aranamaz olur.
 - OCR yavaştır ve hata yapabilir. İlk kullanımda yaklaşık 6 MB iner; bağlantı çok yavaşsa zaman aşımına düşebilir.
 - HEIC görseller desteklenmez.
+- Parola Ekle AES-256 (R6) kullanır; Acrobat 9 ve öncesi açamaz. Aynı parola iki yazımla (NFC ve NFD) konur, çünkü Apple Önizleme Türkçe harfleri parçalı gönderir. Çıktı pdf.js ile açılmadan kullanıcıya verilmez.
 - Belgeler'e en fazla 20 MB'lık PDF, JPG ve PNG kaydedilir; ZIP ve TXT yalnızca indirilir. Kaydetme, dosya sayfasının belge yükleme akışını (`/api/dashboard/cases/documents`) ve `case-documents-private-v1` bucket'ını kullanır.
 - Noblerai'ye en fazla 10 MB ve 60 sayfa gönderilir.
 
@@ -67,7 +68,6 @@ Bilinen sınırlar:
 
 - **Word/Excel ↔ PDF:** tarayıcıda güvenilir yapılamaz; sunucu ya da ücretli servis ister.
 - **PDF/A dönüşümü:** gerçek uyum garanti edilemez, "PDF/A" demek yanlış beyan olur.
-- **Parola koyma:** pdf-lib şifreleme desteklemez.
 - **Parola kırma:** yapılmaz. Yalnızca kullanıcının bildiği parola kaldırılır.
 - **E-imza atma ve doğrulama:** ayrı ve düzenlemeye tabi bir iş. "İmza Ekle" yalnızca görsel basar.
 - **Metin üreten yapay zekâ:** Noblerai'nin işi.

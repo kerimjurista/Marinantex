@@ -182,6 +182,11 @@ export const messages = {
       description: 'Parolasını bildiğiniz PDF’in kilidini açın.',
       synonyms: ['parola', 'şifre', 'kilit', 'password', 'kilidi aç', 'şifre çöz', 'unlock'],
     },
+    'parola-ekle': {
+      name: 'Parola Ekle',
+      description: 'PDF’i parolayla kilitleyin.',
+      synonyms: ['parola koy', 'şifre ekle', 'pdf şifreleme', 'kilitle', 'koru', 'protect', 'encrypt', 'lock'],
+    },
   },
   wizard: {
     back: 'Tüm araçlar',
@@ -319,6 +324,7 @@ export const messages = {
       hint: 'Noblerai belgeyi tarayıcınızda okur, olası kişisel bilgileri maskeler. Metin ancak soru gönderince iletilir.',
       failed: 'Dosya Noblerai’ye aktarılamadı. İndirip oradan ekleyebilirsiniz.',
       blocked: {
+        locked: 'Noblerai parolalı PDF okuyamaz.',
         size: 'Noblerai PDF için 5 MB, diğer belgeler için 10 MB kabul eder.',
         pages: 'Noblerai en fazla 60 sayfalık PDF okuyabilir.',
       },
@@ -829,6 +835,19 @@ export const messages = {
       notEncrypted: 'Bu PDF’te parola yok; kaldırılacak bir şey yok.',
       done: 'Yeni dosya parolasız açılır. Yetkisiz kişilerle paylaşmayın.',
       outputName: 'parolasız',
+    },
+    lock: {
+      label: 'Yeni parola',
+      hint: 'En az 8 karakter önerilir; doğum tarihi gibi kolay tahmin edilen bir parola seçmeyin. Kaydedilmez ve tarayıcınızdan çıkmaz.',
+      show: 'Parolayı göster',
+      again: 'Yeni parola (tekrar)',
+      warning: 'Parolayı unutursanız belge açılamaz, biz de açamayız. Parolasız aslını saklayın.',
+      needed: 'Bir parola yazın.',
+      neededAgain: 'Parolayı bir kez daha yazın.',
+      different: 'İki parola aynı değil.',
+      tooLong: 'Parola çok uzun. Daha kısa bir parola yazın.',
+      done: 'Yeni dosya yalnızca bu parolayla açılır. Parolayı belgeyle aynı mesajda göndermeyin.',
+      outputName: 'parolalı',
     },
   },
   errors: {

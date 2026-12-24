@@ -7,8 +7,9 @@ import { focusRing, mutedText } from './styles';
 
 export interface PasswordFieldProps {
   label: string;
-  hint: string;
-  showLabel: string;
+  hint?: string;
+  /** Verilmezse "parolayı göster" kutusu çıkmaz. */
+  showLabel?: string;
   describedBy: string;
   onInput: (value: string) => void;
 }
@@ -41,17 +42,19 @@ export function PasswordField({ label, hint, showLabel, describedBy, onInput }: 
         spellCheck={false}
         data-1p-ignore
         data-lpignore="true"
-        aria-describedby={`${id}-ipucu ${describedBy}`}
+        aria-describedby={hint ? `${id}-ipucu ${describedBy}` : describedBy}
         onInput={(event) => onInput(event.currentTarget.value)}
         className={cn(
           'min-h-[44px] w-full rounded-[var(--radius-sm)] border border-[var(--main-border,var(--border))] bg-[var(--main-surface-3,var(--surface))] px-3 py-2 text-sm',
           focusRing,
         )}
       />
-      <p id={`${id}-ipucu`} className={cn('text-xs', mutedText)}>
-        {hint}
-      </p>
-      <CheckboxField label={showLabel} checked={visible} onChange={setVisible} />
+      {hint ? (
+        <p id={`${id}-ipucu`} className={cn('text-xs', mutedText)}>
+          {hint}
+        </p>
+      ) : null}
+      {showLabel ? <CheckboxField label={showLabel} checked={visible} onChange={setVisible} /> : null}
     </div>
   );
 }

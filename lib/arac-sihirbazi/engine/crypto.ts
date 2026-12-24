@@ -88,6 +88,16 @@ export async function aesDecryptRaw(key: CryptoKey, iv: Uint8Array, input: Uint8
   return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-CBC', iv: own(iv) }, key, padded));
 }
 
+/** PDF'teki AES verisini üretir: rastgele IV + PKCS#7 dolgulu AES-CBC. */
+export async function aesEncryptPdf(key: CryptoKey, input: Uint8Array): Promise<Uint8Array> {
+  const iv = crypto.getRandomValues(new Uint8Array(16));
+  const body = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-CBC', iv }, key, own(input)));
+  const output = new Uint8Array(16 + body.length);
+  output.set(iv);
+  output.set(body, 16);
+  return output;
+}
+
 /** PDF'teki AES verisi: ilk 16 bayt IV, sonrası PKCS#7 dolgulu. Dolgusu bozuk veriler de okunur. */
 export async function aesDecryptPdf(key: CryptoKey, input: Uint8Array): Promise<Uint8Array> {
   let data = input;
