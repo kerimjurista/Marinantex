@@ -5,7 +5,7 @@ Bu klasör mevcut uygulamanın kaynaklarını içerir. İlgili kodu açmak için
 - [Tanıtım sayfası](app/page.tsx) ve [tasarımı](app/landing.css)
 - [Menüler](components/layout/dashboard-sidebar.tsx), [erişim kuralları](middleware.ts) ve [Google dönüşü](app/auth/callback/route.ts)
 - [Misafir çalışma alanı](components/guest/workspace.tsx) ve [kişisel araçlar](components/guest/personal.tsx)
-- [Haber akışı](app/api/dashboard/news/stream/route.ts) ve [Dilekçe Sihirbazı](components/tools/petition-drafting-wizard.tsx)
+- [Haber akışı](app/api/dashboard/news/stream/route.ts) ve Dilekçe Sihirbazı (artık [UDF Editörü](components/tools/udf-workspace.tsx) içinde)
 - [Noblerai arayüzü](components/hukuk-ai/workspace.tsx), [belge ve sohbet bağlamı](lib/hukuk-ai/context.ts), [model seçimi](lib/hukuk-ai/providers.ts)
 - [Misafir istekleri](app/api/visitor/noblerai/route.ts), [üye sohbetleri](app/api/hukuk-ai/workspace/route.ts) ve [Supabase sayaç ve kişisel sohbet tabloları](supabase/migrations/202612190001_noblerai_visitors.sql)
 - [Önbellek ve güvenlik başlıkları](next.config.ts)
@@ -23,7 +23,7 @@ Web testleri için `npm run test:web`, üretim derlemesi için `node_modules/.bi
 ## Görevler ve Noblerai güncellemesi
 
 - [Görev formu](app/%28dashboard%29/dashboard/tasks/page.tsx) yalnızca başlıkla kişisel görev açar. Dosya seçilirse mevcut dosya görev akışı kullanılır. [Kişisel görev servisi](app/api/dashboard/tasks/route.ts) oluşturma, bitirme ve yeniden açma işlemlerini oturumun sahibine bağlar.
-- [Noblerai giriş tercihleri ve PDF düzenleyici](components/hukuk-ai/dialogs.tsx) ile [PDF çıktısı](lib/petition-wizard/export.tsx) tarayıcıda çalışır.
+- [Noblerai giriş tercihleri ve PDF düzenleyici](components/hukuk-ai/dialogs.tsx) ile [PDF çıktısı](lib/hukuk-ai/pdf.tsx) tarayıcıda çalışır.
 - [Yedek bağlantı](lib/hukuk-ai/providers.ts) Gemini ardından yalnızca Cloudflare kullanır.
 - [Görev testleri](tests/personal-tasks.test.ts) ve [model geçiş testleri](tests/hukuk-workspace.test.ts)
 

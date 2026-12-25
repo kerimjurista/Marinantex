@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { authorityHeading } from '../lib/petition-wizard/engine';
+import { authorityHeading } from '../lib/udf/petition-draft';
 
 it.each([
   ['Ankara 3. İş Mahkemesi', 'ANKARA 3. İŞ MAHKEMESİ SAYIN HÂKİMLİĞİNE'],

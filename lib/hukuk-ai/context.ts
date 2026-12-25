@@ -1,4 +1,4 @@
-import { maskSensitiveText } from '../petition-wizard/engine';
+import { maskSensitiveText } from './mask-text';
 import { documentTask } from './document-tasks';
 import { petitionFacts } from './petition-guard';
 import { contractInstructions } from './contract';

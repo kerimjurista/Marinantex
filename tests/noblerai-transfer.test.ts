@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { petitionFromAnswer, readTransfer } from '../lib/petition-wizard/from-noblerai';
+import { petitionFromAnswer } from '../lib/udf/petition-from-noblerai';
 import { detectedDates, structuredReview } from '../lib/hukuk-ai/review';
 import { exportText, sourceLink } from '../lib/hukuk-ai/export';
 import { renderAnswer, rulings } from '../lib/hukuk-ai/markdown';
@@ -51,11 +51,6 @@ it('reads the sections of a drafted petition', () => {
 });
 it('keeps the objection wording in the subject', () => {
   expect(petitionFromAnswer('Süre 15 gündür.', 'İdari para cezasına itiraz dilekçesi hazırla').subject).toBe('İdari para cezasına itiraz');
-});
-it('accepts only the matching transfer record', () => {
-  const raw = JSON.stringify({ id: 'a', text: 'x', title: 'y', at: 1 });
-  expect(readTransfer(raw, 'a')?.text).toBe('x');
-  for (const [r, id] of [[raw, 'b'], [raw, null], [null, 'a'], ['{', 'a']] as const) expect(readTransfer(r, id)).toBeNull();
 });
 it('uses the chat section names and labelled links in exports', () => {
   expect(structuredReview(answer)).toBe(true);

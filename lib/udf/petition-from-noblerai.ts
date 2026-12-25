@@ -3,30 +3,14 @@ import { citations } from '@/lib/hukuk-ai/markdown';
 import { modes } from '@/lib/hukuk-ai/context';
 import { stripNotices } from '@/lib/hukuk-ai/guard';
 import { plain } from '@/lib/hukuk-ai/export';
-import type { PetitionGenerateInput } from './types';
 
-// Aktarım yalnız sekme oturumunda (sessionStorage) tutulur; yanıt metni URL'ye yazılmaz.
-export const transferKey = 'lex.transfer.wizard';
-export type Transfer = { id: string; text: string; title: string; at: number };
-export function readTransfer(raw: string | null, id: string | null): Transfer | null {
-  try {
-    const item = JSON.parse(raw || 'null');
-    return item && id && item.id === id && typeof item.text === 'string' && item.text.trim() &&
-      typeof item.title === 'string' && Number.isFinite(item.at) ? item : null;
-  } catch {
-    return null;
-  }
-}
-
-type Fields = Partial<Pick<PetitionGenerateInput,
-  'petition_type' | 'subject' | 'court_name' | 'event_summary' | 'legal_reasons' | 'requests'>>;
-export const transferLabels: Record<keyof Fields, string> = {
-  petition_type: 'Dilekçe türü',
-  subject: 'Konu',
-  court_name: 'Mahkeme adı',
-  event_summary: 'Açıklamalar',
-  legal_reasons: 'Hukuki sebepler',
-  requests: 'Talepler',
+type Fields = {
+  petition_type?: string;
+  subject?: string;
+  court_name?: string;
+  event_summary?: string;
+  legal_reasons?: string;
+  requests?: string[];
 };
 
 const lower = (text: string) => text.toLocaleLowerCase('tr-TR');
@@ -100,7 +84,7 @@ export function petitionFromAnswer(text: string, question: string): Fields {
   const legal = draft?.legal || [law, rulings].filter(Boolean).join('\n');
   const requests = (draft ? items(draft.requests) : items([missing, dates].join('\n')).filter((line) => request.test(line)))
     .filter((line) => line.length >= 10).map((line) => clip(line, 1200)).slice(0, 40);
-  const all: Fields = {
+  const all: Required<Fields> = {
     petition_type: petitionType(question) || petitionType(draft ? '' : analysis) || (draft && /davacı/u.test(lower(body)) ? 'Dava Dilekcesi' : ''),
     subject: draft?.subject ? clip(draft.subject.replace(/\s+/g, ' '), 300) : subjectOf(question, facts),
     court_name: courtName(question) || courtName(draft ? draft.head : analysis),

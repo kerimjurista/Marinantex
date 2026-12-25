@@ -190,7 +190,7 @@ export const extract = async (file: File) => sanitize(await extractRaw(file));
 export async function download(text: string, format: string, title = 'Noblerai') {
   let blob: Blob;
   if (format === 'pdf')
-    blob = await (await import('../petition-wizard/export')).createPetitionPdf(title, text, true);
+    blob = await (await import('./pdf')).createPetitionPdf(title, text, true);
   else if (format === 'docx') {
     const docx = await import('docx');
     const { Packer, Document, Paragraph, ExternalHyperlink, TextRun } = docx;

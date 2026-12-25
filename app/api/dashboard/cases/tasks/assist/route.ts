@@ -6,7 +6,7 @@ import { requireInternalOfficeUser } from '@/lib/office/team-access';
 import { createAdminClient } from '@/utils/supabase/admin';
 import { canAccessCase } from '@/lib/dashboard/access';
 import { logDashboardAudit } from '@/lib/dashboard/audit';
-import { maskSensitiveText } from '@/lib/petition-wizard/engine';
+import { maskSensitiveText } from '@/lib/hukuk-ai/mask-text';
 
 const taskTypeSchema = z.enum([
   'follow_up',
