@@ -3,7 +3,8 @@
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import type { Editor } from "@tiptap/react";
 import { Check } from "lucide-react";
-import { TEXT_STYLES, blockPx, formatBlocks, type TextStyleId } from "../../lib/editor/word-tools";
+import { pageBreakBefore, togglePageBreakBefore } from "../../lib/editor/page-break";
+import { blockPx, formatBlocks } from "../../lib/editor/word-tools";
 import { normalizeFontFamily } from "../../lib/editor/udf/font-normalization";
 import { SHARED_FONTS } from "../../lib/editor/udf/shared-fonts";
 import { ptToPx, pxToPt } from "../../lib/editor/udf/units";
@@ -112,30 +113,6 @@ export function FontPanel({ family, onPick }: { family: string; onPick: (font: s
   );
 }
 
-const STYLE_PREVIEW: Partial<Record<TextStyleId, string>> = {
-  heading1: "text-[19px] font-bold",
-  heading2: "text-[17px] font-bold",
-  heading3: "text-[16px] font-bold",
-  court: "font-bold",
-  section: "font-bold",
-  quote: "italic",
-};
-
-export function TextStylePanel({ active, onPick }: { active: TextStyleId; onPick: (id: TextStyleId) => void }) {
-  return (
-    <>
-      {TEXT_STYLES.map((style) => (
-        <PanelItem key={style.id} checked={style.id === active} onClick={() => onPick(style.id)}>
-          <span className={STYLE_PREVIEW[style.id]} style={{ fontFamily: '"Times New Roman", serif' }}>
-            {style.label}
-          </span>
-          {style.hint ? <span className="block text-xs text-slate-500">{style.hint}</span> : null}
-        </PanelItem>
-      ))}
-    </>
-  );
-}
-
 const LINE_HEIGHTS = ["1", "1.15", "1.5", "2", "2.5", "3"];
 /** Word'ün "boşluk ekle" komutundaki ölçü. */
 const PARAGRAPH_GAP_PT = 12;
@@ -156,6 +133,11 @@ export function SpacingPanel({ editor, attrs, close, onParagraph }: { editor: Ed
       </PanelItem>
     );
   };
+  const pick = (apply: () => void) => () => {
+    apply();
+    close();
+  };
+  const hasBreak = pageBreakBefore(editor.state);
   return (
     <>
       <PanelTitle>Satır aralığı</PanelTitle>
@@ -177,6 +159,23 @@ export function SpacingPanel({ editor, attrs, close, onParagraph }: { editor: Ed
       <div className="mt-1 border-t border-slate-200 pt-1">
         {gap("marginTop", "önce")}
         {gap("marginBottom", "sonra")}
+      </div>
+      <div className="mt-1 border-t border-slate-200 pt-1">
+        {hasBreak === null ? null : (
+          <PanelItem checked={hasBreak} onClick={pick(() => togglePageBreakBefore(editor))}>
+            Önüne sayfa sonu ekle
+          </PanelItem>
+        )}
+        <PanelItem checked={Boolean(attrs.keepNext)} onClick={pick(() => formatBlocks(editor, { keepNext: attrs.keepNext ? null : true }))}>
+          Sonrakiyle bir arada tut
+        </PanelItem>
+        <PanelItem checked={Boolean(attrs.keepLines)} onClick={pick(() => formatBlocks(editor, { keepLines: attrs.keepLines ? null : true }))}>
+          Satırları bir arada tut
+        </PanelItem>
+        <PanelItem checked={!attrs.singleLines} onClick={pick(() => formatBlocks(editor, { singleLines: attrs.singleLines ? null : true }))}>
+          Tek satırları engelle
+        </PanelItem>
+        <p className="px-2 pb-1 text-xs text-slate-500">Son üç kural PDF ve Word’de geçerlidir, UDF dosyası taşımaz.</p>
       </div>
       {onParagraph ? (
         <div className="mt-1 border-t border-slate-200 pt-1">

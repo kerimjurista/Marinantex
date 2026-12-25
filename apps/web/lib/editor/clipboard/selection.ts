@@ -23,7 +23,7 @@ export function slicePlainText(slice: Slice): string {
   }
   const insideOneBlock =
     content.childCount === 1 && content.firstChild!.isTextblock && slice.openStart > depth && slice.openEnd > depth;
-  if (insideOneBlock || content.firstChild?.isInline) return slice.content.textBetween(0, slice.content.size, "\n", "\n");
+  if (insideOneBlock || content.firstChild?.isInline) return slice.content.textBetween(0, slice.content.size, "\n", (leaf) => (leaf.type.name === "footnote" ? "" : "\n"));
   return docModelToPlainText(mapTiptapNodesToDocModel((slice.content.toJSON() ?? []) as JSONContent[]));
 }
 

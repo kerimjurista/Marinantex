@@ -326,6 +326,8 @@ class DocxReader {
         layout.tabStops = stops.length ? stops.join(",") : undefined;
       }
       pageBreakBefore = flag(layer, "w:pageBreakBefore") ?? pageBreakBefore;
+      layout.keepNext = flag(layer, "w:keepNext") ?? layout.keepNext;
+      layout.keepLines = flag(layer, "w:keepLines") ?? layout.keepLines;
     }
     layout.indentLeft = left > 0 ? left : undefined;
     layout.indentRight = right > 0 ? right : undefined;
@@ -411,8 +413,7 @@ class DocxReader {
           case "w:footnoteReference":
           case "w:endnoteReference": {
             const note = this.notes.get(`${child.name}:${child.attrs["w:id"]}`);
-            this.warnings.add("Dipnotlar, metnin içine köşeli parantezle yazıldı.");
-            inlines.push({ kind: "text", text: note ? ` [Dipnot: ${note}]` : " [Dipnot]", style: clean({ ...style, superscript: false }) });
+            if (note) inlines.push({ kind: "text", text: "*", style: clean({ ...style, subscript: undefined, superscript: true }), footnote: note });
             break;
           }
           case "w:drawing":

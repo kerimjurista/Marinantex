@@ -6,6 +6,7 @@ import {
   normalizeFontFamily,
 } from "./font-normalization";
 import { defaultListAttrs, hasParenthesis, listLayout, matchesUyapNumbers, numberTypeStyle, parseListAttrs } from "./listFormat";
+import { appendFootnotes } from "./footnote-blocks";
 import { cssColorToHex, cssLengthToPx, isTabStops, parseLineHeight } from "./units";
 import { readPageMargins } from "./xmlBuilder";
 import type {
@@ -240,6 +241,13 @@ function mapInlineChildren(
       return;
     }
 
+    if (node.type === "footnote") {
+      // Numara belgenin bütünü okununca verilir.
+      const footnote = toSafeText(node.attrs?.content).trim();
+      if (footnote) next.push({ kind: "text", text: "*", style: { ...extractStyle(node.marks, warnings, nodePath), subscript: undefined, superscript: true }, footnote });
+      return;
+    }
+
     if (node.type === "inlineImage") {
       const image = readImageData(node);
       if (image) next.push({ kind: "image", ...image });
@@ -249,21 +257,12 @@ function mapInlineChildren(
 
     if (
       node.type === "lawMention" ||
-      node.type === "dynamicField" ||
-      node.type === "footnote"
+      node.type === "dynamicField"
     ) {
       const style = {
         fontFamily: defaultFontFamily(),
       } satisfies InlineStyle;
       next.push(...splitTextWithControls(collectText(node), style));
-      if (node.type === "footnote") {
-        warning(
-          warnings,
-          "FOOTNOTE_INLINED",
-          "Dipnot, metnin içine köşeli parantezle yazıldı.",
-          nodePath,
-        );
-      }
       return;
     }
 
@@ -298,11 +297,11 @@ function mapInlineChildren(
 const HEADING_SIZES_PX: Record<number, number> = { 1: 21.33, 2: 18.67, 3: 17.33 };
 
 /** UDF'de başlık türü yoktur; başlık kalın ve büyük metin olarak yazılır. */
-function applyHeadingStyle(inlines: InlineNode[], level: unknown) {
+function applyHeadingStyle(inlines: InlineNode[], level: unknown, plain: boolean) {
   const fallbackSize = HEADING_SIZES_PX[Number(level)] ?? 16;
   for (const inline of inlines) {
     if (inline.kind === "lineBreak" || inline.kind === "image") continue;
-    inline.style = { ...inline.style, bold: true, fontSize: inline.style.fontSize ?? fallbackSize };
+    inline.style = { ...inline.style, ...(plain ? {} : { bold: true }), fontSize: inline.style.fontSize ?? fallbackSize };
   }
 }
 
@@ -315,6 +314,11 @@ function paragraphLayout(attrs: Record<string, unknown>): Partial<ParagraphNode>
     spaceAfter: toNumber(attrs.marginBottom),
     lineHeight: parseLineHeight(attrs.lineHeight),
     tabStops: isTabStops(attrs.tabStops) ? attrs.tabStops : undefined,
+    keepNext: attrs.keepNext === true,
+    keepLines: attrs.keepLines === true,
+    singleLines: attrs.singleLines === true,
+    border: ["box", "top", "bottom", "left"].includes(attrs.border as string) ? (attrs.border as ParagraphNode["border"]) : undefined,
+    shading: cssColorToHex(attrs.shading),
   };
   return Object.fromEntries(Object.entries(layout).filter(([, value]) => value));
 }
@@ -327,7 +331,7 @@ function mapParagraphNode(
   const attrs = node.attrs ?? {};
   const inlines = mapInlineChildren(node.content, warnings, path);
   if (node.type === "heading") {
-    applyHeadingStyle(inlines, attrs.level);
+    applyHeadingStyle(inlines, attrs.level, attrs.plain === true);
   }
 
   return {
@@ -336,6 +340,7 @@ function mapParagraphNode(
     inlines,
     preserveEmpty: inlines.length === 0,
     sourceNodeType: node.type ?? "paragraph",
+    ...(node.type === "heading" && inlines.length ? { outline: Math.min(6, Math.max(1, Number(attrs.level) || 1)) } : {}),
     ...paragraphLayout(attrs),
   };
 }
@@ -811,6 +816,7 @@ export function mapEditorJsonToDocModel(content: JSONContent): DocModel {
     });
   }
 
+  appendFootnotes(blocks);
   const page = readPageMeta(content);
   const source = (content as { udfSource?: UdfSource }).udfSource;
   return {

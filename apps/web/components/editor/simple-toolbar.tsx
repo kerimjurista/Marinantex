@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { Editor } from "@tiptap/react";
 import {
@@ -9,6 +9,7 @@ import {
   AlignLeft,
   AlignRight,
   ArrowUpDown,
+  Asterisk,
   Baseline,
   Bold,
   CaseSensitive,
@@ -52,16 +53,21 @@ import {
 import { cssLengthToPx, ptToPx, pxToPt } from "../../lib/editor/udf/units";
 import { normalizeFontFamily } from "../../lib/editor/udf/font-normalization";
 import { TEXT_CASES } from "../../lib/editor/text-case";
-import { activeTextStyle, applyFormat, applyTextStyle, changeSelectedCase, clearFormatting, copyFormat, insertPlainText, type CopiedFormat } from "../../lib/editor/word-tools";
+import { OPEN_STYLE_MENU_EVENT, type StyleActions } from "../../lib/editor/styles/actions";
+import { activeStyle, isBold, toggleBold } from "../../lib/editor/styles/apply";
+import { HEADING_SIZE_PT } from "../../lib/editor/styles/model";
+import { editorSheet } from "../../lib/editor/styles/extension";
+import { applyFormat, changeSelectedCase, clearFormatting, copyFormat, insertPlainText, type CopiedFormat } from "../../lib/editor/word-tools";
 import { TableBar } from "./table-bar";
 import { ColorMenu, ToolButton, ToolGroup } from "./toolbar-button";
 import { TableBordersPanel, TableDesignPanel, TableMorePanel, TableSizePanel } from "./table-panels";
 import { TABLE_SHADES, setShading } from "../../lib/editor/table/commands";
-import { FontPanel, PanelItem, SpacingPanel, SymbolPanel, TablePanel, TextStylePanel } from "./toolbar-panels";
+import { FontPanel, PanelItem, SpacingPanel, SymbolPanel, TablePanel } from "./toolbar-panels";
+import { StyleMenu } from "./style-menu";
 
 /** Açılan paneller; araç çubuğu telefonda yana kaydığı için sayfanın üstünde çizilir. */
 type MenuId = "style" | "font" | "size" | "case" | "color" | "highlight" | "spacing" | "table" | "symbol" | "zoom" | "paste" | "mode" | "tableBorders" | "tableShade" | "tableSize" | "tableDesign" | "tableMore";
-const PANEL_WIDTH: Partial<Record<MenuId, number>> = { style: 264, font: 330, size: 84, case: 236, spacing: 292, zoom: 170, paste: 290, mode: 270, tableBorders: 296, tableShade: 288, tableSize: 286, tableDesign: 300, tableMore: 250 };
+const PANEL_WIDTH: Partial<Record<MenuId, number>> = { style: 320, font: 330, size: 84, case: 236, spacing: 292, zoom: 170, paste: 290, mode: 270, tableBorders: 296, tableShade: 288, tableSize: 286, tableDesign: 300, tableMore: 250 };
 
 export type PasteMode = "full" | "plain" | "merge" | "markdown";
 export type EditorMode = "edit" | "suggest" | "read";
@@ -80,6 +86,10 @@ export interface ToolbarActions {
   letterhead?: () => void;
   /** Verilmezse kanun düğmesi pasif görünür. */
   laws?: () => void;
+  /** Verilmezse dipnot düğmesi pasif görünür. */
+  footnote?: () => void;
+  /** Hazır ve kişinin kendi stilleri. */
+  styles: StyleActions;
   spelling: boolean;
   toggleSpelling: () => void;
   /** Verilmezse sesle yazma düğmesi görünmez. */
@@ -130,7 +140,6 @@ const DEFAULT_SIZE_PT = 12;
 const NARROW_PX = 640;
 const IS_MAC = typeof navigator !== "undefined" && /Mac|iP(hone|ad)/.test(navigator.platform);
 const MOD = IS_MAC ? "⌘" : "Ctrl+";
-const HEADING_SIZE_PT: Record<number, number> = { 1: 16, 2: 14, 3: 13 };
 const LIST_STYLES = [
   { value: "decimal", label: "1. 2. 3." },
   { value: "lower-alpha", label: "a. b. c." },
@@ -142,11 +151,12 @@ const SELECT_CLASS =
   "!h-8 !min-h-0 shrink-0 cursor-pointer !rounded-md !border-transparent !bg-transparent !px-1.5 !py-0 text-sm text-[var(--text)] hover:!bg-[color-mix(in_srgb,var(--text)_8%,transparent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring,var(--primary))] disabled:cursor-not-allowed disabled:opacity-45";
 
 /** Seçili değeri yazan, tıklanınca listesini açan kutu. */
-function PickerButton({ label, open, disabled, className, children, onClick }: { label: string; open: boolean; disabled: boolean; className: string; children: ReactNode; onClick: (button: HTMLButtonElement, clicks: number) => void }) {
+function PickerButton({ label, title = label, buttonRef, open, disabled, className, children, onClick }: { label: string; title?: string; buttonRef?: RefObject<HTMLButtonElement | null>; open: boolean; disabled: boolean; className: string; children: ReactNode; onClick: (button: HTMLButtonElement, clicks: number) => void }) {
   return (
     <button
+      ref={buttonRef}
       type="button"
-      title={label}
+      title={title}
       aria-label={label}
       aria-expanded={open}
       disabled={disabled}
@@ -198,7 +208,8 @@ export function SimpleToolbar(props: SimpleToolbarProps) {
 
   useEffect(() => {
     if (!menu) return;
-    if (menu.byKeyboard) {
+    // Stil menüsü odağı kendi arama kutusuna verir.
+    if (menu.byKeyboard && menu.id !== "style") {
       const buttons = panelRef.current;
       (buttons?.querySelector<HTMLElement>("[aria-pressed=true]") ?? buttons?.querySelector<HTMLElement>("button:not(:disabled), input"))?.focus();
     }
@@ -276,6 +287,18 @@ export function SimpleToolbar(props: SimpleToolbarProps) {
     buttons[(at + step + buttons.length) % buttons.length]?.focus();
   };
 
+  const styleButtonRef = useRef<HTMLButtonElement>(null);
+  const openMenuRef = useRef(openMenu);
+  openMenuRef.current = openMenu;
+  useEffect(() => {
+    const open = () => {
+      const button = styleButtonRef.current;
+      if (button && !button.disabled) openMenuRef.current("style", button);
+    };
+    window.addEventListener(OPEN_STYLE_MENU_EVENT, open);
+    return () => window.removeEventListener(OPEN_STYLE_MENU_EVENT, open);
+  }, []);
+
   // Sığmayan araçlar alt satıra iner; o satır "Diğer araçlar" düğmesiyle açılır.
   const toolsRef = useRef<HTMLDivElement>(null);
   const [overflowing, setOverflowing] = useState(false);
@@ -312,12 +335,12 @@ export function SimpleToolbar(props: SimpleToolbarProps) {
 
   const textStyle = editor.getAttributes("textStyle") as { fontFamily?: string | null; fontSize?: string | null };
   const family = (textStyle.fontFamily ?? "").split(",")[0]?.replaceAll(/['"]/g, "").trim() || "Times New Roman";
-  const headingLevel = [1, 2, 3].find((level) => editor.isActive("heading", { level }));
+  const headingLevel = [1, 2, 3, 4, 5, 6].find((level) => editor.isActive("heading", { level }));
   const sizePx = cssLengthToPx(textStyle.fontSize ?? undefined);
   const size = sizePx ? Math.round(pxToPt(sizePx) * 10) / 10 : headingLevel ? (HEADING_SIZE_PT[headingLevel] ?? DEFAULT_SIZE_PT) : DEFAULT_SIZE_PT;
   const setSize = (points: number) => run().setMark("textStyle", { fontSize: `${ptToPx(points)}px` }).run();
   const inList = editor.isActive("listItem");
-  const textStyleName = activeTextStyle(editor.state);
+  const currentStyle = activeStyle(editor.state, editorSheet(editor));
   // Açılan dosyadaki listede olmayan boyut da doğru gösterilir.
   const sizes = SIZES_PT.includes(size) ? SIZES_PT : [...SIZES_PT, size].sort((a, b) => a - b);
 
@@ -327,7 +350,7 @@ export function SimpleToolbar(props: SimpleToolbarProps) {
   };
 
   const panels: Record<MenuId, ReactNode> = {
-    style: <TextStylePanel active={textStyleName.id} onPick={(id) => pick(() => applyTextStyle(editor, id))()} />,
+    style: actions ? <StyleMenu editor={editor} actions={actions.styles} close={closeMenu} /> : null,
     font: <FontPanel family={family} onPick={(font) => pick(() => run().setFontFamily(normalizeFontFamily(font).normalized).run())()} />,
     size: sizes.map((value) => (
       <PanelItem key={value} onClick={pick(() => setSize(value))}>
@@ -394,7 +417,7 @@ export function SimpleToolbar(props: SimpleToolbarProps) {
   // Dar alanda ilk satıra en çok kullanılan araçlar sığsın diye kalın, italik ve altı çizili öne alınır.
   const basics = (
     <>
-      <ToolButton icon={Bold} label="Kalın" active={editor.isActive("bold")} disabled={disabled} onClick={() => run().toggleBold().run()} />
+      <ToolButton icon={Bold} label="Kalın" active={isBold(editor)} disabled={disabled} onClick={() => toggleBold(editor)} />
       <ToolButton icon={Italic} label="İtalik" active={editor.isActive("italic")} disabled={disabled} onClick={() => run().toggleItalic().run()} />
       <ToolButton icon={Underline} label="Altı çizili" active={editor.isActive("underline")} disabled={disabled} onClick={() => run().toggleUnderline().run()} />
     </>
@@ -441,8 +464,8 @@ export function SimpleToolbar(props: SimpleToolbarProps) {
         </ToolGroup>
         {narrow ? <ToolGroup>{basics}</ToolGroup> : painterTools}
         <ToolGroup loose={narrow}>
-          <PickerButton label="Metin türü" open={menu?.id === "style"} disabled={disabled} className="w-[8.4rem] max-sm:!w-[7.2rem]" onClick={toggleMenu("style")}>
-            {textStyleName.label}
+          <PickerButton label="Stil" title={`Stil (${IS_MAC ? "⌘⇧S" : "Ctrl+Shift+S"})`} buttonRef={styleButtonRef} open={menu?.id === "style"} disabled={disabled || !actions} className="w-[8.4rem] max-sm:!w-[7.2rem]" onClick={toggleMenu("style")}>
+            {currentStyle.name}
           </PickerButton>
           <PickerButton label="Yazı tipi" open={menu?.id === "font"} disabled={disabled} className="w-[9.6rem]" onClick={toggleMenu("font")}>
             {family}
@@ -463,7 +486,7 @@ export function SimpleToolbar(props: SimpleToolbarProps) {
         {narrow ? painterTools : null}
         <ToolGroup>
           {narrow ? null : basics}
-          <ToolButton icon={Strikethrough} label="Üstü çizili" active={editor.isActive("strike")} disabled={disabled} onClick={() => run().toggleStrike().run()} />
+          <ToolButton icon={Strikethrough} label={`Üstü çizili (${IS_MAC ? "⌘⇧X" : "Alt+Shift+5"})`} active={editor.isActive("strike")} disabled={disabled} onClick={() => run().toggleStrike().run()} />
           <ToolButton icon={Superscript} label={`Üst simge (${MOD}.)`} active={editor.isActive("superscript")} disabled={disabled} onClick={() => run().unsetSubscript().toggleSuperscript().run()} />
           <ToolButton icon={Subscript} label={`Alt simge (${MOD},)`} active={editor.isActive("subscript")} disabled={disabled} onClick={() => run().unsetSuperscript().toggleSubscript().run()} />
           <ToolButton icon={CaseSensitive} label="Büyük/küçük harf (Shift+F3)" menu={menu?.id === "case"} disabled={disabled} onClick={toggleMenu("case")} />
@@ -507,6 +530,7 @@ export function SimpleToolbar(props: SimpleToolbarProps) {
           <ToolButton icon={Omega} label="Simge ekle" menu={menu?.id === "symbol"} disabled={disabled} onClick={toggleMenu("symbol")} />
           {actions ? <ToolButton icon={PanelTop} text="Antet" label="Antet, altbilgi ve sayfa numarası" disabled={!actions.letterhead} onClick={() => actions.letterhead?.()} /> : null}
           {actions ? <ToolButton icon={Scale} text="Kanun" label="Kanun maddesi ekle" disabled={!actions.laws} onClick={() => actions.laws?.()} /> : null}
+          {actions ? <ToolButton icon={Asterisk} text="Dipnot" label={`Dipnot ekle (${IS_MAC ? "⌘⌥F" : "Ctrl+Alt+F"})`} disabled={!actions.footnote} onClick={() => actions.footnote?.()} /> : null}
           <ToolButton icon={SeparatorHorizontal} label="Yeni sayfaya geç" disabled={disabled} onClick={props.onPageBreak} />
           <ToolButton icon={Search} label="Bul ve değiştir" active={props.findOpen} onClick={props.onFind} />
           {actions?.dictation ? <ToolButton icon={Mic} label="Sesle yaz" active={actions.dictation.active} disabled={disabled} onClick={actions.dictation.toggle} /> : null}
@@ -526,8 +550,8 @@ export function SimpleToolbar(props: SimpleToolbarProps) {
           <div
             ref={panelRef}
             onKeyDown={handlePanelKey}
-            className="fixed z-[320] overflow-y-auto rounded-xl border border-slate-200 bg-white p-2.5 text-slate-800 shadow-lg"
-            style={{ top: menu.top, left: menu.left, width: PANEL_WIDTH[menu.id] ?? 280, maxHeight: `min(30rem, calc(100dvh - ${menu.top + 12}px))` }}
+            className={`fixed z-[320] rounded-xl border border-slate-200 bg-white p-2.5 text-slate-800 shadow-lg ${menu.id === "style" ? "flex flex-col" : "overflow-y-auto"}`}
+            style={{ top: menu.top, left: menu.left, width: PANEL_WIDTH[menu.id] ?? 280, maxHeight: `min(${menu.id === "style" ? "36rem" : "30rem"}, calc(100dvh - ${menu.top + 12}px))` }}
           >
             {panels[menu.id]}
           </div>,

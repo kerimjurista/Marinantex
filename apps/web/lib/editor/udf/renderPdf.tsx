@@ -1,4 +1,4 @@
-import { Fragment } from "react";
+import { Fragment, type ReactNode } from "react";
 import { Document, Font, Image, Link, Page, StyleSheet, Text, View, pdf } from "@react-pdf/renderer";
 import type {
   BlockNode,
@@ -163,7 +163,12 @@ function InlinePicture({ image }: { image: ImageInline }) {
   return <Image src={`data:${image.mime};base64,${image.base64}`} style={{ ...size }} />;
 }
 
-function Paragraph({ node }: { node: ParagraphNode }) {
+/** Sonraki paragrafın en az iki satırı. */
+const KEEP_NEXT_PT = 36;
+/** Kütüphane bölünmesi yasak ve sayfaya sığmayan öğeyi keser; bu boydan uzunu her zaman bölünebilir. */
+const KEEP_MAX_PT = 500;
+
+function Paragraph({ node, unsplit = false }: { node: ParagraphNode; unsplit?: boolean }) {
   const listColumns = splitAtListMarker(node);
   const columns = listColumns ?? splitAtTabStop(node);
   const hanging = listColumns?.width ?? Math.max(0, -pxToPt(node.firstLineIndent ?? 0));
@@ -209,9 +214,23 @@ function Paragraph({ node }: { node: ParagraphNode }) {
         )
       : " ";
 
+  const paging = {
+    ...(unsplit ? { wrap: false } : {}),
+    // PDF okuyucunun yan bölmesinde başlıklar görünür.
+    ...(node.outline ? { bookmark: node.inlines.map((inline) => (inline.kind === "text" && inline.footnote === undefined ? inline.text : " ")).join("").trim() } : {}),
+  };
+  const edge = "0.75pt solid #000000";
+  const frame = {
+    ...(node.shading ? { backgroundColor: node.shading } : {}),
+    ...(node.border === "box" ? { border: edge, paddingHorizontal: 4.5, paddingVertical: 2.25 } : {}),
+    ...(node.border === "top" ? { borderTop: edge, paddingVertical: 2.25 } : {}),
+    ...(node.border === "bottom" ? { borderBottom: edge, paddingVertical: 2.25 } : {}),
+    ...(node.border === "left" ? { borderLeft: edge, paddingLeft: 4.5 } : {}),
+  };
+
   if (columns) {
     return (
-      <View style={{ flexDirection: "row", marginLeft: pxToPt(node.indentLeft ?? 0) - hanging, marginRight: pxToPt(node.indentRight ?? 0), ...spacing }}>
+      <View {...paging} style={{ flexDirection: "row", marginLeft: pxToPt(node.indentLeft ?? 0) - hanging, marginRight: pxToPt(node.indentRight ?? 0), ...spacing, ...frame }}>
         <Text {...NEVER_BREAK_WORDS} style={{ ...text, textAlign: "left", width: columns.width }}>{runs(columns.label)}</Text>
         <Text {...NEVER_BREAK_WORDS} style={{ ...text, flex: 1 }}>{runs(columns.rest)}</Text>
       </View>
@@ -220,11 +239,13 @@ function Paragraph({ node }: { node: ParagraphNode }) {
   return (
     <Text
       {...NEVER_BREAK_WORDS}
-      orphans={2}
-      widows={2}
+      {...paging}
+      orphans={node.singleLines ? 1 : 2}
+      widows={node.singleLines ? 1 : 2}
       style={{
         ...text,
         ...spacing,
+        ...frame,
         marginLeft: pxToPt(node.indentLeft ?? 0),
         marginRight: pxToPt(node.indentRight ?? 0),
         textIndent: pxToPt(node.firstLineIndent ?? 0),
@@ -308,12 +329,36 @@ function Picture({ node, maxWidth }: { node: ImageNode; maxWidth: number }) {
 }
 
 function Blocks({ blocks, width }: { blocks: BlockNode[]; width: number }) {
-  return blocks.map((block, index) => {
-    if (block.kind === "paragraph") return <Paragraph key={index} node={block} />;
+  const unsplit = (block: BlockNode) => block.kind === "paragraph" && Boolean(block.keepLines) && estimateBlocksHeightPt([block], width) <= KEEP_MAX_PT;
+  const render = (block: BlockNode, index: number) => {
+    if (block.kind === "paragraph") return <Paragraph key={index} node={block} unsplit={unsplit(block)} />;
     if (block.kind === "table") return <Table key={index} node={block} width={width} />;
     if (block.kind === "image") return <Picture key={index} node={block} maxWidth={width} />;
     return <View key={index} break />;
-  });
+  };
+
+  const output: ReactNode[] = [];
+  for (let index = 0; index < blocks.length; index += 1) {
+    let end = index;
+    for (let block = blocks[end]; block?.kind === "paragraph" && block.keepNext; block = blocks[end]) end += 1;
+    const next = blocks[end];
+    if (end > index && next && next.kind !== "pageBreak") {
+      // Sonraki bölünemiyorsa onunla aynı kutuya girer; bölünebiliyorsa altta iki satırlık yer yeter.
+      const whole = next.kind === "image" || unsplit(next);
+      const group = blocks.slice(index, whole ? end + 1 : end);
+      if (estimateBlocksHeightPt(group, width) <= KEEP_MAX_PT) {
+        output.push(
+          <View key={index} wrap={false} {...(whole ? {} : { minPresenceAhead: KEEP_NEXT_PT })}>
+            {group.map((block, offset) => render(block, index + offset))}
+          </View>,
+        );
+        index += group.length - 1;
+        continue;
+      }
+    }
+    output.push(render(blocks[index]!, index));
+  }
+  return output;
 }
 
 const PAGE_NUMBER_HEIGHT_PT = 12;

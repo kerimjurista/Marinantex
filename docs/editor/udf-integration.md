@@ -116,7 +116,20 @@ The existing toolbar and export/menu behavior remain in place. New actions are a
 - UDF has no named styles. A text type is only a set of paragraph and text formats, so a heading comes back from a UDF as bold, larger text. The outline therefore also lists short lines that are entirely bold.
 - Margins typed in cm are stored in `pageMeta.pageMargins` (pt) and win over the preset and the opened file's own margins. Picking a preset removes them.
 - UDF stores whole points, so the size box rounds.
-- Not offered, because no UDF attribute for them was seen in real files: hyperlinks, footnotes, columns, cell colours, watermarks.
+- Not offered, because no UDF attribute for them was seen in real files: columns, watermarks.
+
+### Styles, footnotes and bibliography
+
+- `apps/web/lib/editor/styles/` holds the style system. `model.ts`: the `StyleDef` type, the ready styles and sets, inheritance (`resolveProps`) and the checks for stored data. `apply.ts`: apply, update, count, inspect. `extension.ts`: document attributes, the next style on Enter, "Otomatik güncelle". `toc.ts`: table of contents.
+- A style stores only what it sets itself; the rest comes from `parentStyleId`. A missing `fontFamily` or `textAlign` means "keep what the paragraph has", so real UDF files do not look hand-formatted.
+- Formatting is still written on the paragraph and its text, because UDF, PDF and Word read it there. Manual formatting is never stored: `inspect` compares the text with the style. When a style changes, `restyle` moves only values equal to the old style, so manual formatting stays.
+- The order is ready styles, then the person's template (`textStyles` in the personalization settings, at most 20), then the document (`doc.attrs.styles`). A template style is copied into the document when it is used. Own sets are `styleSets`.
+- UDF has no place for styles: names, borders, shading and the table of contents link are kept in drafts only. A paragraph from a UDF is recognised by its look. PDF and Word get borders, shading and heading levels (bookmarks, outline).
+- Style changes are not marked by suggesting mode (`untracked`).
+- `components/tools/udf/`: `use-text-styles.ts` (commands and shortcuts), `style-dialog.tsx`, `styles-panel.tsx`, `style-manager-dialog.tsx`. The toolbar menu is `apps/web/components/editor/style-menu.tsx`.
+- `keepNext`, `keepLines` and `singleLines` go to PDF and Word only. On screen `keepSpace` in `pagination.ts` pushes the block; `singleLines` is not shown on screen.
+- Footnotes (`footnotes.ts`, `udf/footnote-blocks.ts`): the number is never stored, it follows the order. Word gets real page footnotes. UDF and PDF get superscript numbers and a plain "DİPNOTLAR" list at the end of the document. When such a UDF is opened again, the list becomes footnotes only if numbers and list match exactly; another superscript number in the text (m²) leaves everything as plain text.
+- Bibliography (`lib/udf/bibliography.ts`): plain paragraphs under "KAYNAKÇA", sorted with Turkish rules. There is no hidden source list, so it survives every file format and can be edited by hand.
 
 ### Ready petitions
 
@@ -269,7 +282,7 @@ This mode is intentionally best-effort, not strict round-trip fidelity.
 - **Yeni sayfa** (`apps/web/lib/editor/page-break.ts`): boş satır eklemez, numaralı listeyi kaldığı numaradan sürdürür, tabloda çalışmaz.
 - **İşlem bildirimi**: `announce` altta 5 saniye görünür. `setStatus` yalnız taslak kaydı içindir, işlem sonucu için kullanılmaz.
 - **Yazım önerileri**: tarayıcı önerileri sayfaya vermez, bizim sağ tık menümüzde gösterilemez. Shift+sağ tık tarayıcının menüsünü açar.
-- UDF'nin taşıdığı görülmediği için eklenmeyenler: dipnot, sütun, filigran, bağlantı, yorum, izlenen değişiklik.
+- UDF'nin taşıdığı görülmediği için eklenmeyenler: sütun, filigran, bağlantı, yorum, izlenen değişiklik.
 - **Hak sayımı** (`lib/hukuk-ai/quota.server.ts`): üyenin günde 15 soru ve ayrıca 15 düzeltme hakkı vardır. `hai_reserve` ikisini birlikte sayar; öteki türün kullanımı sınıra eklendiği için migration gerekmez. Düzeltme satırlarında `hai_usage.reason = 'udf_edit'` yazar.
 - **Girişsiz belgeler** (`adoptVisitorDocuments`): tarayıcı kayıtları kişiye göre ayrılır. Giriş yapılınca girişsiz yazılanlar hesaba taşınır, hesabın kendi taslağının üstüne yazılmaz.
 - **Tablo** (`apps/web/lib/editor/table/`): çizgi, renk, dikey hiza, satır yüksekliği ve sütun genişliği hücre ve satır özelliğidir; UDF, PDF, Word ve panoya aynı değerler yazılır. UDF karşılıkları (`fillColor`, `borderSpec`, `height_min`, `align`) UYAP Editör'de denenmedi.

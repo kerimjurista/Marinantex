@@ -1,4 +1,5 @@
 import type { JSONContent } from "@tiptap/react";
+import { isFootnoteBlock, restoreFootnotes } from "./footnote-blocks";
 import { numberTypeStyle } from "./listFormat";
 import { openZip } from "./readZip";
 import { readUyapTemplate } from "./readTemplate";
@@ -325,6 +326,11 @@ function paragraphToTiptapNode(paragraph: ParagraphNode): JSONContent {
       });
       return;
     }
+    if (inline.footnote !== undefined) {
+      const marks = marksFromStyle({ ...inline.style, superscript: undefined });
+      content.push({ type: "footnote", attrs: { content: inline.footnote }, ...(marks.length ? { marks } : {}) });
+      return;
+    }
     const marks = marksFromStyle(inline.style);
     content.push({
       type: "text",
@@ -343,6 +349,9 @@ function paragraphToTiptapNode(paragraph: ParagraphNode): JSONContent {
     marginTop: px(paragraph.spaceBefore),
     marginBottom: px(paragraph.spaceAfter),
     lineHeight: paragraph.lineHeight ? String(paragraph.lineHeight) : undefined,
+    keepNext: paragraph.keepNext || undefined,
+    keepLines: paragraph.keepLines || undefined,
+    singleLines: paragraph.singleLines || undefined,
   };
   const entries = Object.entries(layout).filter(([, value]) => value !== undefined);
   const attrs = entries.length ? Object.fromEntries(entries) : undefined;
@@ -489,7 +498,7 @@ export function docModelToEditorJson(docModel: DocModel): JSONContent {
   };
   return {
     type: "doc",
-    content: blocksToTiptapNodes(docModel.blocks),
+    content: blocksToTiptapNodes(docModel.blocks.filter((block) => !isFootnoteBlock(block))),
     ...(pageMeta ? { pageMeta } : {}),
     ...(docModel.source ? { udfSource: docModel.source } : {}),
   };
@@ -530,6 +539,7 @@ export async function importUdfArchive(archive: Uint8Array): Promise<ImportedUdf
     throw new Error("Bu UDF dosyasının yapısı tanınmadı.");
   }
   const parsed = template ? readUyapTemplate(template) : readLegacyDocument(legacy as XmlNode);
+  restoreFootnotes(parsed.docModel.blocks);
 
   return {
     docModel: parsed.docModel,
