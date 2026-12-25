@@ -1,4 +1,5 @@
 import { maskProtected, sameCase, withoutOverlaps } from './punctuation';
+import { SPOKEN } from './speech';
 import type { Issue } from './types';
 
 const VOWELS = 'aeıioöuü';
@@ -112,6 +113,10 @@ const RULES: Rule[] = [
   { pattern: new RegExp(`${START}(\\p{L}{2,}?)m[ae]k${GAP}suretiyle${END}`, 'gu'), message: 'Tek sözle daha kısa söylenir.', fix: ([, stem]) => byDoing(stem!) },
   { pattern: new RegExp(`(?<=${START}(?:${TASKS})\\p{L}{0,6}${GAP})gerçekleştir(\\p{L}*)${END}`, 'gu'), message: 'Bu işler için “yapmak” yeterlidir.', fix: (match) => plainDo(match[1]!) },
 ];
+
+const SPOKEN_WORD = new RegExp(`${START}(?:${Object.keys(SPOKEN).filter((word) => !word.endsWith('*')).join('|')})${END}`, 'gu');
+/** "bi", "burdan", "nası": çoğu sözlükte de vardır, resmî yazıda tam biçimi yazılır. */
+RULES.push({ pattern: SPOKEN_WORD, message: 'Konuşma dilindeki kısaltılmış biçim, resmî yazıda tam yazılır.', fix: ([word]) => SPOKEN[word!] ?? null });
 
 /** Tırnak içi başkasının sözüdür, üslubu değiştirilmez. */
 export const hideQuotes = (text: string) => text.replace(/“[^”]*”|"[^"\n]*"|«[^»]*»/g, (part) => '\uE000'.repeat(part.length));

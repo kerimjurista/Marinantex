@@ -3,19 +3,20 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { JSONContent } from '@tiptap/react';
 import { BookText, CalendarCheck2, CalendarDays, FilePlus2, FileText, Files, FolderOpen, LayoutGrid, LayoutTemplate, Loader2, PencilLine, Rows3, Scale, Search, Sparkles, Trash2, X } from 'lucide-react';
-import { deleteDraft, listDrafts, type DraftListItem } from '@/components/tools/udf/account-drafts';
+import { deleteDraft, fetchDraft, listDrafts, type DraftListItem } from '@/components/tools/udf/account-drafts';
+import { SameTexts, type SavedCopy } from '@/components/tools/udf/same-texts';
 import { UdfTrash, useUdfTrash } from '@/components/tools/udf/udf-trash';
 import { LawLibrary } from '@/components/tools/udf/law-library';
 import { PetitionLibrary } from '@/components/tools/udf/petition-library';
 import { useLibrary } from '@/components/tools/udf/use-library';
-import { readDocuments, recentKey, removeDocument, templatesKey, writeDocuments, type BrowserDocument } from '@/lib/udf/browser-documents';
+import { documentId, draftStorageKey, isBlank, readDocuments, recentKey, removeDocument, templatesKey, writeDocuments, type BrowserDocument } from '@/lib/udf/browser-documents';
 import { moveToBrowserTrash } from '@/lib/udf/browser-trash';
 import { readOldDocuments, removeOldDocument } from '@/lib/udf/old-editor-documents';
 import { LAWS } from '@/lib/udf/laws';
 import { FREQUENT_PETITIONS, PETITIONS } from '@/lib/udf/petitions';
 
 type Place = 'open' | 'account' | 'browser' | 'old' | 'template';
-type Row = { key: string; place: Place; name: string; savedAt: string; text: string; open: () => void; remove?: () => Promise<void> | void };
+type Row = { key: string; place: Place; name: string; savedAt: string; text: string; load: () => Promise<JSONContent>; open: () => void; remove?: () => Promise<void> | void };
 
 /** Editörde açık duran veya son yazılan belge. */
 export type CurrentDocument = { id: string; name: string; savedAt: string; content: JSONContent };
@@ -55,6 +56,15 @@ function plainText(node: JSONContent, limit = 4000): string {
   }
   return text;
 }
+/** Bu tarayıcıda en son yazılan belge; öteki sekmede açık olabilir. */
+function readOpenDraft(owner: string): BrowserDocument | null {
+  try {
+    const draft = JSON.parse(window.localStorage.getItem(draftStorageKey(owner)) ?? 'null') as BrowserDocument | null;
+    return draft?.id && draft.content?.type === 'doc' && !isBlank(draft.content) ? { ...draft, id: documentId(draft), name: draft.name?.trim() || 'Yeni belge' } : null;
+  } catch {
+    return null;
+  }
+}
 const fold = (text: string) => text.toLocaleLowerCase('tr-TR').replace(/\s+/g, ' ').trim();
 
 export function DocumentsHome({ owner, accountOn, accountDraftId, current, busy, busyText, error, onDismissError, onContinue, onNew, onPickFile, onTemplate, onOpen, onOpenDraft, onDraftDeleted }: {
@@ -82,6 +92,7 @@ export function DocumentsHome({ owner, accountOn, accountDraftId, current, busy,
   const list = tab === 'documents' || tab === 'mine';
   const [view, setView] = useState<'table' | 'cards'>('table');
   const [recent, setRecent] = useState(() => readDocuments(window.localStorage, recentKey(owner)));
+  const [stored, setStored] = useState(() => readOpenDraft(owner));
   const [old, setOld] = useState(() => readOldDocuments(window.localStorage));
   const templates = useLibrary(templatesKey(owner), accountOn ? 'template' : undefined, { owner, from: 'template' });
   const trash = useUdfTrash(owner, accountOn);
@@ -108,6 +119,27 @@ export function DocumentsHome({ owner, accountOn, accountDraftId, current, busy,
     };
   }, [accountOn, draftRound]);
 
+  // Öteki sekmede yazılan, silinen veya kapatılan belgeler burada da görünsün.
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState !== 'visible') return;
+      setRecent(readDocuments(window.localStorage, recentKey(owner)));
+      setStored(readOpenDraft(owner));
+      setDraftRound((value) => value + 1);
+    };
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== recentKey(owner) && event.key !== draftStorageKey(owner)) return;
+      setRecent(readDocuments(window.localStorage, recentKey(owner)));
+      setStored(readOpenDraft(owner));
+    };
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, [owner]);
+
   const rows = useMemo<Row[]>(() => {
     const fromBrowser = (place: 'browser' | 'old' | 'template', items: BrowserDocument[], remove: (item: BrowserDocument) => Promise<void> | void) =>
       items.map((item): Row => ({
@@ -116,6 +148,7 @@ export function DocumentsHome({ owner, accountOn, accountDraftId, current, busy,
         name: item.name,
         savedAt: item.savedAt,
         text: plainText(item.content),
+        load: async () => item.content,
         open: () => onOpen(item, place),
         remove: () => remove(item),
       }));
@@ -131,15 +164,19 @@ export function DocumentsHome({ owner, accountOn, accountDraftId, current, busy,
       if (copy) merged.add(copy.id);
       return copy;
     };
-    const fromAccount = (drafts ?? []).filter((draft) => !current || draft.id !== accountDraftId).map((draft) => ({ draft, copy: newerCopy(draft) }));
+    // Öteki sekmede açık olan belge; hesaptaysa zaten listededir.
+    const elsewhere = stored && stored.id !== current?.id && !drafts?.some((draft) => draft.id === stored.id) && !(accountOn && !drafts) ? stored : null;
+    const fromAccount = (drafts ?? []).filter((draft) => !current || (draft.id !== accountDraftId && draft.id !== current.id)).map((draft) => ({ draft, copy: newerCopy(draft) }));
     return [
-      ...(current ? [{ key: 'open', place: 'open' as const, name: current.name, savedAt: current.savedAt, text: plainText(current.content), open: onContinue }] : []),
+      ...(current ? [{ key: 'open', place: 'open' as const, name: current.name, savedAt: current.savedAt, text: plainText(current.content), load: async () => current.content, open: onContinue }] : []),
+      ...(elsewhere ? fromBrowser('browser', [elsewhere], () => undefined).map((row) => ({ ...row, remove: undefined })) : []),
       ...fromAccount.map(({ draft, copy }): Row => ({
           key: `account:${draft.id}`,
           place: 'account',
           name: copy?.name ?? draft.name,
           savedAt: copy?.savedAt ?? draft.updatedAt,
           text: copy ? plainText(copy.content) : '',
+          load: async () => copy?.content ?? (await fetchDraft(draft.id)).content,
           open: () => (copy ? onOpen(copy, 'browser') : onOpenDraft(draft.id)),
           remove: async () => {
             await deleteDraft(draft.id);
@@ -150,7 +187,7 @@ export function DocumentsHome({ owner, accountOn, accountDraftId, current, busy,
             setRecent(readDocuments(window.localStorage, recentKey(owner)));
           },
         })),
-      ...fromBrowser('browser', recent.filter((item) => item.id !== current?.id && !merged.has(item.id)), (item) => {
+      ...fromBrowser('browser', recent.filter((item) => item.id !== current?.id && item.id !== elsewhere?.id && !merged.has(item.id)), (item) => {
         if (!discard(item)) throw new Error(NO_ROOM);
         setRecent(readDocuments(window.localStorage, recentKey(owner)));
       }),
@@ -162,9 +199,10 @@ export function DocumentsHome({ owner, accountOn, accountDraftId, current, busy,
       }),
       ...fromBrowser('template', templates.items, templates.remove),
     ].sort((a, b) => Number(b.place === 'open') - Number(a.place === 'open') || b.savedAt.localeCompare(a.savedAt));
-  }, [accountDraftId, current, drafts, old, onContinue, onDraftDeleted, onOpen, onOpenDraft, owner, recent, templates]);
+  }, [accountDraftId, accountOn, current, drafts, stored, old, onContinue, onDraftDeleted, onOpen, onOpenDraft, owner, recent, templates]);
 
   const documents = rows.filter((row) => row.place !== 'template');
+  const copies = documents.filter((row) => row.place !== 'old').map(({ key, name, load, remove }): SavedCopy => ({ key, name, load, remove }));
   const wanted = fold(query);
   const own = rows.filter((row) => row.place === 'template');
   const visible = (tab === 'mine' ? own : filter === 'all' ? documents : rows.filter((row) => row.place === filter || (row.place === 'open' && filter === (accountOn ? 'account' : 'browser')))).filter(
@@ -384,6 +422,7 @@ export function DocumentsHome({ owner, accountOn, accountDraftId, current, busy,
               </button>
             ))}
           </div>}
+          {tab === 'documents' && !loading && <SameTexts items={copies} onDone={() => void trash.refresh()} />}
           {tab === 'mine' && (
             <p className="mt-3 text-sm text-[var(--secondary)]">Kendi dilekçenizi bir kez kaydedin, her seferinde yeni bir belge olarak açılsın. Asıl kayıt değişmez.</p>
           )}

@@ -13,6 +13,9 @@ export type BrowserDocument = {
   account?: { id: string; revision: number };
 };
 
+/** Hesaptaki kaydı olan belgenin tek kimliği odur; aynı belge iki kimlikle iki satır olmasın. */
+export const documentId = (item: { id: string; account?: { id: string } }): string => item.account?.id ?? item.id;
+
 export type BrowserStore = Pick<Storage, 'getItem' | 'setItem'>;
 
 const RECENT_LIMIT = 60;

@@ -23,16 +23,7 @@ import {
   revealsDetails,
   type AiAction,
 } from '@/lib/udf/ai-edit';
-
-const consentKey = (owner: string) => `lexlieu:udf-ai-consent:${owner}`;
-
-function hasConsent(owner: string): boolean {
-  try {
-    return window.localStorage.getItem(consentKey(owner)) === '1';
-  } catch {
-    return false;
-  }
-}
+import { ConsentText, failureText, giveConsent, hasConsent, requestEdit, useChallenge } from './ai-request';
 
 type Outgoing = { action: AiAction; text: string; around: string; request: string; values: Map<string, string> };
 type View =
@@ -77,7 +68,7 @@ export function AiCard({ editor, owner, start, guest, close, onDone }: {
   const [passage, setPassage] = useState<Passage | null>(null);
   const [request, setRequest] = useState('');
   const [error, setError] = useState('');
-  const [challenge, setChallenge] = useState(false);
+  const challenge = useChallenge();
   const [proof, setProof] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [left, setLeft] = useState<number | null>(null);
@@ -92,15 +83,8 @@ export function AiCard({ editor, owner, start, guest, close, onDone }: {
       setError('');
       setView({ name: 'working', outgoing });
       try {
-        const response = await fetch('/api/hukuk-ai/edit', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', ...(token ? { 'x-turnstile-token': token } : {}) },
-          body: JSON.stringify({ action: outgoing.action, text: outgoing.text, around: outgoing.around, request: outgoing.request }),
-          signal: stop.signal,
-        });
-        const payload = (await response.json().catch(() => null)) as { answer?: string; left?: number; error?: string } | null;
-        if (!response.ok || !payload?.answer) throw new Error(payload?.error ?? 'Yanıt alınamadı. Tekrar deneyin.');
-        setLeft(payload.left ?? null);
+        const payload = await requestEdit(outgoing, token, stop.signal);
+        setLeft(payload.left);
         const adds = outgoing.action === 'add';
         const lines = cleanAnswer(restoreDetails(payload.answer, outgoing.values));
         if (!lines.length) throw new Error('Yanıt boş geldi. Tekrar deneyin.');
@@ -108,7 +92,7 @@ export function AiCard({ editor, owner, start, guest, close, onDone }: {
         setView({ name: 'result', outgoing, lines, warnings: passageWarnings(source, lines.join('\n'), outgoing.values, adds) });
       } catch (cause) {
         if (stop.signal.aborted) return;
-        setError(cause instanceof TypeError ? 'Bağlantı kurulamadı. İnternetinizi kontrol edip tekrar deneyin.' : cause instanceof Error ? cause.message : 'Yanıt alınamadı.');
+        setError(failureText(cause));
         setView(needsRequest(outgoing.action) ? { name: 'request', action: outgoing.action } : { name: 'choose' });
       } finally {
         // Güvenlik kodu bir kez kullanılır.
@@ -155,26 +139,19 @@ export function AiCard({ editor, owner, start, guest, close, onDone }: {
   );
 
   useEffect(() => {
-    const marked = markPassage(editor);
-    setPassage(marked);
-    fetch('/api/noblerai/challenge', { cache: 'no-store' })
-      .then((response) => response.json())
-      .then((data: { required?: boolean }) => data.required === true)
-      .catch(() => false)
-      .then((required) => {
-        setChallenge(required);
-        if (started.current) return;
-        started.current = true;
-        // Güvenlik kutusu gerekiyorsa istek, kutu işaretlenince yollanır.
-        if (start && (!required || needsRequest(start))) choose(start, marked);
-      });
+    setPassage(markPassage(editor));
     return () => {
       stopRef.current?.abort();
       releasePassage(editor);
     };
-    // Kart bir kez açılır; işaretli bölüm sonradan seçim değişse de aynı kalır.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor]);
+
+  useEffect(() => {
+    if (challenge === null || !passage || started.current) return;
+    started.current = true;
+    // Güvenlik kutusu gerekiyorsa istek, kutu işaretlenince yollanır.
+    if (start && (!challenge || needsRequest(start))) choose(start, passage);
+  }, [challenge, passage, start, choose]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -188,7 +165,7 @@ export function AiCard({ editor, owner, start, guest, close, onDone }: {
     if (view.name === 'result' || view.name === 'consent') cardRef.current?.querySelector<HTMLButtonElement>('[data-main]')?.focus();
   }, [view.name]);
 
-  const waiting = challenge && !proof;
+  const waiting = challenge === true && !proof;
   const original = useMemo(() => passage?.lines.map((line) => line.text).join('\n') ?? '', [passage]);
 
   function accept() {
@@ -281,12 +258,7 @@ export function AiCard({ editor, owner, start, guest, close, onDone }: {
         )}
         {view.name === 'consent' && (
           <>
-            <p>
-              Aşağıdaki metin dış yapay zekâ hizmetinde (Cloudflare Workers AI) işlenir. Cloudflare, bu metni model eğitiminde kullanmadığını ve işlem bitince saklamadığını belirtiyor. <strong>Metin yine de yurt dışındaki sunuculara gidebilir.</strong>
-            </p>
-            <p>
-              Ad soyad, kimlik, telefon, IBAN ve dosya numaraları etiketle gizlenir, asılları bu tarayıcıda kalır. Tek başına yazılmış adlar ve olayın ayrıntıları gizlenmez. Göndermeden önce okuyun.
-            </p>
+            <ConsentText />
             {sent(view.outgoing)}
           </>
         )}
@@ -361,11 +333,7 @@ export function AiCard({ editor, owner, start, guest, close, onDone }: {
                 data-main
                 disabled={waiting}
                 onClick={() => {
-                  try {
-                    window.localStorage.setItem(consentKey(owner), '1');
-                  } catch {
-                    // Kaydedilemezse bir sonraki sefer yeniden sorulur.
-                  }
+                  giveConsent(owner);
                   void send(view.outgoing, proof);
                 }}
               >

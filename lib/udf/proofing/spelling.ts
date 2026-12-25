@@ -1,4 +1,6 @@
+import { filledIn, rankGuesses, squeezed, withTurkishLetters } from './guess';
 import { maskProtected } from './punctuation';
+import { speech } from './speech';
 import type { Issue, Speller } from './types';
 
 /** Sözlükte bulunmayan, dilekçelerde yerleşik sözler; ekleri yanlarındaki örnek sözcük gibi alırlar. */
@@ -73,16 +75,25 @@ export class SpellChecker {
     return false;
   }
 
-  private suggestions(word: string): string[] {
+  /** Sözlüğün önerileri; aynı söz bir kez aranır. */
+  private lookedUp(word: string): string[] {
     let list = this.suggested.get(word);
     if (!list) {
       list = this.speller.suggest(word);
       if (!list.length && isUpper(word)) list = this.speller.suggest(lower(word)).map(upper);
-      // Yavaş bilgisayarda sözlük büyük harfli söze küçük harfli öneri döndürebiliyor.
-      if (isUpper(word)) list = list.map(upper);
-      this.suggested.set(word, (list = [...new Set(list)].slice(0, 5)));
+      this.suggested.set(word, list);
     }
     return list;
+  }
+
+  private suggestions(word: string, nearby: ReadonlySet<string>): string[] {
+    const known = (text: string) => text.split(' ').every((part) => this.known(part));
+    const dressed = (text: string) => (isUpper(word) ? upper(text) : isCapital(word) ? upper(text[0]!) + text.slice(1) : text);
+    const spoken = speech(word).filter(known).slice(0, 2).map(dressed);
+    const near = [...squeezed(lower(word)), ...withTurkishLetters(word), ...filledIn(word)].filter(known).slice(0, 6).map(dressed);
+    // Yavaş bilgisayarda sözlük büyük harfli söze küçük harfli öneri döndürebiliyor.
+    const listed = this.lookedUp(word).map((text) => (isUpper(word) ? upper(text) : text));
+    return [...new Set([...spoken, ...rankGuesses(word, [...near, ...listed], nearby)])].slice(0, 5);
   }
 
   check(source: string): Issue[] {
@@ -90,6 +101,8 @@ export class SpellChecker {
     const shouting = isUpper(text.replace(/[^\p{L}]/gu, '') || 'a');
     const issues: Issue[] = [];
     const words = [...text.matchAll(TOKEN)].filter(({ 0: token }) => !/\p{N}/u.test(token) && token.length > 1);
+    // Aynı paragrafta doğru yazılmış söz, yanlışın ne olduğuna dair en iyi ipucudur.
+    const nearby = new Set(words.map(({ 0: token }) => lower(token)).filter((token) => token.length > 3 && this.known(token)));
     const unknown = words.filter(({ 0: token }) => !this.known(token.replace(/’/g, "'")));
     // Yarısından çoğu bilinmeyen paragraf başka dildedir.
     if (words.length >= 5 && unknown.length > words.length / 2) return [];
@@ -97,7 +110,7 @@ export class SpellChecker {
       // "alacaklı-borçlu": bütünü sözlükte yoksa parçaları ayrı ayrı bakılır.
       let at = index;
       for (const part of token.split('-')) {
-        const issue = this.checkWord(text, part, at, shouting);
+        const issue = this.checkWord(text, part, at, shouting, nearby);
         if (issue) issues.push(issue);
         at += part.length + 1;
       }
@@ -105,7 +118,7 @@ export class SpellChecker {
     return issues;
   }
 
-  private checkWord(text: string, part: string, from: number, shouting: boolean): Issue | null {
+  private checkWord(text: string, part: string, from: number, shouting: boolean, nearby: ReadonlySet<string>): Issue | null {
     const word = part.replace(/’/g, "'");
     if (word.length < 2 || this.known(word)) return null;
     const to = from + part.length;
@@ -114,7 +127,7 @@ export class SpellChecker {
     const stem = word.split("'")[0]!;
     // Büyük harfli kurum ve kanun kısaltmaları.
     if (!shouting && isUpper(stem) && stem.length <= 6) return null;
-    const suggestions = this.suggestions(word);
+    const suggestions = this.suggestions(word, nearby);
     const fold = (value: string) => flat(lower(value));
     // "vekalet" ve "imkan" gibi yalnız şapkası eksik sözler yaygındır, hata sayılmaz.
     if (suggestions.some((item) => fold(item) === fold(word) && item.replace(/[^']/g, '') === word.replace(/[^']/g, ''))) return null;

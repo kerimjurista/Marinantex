@@ -10,6 +10,8 @@ import { textStats } from '@/apps/web/lib/editor/word-tools';
 import { readReader, saveReader } from '@/lib/udf/proofing/preferences';
 import { findMismatches, type Mismatch, type Variant } from '@/lib/udf/writing/consistency';
 import { HINTS, LONG, readWriting, type Ease, type HintKind, type Reader } from '@/lib/udf/writing/report';
+import { readIdioms, type Idioms } from '@/lib/udf/writing/idioms';
+import { ReviewSection } from './review-section';
 import { SideCard } from './side-card';
 
 const READERS: Array<[Reader, string]> = [
@@ -17,7 +19,7 @@ const READERS: Array<[Reader, string]> = [
   ['client', 'Müvekkil'],
 ];
 const EASE: Record<Ease, string> = { veryEasy: 'Çok kolay', easy: 'Kolay', medium: 'Orta', hard: 'Zor', veryHard: 'Çok zor' };
-const ORDER: HintKind[] = ['harsh', 'unsure', 'chatty', 'long', 'repeat', 'jargon'];
+const ORDER: HintKind[] = ['harsh', 'unsure', 'vague', 'chatty', 'idiom', 'echo', 'person', 'long', 'block', 'crowd', 'repeat', 'jargon'];
 const SHOWN = 6;
 const PAUSE_MS = 400;
 const NUMBER = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 0 });
@@ -25,11 +27,26 @@ const minutes = (value: number) => (value < 1 ? '1 dakikadan az' : `yaklaşık $
 const PLACE = '!h-auto !min-h-0 rounded-md border border-[var(--border)] px-2 py-1 text-left text-xs hover:bg-[var(--muted)]';
 
 type Range = { from: number; to: number };
-type Item = Range & { kind: HintKind; text: string; advice?: string };
+type Item = Range & { kind: HintKind; text: string; advice?: string; fix?: string; /** Yinelenen düşüncenin ilk geçtiği yer. */ other?: Range };
 
-/** Metnin ölçüleri, tutarsız yazılışlar ve gözden geçirilecek yerler. Yapay zekâ kullanılmaz, puan verilmez. */
-export function WritingCard({ editor, proofing, onFixes, onDone, close }: {
+let idiomList: Promise<Idioms | null> | null = null;
+/** Deyim listesi kart ilk açıldığında bir kez indirilir; indirilemezse öteki kurallar çalışır. */
+function loadIdioms(): Promise<Idioms | null> {
+  idiomList ??= fetch('/yazim/deyimler.txt')
+    .then((response) => (response.ok ? response.text() : Promise.reject(new Error('Deyim listesi alınamadı.'))))
+    .then(readIdioms)
+    .catch(() => {
+      idiomList = null;
+      return null;
+    });
+  return idiomList;
+}
+
+/** Metnin ölçüleri, tutarsız yazılışlar ve gözden geçirilecek yerler. Liste kurallarla hazırlanır; yapay zekâ yalnız istenirse çalışır. Puan verilmez. */
+export function WritingCard({ editor, owner, guest, proofing, onFixes, onDone, close }: {
   editor: Editor;
+  owner: string;
+  guest: boolean;
   /** Yazım denetimi çalışıyor; değilse düzeltme sayısı gösterilmez. */
   proofing: boolean;
   onFixes: () => void;
@@ -40,7 +57,18 @@ export function WritingCard({ editor, proofing, onFixes, onDone, close }: {
   const [, refresh] = useState(0);
   const [reader, setReader] = useState<Reader>(() => readReader(window.localStorage));
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
+  const [idioms, setIdioms] = useState<Idioms | null>(null);
   const [wide, setWide] = useState<HintKind | null>(null);
+
+  useEffect(() => {
+    let open = true;
+    void loadIdioms().then((list) => {
+      if (open) setIdioms(list);
+    });
+    return () => {
+      open = false;
+    };
+  }, []);
 
   useEffect(() => {
     let timer = 0;
@@ -61,13 +89,18 @@ export function WritingCard({ editor, proofing, onFixes, onDone, close }: {
   const { stats, items, mismatches, words, blocks } = useMemo(() => {
     const blocks = listTextBlocks({ doc } as Editor['state']);
     const texts = blocks.map((block) => block.text);
-    const { stats, hints } = readWriting(texts, reader);
-    const items = hints.map(({ kind, paragraph, from, to, advice }): Item => {
-      const block = blocks[paragraph]!;
-      return { kind, advice, text: block.text.slice(from, to), from: block.place(from, false), to: block.place(to, true) };
-    });
+    const { stats, hints } = readWriting(texts, reader, idioms);
+    const rangeOf = ({ paragraph, from, to }: { paragraph: number; from: number; to: number }): Range => ({ from: blocks[paragraph]!.place(from, false), to: blocks[paragraph]!.place(to, true) });
+    const items = hints.map((hint): Item => ({
+      kind: hint.kind,
+      advice: hint.advice,
+      fix: hint.fix,
+      text: blocks[hint.paragraph]!.text.slice(hint.from, hint.to),
+      ...rangeOf(hint),
+      ...(hint.other ? { other: rangeOf(hint.other) } : {}),
+    }));
     return { stats, items, mismatches: findMismatches(texts), words: textStats(doc).words, blocks };
-  }, [doc, reader]);
+  }, [doc, reader, idioms]);
 
   const keyOf = (item: Item) => `${item.kind}:${item.text}`;
   const visible = items.filter((item) => !hidden.has(keyOf(item)));
@@ -101,6 +134,17 @@ export function WritingCard({ editor, proofing, onFixes, onDone, close }: {
     }
   }
 
+  /** Yalnız karşılığı kesin olan yerler; hepsi tek geri alma adımıdır. */
+  function correct(places: Item[]) {
+    if (!fresh()) return;
+    const fixes = places.flatMap(({ from, to, fix }) => (fix ? [{ from, to, replacement: fix }] : []));
+    clearHighlight(editor);
+    if (applyFixes(editor, fixes)) {
+      setDoc(editor.state.doc);
+      onDone(`${fixes.length === 1 ? `“${fixes[0]!.replacement}” yazıldı` : `${fixes.length} yer düzeltildi`}. Ctrl+Z ile geri alabilirsiniz`);
+    }
+  }
+
   function pickReader(next: Reader) {
     setReader(next);
     saveReader(window.localStorage, next);
@@ -121,7 +165,7 @@ export function WritingCard({ editor, proofing, onFixes, onDone, close }: {
   ];
 
   return (
-    <SideCard title="Yazı özeti" icon={Gauge} close={close}>
+    <SideCard title="Yazı özeti" icon={Gauge} docked close={close}>
       <div className="space-y-1.5">
         <p id="udf-reader" className="text-xs text-[var(--secondary)]">
           Bu yazıyı kim okuyacak?
@@ -144,7 +188,7 @@ export function WritingCard({ editor, proofing, onFixes, onDone, close }: {
         <p>Belge boş. Yazdıkça özeti burada görürsünüz.</p>
       ) : (
         <>
-          <dl className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-lg bg-[var(--muted)] p-3 sm:grid-cols-3">
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-lg bg-[var(--muted)] p-3">
             {figures.map(([label, value]) => (
               <div key={label}>
                 <dt className="text-xs text-[var(--secondary)]">{label}</dt>
@@ -172,6 +216,7 @@ export function WritingCard({ editor, proofing, onFixes, onDone, close }: {
               </button>
             </section>
           )}
+          <ReviewSection editor={editor} blocks={blocks} owner={owner} guest={guest} onShow={show} onDone={onDone} />
           {mismatches.map((mismatch) => (
             <section key={`${mismatch.title}:${mismatch.variants[0]!.sample}`} className="space-y-1.5 border-t border-[var(--border)] pt-3">
               <h3 className="font-semibold">{mismatch.title}</h3>
@@ -196,6 +241,7 @@ export function WritingCard({ editor, proofing, onFixes, onDone, close }: {
           {ORDER.map((kind) => {
             const places = visible.filter((item) => item.kind === kind);
             if (!places.length) return null;
+            const sure = editor.isEditable ? places.filter((item) => item.fix) : [];
             const shown = wide === kind ? places : places.slice(0, SHOWN);
             return (
               <section key={kind} className="space-y-1.5 border-t border-[var(--border)] pt-3">
@@ -206,6 +252,11 @@ export function WritingCard({ editor, proofing, onFixes, onDone, close }: {
                   {kind === 'long' && `${LONG[reader]} sözcükten uzun. `}
                   {HINTS[kind].why}
                 </p>
+                {sure.length > 1 && (
+                  <button type="button" className="text-xs font-medium underline" onClick={() => correct(sure)}>
+                    Kesin olan {sure.length} yeri düzelt
+                  </button>
+                )}
                 <ul className="space-y-1.5">
                   {shown.map((item) => (
                     <li key={item.from} className="flex items-center gap-2">
@@ -213,6 +264,16 @@ export function WritingCard({ editor, proofing, onFixes, onDone, close }: {
                         <span className="font-medium">{item.text.length > 70 ? `${item.text.slice(0, 70)}...` : item.text}</span>
                         {item.advice && <span className="text-[var(--secondary)]"> ({kind === 'harsh' || kind === 'chatty' ? `yerine: ${item.advice}` : item.advice})</span>}
                       </button>
+                      {item.fix && editor.isEditable && (
+                        <button type="button" className="shrink-0 text-xs font-medium underline" aria-label={`Uygula: ${item.text} yerine ${item.fix}`} onClick={() => correct([item])}>
+                          Uygula
+                        </button>
+                      )}
+                      {item.other && (
+                        <button type="button" className="shrink-0 text-xs underline" onClick={() => show(item.other!)}>
+                          İlk yeri
+                        </button>
+                      )}
                       <button type="button" aria-label={`Yoksay: ${item.text.slice(0, 40)}`} title="Yoksay" onClick={() => setHidden(new Set([...hidden, keyOf(item)]))}>
                         <X className="h-3.5 w-3.5" aria-hidden />
                       </button>
@@ -230,7 +291,7 @@ export function WritingCard({ editor, proofing, onFixes, onDone, close }: {
           {!visible.length && !mismatches.length && !issues.length && <p role="status">Gözden geçirilecek bir yer bulunmadı.</p>}
         </>
       )}
-      <p className="border-t border-[var(--border)] pt-3 text-xs leading-5 text-[var(--secondary)]">Süreler tahminidir. Yapay zekâ kullanılmaz, metin tarayıcınızdan çıkmaz.</p>
+      <p className="border-t border-[var(--border)] pt-3 text-xs leading-5 text-[var(--secondary)]">Süreler tahminidir. Bu liste kurallarla, tarayıcınızda hazırlanır ve her sorunu bulamaz.</p>
     </SideCard>
   );
 }
