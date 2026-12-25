@@ -936,7 +936,7 @@ export function Workspace({
           }
           label="Gönderilecek metin"
           note="Onayladıktan sonra yapılacak işlemi seçersiniz. Bu pencerede hiçbir şey gönderilmez."
-          action="Kontrol ettim, gönder"
+          action="Kontrol ettim, devam et"
           initial={pending.masked}
           close={() => {setPending(null);focusNext('.hai-from-case')}}
           approve={approve}

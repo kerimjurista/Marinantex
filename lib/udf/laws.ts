@@ -100,3 +100,29 @@ export function articleBlocks(law: Law, article: LawArticle): JSONContent[] {
     })),
   ];
 }
+
+export type ArticleHit = { law: Law; article: LawArticle };
+/** Açılmış kanunların bütün maddelerinde arar. "HMK 119" gibi yazımda o maddeyi, diğerinde bütün sözcükleri geçen maddeleri verir. */
+export function searchArticles(books: readonly { law: Law; articles: readonly LawArticle[] }[], query: string): ArticleHit[] {
+  const named = findLaws(query);
+  if (named.article) {
+    const exact = books.filter(({ law }) => named.laws.includes(law)).flatMap(({ law, articles }) => {
+      const article = articles[articleIndex(articles, named.article)];
+      return article ? [{ law, article }] : [];
+    });
+    if (exact.length) return exact;
+  }
+  const words = foldLaw(query).split(' ').filter((word) => word.length > 1);
+  if (!words.length) return [];
+  const bare = (text: string) => ` ${foldLaw(text).replace(/[^\p{L}\d]+/gu, ' ')}`;
+  const hits = books.flatMap(({ law, articles }) =>
+    articles.filter((article) => article.text).flatMap((article) => {
+      const title = bare(article.title);
+      const text = title + bare(article.text);
+      if (!words.every((word) => text.includes(` ${word}`))) return [];
+      // Başlığında geçen madde ve sözcüklerin yan yana geçtiği madde önce gelir.
+      return [{ law, article, rank: words.filter((word) => title.includes(` ${word}`)).length * 2 + (text.includes(` ${words.join(' ')}`) ? 1 : 0) }];
+    }),
+  );
+  return hits.sort((a, b) => b.rank - a.rank).map(({ law, article }) => ({ law, article }));
+}

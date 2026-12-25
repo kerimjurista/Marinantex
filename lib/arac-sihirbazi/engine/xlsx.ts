@@ -219,7 +219,8 @@ class ExcelReader {
       return { runs: runs.filter((run) => run.text).map((run) => (run.style === this.baseStyle ? { ...run, style: format.style } : run)), numeric: false, centered: false };
     };
     if (type === 'inlineStr') return styled(this.richText(child(node, 'is') ?? node));
-    if (raw === undefined) {
+    // Bazı programlar formülün sonucunu boş <v/> olarak yazar; Number('') 0 verdiği için ayrıca bakılır.
+    if (raw === undefined || (raw === '' && type !== 'str')) {
       if (child(node, 'f')) this.notes.add('excelFormulas');
       return plain('');
     }
@@ -503,6 +504,35 @@ class SheetLayout {
     }
   }
 
+  /**
+   * Excel'de son sütundaki metin kâğıdın boş kalan yerine taşar; burada hücreye sığmayınca bölünürdü.
+   * Çerçeveli hücrede sütun genişler, çerçevesizde tablonun sağına boş bir sütun eklenir. room: kâğıtta kalan yer.
+   */
+  widenRight(room: number): number {
+    const last = this.columns.length - 1;
+    let framed = 0;
+    let free = 0;
+    for (const row of this.rows) {
+      let index = last;
+      while (index >= 0 && !(this.value(row, this.columns[index])?.runs.length ?? 0)) index--;
+      const cell = index < 0 || this.merged.has(`${row}:${this.columns[index]}`) ? undefined : this.cell(row, this.columns[index]);
+      const value = cell && this.value(row, this.columns[index]);
+      if (!cell || !value || value.numeric || cell.format.wrap || !['general', 'left'].includes(cell.format.align) || value.runs.some((run) => run.text.includes('\n'))) continue;
+      const missing = this.measure(value) + 2 * PADDING + 0.5 + cell.format.indent * 6.75 - this.widths.slice(index).reduce((sum, width) => sum + width, 0);
+      if (index === last && (this.grid || hasEdge(cell.format))) framed = Math.max(framed, missing);
+      else if (!this.grid) free = Math.max(free, missing);
+    }
+    const widened = Math.min(room, framed);
+    this.widths[last] += widened;
+    const extra = Math.min(room, free) - widened;
+    if (extra > 0) {
+      // Excel'in sütun sınırının dışındaki numara: hiçbir hücreyle çakışmaz.
+      this.columns.push(MAX_COLUMNS);
+      this.widths.push(extra);
+    }
+    return widened + Math.max(0, extra);
+  }
+
   private paragraphs(value: CellValue | null, format: Format, scale: number): Paragraph[] {
     const scaled = (style: TextStyle) => ({ ...style, size: style.size * scale });
     const base = plainParagraph(scaled(format.style));
@@ -642,12 +672,13 @@ async function readExcel(input: Uint8Array, options: ExcelToPdfOptions, fonts: F
     const margins = { top: inches(margin.top, 0.75), right: inches(margin.right, 0.7), bottom: inches(margin.bottom, 0.75), left: inches(margin.left, 0.7), header: inches(margin.header, 0.3), footer: inches(margin.footer, 0.3) };
     const [short, long] = (PAPERS[setup.paperSize ?? '9'] ?? PAPERS[9]).map((side) => side * POINTS_PER_MM);
     const layout = new SheetLayout(reader, sheet, area, fonts, options.gridLines || on(child(sheet.root, 'printOptions')?.attrs.gridLines));
-    const total = await layout.measureAll();
+    let total = await layout.measureAll();
     const roomOf = (landscape: boolean) => Math.max(100, (landscape ? long : short) - margins.left - margins.right);
     const landscape = options.orientation === 'yatay' || (options.orientation === 'otomatik' && (setup.orientation === 'landscape' || (setup.orientation !== 'portrait' && total > roomOf(false) * 1.2)));
     const page = landscape ? { width: long, height: short } : { width: short, height: long };
     const width = roomOf(landscape);
     const own = on(child(child(sheet.root, 'sheetPr'), 'pageSetUpPr')?.attrs.fitToPage) ? 1 : Math.max(0.1, Math.min(4, Number(setup.scale) / 100 || 1));
+    if (total * own < width) total += layout.widenRight(width / own - total);
     const scale = Math.max(Math.min(own, MIN_SCALE), Math.min(own, width / total));
     assertPageLimit(Math.ceil((layout.heights * scale) / Math.max(100, page.height - margins.top - margins.bottom)));
     const texts = child(sheet.root, 'headerFooter');

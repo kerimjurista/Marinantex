@@ -1042,7 +1042,7 @@ export default function ClientsPage() {
                       <div>
                         <p className="text-sm font-medium text-slate-900">{item.title}</p>
                         <p className="text-xs text-slate-600">
-                          Ref: {item.publicRefCode} - Dosya No: {item.fileNo ?? '-'}
+                          {[item.publicRefCode && `Ref: ${item.publicRefCode}`, `Dosya No: ${item.fileNo || '-'}`].filter(Boolean).join(' · ')}
                         </p>
                         <p className="text-xs text-slate-500" suppressHydrationWarning>
                           Son güncelleme: {formatDateTR(item.updatedAt)}

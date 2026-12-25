@@ -157,7 +157,7 @@ export function DashboardSidebar() {
                     const Icon = item.icon;
                     const [itemPath] = item.href.split('?');
                     const isActive =
-                      safePathname === itemPath || NAV_PARENTS[safePathname] === itemPath || (itemPath !== '/dashboard' && safePathname.startsWith(itemPath));
+                      safePathname === itemPath || NAV_PARENTS[safePathname] === itemPath || (itemPath !== '/dashboard' && safePathname.startsWith(itemPath + '/'));
 
                     return (
                       <Link

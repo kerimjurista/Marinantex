@@ -426,6 +426,15 @@ describe('Excel → PDF', () => {
     expect([...output.notes].sort()).toEqual(['excelFormulas', 'excelHidden']);
   });
 
+  it('sonucu boş yazılmış formül 0 sayılmaz; son sütundaki tarih bölünmez', async () => {
+    const xml = `<cols><col min="1" max="2" width="8.43"/></cols><sheetData><row r="1">${cell('A1', 'Toplam')}<c r="B1"><f>SUM(B2:B3)</f><v></v></c></row><row r="2">${cell('A2', 'Vade')}${cell('B2', '01.12.2026 (son gün)')}</row></sheetData>`;
+    const output = await xlsxToPdf(await workbook([{ name: 'Boş sonuç', xml }]), EXCEL, ctx());
+    expect([...output.notes]).toEqual(['excelFormulas']);
+    const text = (await pageTexts(output.bytes)).join(' ');
+    expect(text).toContain('01.12.2026 (son gün)');
+    expect(text.replace('01.12.2026', '')).not.toContain('0');
+  });
+
   it('geniş tablo yatay sayfaya geçer; hiçbir hücre kaybolmaz', async () => {
     const letters = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
     const bytes = await workbook([{ name: 'Geniş', xml: `<sheetData>${[1, 2, 3].map((row) => `<row r="${row}">${letters.map((letter) => cell(`${letter}${row}`, `H${letter}${row}`)).join('')}</row>`).join('')}</sheetData>` }]);

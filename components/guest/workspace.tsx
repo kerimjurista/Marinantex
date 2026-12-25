@@ -81,6 +81,9 @@ export function RecordContent({ children }: { children: ReactNode }) {
               e.preventDefault();
               const name = String(new FormData(e.currentTarget).get('fullName')).trim();
               if(problems.check({fullName:name.length<3&&'Ad veya unvan en az üç karakter olmalı.'})){notify('');return;}
+              // Dosya bilgilerindeki taraf adı da müvekkille birlikte değişir.
+              for (const file of guest.data.cases)
+                if (file.clientIds.includes(person.id) && file.details?.fullName === person.fullName) file.details = { ...file.details, fullName: name };
               person.fullName = name;
               guest.save();
               notify('Müvekkil kaydedildi.');

@@ -15,6 +15,8 @@ function meaningfulTitle(title: string, sourceName: string) {
   return (
     own.length >= 15 &&
     !/^[-–—]/.test(own) &&
+    // Taranmış belgeden bozuk okunan başlık: "n 56100 uyarınca yazılı ola^".
+    !/[\^~¬|{}\uFFFD]|^\p{Ll}{1,2}\s+\d/u.test(own) &&
     t !== fold(sourceName) &&
     !INSTITUTION_ONLY.test(t) &&
     /[a-z]{3,}/.test(t.replace(TITLE_FILLER, ''))
@@ -94,7 +96,9 @@ const NOT_A_PERSON =
 // Resmî ilanlardaki kişi adı listeleri özete taşınmaz; kurum adları olduğu gibi kalır.
 export function maskNames(text: string) {
   return NAME_LISTS.reduce(
-    (value, pattern) => value.replace(pattern, (list) => (NOT_A_PERSON.test(fold(list)) ? list : '[isimler gizlendi]')),
+    // Tırnakla başlayan dizi kişi listesi değil, eser veya etkinlik adıdır.
+    (value, pattern) => value.replace(pattern, (list, at: number, whole: string) =>
+      NOT_A_PERSON.test(fold(list)) || /["“„«‘]/.test(whole[at - 1] ?? '') ? list : '[isimler gizlendi]'),
     text,
   );
 }

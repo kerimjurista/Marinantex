@@ -136,7 +136,7 @@ export async function GET() {
 
   const [caseResult, assigneeResult] = await Promise.all([
     caseIds.length
-      ? admin.from('cases').select('id, title, tags').in('id', caseIds)
+      ? admin.from('cases').select('id, title, tags, case_code, file_no').in('id', caseIds)
       : Promise.resolve({ data: [], error: null }),
     assigneeIds.length
       ? admin.from('profiles').select('id, full_name').in('id', assigneeIds)
@@ -151,7 +151,7 @@ export async function GET() {
     return Response.json({ error: 'Görev sorumlusu bilgileri alınamadı.' }, { status: 500 });
   }
 
-  const caseTitleById = new Map((caseResult.data ?? []).map((item) => [item.id, item.title]));
+  const caseById = new Map((caseResult.data ?? []).map((item) => [item.id, item]));
   const assigneeNameById = new Map((assigneeResult.data ?? []).map((item) => [item.id, item.full_name]));
 
   // Çöp kutusundaki dosyanın görevleri listelenmez; dosya geri yüklenince döner.
@@ -163,7 +163,9 @@ export async function GET() {
     items: rows.filter((row) => !row.case_id || !trashed.has(row.case_id)).map((row) => ({
       id: row.id,
       caseId: row.case_id,
-      caseTitle: row.case_id ? (caseTitleById.get(row.case_id) ?? null) : null,
+      caseTitle: caseById.get(row.case_id ?? '')?.title ?? null,
+      caseCode: caseById.get(row.case_id ?? '')?.case_code ?? null,
+      caseFileNo: caseById.get(row.case_id ?? '')?.file_no ?? null,
       title: row.title,
       description: row.description,
       status: row.status,

@@ -1702,6 +1702,17 @@ html[data-font-family='modernSans'] {
   --font-family-current: 'Space Grotesk', 'Manrope', 'Segoe UI', sans-serif;
 }
 
+/* Sayfalar yazı tipini --font-sans üzerinden alır; seçim burada ona bağlanır. Varsayılan (Manrope) değişmez. */
+html:is([data-font-family='system'], [data-font-family='legalSans'], [data-font-family='serif'], [data-font-family='modernSans'], [data-font-family='mono']) {
+  --font-ui: var(--font-choice);
+  --font-sans: var(--font-choice);
+}
+html[data-font-family='system'] { --font-choice: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial; }
+html[data-font-family='legalSans'] { --font-choice: 'IBM Plex Sans', 'Source Sans 3', 'Noto Sans', Arial; }
+html[data-font-family='serif'] { --font-choice: 'Source Serif 4', Georgia; }
+html[data-font-family='modernSans'] { --font-choice: 'Avenir Next', 'Space Grotesk', 'Segoe UI', Arial; }
+html[data-font-family='mono'] { --font-choice: 'JetBrains Mono', 'Fira Code', Consolas, monospace; }
+
 html[data-font-family='mono'] {
   --font-family-current: 'JetBrains Mono', 'Fira Code', 'Consolas', monospace;
 }

@@ -100,6 +100,8 @@ export function CaseFile({ file: f }: { file: FileItem }) {
     r = g.data.cases.find((x) => x.id === f.id)!,
     d = f.details;
   const [msg, set] = useState(''),
+    [saved, setSaved] = useState(''),
+    problems = useFieldErrors(),
     [dialog, show] = useState<'new' | 'delete' | 'files' | 'uyap' | null>(null),
     [readingId, read] = useState<string | null>(null);
   useEffect(() => {
@@ -275,12 +277,13 @@ export function CaseFile({ file: f }: { file: FileItem }) {
             ))}
           </dl>
           <form
+            noValidate
             className="grid gap-3 sm:grid-cols-2"
             onSubmit={(e) => {
               e.preventDefault();
               const fields = new FormData(e.currentTarget),
                 value = (key: string) => String(fields.get(key) || '').trim();
-              if (!value('title')) return;
+              if (problems.check({ title: !value('title') && 'Dosya adını yazın.' })) return setSaved('');
               r.title = value('title');
               r.fileNo = value('no');
               r.tags = value('tags')
@@ -288,7 +291,7 @@ export function CaseFile({ file: f }: { file: FileItem }) {
                 .map((t) => t.trim())
                 .filter(Boolean);
               r.details = { ...d, email: value('email'), phone: value('phone') };
-              set(save() ? 'Değişiklikler kaydedildi.' : 'Değişiklikler saklanamadı. Sekme depolamasını kontrol edin.');
+              setSaved(save() ? 'Değişiklikler kaydedildi.' : 'Değişiklikler saklanamadı. Sekme depolamasını kontrol edin.');
             }}
           >
             {(
@@ -302,7 +305,8 @@ export function CaseFile({ file: f }: { file: FileItem }) {
             ).map(([name, label, value]) => (
               <label key={name}>
                 {label}
-                <input required={name === 'title'} type={name === 'email' ? 'email' : 'text'} name={name} defaultValue={value || ''} className={`${field} mt-1 block w-full`} />
+                <input {...(name === 'title' ? problems.field('title') : {})} required={name === 'title'} type={name === 'email' ? 'email' : 'text'} name={name} defaultValue={value || ''} className={`${field} mt-1 block w-full`} />
+                {name === 'title' && problems.message('title')}
               </label>
             ))}
             <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-2">
@@ -310,7 +314,7 @@ export function CaseFile({ file: f }: { file: FileItem }) {
               <button type="button" className={`${quietButton} !text-[var(--error)]`} onClick={() => show('delete')}>Dosyayı sil</button>
             </div>
           </form>
-          <p role="status">{msg}</p>
+          <p role="status">{saved}</p>
         </section>
       ),
     },

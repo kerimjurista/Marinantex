@@ -1,4 +1,7 @@
-/** Aramada iki tarafı da aynı biçime getirir: büyük/küçük harf ve I, İ, ı, i farkı sonucu etkilemez. */
+/**
+ * Aramada iki tarafı da aynı biçime getirir: büyük/küçük harf, I, İ, ı, i farkı ve Türkçe harf yerine
+ * yalın harf yazmak ("ornek", "cizelge") sonucu etkilemez.
+ */
 export function searchText(value: string) {
-  return value.toLocaleLowerCase('tr-TR').replaceAll('i̇', 'i').replaceAll('ı', 'i');
+  return value.toLocaleLowerCase('tr-TR').normalize('NFD').replace(/\p{M}/gu, '').replaceAll('ı', 'i');
 }

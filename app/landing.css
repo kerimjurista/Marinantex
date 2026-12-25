@@ -1,6 +1,8 @@
 .landing {
   --paper: #f7f6f0;
   --pine: #103638;
+  /* Tanıtım sayfası, uygulamada seçilen yazı tipinden etkilenmez. */
+  --font-sans: Manrope, Arial;
   background: var(--paper);
   color: var(--pine);
   font:

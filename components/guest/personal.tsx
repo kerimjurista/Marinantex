@@ -13,6 +13,7 @@ import { DAILY_QUESTIONS } from '@/lib/hukuk-ai/limits';
 import { ProfileCard } from '@/components/personalization/profile-card';
 import { StoragePanel } from '@/components/settings/storage-panel';
 import { MyNobleraiPreferences } from '@/components/settings/noblerai-preferences';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { useGuest } from './context';
 import {AccountTools} from '@/components/settings/account-tools';
 import { AppearanceSettingsPanel } from '@/components/settings/appearance-settings-panel';
@@ -20,6 +21,11 @@ import { AppearanceSettingsPanel } from '@/components/settings/appearance-settin
 const currency = new Intl.NumberFormat('tr-TR', {style:'currency',currency:'TRY'});
 const entryTypes = ['Ücret', 'Tahsilat', 'Masraf'];
 type Row = { date?:string; caseId?: string; kind?: string; label: string; minutes: number; amount: number };
+function amountProblem(input: HTMLInputElement) {
+  if (!input.value) return 'Tutarı rakamla girin.';
+  if (Number(input.value) <= 0) return 'Tutar sıfırdan büyük olmalı.';
+  return !input.validity.valid && 'Tutarı en çok iki kuruş hanesiyle girin. Örnek: 1250,50';
+}
 export function Personal({ route }: { route: string }) {
   const g = useGuest()!;
   const id = 'lexlieu.tab.' + route + '.' + (g.memberId || 'guest');
@@ -33,6 +39,7 @@ export function Personal({ route }: { route: string }) {
     }
   });
   const [message, setMessage] = useState('');
+  const [removing, setRemoving] = useState<number | null>(null);
   const params=useSearchParams();
  const tabs=[['notes','Notlar'],['tasks','Görevler'],['team','Ekip'],['notifications','Bildirimler']];
  const officeTab=tabs.find(([key])=>key===params?.get('tab'))?.[1]||'Notlar';
@@ -83,7 +90,7 @@ export function Personal({ route }: { route: string }) {
       </nav>}
       {route==='office' && officeTab!=='Notlar' ? (
         officeTab==='Görevler'?<a href="/dashboard/tasks">Görevlerimi aç →</a>:
-        officeTab==='Ekip'?<p>Bu kişisel alanda ekip üyesi yok. Büro üyeliği için yönetici daveti gerekir.</p>:
+        officeTab==='Ekip'?<p>{!g.signedIn && 'Örnek görevlerde adı geçen Selin Örnek yalnız gösterim içindir. '}Bu kişisel alana henüz ekip üyesi eklenmedi. Büro üyeliği için yönetici daveti gerekir.</p>:
         <p>Bu çalışma alanında yeni büro bildirimi yok.</p>
       ) : invites ? (
         <Referrals owner={g.memberId||'guest'}/>
@@ -114,7 +121,7 @@ export function Personal({ route }: { route: string }) {
                 label:!row.label&&(billing?'İş açıklamasını yazın.':'Notunuzu yazın.'),
                 date:billing&&(!row.date||!valid('date'))&&'İşlem tarihini eksiksiz girin.',
                 minutes:billing&&kind==='Ücret'&&!!f.get('minutes')&&(!Number.isInteger(row.minutes)||row.minutes<1||!valid('minutes'))&&'Çalışma süresini dakika olarak, tam sayı girin.',
-                amount:billing&&(!f.get('amount')||!valid('amount'))&&'Tutarı girin.',
+                amount:billing&&amountProblem(form.elements.namedItem('amount') as HTMLInputElement),
               })){setMessage('');return;}
               if(!save([row, ...rows]))return;setKind("Ücret");if(billing)setMessage("Kayıt bu sekmeye eklendi.");
               e.currentTarget.reset();
@@ -145,7 +152,7 @@ export function Personal({ route }: { route: string }) {
                 </label>}
                 <label>
                   Tutar (₺)
-                  <input type="number" {...problems.field('amount')} min={0} step="0.01" name="amount" required />
+                  <input type="number" {...problems.field('amount')} min={0.01} step="0.01" name="amount" required />
                   {problems.message('amount')}
                 </label>
               </>
@@ -163,12 +170,23 @@ export function Personal({ route }: { route: string }) {
                 [r.date?.split('-').reverse().join('.')||'Tarih belirtilmedi',r.label,r.kind||'Tahsilat',currency.format(r.amount),r.kind==='Ücret'&&r.minutes?r.minutes+' dk':'','Yalnız hesap bilgilendirmesi. Fatura veya makbuz yerine geçmez.'].join('\n'),'pdf','Hesap özeti')}
                 catch{setMessage('PDF oluşturulamadı.')}
               }}>PDF özet</button>}
-              <button onClick={() => save(rows.filter((_, j) => i !== j))}>Kaldır</button>
+              <button onClick={() => setRemoving(i)}>Kaldır</button>
             </div>
           ))}
+          {removing !== null && rows[removing] && (
+            <ConfirmDialog
+              title={billing ? 'Kayıt silinsin mi?' : 'Not silinsin mi?'}
+              action="Sil"
+              cancel={() => setRemoving(null)}
+              confirm={() => { save(rows.filter((_, j) => j !== removing)); setRemoving(null); }}
+            >
+              <p className="break-words">“{rows[removing].label}”{billing && ' · ' + currency.format(rows[removing].amount)}</p>
+              <p>Bu işlem geri alınamaz.</p>
+            </ConfirmDialog>
+          )}
         </>
       )}
-      {!billing && !invites && <a href="/dashboard/tasks">Görevlerimi aç →</a>}
+      {!billing && !invites && officeTab !== 'Görevler' && <a href="/dashboard/tasks">Görevlerimi aç →</a>}
       <p role="status">{message}</p>
     </section>
     </div>

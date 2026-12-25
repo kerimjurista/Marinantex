@@ -48,6 +48,8 @@ type TaskListItem = {
   id: string;
   caseId: string | null;
   caseTitle: string | null;
+  caseCode?: string | null;
+  caseFileNo?: string | null;
   title: string;
   description: string | null;
   status: 'open' | 'in_progress' | 'done';
@@ -120,6 +122,13 @@ function isTaskOverdue(task: TaskListItem) {
   const dueAtTs = new Date(task.dueAt).getTime();
   if (!Number.isFinite(dueAtTs)) return false;
   return dueAtTs < Date.now();
+}
+
+// Önce bitmemiş işler, tarihi en yakın (geciken en üstte); tarihsizler sonra, tamamlananlar en sonda.
+function compareTasks(a: TaskListItem, b: TaskListItem) {
+  const due = (task: TaskListItem) => (task.dueAt && Date.parse(task.dueAt)) || Infinity;
+  const [left, right] = [due(a), due(b)];
+  return Number(a.status === 'done') - Number(b.status === 'done') || (left === right ? 0 : left - right);
 }
 
 async function fetchDashboardTasks(
@@ -244,6 +253,8 @@ function DashboardTasksPageContent() {
           task.title,
           task.description ?? '',
           task.caseTitle ?? '',
+          task.caseCode ?? '',
+          task.caseFileNo ?? '',
           task.assignedName ?? '',
           task.taskType,
           task.deadlineType,
@@ -251,7 +262,7 @@ function DashboardTasksPageContent() {
           .join(' '));
 
         return haystack.includes(searchText(query.trim()));
-      }),
+      }).sort(compareTasks),
     [overdueOnly, priorityFilter, query, statusFilter, tasks],
   );
 
@@ -547,7 +558,6 @@ function DashboardTasksPageContent() {
   return (
     <div
       className="space-y-4 text-[var(--text)] font-sans"
-      style={{ fontFamily: 'Inter, system-ui, Avenir, Helvetica, Arial, sans-serif' }}
     >
       <Card className="border-slate-200 shadow-sm">
         <CardHeader>

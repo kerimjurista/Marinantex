@@ -499,6 +499,14 @@ function CasesPageContent() {
     return currentUser?.id ?? teamMembers[0]?.id ?? '';
   }, [teamMembers]);
 
+  // Önceki işlemin sonucu ("Görev oluşturuldu") yeni açılan pencerede hata gibi görünmesin.
+  const dialogOpen = Boolean(taskModal || noteModalCase || createCaseModalOpen);
+  useEffect(() => {
+    if (!dialogOpen) return;
+    setActionMessage(null);
+    setActionLink(null);
+  }, [dialogOpen]);
+
   const openGeneralTaskModal = useCallback(() => {
     const requested = searchParams?.get('caseId');
     const preferredCase = filteredCases.find(item => (!requested || item.id === requested) && ['open','in_progress'].includes(item.status));
@@ -1010,7 +1018,7 @@ function CasesPageContent() {
   const selectedClientSummaryName = selectedClientNames.length > 0 ? selectedClientNames.join(', ') : clientDetailFullName.trim();
 
   return (
-    <div className="space-y-4 text-[var(--text)] font-sans" style={{ fontFamily: 'Inter, system-ui, Avenir, Helvetica, Arial, sans-serif' }}>
+    <div className="space-y-4 text-[var(--text)] font-sans">
       <Card className="border-slate-200 shadow-sm">
         <CardHeader>
           <div className="flex flex-wrap items-start justify-between gap-3">

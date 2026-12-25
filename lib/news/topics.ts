@@ -78,3 +78,22 @@ export function impactedCases(
     .slice(0, 5)
     .map(({ id, title, reason }) => ({ id, title, reason }));
 }
+
+/**
+ * Takip sözcüğündeki her kelime haberde ek almış hâliyle de aranır: "kişisel veri ihlali", KVKK'nın
+ * "Veri İhlali Bildirimi" başlıklı duyurularını da bulur.
+ */
+export function matchesKeyword(
+  news: { title: string; summary: string; detailText: string; tags: string[]; workspaces: WorkspaceTag[] },
+  keyword: string,
+): boolean {
+  const about = news.workspaces.includes('kvkk') ? 'kişisel veri' : '';
+  const words = fold([news.title, news.summary, news.detailText, ...news.tags, about].join(' ')).match(/[a-z0-9]+/g) ?? [];
+  const wanted = fold(keyword).match(/[a-z0-9]+/g) ?? [];
+  // Uzak düşen kelimeler ilgisiz haber getirmesin diye hepsi en çok 12 kelimelik bir parçada geçmelidir; konu etiketi sayılır.
+  const topic = fold(about).split(' ');
+  const stem = (word: string) => (word.length > 5 ? word.slice(0, -1) : word);
+  const rest = wanted.filter((word) => !topic.some((known) => known && known.startsWith(stem(word))));
+  if (!rest.length) return wanted.length > 0;
+  return words.some((word, at) => word.startsWith(stem(rest[0]!)) && rest.every((other) => words.slice(Math.max(0, at - 6), at + 7).some((near) => near.startsWith(stem(other)))));
+}
