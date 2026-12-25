@@ -152,7 +152,7 @@ export function clearFormatting(editor: Editor): void {
     for (const type of Object.values(state.schema.marks)) {
       if (isFormat(type.name)) tr.removeMark(whole ? from : block.from, whole ? to : block.to, type);
     }
-    if (whole && paragraph) tr.setNodeMarkup(block.pos, paragraph, { ...block.node.attrs, level: undefined, textType: null, keepNext: null, keepLines: null, singleLines: null, ...NO_LAYOUT });
+    if (whole && paragraph) tr.setNodeMarkup(block.pos, paragraph, { ...block.node.attrs, level: undefined, textType: null, plain: null, border: null, shading: null, keepNext: null, keepLines: null, singleLines: null, ...NO_LAYOUT });
   }
   view.dispatch(tr.setStoredMarks([]));
   view.focus();
@@ -257,7 +257,7 @@ export function allText(node: ProseMirrorNode, markName: string): boolean {
 export function documentOutline(doc: ProseMirrorNode): OutlineEntry[] {
   const entries: OutlineEntry[] = [];
   doc.forEach((node, pos) => {
-    if (!node.isTextblock) return;
+    if (!node.isTextblock || String(node.attrs.textType ?? "").startsWith("toc")) return;
     const text = node.textContent.replace(/\s+/g, " ").trim();
     if (!text) return;
     if (node.type.name === "heading") entries.push({ pos, level: Number(node.attrs.level) || 1, text });

@@ -14,7 +14,6 @@ import { importDocxArchive } from "@/apps/web/lib/editor/docx/readDocx";
 import { Footnote, listFootnotes, updateFootnote } from "@/apps/web/lib/editor/footnotes";
 import { pageBreakBefore, togglePageBreakBefore } from "@/apps/web/lib/editor/page-break";
 import { createPageBoxes, keepSpace } from "@/apps/web/lib/editor/pagination";
-import { CHARACTER_STYLES, applyCharacterStyle, applyTextStyle, activeTextStyle, captureTextStyle, resolveTextStyles, restyleDocument } from "@/apps/web/lib/editor/text-styles";
 import { docModelToPlainText, exportUdfFromEditorJson, importUdfArchive, mapEditorJsonToDocModel } from "@/apps/web/lib/editor/udf";
 import { createUdfPdfDocument } from "@/apps/web/lib/editor/udf/renderPdf";
 import { personalizationPatch } from "@/lib/personalization/settings";
@@ -88,67 +87,6 @@ describe("dipnot", () => {
     expect(notesOf(json())).toEqual(["yeni not"]);
     updateFootnote(editor, 4, "");
     expect(notesOf(json())).toEqual([]);
-  });
-});
-
-describe("stiller", () => {
-  it("Unvan ve Alt Yazı uygulanır, Normal'e dönünce boyut ve renk kalkar", () => {
-    const { editor, json } = open(p(text("Belge")));
-    applyTextStyle(editor, "subtitle");
-    expect(activeTextStyle(editor.state).label).toBe("Alt Yazı");
-    expect(JSON.stringify(json())).toContain("#595959");
-    applyTextStyle(editor, "title");
-    expect(activeTextStyle(editor.state).label).toBe("Unvan");
-    expect(JSON.stringify(json())).not.toContain("#595959");
-    applyTextStyle(editor, "normal");
-    expect(activeTextStyle(editor.state).label).toBe("Normal");
-    expect(json().content?.[0]?.content?.[0]?.marks).toBeUndefined();
-  });
-
-  it("Aralık Yok yalnız aralıkları kaldırır, girinti kalır", () => {
-    const { editor, json } = open({ ...p(text("x")), attrs: { marginLeft: "20px", marginBottom: "8px", lineHeight: "1.5" } });
-    applyTextStyle(editor, "noSpacing");
-    expect(json().content?.[0]?.attrs).toMatchObject({ marginLeft: "20px", marginBottom: null, lineHeight: null });
-    expect(activeTextStyle(editor.state).label).toBe("Aralık Yok");
-  });
-
-  it("UDF'den dönen Unvan görünüşünden tanınır", async () => {
-    const { editor, json } = open(p(text("Belge")));
-    applyTextStyle(editor, "title");
-    const { editorJson } = await importUdfArchive(exportUdfFromEditorJson(json()).archive);
-    expect(activeTextStyle(open(...(editorJson.content ?? [])).editor.state).id).toBe("title");
-  });
-
-  it("stil güncellenince o stildeki bütün paragraflar değişir, ötekiler değişmez", () => {
-    const { editor, select, json } = open(p(text("Bir")), p(text("Ara")), p(text("İki")));
-    applyTextStyle(editor, "section");
-    select(11);
-    applyTextStyle(editor, "section");
-    editor.view.dispatch(editor.state.tr.setNodeAttribute(10, "textAlign", "center"));
-    const next = captureTextStyle(editor.state, "section", "Bölüm başlığı");
-    expect(personalizationPatch.safeParse({ textStyles: [next] }).success).toBe(true);
-    expect(restyleDocument(editor, next, resolveTextStyles([]))).toBe(2);
-    expect(json().content?.map((node) => node.attrs?.textAlign)).toEqual(["center", expect.not.stringContaining("center"), "center"]);
-    expect(resolveTextStyles([next]).find((style) => style.id === "section")).toMatchObject({ bold: true, group: "petition", block: { textAlign: "center", marginLeft: null } });
-  });
-
-  it("Normal güncellenince elle biçimlenmiş paragraf bozulmaz", () => {
-    const { editor, json } = open({ ...p(text("Bir")), attrs: { lineHeight: "1.5" } }, p(text("İki")), { ...p(text("Elle")), attrs: { marginLeft: "80px" } });
-    const next = captureTextStyle(editor.state, "normal", "Normal");
-    restyleDocument(editor, next, resolveTextStyles([]));
-    expect(json().content?.map((node) => [node.attrs?.lineHeight, node.attrs?.marginLeft])).toEqual([["1.5", null], ["1.5", null], [null, "80px"]]);
-  });
-
-  it("yazı stili açılır, kapanır ve başka stile geçer", () => {
-    const { editor, select, json } = open(p(text("Güçlü söz")));
-    const style = (id: string) => CHARACTER_STYLES.find((item) => item.id === id)!;
-    select(1, 6);
-    applyCharacterStyle(editor, style("intenseReference"));
-    expect(json().content?.[0]?.content?.[0]).toMatchObject({ text: "Güçlü", marks: expect.arrayContaining([{ type: "bold" }]) });
-    applyCharacterStyle(editor, style("emphasis"));
-    expect(json().content?.[0]?.content?.[0]?.marks).toEqual([{ type: "italic" }]);
-    applyCharacterStyle(editor, style("emphasis"));
-    expect(json().content?.[0]?.content?.[0]?.marks).toBeUndefined();
   });
 });
 

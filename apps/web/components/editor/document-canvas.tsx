@@ -164,6 +164,7 @@ export function DocumentCanvas({
   onCloseOutline,
   onEmptyClick,
   statusActions,
+  sidePanel,
 }: {
   editor: Editor | null;
   page: DocPage;
@@ -180,6 +181,8 @@ export function DocumentCanvas({
   onEmptyClick: () => void;
   /** Durum çubuğunda sözcük sayısının yanındaki düğmeler. */
   statusActions?: ReactNode;
+  /** Sayfanın sağında açılan bölme. */
+  sidePanel?: ReactNode;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const flowRef = useRef<HTMLDivElement>(null);
@@ -410,6 +413,7 @@ export function DocumentCanvas({
           </div>
         )}
       </div>
+      {sidePanel}
       </div>
       <div data-document-status className="flex h-8 shrink-0 items-center gap-4 border-t border-[var(--border)] bg-[var(--surface)] pl-3 pr-28 text-xs text-[var(--secondary)]">
         {paged ? (

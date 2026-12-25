@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isStyleDef, isStyleSet, type StyleDef, type StyleSet } from '@/apps/web/lib/editor/styles/model';
 import { ACCENT_NAMES } from '@/lib/theme/theme-presets';
 
 export const TITLES = ['Av.', 'Stj. Av.', 'Arb. Av.', 'Dr. Av.', 'Doç. Dr.', 'Prof. Dr.'] as const;
@@ -78,6 +79,7 @@ export const MAX_PINNED = 6;
 /** Yıldızlanan kanun ("6098") ve maddeler ("6098:Madde 344"). */
 export const MAX_LAW_FAVORITES = 100;
 export const MAX_TEXT_STYLES = 20;
+export const MAX_STYLE_SETS = 4;
 /** Bu bağlantılar gizlenemez; gizlenirse kullanıcı ayarlarına dönemez. */
 export const ALWAYS_VISIBLE = ['/dashboard', '/dashboard/profile', '/dashboard/settings'];
 
@@ -119,30 +121,9 @@ const presenceSchema = z.object({
 }).strict();
 export type Presence = z.infer<typeof presenceSchema>;
 
-const px = z.string().max(16).regex(/^-?\d+(\.\d+)?px$/).nullable().optional();
-/** UDF editöründe kişinin değiştirdiği veya eklediği metin türü. */
-const textStyleSchema = z.object({
-  id: z.string().max(40).regex(/^[\w-]+$/),
-  label: z.string().trim().min(1).max(40),
-  level: z.number().int().min(1).max(6).optional(),
-  bold: z.boolean().optional(),
-  italic: z.boolean().optional(),
-  underline: z.boolean().optional(),
-  fontSize: z.number().min(1).max(200).optional(),
-  color: z.string().max(40).regex(/^[#\w(),.% ]+$/).optional(),
-  fontFamily: z.string().max(120).regex(/^[\p{L}\d ,"'-]+$/u).optional(),
-  block: z.object({
-    textAlign: z.enum(['left', 'center', 'right', 'justify']).nullable().optional(),
-    lineHeight: z.string().max(8).regex(/^\d+(\.\d+)?$/).nullable().optional(),
-    marginTop: px,
-    marginBottom: px,
-    marginLeft: px,
-    marginRight: px,
-    textIndent: px,
-    tabStops: z.string().max(200).regex(/^[\d.:,]+$/).nullable().optional(),
-  }).strict(),
-}).strict();
-export type SavedTextStyle = z.infer<typeof textStyleSchema>;
+/** Yeni UDF belgelerine gelen metin stilleri ve kişinin stil setleri. */
+const styleDefSchema = z.custom<StyleDef>(isStyleDef);
+const styleSetSchema = z.custom<StyleSet>(isStyleSet);
 
 const fields = {
   card: cardSchema,
@@ -156,7 +137,8 @@ const fields = {
   pinned: links(MAX_PINNED),
   hidden: links(40),
   lawFavorites: z.array(z.string().max(40).regex(/^\d{1,5}(?::[\p{L}\d ()/-]{1,30})?$/u)).max(MAX_LAW_FAVORITES),
-  textStyles: z.array(textStyleSchema).max(MAX_TEXT_STYLES),
+  textStyles: z.array(styleDefSchema).max(MAX_TEXT_STYLES),
+  styleSets: z.array(styleSetSchema).max(MAX_STYLE_SETS),
   hiddenWidgets: z.array(z.enum(WIDGETS.map((item) => item.id) as [WidgetId, ...WidgetId[]])).max(WIDGETS.length),
   appearance: appearanceSchema,
 };
@@ -176,6 +158,7 @@ export const DEFAULT_PERSONALIZATION: Personalization = {
   hidden: [],
   lawFavorites: [],
   textStyles: [],
+  styleSets: [],
   hiddenWidgets: [],
   card: { style: 'lacivert', phone: '', email: '', kep: '', web: '', bar: '', registry: '', address: '' },
   presence: null,

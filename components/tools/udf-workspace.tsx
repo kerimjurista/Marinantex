@@ -65,6 +65,9 @@ import {
   Undo2,
   WandSparkles,
   X,
+  ArrowRightLeft,
+  Plus,
+  TableOfContents,
 } from 'lucide-react';
 import { ZOOM_STEPS } from '@/apps/web/components/editor/document-canvas';
 import type { PasteMode } from '@/apps/web/components/editor/simple-toolbar';
@@ -90,7 +93,11 @@ import {
 import { FONT_FACE_CSS } from '@/apps/web/lib/editor/udf/shared-fonts';
 import { TEXT_CASES } from '@/apps/web/lib/editor/text-case';
 import { OPEN_FOOTNOTE_EVENT } from '@/apps/web/lib/editor/footnotes';
-import { activeTextStyle, CHARACTER_STYLES } from '@/apps/web/lib/editor/text-styles';
+import { countStyles, activeStyle, galleryStyles, isBold, toggleBold } from '@/apps/web/lib/editor/styles/apply';
+import { shortcutLabel } from '@/apps/web/lib/editor/styles/describe';
+import { editorSheet } from '@/apps/web/lib/editor/styles/extension';
+import { HEADING_SIZE_PT } from '@/apps/web/lib/editor/styles/model';
+import { hasToc, insertToc } from '@/apps/web/lib/editor/styles/toc';
 import { addTotalRow, changeSelectedCase, clearFormatting, insertPlainText, sortTable, wordParts, type TableResult } from '@/apps/web/lib/editor/word-tools';
 import { checkDocument } from '@/apps/web/lib/editor/review/checkDocument';
 import { useGuest } from '@/components/guest/context';
@@ -135,6 +142,9 @@ import { SCAN_FILES, isScanFile } from '@/components/tools/udf/scan';
 import { ShareDialog, type ShareFormat } from '@/components/tools/udf/share-dialog';
 import { ShortcutsDialog } from '@/components/tools/udf/shortcuts-dialog';
 import { SpreadsheetDialog } from '@/components/tools/udf/spreadsheet-dialog';
+import { StyleDialog } from '@/components/tools/udf/style-dialog';
+import { StyleManagerDialog } from '@/components/tools/udf/style-manager-dialog';
+import { StylesPanel } from '@/components/tools/udf/styles-panel';
 import { useTextStyles } from '@/components/tools/udf/use-text-styles';
 import { ToolSearchDialog } from '@/components/tools/udf/tool-search-dialog';
 import { SignatureList } from '@/components/tools/udf/signature-list';
@@ -179,7 +189,7 @@ function selectedLaw(editor: Editor | null): string {
   return text && findLaws(text).laws.length ? text : '';
 }
 
-type Tool = 'clearWords' | 'drafts' | 'recent' | 'templates' | 'petitions' | 'laws' | 'letterhead' | 'fill' | 'mask' | 'compare' | 'batch' | 'bulk' | 'paragraph' | 'margins' | 'shortcuts' | 'paragraphs' | 'saveParagraph' | 'exhibits' | 'spreadsheet' | 'link' | 'share' | 'search' | 'bibliography';
+type Tool = 'clearWords' | 'drafts' | 'recent' | 'templates' | 'petitions' | 'laws' | 'letterhead' | 'fill' | 'mask' | 'compare' | 'batch' | 'bulk' | 'paragraph' | 'margins' | 'shortcuts' | 'paragraphs' | 'saveParagraph' | 'exhibits' | 'spreadsheet' | 'link' | 'share' | 'search' | 'bibliography' | 'styleManager';
 
 /** `account` varsa taslağın hesaptaki karşılığıdır; `synced` son hâlinin oraya yazıldığını gösterir. */
 type Draft = { id?: string; name: string; content: JSONContent; savedAt: string; account?: DraftIdentity & { synced: boolean } };
@@ -211,6 +221,10 @@ ${[['t', 'top'], ['r', 'right'], ['b', 'bottom'], ['l', 'left']].map(([edge, sid
 [data-simple-page] .ProseMirror .selectedCell { position: relative; }
 [data-simple-page] .ProseMirror .selectedCell::after { content: ""; position: absolute; inset: 0; background: rgb(37 99 235 / 0.18); pointer-events: none; }
 [data-simple-page] .ProseMirror tr { background: none !important; }
+[data-simple-page] .ProseMirror :is(h1, h2, h3, h4, h5, h6) { margin: 0; color: inherit; font-family: inherit; font-weight: 700; letter-spacing: normal; line-height: inherit; text-wrap: wrap; }
+[data-simple-page] .ProseMirror [data-plain] { font-weight: 400; }
+${Object.entries(HEADING_SIZE_PT).map(([level, size]) => `[data-simple-page] .ProseMirror h${level} { font-size: ${size}pt; }`).join('\n')}
+.ProseMirror .multi-selected { background: rgb(37 99 235 / 0.25); }
 [data-simple-page] .ProseMirror img { max-height: 900px; }
 /* Dar ekranda iki yana yaslı kısa satırların kelimeleri birbirinden kopar. */
 [data-simple-page]:not([data-paged]) .ProseMirror [style*="justify"] { text-align: left !important; }
@@ -374,8 +388,8 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
   const exhibitRows = useRef<ExhibitRow[]>([]);
   const [caseId, setCaseId] = useState('');
   const editorRef = useRef<Editor | null>(null);
-  const styles = useTextStyles(editorRef, announce);
   const [readyEditor, setReadyEditor] = useState<Editor | null>(null);
+  const styles = useTextStyles(editorRef, readyEditor, announce, () => !homeRef.current);
   const contentRef = useRef<JSONContent>(EMPTY_CONTENT);
   /** Editör ilk ayarları bildirene kadar undefined; varsayılan ayarlar null olarak gelir. */
   const toolsRef = useRef<SimpleEditorTools | null>(null);
@@ -1200,6 +1214,11 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     if (result !== 'done') setNotices([result === 'merged' ? 'Birleştirilmiş hücresi olan tabloda bu işlem yapılamaz.' : nothing]);
   }
 
+  function addContents() {
+    const editor = editorRef.current;
+    if (editor) announce(insertToc(editor) ? 'İçindekiler hazır. Başlıklar değişince kendiliğinden yenilenir' : 'Belgede başlık yok. Önce bölüm adlarına Başlık 1, 2 veya 3 stilini verin');
+  }
+
   function toggleSpelling() {
     setIssue(null);
     setSpelling(!spelling);
@@ -1275,7 +1294,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
       editor.view.focus();
       window.document.execCommand(command);
     };
-    const mark = (label: string, name: string, shortcut: string, onSelect: () => void) => ({ label, checked: editor.isActive(name), shortcut, onSelect });
+    const mark = (label: string, name: string, shortcut: string, onSelect: () => void) => ({ label, checked: name === 'bold' ? isBold(editor) : editor.isActive(name), shortcut, onSelect });
     const align = (label: string, value: string) => ({ label, checked: editor.isActive({ textAlign: value }), onSelect: () => void run().setTextAlign(value).run() });
     const documentItems: Submenu['items'] = [
       { label: 'Kes', icon: Scissors, shortcut: `${MOD}X`, disabled: readOnly || !selected, onSelect: () => clipboard('cut') },
@@ -1329,10 +1348,10 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
         icon: Type,
         disabled: readOnly,
         items: [
-          mark('Kalın', 'bold', `${MOD}B`, () => void run().toggleBold().run()),
+          mark('Kalın', 'bold', `${MOD}B`, () => toggleBold(editor)),
           mark('İtalik', 'italic', `${MOD}I`, () => void run().toggleItalic().run()),
           mark('Altı çizili', 'underline', `${MOD}U`, () => void run().toggleUnderline().run()),
-          mark('Üstü çizili', 'strike', `${MOD}Shift+S`, () => void run().toggleStrike().run()),
+          mark('Üstü çizili', 'strike', MOD === '⌘' ? '⌘⇧X' : 'Alt+Shift+5', () => void run().toggleStrike().run()),
           mark('Üst simge', 'superscript', `${MOD}.`, () => void run().unsetSubscript().toggleSuperscript().run()),
           mark('Alt simge', 'subscript', `${MOD},`, () => void run().unsetSuperscript().toggleSubscript().run()),
           'divider',
@@ -1488,7 +1507,8 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     const { editor, readOnly } = tools;
     const run = () => editor?.chain().focus();
     const today = new Date();
-    const textStyle = editor ? activeTextStyle(editor.state, styles.list).id : null;
+    const sheet = editor ? editorSheet(editor) : [];
+    const textStyle = editor ? activeStyle(editor.state, sheet).id : null;
     return [
       {
         label: 'Dosya',
@@ -1547,6 +1567,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
           { label: 'Hazır paragraf...', icon: BookOpenText, disabled: readOnly, onSelect: () => setTool('paragraphs') },
           { label: 'Kanun maddesi...', icon: Scale, disabled: readOnly, onSelect: () => setTool('laws') },
           { label: 'Dipnot...', icon: Asterisk, shortcut: MOD === '⌘' ? '⌘⌥F' : 'Ctrl+Alt+F', disabled: readOnly, onSelect: () => openFootnote(null) },
+          { label: editor && hasToc(editor.state.doc) ? 'İçindekileri yenile' : 'İçindekiler', icon: TableOfContents, disabled: readOnly, onSelect: addContents },
           { label: 'Kaynakça...', icon: LibraryBig, disabled: readOnly, onSelect: () => setTool('bibliography') },
           { label: 'Ekler (Ek-1, Ek-2)...', icon: Paperclip, disabled: readOnly || locked, onSelect: () => setTool('exhibits') },
           { label: 'Yeni sayfa', icon: SeparatorHorizontal, disabled: readOnly, shortcut: `${MOD}Enter`, onSelect: tools.insertPageBreak },
@@ -1573,9 +1594,11 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
           'divider',
           ...TEXT_CASES.map((item) => ({ label: item.label, icon: CaseSensitive, disabled: readOnly, onSelect: () => editor && changeSelectedCase(editor, item.id) })),
           'divider',
-          ...styles.list.map((style) => ({ label: style.label, checked: style.id === textStyle, disabled: readOnly, onSelect: () => styles.apply(style.id) })),
+          ...(editor ? galleryStyles(sheet, countStyles(editor.state.doc, sheet)) : []).map((style) => ({ label: style.name, checked: style.id === textStyle, shortcut: style.shortcuts[0] && shortcutLabel(style.shortcuts[0]), disabled: readOnly, onSelect: () => styles.apply(style.id) })),
           'divider',
-          ...CHARACTER_STYLES.map((style) => ({ label: `${style.label} (seçili yazı)`, disabled: readOnly, onSelect: () => styles.applyCharacter(style) })),
+          { label: 'Yeni stil oluştur...', icon: Plus, disabled: readOnly, onSelect: () => styles.edit(null) },
+          { label: 'Stil paneli', shortcut: shortcutLabel('Mod-Alt-Shift-S'), checked: styles.panelOpen, onSelect: styles.togglePanel },
+          { label: 'Stil yöneticisi...', icon: ArrowRightLeft, onSelect: () => setTool('styleManager') },
         ],
       },
       {
@@ -1850,6 +1873,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
               headerHidden,
               toggleHeader: () => setHeaderHidden(!headerHidden),
             }}
+            sidePanel={styles.panelOpen && readyEditor && !readyEditor.isDestroyed ? <StylesPanel editor={readyEditor} tools={styles} readOnly={signed || reading} onManage={() => setTool('styleManager')} /> : null}
             statusActions={!signed && !reading && spelling && readyEditor && !readyEditor.isDestroyed ? <IssueCount editor={readyEditor} onOpen={() => openCheck('fixes', true)} /> : null}
             selectionActions={
               <>
@@ -1942,6 +1966,8 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
           </p>
         </ConfirmDialog>
       )}
+      {styles.editing && readyEditor && !readyEditor.isDestroyed && <StyleDialog editor={readyEditor} id={styles.editing.id} onSave={styles.save} close={styles.closeEditor} />}
+      {tool === 'styleManager' && readyEditor && !readyEditor.isDestroyed && <StyleManagerDialog editor={readyEditor} tools={styles} owner={owner} readOnly={signed || reading} close={() => setTool(null)} />}
       {tool === 'drafts' && (
         <DraftsDialog
           openId={sync.current?.id ?? null}

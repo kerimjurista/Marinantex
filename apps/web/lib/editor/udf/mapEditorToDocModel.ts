@@ -297,11 +297,11 @@ function mapInlineChildren(
 const HEADING_SIZES_PX: Record<number, number> = { 1: 21.33, 2: 18.67, 3: 17.33 };
 
 /** UDF'de başlık türü yoktur; başlık kalın ve büyük metin olarak yazılır. */
-function applyHeadingStyle(inlines: InlineNode[], level: unknown) {
+function applyHeadingStyle(inlines: InlineNode[], level: unknown, plain: boolean) {
   const fallbackSize = HEADING_SIZES_PX[Number(level)] ?? 16;
   for (const inline of inlines) {
     if (inline.kind === "lineBreak" || inline.kind === "image") continue;
-    inline.style = { ...inline.style, bold: true, fontSize: inline.style.fontSize ?? fallbackSize };
+    inline.style = { ...inline.style, ...(plain ? {} : { bold: true }), fontSize: inline.style.fontSize ?? fallbackSize };
   }
 }
 
@@ -317,6 +317,8 @@ function paragraphLayout(attrs: Record<string, unknown>): Partial<ParagraphNode>
     keepNext: attrs.keepNext === true,
     keepLines: attrs.keepLines === true,
     singleLines: attrs.singleLines === true,
+    border: ["box", "top", "bottom", "left"].includes(attrs.border as string) ? (attrs.border as ParagraphNode["border"]) : undefined,
+    shading: cssColorToHex(attrs.shading),
   };
   return Object.fromEntries(Object.entries(layout).filter(([, value]) => value));
 }
@@ -329,7 +331,7 @@ function mapParagraphNode(
   const attrs = node.attrs ?? {};
   const inlines = mapInlineChildren(node.content, warnings, path);
   if (node.type === "heading") {
-    applyHeadingStyle(inlines, attrs.level);
+    applyHeadingStyle(inlines, attrs.level, attrs.plain === true);
   }
 
   return {
@@ -338,6 +340,7 @@ function mapParagraphNode(
     inlines,
     preserveEmpty: inlines.length === 0,
     sourceNodeType: node.type ?? "paragraph",
+    ...(node.type === "heading" && inlines.length ? { outline: Math.min(6, Math.max(1, Number(attrs.level) || 1)) } : {}),
     ...paragraphLayout(attrs),
   };
 }

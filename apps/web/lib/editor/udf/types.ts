@@ -84,6 +84,11 @@ export interface ParagraphNode {
   keepNext?: boolean;
   keepLines?: boolean;
   singleLines?: boolean;
+  /** Anahat düzeyi, 1-6; Word'ün gezinti bölmesini ve PDF yer imlerini besler. */
+  outline?: number;
+  /** Paragraf kenarlığı ve zemin rengi; UDF'de karşılıkları görülmedi. */
+  border?: "box" | "top" | "bottom" | "left";
+  shading?: string;
   /** Varsa `inlines` dizisinin ilk öğesi madde iminin düz metin karşılığıdır. */
   list?: UdfListItem;
 }

@@ -271,18 +271,17 @@ export function selectAround(editor: Editor, part: "row" | "column" | "table") {
 }
 
 /** Hazır tablo görünümleri; yazıya ve birleştirmelere dokunmaz. */
-export function applyDesign(editor: Editor, design: TableDesign) {
-  const place = placeOf(editor.state);
-  if (!place) return;
-  const { tr } = editor.state;
-  const { table, map, pos, start } = place;
+export function writeDesign(tr: Transaction, pos: number, design: TableDesign) {
+  const table = tr.doc.nodeAt(pos);
+  if (!table) return;
+  const map = TableMap.get(table);
   const headed = design === "header" || design === "banded" || design === "lines";
   for (const cellPos of new Set(map.map)) {
     const { top } = map.findCell(cellPos);
     const cell = table.nodeAt(cellPos)!;
     const shade = design === "header" || design === "banded" ? (top === 0 ? "#d9d9d9" : design === "banded" && top % 2 === 0 ? "#f2f2f2" : null) : null;
     const type = table.type.schema.nodes[headed && top === 0 ? "tableHeader" : "tableCell"];
-    tr.setNodeMarkup(start + cellPos, type, { ...cell.attrs, background: shade });
+    tr.setNodeMarkup(pos + 1 + cellPos, type, { ...cell.attrs, background: shade });
   }
   if (design === "outline") {
     applyBorders(tr, pos, null, "none");
@@ -290,5 +289,12 @@ export function applyDesign(editor: Editor, design: TableDesign) {
   } else {
     applyBorders(tr, pos, null, design === "none" ? "none" : design === "lines" ? "horizontal" : "all");
   }
+}
+
+export function applyDesign(editor: Editor, design: TableDesign) {
+  const place = placeOf(editor.state);
+  if (!place) return;
+  const { tr } = editor.state;
+  writeDesign(tr, place.pos, design);
   finish(editor, tr);
 }

@@ -214,11 +214,23 @@ function Paragraph({ node, unsplit = false }: { node: ParagraphNode; unsplit?: b
         )
       : " ";
 
-  const paging = unsplit ? { wrap: false } : {};
+  const paging = {
+    ...(unsplit ? { wrap: false } : {}),
+    // PDF okuyucunun yan bölmesinde başlıklar görünür.
+    ...(node.outline ? { bookmark: node.inlines.map((inline) => (inline.kind === "text" && inline.footnote === undefined ? inline.text : " ")).join("").trim() } : {}),
+  };
+  const edge = "0.75pt solid #000000";
+  const frame = {
+    ...(node.shading ? { backgroundColor: node.shading } : {}),
+    ...(node.border === "box" ? { border: edge, paddingHorizontal: 4.5, paddingVertical: 2.25 } : {}),
+    ...(node.border === "top" ? { borderTop: edge, paddingVertical: 2.25 } : {}),
+    ...(node.border === "bottom" ? { borderBottom: edge, paddingVertical: 2.25 } : {}),
+    ...(node.border === "left" ? { borderLeft: edge, paddingLeft: 4.5 } : {}),
+  };
 
   if (columns) {
     return (
-      <View {...paging} style={{ flexDirection: "row", marginLeft: pxToPt(node.indentLeft ?? 0) - hanging, marginRight: pxToPt(node.indentRight ?? 0), ...spacing }}>
+      <View {...paging} style={{ flexDirection: "row", marginLeft: pxToPt(node.indentLeft ?? 0) - hanging, marginRight: pxToPt(node.indentRight ?? 0), ...spacing, ...frame }}>
         <Text {...NEVER_BREAK_WORDS} style={{ ...text, textAlign: "left", width: columns.width }}>{runs(columns.label)}</Text>
         <Text {...NEVER_BREAK_WORDS} style={{ ...text, flex: 1 }}>{runs(columns.rest)}</Text>
       </View>
@@ -233,6 +245,7 @@ function Paragraph({ node, unsplit = false }: { node: ParagraphNode; unsplit?: b
       style={{
         ...text,
         ...spacing,
+        ...frame,
         marginLeft: pxToPt(node.indentLeft ?? 0),
         marginRight: pxToPt(node.indentRight ?? 0),
         textIndent: pxToPt(node.firstLineIndent ?? 0),

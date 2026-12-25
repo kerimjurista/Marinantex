@@ -114,6 +114,11 @@ function tabStops(raw: string | undefined) {
   });
 }
 
+function paragraphBorder(border: NonNullable<ParagraphNode['border']>) {
+  const line = { ...TABLE_LINE, space: 3 };
+  return border === 'box' ? { top: line, bottom: line, left: line, right: line } : { [border]: line };
+}
+
 /** Word listelerinin düzey sayısı ve düzeyler arası girinti (25 punto). */
 const WORD_LEVELS = 9;
 const LEVEL_INDENT = 500;
@@ -176,6 +181,9 @@ class WordWriter {
       ...(node.keepNext ? { keepNext: true } : {}),
       ...(node.keepLines ? { keepLines: true } : {}),
       ...(node.singleLines ? { widowControl: false } : {}),
+      ...(node.outline ? { outlineLevel: node.outline - 1 } : {}),
+      ...(node.border ? { border: paragraphBorder(node.border) } : {}),
+      ...(node.shading ? { shading: { type: ShadingType.CLEAR, color: 'auto', fill: node.shading.slice(1) } } : {}),
       alignment: ALIGNMENT[node.alignment],
       spacing: {
         before: pxTwips(node.spaceBefore),

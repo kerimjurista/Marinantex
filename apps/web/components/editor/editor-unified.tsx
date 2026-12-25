@@ -41,6 +41,8 @@ import { DocumentCanvas, ZOOM_STEPS, type Zoom } from "./document-canvas";
 import { SimpleToolbar, type ToolbarActions } from "./simple-toolbar";
 import { StyledTableView, TableLook } from "../../lib/editor/table/extension";
 import { Footnote, FootnoteList } from "../../lib/editor/footnotes";
+import { isBold, toggleBold } from "../../lib/editor/styles/apply";
+import { DocumentStylesExtension } from "../../lib/editor/styles/extension";
 import { Pagination } from "../../lib/editor/pagination";
 import { changeSelectedCase, clearFormatting, formatBlocks, insertPlainText } from "../../lib/editor/word-tools";
 import {
@@ -356,6 +358,8 @@ export interface EditorUnifiedProps {
   selectionActions?: ReactNode;
   /** Sade görünümde durum çubuğundaki ek düğmeler. */
   statusActions?: ReactNode;
+  /** Sayfanın sağında açılan bölme. */
+  sidePanel?: ReactNode;
   /** Sade görünümde araç çubuğu ile sayfa arasındaki uyarılar. */
   notices?: ReactNode;
 }
@@ -1636,6 +1640,7 @@ export default function EditorUnified({
   toolbarActions,
   selectionActions,
   statusActions,
+  sidePanel,
   notices,
 }: EditorUnifiedProps) {
   const initialPageMeta = extractPageMetaFromContent(initialContent);
@@ -2176,7 +2181,7 @@ export default function EditorUnified({
       // Dilekçeye yazılan e-posta adresi kendiliğinden mavi bağlantıya dönmesin.
       LinkExtension.configure({ openOnClick: false, autolink: !simple, linkOnPaste: !simple, defaultProtocol: "https" }), TextAlign.configure({ types: ["heading", "paragraph"] }), CharacterCount,
       Typography.configure(LEGAL_TYPOGRAPHY), Placeholder.configure({ placeholder: simple ? "Metni buraya yazın, bir şablon seçin veya dosya açın." : "Belge metnini yazın veya @ ile kanun maddesi ekleyin..." }), Footnote, LawMention, DynamicField,
-      ...(simple ? [Pagination, FootnoteList, CommentMark, SuggestInsert, SuggestDelete, Suggesting, Proofing] : []),
+      ...(simple ? [DocumentStylesExtension, Pagination, FootnoteList, CommentMark, SuggestInsert, SuggestDelete, Suggesting, Proofing] : []),
     ],
     content: stripEditorMetaFromContent(initialContent) ?? INITIAL_CONTENT,
     // Sade görünümde yalnızca liste ve tırnak kısaltmaları çalışır: "---" yeni sayfa, "# " başlık, "*a*" italik olmasın.
@@ -4777,7 +4782,7 @@ export default function EditorUnified({
       }
       if (!event.shiftKey && key === "b") {
         event.preventDefault();
-        editor.chain().focus().toggleBold().run();
+        toggleBold(editor);
         return;
       }
       if (!event.shiftKey && key === "i") {
@@ -7617,7 +7622,7 @@ export default function EditorUnified({
           }}
         />
         {notices}
-        {editor ? <BubbleMenu editor={editor} tippyOptions={SIMPLE_BUBBLE_OPTIONS} className="flex gap-1 rounded-lg border border-slate-300 bg-white p-1 shadow-[0_10px_28px_rgba(15,23,42,0.16)]">{selectionActions}<Button label={<Bold size={16} aria-hidden />} ariaLabel="Seçimi kalın yap" title="Kalın" onClick={() => editor.chain().focus().toggleBold().run()} active={editor.isActive("bold")} /><Button label={<Italic size={16} aria-hidden />} ariaLabel="Seçimi italik yap" title="İtalik" onClick={() => editor.chain().focus().toggleItalic().run()} active={editor.isActive("italic")} /><Button label={<UnderlineIcon size={16} aria-hidden />} ariaLabel="Seçimin altını çiz" title="Altı çizili" onClick={() => editor.chain().focus().toggleUnderline().run()} active={editor.isActive("underline")} /><Button label={<RemoveFormatting size={16} aria-hidden />} ariaLabel="Seçimin biçimini temizle" title="Biçimi temizle" onClick={() => clearFormatting(editor)} /></BubbleMenu> : null}
+        {editor ? <BubbleMenu editor={editor} tippyOptions={SIMPLE_BUBBLE_OPTIONS} className="flex gap-1 rounded-lg border border-slate-300 bg-white p-1 shadow-[0_10px_28px_rgba(15,23,42,0.16)]">{selectionActions}<Button label={<Bold size={16} aria-hidden />} ariaLabel="Seçimi kalın yap" title="Kalın" onClick={() => toggleBold(editor)} active={isBold(editor)} /><Button label={<Italic size={16} aria-hidden />} ariaLabel="Seçimi italik yap" title="İtalik" onClick={() => editor.chain().focus().toggleItalic().run()} active={editor.isActive("italic")} /><Button label={<UnderlineIcon size={16} aria-hidden />} ariaLabel="Seçimin altını çiz" title="Altı çizili" onClick={() => editor.chain().focus().toggleUnderline().run()} active={editor.isActive("underline")} /><Button label={<RemoveFormatting size={16} aria-hidden />} ariaLabel="Seçimin biçimini temizle" title="Biçimi temizle" onClick={() => clearFormatting(editor)} /></BubbleMenu> : null}
         <DocumentCanvas
           editor={editor}
           page={simplePage}
@@ -7629,6 +7634,7 @@ export default function EditorUnified({
           onCloseOutline={() => setShowOutline(false)}
           readOnly={editorReadOnly}
           statusActions={statusActions}
+          sidePanel={sidePanel}
           onEmptyClick={() => {
             if (editorReadOnly || !editor) return;
             // Belge tablo veya görselle bitiyorsa altına yazacak satır açılır.
