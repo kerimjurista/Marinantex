@@ -45,7 +45,7 @@ const COMMON = [
     ['yalancı(?! (?:tanı|şahi))(?:dır|lar|nın)?', 'gerçeğe aykırı beyanda bulunan'],
     ['yalan söyle\\p{L}*', 'gerçeğe aykırı beyanda bulunmak'],
     ['yalandan ibaret\\p{L}*|baştan sona yalan\\p{L}*|tamamen yalan\\p{L}*', 'gerçeği yansıtmamaktadır'],
-    ['saçma(?:dır|lık\\p{L}*)?|saçma sapan', 'dayanaksız'],
+    ['saçma sapan|saçma(?:dır|lık\\p{L}*)?', 'dayanaksız'],
     ['zırva\\p{L}*|safsata\\p{L}*|hezeyan\\p{L}*', 'dayanaksız iddia'],
     ['gülünç(?:tür)?|komik(?:tir)?', 'çok düşük veya inandırıcı olmayan'],
     ['utanmaz\\p{L}*|arsız\\p{L}*|yüzsüz\\p{L}*|pişkin\\p{L}*|küstah\\p{L}*|terbiyesiz\\p{L}*'],

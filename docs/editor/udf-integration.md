@@ -111,7 +111,7 @@ The existing toolbar and export/menu behavior remain in place. New actions are a
 
 ### Writing overview, consistency and synonyms
 
-- `lib/udf/writing/` holds rules only, no AI, and runs when "Yazı özeti" is open (`writing-card.tsx`; status bar "Özet", menu Araçlar). There is no score: the card shows measures and places to look at.
+- `lib/udf/writing/` holds rules only, no AI, and runs when "Yazı özeti" is open (`writing-card.tsx`; status bar "Özet", menu Araçlar). It sits beside the page (`SideCard docked`, in the same slot as the style panel; below the page on narrow screens), so it never covers the text. There is no score: the card shows measures and places to look at.
 - `sentences.ts` splits Turkish legal text ("Av. Ali", "3. Hukuk Dairesi", dates). Headings and "DAVACI : Ali" lines are left out of the sentence average.
 - `report.ts` lists harsh, unsure and colloquial words, long sentences (over 50 words for a court, 25 for a client), three or more sentences in a row with the same first word and, for a client, legal terms with a short explanation. Names of crimes ("dolandırıcılık", "yalan tanıklık") and text in quotation marks are not marked. Reading time assumes 200 words a minute, reading aloud 130.
 - The Ateşman readability level shows only for a client: court decisions always come out as "çok zor", so it says nothing about a petition.

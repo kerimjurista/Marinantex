@@ -345,7 +345,7 @@ export function DocumentCanvas({
 
   return (
     <>
-      <div className="relative flex min-h-0 flex-1">
+      <div className="relative flex min-h-0 flex-1 max-md:flex-col">
       {outline && editor ? <DocumentOutline editor={editor} close={onCloseOutline} /> : null}
       <div ref={scrollRef} data-document-scroll onScroll={trackPage} className="relative min-w-0 flex-1 overflow-auto [background:color-mix(in_srgb,var(--text)_5%,var(--bg))]">
         {/* Antet ve altbilginin yüksekliği burada ölçülür; sayfadaki yerleri buna göre ayrılır. */}

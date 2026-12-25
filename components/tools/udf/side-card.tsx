@@ -3,8 +3,11 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { X, type LucideIcon } from 'lucide-react';
 
-/** Sağ altta açılan, belgeyi kapatmayan kart. */
-export function SideCard({ title, icon: Icon, close, footer, children }: { title: string; icon: LucideIcon; close: () => void; footer?: ReactNode; children: ReactNode }) {
+const FLOATING = 'fixed bottom-10 right-4 z-[200] max-h-[min(36rem,calc(100dvh-8rem))] w-[min(29rem,calc(100vw-2rem))] rounded-xl border shadow-[0_12px_40px_rgba(15,23,42,0.28)]';
+const DOCKED = 'w-[22rem] shrink-0 border-l max-md:h-[45%] max-md:w-full max-md:border-l-0 max-md:border-t';
+
+/** Sağ altta açılan, belgeyi kapatmayan kart. `docked` ise sayfanın yanında, dar ekranda altında durur ve metni örtmez. */
+export function SideCard({ title, icon: Icon, close, footer, docked = false, children }: { title: string; icon: LucideIcon; close: () => void; footer?: ReactNode; docked?: boolean; children: ReactNode }) {
   const closeRef = useRef(close);
   closeRef.current = close;
   useEffect(() => {
@@ -18,7 +21,8 @@ export function SideCard({ title, icon: Icon, close, footer, children }: { title
     <div
       role="dialog"
       aria-label={title}
-      className="fixed bottom-10 right-4 z-[200] flex max-h-[min(36rem,calc(100dvh-8rem))] w-[min(29rem,calc(100vw-2rem))] flex-col rounded-xl border border-[var(--border)] bg-[var(--surface)] text-sm text-[var(--text)] shadow-[0_12px_40px_rgba(15,23,42,0.28)]"
+      data-docked={docked || undefined}
+      className={`flex flex-col border-[var(--border)] bg-[var(--surface)] text-sm text-[var(--text)] ${docked ? DOCKED : FLOATING}`}
     >
       <header className="flex items-center gap-2 border-b border-[var(--border)] px-4 py-2.5">
         <Icon className="h-4 w-4 shrink-0" aria-hidden />

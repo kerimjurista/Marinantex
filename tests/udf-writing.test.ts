@@ -44,6 +44,7 @@ describe('yazı özeti', () => {
 
   it.each([
     ['Davalının iddiası saçmadır.', 'harsh:saçmadır'],
+    ['Davalının iddiası saçma sapan.', 'harsh:saçma sapan'],
     ['Sanırım ödeme yapılmadı.', 'unsure:Sanırım'],
     ['Davalı bir sürü borç bıraktı.', 'chatty:bir sürü'],
     ['Talep haksızdır!', 'chatty:!'],

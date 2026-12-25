@@ -91,7 +91,10 @@ export function changeComment(editor: Editor, id: string, body?: string): void {
 
 export function showComment(editor: Editor, { from, to }: Pick<TextComment, "from" | "to">): void {
   const { state, view } = editor;
-  view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, from, to)).scrollIntoView());
+  view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, from, to)));
+  // Yazıya hiç tıklanmadıysa ProseMirror sayfayı kaydırmaz; yer doğrudan gösterilir.
+  const { node } = view.domAtPos(from, 1);
+  (node instanceof Element ? node : node.parentElement)?.scrollIntoView({ block: "center" });
 }
 
 /** Şablon ve hazır paragraf başka belgede kullanılır; yorumlar oraya geçmez, öneriler kabul edilmiş sayılır. */

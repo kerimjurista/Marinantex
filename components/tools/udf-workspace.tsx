@@ -277,7 +277,7 @@ ${Object.entries(HEADING_SIZE_PT).map(([level, size]) => `[data-simple-page] .Pr
 /* "Hata bildir" düğmesi durum çubuğunun boş bırakılan sağ ucunda durur. */
 body:has([data-document-status]) .issue-open { bottom: 3px; }
 /* Sağ alttaki kart açıkken asistan balonu düğmelerin üstüne binmesin. */
-body:has([role="dialog"].bottom-10.right-4) .lex-bubble { visibility: hidden; }`;
+body:has([role="dialog"]:is(.bottom-10.right-4, [data-docked])) .lex-bubble { visibility: hidden; }`;
 /** Sesle yazma yapay zekâya bağlanana kadar gizli. */
 const DICTATION_READY: boolean = false;
 /** Editörün gömüldüğü yerde tablo çizgisi ve liste numarası kendiliğinden görünmez. */
@@ -1085,6 +1085,8 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     setComments(null);
     setSuggestions(null);
     setGaps(null);
+    // İkisi de sayfanın yanındaki aynı yeri kullanır.
+    if (name === 'writing') styles.closePanel();
     setCheck((open) => ({ key: (open?.key ?? 0) + 1, name, all }));
   }
 
@@ -1308,6 +1310,10 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     const editor = editorRef.current;
     if (editor) announce(insertToc(editor) ? 'İçindekiler hazır. Başlıklar değişince kendiliğinden yenilenir' : 'Belgede başlık yok. Önce bölüm adlarına Başlık 1, 2 veya 3 stilini verin');
   }
+
+  useEffect(() => {
+    if (styles.panelOpen) setCheck((open) => (open?.name === 'writing' ? null : open));
+  }, [styles.panelOpen]);
 
   function toggleSpelling() {
     setIssue(null);
@@ -1969,12 +1975,18 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
               headerHidden,
               toggleHeader: () => setHeaderHidden(!headerHidden),
             }}
-            sidePanel={styles.panelOpen && readyEditor && !readyEditor.isDestroyed ? <StylesPanel editor={readyEditor} tools={styles} readOnly={signed || reading} onManage={() => setTool('styleManager')} /> : null}
+            sidePanel={
+              !readyEditor || readyEditor.isDestroyed ? null : check?.name === 'writing' ? (
+                <WritingCard key={check.key} editor={readyEditor} proofing={spelling && !proofing.failed && !reading && !signed} onFixes={() => openCheck('fixes', true)} close={closeCheck} onDone={announce} />
+              ) : styles.panelOpen ? (
+                <StylesPanel editor={readyEditor} tools={styles} readOnly={signed || reading} onManage={() => setTool('styleManager')} />
+              ) : null
+            }
             statusActions={
               readyEditor && !readyEditor.isDestroyed ? (
                 <>
                   {!signed && !reading && spelling && <IssueCount editor={readyEditor} onOpen={() => openCheck('fixes', true)} />}
-                  <button type="button" title="Yazı özeti: ölçüler, tutarlılık, gözden geçirilecek yerler" className="hidden !h-6 !min-h-0 items-center gap-1.5 whitespace-nowrap rounded-full !px-2 !py-0 hover:bg-[color-mix(in_srgb,var(--text)_9%,transparent)] md:flex" onMouseDown={(event) => event.preventDefault()} onClick={() => openCheck('writing')}>
+                  <button type="button" title="Yazı özeti: ölçüler, tutarlılık, gözden geçirilecek yerler" className="hidden !h-6 !min-h-0 items-center gap-1.5 whitespace-nowrap rounded-full !px-2 !py-0 hover:bg-[color-mix(in_srgb,var(--text)_9%,transparent)] md:flex" onMouseDown={(event) => event.preventDefault()} aria-pressed={check?.name === 'writing'} onClick={() => (check?.name === 'writing' ? closeCheck() : openCheck('writing'))}>
                     <Gauge className="h-3.5 w-3.5" aria-hidden />
                     Özet
                   </button>
@@ -2255,9 +2267,6 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
             announce(message);
           }}
         />
-      )}
-      {check?.name === 'writing' && editorRef.current && !home && (
-        <WritingCard key={check.key} editor={editorRef.current} proofing={spelling && !proofing.failed && !reading && !signed} onFixes={() => openCheck('fixes', true)} close={closeCheck} onDone={announce} />
       )}
       {check?.name === 'aiSigns' && editorRef.current && !home && <AiSignsCard key={check.key} editor={editorRef.current} close={closeCheck} />}
       {gaps && readyEditor && editorRef.current === readyEditor && !home && !reading && !signed && (

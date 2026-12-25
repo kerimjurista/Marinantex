@@ -121,7 +121,7 @@ export function WritingCard({ editor, proofing, onFixes, onDone, close }: {
   ];
 
   return (
-    <SideCard title="Yazı özeti" icon={Gauge} close={close}>
+    <SideCard title="Yazı özeti" icon={Gauge} docked close={close}>
       <div className="space-y-1.5">
         <p id="udf-reader" className="text-xs text-[var(--secondary)]">
           Bu yazıyı kim okuyacak?
@@ -144,7 +144,7 @@ export function WritingCard({ editor, proofing, onFixes, onDone, close }: {
         <p>Belge boş. Yazdıkça özeti burada görürsünüz.</p>
       ) : (
         <>
-          <dl className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-lg bg-[var(--muted)] p-3 sm:grid-cols-3">
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-lg bg-[var(--muted)] p-3">
             {figures.map(([label, value]) => (
               <div key={label}>
                 <dt className="text-xs text-[var(--secondary)]">{label}</dt>
