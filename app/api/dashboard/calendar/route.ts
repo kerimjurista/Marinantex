@@ -137,6 +137,7 @@ interface CalendarListItem {
   caseId: string;
   caseTitle: string;
   caseFileNo: string | null;
+  caseCode: string | null;
   priority: 'low' | 'normal' | 'high' | null;
   taskStatus: 'open' | 'in_progress' | 'done' | null;
   assigneeId: string | null;
@@ -420,6 +421,7 @@ function itemMatchesSearch(item: CalendarListItem, query: string | undefined): b
     includesQueryText(item.description, query) ||
     includesQueryText(item.caseTitle, query) ||
     includesQueryText(item.caseFileNo, query) ||
+    includesQueryText(item.caseCode, query) ||
     includesQueryText(item.assigneeName, query)
   );
 }
@@ -917,7 +919,7 @@ export async function GET(request: Request) {
   const selectCases = () =>
     admin
       .from('cases')
-      .select('id, title, file_no, status, lawyer_id')
+      .select('id, title, file_no, case_code, status, lawyer_id')
       .in('lawyer_id', lawyerIds)
       .or(NOT_IN_TRASH);
 
@@ -938,6 +940,7 @@ export async function GET(request: Request) {
     id: row.id,
     title: row.title,
     fileNo: row.file_no,
+    caseCode: row.case_code,
     status: row.status,
   }));
 
@@ -947,6 +950,7 @@ export async function GET(request: Request) {
       {
         title: item.title,
         fileNo: item.fileNo as string | null,
+        caseCode: item.caseCode as string | null,
       },
     ]),
   );
@@ -1103,6 +1107,7 @@ export async function GET(request: Request) {
       caseId: row.case_id,
       caseTitle: relatedCase.title,
       caseFileNo: relatedCase.fileNo,
+      caseCode: relatedCase.caseCode,
       priority: linkedTask?.priority ?? null,
       taskStatus: linkedTask?.status ?? null,
       assigneeId: linkedTask?.assigned_to ?? null,
@@ -1145,6 +1150,7 @@ export async function GET(request: Request) {
       caseId: task.case_id,
       caseTitle: relatedCase.title,
       caseFileNo: relatedCase.fileNo,
+      caseCode: relatedCase.caseCode,
       priority: task.priority,
       taskStatus: task.status,
       assigneeId: task.assigned_to,
@@ -1190,6 +1196,7 @@ export async function GET(request: Request) {
       caseId: row.case_id,
       caseTitle: relatedCase.title,
       caseFileNo: relatedCase.fileNo,
+      caseCode: relatedCase.caseCode,
       priority: null,
       taskStatus: null,
       assigneeId: null,

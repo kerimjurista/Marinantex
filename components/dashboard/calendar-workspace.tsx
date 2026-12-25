@@ -167,7 +167,7 @@ const CONFIDENTIALITY_OPTIONS: Array<{ value: Confidentiality; label: string }> 
 const PRIORITY_OPTIONS: Array<{ value: TaskPriority; label: string }> = [
   { value: 'low', label: 'Düşük' },
   { value: 'normal', label: 'Normal' },
-  { value: 'high', label: 'Yüksek' },
+  { value: 'high', label: 'Acil' },
 ];
 
 const TASK_STATUS_OPTIONS: Array<{ value: TaskStatus; label: string }> = [
@@ -325,7 +325,7 @@ function resolveImportanceTone(item: CalendarListItem): ImportanceTone {
 }
 
 function importanceBadgeLabel(tone: ImportanceTone) {
-  if (tone === 'high') return 'Önem: Kritik';
+  if (tone === 'high') return 'Önem: Acil';
   if (tone === 'normal') return 'Önem: Normal';
   if (tone === 'low') return 'Önem: Düşük';
   if (tone === 'holiday') return 'Resmi Tatil';
@@ -463,7 +463,7 @@ function confidentialityLabel(value: Confidentiality | null) {
 import {calendarFile} from '@/lib/hukuk-ai/local-tools';
 function CalendarTransfer({item}:{item:CalendarListItem}){
  if(item.source==='holiday')return null;
- return <a className="underline" download="Lexlieu.ics" href={'data:text/calendar;charset=utf-8,'+encodeURIComponent(calendarFile(item.when,item.id))}>Takvim dosyası (.ics)</a>
+ return <a className="underline" download="Lexlieu.ics" href={'data:text/calendar;charset=utf-8,'+encodeURIComponent(calendarFile(item.when,item.id,item.title,item.caseTitle))}>Takvim dosyası (.ics)</a>
 }
 function buildGoogleCalendarUrl(item: CalendarListItem) {
   const startDate = new Date(item.when);
@@ -605,7 +605,14 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
     return toDate;
   }, [dayAnchorKey, monthGridEndDate, toDate, viewMode, weekEndDate]);
 
+  const rangeProblem =
+    viewMode !== 'list' ? ''
+    : !fromDate || !toDate ? 'Başlangıç ve bitiş tarihlerini eksiksiz girin.'
+    : toDate < fromDate ? 'Bitiş tarihi başlangıç tarihinden önce olamaz.'
+    : '';
+
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery<CalendarResponse, Error>({
+    enabled: !rangeProblem,
     queryKey: [
       'dashboard',
       'calendar',
@@ -912,6 +919,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
   }
 
   function movePeriod(step: -1 | 1) {
+    if (rangeProblem) return;
     if (viewMode === 'list') {
       const from = parseDateOnly(fromDate);
       const to = parseDateOnly(toDate);
@@ -948,8 +956,8 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
       return formatMonthHeaderLabel(monthStartDate);
     }
 
-    return `${formatDateTR(fromDate)} - ${formatDateTR(toDate)}`;
-  }, [dayAnchorDate, fromDate, monthStartDate, toDate, viewMode, weekEndDate, weekStartDate]);
+    return rangeProblem ? 'Tarih aralığı eksik veya ters' : `${formatDateTR(fromDate)} - ${formatDateTR(toDate)}`;
+  }, [rangeProblem, dayAnchorDate, fromDate, monthStartDate, toDate, viewMode, weekEndDate, weekStartDate]);
 
   function startEditing(item: CalendarListItem) {
     setEditingItem(item);
@@ -1250,12 +1258,13 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
               <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-2">
                 <div>
                   <label htmlFor="takvim-from-date" className="mb-1 block text-xs text-slate-500">Başlangıç</label>
-                  <Input id="takvim-from-date" type="date" value={fromDate} onChange={(event) => setFromDate(event.target.value)} className="h-11" />
+                  <Input id="takvim-from-date" type="date" value={fromDate} onChange={(event) => setFromDate(event.target.value)} aria-invalid={Boolean(rangeProblem)} aria-describedby={rangeProblem ? 'takvim-range-problem' : undefined} className="h-11" />
                 </div>
                 <div>
                   <label htmlFor="takvim-to-date" className="mb-1 block text-xs text-slate-500">Bitiş</label>
-                  <Input id="takvim-to-date" type="date" value={toDate} onChange={(event) => setToDate(event.target.value)} className="h-11" />
+                  <Input id="takvim-to-date" type="date" value={toDate} onChange={(event) => setToDate(event.target.value)} aria-invalid={Boolean(rangeProblem)} aria-describedby={rangeProblem ? 'takvim-range-problem' : undefined} className="h-11" />
                 </div>
+                {rangeProblem ? <p id="takvim-range-problem" role="alert" className="field-error text-sm md:col-span-2">{rangeProblem}</p> : null}
               </div>
             ) : null}
 
@@ -2510,8 +2519,18 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                         }
                       >
                         <div className="mb-2 flex items-center justify-between">
-                          <p className={inCurrentMonth ? 'text-xs font-semibold text-slate-700' : 'text-xs font-semibold text-slate-400'}>
+                          <p
+                            aria-current={dayKey === todayDateOnly() ? 'date' : undefined}
+                            className={
+                              dayKey === todayDateOnly()
+                                ? 'rounded-full bg-[var(--primary)] px-2 py-0.5 text-xs font-semibold text-[var(--primary-foreground,#fff)]'
+                                : inCurrentMonth
+                                  ? 'text-xs font-semibold text-slate-700'
+                                  : 'text-xs font-semibold text-slate-400'
+                            }
+                          >
                             {day.toLocaleDateString('tr-TR', { day: '2-digit' })}
+                            {dayKey === todayDateOnly() && ' · Bugün'}
                           </p>
                           {dayItems.length > 0 ? <span className="text-[10px] text-slate-500">{dayItems.length} kayıt</span> : null}
                         </div>

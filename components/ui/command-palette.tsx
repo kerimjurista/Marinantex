@@ -134,12 +134,12 @@ export function CommandPalette() {
     guest && query.trim()
       ? guest
           .files()
-          .filter((f) => normalizeSearch(f.title + ' ' + f.clientName).includes(normalizeSearch(query.trim())))
+          .filter((f) => normalizeSearch([f.title, f.clientName, f.caseCode, f.fileNo].join(' ')).includes(normalizeSearch(query.trim())))
           .map((f) => ({
             id: f.id,
             href: '/dashboard/cases/' + f.id,
             label: f.title,
-            description: f.clientName || '',
+            description: [f.caseCode, f.clientName].filter(Boolean).join(' · '),
             icon: Search,
             keywords: [],
             group: 'Dosya sonuçları',

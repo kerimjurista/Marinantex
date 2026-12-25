@@ -17,6 +17,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { fetchDashboardCases, type DashboardCaseItem } from '@/lib/queries';
 import { formatDateTR } from '@/lib/date';
 import { attentionItems, fetchAgendaRecords, type AgendaRecord } from '@/lib/dashboard/attention';
+import { holidaysBetween } from '@/lib/deadlines/holidays';
 import { cn } from '@/lib/utils';
 
 const WEEKDAY_LABELS = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cts', 'Paz'] as const;
@@ -197,7 +198,10 @@ export function LiveDashboard() {
     queryFn: () => (guest?.list ?? fetchDashboardCases)({ quickView: 'active', page: 1, pageSize: 100 }),
   });
   const agendaRecords = localRecords?.events ?? liveAgenda;
-  const overviewData = useMemo(()=>({ deadlines: attentionItems(agendaRecords ?? []).upcoming.map(({id,title,when}) => ({id,title,date:when})) }),[agendaRecords]);
+  const overviewData = useMemo(() => {
+    const { upcoming, lateCount } = attentionItems(agendaRecords ?? []);
+    return { lateCount, deadlines: upcoming.map(({ id, title, when }) => ({ id, title, date: when })) };
+  }, [agendaRecords]);
   const summary = useMemo(() => {
     const deadlines = overviewData.deadlines;
 
@@ -227,6 +231,15 @@ export function LiveDashboard() {
       missingContextCount,
       nextDeadline,
       rows: [
+        ...(overviewData.lateCount > 0
+          ? [{
+              title: 'Geciken görevler',
+              detail: 'Son tarihi geçmiş, tamamlanmamış görevler.',
+              value: overviewData.lateCount,
+              href: '/dashboard/tasks',
+              tone: 'critical' as const,
+            }]
+          : []),
         {
           title: 'Yaklaşan duruşma ve görevler',
           detail: 'Bugün ve önümüzdeki üç gündeki kayıtlar.',
@@ -235,7 +248,7 @@ export function LiveDashboard() {
         },
         {
           title: '7 günlük takip',
-          detail: 'Önümüzdeki yedi gün içinde dolan süreler.',
+          detail: 'Önümüzdeki yedi gündeki duruşma, görev ve süreler.',
           value: upcomingDeadlineCount,
           tone: upcomingDeadlineCount > 0 ? ('warning' as const) : ('success' as const),
         },
@@ -264,23 +277,27 @@ export function LiveDashboard() {
     return format(new Date(monthAnchor.getFullYear(), monthAnchor.getMonth() + 1, 0), 'yyyy-MM-dd');
   }, [monthAnchor]);
 
+  // İşaretler görünen bütün günler için, toplamlar yalnız seçili ay için hesaplanır.
+  const gridFrom = dateKey(monthGridDays[0]);
+  const gridTo = dateKey(monthGridDays[monthGridDays.length - 1]);
+
   const { data: miniCalendarData, isLoading: isMiniCalendarLoading } = useQuery<MiniCalendarData, Error>({
-    queryKey: [scope, 'mini-calendar-markers', monthFrom, monthTo, ...(localRecords ? [localRecords.events] : [])],
+    queryKey: [scope, 'mini-calendar-markers', gridFrom, gridTo, ...(localRecords ? [localRecords.events] : [])],
     queryFn: async () => {
       let calendarPayload: CalendarApiResponse;
       let holidayPayload: HolidayApiResponse;
       if (localRecords) {
         calendarPayload = { items: localRecords.events.filter(({when}) => {
           const day = dateKeyFromIso(when);
-          return day && day >= monthFrom && day <= monthTo;
+          return day && day >= gridFrom && day <= gridTo;
         }) };
-        holidayPayload = {items: []};
+        holidayPayload = { items: holidaysBetween(gridFrom, gridTo) };
       } else {
         const [calendarResponse, holidayResponse] = await Promise.all([
-          fetch(`/api/dashboard/calendar?from=${encodeURIComponent(monthFrom)}&to=${encodeURIComponent(monthTo)}`, {
+          fetch(`/api/dashboard/calendar?from=${encodeURIComponent(gridFrom)}&to=${encodeURIComponent(gridTo)}`, {
             cache: 'no-store',
           }),
-          fetch(`/api/dashboard/calendar/holidays?from=${encodeURIComponent(monthFrom)}&to=${encodeURIComponent(monthTo)}`, {
+          fetch(`/api/dashboard/calendar/holidays?from=${encodeURIComponent(gridFrom)}&to=${encodeURIComponent(gridTo)}`, {
             cache: 'no-store',
           }),
         ]);
@@ -368,11 +385,14 @@ export function LiveDashboard() {
         other: 0,
       };
 
-      markersByDay.forEach((marker) => {
-        if (marker.hearing) dayCounts.hearing += 1;
-        if (marker.task) dayCounts.task += 1;
-        if (marker.holiday) dayCounts.holiday += 1;
-        if (marker.other) dayCounts.other += 1;
+      itemsByDay.forEach((items, day) => {
+        if (day < monthFrom || day > monthTo) return;
+        for (const item of items) {
+          if (item.source === 'holiday') dayCounts.holiday += 1;
+          else if (item.source === 'task_deadline') dayCounts.task += 1;
+          else if (item.eventKind === 'hearing') dayCounts.hearing += 1;
+          else dayCounts.other += 1;
+        }
       });
 
       return {
@@ -383,11 +403,12 @@ export function LiveDashboard() {
     },
   });
 
-  useEffect(() => {
-    if (selectedMiniDayKey < monthFrom || selectedMiniDayKey > monthTo) {
-      setSelectedMiniDayKey(monthFrom);
-    }
-  }, [monthFrom, monthTo, selectedMiniDayKey]);
+  function changeMonth(step: number) {
+    const next = new Date(monthAnchor.getFullYear(), monthAnchor.getMonth() + step, 1);
+    const today = istanbulKey();
+    setMonthAnchor(next);
+    setSelectedMiniDayKey(today.startsWith(format(next, 'yyyy-MM')) ? today : dateKey(next));
+  }
 
   const selectedMiniDayItems = useMemo(() => {
     const items = miniCalendarData?.itemsByDay.get(selectedMiniDayKey) ?? [];
@@ -499,9 +520,7 @@ export function LiveDashboard() {
               <div className="flex items-center gap-1">
                 <button
                   type="button"
-                  onClick={() =>
-                    setMonthAnchor((prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1))
-                  }
+                  onClick={() => changeMonth(-1)}
                   className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:border-slate-300"
                   aria-label="Önceki ay"
                 >
@@ -509,9 +528,7 @@ export function LiveDashboard() {
                 </button>
                 <button
                   type="button"
-                  onClick={() =>
-                    setMonthAnchor((prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1))
-                  }
+                  onClick={() => changeMonth(1)}
                   className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:border-slate-300"
                   aria-label="Sonraki ay"
                 >

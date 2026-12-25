@@ -1,5 +1,6 @@
 'use client';
 
+import { matchesKeyword } from '@/lib/news/topics';
 import { useGuest } from '@/components/guest/context';
 import { choice, optionalStorage } from '@/lib/browser-preferences';
 
@@ -483,14 +484,7 @@ export default function DashboardNewsPage() {
       }
 
       if (keywordFilter !== ALL_FILTER) {
-        const keyword = normalize(keywordFilter);
-        const keywordMatch =
-          normalize(item.title).includes(keyword) ||
-          normalize(item.summary).includes(keyword) ||
-          normalize(item.detailText).includes(keyword) ||
-          item.tags.some((tag) => normalize(tag).includes(keyword));
-
-        if (!keywordMatch) {
+        if (!matchesKeyword(item, keywordFilter)) {
           return false;
         }
       }
@@ -730,6 +724,8 @@ export default function DashboardNewsPage() {
     }
   }
 
+  const pickedTag = items.flatMap((item) => item.tags).find((tag) => normalize(tag) === normalize(search.trim()));
+
   function muteTagForThirtyDays(tag: string) {
     const normalizedTag = tag.trim();
     if (!normalizedTag) {
@@ -746,7 +742,6 @@ export default function DashboardNewsPage() {
   return (
     <section
       className="space-y-4 text-[15px]"
-      style={{ fontFamily: '"Noto Sans", "Inter", "Segoe UI", "Helvetica Neue", Arial, sans-serif' }}
     >
       <Card className="overflow-hidden border-[var(--border)] bg-[linear-gradient(180deg,color-mix(in_srgb,var(--surface),white_20%)_0%,var(--surface)_100%)] shadow-sm">
         <CardContent className="p-5 sm:p-6">
@@ -792,6 +787,11 @@ export default function DashboardNewsPage() {
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Ara: kanun, tebliğ, KVKK, Yargıtay..."
           />
+          {pickedTag ? (
+            <Button type="button" size="sm" variant="outline" onClick={() => { muteTagForThirtyDays(pickedTag); setSearch(''); }}>
+              #{pickedTag} haberlerini 30 gün gizle
+            </Button>
+          ) : null}
 
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             <select aria-label="Çalışma alanı"
@@ -846,7 +846,7 @@ export default function DashboardNewsPage() {
                       : 'border-[var(--border)] text-[var(--secondary)] hover:text-[var(--text)]'
                   }`}
                 >
-                  {chip.label}
+                  {chip.label} ({chip.id === ALL_FILTER ? items.length : items.filter((item) => item.category === chip.id).length})
                 </button>
               );
             })}
@@ -1021,10 +1021,10 @@ export default function DashboardNewsPage() {
                           <button
                             key={`${item.id}-${tag}`}
                             type="button"
-                            onClick={() => muteTagForThirtyDays(tag)}
+                            onClick={() => { setSearch(tag); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
                             className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-xs text-[var(--secondary)] hover:text-[var(--text)]"
-                            title="Bu etiketi 30 gün sessize al"
-                            aria-label={`${tag} etiketini 30 gün sessize al`}
+                            title="Bu etiketteki haberleri göster"
+                            aria-label={`${tag} etiketindeki haberleri göster`}
                           >
                             #{tag}
                           </button>

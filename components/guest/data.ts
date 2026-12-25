@@ -1,6 +1,8 @@
 import type { SavedSummary } from '@/lib/dashboard/case-summary';
 import type { DocumentFacts } from '@/lib/dashboard/document-facts';
 import { todayKey, istanbulDate } from '@/lib/date';
+import { searchText } from '@/lib/dashboard/search-text';
+import { holidaysBetween } from '@/lib/deadlines/holidays';
 import { addBusinessDays, format } from 'date-fns';
 import type { DashboardCaseItem, DashboardCasesQueryParams, DashboardCasesResult } from '@/lib/queries';
 
@@ -63,7 +65,6 @@ const PAPERS: Array<Array<[string, number, string]>> = [
     ['Dava dilekçesi', 52, 'Ödenmediği ileri sürülen işçilik alacakları istendi.'],
   ],
 ];
-const lower = (s: string) => s.normalize('NFC').toLocaleLowerCase('tr');
 const staff = { id: 'staff', fullName: 'Deniz Örnek', role: 'lawyer', isCurrentUser: true };
 const team = [staff, { id: 'staff-2', fullName: 'Selin Örnek', role: 'assistant', isCurrentUser: false }];
 const date = () => new Date().toISOString();
@@ -160,13 +161,15 @@ export function sample(): Sample {
   return data;
 }
 
+const codeOf = (f: FileRow) => f.caseCode || (/^D-\d+$/.test(f.id) ? f.id : 'D-' + f.id.slice(-6).toUpperCase());
+
 export function guestSource(data: Sample, save: () => void | boolean) {
   const files = () =>
     data.cases.map((f) => {
       const clients = data.clients
         .filter((c) => f.clientIds.includes(c.id))
         .map((c) => ({ ...c, publicRefCode: c.id, relationRefCode: c.id }));
-      const caseCode = f.caseCode || (/^D-\d+$/.test(f.id) ? f.id : 'D-' + f.id.slice(-6).toUpperCase());
+      const caseCode = codeOf(f);
       return { ...f, caseCode, fileNo: f.fileNo === 'Örnek' ? '' : f.fileNo, clients, clientName: clients.map((c) => c.fullName).join(', ') || f.clientName };
     });
   async function list(params: DashboardCasesQueryParams = {}): Promise<DashboardCasesResult> {
@@ -185,7 +188,7 @@ export function guestSource(data: Sample, save: () => void | boolean) {
               : quickView === 'high_risk'
                 ? ['in_progress', 'open'].includes(f.status) && Date.now() - Date.parse(f.updatedAt) > 864000000
                 : f.status === quickView)) &&
-        lower([f.title, f.caseCode, f.fileNo, f.clientName, f.id].join(' ')).includes(lower(params.query?.trim() ?? '')),
+        searchText([f.title, f.caseCode, f.fileNo, f.clientName, f.id].join(' ')).includes(searchText(params.query?.trim() ?? '')),
     );
     rows.sort((a, b) =>
       sortBy === 'title_asc'
@@ -216,6 +219,7 @@ export function guestSource(data: Sample, save: () => void | boolean) {
         sourceId: e.id,
         caseTitle: f?.title ?? '',
         caseFileNo: f?.fileNo,
+        caseCode: f && codeOf(f),
         when: istanbulDate(e.when).toISOString(),
         dueAt: e.undated?null:istanbulDate(e.when).toISOString(),
         taskStatus: e.status,
@@ -229,10 +233,11 @@ export function guestSource(data: Sample, save: () => void | boolean) {
         createdAt: date(),
         updatedAt: date(),
         temporalStatus: day === today ? 'today' : day < today ? 'overdue' : 'upcoming',
-        deadlineType: e.deadlineType || 'due_date',
-        taskType: e.taskType || 'follow_up',
-        riskLevel: e.riskLevel || 'medium',
-        confidentiality: e.confidentiality || 'team',
+        // Görev alanları duruşma ve toplantıda boş kalır; yoksa "Takip" süzgeci duruşmaları da getirir.
+        deadlineType: e.deadlineType || (e.source === 'task_deadline' ? 'due_date' : null),
+        taskType: e.taskType || (e.source === 'task_deadline' ? 'follow_up' : null),
+        riskLevel: e.riskLevel || (e.source === 'task_deadline' ? 'medium' : null),
+        confidentiality: e.confidentiality || (e.source === 'task_deadline' ? 'team' : null),
       };
     });
   // This adapter deliberately has no network fallback, including for unknown mutations.
@@ -251,7 +256,7 @@ export function guestSource(data: Sample, save: () => void | boolean) {
     if (method === 'GET') {
       if (route === '/api/office/team/members') return json({ members: team });
       if (route === '/cases/create') return json({ clients: data.clients, lawyers: [staff] });
-      if (route === '/calendar/holidays') return fetch('/api/dashboard/calendar/holidays'+url.search);
+      if (route === '/calendar/holidays') return json({ items: holidaysBetween(q.get('from') || '', q.get('to') || '9999') });
       if (route === '/clients/drafts') return json({ items: [], drafts: [] });
       if (route === '/clients') {
         const clients = data.clients.map((c) => {
@@ -269,11 +274,11 @@ export function guestSource(data: Sample, save: () => void | boolean) {
         return json({
           clients,
           invites: [],
-          directory: clients.filter((c) => lower(c.fullName).includes(lower(q.get('query') || ''))),
+          directory: clients.filter((c) => searchText(c.fullName).includes(searchText(q.get('query') || ''))),
         });
       }
       if (route.startsWith('/clients/') && route.endsWith('/cases'))
-        return json({ items: files().filter((f) => f.clientIds.includes(route.split('/')[2])) });
+        return json({ items: files().filter((f) => f.clientIds.includes(route.split('/')[2])).map((f) => ({ ...f, publicRefCode: f.caseCode })) });
       if (route === '/cases/notes') return json({ notes: data.notes.filter((n) => matches('caseId', n.caseId)).map(n=>({...n,created_at:n.createdAt})) });
       if (route === '/cases/documents')
         return json({
@@ -301,7 +306,7 @@ export function guestSource(data: Sample, save: () => void | boolean) {
             matches('eventType', e.eventKind) &&
             matches('status', e.workflowStatus) &&
             matches('assigneeId', e.assigneeId) &&
-            lower([e.title, e.caseTitle, e.assigneeName].join(' ')).includes(lower(q.get('q')?.trim() || '')),
+            searchText([e.title, e.caseTitle, e.caseFileNo, e.caseCode, e.assigneeName].join(' ')).includes(searchText(q.get('q')?.trim() || '')),
         );
         const count = (s: string) => items.filter((e) => e.temporalStatus === s).length;
         return json({
@@ -320,7 +325,8 @@ export function guestSource(data: Sample, save: () => void | boolean) {
       }
     }
     if (route === '/clients' && method === 'POST') {
-      data.clients.unshift({ id: uid(), fullName: body.fullName, fileNo: body.fileNo || '', updatedAt: date() });
+      const code = 1 + Math.max(100, ...data.clients.map((c) => Number(/^M-(\d+)$/.exec(c.id)?.[1]) || 0));
+      data.clients.unshift({ id: 'M-' + code, fullName: body.fullName, fileNo: body.fileNo || '', updatedAt: date() });
       return changed();
     }
     if (route === '/cases/create' && method === 'POST') {

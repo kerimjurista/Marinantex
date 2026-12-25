@@ -1,21 +1,63 @@
 'use client';
 
-import { useState } from 'react';
+import { useDeferredValue, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useGuest } from '@/components/guest/context';
 import { LawSource, useArticle } from '@/components/hukuk-ai/law-panel';
 import { googleSearchUrl, legalSources, type LegalSource } from '@/lib/legal-sources';
 import { articleTitle, cites, lawUrl } from '@/lib/mevzuat/cite';
 import { topicList } from '@/lib/mevzuat/topics';
+import { LAWS, citeArticle, loadLaw, searchArticles, type Law, type LawArticle } from '@/lib/udf/laws';
 
 const portals = Object.values(legalSources);
 const excerpts = topicList.flatMap(({topic,articles})=>articles.map(key=>{const [no,article]=key.split(':');return {key,no,article,topic,title:articleTitle(no,article),url:lawUrl(no)}}));
-const examples = excerpts.filter(item=>['6098:344','6100:317','5326:27'].includes(item.key));
+const examples = ['6098:344','6100:317','5326:27'].flatMap(key=>excerpts.find(item=>item.key===key)??[]);
 /** Arama sayfasındaki madde satırı; metnin başı sunucudaki tek kaynaktan okunur. */
 function LawExcerpt({ item }: { item: (typeof excerpts)[number] }) {
   const { data } = useArticle(item.no, item.article);
   const text = data?.text.replace(/\s+/g, ' ') ?? '';
   return <a target="_blank" rel="noopener noreferrer" href={item.url}>{item.title} · {text ? text.slice(0, 200) + (text.length > 200 ? ' …' : '') : item.topic} ↗</a>;
+}
+const SHOWN = 20;
+type Books = { law: Law; articles: LawArticle[] }[];
+/** Bütün kanunların tam metninde arama; metinler (yaklaşık 3 MB) ancak düğmeye basılınca indirilir. */
+function AllLaws({ term }: { term: string }) {
+  const [books, setBooks] = useState<Books>([]);
+  const [state, setState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  const query = useDeferredValue(term);
+  const hits = useMemo(() => (books.length ? searchArticles(books, query) : []), [books, query]);
+  async function open() {
+    setState('loading');
+    try {
+      setBooks(await Promise.all(LAWS.map(async (law) => ({ law, articles: await loadLaw(law.no) }))));
+      setState('ready');
+    } catch {
+      setState('error');
+    }
+  }
+  if (state !== 'ready')
+    return (
+      <div className="py-3">
+        <button type="button" className="folio-secondary" disabled={state === 'loading'} onClick={open}>
+          {state === 'loading' ? 'Kanunlar açılıyor…' : `${LAWS.length} kanunun bütün maddelerinde ara`}
+        </button>
+        {state === 'error' && <p role="alert">Kanun metinleri açılamadı. Bağlantınızı kontrol edip yeniden deneyin.</p>}
+      </div>
+    );
+  return (
+    <>
+      <h2 className="folio-sub mt-6 font-semibold" role="status">{LAWS.length} kanunun tam metninde · {hits.length} madde</h2>
+      {!hits.length && <p>Bu sözcüklerin hepsinin geçtiği madde bulunamadı.</p>}
+      {hits.slice(0, SHOWN).map(({ law, article }) => (
+        <details key={law.no + article.label} className="border-b py-3">
+          <summary className="cursor-pointer">{citeArticle(law, article)}{article.title && ' · ' + article.title.split(' / ').at(-1)}</summary>
+          <p className="whitespace-pre-line py-2">{article.text || article.gone}</p>
+          <a target="_blank" rel="noopener noreferrer" href={law.url}>{law.name} ↗</a>
+        </details>
+      ))}
+      {hits.length > SHOWN && <p>İlk {SHOWN} madde gösteriliyor. Daraltmak için bir sözcük daha ekleyin.</p>}
+    </>
+  );
 }
 /** Kaynak / İçtihat Arama: yerel madde metinleri ve resmî kurum aramaları. Büro, üye ve misafir aynı sayfayı kullanır. */
 export function LegalSearch() {
@@ -46,6 +88,7 @@ export function LegalSearch() {
         <h2 className="folio-sub font-semibold">Yerel mevzuat kesitleri · {matches.length} sonuç</h2>
         {!matches.length && <p>Yerel kesitlerde eşleşme bulunamadı. Kurum aramasını deneyin.</p>}
         <LawSource.Provider value={visitor?'/api/visitor/noblerai':'/api/hukuk-ai/workspace'}>{matches.map(item=><LawExcerpt key={item.key} item={item}/>)}</LawSource.Provider>
+        <AllLaws term={term}/>
         <h2 className="folio-sub mt-6 font-semibold">Kurum sitelerinde ara</h2>
         {portals.map(site=><a key={site.url} target="_blank" rel="noopener noreferrer" href={link(site)}>{site.name} · “{term}” ↗</a>)}
       </>}

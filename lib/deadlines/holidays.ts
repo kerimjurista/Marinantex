@@ -40,3 +40,14 @@ export const holidayOn = (day: string): Holiday | undefined => feasts[day] ?? fi
 /** Yılın bütün tatilleri; 19 Mayıs 2027 gibi iki tatilin çakıştığı günde ikisi de döner. */
 export const holidaysOf = (year: number): ({ date: string } & Holiday)[] =>
   [...Object.entries(fixed).map(([day, item]) => ({ date: year + '-' + day, ...item })), ...Object.entries(feasts).filter(([day]) => day.startsWith(year + '-')).map(([date, item]) => ({ date, ...item }))].sort((a, b) => a.date.localeCompare(b.date));
+
+/** Misafir takvimi: sunucuya gitmeden, üye takvimindeki kayıtlarla aynı biçimde. */
+export const holidaysBetween = (from: string, to: string) =>
+  holidayYears.flatMap((year) => [
+    ...holidaysOf(year).map(({ date, name, half }) => ({ id: `holiday-${date}-${name}`, date, name: name + (half ? ' · yarım gün' : '') })),
+    // Adli tatil (HMK m.102): 20 Temmuz - 31 Ağustos. Yalnız bilgi amaçlı işaret.
+    ...Array.from({ length: 43 }, (_, day) => {
+      const date = new Date(Date.UTC(year, 6, 20 + day)).toISOString().slice(0, 10);
+      return { id: 'adli-' + date, date, name: 'Adli tatil' };
+    }),
+  ]).filter(({ date }) => date >= from && date <= to).sort((a, b) => a.date.localeCompare(b.date));

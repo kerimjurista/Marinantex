@@ -192,8 +192,7 @@
 }
 .hai-start h2 {
   font:
-    500 clamp(26px, 3.6cqw, 38px)/1.2 Georgia,
-    serif;
+    500 clamp(26px, 3.6cqw, 38px)/1.2 var(--font-serif), serif;
   letter-spacing: -0.03em;
   text-align: center;
 }
