@@ -109,6 +109,15 @@ The existing toolbar and export/menu behavior remain in place. New actions are a
 - `lib/udf/ai-signs.ts` looks for signs listed in Wikipedia's "Signs of AI writing", adapted to Turkish. It runs only when the user starts it on selected text, and calls no AI. The level comes from the densest part of about 150 words. It never gives a percentage or a verdict: plain, formal AI text leaves no signs. When adding a phrase, check that laws and court decisions still give `none`.
 - Favourite laws and articles are `lawFavorites` in the personalization settings (`6098` or `6098:Madde 344`), so no table was added. They show only in the editor's law window (toolbar "Kanun"), on top of the list, not on the entry screen.
 
+### Writing overview, consistency and synonyms
+
+- `lib/udf/writing/` holds rules only, no AI, and runs when "Yazı özeti" is open (`writing-card.tsx`; status bar "Özet", menu Araçlar). There is no score: the card shows measures and places to look at.
+- `sentences.ts` splits Turkish legal text ("Av. Ali", "3. Hukuk Dairesi", dates). Headings and "DAVACI : Ali" lines are left out of the sentence average.
+- `report.ts` lists harsh, unsure and colloquial words, long sentences (over 50 words for a court, 25 for a client), three or more sentences in a row with the same first word and, for a client, legal terms with a short explanation. Names of crimes ("dolandırıcılık", "yalan tanıklık") and text in quotation marks are not marked. Reading time assumes 200 words a minute, reading aloud 130.
+- The Ateşman readability level shows only for a client: court decisions always come out as "çok zor", so it says nothing about a petition.
+- `consistency.ts` finds one thing written in two ways: names ("Yılmaz", "Yilmaz"), dates, thousands separators, "m." and "md.", and circumflexes. "Hepsini böyle yaz" changes all in one transaction.
+- `synonyms.ts` is a short hand-written list for the right-click menu. Words that differ in law ("fesih", "dönme") are left out on purpose; the open Turkish thesaurus (mythes-tr) was too noisy. Suffixes are rebuilt ("taleplerimizin" to "istemlerimizin"), and a test checks every form against the dictionary.
+
 ### Word-like tools
 
 - `apps/web/lib/editor/word-tools.ts`: paragraph format, format painter, clear formatting, ready-made text types, outline and counts. `text-case.ts` changes case with Turkish rules and never changes the text length, because marks are placed by position.

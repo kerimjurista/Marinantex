@@ -114,7 +114,7 @@ const RULES: Rule[] = [
 ];
 
 /** Tırnak içi başkasının sözüdür, üslubu değiştirilmez. */
-const hideQuotes = (text: string) => text.replace(/“[^”]*”|"[^"\n]*"|«[^»]*»/g, (part) => '\uE000'.repeat(part.length));
+export const hideQuotes = (text: string) => text.replace(/“[^”]*”|"[^"\n]*"|«[^»]*»/g, (part) => '\uE000'.repeat(part.length));
 
 /** Yazılışı doğru olsa da yerine daha iyisi konabilecek sözler. Yapay zekâ kullanmaz, kurallar yukarıdadır. */
 export function checkStyle(source: string): Issue[] {

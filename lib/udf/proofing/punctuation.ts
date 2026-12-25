@@ -6,7 +6,7 @@ const MASK = '\uE000';
 export const maskProtected = (text: string) => text.replace(PROTECTED, (part) => MASK.repeat(part.length));
 
 /** Noktayla biten kısaltmalar; ardından gelen küçük harf yeni cümle değildir. */
-const ABBREVIATIONS = new Set(
+export const ABBREVIATIONS = new Set(
   'adl age agm alb alm apt art ar arş asb asist astsb av bl bk bkz bul blv böl bşk cad cilt çev dn doç dr ecz ed edt end erm esk faks fak fas fık fr gen gn gön hz ing inş is ist jur kim kom krş kür lat ltd mad mah md mim müd müh nşr op opr ord ör örn ört paz prof ref sad san sf sok son ss stj sy tel ter tic tls ty uzm üni var vb vd vs vol yay yard yard yön yrd yrg yarg yy yk yz zf şb şti'.split(' '),
 );
 /** Yan yana iki kez yazılması anlam taşımayan sözler. "Ayrı ayrı", "tek tek" gibi ikilemeler doğrudur. */

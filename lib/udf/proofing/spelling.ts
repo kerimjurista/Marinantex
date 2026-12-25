@@ -4,7 +4,7 @@ import type { Issue, Speller } from './types';
 /** Sözlükte bulunmayan, dilekçelerde yerleşik sözler; ekleri yanlarındaki örnek sözcük gibi alırlar. */
 export const LEGAL_WORDS: Array<[word: string, example: string]> = [
   ...['feragatname', 'azilname', 'tahliyename', 'davaname', 'tebliğname', 'sulhname'].map((word): [string, string] => [word, 'beyanname']),
-  ['mirasbırakan', 'alacaklı'],
+  ['mirasbırakan', 'başkan'],
   ['elatma', 'atama'],
   ['düplik', 'delik'],
   ['iyiniyet', 'niyet'],

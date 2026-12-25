@@ -1,8 +1,10 @@
 import type { BrowserStore } from '../browser-documents';
+import type { Reader } from '../writing/report';
 import type { IssueKind } from './types';
 
 const ON_KEY = 'lexlieu:udf-yazim-denetimi';
 const STYLE_KEY = 'lexlieu:udf-uslup-onerileri';
+const READER_KEY = 'lexlieu:udf-okuyan';
 const wordsKey = (owner: string) => `lexlieu:udf-sozluk:${owner}`;
 const WORD_LIMIT = 2000;
 const fold = (text: string) => text.toLocaleLowerCase('tr-TR').replace(/’/g, "'").trim();
@@ -34,6 +36,23 @@ export function readStyleOn(store: BrowserStore): boolean {
 export function saveStyleOn(store: BrowserStore, on: boolean): void {
   try {
     store.setItem(STYLE_KEY, on ? 'acik' : 'kapali');
+  } catch {
+    // Tercih yalnız bu açılışta geçerli olur.
+  }
+}
+
+/** "Yazı özeti"nde metnin kime yazıldığı. */
+export function readReader(store: BrowserStore): Reader {
+  try {
+    return store.getItem(READER_KEY) === 'client' ? 'client' : 'court';
+  } catch {
+    return 'court';
+  }
+}
+
+export function saveReader(store: BrowserStore, reader: Reader): void {
+  try {
+    store.setItem(READER_KEY, reader);
   } catch {
     // Tercih yalnız bu açılışta geçerli olur.
   }
