@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { BulkRows } from './bulk-upload-dialog';
+import { BulkRows, type CaseStore } from './bulk-upload-dialog';
 import { DialogError, DialogFrame } from './dialog-frame';
 import { useCaseRows } from './use-case-rows';
 
@@ -18,11 +18,12 @@ async function toFile({ name, base64 }: { name: string; base64: string }): Promi
 }
 
 /** Eklentinin UYAP sekmesinden gönderdiği evrakı açık davaya ekler. Kod: extensions/uyap. */
-export function UyapExtensionDialog({ caseId, caseTitle, close, onUploaded }: {
+export function UyapExtensionDialog({ caseId, caseTitle, close, onUploaded, store }: {
   caseId: string;
   caseTitle: string;
   close: () => void;
   onUploaded: () => void;
+  store?: CaseStore;
 }) {
   const [accepted, setAccepted] = useState(false);
   const [status, setStatus] = useState<'idle' | 'connecting' | 'connected' | 'missing'>('idle');
@@ -30,7 +31,7 @@ export function UyapExtensionDialog({ caseId, caseTitle, close, onUploaded }: {
   // Başka bir davanın penceresine ait geç kalmış yanıt veya belge bu davaya karışmasın.
   const [connection] = useState(() => crypto.randomUUID());
   const closed = useRef(false);
-  const { dialog, rows, busy, failed, prepare, addFiles, retry } = useCaseRows(caseId, onUploaded);
+  const { dialog, rows, busy, failed, prepare, addFiles, retry } = useCaseRows(caseId, onUploaded, store);
 
   useEffect(() => {
     async function receive(event: MessageEvent<ExtensionMessage>) {

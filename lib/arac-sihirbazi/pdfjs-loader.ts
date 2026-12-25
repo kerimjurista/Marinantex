@@ -47,7 +47,8 @@ export function loadPdfJs(): Promise<PdfJs> {
  * worker bağlantısını da kapatır; aynı anda açık olan öteki belge yanıtsız kalır.
  */
 export function sharedPdfWorker(pdfjs: PdfJs): PDFWorker | undefined {
-  if (!shared && worker) shared = pdfjs.PDFWorker.create({ port: worker });
+  // Noblerai'nin PDF okuyucusu belgesini kapatırken bu bağlantıyı da kapatabilir.
+  if ((!shared || shared.destroyed) && worker) shared = pdfjs.PDFWorker.create({ port: worker });
   return shared ?? undefined;
 }
 

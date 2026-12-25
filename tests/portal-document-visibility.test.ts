@@ -210,9 +210,9 @@ describe('büronun seçimi', () => {
     const before = tables.case_documents![2]!.metadata as Row;
     expect((await patch({ documentDate: '2024-03-12' })).status).toBe(200);
     expect(tables.case_documents![2]!.metadata).toEqual({ ...before, documentDate: '2024-03-12' });
-    for (const change of [{ documentDate: '2024-02-31' }, { documentDate: '12.03.2024' }, {}]) expect((await patch(change)).status).toBe(400);
-    expect((await patch({ documentDate: null })).status).toBe(200);
-    expect(tables.case_documents![2]!.metadata).toEqual({ ...before, documentDate: null });
+    for (const change of [{ documentDate: '2024-02-31' }, { documentDate: '12.03.2024' }, { kind: 'Uydurma' }, { found: { date: 'x', kind: null } }, {}]) expect((await patch(change)).status).toBe(400);
+    expect((await patch({ documentDate: null, kind: 'Karar' })).status).toBe(200);
+    expect(tables.case_documents![2]!.metadata).toEqual({ ...before, documentDate: null, kind: 'Karar' });
   });
 });
 

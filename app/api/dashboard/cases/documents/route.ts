@@ -9,7 +9,7 @@ import { createAdminClient } from '@/utils/supabase/admin';
 import { canAccessCase } from '@/lib/dashboard/access';
 import { logDashboardAudit } from '@/lib/dashboard/audit';
 import { isVisibleToClient } from '@/lib/portal/document-visibility';
-import { validDay } from '@/lib/dashboard/case-document-list';
+import { DOCUMENT_KINDS, validDay } from '@/lib/dashboard/case-document-list';
 import { BAD_UDF, isUdf, matchesType, UDF_TYPE } from '@/lib/dashboard/document-check.server';
 
 const listQuerySchema = z.object({
@@ -21,13 +21,19 @@ const deleteSchema = z.object({
   documentId: z.string().uuid(),
 });
 
+const daySchema = z.string().refine((value) => validDay(value) !== null).nullable();
+const kindSchema = z.enum(DOCUMENT_KINDS).nullable();
+/** Belgenin içinden, kullanıcının cihazında okunan tarih ve tür. */
+const foundSchema = z.object({ date: daySchema, kind: kindSchema });
 const changeSchema = deleteSchema
   .extend({
     clientVisible: z.boolean().optional(),
     // Belgenin üzerindeki tarih; null girilen tarihi kaldırır.
-    documentDate: z.string().refine((value) => validDay(value) !== null).nullable().optional(),
+    documentDate: daySchema.optional(),
+    kind: kindSchema.optional(),
+    found: foundSchema.optional(),
   })
-  .refine((value) => value.clientVisible !== undefined || value.documentDate !== undefined);
+  .refine((value) => [value.clientVisible, value.documentDate, value.kind, value.found].some((field) => field !== undefined));
 
 export async function GET(request: Request) {
   const access = await requireInternalOfficeUser();
@@ -77,7 +83,9 @@ export async function GET(request: Request) {
       uploadedBy: item.uploaded_by,
       createdAt: item.created_at,
       clientVisible: isVisibleToClient(item.metadata),
-      documentDate: (item.metadata as { documentDate?: string | null } | null)?.documentDate ?? null,
+      documentDate: item.metadata?.documentDate ?? null,
+      kind: item.metadata?.kind ?? null,
+      found: item.metadata?.found ?? null,
     })),
   });
 }
@@ -90,6 +98,7 @@ const uploadSchema = z.discriminatedUnion('action', [
     mimeType: z.string().max(150),
     size: z.number().int().positive().max(MAX_FILE),
     clientVisible: z.boolean().optional(),
+    found: foundSchema.optional(),
   }),
   z.object({ action: z.literal('finish'), caseId: z.string().uuid(), documentId: z.string().uuid() }),
 ]);
@@ -196,7 +205,7 @@ export async function POST(request: Request) {
       if (!(entry instanceof File)) return fail('Yüklenecek dosya bulunamadı.');
       file = entry;
       body = { action: 'prepare', caseId: form.get('caseId'), fileName: file.name, mimeType: file.type, size: file.size,
-        clientVisible: form.get('clientVisible') === 'true' };
+        clientVisible: form.get('clientVisible') === 'true', found: JSON.parse(String(form.get('found') ?? 'null')) ?? undefined };
     } else {
       body = await request.json();
     }
@@ -223,6 +232,7 @@ export async function POST(request: Request) {
   if (input.action === 'prepare') {
     // Müvekkil portalı yalnızca açıkça izin verilen yeni belgeleri gösterir.
     const clientVisible = input.clientVisible === true;
+    const found = input.found && { found: input.found };
     const fileName = input.fileName.normalize('NFC').replace(/[\u0000-\u001f/\\]/g, ' ').trim();
     if (input.size > NEW_FILE_LIMIT) return fail('Belge en fazla 10 MB olabilir.', 413);
     if (/\.pdf$/i.test(fileName) && input.size > MAX_PDF) return fail('PDF en fazla 5 MB olabilir.', 413);
@@ -239,7 +249,7 @@ export async function POST(request: Request) {
       const saved = await admin.from('case_documents').insert({
         case_id: caseId, file_name: fileName, mime_type: mimeType, file_size: file.size,
         content_base64: Buffer.from(await file.arrayBuffer()).toString('base64'),
-        uploaded_by: access.userId, metadata: { extension, clientVisible },
+        uploaded_by: access.userId, metadata: { extension, clientVisible, ...found },
       }).select('id, public_ref_code, file_name, mime_type, file_size, uploaded_by, created_at').single();
       if (saved.error || !saved.data) return fail('Belge kaydı tamamlanamadı.', 500);
       return announce(admin, caseId, access.userId, saved.data);
@@ -253,7 +263,7 @@ export async function POST(request: Request) {
     const reservation = await admin.from('case_documents').insert({
       id, case_id: caseId, file_name: fileName, mime_type: mimeType, file_size: input.size,
       storage_path: path, uploaded_by: access.userId, deleted_at: new Date().toISOString(),
-      metadata: { pending: true, office: access.bureauId, extension, clientVisible },
+      metadata: { pending: true, office: access.bureauId, extension, clientVisible, ...found },
     });
     if (reservation.error) return fail('Belge için yer ayrılamadı.', 503);
 
@@ -336,7 +346,7 @@ export async function POST(request: Request) {
   return announce(admin, caseId, access.userId, insertResult.data);
 }
 
-/** Belgeyi müvekkil portalında açar veya gizler, belge tarihini kaydeder. */
+/** Belgeyi müvekkil portalında açar veya gizler, tarihini ve türünü kaydeder. */
 export async function PATCH(request: Request) {
   const access = await requireInternalOfficeUser();
   if (!access.ok) {
@@ -349,7 +359,7 @@ export async function PATCH(request: Request) {
   }
 
   const { caseId, documentId, ...change } = parsed.data;
-  const { clientVisible, documentDate } = change;
+  const { clientVisible, documentDate, kind } = change;
   const admin = createAdminClient();
 
   const allowed = await canAccessCase(admin, { caseId, userId: access.userId, role: access.role });
@@ -387,13 +397,13 @@ export async function PATCH(request: Request) {
     actorUserId: access.userId,
     action:
       clientVisible === undefined
-        ? 'case_document_date_changed'
+        ? 'case_document_details_changed'
         : clientVisible
           ? 'case_document_shown_to_client'
           : 'case_document_hidden_from_client',
     entityType: 'case_document',
     entityId: documentId,
-    metadata: { caseId, ...(documentDate !== undefined && { documentDate }) },
+    metadata: { caseId, ...(documentDate !== undefined && { documentDate }), ...(kind !== undefined && { kind }) },
   });
 
   return Response.json(change);

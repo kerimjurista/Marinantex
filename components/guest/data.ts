@@ -1,10 +1,11 @@
+import type { DocumentFacts } from '@/lib/dashboard/document-facts';
 import { todayKey, istanbulDate } from '@/lib/date';
 import { addBusinessDays, format } from 'date-fns';
 import type { DashboardCaseItem, DashboardCasesQueryParams, DashboardCasesResult } from '@/lib/queries';
 
 type FileRow = DashboardCaseItem & {
- documentDate?:string|null;
- documents?:Array<{id:string;document:string;note:string;documentDate?:string|null;addedAt?:string}>;
+ documentDate?:string|null;kind?:string|null;
+ documents?:Array<{id:string;document:string;note:string;documentDate?:string|null;kind?:string|null;found?:DocumentFacts;size?:number;addedAt?:string}>;
  lawyer?:string;tags?:string[];details?:{partyType?:'plaintiff'|'defendant'|'consultant';email?:string;phone?:string;contactName?:string;fullName?:string};
  caseCode?: string; clientIds: string[]; document: string; note: string };
 type Person = { id: string; fullName: string; fileNo: string; updatedAt: string };

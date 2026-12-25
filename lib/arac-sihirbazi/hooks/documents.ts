@@ -1,6 +1,7 @@
 // Dosyanın (davanın) belgeleriyle alışveriş. Yalnızca VAR OLAN /api/dashboard/cases/documents ucu çağrılır:
 // yetki, kota, tür ve boyut denetimi orada yapılır. Buradaki sınırlar kullanıcıya önceden haber vermek içindir.
 
+import type { DocumentFacts } from '@/lib/dashboard/document-facts';
 import { uploadDocumentParts, DOCUMENT_BUCKET, MAX_PDF, uploadLimit } from '@/lib/dashboard/document-parts';
 
 const API = '/api/dashboard/cases/documents';
@@ -83,10 +84,11 @@ function post(body: object): Promise<Response> {
 }
 
 /** Tek istekte yükleme: baytlar ve kayıt birlikte gider. */
-async function postWhole(caseId: string, fileName: string, blob: Blob, mimeType: string): Promise<string> {
+async function postWhole(caseId: string, fileName: string, blob: Blob, mimeType: string, found?: DocumentFacts): Promise<string> {
   const form = new FormData();
   form.set('caseId', caseId);
   form.set('file', new File([blob], fileName, { type: mimeType }));
+  if (found) form.set('found', JSON.stringify(found));
   const response = await fetch(API, { method: 'POST', body: form });
   const body = await json(response);
   const id = text((body.document as { id?: unknown } | undefined)?.id);
@@ -120,24 +122,24 @@ async function uploadToStorage(path: string, token: string, blob: Blob): Promise
  * Son adımın yanıtı kaybolursa hata `pending` taşır; aynı istek onunla yinelenirse yalnızca son adım tekrarlanır.
  */
 export async function saveDocument(
-  input: { caseId: string; fileName: string; blob: Blob; mimeType: string; pending?: PendingUpload | null },
+  input: { caseId: string; fileName: string; blob: Blob; mimeType: string; pending?: PendingUpload | null; found?: DocumentFacts },
   upload: typeof uploadToStorage = uploadToStorage,
 ): Promise<string> {
-  const { caseId, fileName, blob, mimeType } = input;
+  const { caseId, fileName, blob, mimeType, found } = input;
   let pending = input.pending?.caseId === caseId && input.pending.fileName === fileName ? input.pending : null;
   try {
     if (!pending) {
       if (blob.size > uploadLimit(fileName.split('.').pop() || '')) {
         throw new DocumentError('DOC_SAVE_FAILED', 'PDF için 5 MB, diğer belgeler için 10 MB sınırı geçerlidir.');
       }
-      const prepared = await post({ action: 'prepare', caseId, fileName, mimeType, size: blob.size });
+      const prepared = await post({ action: 'prepare', caseId, fileName, mimeType, size: blob.size, found });
       const ticket = await json(prepared);
       const documentId = text(ticket.documentId);
       const path = text(ticket.path);
       const token = text(ticket.token);
       // Uygulamanın yayındaki belge ucu iki adımlı yüklemeyi bilmez ve açıklamasız sunucu hatası verir;
       // dosyayı tek istekte bekler.
-      if (!prepared.ok && prepared.status >= 500 && !text(ticket.error)) return await postWhole(caseId, fileName, blob, mimeType);
+      if (!prepared.ok && prepared.status >= 500 && !text(ticket.error)) return await postWhole(caseId, fileName, blob, mimeType, found);
       if (!prepared.ok || !documentId) throw new DocumentError('DOC_SAVE_FAILED', text(ticket.error));
       const uploaded = ticket.provider === 'appwrite'
         ? await uploadDocumentParts(caseId, documentId, blob)

@@ -1,10 +1,12 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { FileText, Plus, Sparkles } from 'lucide-react';
-import { CaseDocumentList } from '@/components/dashboard/case-document-list';
+import { FileText, Landmark, PenLine, Plus, Sparkles, Upload } from 'lucide-react';
+import { CaseDocumentList, type DocumentDetails } from '@/components/dashboard/case-document-list';
 import { CaseAgenda, CaseHeader, isActive } from '@/components/dashboard/case-file-parts';
-import { field, menuItem, muted, panel, quietButton, solidButton } from '@/components/dashboard/action-menu';
+import { ActionMenu, field, menuItem, muted, panel, quietButton, solidButton } from '@/components/dashboard/action-menu';
 import { DialogFrame } from '@/components/tools/udf/dialog-frame';
+import { BulkUploadDialog, type CaseStore } from '@/components/tools/udf/bulk-upload-dialog';
+import { UyapImportDialog } from '@/components/tools/udf/uyap-import-dialog';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Tabs } from '@/components/ui/tabs';
 import { useFieldErrors } from '@/components/ui/field-errors';
@@ -96,7 +98,7 @@ export function CaseFile({ file: f }: { file: FileItem }) {
     r = g.data.cases.find((x) => x.id === f.id)!,
     d = f.details;
   const [msg, set] = useState(''),
-    [dialog, show] = useState<'new' | 'delete' | null>(null),
+    [dialog, show] = useState<'new' | 'delete' | 'files' | 'uyap' | null>(null),
     [readingId, read] = useState<string | null>(null);
   useEffect(() => {
     // Rota metadata'sı ("Dosya ayrıntıları") hidrasyondan sonra yazılır; dosya açıkken dosya adı korunur.
@@ -133,14 +135,33 @@ export function CaseFile({ file: f }: { file: FileItem }) {
     }
     location.assign('/dashboard/cases');
   }
-  async function saveDate(id: string, day: string | null) {
+  // Bu hesapta sunucu alanı yoktur: evrakın metni okunup sekmedeki dosyaya yazılır.
+  const store: CaseStore = {
+    existing: () => new Set((r.documents ?? []).filter((doc) => doc.size).map((doc) => `${doc.document.normalize('NFC')}|${doc.size}`)),
+    async save(source, found) {
+      const { extractRaw, unreadableReason } = await import('@/lib/hukuk-ai/files');
+      let note: string;
+      try {
+        note = await extractRaw(source);
+      } catch (error) {
+        throw new Error(unreadableReason(error));
+      }
+      r.documents ??= [];
+      const added = { id: crypto.randomUUID(), document: source.name, note, found, size: source.size, addedAt: new Date().toISOString() };
+      r.documents.unshift(added);
+      if (save()) return;
+      r.documents = r.documents.filter((doc) => doc !== added);
+      throw new Error('Belge saklanamadı. Sekme depolaması dolmuş olabilir.');
+    },
+  };
+  async function saveDetails(id: string, details: DocumentDetails) {
     const target = id === 'main' ? r : r.documents?.find((doc) => doc.id === id);
     if (!target) return 'Belge bulunamadı.';
-    const old = target.documentDate;
-    target.documentDate = day;
+    const old = { documentDate: target.documentDate, kind: target.kind };
+    Object.assign(target, details);
     if (save()) return null;
-    target.documentDate = old;
-    return 'Tarih saklanamadı. Sekme depolamasını kontrol edin.';
+    Object.assign(target, old);
+    return 'Değişiklik saklanamadı. Sekme depolamasını kontrol edin.';
   }
   const tabs = [
     {
@@ -150,9 +171,15 @@ export function CaseFile({ file: f }: { file: FileItem }) {
         <section className={panel}>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-lg font-semibold">Belgeler</h2>
-            <button type="button" className={solidButton} onClick={() => show('new')}>
-              <Plus size={16} aria-hidden /> Belge ekle
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className={quietButton} onClick={() => show('uyap')}>
+                <Landmark size={16} aria-hidden /> UYAP’tan evrak al
+              </button>
+              <ActionMenu label="Belge ekle" solid trigger={<><Plus size={16} aria-hidden /> Belge ekle</>}>
+                <button type="button" className={menuItem} onClick={() => show('files')}><Upload size={16} aria-hidden /> Bilgisayardan seç</button>
+                <button type="button" className={menuItem} onClick={() => show('new')}><PenLine size={16} aria-hidden /> Metin yazarak oluştur</button>
+              </ActionMenu>
+            </div>
           </div>
           <p role="status" className="text-sm empty:hidden [&:not(:empty)]:mb-3">{msg}</p>
           <CaseDocumentList
@@ -160,11 +187,13 @@ export function CaseFile({ file: f }: { file: FileItem }) {
               id: doc.id,
               name: doc.document,
               documentDate: doc.documentDate,
-              addedAt: 'addedAt' in doc ? doc.addedAt : undefined,
+              chosenKind: doc.kind,
+              found: doc.found,
+              addedAt: doc.addedAt,
               format: 'Metin',
             }))}
             open={(item) => read(item.id)}
-            saveDate={(item, day) => saveDate(item.id, day)}
+            saveDetails={(item, details) => saveDetails(item.id, details)}
             menu={(item) => (
               <>
                 <a className={menuItem} href={openInNoblerai(f.caseCode, item.id)}>
@@ -289,6 +318,8 @@ export function CaseFile({ file: f }: { file: FileItem }) {
           <p>{f.caseCode + ' dosyası, belgeleri, notları ve ilgili görev ve etkinlikler bu sekmeden silinir.'}</p>
         </ConfirmDialog>
       )}
+      {dialog === 'uyap' && <UyapImportDialog caseId={f.id} caseTitle={f.title} store={store} close={() => show(null)} onUploaded={() => {}} />}
+      {dialog === 'files' && <BulkUploadDialog caseId={f.id} store={store} close={() => show(null)} />}
       {dialog === 'new' && (
         <NewDocument
           close={() => show(null)}

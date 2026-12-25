@@ -5,29 +5,30 @@ import { ArrowDownUp, CalendarDays, Eye, FileText, Image as ImageIcon, MoreHoriz
 import { Button } from '@/components/ui/button';
 import { DialogFrame } from '@/components/tools/udf/dialog-frame';
 import { formatDateTR } from '@/lib/date';
-import { describeDocuments, groupDocuments, sizeName, validDay, type DocumentRow, type ListedDocument } from '@/lib/dashboard/case-document-list';
+import { describeDocuments, DOCUMENT_KINDS, groupDocuments, sizeName, validDay, type DocumentKind, type DocumentRow, type ListedDocument } from '@/lib/dashboard/case-document-list';
 import { ActionMenu, field, menuItem, muted, quietButton } from './action-menu';
 
-const SOURCE = { entered: 'Belge tarihi', name: 'Belge adındaki tarih', added: 'Eklenme tarihi', none: 'Tarihi bilinmiyor' };
+export type DocumentDetails = { documentDate: string | null; kind: DocumentKind | null };
+const SOURCE = { entered: 'Girilen tarih', name: 'Belge adındaki tarih', found: 'Belgeden okunan tarih', added: 'Eklenme tarihi', none: 'Tarihi bilinmiyor' };
 
 /** Dosyanın belgeleri: aylara bölünmüş, tarih sırasında tek liste. */
-export function CaseDocumentList({ items, open, menu, saveDate, empty }: {
+export function CaseDocumentList({ items, open, menu, saveDetails, empty }: {
   items: ListedDocument[];
   open: (item: ListedDocument) => void;
   /** Satırın üç nokta menüsündeki işlemler. */
   menu: (item: ListedDocument) => ReactNode;
   /** Hata varsa metnini döndürür. */
-  saveDate: (item: ListedDocument, day: string | null) => Promise<string | null>;
+  saveDetails: (item: ListedDocument, details: DocumentDetails) => Promise<string | null>;
   empty: ReactNode;
 }) {
   const [query, setQuery] = useState('');
-  const [kind, setKind] = useState('');
+  const [kind, setKind] = useState<DocumentKind | ''>('');
   const [oldestFirst, setOldestFirst] = useState(false);
   const [dating, setDating] = useState<DocumentRow | null>(null);
   const rows = useMemo(() => describeDocuments(items), [items]);
   const kinds = useMemo(() => [...new Set(rows.map((row) => row.kind))].sort((a, b) => a.localeCompare(b, 'tr')), [rows]);
   // Son belgesi silinen tür süzgeçte asılı kalmasın.
-  const activeKind = kinds.includes(kind) ? kind : '';
+  const activeKind = kind && kinds.includes(kind) ? kind : '';
   const groups = groupDocuments(rows, { query, kind: activeKind, oldestFirst });
   const shown = groups.reduce((sum, group) => sum + group.items.length, 0);
 
@@ -39,7 +40,7 @@ export function CaseDocumentList({ items, open, menu, saveDate, empty }: {
           <Search size={16} aria-hidden className={`pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 ${muted}`} />
           <input type="search" aria-label="Belgelerde ara" placeholder="Belgelerde ara" value={query} onChange={(event) => setQuery(event.target.value)} className={`${field} w-full !pl-9`} />
         </label>
-        <select aria-label="Belge türü" value={activeKind} onChange={(event) => setKind(event.target.value)} className={field}>
+        <select aria-label="Belge türü" value={activeKind} onChange={(event) => setKind(event.target.value as DocumentKind | '')} className={field}>
           <option value="">Tüm türler</option>
           {kinds.map((name) => (
             <option key={name} value={name}>
@@ -83,7 +84,7 @@ export function CaseDocumentList({ items, open, menu, saveDate, empty }: {
                 <ActionMenu label={`${row.name} işlemleri`} beside trigger={<MoreHorizontal size={18} aria-hidden />} className="min-w-10 !px-0">
                   {menu(row)}
                   <button type="button" className={menuItem} onClick={() => setDating(row)}>
-                    <CalendarDays size={16} aria-hidden /> Belge tarihini düzenle
+                    <CalendarDays size={16} aria-hidden /> Tarih ve türü düzenle
                   </button>
                 </ActionMenu>
               </li>
@@ -91,7 +92,7 @@ export function CaseDocumentList({ items, open, menu, saveDate, empty }: {
           </ol>
         </section>
       ))}
-      {dating && <DateDialog row={dating} close={() => setDating(null)} save={saveDate} />}
+      {dating && <DetailsDialog row={dating} close={() => setDating(null)} save={saveDetails} />}
     </div>
   );
 }
@@ -105,43 +106,57 @@ function FormatIcon({ format }: { format: string }) {
   );
 }
 
-function DateDialog({ row, close, save }: { row: DocumentRow; close: () => void; save: (item: ListedDocument, day: string | null) => Promise<string | null> }) {
+function DetailsDialog({ row, close, save }: { row: DocumentRow; close: () => void; save: (item: ListedDocument, details: DocumentDetails) => Promise<string | null> }) {
   const [day, setDay] = useState(row.day);
+  const [kind, setKind] = useState<DocumentKind>(row.kind);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  async function submit(value: string | null) {
-    if (value !== null && !validDay(value)) return setError('Geçerli bir tarih seçin.');
+  const edited = row.source === 'entered' || !!row.chosenKind;
+  async function submit(reset: boolean) {
+    const changedDay = day !== row.day || row.source === 'entered';
+    if (!reset && changedDay && !validDay(day)) return setError('Geçerli bir tarih seçin.');
     setBusy(true);
     setError('');
-    const problem = await save(row, value);
+    const problem = await save(row, {
+      // Dokunulmayan alan "girilmiş" sayılmaz; kendiliğinden okunan değer olarak kalır.
+      documentDate: !reset && changedDay ? day : null,
+      kind: !reset && (kind !== row.kind || row.chosenKind) ? kind : null,
+    });
     setBusy(false);
     if (problem) setError(problem);
     else close();
   }
   return (
-    <DialogFrame title="Belge tarihi" close={close} busy={busy}>
+    <DialogFrame title="Tarih ve tür" close={close} busy={busy}>
       <form
         noValidate
         className="space-y-4 text-sm"
         onSubmit={(event) => {
           event.preventDefault();
-          void submit(day);
+          void submit(false);
         }}
       >
         <p className="break-words font-medium">{row.name}</p>
         <p>
-          Belgenin üzerindeki tarihi yazın. Liste bu tarihe göre sıralanır.
-          {row.addedAt && ` Dosyaya eklenme tarihi: ${formatDateTR(row.addedAt)}.`}
+          Liste bu tarihe göre sıralanır.
+          {row.source !== 'none' && ` Şu anki: ${SOURCE[row.source].toLocaleLowerCase('tr')}.`}
+          {row.addedAt && ` Dosyaya eklenme: ${formatDateTR(row.addedAt)}.`}
           {row.code && ` Belge kodu: ${row.code}.`}
         </p>
         <label className="block font-medium">
           Tarih
           <input type="date" min="1900-01-01" max="2100-12-31" value={day} aria-invalid={!!error || undefined} aria-describedby={error ? 'belge-tarihi-hata' : undefined} onChange={(event) => setDay(event.target.value)} className={`${field} mt-1 block w-full`} />
         </label>
+        <label className="block font-medium">
+          Tür
+          <select value={kind} onChange={(event) => setKind(event.target.value as DocumentKind)} className={`${field} mt-1 block w-full`}>
+            {DOCUMENT_KINDS.map((name) => <option key={name}>{name}</option>)}
+          </select>
+        </label>
         {error && <p id="belge-tarihi-hata" role="alert" className="field-error font-medium">{error}</p>}
         <div className="flex flex-wrap justify-end gap-2">
-          {row.source === 'entered' && (
-            <Button type="button" variant="outline" disabled={busy} onClick={() => void submit(null)}>Girilen tarihi kaldır</Button>
+          {edited && (
+            <Button type="button" variant="outline" disabled={busy} onClick={() => void submit(true)}>Girdiklerimi kaldır</Button>
           )}
           <Button type="button" variant="outline" disabled={busy} onClick={close}>Vazgeç</Button>
           <Button type="submit" disabled={busy}>{busy ? 'Kaydediliyor…' : 'Kaydet'}</Button>

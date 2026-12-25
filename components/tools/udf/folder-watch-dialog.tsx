@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { watchFolder, type WatchedFolder } from '@/lib/udf/folder-watch';
-import { BulkRows } from './bulk-upload-dialog';
+import { BulkRows, type CaseStore } from './bulk-upload-dialog';
 import { DialogError, DialogFrame } from './dialog-frame';
 import { useCaseRows } from './use-case-rows';
 
@@ -13,15 +13,16 @@ type FolderPicker = (options: { id: string; mode: 'read' }) => Promise<WatchedFo
 const folderPicker = () => (window as unknown as { showDirectoryPicker?: FolderPicker }).showDirectoryPicker;
 
 /** UYAP'a bağlanmaz: kullanıcının kendi indirdiği evrakı seçtiği klasörden alıp açık davaya ekler. */
-export function FolderWatchDialog({ caseId, caseTitle, close, onUploaded }: {
+export function FolderWatchDialog({ caseId, caseTitle, close, onUploaded, store }: {
   caseId: string;
   caseTitle: string;
   close: () => void;
   onUploaded: () => void;
+  store?: CaseStore;
 }) {
   const [folder, setFolder] = useState<WatchedFolder | null>(null);
   const [error, setError] = useState('');
-  const { dialog, rows, busy, failed, prepare, addFiles, retry } = useCaseRows(caseId, onUploaded);
+  const { dialog, rows, busy, failed, prepare, addFiles, retry } = useCaseRows(caseId, onUploaded, store);
 
   useEffect(() => {
     if (!folder) return;
@@ -90,6 +91,7 @@ export function FolderWatchDialog({ caseId, caseTitle, close, onUploaded }: {
           <li>İndirilenler içinde yalnızca UYAP evrakı için bir klasör açın, örneğin “UYAP”.</li>
           <li>Klasörü aşağıdan seçin ve tarayıcının iznini onaylayın. Klasörde önceden bulunan dosyalar eklenmez.</li>
           <li>UYAP’ta bu davanın evrakını o klasöre indirin. Evrak birkaç saniye içinde, bu sekme arkada kaldıysa bir iki dakika içinde eklenir.</li>
+          <li>Evrakın tarihi e-imzasından veya metninden okunur. Okunamazsa listede eklendiği günle görünür, menüsünden düzeltebilirsiniz.</li>
         </ol>
       )}
       <DialogError>{error}</DialogError>

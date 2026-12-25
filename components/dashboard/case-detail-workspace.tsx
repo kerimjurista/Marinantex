@@ -11,10 +11,11 @@ import { TrashLink } from './move-to-trash';
 import { CaseInfo, NewCaseDocument, useAgenda, type OfficeFields } from './office-file';
 import { ActionMenu, menuItem, muted, panel, quietButton, solidButton } from './action-menu';
 import { CaseAgenda, CaseHeader, isActive, type CaseStatus } from './case-file-parts';
-import { CaseDocumentList } from './case-document-list';
+import { CaseDocumentList, type DocumentDetails } from './case-document-list';
 import { canView, DocumentViewer } from './document-viewer';
 import { DialogFrame } from '@/components/tools/udf/dialog-frame';
-import { formatName } from '@/lib/dashboard/case-document-list';
+import { readDocumentFacts, type DocumentFacts } from '@/lib/dashboard/document-facts';
+import { describeDocuments, formatName, OTHER_KIND } from '@/lib/dashboard/case-document-list';
 import { Download, Eye, EyeOff, Files, Landmark, MoreHorizontal, PenLine, Plus, RefreshCw, Sparkles, Trash2, Upload } from 'lucide-react';
 import {OfficeCaseActions} from './office-case-actions';
 import { CaseClients } from './case-clients';
@@ -81,6 +82,8 @@ type CaseDocument = {
   createdAt: string;
   clientVisible: boolean;
   documentDate?: string | null;
+  kind?: string | null;
+  found?: DocumentFacts | null;
 };
 
 type TimelineEvent = {
@@ -105,6 +108,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
   const [bulkUpload, setBulkUpload] = useState(false);
   const [uyapImport, setUyapImport] = useState(false);
   const [writing, setWriting] = useState(false);
+  const [reading, setReading] = useState(false);
   const [viewing, setViewing] = useState<CaseDocument | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const [statusBusy, setStatusBusy] = useState(false);
@@ -223,6 +227,19 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
   const downloadUrl = (id: string) => `/api/dashboard/cases/documents/download?caseId=${encodeURIComponent(caseId)}&documentId=${encodeURIComponent(id)}`;
   const editorUrl = (id: string) => `/tools/udf?caseId=${encodeURIComponent(caseId)}&documentId=${encodeURIComponent(id)}`;
   const documents = documentPayload?.items ?? [];
+  const listed = documents.map((item) => ({
+    id: item.id,
+    name: item.fileName,
+    documentDate: item.documentDate,
+    chosenKind: item.kind,
+    found: item.found,
+    addedAt: item.createdAt,
+    format: formatName(item.fileName, item.mimeType),
+    size: item.fileSize,
+    code: item.publicRefCode,
+    clientVisible: item.clientVisible,
+  }));
+  const unread = describeDocuments(listed).filter((row) => !row.found && row.format !== 'XLSX' && (row.source === 'added' || row.kind === OTHER_KIND));
   const overviewCaseId = data?.case?.id;
   const overviewNotes = data?.case?.overviewNotes;
   const timelineItems = timelinePayload?.items ?? [];
@@ -282,9 +299,11 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...data, caseId }),
       });
+      setUploadAction('Belgenin tarihi okunuyor…');
+      const found = await readDocumentFacts(source);
       setUploadAction('Belge için yer ayrılıyor…');
       const prepare = await post({ action: 'prepare', // macOS, UDF dosyasının adına ".zip" ekleyebilir; içerik aynıdır.
-        fileName: file.name.replace(/\.udf\.zip$/i, '.udf'), mimeType: file.type, size: file.size });
+        fileName: file.name.replace(/\.udf\.zip$/i, '.udf'), mimeType: file.type, size: file.size, found });
       const ticket = await prepare.json();
       if (!prepare.ok) {
         setUploadAction(ticket.error ?? 'Belge yüklemeye hazırlanamadı.');
@@ -340,19 +359,39 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
     }
   }
 
-  async function saveDocumentDate(documentId: string, documentDate: string | null) {
+  async function saveDetails(documentId: string, details: DocumentDetails | { found: DocumentFacts }, reload = true) {
     try {
       const response = await fetch('/api/dashboard/cases/documents', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ caseId, documentId, documentDate }),
+        body: JSON.stringify({ caseId, documentId, ...details }),
       });
-      if (!response.ok) return ((await response.json().catch(() => ({}))) as { error?: string }).error ?? 'Tarih kaydedilemedi.';
-      await refetchDocuments();
+      if (!response.ok) return ((await response.json().catch(() => ({}))) as { error?: string }).error ?? 'Belge bilgisi kaydedilemedi.';
+      if (reload) await refetchDocuments();
       return null;
     } catch {
       return 'Bağlantı kurulamadı. İnternetinizi kontrol edip yeniden deneyin.';
     }
+  }
+
+  /** Bu özellikten önce eklenen belgeleri açıp tarih ve türünü okur. */
+  async function readOldDocuments() {
+    setReading(true);
+    let failed = 0;
+    for (const [index, item] of unread.entries()) {
+      setUploadAction(`Belgeler okunuyor: ${index + 1} / ${unread.length}`);
+      try {
+        const response = await fetch(downloadUrl(item.id), { cache: 'no-store' });
+        if (!response.ok) throw new Error();
+        const found = await readDocumentFacts(new File([await response.arrayBuffer()], item.name));
+        if (await saveDetails(item.id, { found }, false)) failed += 1;
+      } catch {
+        failed += 1;
+      }
+    }
+    await refetchDocuments();
+    setReading(false);
+    setUploadAction(failed ? `${failed} belge okunamadı. Yeniden deneyebilirsiniz.` : 'Belgeler okundu. Tarihi bulunamayanlar eklendiği günle görünür.');
   }
 
   function openDocument(id: string) {
@@ -539,10 +578,12 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
               <button type="button" aria-label="Belgeleri yenile" title="Yenile" className={`${quietButton} min-w-10 !px-0`} onClick={() => void refetchDocuments()}>
                 <RefreshCw size={16} aria-hidden />
               </button>
+              <button type="button" className={quietButton} onClick={() => setUyapImport(true)}>
+                <Landmark size={16} aria-hidden /> UYAP’tan evrak al
+              </button>
               <ActionMenu label="Belge ekle" solid disabled={isUploading} trigger={<><Plus size={16} aria-hidden /> {isUploading ? 'Yükleniyor…' : 'Belge ekle'}</>}>
                 <button type="button" className={menuItem} onClick={() => fileInput.current?.click()}><Upload size={16} aria-hidden /> Bilgisayardan seç</button>
                 <button type="button" className={menuItem} onClick={() => setBulkUpload(true)}><Files size={16} aria-hidden /> Birden çok belge ekle</button>
-                <button type="button" className={menuItem} onClick={() => setUyapImport(true)}><Landmark size={16} aria-hidden /> UYAP’tan evrak al</button>
                 <button type="button" className={menuItem} onClick={() => setWriting(true)}><PenLine size={16} aria-hidden /> Metin yazarak oluştur</button>
               </ActionMenu>
             </div>
@@ -565,6 +606,14 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
           />
           {!writing && pdfUpload.dialog}
           <p role="status" className="text-sm font-medium empty:hidden [&:not(:empty)]:mb-3">{uploadAction}</p>
+          {unread.length > 0 && (
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border)] p-3 text-sm">
+              <p className="min-w-0 flex-[1_1_16rem]">{unread.length} belgenin tarihi veya türü bilinmiyor. İçinden okunabilir; belge başka bir yere gönderilmez.</p>
+              <button type="button" className={quietButton} disabled={reading || isUploading} onClick={() => void readOldDocuments()}>
+                {reading ? 'Okunuyor…' : 'Belgelerden oku'}
+              </button>
+            </div>
+          )}
           {documentsLoading ? (
             <div className="space-y-2">
               <Skeleton className="h-14 w-full" />
@@ -574,18 +623,9 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
             <p role="alert" className="text-sm text-[var(--error)]">{documentsErrorMessage?.message ?? 'Belge listesi alınamadı.'}</p>
           ) : (
             <CaseDocumentList
-              items={documents.map((item) => ({
-                id: item.id,
-                name: item.fileName,
-                documentDate: item.documentDate,
-                addedAt: item.createdAt,
-                format: formatName(item.fileName, item.mimeType),
-                size: item.fileSize,
-                code: item.publicRefCode,
-                clientVisible: item.clientVisible,
-              }))}
+              items={listed}
               open={(item) => openDocument(item.id)}
-              saveDate={(item, day) => saveDocumentDate(item.id, day)}
+              saveDetails={(item, details) => saveDetails(item.id, details)}
               menu={({ id }) => {
                 const item = documents.find((row) => row.id === id)!;
                 return (

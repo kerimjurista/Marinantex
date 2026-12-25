@@ -3,6 +3,7 @@
 import { usePdfUpload, type PrepareUpload } from '@/components/dashboard/pdf-upload';
 import { isPdf } from '@/lib/dashboard/pdf-upload';
 import { saveDocument, DocumentError } from '@/lib/arac-sihirbazi/hooks/documents';
+import { readDocumentFacts, type DocumentFacts } from '@/lib/dashboard/document-facts';
 import { useRef, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { uploadUdfToCase } from '@/components/tools/save-udf-to-case';
@@ -20,6 +21,9 @@ const STATE_TEXT: Record<Row['state'], string> = {
   failed: 'Eklenemedi',
 };
 
+/** Belgelerin gittiği yer. Verilmezse büronun dosyasıdır; misafir ve bireysel hesapta sekmedeki örnek dosyadır. */
+export type CaseStore = { existing: () => Set<string>; save: (file: File, facts: DocumentFacts) => Promise<void> };
+
 /** Yüklenirken hata alan dosya yeniden denenebilir, türü desteklenmeyen denenemez. */
 export const isPending = (row: Row) => row.state === 'waiting' || (row.state === 'failed' && !row.problem);
 
@@ -32,10 +36,11 @@ export async function readExisting(caseId: string): Promise<Set<string>> {
 }
 
 /** Belgeyi davaya ekler, aynısı varsa atlar. Eklendiyse true döner; hata satıra yazılır. */
-export async function addRowToCase(caseId: string, row: Row, existing: Set<string>, update: (next: Partial<Row>) => void, prepare: PrepareUpload): Promise<boolean> {
+export async function addRowToCase(caseId: string, row: Row, existing: Set<string>, update: (next: Partial<Row>) => void, prepare: PrepareUpload, store?: CaseStore): Promise<boolean> {
   update({ state: 'working', note: undefined });
   try {
-    const file = await prepare(await row.load());
+    const source = await row.load();
+    const file = store ? source : await prepare(source);
     if (!file) {
       update({ state: 'skipped', note: 'Yüklemeden vazgeçildi.' });
       return false;
@@ -45,9 +50,12 @@ export async function addRowToCase(caseId: string, row: Row, existing: Set<strin
       update({ state: 'skipped', note: 'Aynı ad ve boyutta belge bu davada zaten var.' });
       return false;
     }
-    if (isPdf(file)) {
-      await saveDocument({ caseId, fileName: file.name, blob: file, mimeType: 'application/pdf' });
-    } else await uploadUdfToCase(caseId, file);
+    // Küçültülen kopyada imza bilgisi kalmaz; tarih seçilen asıl belgeden okunur.
+    const found = await readDocumentFacts(source);
+    if (store) await store.save(file, found);
+    else if (isPdf(file)) {
+      await saveDocument({ caseId, fileName: file.name, blob: file, mimeType: 'application/pdf', found });
+    } else await uploadUdfToCase(caseId, file, false, found);
     existing.add(key);
     update({ state: 'done' });
     return true;
@@ -80,8 +88,9 @@ export function BulkRows({ rows }: { rows: Row[] }) {
   );
 }
 
-export function BulkUploadDialog({ caseId, caseField, close, onUploaded }: {
+export function BulkUploadDialog({ caseId, caseField, close, onUploaded, store }: {
   caseId: string;
+  store?: CaseStore;
   caseField?: ReactNode;
   close: () => void;
   onUploaded?: (caseId: string) => void;
@@ -111,10 +120,10 @@ export function BulkUploadDialog({ caseId, caseField, close, onUploaded }: {
       setRows((current) => current.map((row, position) => (position === index ? { ...row, ...next } : row)));
     let uploaded = false;
     try {
-      const existing = await readExisting(caseId);
+      const existing = store ? store.existing() : await readExisting(caseId);
       for (const [index, row] of rows.entries()) {
         if (!isPending(row)) continue;
-        uploaded = (await addRowToCase(caseId, row, existing, (next) => update(index, next), pdfUpload.prepare)) || uploaded;
+        uploaded = (await addRowToCase(caseId, row, existing, (next) => update(index, next), pdfUpload.prepare, store)) || uploaded;
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Davanın belge listesi alınamadı.');
@@ -126,7 +135,9 @@ export function BulkUploadDialog({ caseId, caseField, close, onUploaded }: {
   return (
     <DialogFrame title="Davaya toplu belge ekle" close={close} busy={busy} wide>
       {pdfUpload.dialog}
-      <p className="text-sm text-[var(--secondary)]">PDF seçimi 100 MB, kayıt 5 MB. Büyük PDF’ler cihazınızda hazırlanır.</p>
+      <p className="text-sm text-[var(--secondary)]">
+        {store ? 'Belgenin yalnız metni alınır ve bu sekmede saklanır.' : 'PDF seçimi 100 MB, kayıt 5 MB. Büyük PDF’ler cihazınızda hazırlanır.'} Belgenin tarihi ve türü adından, e-imzasından veya metninden okunur.
+      </p>
       <p className="text-sm text-[var(--secondary)]">
         UYAP’tan indirdiğiniz evrakı birlikte seçin. ZIP dosyası seçerseniz içindekiler tek tek eklenir. Davada zaten bulunan belge ikinci kez eklenmez.
       </p>

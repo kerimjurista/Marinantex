@@ -1,11 +1,15 @@
 import { istanbulDate, timeZone, todayKey } from '@/lib/date';
 
-/** Dosyadaki belgelerin tarih sırası, türü ve süzgeci. Tür yalnız belge adından çıkarılır; kayda yazılmaz. */
+/** Dosyadaki belgelerin tarih sırası, türü ve süzgeci. Kullanıcının girdiği bilgi hep öndedir. */
 export type ListedDocument = {
   id: string;
   name: string;
   /** Kullanıcının girdiği belge tarihi (yyyy-aa-gg). */
   documentDate?: string | null;
+  /** Kullanıcının seçtiği tür. */
+  chosenKind?: string | null;
+  /** Belge eklenirken içinden okunan tarih ve tür; hiç okunmadıysa boştur. */
+  found?: { date: string | null; kind: string | null } | null;
   /** Belgenin dosyaya eklendiği an. */
   addedAt?: string | null;
   format: string;
@@ -14,8 +18,11 @@ export type ListedDocument = {
   clientVisible?: boolean;
 };
 
-const KINDS: Array<[string, RegExp]> = [
-  ['Delil ve ek', /foto[ğg]raf|ekran g[öo]r[üu]nt/],
+export const DOCUMENT_KINDS = ['Dilekçe', 'Karar', 'Rapor', 'Tutanak', 'Tebligat ve yazışma', 'Sözleşme', 'Delil ve ek', 'Fotoğraf ve görsel', 'Diğer'] as const;
+export type DocumentKind = (typeof DOCUMENT_KINDS)[number];
+const isKind = (value: unknown): value is DocumentKind => DOCUMENT_KINDS.includes(value as DocumentKind);
+const KINDS: Array<[DocumentKind, RegExp]> = [
+  ['Fotoğraf ve görsel', /foto[ğg]raf|ekran g[öo]r[üu]nt/],
   ['Tebligat ve yazışma', /ihtar|^(?!.*(itiraz|beyan)).*(tebligat|mazbata)/],
   ['Dilekçe', /dilek[çc]e|beyan|itiraz|layiha/],
   ['Karar', /karar|h[üu]k[üu]m|ilam|tensip/],
@@ -25,8 +32,8 @@ const KINDS: Array<[string, RegExp]> = [
   ['Sözleşme', /s[öo]zle[şs]me|protokol|taahh[üu]t/],
   ['Delil ve ek', /delil|fatura|makbuz|dekont|vekalet|vekâlet|[çc]izelge|\bek[ -]?\d/],
 ];
-export const OTHER_KIND = 'Diğer';
-export function documentKind(name: string): string {
+export const OTHER_KIND: DocumentKind = 'Diğer';
+export function documentKind(name: string): DocumentKind {
   const text = name.normalize('NFC').toLocaleLowerCase('tr');
   return KINDS.find(([, pattern]) => pattern.test(text))?.[0] ?? OTHER_KIND;
 }
@@ -47,23 +54,34 @@ export function dayFromName(name: string): string | null {
   return tr ? validDay(`${tr[3]}-${tr[2].padStart(2, '0')}-${tr[1].padStart(2, '0')}`) : null;
 }
 
-export type DaySource = 'entered' | 'name' | 'added' | 'none';
-/** Sıralamada kullanılan gün: önce girilen tarih, sonra addaki tarih, yoksa ekleme günü. */
-export function documentDay(item: Pick<ListedDocument, 'name' | 'documentDate' | 'addedAt'>): { day: string; source: DaySource } {
+/** Sıra: seçilen tür, belge adı, belgenin içi; hiçbiri yoksa görseller kendi türünde toplanır. */
+export function kindOf(item: Pick<ListedDocument, 'name' | 'chosenKind' | 'found' | 'format'>): DocumentKind {
+  if (isKind(item.chosenKind)) return item.chosenKind;
+  const named = documentKind(item.name);
+  if (named !== OTHER_KIND) return named;
+  if (isKind(item.found?.kind)) return item.found.kind;
+  return /^(JPE?G|PNG)$/.test(item.format) ? 'Fotoğraf ve görsel' : OTHER_KIND;
+}
+
+export type DaySource = 'entered' | 'name' | 'found' | 'added' | 'none';
+/** Sıralamada kullanılan gün: önce girilen, sonra addaki, sonra belgeden okunan tarih, yoksa ekleme günü. */
+export function documentDay(item: Pick<ListedDocument, 'name' | 'documentDate' | 'found' | 'addedAt'>): { day: string; source: DaySource } {
   const entered = item.documentDate && validDay(item.documentDate);
   if (entered) return { day: entered, source: 'entered' };
   const named = dayFromName(item.name);
   if (named) return { day: named, source: 'name' };
+  const found = item.found?.date && validDay(item.found.date);
+  if (found) return { day: found, source: 'found' };
   const added = item.addedAt ? todayKey(item.addedAt) : '';
   return added ? { day: added, source: 'added' } : { day: '', source: 'none' };
 }
 
-export type DocumentRow = ListedDocument & { kind: string; day: string; source: DaySource };
+export type DocumentRow = ListedDocument & { kind: DocumentKind; day: string; source: DaySource };
 export type DocumentGroup = { key: string; label: string; items: DocumentRow[] };
 const monthLabel = (day: string) => istanbulDate(day).toLocaleDateString('tr-TR', { timeZone, month: 'long', year: 'numeric' });
 
 export const describeDocuments = (items: ListedDocument[]): DocumentRow[] =>
-  items.map((item) => ({ ...item, kind: documentKind(item.name), ...documentDay(item) }));
+  items.map((item) => ({ ...item, kind: kindOf(item), ...documentDay(item) }));
 
 /** Süzülen belgeleri aylara böler; tarihi bilinmeyenler her iki sırada da en sonda durur. */
 export function groupDocuments(rows: DocumentRow[], { query = '', kind = '', oldestFirst = false } = {}): DocumentGroup[] {

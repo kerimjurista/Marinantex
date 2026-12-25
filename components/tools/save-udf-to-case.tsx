@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
+import type { DocumentFacts } from '@/lib/dashboard/document-facts';
 import { Button } from '@/components/ui/button';
 import { WorkspaceDialog } from '@/components/ui/workspace-dialog';
 import { useCaseSelect } from '@/components/tools/udf/case-select';
@@ -8,7 +9,7 @@ import { useCaseSelect } from '@/components/tools/udf/case-select';
 /** Vercel daha büyük istekleri sunucuya ulaşmadan reddeder. */
 const MAX_UPLOAD_BYTES = 4.4 * 1024 * 1024;
 
-export async function uploadUdfToCase(caseId: string, file: File, clientVisible = false): Promise<void> {
+export async function uploadUdfToCase(caseId: string, file: File, clientVisible = false, found?: DocumentFacts): Promise<void> {
   if (file.size > MAX_UPLOAD_BYTES) {
     throw new Error('Belge 4,4 MB sınırını aşıyor. Görselleri küçültüp tekrar deneyin.');
   }
@@ -16,6 +17,7 @@ export async function uploadUdfToCase(caseId: string, file: File, clientVisible 
   formData.append('caseId', caseId);
   formData.append('file', file);
   formData.append('clientVisible', String(clientVisible));
+  if (found) formData.append('found', JSON.stringify(found));
   const response = await fetch('/api/dashboard/cases/documents', { method: 'POST', body: formData });
   if (response.ok) return;
   const payload = (await response.json().catch(() => null)) as { error?: string } | null;

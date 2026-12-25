@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dayFromName, describeDocuments, documentDay, documentKind, formatName, groupDocuments, validDay, type ListedDocument } from '@/lib/dashboard/case-document-list';
+import { dayFromName, describeDocuments, documentDay, documentKind, formatName, groupDocuments, kindOf, validDay, type ListedDocument } from '@/lib/dashboard/case-document-list';
 import { sample } from '@/components/guest/data';
 
 const doc = (id: string, name: string, extra: Partial<ListedDocument> = {}): ListedDocument => ({ id, name, format: 'PDF', ...extra });
@@ -33,8 +33,16 @@ describe('dosyadaki belgelerin sırası', () => {
   });
   it('türü belge adından çıkarır', () => {
     expect(['Bilirkişi raporuna itiraz dilekçesi.udf', 'GEREKÇELİ KARAR.pdf', 'Bilirkişi raporu', 'Duruşma tutanağı', 'Tebliğ mazbatası', 'Kira sözleşmesi', 'IMG_2041.jpg', 'Keşif fotoğrafı.png', 'Ödeme ihtarnamesi', 'Dava dilekçesi tebligatı', 'Tebligata itiraz dilekçesi'].map(documentKind))
-      .toEqual(['Dilekçe', 'Karar', 'Rapor', 'Tutanak', 'Tebligat ve yazışma', 'Sözleşme', 'Diğer', 'Delil ve ek', 'Tebligat ve yazışma', 'Tebligat ve yazışma', 'Dilekçe']);
+      .toEqual(['Dilekçe', 'Karar', 'Rapor', 'Tutanak', 'Tebligat ve yazışma', 'Sözleşme', 'Diğer', 'Fotoğraf ve görsel', 'Tebligat ve yazışma', 'Tebligat ve yazışma', 'Dilekçe']);
     expect([formatName('a.udf'), formatName('adsız', 'application/pdf')]).toEqual(['UDF', 'PDF']);
+  });
+  it('seçilen tür ada, ad içerikten okunana üstün gelir; görsel "Diğer"e düşmez', () => {
+    const found = { date: '2025-04-03', kind: 'Karar' };
+    expect(kindOf(doc('a', 'Dava dilekçesi.pdf', { found, chosenKind: 'Rapor' }))).toBe('Rapor');
+    expect(kindOf(doc('a', 'Dava dilekçesi.pdf', { found }))).toBe('Dilekçe');
+    expect(kindOf(doc('a', 'evrak_1234.pdf', { found }))).toBe('Karar');
+    expect(kindOf(doc('a', 'IMG_2041.jpg', { format: 'JPG' }))).toBe('Fotoğraf ve görsel');
+    expect(documentDay(doc('a', 'evrak_1234.pdf', { found, addedAt: '2026-12-01T10:00:00Z' }))).toEqual({ day: '2025-04-03', source: 'found' });
   });
   it('örnek dosyaların bütün belgeleri tarihli ve geçmiştedir', () => {
     const today = new Date().toISOString().slice(0, 10);
