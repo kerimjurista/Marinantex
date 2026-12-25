@@ -13,7 +13,6 @@ const ROUTE_MAP: Record<string, string> = {
   '/dashboard/tasks': 'Görevler',
   '/dashboard/calendar': 'Takvim',
   '/dashboard/news': 'Haberler',
-  '/tools/dilekce-sihirbazi': 'Dilekçe Sihirbazı',
   '/tools/udf': 'UDF Editörü',
   '/tools/sure-hesaplayici': 'Süre ve Tahsilat',
   '/dashboard/cases': 'Dosyalar',

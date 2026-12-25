@@ -13,7 +13,7 @@ Canlı: <https://lexlieu.vercel.app>
 | Genel bakış, Dosyalar, Takvim, Görevler, Müvekkiller | `/dashboard/*` |
 | Zaman ve Tahsilat, Ofisim, Davetler, Ayarlar | `/dashboard/*`, `/office` |
 | Noblerai (yapay zekâ hukuk asistanı) | `/tools/hukuk-ai` |
-| Dilekçe Sihirbazı | `/tools/dilekce-sihirbazi` |
+| Dilekçe hazırlama (UDF Editörü) | `/tools/udf` |
 | Kaynak / İçtihat Arama | `/tools/kaynak-ictihat-arama` |
 
 Misafirler örnek verilerle gezebilir ve Noblerai'ye 3 deneme sorusu sorabilir. Ücretsiz üyelikle günde 10 soru sorulur.
