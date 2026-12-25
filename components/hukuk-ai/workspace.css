@@ -383,7 +383,15 @@ html[data-theme='dark-mode'] .hai-markdown .hai-cite-mark {
   background: var(--wash);
   padding: 10px;
   border-left: 3px solid var(--primary);
+}
+.hai-markdown pre {
   white-space: pre-wrap;
+}
+.hai-markdown blockquote > :first-child {
+  margin-top: 0;
+}
+.hai-markdown blockquote > :last-child {
+  margin-bottom: 0;
 }
 .hai .hai-down {
   align-self: center;
