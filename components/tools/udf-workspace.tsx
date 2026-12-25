@@ -5,6 +5,7 @@ import type { Editor, JSONContent } from '@tiptap/react';
 import {
   ArrowDownAZ,
   Asterisk,
+  BookOpen,
   BookOpenText,
   LibraryBig,
   CalendarDays,
@@ -143,6 +144,7 @@ import { SCAN_FILES, isScanFile } from '@/components/tools/udf/scan';
 import { ShareDialog, type ShareFormat } from '@/components/tools/udf/share-dialog';
 import { ShortcutsDialog } from '@/components/tools/udf/shortcuts-dialog';
 import { SpreadsheetDialog } from '@/components/tools/udf/spreadsheet-dialog';
+import { BookReader } from '@/components/tools/udf/book-reader';
 import { StyleDialog } from '@/components/tools/udf/style-dialog';
 import { StyleManagerDialog } from '@/components/tools/udf/style-manager-dialog';
 import { StylesPanel } from '@/components/tools/udf/styles-panel';
@@ -240,7 +242,7 @@ ${Object.entries(HEADING_SIZE_PT).map(([level, size]) => `[data-simple-page] .Pr
 [data-paged] .ProseMirror hr:is(:hover, .ProseMirror-selectednode)::after { opacity: 1; }
 /* Dipnot numarası sıradan gelir; altındaki liste belgeye yazılmaz. */
 .ProseMirror { counter-reset: footnote; }
-.ProseMirror sup[data-footnote] { counter-increment: footnote; font-size: .65em; line-height: 0; vertical-align: super; color: #1d4ed8; cursor: pointer; }
+.ProseMirror sup[data-footnote] { counter-increment: footnote; position: static; font-size: .65em; line-height: 0; vertical-align: super; color: #1d4ed8; cursor: pointer; }
 .ProseMirror sup[data-footnote]::after { content: counter(footnote); }
 .ProseMirror .doc-suggest-delete sup[data-footnote] { counter-increment: none; }
 .ProseMirror .doc-suggest-delete sup[data-footnote]::after { content: "×"; }
@@ -393,6 +395,9 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
   const [dictation, setDictation] = useState(false);
   const closeDictation = useCallback(() => setDictation(false), []);
   const [reading, setReading] = useState(false);
+  const [book, setBook] = useState(false);
+  /** Kitap gibi okurken kalınan yer; belge değişince baştan başlar. */
+  const bookPlaceRef = useRef({ key: '', block: 0 });
   const [headerHidden, setHeaderHidden] = useState(false);
   const exhibitRows = useRef<ExhibitRow[]>([]);
   const [caseId, setCaseId] = useState('');
@@ -1084,6 +1089,13 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     return hasSuggestions(currentContent()) ? ['Belgede bekleyen öneriler var. Çıktıda eklenenler var, silinmesi önerilenler yok.'] : [];
   }
 
+  function openBook() {
+    if (!editorRef.current) return;
+    // Tam ekran yalnız tıklamanın içinde istenebilir; tarayıcı izin vermezse okuma pencereyi kaplar.
+    void window.document.documentElement.requestFullscreen?.().catch(() => undefined);
+    setBook(true);
+  }
+
   function changeReading(next: boolean) {
     // Belgeye yazan kartlar okuma modunda açık kalmasın.
     if (next) {
@@ -1608,6 +1620,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
       {
         label: 'Görünüm',
         items: [
+          { label: 'Kitap gibi oku (tam ekran)', icon: BookOpen, disabled: !editor, onSelect: openBook },
           { label: 'Okuma modu', checked: reading, disabled: signed, onSelect: () => changeMode(reading ? 'edit' : 'read') },
           { label: 'Öneri modu', checked: suggesting && !reading, disabled: signed, onSelect: () => changeMode(suggesting && !reading ? 'edit' : 'suggest') },
           { label: 'Önerileri göster', checked: Boolean(suggestions), onSelect: () => (suggestions ? setSuggestions(null) : openSuggestions()) },
@@ -1932,6 +1945,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
               dictation: DICTATION_READY ? { active: dictation, toggle: toggleDictation } : undefined,
               mode: reading || signed ? 'read' : suggesting ? 'suggest' : 'edit',
               setMode: signed ? undefined : changeMode,
+              readBook: openBook,
               headerHidden,
               toggleHeader: () => setHeaderHidden(!headerHidden),
             }}
@@ -2027,6 +2041,19 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
             Açık belgedeki değişiklikler kapanacak. Belge tarayıcıda saklanamayacak kadar büyük, indirmediyseniz kaybolur.
           </p>
         </ConfirmDialog>
+      )}
+      {book && document && readyEditor && !readyEditor.isDestroyed && !home && (
+        <BookReader
+          key={document.key}
+          editor={readyEditor}
+          title={name}
+          editorClass={EDITOR_CLASS}
+          startBlock={bookPlaceRef.current.key === String(document.key) ? bookPlaceRef.current.block : 0}
+          close={(block) => {
+            bookPlaceRef.current = { key: String(document.key), block };
+            setBook(false);
+          }}
+        />
       )}
       {styles.editing && readyEditor && !readyEditor.isDestroyed && <StyleDialog editor={readyEditor} id={styles.editing.id} onSave={styles.save} close={styles.closeEditor} />}
       {tool === 'styleManager' && readyEditor && !readyEditor.isDestroyed && <StyleManagerDialog editor={readyEditor} tools={styles} owner={owner} readOnly={signed || reading} close={() => setTool(null)} />}

@@ -98,6 +98,8 @@ export interface ToolbarActions {
   mode: EditorMode;
   /** İmzalı belgede mod değiştirilemez. */
   setMode?: (mode: EditorMode) => void;
+  /** Belgeyi tam ekranda kitap gibi açar. */
+  readBook: () => void;
   headerHidden: boolean;
   toggleHeader: () => void;
 }
@@ -406,12 +408,20 @@ export function SimpleToolbar(props: SimpleToolbarProps) {
         {mode.label}
       </PanelItem>
     )),
-    mode: MODES.map(({ id, label, hint }) => (
-      <PanelItem key={id} checked={id === actions?.mode} onClick={pick(() => actions?.setMode?.(id))}>
-        {label}
-        <span className="block text-xs text-slate-500">{hint}</span>
-      </PanelItem>
-    )),
+    mode: (
+      <>
+        {MODES.map(({ id, label, hint }) => (
+          <PanelItem key={id} checked={id === actions?.mode} onClick={pick(() => actions?.setMode?.(id))}>
+            {label}
+            <span className="block text-xs text-slate-500">{hint}</span>
+          </PanelItem>
+        ))}
+        <PanelItem onClick={pick(() => actions?.readBook())}>
+          Kitap gibi oku
+          <span className="block text-xs text-slate-500">Tam ekran, sayfa çevirerek</span>
+        </PanelItem>
+      </>
+    ),
   };
 
   // Dar alanda ilk satıra en çok kullanılan araçlar sığsın diye kalın, italik ve altı çizili öne alınır.

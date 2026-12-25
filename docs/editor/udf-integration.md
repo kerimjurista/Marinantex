@@ -131,6 +131,12 @@ The existing toolbar and export/menu behavior remain in place. New actions are a
 - Footnotes (`footnotes.ts`, `udf/footnote-blocks.ts`): the number is never stored, it follows the order. Word gets real page footnotes. UDF and PDF get superscript numbers and a plain "DİPNOTLAR" list at the end of the document. When such a UDF is opened again, the list becomes footnotes only if numbers and list match exactly; another superscript number in the text (m²) leaves everything as plain text.
 - Bibliography (`lib/udf/bibliography.ts`): plain paragraphs under "KAYNAKÇA", sorted with Turkish rules. There is no hidden source list, so it survives every file format and can be edited by hand.
 
+### Reading like a book
+
+- `components/tools/udf/book-reader.tsx` (Görünüm > Kitap gibi oku) shows a read-only copy of the document in full screen; `apps/web/lib/editor/book-layout.ts` splits it into pages. Pages follow the screen and the chosen text size, so page numbers differ from the A4 pages. Suggestions are shown as accepted. The letterhead and footer are not shown.
+- Footnotes stand on the page of their number. Pages are settled one after another and the space kept for notes only grows, so a number and its note cannot jump between two pages. Finished pages are hidden while the rest is measured; without that, long documents take many times longer.
+- The dialog must be open before measuring. iPhone Safari has no full screen for pages; the reader then fills the window.
+
 ### Ready petitions
 
 - `lib/udf/petitions.ts` holds the petitions and notices, written for this project. `note` (deadline, warning) is shown above the document and is never part of it. Check the cited articles again when a law changes.
