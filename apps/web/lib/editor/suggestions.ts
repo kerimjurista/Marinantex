@@ -197,7 +197,7 @@ function leaveSuggestions(transactions: readonly Transaction[], after: EditorSta
   return tr.docChanged ? tr.setMeta(SKIP, true) : null;
 }
 
-function acceptedFragment(fragment: Fragment): Fragment {
+export function acceptedFragment(fragment: Fragment): Fragment {
   const nodes: ProseMirrorNode[] = [];
   fragment.forEach((node) => {
     if (node.isInline && has(node, DELETE)) return;

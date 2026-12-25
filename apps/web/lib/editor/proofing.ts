@@ -230,9 +230,10 @@ export interface TextBlock {
   place: (offset: number, end: boolean) => number;
 }
 
-/** Verilen aralıktaki metin ve belgedeki yerleri; yarım seçilen paragrafın yalnız seçili bölümü alınır. */
-export function listTextBlocks(state: EditorState, range: { from: number; to: number }): TextBlock[] {
+/** Verilen aralıktaki, aralık yoksa bütün belgedeki metin ve yerleri; yarım seçilen paragrafın yalnız seçili bölümü alınır. */
+export function listTextBlocks(state: EditorState, range?: { from: number; to: number }): TextBlock[] {
   return readBlocks(state.doc).flatMap((block) => {
+    if (!range) return block.parts.length ? [{ text: block.text, place: (offset: number, end: boolean) => place(block, offset, end) }] : [];
     const offsets = Array.from({ length: block.text.length }, (_, offset) => offset).filter((offset) => {
       const at = place(block, offset, false);
       return at >= range.from && at < range.to;
