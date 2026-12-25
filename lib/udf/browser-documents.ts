@@ -9,6 +9,8 @@ export type BrowserDocument = {
   savedAt: string;
   /** Kaydın hesapta da bulunduğu. Hesaptan silinirse buradan da kalkar. */
   inAccount?: boolean;
+  /** Belgenin hesaptaki taslağı; yeniden açılınca aynı taslağa yazılır. */
+  account?: { id: string; revision: number };
 };
 
 export type BrowserStore = Pick<Storage, 'getItem' | 'setItem'>;
@@ -31,6 +33,27 @@ export function readDocuments(store: BrowserStore, key: string): BrowserDocument
   } catch {
     return [];
   }
+}
+
+/** Veritabanı alan sırasını değiştirir; karşılaştırma sıradan etkilenmez. */
+export function sameContent(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
+  const [left, right] = [a, b].map((value) => Object.entries(value).filter(([, item]) => item !== undefined));
+  return left.length === right.length && left.every(([key, value]) => sameContent(value, (b as Record<string, unknown>)[key]));
+}
+
+/** Hesaba yazılan taslağın buradaki kopyası kalkar. Yazılandan farklıysa, örneğin başka sekmenin gönderemediği hâliyse, durur. */
+export function removeSaved(store: BrowserStore, key: string, account: string, saved: Pick<BrowserDocument, 'name' | 'content'>) {
+  const items = readDocuments(store, key);
+  const rest = items.filter((item) => item.account?.id !== account || item.name !== saved.name || !sameContent(item.content, saved.content));
+  if (rest.length < items.length) write(store, key, rest);
+}
+
+/** Taslak hesaptan silindi; tarayıcıdaki kopya bağımsız kalır. */
+export function unlinkAccount(store: BrowserStore, key: string, account: string) {
+  const items = readDocuments(store, key);
+  if (items.some((item) => item.account?.id === account)) write(store, key, items.map((item) => (item.account?.id === account ? { ...item, account: undefined } : item)));
 }
 
 /** En yenisi başta durur. Yer yetmezse önce çöp kutusunun, sonra listenin en eskileri düşer; yeni belge hiç sığmazsa `false` döner. */

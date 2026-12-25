@@ -119,28 +119,40 @@ export function DocumentsHome({ owner, accountOn, accountDraftId, current, busy,
         open: () => onOpen(item, place),
         remove: () => remove(item),
       }));
+    const discard = (item: BrowserDocument) => {
+      const store = window.localStorage;
+      const before = readDocuments(store, recentKey(owner));
+      return moveToBrowserTrash(store, owner, item, 'browser', () => void removeDocument(store, recentKey(owner), item.id), () => void writeDocuments(store, recentKey(owner), before));
+    };
+    // Buradaki kopya hesaptakinden yeniyse tek satır olurlar ve o hâl açılır. Eskiyse ayrı durur: hesaba gidenler zaten kalkmıştır, kalan gitmemiş yazıdır.
+    const merged = new Set<string>();
+    const newerCopy = (draft: DraftListItem) => {
+      const copy = recent.find((item) => item.account?.id === draft.id && Date.parse(item.savedAt) > Date.parse(draft.updatedAt));
+      if (copy) merged.add(copy.id);
+      return copy;
+    };
+    const fromAccount = (drafts ?? []).filter((draft) => !current || draft.id !== accountDraftId).map((draft) => ({ draft, copy: newerCopy(draft) }));
     return [
       ...(current ? [{ key: 'open', place: 'open' as const, name: current.name, savedAt: current.savedAt, text: plainText(current.content), open: onContinue }] : []),
-      ...(drafts ?? [])
-        .filter((draft) => !current || draft.id !== accountDraftId)
-        .map((draft): Row => ({
+      ...fromAccount.map(({ draft, copy }): Row => ({
           key: `account:${draft.id}`,
           place: 'account',
-          name: draft.name,
-          savedAt: draft.updatedAt,
-          text: '',
-          open: () => onOpenDraft(draft.id),
+          name: copy?.name ?? draft.name,
+          savedAt: copy?.savedAt ?? draft.updatedAt,
+          text: copy ? plainText(copy.content) : '',
+          open: () => (copy ? onOpen(copy, 'browser') : onOpenDraft(draft.id)),
           remove: async () => {
             await deleteDraft(draft.id);
             setDrafts((items) => items?.filter((item) => item.id !== draft.id) ?? null);
             onDraftDeleted(draft.id);
+            // Hesaba gitmemiş yazı da çöpten geri alınabilsin; çöpte yer yoksa listede ayrı belge olarak kalır.
+            if (copy) discard(copy);
+            setRecent(readDocuments(window.localStorage, recentKey(owner)));
           },
         })),
-      ...fromBrowser('browser', recent.filter((item) => item.id !== current?.id), (item) => {
-        const store = window.localStorage;
-        const before = readDocuments(store, recentKey(owner));
-        if (!moveToBrowserTrash(store, owner, item, 'browser', () => void removeDocument(store, recentKey(owner), item.id), () => void writeDocuments(store, recentKey(owner), before))) throw new Error(NO_ROOM);
-        setRecent(readDocuments(store, recentKey(owner)));
+      ...fromBrowser('browser', recent.filter((item) => item.id !== current?.id && !merged.has(item.id)), (item) => {
+        if (!discard(item)) throw new Error(NO_ROOM);
+        setRecent(readDocuments(window.localStorage, recentKey(owner)));
       }),
       ...fromBrowser('old', old.filter((item) => item.id !== current?.id), (item) => {
         // Eski kaydın yerine konması zor; önce çöpe yazılır, olmazsa belgeye dokunulmaz.

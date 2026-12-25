@@ -37,10 +37,11 @@ export async function GET(request: Request) {
 
   const version = query.get('version');
   if (!uuid.safeParse(id).success || (version && !uuid.safeParse(version).success)) return udfError('Geçersiz taslak.', 400);
+  const onlyRevision = query.get('revision') === '1';
   const listVersions = query.get('versions') === '1';
   const draft = await db
     .from('udf_drafts')
-    .select(listVersions || version ? 'id, name, revision' : 'id, name, revision, updated_at, content')
+    .select(onlyRevision || listVersions || version ? 'id, name, revision' : 'id, name, revision, updated_at, content')
     .eq('id', id)
     .eq('owner', owner)
     .eq('bureau', bureau)
@@ -49,6 +50,7 @@ export async function GET(request: Request) {
   if (draft.error) return databaseFailure(draft.error, 'Taslak açılamadı.');
   if (!draft.data) return udfError('Taslak bulunamadı.', 404);
 
+  if (onlyRevision) return udfJson({ revision: draft.data.revision });
   if (listVersions) {
     const { data, error } = await db
       .from('udf_draft_versions')
