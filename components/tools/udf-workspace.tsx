@@ -1977,7 +1977,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
             }}
             sidePanel={
               !readyEditor || readyEditor.isDestroyed ? null : check?.name === 'writing' ? (
-                <WritingCard key={check.key} editor={readyEditor} proofing={spelling && !proofing.failed && !reading && !signed} onFixes={() => openCheck('fixes', true)} close={closeCheck} onDone={announce} />
+                <WritingCard key={check.key} editor={readyEditor} owner={owner} guest={Boolean(guest && !guest.signedIn)} proofing={spelling && !proofing.failed && !reading && !signed} onFixes={() => openCheck('fixes', true)} close={closeCheck} onDone={announce} />
               ) : styles.panelOpen ? (
                 <StylesPanel editor={readyEditor} tools={styles} readOnly={signed || reading} onManage={() => setTool('styleManager')} />
               ) : null

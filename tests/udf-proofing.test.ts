@@ -23,6 +23,13 @@ describe("yazım denetimi", () => {
   it.each([
     ["Müvekilin alacağı ödenmedi.", "Müvekilin → Müvekkilin"],
     ["Bu sebeb yeterlidir.", "sebeb → sebep"],
+    ["Davalı telefonu açmıyo, yarın gidicem.", "açmıyo → açmıyor,gidicem → gideceğim"],
+    ["Davaya başlıycam ama ödeyemiycem.", "başlıycam → başlayacağım,ama → ancak,ödeyemiycem → ödeyemeyeceğim"],
+    ["Burdan bi belge alındı.", "Burdan → Buradan,bi → bir"],
+    ["Tesekkur ederim, sozlesmeyi aldim.", "Tesekkur → Teşekkür,sozlesmeyi → sözleşmeyi,aldim → aldım"],
+    ["Mahkemye dün başvuruldu.", "Mahkemye → Mahkemeye"],
+    ["Hayırrr diyerek itiraz etti.", "Hayırrr → Hayır"],
+    ["Davalı okadar geç ödedi ki tahhüt bozuldu.", "okadar → o kadar,tahhüt → taahhüt"],
     ["Davalı herkez gibi yanlız kaldı.", "herkez → herkes,yanlız → yalnız"],
     ["Orjinal belge dilekce ekindedir.", "Orjinal → Orijinal,dilekce → dilekçe"],
     ["İZMİR ASLİYE HUKUK MAHKMESİNE", "MAHKMESİNE → MAHKEMESİNE"],

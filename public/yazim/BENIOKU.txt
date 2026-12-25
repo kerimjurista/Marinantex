@@ -8,3 +8,8 @@ hunspell.js, hunspell.wasm
   hunspell-wasm 0.3.0 npm paketindeki Hunspell motoru, değiştirilmedi.
   https://github.com/rotemdan/hunspell-wasm, kaynak: https://github.com/hunspell/hunspell
   Üçlü lisans (LGPL/GPL/MPL 1.1), burada MPL 1.1 ile kullanılıyor: LISANS-hunspell.txt
+
+deyimler.txt
+  "A corpus of Turkish idioms" (Çağrı Çöltekin) derlemesindeki deyimlerin yalnız adları; tanımlar ve örnekler alınmadı.
+  Kanunlarda ve mahkeme kararlarında geçen, resmî yazıda olağan deyimler çıkarıldı, ayraçlı seçenekler açıldı.
+  https://github.com/coltekin/turkish-idioms, CC BY 4.0: https://creativecommons.org/licenses/by/4.0/

@@ -35,6 +35,11 @@ export const AI_ACTIONS = {
     label: 'Ne yapılacağını yaz...',
     instruction: 'Metni istek alanında anlatıldığı gibi değiştir ve metnin yeni hâlini döndür. İstenmeyen yerleri olduğu gibi bırak. Bilgi eksikse uydurma, {{eksik bilgi}} biçiminde boşluk bırak.',
   },
+  review: {
+    label: 'Yapay zekâ ile incele',
+    instruction:
+      'Metni yeniden yazma, bir editör gibi oku. İlk satır özet | diye başlasın ve metnin en çok iki cümlelik özetini versin. Sonra düzeltilmesi gereken en çok 10 yeri, her biri bir satırda, tür | alıntı | neden | öneri biçiminde yaz. Türler: sert (küçük düşürücü veya alaycı söz), belirsiz (tarihi, tutarı, kişisi veya dayanağı eksik anlatım), konuşma (resmî yazıya uymayan söyleyiş), tekrar (önceki bir cümlenin düşüncesini yineleyen cümle), uyum (metnin gerisinden farklı kişi veya hitap), anlatım (anlamı bozan, çelişen veya eksik öğeli cümle). Alıntı metinden harfi harfine alınsın ve yalnız sorunlu sözü kapsasın, en çok 12 sözcük olsun. Neden en çok 10 sözcük olsun. Öneri alıntının yerine cümleye eksiksiz otursun, olayı ve iddianın yönünü değiştirmesin, yeni bilgi eklemesin; eksik bilgi yerine {{tarih}}, {{tutar}} gibi boşluk koy, çıkarılacaksa SİL yaz. Aynı yeri iki kez yazma, doğru yazılmış yeri ve yazılı tarihleri eleştirme. Bulgu yoksa özetten sonra YOK yaz.',
+  },
   toEnglish: { label: 'İngilizceye çevir', instruction: translation('İngilizceye') },
   toGerman: { label: 'Almancaya çevir', instruction: translation('Almancaya') },
   toFrench: { label: 'Fransızcaya çevir', instruction: translation('Fransızcaya') },
@@ -45,7 +50,7 @@ export type AiAction = keyof typeof AI_ACTIONS;
 export const AI_ACTION_IDS = Object.keys(AI_ACTIONS) as [AiAction, ...AiAction[]];
 export const TRANSLATIONS = ['toEnglish', 'toGerman', 'toFrench', 'toRussian', 'toTurkish'] as const satisfies readonly AiAction[];
 /** Metni kendi dilinde düzelten işlemler. */
-export const EDIT_ACTION_IDS = AI_ACTION_IDS.filter((action) => !(TRANSLATIONS as readonly AiAction[]).includes(action));
+export const EDIT_ACTION_IDS = AI_ACTION_IDS.filter((action) => action !== 'review' && !(TRANSLATIONS as readonly AiAction[]).includes(action));
 
 /** Yanıt sınırına sığmayan uzunlukta metin gönderilmez. */
 export const MAX_PASSAGE = 6000;
