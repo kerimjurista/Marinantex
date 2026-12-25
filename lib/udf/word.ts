@@ -4,6 +4,7 @@ import {
   Document,
   ExternalHyperlink,
   Footer,
+  FootnoteReferenceRun,
   Header,
   HeightRule,
   ImageRun,
@@ -27,6 +28,7 @@ import {
   type IRunOptions,
 } from 'docx';
 import { INLINE_IMAGE_MAX_PT, resolveImageSize } from '@/apps/web/lib/editor/udf/imageSize';
+import { isFootnoteBlock } from '@/apps/web/lib/editor/udf/footnote-blocks';
 import { hasParenthesis, numberTypeStyle } from '@/apps/web/lib/editor/udf/listFormat';
 import { hasContent } from '@/apps/web/lib/editor/udf/pageParts';
 import { layoutTable } from '@/apps/web/lib/editor/udf/tableLayout';
@@ -36,6 +38,7 @@ import { contentWidthPt, pageMarginsPt, resolvePagePart } from '@/apps/web/lib/e
 
 const FONT = 'Times New Roman';
 const FONT_SIZE_PT = 12;
+const FOOTNOTE_SIZE_PT = 10;
 const FOOTER_DISTANCE_PT = 20;
 /** Word'ün kendi hücre payı 0,19 cm'dir. */
 const CELL_PADDING_PT = 5.4;
@@ -111,6 +114,11 @@ function tabStops(raw: string | undefined) {
   });
 }
 
+function paragraphBorder(border: NonNullable<ParagraphNode['border']>) {
+  const line = { ...TABLE_LINE, space: 3 };
+  return border === 'box' ? { top: line, bottom: line, left: line, right: line } : { [border]: line };
+}
+
 /** Word listelerinin düzey sayısı ve düzeyler arası girinti (25 punto). */
 const WORD_LEVELS = 9;
 const LEVEL_INDENT = 500;
@@ -153,12 +161,29 @@ class WordWriter {
     return { reference, level: own };
   }
 
+  /** Word'ün gerçek, sayfa altında duran dipnotları. */
+  readonly footnotes: Record<number, { children: Paragraph[] }> = {};
+
+  private inline(inline: InlineNode, maxWidth: number) {
+    if (inline.kind !== 'text' || inline.footnote === undefined) return inlineRun(inline, maxWidth);
+    const id = Object.keys(this.footnotes).length + 1;
+    const font = runOptions({ fontFamily: inline.style.fontFamily });
+    this.footnotes[id] = { children: [new Paragraph({ alignment: AlignmentType.JUSTIFIED, children: [new TextRun({ ...font, size: FOOTNOTE_SIZE_PT * 2, text: ` ${cleanText(inline.footnote)}` })] })] };
+    return new FootnoteReferenceRun(id);
+  }
+
   paragraph(node: ParagraphNode, maxWidth: number, pageBreakBefore = false): Paragraph {
     const first = pxTwips(node.firstLineIndent);
     // Listede ilk parça madde iminin yazılı hâlidir; Word onu kendisi üretir.
     const inlines = node.list ? node.inlines.slice(1) : node.inlines;
     return new Paragraph({
       pageBreakBefore,
+      ...(node.keepNext ? { keepNext: true } : {}),
+      ...(node.keepLines ? { keepLines: true } : {}),
+      ...(node.singleLines ? { widowControl: false } : {}),
+      ...(node.outline ? { outlineLevel: node.outline - 1 } : {}),
+      ...(node.border ? { border: paragraphBorder(node.border) } : {}),
+      ...(node.shading ? { shading: { type: ShadingType.CLEAR, color: 'auto', fill: node.shading.slice(1) } } : {}),
       alignment: ALIGNMENT[node.alignment],
       spacing: {
         before: pxTwips(node.spaceBefore),
@@ -170,7 +195,7 @@ class WordWriter {
         ? { numbering: this.listReference(node.list, node), ...(node.indentRight ? { indent: { right: pxTwips(node.indentRight), left: pxTwips(node.indentLeft), hanging: pxTwips(Math.max(0, -(node.firstLineIndent ?? 0))) } } : {}) }
         : { indent: { left: pxTwips(node.indentLeft), right: pxTwips(node.indentRight), ...(first < 0 ? { hanging: -first } : { firstLine: first }) } }),
       tabStops: tabStops(node.tabStops),
-      children: inlines.map((inline) => inlineRun(inline, maxWidth)),
+      children: inlines.map((inline) => this.inline(inline, maxWidth)),
     });
   }
 
@@ -298,10 +323,11 @@ export function createWordDocument(model: DocModel, title: string): Document {
         },
         ...(headerPart ? { headers: { default: headerPart, ...(skipsFirstPage ? { first: new Header({ children: [new Paragraph('')] }) } : {}) } } : {}),
         ...(footerPart ? { footers: { default: footerPart, ...(skipsFirstPage ? { first: footerPart } : {}) } } : {}),
-        children: writer.blocks(model.blocks, width),
+        children: writer.blocks(model.blocks.filter((block) => !isFootnoteBlock(block)), width),
       },
     ],
     numbering: { config: writer.numbering },
+    footnotes: writer.footnotes,
   });
 }
 

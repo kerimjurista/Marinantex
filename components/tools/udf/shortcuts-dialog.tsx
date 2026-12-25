@@ -8,6 +8,7 @@ const GROUPS = (mod: string, mac: boolean) => [
     title: 'Yazı',
     rows: [
       ['Kalın, italik, altı çizili', `${mod}B, ${mod}I, ${mod}U`],
+      ['Üstü çizili', mac ? '⌘⇧X' : 'Alt+Shift+5'],
       ['Üst simge, alt simge', `${mod}. ve ${mod},`],
       ['Büyük/küçük harf değiştir', 'Shift+F3'],
       ['Biçimi temizle', mac ? '⌘\\' : 'Ctrl+Boşluk'],
@@ -16,10 +17,14 @@ const GROUPS = (mod: string, mac: boolean) => [
   {
     title: 'Paragraf',
     rows: [
+      ['Stil ara ve uygula', `${mod}Shift+S`],
+      ['Normal metin, Başlık 1-4', mac ? '⌘⌥0, ⌘⌥1-4' : 'Ctrl+Alt+0, Ctrl+Alt+1-4'],
+      ['Stil panelini aç, kapat', mac ? '⌘⌥⇧S' : 'Ctrl+Alt+Shift+S'],
       ['Sola, ortaya, sağa, iki yana', `${mod}Shift+L, E, R, J`],
       ['Numaralı liste, madde imi', `${mod}Shift+7, ${mod}Shift+8`],
       ['Aynı paragrafta yeni satır', 'Shift+Enter'],
       ['Yeni sayfa', `${mod}Enter`],
+      ['Dipnot ekle', mac ? '⌘⌥F' : 'Ctrl+Alt+F'],
       ['Bölünmez boşluk', `${mod}Shift+Boşluk`],
     ],
   },

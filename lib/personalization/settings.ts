@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isStyleDef, isStyleSet, type StyleDef, type StyleSet } from '@/apps/web/lib/editor/styles/model';
 import { ACCENT_NAMES } from '@/lib/theme/theme-presets';
 
 export const TITLES = ['Av.', 'Stj. Av.', 'Arb. Av.', 'Dr. Av.', 'Doç. Dr.', 'Prof. Dr.'] as const;
@@ -74,6 +75,8 @@ const START_HREFS = START_PAGES.map((page) => page.href) as [string, ...string[]
 export const MAX_PINNED = 6;
 /** Yıldızlanan kanun ("6098") ve maddeler ("6098:Madde 344"). */
 export const MAX_LAW_FAVORITES = 100;
+export const MAX_TEXT_STYLES = 20;
+export const MAX_STYLE_SETS = 4;
 /** Bu bağlantılar gizlenemez; gizlenirse kullanıcı ayarlarına dönemez. */
 export const ALWAYS_VISIBLE = ['/dashboard', '/dashboard/profile', '/dashboard/settings'];
 
@@ -115,6 +118,10 @@ const presenceSchema = z.object({
 }).strict();
 export type Presence = z.infer<typeof presenceSchema>;
 
+/** Yeni UDF belgelerine gelen metin stilleri ve kişinin stil setleri. */
+const styleDefSchema = z.custom<StyleDef>(isStyleDef);
+const styleSetSchema = z.custom<StyleSet>(isStyleSet);
+
 const fields = {
   card: cardSchema,
   presence: presenceSchema.nullable(),
@@ -127,6 +134,8 @@ const fields = {
   pinned: links(MAX_PINNED),
   hidden: links(40),
   lawFavorites: z.array(z.string().max(40).regex(/^\d{1,5}(?::[\p{L}\d ()/-]{1,30})?$/u)).max(MAX_LAW_FAVORITES),
+  textStyles: z.array(styleDefSchema).max(MAX_TEXT_STYLES),
+  styleSets: z.array(styleSetSchema).max(MAX_STYLE_SETS),
   // Genel bakıştan kaldırılan bölümler eski kayıtlarda durabilir; onlar atılır, diğer seçimler korunur.
   hiddenWidgets: z.preprocess(
     (value) => (Array.isArray(value) ? value.filter((id) => WIDGETS.some((item) => item.id === id)) : value),
@@ -149,6 +158,8 @@ export const DEFAULT_PERSONALIZATION: Personalization = {
   pinned: [],
   hidden: [],
   lawFavorites: [],
+  textStyles: [],
+  styleSets: [],
   hiddenWidgets: [],
   card: { style: 'lacivert', phone: '', email: '', kep: '', web: '', bar: '', registry: '', address: '' },
   presence: null,

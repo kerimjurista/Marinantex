@@ -93,3 +93,20 @@ export function insertPageBreak(editor: Editor): boolean {
   editor.commands.focus();
   return true;
 }
+
+/** İmleçteki paragrafın hemen önünde sayfa sonu var mı; tabloda ve listede sorulmaz (`null`). */
+export function pageBreakBefore({ doc, selection: { $from } }: EditorState): boolean | null {
+  if ($from.depth !== 1) return null;
+  const index = $from.index(0);
+  return index > 0 && doc.child(index - 1).type.name === "horizontalRule";
+}
+
+/** Paragrafı yeni sayfadan başlatır veya önündeki sayfa sonunu kaldırır. */
+export function togglePageBreakBefore(editor: Editor): void {
+  const { state, view } = editor;
+  const has = pageBreakBefore(state);
+  if (has === null) return;
+  const at = state.selection.$from.before(1);
+  view.dispatch(has ? state.tr.delete(at - 1, at) : state.tr.insert(at, state.schema.nodes.horizontalRule!.create()));
+  view.focus();
+}

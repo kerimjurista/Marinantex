@@ -7,6 +7,8 @@ const DELETE = "suggestDelete";
 const suggestKey = new PluginKey<boolean>("udf-suggesting");
 /** Öneri olarak işlenmeyecek değişiklik: kabul, ret ve öneri modunun kendi düzeltmesi. */
 const SKIP = "suggest-skip";
+/** Yalnız biçim değiştiren adım; yazı eklenmiş veya silinmiş sayılmaz. */
+export const untracked = (tr: Transaction) => tr.setMeta(SKIP, true);
 
 const isSuggestion = (mark: ProseMirrorMark) => mark.type.name === INSERT || mark.type.name === DELETE;
 const has = (node: ProseMirrorNode, name: string) => node.marks.some((mark) => mark.type.name === name);
