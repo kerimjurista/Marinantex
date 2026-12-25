@@ -39,7 +39,7 @@ export function readDocuments(store: BrowserStore, key: string): BrowserDocument
 export function sameContent(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
-  const [left, right] = [a, b].map((value) => Object.entries(value).filter(([, item]) => item !== undefined));
+  const [left, right] = [a, b].map((value) => Object.entries(value).filter(([, item]) => item !== undefined && item !== null));
   return left.length === right.length && left.every(([key, value]) => sameContent(value, (b as Record<string, unknown>)[key]));
 }
 

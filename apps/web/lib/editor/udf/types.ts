@@ -33,6 +33,8 @@ export interface TextInline {
   kind: "text";
   text: string;
   style: InlineStyle;
+  /** Dipnot numarasıysa notun metni. */
+  footnote?: string;
 }
 
 export interface TabInline {
@@ -78,6 +80,10 @@ export interface ParagraphNode {
   spaceAfter?: number;
   /** Satır aralığı çarpanı; 1 tek aralıktır. */
   lineHeight?: number;
+  /** Yalnız PDF ve Word'e geçen sayfa kuralları; UDF'de karşılıkları görülmedi. */
+  keepNext?: boolean;
+  keepLines?: boolean;
+  singleLines?: boolean;
   /** Varsa `inlines` dizisinin ilk öğesi madde iminin düz metin karşılığıdır. */
   list?: UdfListItem;
 }
@@ -147,7 +153,6 @@ export interface DocWarning {
     | "FONT_FALLBACK"
     | "EMPTY_DOCUMENT"
     | "PAGE_ORIENTATION"
-    | "FOOTNOTE_INLINED"
     | "SIGNATURE_REMOVED"
     | "LIST_AS_TEXT"
     | "SUGGESTIONS_ACCEPTED";

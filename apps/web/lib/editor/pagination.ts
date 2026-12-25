@@ -76,7 +76,7 @@ export function planTable(start: number, rows: Array<{ height: number; splittabl
   return { breaks, crossed };
 }
 
-type Fill = { pos: number; height: number; kind: "break" } | { pos: number; height: number; kind: "row"; columns: number };
+type Fill = { pos: number; height: number; kind: "keep" } | { pos: number; height: number; kind: "break" } | { pos: number; height: number; kind: "row"; columns: number };
 export type PageLayout = { pages: number; crossed: number[]; fills: Fill[] };
 
 const paginationKey = new PluginKey<DecorationSet>("udf-pagination");
@@ -94,12 +94,25 @@ function rowFill(height: number, columns: number) {
   };
 }
 
+function keepFill(height: number) {
+  return () => {
+    const space = document.createElement("div");
+    space.dataset.pageSpacer = "";
+    space.contentEditable = "false";
+    space.setAttribute("aria-hidden", "true");
+    space.style.height = `${height}px`;
+    return space;
+  };
+}
+
 function toDecorations(doc: ProseMirrorNode, fills: Fill[]): DecorationSet {
   return DecorationSet.create(
     doc,
     fills.map((fill) =>
       fill.kind === "break"
         ? Decoration.node(fill.pos, fill.pos + 1, { style: `height:${fill.height}px`, class: "page-break" })
+        : fill.kind === "keep"
+        ? Decoration.widget(fill.pos, keepFill(fill.height), { side: -1, key: `keep-${fill.height}`, ignoreSelection: true })
         : Decoration.widget(fill.pos, rowFill(fill.height, fill.columns), { side: -1, key: `row-${fill.height}-${fill.columns}`, ignoreSelection: true }),
     ),
   );
@@ -129,6 +142,25 @@ export function applyFills(view: EditorView, fills: Fill[]) {
   view.dispatch(view.state.tr.setMeta(paginationKey, fills).setMeta("addToHistory", false));
 }
 
+/**
+ * Birlikte kalması gereken bölüm sayfaya sığmıyorsa önüne konacak boşluk. Bölüm iki sayfaya yayılmışsa
+ * ölçülen yüksekliğin içinde sayfa arası da vardır. Bir sayfadan uzun bölüm yerinde kalır.
+ */
+export function keepSpace(start: number, measured: number, boxOf: PageBoxOf): number {
+  let page = pageAt(start, boxOf);
+  const box = boxOf(page);
+  const top = Math.max(start, box.top);
+  let end = top + measured;
+  let height = measured;
+  while (end > boxOf(page).bottom + EPSILON && boxOf(page + 1).top <= end && page < MAX_PAGES) {
+    height -= boxOf(page + 1).top - boxOf(page).bottom;
+    page += 1;
+  }
+  end = top + height;
+  if (end <= box.bottom + EPSILON || top <= box.top + EPSILON || height > box.bottom - box.top) return 0;
+  return box.bottom - start;
+}
+
 const round = (value: number) => Math.round(value * 4) / 4;
 
 /** Ekrandaki belgeyi ölçer. Bir boşluk eklenince altındakiler kayar; sonuç değişmeyene kadar yinelenir. */
@@ -141,6 +173,36 @@ export function measureLayout(view: EditorView, originTop: number, scale: number
     return { top: (rect.top - originTop) / scale, bottom: (rect.bottom - originTop) / scale };
   };
   let bottom = 0;
+  const own = (element: Element | null): Element | null => (element?.matches("[data-page-spacer]") ? own(element.previousElementSibling) : element);
+  let keptUntil = 0;
+  doc.forEach((node, offset, index) => {
+    if (index < keptUntil || !node.isTextblock || !(node.attrs.keepNext || node.attrs.keepLines)) return;
+    const elements: HTMLElement[] = [];
+    let at = offset;
+    let last = index;
+    for (; last < doc.childCount; last += 1) {
+      const child = doc.child(last);
+      const element = view.nodeDOM(at);
+      if (!(element instanceof HTMLElement) || child.type.name === "horizontalRule") break;
+      elements.push(element);
+      if (!child.isTextblock || !child.attrs.keepNext) break;
+      at += child.nodeSize;
+    }
+    const first = elements[0];
+    const end = elements[elements.length - 1];
+    if (!first || !end) return;
+    keptUntil = index + elements.length;
+    const previous = own(first.previousElementSibling);
+    const style = getComputedStyle(first);
+    const margin = parseFloat(style.marginTop) || 0;
+    const start = previous && !previous.contains(first) ? box(previous).bottom + Math.max(margin, parseFloat(getComputedStyle(previous).marginBottom) || 0) : boxOf(0).top + margin;
+    // Zincirin sonundaki paragrafın yalnız ilk satırı öncekiyle kalmak zorundadır.
+    const wholeEnd = Boolean(doc.child(keptUntil - 1).attrs.keepLines) || elements.length === 1;
+    const endBox = box(end);
+    const until = wholeEnd ? endBox.bottom : Math.min(endBox.bottom, endBox.top + (parseFloat(getComputedStyle(end).lineHeight) || 20));
+    const height = keepSpace(start, until - Math.min(box(first).top, until), boxOf);
+    if (height) fills.push({ pos: offset, kind: "keep", height: round(height) });
+  });
   doc.forEach((node, offset, index) => {
     const isLast = index === doc.childCount - 1;
     const isTable = node.type.name === "table";
@@ -154,7 +216,7 @@ export function measureLayout(view: EditorView, originTop: number, scale: number
     if (isTable) {
       const table = element.querySelector("table") ?? element;
       // Sayfa arası tabloyu aşağı itmiş olabilir; asıl yeri kendinden önceki bloğun bitişidir.
-      const previous = element.previousElementSibling;
+      const previous = own(element.previousElementSibling);
       const margin = parseFloat(getComputedStyle(element).marginTop) || 0;
       // Çerçevenin içindeki pay; tablo çerçevesinden ayrı da itilebildiği için ekrandaki farktan değil, biçimden okunur.
       const inset = table === element ? 0 : (parseFloat(getComputedStyle(element).paddingTop) || 0) + (parseFloat(getComputedStyle(table).marginTop) || 0);
@@ -184,5 +246,7 @@ export function measureLayout(view: EditorView, originTop: number, scale: number
     }
     if (isLast) bottom = box(element).bottom;
   });
+  const notes = view.dom.querySelector("[data-footnote-list]");
+  if (notes) bottom = box(notes).bottom;
   return { pages: pageAt(bottom, boxOf) + 1, crossed: [...crossed].sort((a, b) => a - b), fills };
 }

@@ -6,6 +6,7 @@ import {
   normalizeFontFamily,
 } from "./font-normalization";
 import { defaultListAttrs, hasParenthesis, listLayout, matchesUyapNumbers, numberTypeStyle, parseListAttrs } from "./listFormat";
+import { appendFootnotes } from "./footnote-blocks";
 import { cssColorToHex, cssLengthToPx, isTabStops, parseLineHeight } from "./units";
 import { readPageMargins } from "./xmlBuilder";
 import type {
@@ -240,6 +241,13 @@ function mapInlineChildren(
       return;
     }
 
+    if (node.type === "footnote") {
+      // Numara belgenin bütünü okununca verilir.
+      const footnote = toSafeText(node.attrs?.content).trim();
+      if (footnote) next.push({ kind: "text", text: "*", style: { ...extractStyle(node.marks, warnings, nodePath), subscript: undefined, superscript: true }, footnote });
+      return;
+    }
+
     if (node.type === "inlineImage") {
       const image = readImageData(node);
       if (image) next.push({ kind: "image", ...image });
@@ -249,21 +257,12 @@ function mapInlineChildren(
 
     if (
       node.type === "lawMention" ||
-      node.type === "dynamicField" ||
-      node.type === "footnote"
+      node.type === "dynamicField"
     ) {
       const style = {
         fontFamily: defaultFontFamily(),
       } satisfies InlineStyle;
       next.push(...splitTextWithControls(collectText(node), style));
-      if (node.type === "footnote") {
-        warning(
-          warnings,
-          "FOOTNOTE_INLINED",
-          "Dipnot, metnin içine köşeli parantezle yazıldı.",
-          nodePath,
-        );
-      }
       return;
     }
 
@@ -315,6 +314,9 @@ function paragraphLayout(attrs: Record<string, unknown>): Partial<ParagraphNode>
     spaceAfter: toNumber(attrs.marginBottom),
     lineHeight: parseLineHeight(attrs.lineHeight),
     tabStops: isTabStops(attrs.tabStops) ? attrs.tabStops : undefined,
+    keepNext: attrs.keepNext === true,
+    keepLines: attrs.keepLines === true,
+    singleLines: attrs.singleLines === true,
   };
   return Object.fromEntries(Object.entries(layout).filter(([, value]) => value));
 }
@@ -811,6 +813,7 @@ export function mapEditorJsonToDocModel(content: JSONContent): DocModel {
     });
   }
 
+  appendFootnotes(blocks);
   const page = readPageMeta(content);
   const source = (content as { udfSource?: UdfSource }).udfSource;
   return {

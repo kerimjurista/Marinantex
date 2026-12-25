@@ -2,8 +2,10 @@
 
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import type { Editor } from "@tiptap/react";
-import { Check } from "lucide-react";
-import { TEXT_STYLES, blockPx, formatBlocks, type TextStyleId } from "../../lib/editor/word-tools";
+import { Check, Ellipsis, Plus } from "lucide-react";
+import { pageBreakBefore, togglePageBreakBefore } from "../../lib/editor/page-break";
+import { CHARACTER_STYLES, type CharacterStyle, type TextStyle } from "../../lib/editor/text-styles";
+import { blockPx, formatBlocks } from "../../lib/editor/word-tools";
 import { normalizeFontFamily } from "../../lib/editor/udf/font-normalization";
 import { SHARED_FONTS } from "../../lib/editor/udf/shared-fonts";
 import { ptToPx, pxToPt } from "../../lib/editor/udf/units";
@@ -112,26 +114,135 @@ export function FontPanel({ family, onPick }: { family: string; onPick: (font: s
   );
 }
 
-const STYLE_PREVIEW: Partial<Record<TextStyleId, string>> = {
-  heading1: "text-[19px] font-bold",
-  heading2: "text-[17px] font-bold",
-  heading3: "text-[16px] font-bold",
-  court: "font-bold",
-  section: "font-bold",
-  quote: "italic",
-};
+const STYLE_GROUPS = [
+  { id: "word", title: "Stiller" },
+  { id: "petition", title: "Dilekçe" },
+  { id: "own", title: "Benim stillerim" },
+] as const;
+/** Menüde büyük yazılar satıra sığsın diye küçültülür. */
+const PREVIEW_MAX_PX = 24;
+const HEADING_PREVIEW_PX: Record<number, number> = { 1: 19, 2: 17, 3: 16 };
 
-export function TextStylePanel({ active, onPick }: { active: TextStyleId; onPick: (id: TextStyleId) => void }) {
+const preview = (style: Pick<TextStyle, "level" | "bold" | "italic" | "underline" | "fontSize" | "color" | "fontFamily">) => ({
+  fontFamily: style.fontFamily ?? '"Times New Roman", serif',
+  fontSize: Math.min(PREVIEW_MAX_PX, style.fontSize ? Math.max(13, ptToPx(style.fontSize)) : (HEADING_PREVIEW_PX[style.level ?? 0] ?? 15)),
+  ...(style.bold || style.level ? { fontWeight: 700 } : {}),
+  ...(style.italic ? { fontStyle: "italic" } : {}),
+  ...(style.underline ? { textDecoration: "underline" } : {}),
+  ...(style.color ? { color: style.color } : {}),
+});
+
+export interface TextStyleActions {
+  list: TextStyle[];
+  /** Kişinin değiştirdiği veya eklediği stillerin kimlikleri. */
+  saved: string[];
+  apply: (id: string) => void;
+  applyCharacter: (style: CharacterStyle) => void;
+  /** Stil, imleçteki paragrafın biçimini alır. */
+  update: (id: string) => void;
+  /** Hazır stil özgün hâline döner, kişinin kendi stili silinir. */
+  reset: (id: string) => void;
+  /** Ekleyemezse nedenini verir. */
+  create: (label: string) => string | null;
+}
+
+export function TextStylePanel({ active, styles, close }: { active: string; styles: TextStyleActions; close: () => void }) {
+  const [opened, setOpened] = useState<string | null>(null);
+  const [name, setName] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const pick = (apply: () => void) => () => {
+    apply();
+    close();
+  };
+  const create = () => {
+    const problem = styles.create(name ?? "");
+    setError(problem);
+    if (!problem) close();
+  };
   return (
     <>
-      {TEXT_STYLES.map((style) => (
-        <PanelItem key={style.id} checked={style.id === active} onClick={() => onPick(style.id)}>
-          <span className={STYLE_PREVIEW[style.id]} style={{ fontFamily: '"Times New Roman", serif' }}>
-            {style.label}
-          </span>
-          {style.hint ? <span className="block text-xs text-slate-500">{style.hint}</span> : null}
+      {STYLE_GROUPS.map(({ id: group, title }) => {
+        const items = styles.list.filter((style) => (style.group ?? "own") === group);
+        if (!items.length) return null;
+        return (
+          <Fragment key={group}>
+            <PanelTitle>{title}</PanelTitle>
+            {items.map((style) => (
+              <Fragment key={style.id}>
+                <div className="flex items-center">
+                  <PanelItem checked={style.id === active} onClick={pick(() => styles.apply(style.id))}>
+                    <span className="leading-tight" style={preview(style)}>
+                      {style.label}
+                    </span>
+                    {style.hint ? <span className="block text-xs text-slate-500">{style.hint}</span> : null}
+                  </PanelItem>
+                  <button
+                    type="button"
+                    aria-label={`${style.label}: stili değiştir`}
+                    title="Stili değiştir"
+                    aria-expanded={opened === style.id}
+                    onMouseDown={keepSelection}
+                    onClick={() => setOpened(opened === style.id ? null : style.id)}
+                    className="inline-flex !h-8 !min-h-0 !w-8 shrink-0 items-center justify-center !rounded-md !border-0 !p-0 text-slate-500 hover:bg-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-500"
+                  >
+                    <Ellipsis className="h-4 w-4" aria-hidden />
+                  </button>
+                </div>
+                {opened === style.id ? (
+                  <div className="mb-1 ml-6 border-l-2 border-slate-200 pl-1">
+                    <PanelItem onClick={pick(() => styles.apply(style.id))}>“{style.label}” stilini uygula</PanelItem>
+                    {style.byName ? null : <PanelItem onClick={pick(() => styles.update(style.id))}>“{style.label}” stilini imleçteki paragrafa göre güncelle</PanelItem>}
+                    {styles.saved.includes(style.id) ? <PanelItem onClick={pick(() => styles.reset(style.id))}>{group === "own" ? "Stili sil" : "Özgün hâline döndür"}</PanelItem> : null}
+                  </div>
+                ) : null}
+              </Fragment>
+            ))}
+          </Fragment>
+        );
+      })}
+      <PanelTitle>Seçili yazı</PanelTitle>
+      {CHARACTER_STYLES.map((style) => (
+        <PanelItem key={style.id} checked={false} onClick={pick(() => styles.applyCharacter(style))}>
+          <span style={preview(style)}>{style.label}</span>
         </PanelItem>
       ))}
+      <div className="mt-1 border-t border-slate-200 pt-1">
+        {name === null ? (
+          <PanelItem onClick={() => setName("")}>
+            <span className="flex items-center gap-2">
+              <Plus className="h-4 w-4" aria-hidden />
+              Seçimden yeni stil oluştur
+            </span>
+          </PanelItem>
+        ) : (
+          <form
+            className="space-y-2 p-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              create();
+            }}
+          >
+            <label className="block space-y-1 text-xs text-slate-600">
+              <span>Stilin adı. İmleçteki paragrafın biçimini alır.</span>
+              <input
+                autoFocus
+                value={name}
+                maxLength={40}
+                onChange={(event) => setName(event.target.value)}
+                className="!h-9 w-full !rounded-md !border !border-slate-300 !bg-white !px-2.5 !text-sm !text-slate-800"
+              />
+            </label>
+            {error ? (
+              <p role="alert" className="text-xs text-red-700">
+                {error}
+              </p>
+            ) : null}
+            <button type="submit" className="!h-8 !min-h-0 !rounded-md !border-0 bg-slate-900 !px-3 !py-0 text-sm text-white">
+              Oluştur
+            </button>
+          </form>
+        )}
+      </div>
     </>
   );
 }
@@ -156,6 +267,11 @@ export function SpacingPanel({ editor, attrs, close, onParagraph }: { editor: Ed
       </PanelItem>
     );
   };
+  const pick = (apply: () => void) => () => {
+    apply();
+    close();
+  };
+  const hasBreak = pageBreakBefore(editor.state);
   return (
     <>
       <PanelTitle>Satır aralığı</PanelTitle>
@@ -177,6 +293,23 @@ export function SpacingPanel({ editor, attrs, close, onParagraph }: { editor: Ed
       <div className="mt-1 border-t border-slate-200 pt-1">
         {gap("marginTop", "önce")}
         {gap("marginBottom", "sonra")}
+      </div>
+      <div className="mt-1 border-t border-slate-200 pt-1">
+        {hasBreak === null ? null : (
+          <PanelItem checked={hasBreak} onClick={pick(() => togglePageBreakBefore(editor))}>
+            Önüne sayfa sonu ekle
+          </PanelItem>
+        )}
+        <PanelItem checked={Boolean(attrs.keepNext)} onClick={pick(() => formatBlocks(editor, { keepNext: attrs.keepNext ? null : true }))}>
+          Sonrakiyle bir arada tut
+        </PanelItem>
+        <PanelItem checked={Boolean(attrs.keepLines)} onClick={pick(() => formatBlocks(editor, { keepLines: attrs.keepLines ? null : true }))}>
+          Satırları bir arada tut
+        </PanelItem>
+        <PanelItem checked={!attrs.singleLines} onClick={pick(() => formatBlocks(editor, { singleLines: attrs.singleLines ? null : true }))}>
+          Tek satırları engelle
+        </PanelItem>
+        <p className="px-2 pb-1 text-xs text-slate-500">Son üç kural PDF ve Word’de geçerlidir, UDF dosyası taşımaz.</p>
       </div>
       {onParagraph ? (
         <div className="mt-1 border-t border-slate-200 pt-1">

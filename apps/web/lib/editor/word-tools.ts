@@ -14,9 +14,15 @@ export interface BlockFormat {
   marginRight?: string | null;
   textIndent?: string | null;
   tabStops?: string | null;
+  /** Sonraki paragrafla aynı sayfada kalır; UDF'de karşılığı yoktur. */
+  keepNext?: boolean | null;
+  /** Satırları iki sayfaya bölünmez; UDF'de karşılığı yoktur. */
+  keepLines?: boolean | null;
+  /** Sayfa başında veya sonunda tek satır kalabilir. */
+  singleLines?: boolean | null;
 }
 
-const NO_LAYOUT = {
+export const NO_LAYOUT = {
   lineHeight: null,
   marginTop: null,
   marginBottom: null,
@@ -32,7 +38,7 @@ export const pxToCm = (px: number) => Math.round((px / PX_PER_CM) * 100) / 100;
 const cm = (value: number) => `${cmToPx(value)}px`;
 const pt = (value: number) => `${ptToPx(value)}px`;
 
-interface TextBlock {
+export interface TextBlock {
   node: ProseMirrorNode;
   pos: number;
   inList: boolean;
@@ -146,7 +152,7 @@ export function clearFormatting(editor: Editor): void {
     for (const type of Object.values(state.schema.marks)) {
       if (isFormat(type.name)) tr.removeMark(whole ? from : block.from, whole ? to : block.to, type);
     }
-    if (whole && paragraph) tr.setNodeMarkup(block.pos, paragraph, { ...block.node.attrs, level: undefined, ...NO_LAYOUT });
+    if (whole && paragraph) tr.setNodeMarkup(block.pos, paragraph, { ...block.node.attrs, level: undefined, textType: null, keepNext: null, keepLines: null, singleLines: null, ...NO_LAYOUT });
   }
   view.dispatch(tr.setStoredMarks([]));
   view.focus();
@@ -170,6 +176,7 @@ export interface CopiedFormat {
   block: BlockFormat;
   /** Başlıksa düzeyi. */
   level: number | null;
+  textType: string | null;
 }
 
 /** Bağlantı, yorum ve öneri işaretleri biçim değildir; boyayla taşınmaz, biçim temizlenince silinmez. */
@@ -192,7 +199,7 @@ export function copyFormat({ selection, storedMarks, doc }: EditorState): Copied
   }
   const { attrs, type } = $from.parent;
   const block = Object.fromEntries(["textAlign", ...Object.keys(NO_LAYOUT)].map((name) => [name, attrs[name] ?? null])) as BlockFormat;
-  return { marks: paintable(marks), block, level: type.name === "heading" ? Number(attrs.level) : null };
+  return { marks: paintable(marks), block, level: type.name === "heading" ? Number(attrs.level) : null, textType: (attrs.textType as string | null | undefined) ?? null };
 }
 
 /** Kopyalanan biçimi seçime uygular. Paragrafın tamamı seçiliyse paragraf biçimi de geçer. */
@@ -217,119 +224,11 @@ export function applyFormat(editor: Editor, format: CopiedFormat): boolean {
     }
     if (from > start || to < end) continue;
     const type = format.level && !block.inList ? schema.nodes.heading : schema.nodes.paragraph;
-    if (type) tr.setNodeMarkup(block.pos, type, { ...block.node.attrs, ...formatFor(block, format.block), level: format.level ?? undefined });
+    if (type) tr.setNodeMarkup(block.pos, type, { ...block.node.attrs, ...formatFor(block, format.block), level: format.level ?? undefined, textType: format.textType });
   }
   view.dispatch(tr);
   view.focus();
   return true;
-}
-
-// ---------------------------------------------------------------- Hazır metin türleri
-
-export type TextStyleId = "normal" | "heading1" | "heading2" | "heading3" | "court" | "section" | "party" | "body" | "quote" | "signature";
-
-interface TextStyle {
-  id: TextStyleId;
-  label: string;
-  hint?: string;
-  level?: number;
-  bold?: boolean;
-  italic?: boolean;
-  block: BlockFormat;
-}
-
-const PARTY_INDENT_CM = 4;
-
-export const TEXT_STYLES: TextStyle[] = [
-  { id: "normal", label: "Normal", block: NO_LAYOUT },
-  { id: "heading1", label: "Başlık 1", level: 1, block: NO_LAYOUT },
-  { id: "heading2", label: "Başlık 2", level: 2, block: NO_LAYOUT },
-  { id: "heading3", label: "Başlık 3", level: 3, block: NO_LAYOUT },
-  { id: "court", label: "Mahkeme başlığı", hint: "Ortalı ve kalın", bold: true, block: { ...NO_LAYOUT, textAlign: "center", marginBottom: pt(12) } },
-  { id: "section", label: "Bölüm başlığı", hint: "AÇIKLAMALAR, DELİLLER gibi", bold: true, block: { ...NO_LAYOUT, textAlign: "left", marginTop: pt(12), marginBottom: pt(6) } },
-  {
-    id: "party",
-    label: "Taraf satırı",
-    hint: "DAVACI, sekme, : ad",
-    block: { ...NO_LAYOUT, textAlign: "left", marginLeft: cm(PARTY_INDENT_CM), textIndent: cm(-PARTY_INDENT_CM), tabStops: "113.4:0:0", marginBottom: pt(6) },
-  },
-  { id: "body", label: "Açıklama", hint: "İlk satır içeriden, 1,5 aralık", block: { ...NO_LAYOUT, textAlign: "justify", textIndent: cm(1.25), lineHeight: "1.5", marginBottom: pt(6) } },
-  { id: "quote", label: "Alıntı", hint: "Karar ve kanun metni", italic: true, block: { ...NO_LAYOUT, textAlign: "justify", marginLeft: cm(1.25), marginRight: cm(1.25), marginTop: pt(6), marginBottom: pt(6) } },
-  { id: "signature", label: "İmza bölümü", hint: "Sağda ortalı", block: { ...NO_LAYOUT, textAlign: "center", marginLeft: cm(9) } },
-];
-
-const STYLE_MARKS = ["bold", "italic"] as const;
-
-/** Paragrafın bütün yazısı bu biçimdeyse biçim türden gelmiş sayılır. */
-function allText(node: ProseMirrorNode, markName: string): boolean {
-  let found = false;
-  let all = true;
-  node.forEach((child) => {
-    if (!child.isText || !child.text?.trim()) return;
-    found = true;
-    if (!child.marks.some((mark) => mark.type.name === markName)) all = false;
-  });
-  return found && all;
-}
-
-/** Seçili paragraflara metin türünü uygular; tek tek kalın yapılmış sözcüklere dokunmaz. */
-export function applyTextStyle(editor: Editor, id: TextStyleId): void {
-  const style = TEXT_STYLES.find((item) => item.id === id);
-  if (!style) return;
-  const { state, view } = editor;
-  const { tr, schema } = state;
-  const stored: Mark[] = [];
-  for (const name of STYLE_MARKS) {
-    const mark = schema.marks[name]?.create();
-    if (style[name] && mark) stored.push(mark);
-  }
-  let empty = false;
-  for (const block of selectedBlocks(state)) {
-    const from = block.pos + 1;
-    const to = from + block.node.content.size;
-    // Madde, başlıkla başlayamaz.
-    const type = style.level && !block.inList ? schema.nodes.heading : schema.nodes.paragraph;
-    if (type) tr.setNodeMarkup(block.pos, type, { ...block.node.attrs, level: style.level, ...formatFor(block, style.block) });
-    if (to === from) {
-      empty = true;
-      continue;
-    }
-    for (const name of STYLE_MARKS) {
-      const mark = schema.marks[name];
-      if (!mark) continue;
-      if (style[name]) tr.addMark(from, to, mark.create());
-      else if (allText(block.node, name)) tr.removeMark(from, to, mark);
-    }
-    // Başlıktan kalan elle verilmiş boyut yeni türün boyutunu bozmasın.
-    const textStyle = schema.marks.textStyle;
-    if (!textStyle) continue;
-    block.node.forEach((child, offset) => {
-      const mark = child.marks.find((item) => item.type === textStyle);
-      if (!mark?.attrs.fontSize) return;
-      const attrs = { ...mark.attrs, fontSize: null };
-      tr.removeMark(from + offset, from + offset + child.nodeSize, mark);
-      if (Object.values(attrs).some(Boolean)) tr.addMark(from + offset, from + offset + child.nodeSize, textStyle.create(attrs));
-    });
-  }
-  if (empty && state.selection.empty) tr.setStoredMarks(stored);
-  view.dispatch(tr.scrollIntoView());
-  view.focus();
-}
-
-/** İmleçteki paragrafın türü; elle biçimlenmiş paragraf "Normal" sayılır. */
-export function activeTextStyle({ selection }: EditorState): TextStyle {
-  const node = selection.$from.parent;
-  const level = node.type.name === "heading" ? Number(node.attrs.level) : undefined;
-  if (level) return TEXT_STYLES.find((style) => style.level === level) ?? TEXT_STYLES[0]!;
-  return (
-    TEXT_STYLES.find(
-      (style) =>
-        !style.level &&
-        style.id !== "normal" &&
-        Object.entries(style.block).every(([name, value]) => (node.attrs[name] ?? null) === value) &&
-        STYLE_MARKS.every((name) => !style[name] || !node.content.size || allText(node, name)),
-    ) ?? TEXT_STYLES[0]!
-  );
 }
 
 // ---------------------------------------------------------------- Belge ana hattı ve sayım
@@ -341,6 +240,18 @@ export interface OutlineEntry {
 }
 
 const MAX_TITLE_LENGTH = 90;
+
+/** Paragrafın bütün yazısı bu biçimdeyse biçim türden gelmiş sayılır. */
+export function allText(node: ProseMirrorNode, markName: string): boolean {
+  let found = false;
+  let all = true;
+  node.forEach((child) => {
+    if (!child.isText || !child.text?.trim()) return;
+    found = true;
+    if (!child.marks.some((mark) => mark.type.name === markName)) all = false;
+  });
+  return found && all;
+}
 
 /** Başlıklar ve UDF'de başlık türü olmadığı için bütünü kalın yazılmış kısa satırlar. */
 export function documentOutline(doc: ProseMirrorNode): OutlineEntry[] {

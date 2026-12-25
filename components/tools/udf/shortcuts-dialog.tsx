@@ -20,6 +20,7 @@ const GROUPS = (mod: string, mac: boolean) => [
       ['Numaralı liste, madde imi', `${mod}Shift+7, ${mod}Shift+8`],
       ['Aynı paragrafta yeni satır', 'Shift+Enter'],
       ['Yeni sayfa', `${mod}Enter`],
+      ['Dipnot ekle', mac ? '⌘⌥F' : 'Ctrl+Alt+F'],
       ['Bölünmez boşluk', `${mod}Shift+Boşluk`],
     ],
   },

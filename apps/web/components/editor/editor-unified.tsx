@@ -40,6 +40,7 @@ import { parsePlainText } from "../../lib/editor/clipboard/parsePlainText";
 import { DocumentCanvas, ZOOM_STEPS, type Zoom } from "./document-canvas";
 import { SimpleToolbar, type ToolbarActions } from "./simple-toolbar";
 import { StyledTableView, TableLook } from "../../lib/editor/table/extension";
+import { Footnote, FootnoteList } from "../../lib/editor/footnotes";
 import { Pagination } from "../../lib/editor/pagination";
 import { changeSelectedCase, clearFormatting, formatBlocks, insertPlainText } from "../../lib/editor/word-tools";
 import {
@@ -1157,7 +1158,6 @@ function getSelectedImageElement(editor: Editor | null): HTMLImageElement | null
 
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
-    footnote: { insertFootnote: (content: string) => ReturnType };
     lawMention: { insertLawMention: (attrs: { id: string; label: string; text: string }) => ReturnType };
     dynamicField: { insertDynamicField: (attrs: { fieldKey: string; label: string; value: string }) => ReturnType };
   }
@@ -1179,6 +1179,12 @@ const FontSize = Extension.create({
   },
 });
 
+const flagAttribute = (name: string, html: string) => ({
+  default: null,
+  parseHTML: (el: HTMLElement) => (el.hasAttribute(html) ? true : null),
+  renderHTML: (attrs: Record<string, unknown>) => (attrs[name] ? { [html]: "" } : {}),
+});
+
 const BlockLayout = Extension.create({
   name: "blockLayout",
   addGlobalAttributes() {
@@ -1186,6 +1192,14 @@ const BlockLayout = Extension.create({
       {
         types: ["paragraph", "heading"],
         attributes: {
+          textType: {
+            default: null,
+            parseHTML: (el: HTMLElement) => el.getAttribute("data-text-type"),
+            renderHTML: (attrs: { textType?: string | null }) => (attrs.textType ? { "data-text-type": attrs.textType } : {}),
+          },
+          keepNext: flagAttribute("keepNext", "data-keep-next"),
+          keepLines: flagAttribute("keepLines", "data-keep-lines"),
+          singleLines: flagAttribute("singleLines", "data-single-lines"),
           lineHeight: {
             default: null,
             parseHTML: (el: HTMLElement) => el.style.lineHeight || null,
@@ -1393,26 +1407,6 @@ const ImageLayout = Extension.create({
       },
     ];
   },
-});
-
-const Footnote = Node.create({
-  name: "footnote",
-  group: "inline",
-  inline: true,
-  atom: true,
-  addAttributes() { return { content: { default: "" } }; },
-  parseHTML() { return [{ tag: "sup[data-footnote]" }]; },
-  renderHTML({ HTMLAttributes }) {
-    return [
-      "sup",
-      mergeAttributes(HTMLAttributes, {
-        "data-footnote": "",
-        title: HTMLAttributes.content,
-        contenteditable: "false",
-      }),
-    ];
-  },
-  addCommands() { return { insertFootnote: (content) => ({ commands }) => commands.insertContent({ type: "footnote", attrs: { content } }) }; },
 });
 
 const LawMention = Node.create({
@@ -2182,7 +2176,7 @@ export default function EditorUnified({
       // Dilekçeye yazılan e-posta adresi kendiliğinden mavi bağlantıya dönmesin.
       LinkExtension.configure({ openOnClick: false, autolink: !simple, linkOnPaste: !simple, defaultProtocol: "https" }), TextAlign.configure({ types: ["heading", "paragraph"] }), CharacterCount,
       Typography.configure(LEGAL_TYPOGRAPHY), Placeholder.configure({ placeholder: simple ? "Metni buraya yazın, bir şablon seçin veya dosya açın." : "Belge metnini yazın veya @ ile kanun maddesi ekleyin..." }), Footnote, LawMention, DynamicField,
-      ...(simple ? [Pagination, CommentMark, SuggestInsert, SuggestDelete, Suggesting, Proofing] : []),
+      ...(simple ? [Pagination, FootnoteList, CommentMark, SuggestInsert, SuggestDelete, Suggesting, Proofing] : []),
     ],
     content: stripEditorMetaFromContent(initialContent) ?? INITIAL_CONTENT,
     // Sade görünümde yalnızca liste ve tırnak kısaltmaları çalışır: "---" yeni sayfa, "# " başlık, "*a*" italik olmasın.

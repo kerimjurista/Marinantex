@@ -51,11 +51,12 @@ describe("Word belgesi açma", () => {
     expect(docModel.blocks.find((block) => block.kind === "image")).toMatchObject({ widthPt: 72, heightPt: 36 });
     expect(docModel.blocks.find((block) => block.kind === "table")).toMatchObject({ border: "single", rows: [{ cells: [{ colSpan: 2 }] }, { cells: [{}, {}] }] });
     expect(docModel.page).toMatchObject({ headerText: "ÖRNEK BÜRO", footerText: "", showPageNumbers: true });
-    expect(warnings).toEqual(["Dipnotlar, metnin içine köşeli parantezle yazıldı."]);
+    expect(warnings).toEqual([]);
+    expect(editorJson.content?.[1]?.content?.at(-1)).toMatchObject({ type: "footnote", attrs: { content: "Dipnot metni" } });
 
     const { contentXml, validation } = exportUdfFromEditorJson(editorJson);
     expect(validation.ok).toBe(true);
-    expect(contentXml).toContain("[Dipnot: Dipnot metni]");
+    expect(contentXml).toContain("DİPNOTLAR\n1 Dipnot metni");
     expect(contentXml.match(/Numbered="true"/g)).toHaveLength(2);
     expect(contentXml).toContain("ÖRNEK BÜRO");
   });

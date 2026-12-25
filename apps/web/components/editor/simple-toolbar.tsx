@@ -9,6 +9,7 @@ import {
   AlignLeft,
   AlignRight,
   ArrowUpDown,
+  Asterisk,
   Baseline,
   Bold,
   CaseSensitive,
@@ -52,16 +53,17 @@ import {
 import { cssLengthToPx, ptToPx, pxToPt } from "../../lib/editor/udf/units";
 import { normalizeFontFamily } from "../../lib/editor/udf/font-normalization";
 import { TEXT_CASES } from "../../lib/editor/text-case";
-import { activeTextStyle, applyFormat, applyTextStyle, changeSelectedCase, clearFormatting, copyFormat, insertPlainText, type CopiedFormat } from "../../lib/editor/word-tools";
+import { TEXT_STYLES, activeTextStyle, applyCharacterStyle, applyTextStyle } from "../../lib/editor/text-styles";
+import { applyFormat, changeSelectedCase, clearFormatting, copyFormat, insertPlainText, type CopiedFormat } from "../../lib/editor/word-tools";
 import { TableBar } from "./table-bar";
 import { ColorMenu, ToolButton, ToolGroup } from "./toolbar-button";
 import { TableBordersPanel, TableDesignPanel, TableMorePanel, TableSizePanel } from "./table-panels";
 import { TABLE_SHADES, setShading } from "../../lib/editor/table/commands";
-import { FontPanel, PanelItem, SpacingPanel, SymbolPanel, TablePanel, TextStylePanel } from "./toolbar-panels";
+import { FontPanel, PanelItem, SpacingPanel, SymbolPanel, TablePanel, TextStylePanel, type TextStyleActions } from "./toolbar-panels";
 
 /** Açılan paneller; araç çubuğu telefonda yana kaydığı için sayfanın üstünde çizilir. */
 type MenuId = "style" | "font" | "size" | "case" | "color" | "highlight" | "spacing" | "table" | "symbol" | "zoom" | "paste" | "mode" | "tableBorders" | "tableShade" | "tableSize" | "tableDesign" | "tableMore";
-const PANEL_WIDTH: Partial<Record<MenuId, number>> = { style: 264, font: 330, size: 84, case: 236, spacing: 292, zoom: 170, paste: 290, mode: 270, tableBorders: 296, tableShade: 288, tableSize: 286, tableDesign: 300, tableMore: 250 };
+const PANEL_WIDTH: Partial<Record<MenuId, number>> = { style: 312, font: 330, size: 84, case: 236, spacing: 292, zoom: 170, paste: 290, mode: 270, tableBorders: 296, tableShade: 288, tableSize: 286, tableDesign: 300, tableMore: 250 };
 
 export type PasteMode = "full" | "plain" | "merge" | "markdown";
 export type EditorMode = "edit" | "suggest" | "read";
@@ -80,6 +82,10 @@ export interface ToolbarActions {
   letterhead?: () => void;
   /** Verilmezse kanun düğmesi pasif görünür. */
   laws?: () => void;
+  /** Verilmezse dipnot düğmesi pasif görünür. */
+  footnote?: () => void;
+  /** Hazır ve kişinin kendi stilleri. */
+  styles: TextStyleActions;
   spelling: boolean;
   toggleSpelling: () => void;
   /** Verilmezse sesle yazma düğmesi görünmez. */
@@ -317,7 +323,16 @@ export function SimpleToolbar(props: SimpleToolbarProps) {
   const size = sizePx ? Math.round(pxToPt(sizePx) * 10) / 10 : headingLevel ? (HEADING_SIZE_PT[headingLevel] ?? DEFAULT_SIZE_PT) : DEFAULT_SIZE_PT;
   const setSize = (points: number) => run().setMark("textStyle", { fontSize: `${ptToPx(points)}px` }).run();
   const inList = editor.isActive("listItem");
-  const textStyleName = activeTextStyle(editor.state);
+  const styles: TextStyleActions = actions?.styles ?? {
+    list: TEXT_STYLES,
+    saved: [],
+    apply: (id) => applyTextStyle(editor, id),
+    applyCharacter: (style) => applyCharacterStyle(editor, style),
+    update: () => undefined,
+    reset: () => undefined,
+    create: () => "Stil eklenemedi.",
+  };
+  const textStyleName = activeTextStyle(editor.state, styles.list);
   // Açılan dosyadaki listede olmayan boyut da doğru gösterilir.
   const sizes = SIZES_PT.includes(size) ? SIZES_PT : [...SIZES_PT, size].sort((a, b) => a - b);
 
@@ -327,7 +342,7 @@ export function SimpleToolbar(props: SimpleToolbarProps) {
   };
 
   const panels: Record<MenuId, ReactNode> = {
-    style: <TextStylePanel active={textStyleName.id} onPick={(id) => pick(() => applyTextStyle(editor, id))()} />,
+    style: <TextStylePanel active={textStyleName.id} styles={styles} close={closeMenu} />,
     font: <FontPanel family={family} onPick={(font) => pick(() => run().setFontFamily(normalizeFontFamily(font).normalized).run())()} />,
     size: sizes.map((value) => (
       <PanelItem key={value} onClick={pick(() => setSize(value))}>
@@ -441,7 +456,7 @@ export function SimpleToolbar(props: SimpleToolbarProps) {
         </ToolGroup>
         {narrow ? <ToolGroup>{basics}</ToolGroup> : painterTools}
         <ToolGroup loose={narrow}>
-          <PickerButton label="Metin türü" open={menu?.id === "style"} disabled={disabled} className="w-[8.4rem] max-sm:!w-[7.2rem]" onClick={toggleMenu("style")}>
+          <PickerButton label="Stil" open={menu?.id === "style"} disabled={disabled} className="w-[8.4rem] max-sm:!w-[7.2rem]" onClick={toggleMenu("style")}>
             {textStyleName.label}
           </PickerButton>
           <PickerButton label="Yazı tipi" open={menu?.id === "font"} disabled={disabled} className="w-[9.6rem]" onClick={toggleMenu("font")}>
@@ -507,6 +522,7 @@ export function SimpleToolbar(props: SimpleToolbarProps) {
           <ToolButton icon={Omega} label="Simge ekle" menu={menu?.id === "symbol"} disabled={disabled} onClick={toggleMenu("symbol")} />
           {actions ? <ToolButton icon={PanelTop} text="Antet" label="Antet, altbilgi ve sayfa numarası" disabled={!actions.letterhead} onClick={() => actions.letterhead?.()} /> : null}
           {actions ? <ToolButton icon={Scale} text="Kanun" label="Kanun maddesi ekle" disabled={!actions.laws} onClick={() => actions.laws?.()} /> : null}
+          {actions ? <ToolButton icon={Asterisk} text="Dipnot" label={`Dipnot ekle (${IS_MAC ? "⌘⌥F" : "Ctrl+Alt+F"})`} disabled={!actions.footnote} onClick={() => actions.footnote?.()} /> : null}
           <ToolButton icon={SeparatorHorizontal} label="Yeni sayfaya geç" disabled={disabled} onClick={props.onPageBreak} />
           <ToolButton icon={Search} label="Bul ve değiştir" active={props.findOpen} onClick={props.onFind} />
           {actions?.dictation ? <ToolButton icon={Mic} label="Sesle yaz" active={actions.dictation.active} disabled={disabled} onClick={actions.dictation.toggle} /> : null}
