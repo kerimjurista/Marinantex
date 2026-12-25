@@ -57,7 +57,7 @@ const lines = (text: string) => text.split('\n').map((line) => paragraph(line));
 const heading = (text: string) => paragraph(text, 'justify', true);
 const blank = () => paragraph('');
 
-function build({ to, rows, intro, facts, law, evidence, asks, closing = 'karar verilmesini vekâleten arz ve talep ederiz.', annexes = [], signer = 'Av. {{avukat}}' }: Text): JSONContent {
+export function buildPetition({ to, rows, intro, facts, law, evidence, asks, closing = 'karar verilmesini vekâleten arz ve talep ederiz.', annexes = [], signer = 'Av. {{avukat}}' }: Text): JSONContent {
   return {
     type: 'doc',
     content: [
@@ -96,7 +96,7 @@ const mediation = 'Dava şartı arabuluculuk süreci {{son tutanak tarihi}} tari
 const NOTICE =
   'vekâleten ihtar ederiz.\nSayın Noter, üç nüsha olan bu ihtarnamenin bir nüshasının muhataba tebliğini, bir nüshasının dairenizde saklanmasını, tebliğ şerhli bir nüshasının tarafımıza verilmesini rica ederiz.';
 
-const petition = (category: PetitionCategory, id: string, name: string, note: string, text: Text): Petition => ({ id, category, name, note, content: build(text) });
+const petition = (category: PetitionCategory, id: string, name: string, note: string, text: Text): Petition => ({ id, category, name, note, content: buildPetition(text) });
 
 export const PETITIONS: Petition[] = [
   petition('Genel', 'dava', 'Dava dilekçesi', 'Zorunlu unsurlar HMK m. 119’dadır. Her vakıanın yanına delilini yazın. Davanız için arabuluculuk şartı olup olmadığını kontrol edin.', {

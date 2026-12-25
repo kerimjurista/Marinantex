@@ -102,3 +102,18 @@ it('site geneli ücretsiz hak dolunca ne zaman açılacağını söyler', async 
   const response = await call(fix);
   expect([response.status, (await response.json()).error]).toEqual([503, expect.stringContaining('03.00')]);
 });
+
+it('dosya özetini yalnız onaylı metinle hazırlar, düzeltme hakkından düşer', async () => {
+  mock.generate.mockResolvedValue({ state: 'done', answer: '## Taraflar\n- Davacı [KİŞİ-1] (Belge 1)', fallbacks: 0 });
+  const text = '=== Belge 1 (Dilekçe) ===\nDavacı [KİŞİ-1] alacağını istiyor.';
+  const response = await call({ action: 'caseSummary', text });
+  expect((await response.json()).answer).toContain('[KİŞİ-1] (Belge 1)');
+  const [prompt, document, , , , , task, , backup] = mock.generate.mock.calls[0]!;
+  expect(JSON.parse(prompt).belgeler).toBe(text);
+  expect([document, task, backup]).toEqual([true, 'caseSummary', undefined]);
+  expect(mock.update).toHaveBeenCalledWith('hai_usage', expect.objectContaining({ state: 'done', reason: 'udf_edit' }));
+  mock.generate.mockClear();
+  expect((await call({ action: 'caseSummary', text: 'Davacı Ahmet Yılmaz alacağını istiyor.' })).status).toBe(400);
+  expect((await call({ action: 'caseSummary', text: 'x'.repeat(80001) })).status).toBe(400);
+  expect(mock.generate).not.toHaveBeenCalled();
+});

@@ -1,10 +1,11 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { Route } from 'next';
 import { CalendarPlus, ChevronDown, Clock3, ListPlus, PenLine, Plus } from 'lucide-react';
 import { WorkspaceLink as Link } from '@/components/guest/context';
 import { formatDateTR, todayKey } from '@/lib/date';
+import { CaseRecordDialog } from './case-record-dialog';
 import { ActionMenu, field, menuItem, muted, panel, quietButton } from './action-menu';
 
 export const CASE_STATUS = { open: 'Açık', in_progress: 'İlerliyor', closed: 'Kapalı', archived: 'Arşiv' };
@@ -13,7 +14,7 @@ export type AgendaEntry = { id: string; title: string; when: string; source: str
 export const isActive = (status: string) => ['open', 'in_progress'].includes(status);
 
 /** Dosyanın adı, kimliği ve en sık işlemleri; örnek ve gerçek dosyada aynıdır. */
-export function CaseHeader({ title, code, fileNo, status, clients, clientName, lawyer, tags, agenda, query, onStatus, busy, links, notice }: {
+export function CaseHeader({ title, code, fileNo, status, clients, clientName, lawyer, tags, agenda, caseId, query, onStatus, busy, links, notice }: {
   title: string;
   code?: string | null;
   fileNo?: string | null;
@@ -23,6 +24,7 @@ export function CaseHeader({ title, code, fileNo, status, clients, clientName, l
   lawyer?: string | null;
   tags: string[];
   agenda: AgendaEntry[];
+  caseId: string;
   /** İşlem ekranlarına taşınan dosya bilgisi (caseId=…). */
   query: string;
   /** Verilmezse durum yalnız okunur. */
@@ -31,6 +33,7 @@ export function CaseHeader({ title, code, fileNo, status, clients, clientName, l
   links?: ReactNode;
   notice?: ReactNode;
 }) {
+  const [adding, setAdding] = useState<'event' | 'task' | null>(null);
   const today = todayKey();
   const next = agenda
     .filter((entry) => !entry.undated && !entry.done && todayKey(entry.when) >= today)
@@ -65,10 +68,10 @@ export function CaseHeader({ title, code, fileNo, status, clients, clientName, l
           )}
           {onStatus && isActive(status) && (
             <ActionMenu label="İşlem ekle" trigger={<><Plus size={16} aria-hidden /> İşlem ekle <ChevronDown size={15} aria-hidden /></>}>
-              <Link href={('/dashboard/calendar?openHearing=1&' + query) as Route} className={menuItem}><CalendarPlus size={16} aria-hidden /> Duruşma ekle</Link>
-              <Link href={('/dashboard/tasks?openTask=1&' + query) as Route} className={menuItem}><ListPlus size={16} aria-hidden /> Görev ekle</Link>
+              <button type="button" className={menuItem} onClick={() => setAdding('event')}><CalendarPlus size={16} aria-hidden /> Duruşma ekle</button>
+              <button type="button" className={menuItem} onClick={() => setAdding('task')}><ListPlus size={16} aria-hidden /> Görev ekle</button>
               <Link href={('/tools/sure-hesaplayici?' + query) as Route} className={menuItem}><Clock3 size={16} aria-hidden /> Süre hesapla</Link>
-              <Link href={'/tools/dilekce-sihirbazi' as Route} className={menuItem}><PenLine size={16} aria-hidden /> Dilekçe hazırla</Link>
+              <Link href={('/tools/udf?dilekce=1&' + query) as Route} className={menuItem}><PenLine size={16} aria-hidden /> Dilekçe hazırla</Link>
             </ActionMenu>
           )}
           {links}
@@ -83,14 +86,17 @@ export function CaseHeader({ title, code, fileNo, status, clients, clientName, l
         ))}
       </dl>
       {notice}
+      {adding && <CaseRecordDialog caseId={caseId} kind={adding} close={() => setAdding(null)} />}
     </header>
   );
 }
 
 /** Dosyanın duruşma ve görevleri; yaklaşan kayıt üstte. */
-export function CaseAgenda({ entries, query, active, state, footer }: { entries: AgendaEntry[]; query: string; active: boolean; state?: 'loading' | 'error'; footer?: ReactNode }) {
+export function CaseAgenda({ entries, caseId, query, active, state, footer }: { entries: AgendaEntry[]; caseId: string; query: string; active: boolean; state?: 'loading' | 'error'; footer?: ReactNode }) {
+  const [adding, setAdding] = useState<'event' | 'task' | null>(null);
   return (
     <div className="grid items-start gap-4 lg:grid-cols-2">
+      {adding && <CaseRecordDialog caseId={caseId} kind={adding} close={() => setAdding(null)} />}
       {(['timeline_event', 'task_deadline'] as const).map((source) => {
         const task = source === 'task_deadline';
         const path = task ? '/dashboard/tasks' : '/dashboard/calendar';
@@ -102,9 +108,9 @@ export function CaseAgenda({ entries, query, active, state, footer }: { entries:
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-base font-semibold">{task ? 'Görevler' : 'Duruşmalar ve etkinlikler'}</h2>
               {active && (
-                <Link href={(path + (task ? '?openTask=1&' : '?openHearing=1&') + query) as Route} className={quietButton}>
+                <button type="button" className={quietButton} onClick={() => setAdding(task ? 'task' : 'event')}>
                   <Plus size={16} aria-hidden /> {task ? 'Görev ekle' : 'Duruşma ekle'}
-                </Link>
+                </button>
               )}
             </div>
             {state ? (

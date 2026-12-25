@@ -221,7 +221,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
           </p>
           <h3>Geliştirme aşamasında</h3>
           <p>
-            Noblerai, Dilekçe Sihirbazı ve Kaynak / İçtihat Arama üzerinde çalışıyorum. Bu özelliklerin kullanılabilirliği
+            Noblerai, UDF Editörü ve Kaynak / İçtihat Arama üzerinde çalışıyorum. Bu özelliklerin kullanılabilirliği
             hesap yetkilerine ve servis durumuna bağlıdır.
           </p>
         </div>

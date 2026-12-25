@@ -2,13 +2,10 @@
 
 import { useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
+import { fetchCaseFields } from '@/lib/udf/case-fields';
 import type { CaseFields } from '@/lib/udf/templates';
 import { useCaseSelect } from './case-select';
 import { DialogError, DialogFrame } from './dialog-frame';
-
-type CaseDetail = { case: { title: string; clientName: string | null; fileNo: string | null; lawyer?: string } };
-
-const TODAY = new Intl.DateTimeFormat('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Istanbul' });
 
 export function FillDialog({ initialCaseId, close, onFill }: {
   initialCaseId: string;
@@ -24,16 +21,7 @@ export function FillDialog({ initialCaseId, close, onFill }: {
     setBusy(true);
     setError('');
     try {
-      const response = await fetch(`/api/dashboard/cases/detail?${new URLSearchParams({ caseId })}`, { cache: 'no-store' });
-      if (!response.ok) throw new Error('detail');
-      const { case: item } = (await response.json()) as CaseDetail;
-      onFill(caseId, {
-        'müvekkil': item.clientName ?? '',
-        'dosya adı': item.title,
-        'dosya no': item.fileNo ?? '',
-        'avukat': item.lawyer ?? '',
-        'tarih': TODAY.format(new Date()),
-      });
+      onFill(caseId, await fetchCaseFields(caseId));
     } catch {
       setError('Dosya bilgileri alınamadı. Lütfen tekrar deneyin.');
       setBusy(false);
