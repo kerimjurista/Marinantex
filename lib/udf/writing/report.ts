@@ -9,7 +9,7 @@ import { isProse, lower, readSentences, wordsOf, type Sentence } from './sentenc
 export type Reader = 'court' | 'client';
 export type HintKind = PatternKind | 'idiom' | 'long' | 'echo' | 'person' | 'crowd' | 'repeat' | 'block' | 'jargon';
 /** `other` yinelenen düşüncenin ilk geçtiği yerdir. */
-export type Hint = { kind: HintKind; paragraph: number; from: number; to: number; advice?: string; other?: { paragraph: number; from: number; to: number } };
+export type Hint = { kind: HintKind; paragraph: number; from: number; to: number; advice?: string; fix?: string; other?: { paragraph: number; from: number; to: number } };
 export type Ease = 'veryEasy' | 'easy' | 'medium' | 'hard' | 'veryHard';
 export type WritingStats = {
   words: number;

@@ -70,6 +70,16 @@ describe('yazı özeti', () => {
     'Yargılama gideri 25.000 TL maddi tazminat, 25.000 TL manevi tazminat, 10.000 TL maddi tazminat, 5.000 TL manevi tazminat ve 1.000 TL tazminat üzerinden hesaplandı.',
   ])('gereksiz yere uyarmaz: %s', (text) => expect(hints(text)).toEqual([]));
 
+  it('karşılığı kesin olan yere yazılacak sözü verir, emin olmadığına vermez', () => {
+    const fixes = (text: string) => readWriting([text], 'court').hints.map(({ from, to, fix }) => [text.slice(from, to), fix]);
+    expect(fixes('Açmıyo. Bi belge yok!')).toEqual([['Açmıyo', 'Açmıyor'], ['Bi', 'Bir'], ['!', '.']]);
+    expect(fixes('Neden ödenmedi??')).toEqual([['??', '?']]);
+    expect(fixes('Hayır! dedi ve gitti.')).toEqual([['!', undefined]]);
+    expect(fixes('Belgeleri yarın getiricem.')).toEqual([['getiricem', undefined]]);
+    expect(fixes('Müvekkil parayı yollamış.')).toEqual([['yollamış', undefined]]);
+    expect(fixes('Davalının iddiası saçmadır.')).toEqual([['saçmadır', undefined]]);
+  });
+
   it('başka sözlerle yinelenen düşünceyi ilk yeriyle gösterir', () => {
     const { hints: found } = readWriting(['Yazılımın ödeme ekranı çalışmamakta, sipariş kayıtları kaybolmaktadır.', 'Davalı ödeme yaptığını ileri sürmüştür.', 'Siparişlerin kayıtları kaybolmakta ve yazılımdaki ödeme ekranı çalışmamaktadır.'], 'court');
     expect(found).toMatchObject([{ kind: 'echo', paragraph: 2, other: { paragraph: 0 } }]);

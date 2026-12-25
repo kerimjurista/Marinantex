@@ -50,6 +50,7 @@ export type DraftSyncEvent =
 
 type OpenDraft = DraftIdentity & { keepPrevious?: boolean; detached?: boolean };
 
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const MAX_CONFLICTS = 3;
 const KNOWN_LIMIT = 4;
 
@@ -103,8 +104,9 @@ export class AccountDraftSync {
     }
   }
 
-  queue(snapshot: DraftSnapshot): DraftIdentity {
-    this.current ??= { id: crypto.randomUUID(), revision: 0 };
+  /** `id`: belgenin tarayıcıdaki kimliği. Hesapta da onunla durur; iki sekmede açılan belge iki taslak olmaz. */
+  queue(snapshot: DraftSnapshot, id = ''): DraftIdentity {
+    this.current ??= { id: UUID.test(id) ? id : crypto.randomUUID(), revision: 0 };
     if (this.enabled) {
       this.pending.set(this.current, snapshot);
       if (this.timer) clearTimeout(this.timer);
@@ -126,6 +128,7 @@ export class AccountDraftSync {
     const failed = new Set<OpenDraft>();
     const conflicts = new Map<OpenDraft, number>();
     const replaced = new Set<OpenDraft>();
+    const renewed = new Set<OpenDraft>();
     for (;;) {
       const next = [...this.pending].find(([draft]) => !failed.has(draft));
       if (!next || !this.enabled) return;
@@ -141,6 +144,13 @@ export class AccountDraftSync {
       } catch (cause) {
         if (draft.detached) continue;
         let code = cause instanceof AccountStorageError ? cause.code : 'FAILED';
+        if (code === 'MISSING' && draft.revision === 0 && !renewed.has(draft)) {
+          // Aynı kimlikli eski taslak çöp kutusunda; o geri gelmez, bu yazı yeni taslak olur.
+          renewed.add(draft);
+          draft.id = crypto.randomUUID();
+          this.pending.set(draft, this.pending.get(draft) ?? snapshot);
+          continue;
+        }
         if (code === 'CONFLICT') {
           // Belge tek kalır: buradaki hâl yazılır, başka yerde yazılan eski sürümlerde durur.
           const round = (conflicts.get(draft) ?? 0) + 1;

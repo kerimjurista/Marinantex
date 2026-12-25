@@ -1,10 +1,10 @@
 import { hideQuotes } from '../proofing/style';
-import { maskProtected } from '../proofing/punctuation';
+import { maskProtected, sameCase } from '../proofing/punctuation';
 import { formalForm } from '../proofing/speech';
 import { lower } from './sentences';
 
 export type PatternKind = 'harsh' | 'unsure' | 'chatty' | 'vague';
-export type Match = { kind: PatternKind; from: number; to: number; advice?: string };
+export type Match = { kind: PatternKind; from: number; to: number; advice?: string; /** Emin olunan karşılık; tek tıkla yerine yazılabilir. */ fix?: string };
 
 const START = '(?<![\\p{L}\\p{N}])';
 const END = '(?![\\p{L}])';
@@ -82,12 +82,20 @@ export function matchPatterns(source: string): Match[] {
     for (const { index, 0: part } of text.matchAll(pattern)) {
       if (!part.trim() || (keep && !keep(part, text, index))) continue;
       if (kind === 'vague' && NUMBER.test(sentenceAt(text, index))) continue;
-      found.push({ kind, from: index, to: index + part.trimEnd().length, advice: advice ?? (kind === 'chatty' ? formalForm(part) : undefined) });
+      const formal = advice || kind !== 'chatty' ? undefined : formalForm(part.trimEnd());
+      const to = index + part.trimEnd().length;
+      found.push({ kind, from: index, to, advice: advice ?? formal, ...(formal ? { fix: sameCase(source.slice(index, to), formal) } : {}) });
     }
   }
   for (const { index, 0: part, 1: word } of text.matchAll(PAIR)) if (!PLAIN_PAIRS.has(word!)) found.push({ kind: 'chatty', from: index, to: index + part.length });
   for (const { index, 0: part } of text.matchAll(LETTERS)) if (stretched(wordAt(text, index))) found.push({ kind: 'chatty', from: index, to: index + part.length });
-  for (const { index, 0: part } of visible.matchAll(MARKS)) if (/\p{Ll}/u.test(visible)) found.push({ kind: 'chatty', from: index, to: index + part.length, advice: part.includes('?') ? 'tek işaret' : 'nokta' });
+  for (const { index, 0: part } of visible.matchAll(MARKS)) {
+    if (!/\p{Ll}/u.test(visible)) continue;
+    const asked = part.includes('?');
+    // Cümle küçük harfle sürüyorsa ("Hayır! dedi") nokta konamaz.
+    const ends = /^["”’)]*\s*(?:$|[\p{Lu}\p{N}“"(])/u.test(visible.slice(index + part.length));
+    found.push({ kind: 'chatty', from: index, to: index + part.length, advice: asked ? 'tek işaret' : 'nokta', ...(asked ? { fix: '?' } : ends ? { fix: '.' } : {}) });
+  }
   for (const { index, 0: part } of visible.matchAll(SMILE)) found.push({ kind: 'chatty', from: index, to: index + part.length });
   const kept: Match[] = [];
   for (const item of found.sort((a, b) => b.to - b.from - (a.to - a.from))) if (!kept.some((other) => item.from < other.to && other.from < item.to)) kept.push(item);

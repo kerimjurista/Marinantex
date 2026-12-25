@@ -27,7 +27,7 @@ const minutes = (value: number) => (value < 1 ? '1 dakikadan az' : `yaklaşık $
 const PLACE = '!h-auto !min-h-0 rounded-md border border-[var(--border)] px-2 py-1 text-left text-xs hover:bg-[var(--muted)]';
 
 type Range = { from: number; to: number };
-type Item = Range & { kind: HintKind; text: string; advice?: string; /** Yinelenen düşüncenin ilk geçtiği yer. */ other?: Range };
+type Item = Range & { kind: HintKind; text: string; advice?: string; fix?: string; /** Yinelenen düşüncenin ilk geçtiği yer. */ other?: Range };
 
 let idiomList: Promise<Idioms | null> | null = null;
 /** Deyim listesi kart ilk açıldığında bir kez indirilir; indirilemezse öteki kurallar çalışır. */
@@ -94,6 +94,7 @@ export function WritingCard({ editor, owner, guest, proofing, onFixes, onDone, c
     const items = hints.map((hint): Item => ({
       kind: hint.kind,
       advice: hint.advice,
+      fix: hint.fix,
       text: blocks[hint.paragraph]!.text.slice(hint.from, hint.to),
       ...rangeOf(hint),
       ...(hint.other ? { other: rangeOf(hint.other) } : {}),
@@ -130,6 +131,17 @@ export function WritingCard({ editor, owner, guest, proofing, onFixes, onDone, c
     if (applyFixes(editor, fixes)) {
       setDoc(editor.state.doc);
       onDone(`${fixes.length} yer aynı biçime getirildi. Ctrl+Z ile geri alabilirsiniz`);
+    }
+  }
+
+  /** Yalnız karşılığı kesin olan yerler; hepsi tek geri alma adımıdır. */
+  function correct(places: Item[]) {
+    if (!fresh()) return;
+    const fixes = places.flatMap(({ from, to, fix }) => (fix ? [{ from, to, replacement: fix }] : []));
+    clearHighlight(editor);
+    if (applyFixes(editor, fixes)) {
+      setDoc(editor.state.doc);
+      onDone(`${fixes.length === 1 ? `“${fixes[0]!.replacement}” yazıldı` : `${fixes.length} yer düzeltildi`}. Ctrl+Z ile geri alabilirsiniz`);
     }
   }
 
@@ -229,6 +241,7 @@ export function WritingCard({ editor, owner, guest, proofing, onFixes, onDone, c
           {ORDER.map((kind) => {
             const places = visible.filter((item) => item.kind === kind);
             if (!places.length) return null;
+            const sure = editor.isEditable ? places.filter((item) => item.fix) : [];
             const shown = wide === kind ? places : places.slice(0, SHOWN);
             return (
               <section key={kind} className="space-y-1.5 border-t border-[var(--border)] pt-3">
@@ -239,6 +252,11 @@ export function WritingCard({ editor, owner, guest, proofing, onFixes, onDone, c
                   {kind === 'long' && `${LONG[reader]} sözcükten uzun. `}
                   {HINTS[kind].why}
                 </p>
+                {sure.length > 1 && (
+                  <button type="button" className="text-xs font-medium underline" onClick={() => correct(sure)}>
+                    Kesin olan {sure.length} yeri düzelt
+                  </button>
+                )}
                 <ul className="space-y-1.5">
                   {shown.map((item) => (
                     <li key={item.from} className="flex items-center gap-2">
@@ -246,6 +264,11 @@ export function WritingCard({ editor, owner, guest, proofing, onFixes, onDone, c
                         <span className="font-medium">{item.text.length > 70 ? `${item.text.slice(0, 70)}...` : item.text}</span>
                         {item.advice && <span className="text-[var(--secondary)]"> ({kind === 'harsh' || kind === 'chatty' ? `yerine: ${item.advice}` : item.advice})</span>}
                       </button>
+                      {item.fix && editor.isEditable && (
+                        <button type="button" className="shrink-0 text-xs font-medium underline" aria-label={`Uygula: ${item.text} yerine ${item.fix}`} onClick={() => correct([item])}>
+                          Uygula
+                        </button>
+                      )}
                       {item.other && (
                         <button type="button" className="shrink-0 text-xs underline" onClick={() => show(item.other!)}>
                           İlk yeri
