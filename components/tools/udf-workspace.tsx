@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent } from 'react';
 import type { Editor, JSONContent } from '@tiptap/react';
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import {
   ArrowDownAZ,
   Asterisk,
@@ -415,6 +416,14 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
   const [readyEditor, setReadyEditor] = useState<Editor | null>(null);
   const styles = useTextStyles(editorRef, readyEditor, announce, () => !homeRef.current);
   const contentRef = useRef<JSONContent>(EMPTY_CONTENT);
+  /** Editörden gelen son belge. JSON'a her harfte değil, okunduğunda çevrilir; uzun belgede yazmak yavaşlamasın. */
+  const docRef = useRef<ProseMirrorNode | null>(null);
+  const docUnread = useRef(false);
+  const readContent = useCallback(() => {
+    if (docUnread.current && docRef.current) contentRef.current = docRef.current.toJSON() as JSONContent;
+    docUnread.current = false;
+    return contentRef.current;
+  }, []);
   /** Editör ilk ayarları bildirene kadar undefined; varsayılan ayarlar null olarak gelir. */
   const toolsRef = useRef<SimpleEditorTools | null>(null);
   /** Son değişiklikten önceki antet; Ctrl+Z yalnız yazıyı geri alır. */
@@ -452,6 +461,8 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     setAccountSaved(false);
     editorRef.current = null;
     contentRef.current = next.content;
+    docRef.current = null;
+    docUnread.current = false;
     pageMetaRef.current = undefined;
     changedRef.current = Boolean(next.restored);
     setName(next.name);
@@ -511,7 +522,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
       // Son yazılanlar da taslağa ve hesaba gitsin.
       pendingDraft.current?.();
       const open = documentRef.current;
-      const content = withPageData(contentRef.current, pageMetaRef.current, open?.content);
+      const content = withPageData(readContent(), pageMetaRef.current, open?.content);
       if (!open || open.signedOriginal || !changedRef.current || accountSavedRef.current || isBlank(content)) {
         action();
         return;
@@ -530,7 +541,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
       maybeRecent.current = true;
       action();
     },
-    [recents, sync, trashed],
+    [readContent, recents, sync, trashed],
   );
 
   /** Belgenin en yeni hâli: açık taslakta, “Önceki belgeler”de veya hesapta. */
@@ -826,7 +837,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
   };
 
   function currentContent(): JSONContent {
-    return withPageData(contentRef.current, pageMetaRef.current, document?.content);
+    return withPageData(readContent(), pageMetaRef.current, document?.content);
   }
 
   const saveDraft = useCallback(() => {
@@ -840,7 +851,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     const save = () => {
       pendingDraft.current = null;
       const savedAt = new Date();
-      const content = withPageData(contentRef.current, pageMetaRef.current, document?.content);
+      const content = withPageData(readContent(), pageMetaRef.current, document?.content);
       const openedId = draftId.current;
       const account = canSaveToCase ? sync.queue({ name: nameRef.current.trim() || NEW_NAME, content }, openedId) : null;
       if (account) draftId.current = account.id;
@@ -883,7 +894,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     };
     pendingDraft.current = save;
     draftTimer.current = window.setTimeout(save, 800);
-  }, [canSaveToCase, document, draftKey, recents, sync, trashed]);
+  }, [canSaveToCase, document, draftKey, readContent, recents, sync, trashed]);
 
   useEffect(() => {
     if (!document?.edited) return;
@@ -903,10 +914,12 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
   }
 
   const handleChange = useCallback(
-    ({ json }: { json: JSONContent }) => {
+    (doc: ProseMirrorNode) => {
       // Editör açılırken de haber verir; içerik aynıysa kullanıcı bir şey değiştirmemiştir.
-      if (JSON.stringify(json) === JSON.stringify(contentRef.current)) return;
-      contentRef.current = json;
+      const same = docRef.current ? doc.eq(docRef.current) : JSON.stringify(doc.toJSON()) === JSON.stringify(contentRef.current);
+      docRef.current = doc;
+      if (same) return;
+      docUnread.current = true;
       changedRef.current = true;
       setError('');
       saveDraft();
@@ -932,6 +945,8 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     setReading(false);
     setIssue(null);
     contentRef.current = editor.getJSON();
+    docRef.current = editor.state.doc;
+    docUnread.current = false;
     setReadyEditor(editor);
   }, []);
 
@@ -1692,11 +1707,11 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
   /** Giriş ekranı her açılışta son hâli okur; o sırada belge değişmez. */
   const homeDocument = useMemo<CurrentDocument | null>(() => {
     if (!home || !document) return null;
-    const content = contentRef.current;
+    const content = readContent();
     if (!document.signedOriginal && isBlank(content)) return null;
     const stored = readDraft(draftKey);
     return { id: draftId.current, name: nameRef.current.trim() || NEW_NAME, content, savedAt: stored?.id && documentId({ id: stored.id, account: stored.account }) === draftId.current ? stored.savedAt : new Date().toISOString() };
-  }, [document, draftKey, home]);
+  }, [document, draftKey, home, readContent]);
 
   function buildMenus(tools: SimpleEditorTools): Menu[] {
     const { editor, readOnly } = tools;
@@ -2461,7 +2476,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
           editor={editorRef.current}
           title={name.trim() || NEW_NAME}
           initial={exhibitRows.current}
-          readContent={() => withPageData(editorRef.current?.getJSON() ?? contentRef.current, pageMetaRef.current, document?.content)}
+          readContent={() => withPageData(editorRef.current?.getJSON() ?? readContent(), pageMetaRef.current, document?.content)}
           close={() => setTool(null)}
           onRows={(rows) => {
             exhibitRows.current = rows;

@@ -16,7 +16,7 @@ import {
 } from "@/apps/web/lib/editor/udf";
 import { readUyapTemplate } from "@/apps/web/lib/editor/udf/readTemplate";
 import { firstChild, parseXml } from "@/apps/web/lib/editor/udf/xmlParser";
-import { documentOutline, textStats } from "@/apps/web/lib/editor/word-tools";
+import { documentOutline, documentStats, textStats } from "@/apps/web/lib/editor/word-tools";
 import { formatDecimal, parseDecimal } from "@/components/tools/udf/decimal";
 
 const text = (value: string, ...marks: string[]) => ({ type: "text", text: value, ...(marks.length ? { marks: marks.map((type) => ({ type })) } : {}) });
@@ -108,6 +108,9 @@ describe("ana hat, sayım ve ölçü yazımı", () => {
 
   it("sözcük, karakter ve paragraf sayar", () => {
     expect(textStats(doc)).toEqual({ words: 10, characters: 56, charactersWithoutSpaces: 50, paragraphs: 4 });
+    // Paragraf paragraf sayım aynı sonucu verir; ikinci çağrı saklanan sayılardan gelir.
+    expect(documentStats(doc)).toEqual(textStats(doc));
+    expect(documentStats(doc)).toEqual(textStats(doc));
   });
 
   it("virgüllü ölçüyü okur", () => {
