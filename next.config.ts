@@ -26,6 +26,8 @@ const nextConfig: NextConfig = {
       })),
       // Eski belge editörü kaldırıldı; belgeleri UDF Editörü'nün giriş ekranında durur.
       ...['/editor', '/editor-copy', '/editor%20copy'].map((source) => ({ source, destination: '/tools/udf', permanent: false })),
+      // Dilekçe Sihirbazı UDF Editörü'ne taşındı.
+      { source: '/tools/dilekce-sihirbazi', destination: '/tools/udf?dilekce=1', permanent: false },
       ...['otp', 'documents', 'search'].map((slug) => ({ source: '/portal/' + slug, destination: '/portal', permanent: false })),
       { source: '/editor/:id', destination: '/tools/udf?eski=:id', permanent: false },
     ];

@@ -7,7 +7,6 @@ import {
   Building2,
   Newspaper,
   PenTool,
-  FileSignature,
   FileType,
   Search,
   CalendarClock,
@@ -35,7 +34,6 @@ export const NAV_GROUPS = [
       { href: '/office?tab=notifications', label: 'Ofisim', icon: Building2 },
       { href: '/dashboard/news', label: 'Haberler', icon: Newspaper },
       { href: '/tools/hukuk-ai', label: 'Noblerai', icon: PenTool },
-      { href: '/tools/dilekce-sihirbazi', label: 'Dilekçe Sihirbazı', icon: FileSignature },
       ...aracSihirbaziNavItems,
       { href: '/tools/udf', label: 'UDF Editörü', icon: FileType },
       { href: '/tools/kaynak-ictihat-arama', label: 'Kaynak / İçtihat Arama', icon: Search },
@@ -54,7 +52,7 @@ export const NAV_GROUPS = [
 ] as const;
 
 /** Kendi menü satırı olmayan sayfalar, bağlı oldukları satırla açılır. */
-export const NAV_PARENTS: Record<string, string> = { '/dashboard/time-billing': '/tools/sure-hesaplayici' };
+export const NAV_PARENTS: Record<string, string> = { '/dashboard/time-billing': '/tools/sure-hesaplayici', '/tools/dilekce-sihirbazi': '/tools/udf' };
 
 type NavItem = (typeof NAV_GROUPS)[number]['items'][number];
 

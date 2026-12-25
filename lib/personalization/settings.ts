@@ -56,10 +56,7 @@ export type PresenceState = keyof typeof PRESENCES;
 export const WIDGETS = [
   { id: 'greeting', label: 'Karşılama kartı' },
   { id: 'priorities', label: 'Günün Öncelikleri' },
-  { id: 'attention', label: 'Dikkat gerektiren işler' },
   { id: 'calendar', label: 'Takvim' },
-  { id: 'quick', label: 'Hızlı işlemler' },
-  { id: 'cases', label: 'Devam Eden Dosyalar' },
 ] as const;
 export type WidgetId = (typeof WIDGETS)[number]['id'];
 
@@ -139,7 +136,11 @@ const fields = {
   lawFavorites: z.array(z.string().max(40).regex(/^\d{1,5}(?::[\p{L}\d ()/-]{1,30})?$/u)).max(MAX_LAW_FAVORITES),
   textStyles: z.array(styleDefSchema).max(MAX_TEXT_STYLES),
   styleSets: z.array(styleSetSchema).max(MAX_STYLE_SETS),
-  hiddenWidgets: z.array(z.enum(WIDGETS.map((item) => item.id) as [WidgetId, ...WidgetId[]])).max(WIDGETS.length),
+  // Genel bakıştan kaldırılan bölümler eski kayıtlarda durabilir; onlar atılır, diğer seçimler korunur.
+  hiddenWidgets: z.preprocess(
+    (value) => (Array.isArray(value) ? value.filter((id) => WIDGETS.some((item) => item.id === id)) : value),
+    z.array(z.enum(WIDGETS.map((item) => item.id) as [WidgetId, ...WidgetId[]])).max(WIDGETS.length),
+  ),
   appearance: appearanceSchema,
 };
 

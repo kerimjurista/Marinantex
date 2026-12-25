@@ -18,6 +18,7 @@ import { readDocumentFacts, type DocumentFacts } from '@/lib/dashboard/document-
 import { describeDocuments, formatName, OTHER_KIND } from '@/lib/dashboard/case-document-list';
 import { Download, Eye, EyeOff, Files, Landmark, MoreHorizontal, PenLine, Plus, RefreshCw, Sparkles, Trash2, Upload } from 'lucide-react';
 import {OfficeCaseActions} from './office-case-actions';
+import { CaseSummary } from './case-summary';
 import { CaseClients } from './case-clients';
 import { displayPortalText } from '@/lib/portal/display-text';
 import { useEffect, useRef, useState } from 'react';
@@ -124,9 +125,6 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
   const [editingTimelineEventId, setEditingTimelineEventId] = useState<string | null>(null);
   const [timelineAction, setTimelineAction] = useState<string | null>(null);
   const [isTimelineSubmitting, setIsTimelineSubmitting] = useState(false);
-
-  const [summaryAction, setSummaryAction] = useState<string | null>(null);
-  const [isRegeneratingSummary, setIsRegeneratingSummary] = useState(false);
 
   const { data, isLoading, isError, error, refetch } = useQuery<CaseDetailData, Error>({
     queryKey: ['dashboard', 'case-detail', caseId],
@@ -515,32 +513,15 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
     }
   }
 
-  async function regenerateSummary() {
-    setIsRegeneratingSummary(true);
-    setSummaryAction(null);
-
-    try {
-      const response = await fetch('/api/dashboard/cases/ai-summary', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          caseId,
-        }),
-      });
-
-      const payload = (await response.json()) as { error?: string };
-      if (!response.ok) {
-        setSummaryAction(payload.error ?? 'AI özet oluşturulamadı.');
-        return;
-      }
-
-      setSummaryAction('AI dosya özeti güncellendi.');
-      await Promise.all([refetchSummary(), refetchTimeline()]);
-    } catch {
-      setSummaryAction('AI özet oluşturulurken ağ hatası oluştu.');
-    } finally {
-      setIsRegeneratingSummary(false);
-    }
+  async function saveSummary(summaryText: string, documentIds: string[]) {
+    const response = await fetch('/api/dashboard/cases/ai-summary', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ caseId, summaryText, documentIds }),
+    });
+    if (!response.ok) return ((await response.json().catch(() => null)) as { error?: string } | null)?.error ?? 'Özet kaydedilemedi.';
+    await Promise.all([refetchSummary(), refetchTimeline()]);
+    return null;
   }
 
   const removed = data?.case.tags.includes('__lex_trash__') ?? false;
@@ -653,7 +634,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
     {
       value: 'agenda',
       label: agenda.data ? `Duruşma ve görevler (${agendaEntries.length})` : 'Duruşma ve görevler',
-      content: <CaseAgenda entries={agendaEntries} query={query} active={active} state={agenda.isLoading ? 'loading' : agenda.isError ? 'error' : undefined} />,
+      content: <CaseAgenda caseId={caseId} entries={agendaEntries} query={query} active={active} state={agenda.isLoading ? 'loading' : agenda.isError ? 'error' : undefined} />,
     },
     {
       value: 'notes',
@@ -819,33 +800,23 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
     },
     {
       value: 'ai-summary',
-      label: 'Dosya Özeti',
-      content: (
-        <Card>
-          <CardHeader>
-            <div className="flex items-center justify-between">
-              <CardTitle>Dosya Özeti</CardTitle>
-              <Button type="button" disabled={isRegeneratingSummary} onClick={regenerateSummary}>
-                {isRegeneratingSummary ? 'Üretiliyor...' : 'Özeti Yeniden Oluştur'}
-              </Button>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {summaryAction ? <p className="text-xs text-slate-600">{summaryAction}</p> : null}
-            {summaryLoading ? (
-              <Skeleton className="h-40 w-full" />
-            ) : summaryIsError ? (
-              <p className="text-sm text-orange-600">{summaryError instanceof Error ? summaryError.message : 'AI özet alınamadı.'}</p>
-            ) : (
-              <>
-                <p className="whitespace-pre-wrap text-sm text-slate-800">{summaryPayload?.summary.summaryText}</p>
-                <p className="text-xs text-slate-500" suppressHydrationWarning>
-                  Son güncellenme: {summaryPayload?.summary.updatedAt ? formatDateTR(summaryPayload.summary.updatedAt) : '-'}
-                </p>
-              </>
-            )}
-          </CardContent>
-        </Card>
+      label: 'Dosya özeti',
+      content: summaryLoading || documentsLoading ? (
+        <Skeleton className="h-40 w-full" />
+      ) : summaryIsError ? (
+        <p className="text-sm text-orange-600">{summaryError.message}</p>
+      ) : (
+        <CaseSummary
+          caseId={caseId}
+          documents={describeDocuments(listed)}
+          saved={summaryPayload?.summary.id ? {
+            text: summaryPayload.summary.summaryText,
+            at: summaryPayload.summary.lastGeneratedAt ?? summaryPayload.summary.updatedAt ?? '',
+            documentIds: Array.isArray(summaryPayload.summary.sourceSnapshot?.documentIds) ? summaryPayload.summary.sourceSnapshot.documentIds as string[] : null,
+          } : null}
+          save={saveSummary}
+          locked={removed}
+        />
       ),
     },
     {
@@ -888,6 +859,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
         lawyer={data.case.lawyer}
         tags={data.case.tags.filter((tag) => tag !== '__lex_trash__')}
         agenda={agendaEntries}
+        caseId={caseId}
         query={query}
         onStatus={removed ? undefined : (status) => void changeStatus(status)}
         busy={statusBusy}

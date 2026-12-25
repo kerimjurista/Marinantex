@@ -3,8 +3,6 @@
 import { GreetingCard } from '@/components/personalization/greeting-card';
 import { usePersonalization } from '@/components/personalization/provider';
 import type { WidgetId } from '@/lib/personalization/settings';
-import {OfficeCaseActions} from './office-case-actions';
-import {LocalNote} from '@/components/guest/case-file';
 import { todayKey as istanbulKey, calendarLabel, dayRecordsLabel, timeZone } from '@/lib/date';
 import {useGuest,WorkspaceLink as Link} from '@/components/guest/context';
 import type { Route } from 'next';
@@ -18,37 +16,10 @@ import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { fetchDashboardCases, type DashboardCaseItem } from '@/lib/queries';
 import { formatDateTR } from '@/lib/date';
-import { attentionItems, fetchAgendaRecords, recordHref, type AgendaRecord } from '@/lib/dashboard/attention';
+import { attentionItems, fetchAgendaRecords, type AgendaRecord } from '@/lib/dashboard/attention';
 import { cn } from '@/lib/utils';
-import type { CaseStatus } from '@/types';
 
 const WEEKDAY_LABELS = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cts', 'Paz'] as const;
-const QUICK_ACTIONS: Array<{
-  title: string;
-  description: string;
-  href: string;
-  cta: string;
-}> = [
-  {
-    title: 'Görev Oluştur',
-    description: 'Dosyaya görev ve son tarih ekleyin.',
-    href: '/dashboard/tasks?openTask=1',
-    cta: 'Görev oluştur',
-  },
-  {
-    title: 'Duruşma Notu',
-    description: 'İlk açık dosyanıza duruşma notu ekleyin.',
-    href: '/dashboard/cases?openNote=1',
-    cta: 'Not Ekle',
-  },
-  {
-    title: 'Müvekkiller',
-    description: 'Müvekkil kayıtlarını ve ilgili dosyaları inceleyin.',
-    href: '/dashboard/clients',
-    cta: 'Müvekkilleri gör',
-  },
-];
-
 type RowTone = 'critical' | 'warning' | 'success' | 'neutral';
 type CalendarEventKind = 'hearing' | 'service' | 'delivery' | 'deadline' | 'reminder';
 type CalendarSource = 'task_deadline' | 'timeline_event' | 'limitation_acceptance' | 'holiday';
@@ -126,31 +97,6 @@ function toDaysUntil(dateValue: string): number {
   return differenceInCalendarDays(parsedDate, parseISO(istanbulKey()));
 }
 
-function getStatusLabel(status: CaseStatus): string {
-  if (status === 'open') return 'Açık';
-  if (status === 'in_progress') return 'İlerliyor';
-  if (status === 'closed') return 'Kapalı';
-  return 'Arşiv';
-}
-
-function getStatusVariant(status: CaseStatus): 'blue' | 'orange' | 'muted' {
-  if (status === 'open') return 'blue';
-  if (status === 'in_progress') return 'orange';
-  return 'muted';
-}
-
-function getLatestActivityDate(item: DashboardCaseItem): string {
-  const candidates = [item.updatedAt, item.lastTaskAt, item.lastNoteAt].filter(Boolean) as string[];
-  if (candidates.length === 0) return item.updatedAt;
-
-  return candidates.reduce((latest, current) => {
-    if (new Date(current).getTime() > new Date(latest).getTime()) {
-      return current;
-    }
-    return latest;
-  });
-}
-
 function startOfWeekMonday(date: Date): Date {
   const copy = new Date(date.getFullYear(), date.getMonth(), date.getDate());
   const day = copy.getDay();
@@ -222,7 +168,6 @@ interface LocalData {
 export function LiveDashboard() {
   const guest=useGuest();
   const localRecords:LocalData|undefined=useMemo(()=>guest?{cases:guest.files(),events:guest.events().filter(e=>!e.undated&&e.status!=='done')}:undefined,[guest]);
-  const CaseLink = localRecords ? 'a' : Link;
   const scope = localRecords ? 'portfolio-localRecords' : 'dashboard';
   const [isReady, setIsReady] = useState(false);
   const [monthAnchor, setMonthAnchor] = useState(() => {
@@ -235,24 +180,6 @@ export function LiveDashboard() {
     setIsReady(true);
   }, []);
 
-  const {
-    data: liveCases,
-    isLoading: isCasesLoading,
-    isError: isCasesError,
-    error: casesError,
-  } = useQuery({
-    queryKey: [scope, 'home-cases'],
-    enabled: !localRecords,
-    queryFn: () =>
-      fetchDashboardCases({
-        page: 1,
-        pageSize: 6,
-        itemsOnly: true,
-        quickView: 'active',
-        sortBy: 'updated_desc',
-      }),
-  });
-
   const { data: liveAgenda, isLoading: isAgendaLoading, isError: isAgendaError } = useQuery({
     queryKey: [scope, 'attention'],
     queryFn: fetchAgendaRecords,
@@ -264,15 +191,13 @@ export function LiveDashboard() {
     queryFn: () => (guest?.list ?? fetchDashboardCases)({ quickView: 'high_risk', page: 1, pageSize: 1 }),
   });
   const staleCaseCount = staleCases?.pagination.total;
-  // Rozetler bütün açık ve devam eden dosyalardan hesaplanır; yukarıdaki kart listesi yalnız ilk altısını taşır.
+  // Rozetler bütün açık ve devam eden dosyalardan hesaplanır.
   const { data: activeFiles } = useQuery({
     queryKey: [scope, 'active-cases', localRecords?.cases],
     queryFn: () => (guest?.list ?? fetchDashboardCases)({ quickView: 'active', page: 1, pageSize: 100 }),
   });
   const agendaRecords = localRecords?.events ?? liveAgenda;
-  // Sayaçlar ile "Dikkat gerektiren işler" aynı kayıtlardan hesaplanır.
   const overviewData = useMemo(()=>({ deadlines: attentionItems(agendaRecords ?? []).upcoming.map(({id,title,when}) => ({id,title,date:when})) }),[agendaRecords]);
-  const casesData = useMemo(()=>localRecords ? { items: localRecords.cases } : liveCases,[localRecords,liveCases]);
   const summary = useMemo(() => {
     const deadlines = overviewData.deadlines;
 
@@ -486,20 +411,18 @@ export function LiveDashboard() {
       window.removeEventListener('focus', syncDay);
     };
   }, [selectedMiniDayKey, todayKey]);
-  const attention = useMemo(() => attentionItems(agendaRecords ?? [], 5, todayKey), [agendaRecords, todayKey]);
 
   const revealClass = isReady ? 'translate-y-0 opacity-100' : 'translate-y-1.5 opacity-0';
-  const ongoingCases = casesData?.items ?? [];
   const summaryError = isAgendaError && !agendaRecords ? 'Özet verisi alınamadı. Sayfayı yenileyin.' : null;
   const { settings: personal } = usePersonalization();
   const shows = (id: WidgetId) => !personal.hiddenWidgets.includes(id);
-  const leftColumn = shows('priorities') || shows('attention');
-  const rightColumn = shows('calendar') || shows('quick');
+  const leftColumn = shows('priorities');
+  const rightColumn = shows('calendar');
   const todayCount = agendaRecords?.filter((item) => istanbulKey(item.when) === todayKey).length;
   return (
     <div className="space-y-6">
       {shows('greeting') && <GreetingCard today={todayCount} />}
-      {!leftColumn && !rightColumn && !shows('cases') && (
+      {!leftColumn && !rightColumn && (
         <p className="text-sm text-[var(--text)]">
           Genel bakıştaki bölümleri gizlediniz.{' '}
           <Link href={'/dashboard/profile?bolum=gorunum' as Route} className="font-semibold underline">Bölümleri seç</Link>
@@ -566,44 +489,6 @@ export function LiveDashboard() {
           </CardContent>
         </Card>}
 
-        {shows('attention') && <Card className="flex grow flex-col rounded-[22px] border-slate-200 bg-white shadow-[0_10px_28px_-26px_rgba(15,23,42,0.5)]">
-          <CardHeader>
-            <CardTitle className="font-serif text-xl tracking-[-0.01em] text-[var(--text)]">Dikkat gerektiren işler</CardTitle>
-            <CardDescription>Geciken görevler ve en yakın tarihli kayıtlar.</CardDescription>
-          </CardHeader>
-          <CardContent className="flex grow flex-col">
-            {isAgendaLoading ? (
-              <div className="space-y-2">
-                <Skeleton className="h-12 w-full rounded-xl" />
-                <Skeleton className="h-12 w-full rounded-xl" />
-              </div>
-            ) : isAgendaError && !agendaRecords ? (
-              <p role="alert" className="text-sm text-[var(--text)]">Kayıtlar alınamadı. Sayfayı yenileyin.</p>
-            ) : attention.items.length === 0 ? (
-              <p className="text-sm text-[var(--text)]">Geciken veya yaklaşan kayıt yok.</p>
-            ) : (
-              <ul className="attention-list">
-                {attention.items.map((item) => (
-                  <li key={item.id}>
-                    <CaseLink href={recordHref(item, Boolean(localRecords)) as Route}>
-                      <time dateTime={istanbulKey(item.when)}>{formatDateTR(item.when)}</time>
-                      <span className="min-w-0">
-                        <strong>{item.title}</strong>
-                        <small>{item.caseTitle || 'Kişisel görev'}</small>
-                      </span>
-                      {item.late && <Badge variant="critical">Gecikti</Badge>}
-                    </CaseLink>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {attention.lateCount > attention.items.length && (
-              <CaseLink href={'/dashboard/tasks' as Route} className="mt-3 text-sm font-semibold underline">
-                Tüm geciken görevler ({attention.lateCount})
-              </CaseLink>
-            )}
-          </CardContent>
-        </Card>}
         </div>}
 
         {rightColumn && <div className="flex min-w-0 flex-col gap-4">
@@ -733,94 +618,8 @@ export function LiveDashboard() {
             </div>
           </CardContent>
         </Card>}
-        {shows('quick') && <div className="grid grow gap-3">
-        {QUICK_ACTIONS.map((action) => action.href.includes('openNote') ? (guest?<LocalNote key={action.title}/>:<OfficeCaseActions key={action.title} files={ongoingCases}/>) : (
-          <Link
-            key={action.title}
-            href={action.href as never}
-            className="group rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-[0_8px_22px_-24px_rgba(15,23,42,0.65)] transition-all duration-300 hover:-translate-y-0.5 hover:border-slate-300"
-          >
-            <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-600">Hızlı işlem</p>
-            <p className="mt-1 text-sm font-semibold text-[var(--text)]">{action.title}</p>
-            <p className="mt-1 text-xs leading-relaxed text-slate-500">{action.description}</p>
-            <span className="mt-2 inline-flex text-xs font-semibold text-[var(--text)] transition-colors group-hover:text-[var(--text)]">
-              {action.cta}
-            </span>
-          </Link>
-        ))}
-        </div>}
         </div>}
       </section>}
-
-      {shows('cases') && <section className={cn('space-y-4 motion-safe:transition-all motion-safe:duration-200', revealClass)}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="font-serif text-2xl tracking-[-0.01em] text-[var(--text)]">Devam Eden Dosyalar</h2>
-            <p className="mt-1 text-sm text-slate-600">Son güncellenen açık dosyalarınız.</p>
-          </div>
-          <CaseLink
-            href={('/dashboard/cases') as Route}
-            className="rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-semibold tracking-[0.01em] text-[var(--text)] transition-colors hover:border-slate-300 hover:text-[var(--text)]"
-          >
-            Tüm Dosyaları Gör
-          </CaseLink>
-        </div>
-
-        {isCasesError ? (
-          <div className="rounded-xl border border-[var(--warning)] bg-[var(--surface)] px-4 py-3 text-sm text-[var(--text)]">
-            {casesError instanceof Error ? casesError.message : 'Devam eden dosyalar yüklenemedi.'}
-          </div>
-        ) : isCasesLoading ? (
-          <div className="grid gap-3 lg:grid-cols-2 xl:grid-cols-3">
-            {Array.from({ length: 6 }).map((_, index) => (
-              <Skeleton key={`ongoing-skeleton-${index}`} className="h-[154px] w-full rounded-xl" />
-            ))}
-          </div>
-        ) : ongoingCases.length === 0 ? (
-          <div className="rounded-xl border border-slate-200 bg-white px-5 py-6 text-sm text-slate-600">
-            Devam eden dosya bulunamadı. Yeni çalışma başlatmak için dosya ekranına geçebilirsiniz.
-          </div>
-        ) : (
-          <div className={cn('grid gap-3 lg:grid-cols-2', ![1, 2, 4].includes(ongoingCases.length) && 'xl:grid-cols-3')}>
-            {ongoingCases.map((item, index) => {
-              const activityDate = getLatestActivityDate(item);
-              return (
-                <article
-                  key={item.id}
-                  className={cn(
-                    'rounded-xl border border-slate-200 bg-white px-4 py-4 shadow-[0_8px_22px_-24px_rgba(15,23,42,0.65)] transition-all duration-300 hover:-translate-y-0.5 hover:border-slate-300',
-                    revealClass,
-                  )}
-                  style={{ transitionDelay: `${120 + index * 35}ms` }}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <h3 className="line-clamp-2 text-sm font-semibold leading-snug text-[var(--text)]">{item.title}</h3>
-                    <Badge variant={getStatusVariant(item.status)} className="shrink-0">
-                      {getStatusLabel(item.status)}
-                    </Badge>
-                  </div>
-
-                  <p className="mt-3 text-xs text-slate-500">{item.clientName || 'Müvekkil bilgisi eklenmedi.'}</p>
-                  <p className="mt-1 text-xs text-slate-500" suppressHydrationWarning>
-                    Son aktivite: {formatDateTR(activityDate)}
-                  </p>
-
-                  <div className="mt-4 flex items-center justify-between">
-                    <span className="text-[11px] font-medium uppercase tracking-[0.09em] text-slate-600">Çalışma kartı</span>
-                    <CaseLink
-                      href={(`/dashboard/cases/${item.id}`) as Route}
-                      className="text-xs font-semibold tracking-[0.01em] text-[var(--text)] transition-colors hover:text-[var(--text)]"
-                    >
-                      Detaya Git
-                    </CaseLink>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        )}
-
-        </section>}
     </div>
   );
 }

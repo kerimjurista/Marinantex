@@ -3,24 +3,18 @@ import { requireInternalOfficeUser } from '@/lib/office/team-access';
 import { createAdminClient } from '@/utils/supabase/admin';
 import { canAccessCase } from '@/lib/dashboard/access';
 import { logDashboardAudit } from '@/lib/dashboard/audit';
+import { MAX_SUMMARY_DOCUMENTS } from '@/lib/dashboard/case-summary';
 
 const querySchema = z.object({
   caseId: z.string().uuid(),
 });
 
-const regenerateSchema = z.object({
+const saveSchema = z.object({
   caseId: z.string().uuid(),
+  summaryText: z.string().trim().min(20).max(20000),
+  /** Özetin dayandığı belgeler. */
+  documentIds: z.array(z.string().uuid()).min(1).max(MAX_SUMMARY_DOCUMENTS),
 });
-
-const statusLabels: Record<string, string> = { open: 'Açık', in_progress: 'İlerliyor', closed: 'Kapalı', archived: 'Arşiv' };
-
-function summarizeText(input: string, maxLen = 1200): string {
-  const cleaned = input.replace(/[^\S\n]+/g, ' ').trim();
-  if (cleaned.length <= maxLen) {
-    return cleaned;
-  }
-  return `${cleaned.slice(0, maxLen - 3)}...`;
-}
 
 export async function GET(request: Request) {
   const access = await requireInternalOfficeUser();
@@ -64,7 +58,7 @@ export async function GET(request: Request) {
       summary: {
         id: null,
         status: 'placeholder',
-        summaryText: 'Henüz özet oluşturulmadı. "Özeti Yeniden Oluştur" butonu ile başlatabilirsiniz.',
+        summaryText: 'Henüz özet oluşturulmadı. “Özet hazırla” ile başlatabilirsiniz.',
         sourceSnapshot: {},
         lastGeneratedAt: null,
         updatedAt: null,
@@ -90,12 +84,13 @@ export async function POST(request: Request) {
     return Response.json({ error: access.message }, { status: access.status });
   }
 
-  const parsed = regenerateSchema.safeParse(await request.json());
+  const parsed = saveSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
-    return Response.json({ error: 'Geçersiz AI özet verisi.' }, { status: 400 });
+    return Response.json({ error: 'Özet kaydedilemedi. Sayfayı yenileyip tekrar deneyin.' }, { status: 400 });
   }
 
-  const caseId = parsed.data.caseId;
+  const { caseId, summaryText } = parsed.data;
+  const documentIds = [...new Set(parsed.data.documentIds)];
   const admin = createAdminClient();
 
   const allowed = await canAccessCase(admin, {
@@ -108,71 +103,28 @@ export async function POST(request: Request) {
     return Response.json({ error: 'Bu dosyada AI özet oluşturma yetkiniz yok.' }, { status: 403 });
   }
 
-  const [caseRow, timelineRows, documentRows] = await Promise.all([
-    admin
-      .from('cases')
-      .select('id, title, status, overview_notes, updated_at')
-      .eq('id', caseId)
-      .maybeSingle(),
-    admin
-      .from('case_timeline_events')
-      .select('event_type, title, description, created_at')
-      .eq('case_id', caseId)
-      .is('deleted_at', null)
-      .order('created_at', { ascending: false })
-      .limit(20),
-    admin
-      .from('case_documents')
-      .select('id, file_name, mime_type, created_at')
-      .eq('case_id', caseId)
-      .is('deleted_at', null)
-      .order('created_at', { ascending: false })
-      .limit(20),
-  ]);
+  const documentRows = await admin
+    .from('case_documents')
+    .select('id')
+    .eq('case_id', caseId)
+    .in('id', documentIds)
+    .is('deleted_at', null);
 
-  if (caseRow.error || !caseRow.data) {
-    return Response.json({ error: 'Dosya bulunamadı.' }, { status: 404 });
+  if (documentRows.error) {
+    return Response.json({ error: 'Belgeler kontrol edilemedi.' }, { status: 500 });
   }
-
-  const timeline = timelineRows.data ?? [];
-  const documents = documentRows.data ?? [];
-
-  const generatedSummary = summarizeText(
-    [
-      `Dosya: ${caseRow.data.title}`,
-      `Durum: ${statusLabels[caseRow.data.status] ?? caseRow.data.status}`,
-      caseRow.data.overview_notes ? `Genel Bakış Notu: ${caseRow.data.overview_notes}` : '',
-      `Belge Sayısı: ${documents.length}`,
-      documents.length
-        ? `Son Belgeler: ${documents
-            .slice(0, 5)
-            .map((item) => item.file_name)
-            .join(', ')}`
-        : 'Belge kaydı yok.',
-      `Son Etkinlik Sayısı: ${timeline.length}`,
-      timeline.length
-        ? `Son Olaylar: ${timeline
-            .slice(0, 6)
-            .map((item) => item.title)
-            .join(' | ')}`
-        : 'Zaman çizelgesi kaydı yok.',
-    ]
-      .filter(Boolean)
-      .join('\n')
-  );
+  if (documentRows.data.length !== documentIds.length) {
+    return Response.json({ error: 'Seçilen belgelerden biri artık bu dosyada yok.' }, { status: 409 });
+  }
 
   const now = new Date().toISOString();
 
   const upsertResult = await admin.from('ai_case_summaries').upsert(
     {
       case_id: caseId,
-      summary_text: generatedSummary,
+      summary_text: summaryText,
       status: 'ready',
-      source_snapshot: {
-        caseUpdatedAt: caseRow.data.updated_at,
-        documentCount: documents.length,
-        timelineCount: timeline.length,
-      },
+      source_snapshot: { documentIds },
       last_generated_at: now,
       generated_by: access.userId,
       updated_at: now,
@@ -191,7 +143,7 @@ export async function POST(request: Request) {
     case_id: caseId,
     event_type: 'user_action',
     title: 'Dosya özeti güncellendi',
-    description: 'Özet yeniden oluşturuldu.',
+    description: 'Özet, seçilen belgelerden Noblerai ile hazırlandı.',
     metadata: {
       summaryId: upsertResult.data.id,
     },

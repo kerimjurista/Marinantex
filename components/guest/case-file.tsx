@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react';
 import { FileText, Landmark, PenLine, Plus, Sparkles, Upload } from 'lucide-react';
 import { CaseDocumentList, type DocumentDetails } from '@/components/dashboard/case-document-list';
 import { CaseAgenda, CaseHeader, isActive } from '@/components/dashboard/case-file-parts';
+import { CaseSummary } from '@/components/dashboard/case-summary';
+import { describeDocuments } from '@/lib/dashboard/case-document-list';
 import { ActionMenu, field, menuItem, muted, panel, quietButton, solidButton } from '@/components/dashboard/action-menu';
 import { DialogFrame } from '@/components/tools/udf/dialog-frame';
 import { BulkUploadDialog, type CaseStore } from '@/components/tools/udf/bulk-upload-dialog';
@@ -214,7 +216,7 @@ export function CaseFile({ file: f }: { file: FileItem }) {
     {
       value: 'agenda',
       label: `Duruşma ve görevler (${events.length})`,
-      content: <CaseAgenda entries={events} query={query} active={active} />,
+      content: <CaseAgenda caseId={f.id} entries={events} query={query} active={active} />,
     },
     {
       value: 'notes',
@@ -236,6 +238,26 @@ export function CaseFile({ file: f }: { file: FileItem }) {
             <p className={muted}>Henüz not yok.</p>
           )}
         </section>
+      ),
+    },
+    {
+      value: 'ai-summary',
+      label: 'Dosya özeti',
+      content: (
+        <CaseSummary
+          caseId={f.id}
+          documents={describeDocuments(documents.map((doc) => ({
+            id: doc.id, name: doc.document, documentDate: doc.documentDate, chosenKind: doc.kind, found: doc.found, addedAt: doc.addedAt, format: 'Metin',
+          })))}
+          saved={r.summary ?? null}
+          save={async (summary, documentIds) => {
+            const old = r.summary;
+            r.summary = { text: summary, at: new Date().toISOString(), documentIds };
+            if (save()) return null;
+            r.summary = old;
+            return 'Sekme depolaması dolmuş olabilir.';
+          }}
+        />
       ),
     },
     {
@@ -305,6 +327,7 @@ export function CaseFile({ file: f }: { file: FileItem }) {
         lawyer={f.lawyer}
         tags={f.tags ?? []}
         agenda={events}
+        caseId={f.id}
         query={query}
         onStatus={(status) => {
           r.status = status;

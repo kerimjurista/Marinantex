@@ -128,6 +128,7 @@ import { DraftsDialog } from '@/components/tools/udf/drafts-dialog';
 import { ExhibitsDialog, type ExhibitRow } from '@/components/tools/udf/exhibits-dialog';
 import { insertBeside } from '@/apps/web/lib/editor/table/commands';
 import { OPENABLE_FILES, createPdf, createWord, fetchCaseDocument, isOpenableFile, openDocumentFile, printPdf } from '@/components/tools/udf/files';
+import { GapsCard } from '@/components/tools/udf/gaps-card';
 import { FillDialog } from '@/components/tools/udf/fill-dialog';
 import { LetterheadDialog } from '@/components/tools/udf/letterhead-dialog';
 import { BibliographyDialog } from '@/components/tools/udf/bibliography-dialog';
@@ -151,6 +152,9 @@ import { SignatureList } from '@/components/tools/udf/signature-list';
 import { answerText } from '@/lib/hukuk-ai/export';
 import { adoptVisitorDocuments, draftStorageKey, dropOldest, isBlank, keepRecent, readDocuments, recentKey, removeDocument, removeSaved, saveTemplate, templatesKey, trashKey, uniqueName, unlinkAccount, type BrowserDocument } from '@/lib/udf/browser-documents';
 import { AI_ACTIONS, EDIT_ACTION_IDS, TRANSLATIONS, type AiAction } from '@/lib/udf/ai-edit';
+import { caseFields, fetchCaseFields } from '@/lib/udf/case-fields';
+import { hasGaps } from '@/lib/udf/gaps';
+import { wizardDocuments, wizardKey } from '@/lib/udf/petition-draft';
 import { answerToDocument, openWithDocument, takeDocument } from '@/lib/udf/document-transfer';
 import { dictionaryLink } from '@/lib/udf/links';
 import { readOldDocuments, removeOldDocument } from '@/lib/udf/old-editor-documents';
@@ -371,6 +375,11 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
   /** Sağ alttaki denetim kartı. */
   const [check, setCheck] = useState<{ key: number; name: 'fixes' | 'aiSigns'; all: boolean } | null>(null);
   const closeCheck = useCallback(() => setCheck(null), []);
+  /** "Eksik bilgiler" kartı. */
+  const [gaps, setGaps] = useState<{ key: number } | null>(null);
+  const closeGaps = useCallback(() => setGaps(null), []);
+  /** Dosya sayfasından "Dilekçe hazırla" ile gelindiyse o dosya; seçilen ilk dilekçe ondan doldurulur. */
+  const petitionCase = useRef('');
   const spellingRef = useRef(spelling);
   spellingRef.current = spelling;
   const [proofing] = useState(() => new ProofingClient());
@@ -433,6 +442,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     setPreviousLetterhead(null);
     setAssistant(null);
     setCheck(null);
+    setGaps(null);
     setContextMenu(null);
     exhibitRows.current = [];
     draftId.current = next.id ?? crypto.randomUUID();
@@ -459,6 +469,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     setContextMenu(null);
     setIssue(null);
     setCheck(null);
+    setGaps(null);
     setDictation(false);
     setHome(true);
   }, []);
@@ -558,12 +569,27 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     if (window.location.hash === EDITOR_HASH) enterEditor();
     if (draft) setStatus(`${DATE_TIME.format(new Date(draft.savedAt))} tarihli taslak açıldı`);
     if (adopted) setNotices(['Giriş yapmadan bu tarayıcıda yazdığınız belgeler hesabınızın kayıtlarına taşındı. Dosya menüsündeki “Önceki belgeler”e de bakın.']);
+    // Kaldırılan Dilekçe Sihirbazı'nın bu tarayıcıdaki taslağı “Önceki belgeler”e taşınır.
+    for (const [store, key] of [[window.localStorage, wizardKey(owner)], [window.sessionStorage, wizardKey('visitor')]] as const) {
+      const found = wizardDocuments(store.getItem(key));
+      if (!found.length || !found.every((item) => keepRecent(window.localStorage, recents, item, trashed))) continue;
+      store.removeItem(key);
+      setNotices(['Dilekçe Sihirbazı artık UDF Editörü’nün içinde. Kayıtlı taslağınız “Önceki belgeler”e taşındı.']);
+    }
+    const petitions = query.get('dilekce') === '1';
+    if (petitions) {
+      if (fromCase) petitionCase.current = fromCase;
+      // Yenileyince pencere kendiliğinden açılmasın.
+      query.delete('dilekce');
+      window.history.replaceState(window.history.state, '', `${window.location.pathname}${query.size ? `?${query}` : ''}${window.location.hash}`);
+    }
     const answer = takeDocument();
     if (answer === null) setError('Belge aktarılamadı. Geldiğiniz sayfadan yeniden açın.');
     if (answer) {
       const openAnswer = () => {
         show({ name: answer.title, content: answer.content ?? answerToDocument(answerText(answer.text)), signedOriginal: null, edited: true });
         if (canSaveToCase && answer.caseId) setCaseId(answer.caseId);
+        if (answer.content && hasGaps(answer.content)) setGaps({ key: 1 });
         if (!answer.plain) setNotices(['Bu metin Noblerai yanıtından alındı. Atıfları resmî kaynaktan doğrulayın, eksik bilgileri tamamlayın.']);
       };
       replaceDocument(openAnswer);
@@ -576,6 +602,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
       replaceDocument(() => show({ id: old.id, name: old.name, content: old.content, signedOriginal: null, edited: true }));
       return;
     }
+    if (petitions) setTool('petitions');
     if (!canSaveToCase || !fromCase) return;
     setCaseId(fromCase);
     if (!documentId) return;
@@ -586,7 +613,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
         setError(cause instanceof Error ? cause.message : 'Belge dosyadan alınamadı.');
       })
       .finally(() => setBusy(false));
-  }, [canSaveToCase, draftKey, enterEditor, load, openFile, owner, replaceDocument, show]);
+  }, [canSaveToCase, draftKey, enterEditor, load, openFile, owner, recents, replaceDocument, show, trashed]);
 
   /** Tarayıcının geri ve ileri tuşu giriş ekranı ile belge arasında gezer. */
   useEffect(() => {
@@ -837,15 +864,44 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     announce(messages.length ? `Kontrol edilecek ${messages.length} konu bulundu` : 'Kontrol tamam, eksik bulunmadı');
   }
 
-  function openTemplate(id: string) {
+  async function openTemplate(id: string) {
     const template = PETITIONS.find((item) => item.id === id);
     if (!template) return;
+    const from = petitionCase.current;
+    petitionCase.current = '';
+    let content = template.content;
+    let source = '';
+    if (from) {
+      setBusy(true);
+      try {
+        const local = guest?.files().find((item) => item.id === from);
+        const fields = local ? caseFields(local) : canSaveToCase ? await fetchCaseFields(from) : null;
+        if (fields) {
+          content = fillTemplate(content, fields).content;
+          source = `Dosyada kayıtlı bilgiler “${fields['dosya adı']}” dosyasından yazıldı, kontrol edin.`;
+        }
+      } catch {
+        source = 'Dosya bilgileri alınamadı. “Eksik bilgiler” kartındaki “Dosyadan doldur” ile yeniden deneyin.';
+      } finally {
+        setBusy(false);
+      }
+    }
     replaceDocument(() => {
       setError('');
-      setNotices([template.note, 'Çift ayraçlı {{...}} yerleri doldurun. Metin genel bir taslaktır, kendi dosyanıza göre düzenleyin.']);
+      setNotices([template.note, ...(source ? [source] : []), 'Metin genel bir taslaktır, kendi dosyanıza göre düzenleyin.']);
       // Belgenin anteti yeni dilekçede de kalır.
-      show({ name: template.name, content: applyLetterhead(template.content, readLetterhead(currentContent())), signedOriginal: null, edited: true });
+      show({ name: template.name, content: applyLetterhead(content, readLetterhead(currentContent())), signedOriginal: null, edited: true });
+      openGaps();
     });
+  }
+
+  function openGaps() {
+    setAssistant(null);
+    setDictation(false);
+    setComments(null);
+    setSuggestions(null);
+    setCheck(null);
+    setGaps((open) => ({ key: (open?.key ?? 0) + 1 }));
   }
 
   function downloadUdf() {
@@ -967,6 +1023,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     setSuggestions(null);
     setDictation(false);
     setCheck(null);
+    setGaps(null);
     setAssistant((open) => ({ key: (open?.key ?? 0) + 1, start }));
   }
   /** `active` verilirse o yorum, verilmezse yeni yorum yazma yeri öne çıkar. */
@@ -975,6 +1032,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     setDictation(false);
     setSuggestions(null);
     setCheck(null);
+    setGaps(null);
     setComments((open) => ({ key: (open?.key ?? 0) + 1, writing, active }));
   }
 
@@ -1003,6 +1061,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     setDictation(false);
     setComments(null);
     setCheck(null);
+    setGaps(null);
     setSuggestions((open) => ({ key: (open?.key ?? 0) + 1, active }));
   }
   function openCheck(name: 'fixes' | 'aiSigns', all = false) {
@@ -1016,6 +1075,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     setDictation(false);
     setComments(null);
     setSuggestions(null);
+    setGaps(null);
     setCheck((open) => ({ key: (open?.key ?? 0) + 1, name, all }));
   }
 
@@ -1029,6 +1089,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     if (next) {
       setAssistant(null);
       setDictation(false);
+      setGaps(null);
     }
     setReading(next);
   }
@@ -1616,12 +1677,13 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
       {
         label: 'Dilekçeler',
         items: [
-          ...FREQUENT_PETITIONS.map((template) => ({ label: template.name, icon: FileText, disabled: locked, onSelect: () => openTemplate(template.id) })),
+          ...FREQUENT_PETITIONS.map((template) => ({ label: template.name, icon: FileText, disabled: locked, onSelect: () => void openTemplate(template.id) })),
           { label: `Bütün hazır dilekçeler (${PETITIONS.length})...`, icon: Search, disabled: locked, onSelect: () => setTool('petitions') },
           'divider',
           { label: 'Dilekçelerim', icon: FolderOpen, disabled: locked, onSelect: () => setTool('templates') },
           { label: 'Bu belgeyi Dilekçelerim’e ekle', icon: LayoutTemplate, disabled: locked, onSelect: keepAsTemplate },
-          canSaveToCase && 'divider',
+          'divider',
+          { label: 'Eksik bilgileri tamamla', icon: ListChecks, disabled: readOnly, onSelect: openGaps },
           canSaveToCase && { label: 'Davadan doldur', icon: WandSparkles, disabled: locked || signed || reading, onSelect: () => setTool('fill') },
         ],
       },
@@ -1934,7 +1996,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
           onContinue={continueDocument}
           onNew={newDocument}
           onPickFile={() => fileInputRef.current?.click()}
-          onTemplate={openTemplate}
+          onTemplate={(id) => void openTemplate(id)}
           onOpen={openStored}
           onOpenDraft={(id) => void openAccountDraft(id)}
           onDraftDeleted={forgetDraft}
@@ -2025,7 +2087,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
             <PetitionLibrary
               onPick={(id) => {
                 setTool(null);
-                openTemplate(id);
+                void openTemplate(id);
               }}
             />
           </div>
@@ -2138,6 +2200,15 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
         />
       )}
       {check?.name === 'aiSigns' && editorRef.current && !home && <AiSignsCard key={check.key} editor={editorRef.current} close={closeCheck} />}
+      {gaps && readyEditor && editorRef.current === readyEditor && !home && !reading && !signed && (
+        <GapsCard
+          key={gaps.key}
+          editor={readyEditor}
+          fromCase={canSaveToCase ? () => setTool('fill') : undefined}
+          close={closeGaps}
+          onDone={announce}
+        />
+      )}
       {tool === 'clearWords' && (
         <ConfirmDialog
           title="Sözlüğümü boşalt"

@@ -10,7 +10,6 @@ import {sanitizeCitations} from '@/lib/hukuk-ai/guard';
 import {exportText} from '@/lib/hukuk-ai/export';
 import {ReadAnswer} from './local-tools';
 import { takeDocument, type DocumentTransfer } from '@/lib/udf/document-transfer';
-import {readTransfer,transferKey,type Transfer} from '@/lib/petition-wizard/from-noblerai';
 import {anonymousName} from '@/lib/hukuk-ai/redact';
 import {emptyVault,maskText,roleConflicts,vaultAfter,type Masked,type Vault} from '@/lib/hukuk-ai/pseudonyms';
 import {restoreReport,restoreText} from '@/lib/hukuk-ai/restore';
@@ -312,19 +311,6 @@ export function Workspace({
     window.addEventListener('beforeunload',unload);
     return ()=>{document.removeEventListener('click',click,true);window.removeEventListener('beforeunload',unload)};
   },[hasGuestWork,compact]);
-  function transfer(t:Turn){
-    try{
-      const id=crypto.randomUUID();
-      sessionStorage.setItem(transferKey,JSON.stringify({id,text:t.answer,title:t.question,at:Date.now()} satisfies Transfer));
-      const tab=window.open('/tools/dilekce-sihirbazi?from=noblerai&aktarim='+id,'_blank');
-      // Yeni sekme oturum kaydının kopyasını alır. Hemen silmek aktarımı boşa düşürüyordu.
-      window.setTimeout(()=>{
-        if(readTransfer(sessionStorage.getItem(transferKey),id))sessionStorage.removeItem(transferKey);
-      },15000);
-      if(tab)tab.opener=null;
-      else setNote('Sihirbazı açmak için yeni sekmelere izin verin.');
-    }catch{setNote('Metin aktarılamadı. Tarayıcı depolamasını kontrol edin.')}
-  }
   const changeRef = useRef(change);
   useEffect(() => { changeRef.current = change; });
   const pdfUpload = usePdfUpload(MAX_PDF, true);
@@ -1316,7 +1302,7 @@ export function Workspace({
                         <button type="button" disabled={locked || unavailable || joined} onClick={() => void send(plainQuestion, modes[0], true, t)}>{plainLabel}</button>
                       )}
                       <MoreActions plain={!t.answer}>
-                        {t.answer && <button type="button" onClick={()=>transfer(t)}>Dilekçe Sihirbazı’nda aç ↗</button>}
+                        {t.answer && <button type="button" disabled={!!drafts.busy} onClick={() => withChoice([t], (real) => void drafts.petition(t, origins[t.id], real === null ? undefined : { vault, real }))}>Dilekçe olarak hazırla ↗</button>}
                         {t.answer && /\d+\s*(gün|ay|hafta)|süre/i.test(t.answer) && <a target="_blank" rel="noopener noreferrer" href={calculatorUrl(deadlineHint([deadlineFacts(t.question), facts[t.id]], todayKey()))}>Görev ve takvim tarihi seç ↗</a>}
                         {!visitor && t.state === 'done' && (
                           <>

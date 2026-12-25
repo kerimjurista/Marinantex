@@ -7,6 +7,8 @@ import type { Origin } from '@/lib/hukuk-ai/case-documents';
 import type { Turn } from '@/lib/hukuk-ai/context';
 import { createDraft, editorContent, plainDraft, withImprint, type Values } from '@/lib/hukuk-ai/draft';
 import { saveGuestCopy, saveToCase } from '@/lib/hukuk-ai/draft-store';
+import { restoreText } from '@/lib/hukuk-ai/restore';
+import { petitionFromNoblerai } from '@/lib/udf/petition-draft';
 import { openWithDocument } from '@/lib/udf/document-transfer';
 
 export type Target = { id: string; title: string };
@@ -96,6 +98,14 @@ export function useDraftActions(visitor: boolean) {
         throw new Error('UDF Editörü’nü açmak için bu sitenin yeni sekme açmasına izin verin.');
       say(turn.id, { text: '“' + draft.name + '” UDF Editörü’nde yeni sekmede açıldı.', links: [] });
     });
+  const petition = (turn: Turn, origin?: Origin, values?: Values) =>
+    run(turn.id, () => {
+      const real = (text: string) => (values?.real ? restoreText(text, values.vault) : text);
+      const { name, content } = petitionFromNoblerai(real(turn.answer), real(turn.question));
+      if (!openWithDocument('/tools/udf', name, turn.answer, { content, caseId: origin?.caseId }))
+        throw new Error('UDF Editörü’nü açmak için bu sitenin yeni sekme açmasına izin verin.');
+      say(turn.id, { text: '“' + name + '” UDF Editörü’nde yeni sekmede açıldı. Eksik bilgileri oradaki karttan tamamlayın.', links: [] });
+    });
   const store = (turn: Turn, target: Target, origin?: Origin, values?: Values) =>
     run(turn.id, async () => {
       const draft = createDraft(turn, origin?.name, undefined, values);
@@ -115,6 +125,7 @@ export function useDraftActions(visitor: boolean) {
     });
   return {
     edit,
+    petition,
     save(turn: Turn, origin?: Origin, values?: Values) {
       if (running.current) return;
       if (origin?.caseId) void store(turn, { id: origin.caseId, title: [origin.caseCode, origin.caseTitle].filter(Boolean).join(' · ') }, origin, values);

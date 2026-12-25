@@ -13,13 +13,14 @@ import { DAILY_EDITS } from '@/lib/hukuk-ai/limits';
 import { EDIT_USAGE, dailyQuota, reserveLimit, usedToday } from '@/lib/hukuk-ai/quota.server';
 import { admitsQuestion } from '@/lib/hukuk-ai/rate.server';
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
+import { SUMMARY_LIMIT } from '@/lib/dashboard/case-summary';
 import { AI_ACTIONS, AI_ACTION_IDS, MAX_AROUND, MAX_PASSAGE, MAX_REQUEST, needsRequest, revealsDetails } from '@/lib/udf/ai-edit';
 
 export const maxDuration = 60;
 export const dynamic = 'force-dynamic';
 
 const GUEST_LIMIT_MESSAGE = 'Devam eden bir isteğiniz var veya üç deneme hakkınız doldu. Ücretsiz hesap açarak devam edebilirsiniz.';
-const schema = z
+const editSchema = z
   .object({
     action: z.enum(AI_ACTION_IDS),
     // Etiketler metni uzatabilir.
@@ -29,6 +30,11 @@ const schema = z
   })
   .refine((body) => (needsRequest(body.action) ? body.request : body.text))
   .refine((body) => body.action === 'add' || body.text);
+/** Dosya özeti: seçilen belgelerin kullanıcının onayladığı maskeli metni. */
+const summarySchema = z
+  .object({ action: z.literal('caseSummary'), text: z.string().trim().min(1).max(SUMMARY_LIMIT) })
+  .transform((body) => ({ ...body, around: '', request: '' }));
+const schema = z.union([summarySchema, editSchema]);
 
 const json = (value: unknown, status = 200) => Response.json(value, { status, headers: { 'Cache-Control': 'private, no-store' } });
 const fail = (error: string, status = 400) => json({ error }, status);
@@ -40,7 +46,7 @@ type Reservation = { error: string } | { left?: number; finish: (result: Outcome
 export async function POST(req: Request) {
   if (!req.headers.get('content-type')?.startsWith('application/json') || req.headers.get('sec-fetch-site') === 'cross-site')
     return fail('İstek kabul edilmedi. Sayfayı yenileyin.', 403);
-  if (Number(req.headers.get('content-length')) > 100000) return fail('Seçili metin çok uzun.');
+  if (Number(req.headers.get('content-length')) > 250000) return fail('Seçili metin çok uzun.');
   if (!serverEnv.SUPABASE_SERVICE_KEY) return fail('Kota doğrulanamadı.', 503);
   if (process.env.NOBLERAI_ENABLED === 'false') return fail('Noblerai şu an yoğun, lütfen daha sonra deneyin.', 503);
 
@@ -138,10 +144,13 @@ async function handle(req: Request, who: string, guest: boolean): Promise<Respon
     const gate = await meter(db, req, who);
     if (gate === 'rate') return fail('Dakikalık veya günlük güvenlik sınırına ulaştınız. Daha sonra tekrar deneyin.', 429);
     if (gate === 'budget') return fail('Noblerai şu an yoğun, lütfen daha sonra deneyin.', 503);
-    const prompt = JSON.stringify({ görev: AI_ACTIONS[action].instruction, istek: request || undefined, metin: text, çevre: around || undefined });
-    // 'passage' yalnız Cloudflare Workers AI'a gider, yedeği yoktur.
+    const summary = action === 'caseSummary';
+    const prompt = summary
+      ? JSON.stringify({ soru: 'Dosya özetini hazırla.', belgeler: text })
+      : JSON.stringify({ görev: AI_ACTIONS[action].instruction, istek: request || undefined, metin: text, çevre: around || undefined });
+    // 'passage' yalnız Cloudflare Workers AI'a gider, yedeği yoktur. Özet, sohbetteki belgeler gibi yalnız Gemini'ye gider.
     const result = await withRetries(
-      (signal) => generate(prompt, true, health.data || [], signal, () => {}, (item) => updates.push(item), 'passage'),
+      (signal) => generate(prompt, true, health.data || [], signal, () => {}, (item) => updates.push(item), summary ? 'caseSummary' : 'passage'),
       req.signal,
     );
     outcome = result;
@@ -149,7 +158,7 @@ async function handle(req: Request, who: string, guest: boolean): Promise<Respon
       outcome = { ...result, state: 'failed' };
       return fail(
         result.reason === 'length'
-          ? 'Yanıt çok uzun oldu. Daha kısa bir bölüm seçin.'
+          ? summary ? 'Özet çok uzun oldu. Daha az belge seçin.' : 'Yanıt çok uzun oldu. Daha kısa bir bölüm seçin.'
           : result.reason === 'timeout'
             ? 'Yanıt süresi doldu. Hakkınız korunuyor, tekrar deneyin.'
             : result.reason === 'daily'
@@ -161,7 +170,7 @@ async function handle(req: Request, who: string, guest: boolean): Promise<Respon
       );
     }
     // Eklenen metindeki karar atıfları doğrulanmamıştır, sohbette olduğu gibi işaretlenir.
-    return json({ answer: action === 'add' ? sanitizeCitations(result.answer, [text]) : result.answer, left: reservation.left });
+    return json({ answer: action === 'add' || summary ? sanitizeCitations(result.answer, [text]) : result.answer, left: reservation.left });
   } catch {
     outcome = { ...outcome, state: 'failed' };
     return fail('İstek tamamlanamadı. Lütfen tekrar deneyin.', 503);
