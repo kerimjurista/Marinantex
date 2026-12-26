@@ -30,11 +30,14 @@ const party: Record<string, string> = { plaintiff: 'Davacı', defendant: 'Daval�
 export function CaseInfo({ file, refresh }: { file: FileData; refresh: () => void }) {
   const [msg, set] = useState(''),
     [busy, lock] = useState(false),
-    [asking, ask] = useState(false);
+    [asking, ask] = useState(false),
+    // Kaydedilemeyen dava bilgileri; form yenilenince de yazıldığı gibi durur.
+    [unsaved, keep] = useState<PetitionDetails | null>(null);
   const removed = file.tags.includes('__lex_trash__');
   async function update(action: string, fields?: FormData) {
     lock(true);
     set('');
+    const petitionDetails = fields && file.petitionDetails ? petitionDetailsFromForm(fields) : undefined;
     try {
       const r = await fetch('/api/dashboard/cases/detail', {
         method: 'PATCH',
@@ -49,7 +52,7 @@ export function CaseInfo({ file, refresh }: { file: FileData; refresh: () => voi
             .split(',')
             .map((t) => t.trim())
             .filter(Boolean),
-          petitionDetails: fields && file.petitionDetails ? petitionDetailsFromForm(fields) : undefined,
+          petitionDetails,
         }),
       });
       const answer = await r.json();
@@ -61,6 +64,7 @@ export function CaseInfo({ file, refresh }: { file: FileData; refresh: () => voi
         );
         return;
       }
+      keep(answer.petitionDetailsFailed ? petitionDetails ?? null : null);
       set(action === 'trash' ? 'Dosya çöp kutusuna taşındı. Çöp Kutusu sayfasından geri alabilir veya kalıcı silebilirsiniz.' : answer.petitionDetailsFailed ? 'Dosya kaydedildi ama dava bilgileri kaydedilemedi. Yeniden deneyin.' : 'Değişiklikler kaydedildi.');
       refresh();
     } catch {
@@ -112,7 +116,7 @@ export function CaseInfo({ file, refresh }: { file: FileData; refresh: () => voi
               Etiketler (virgülle ayırın)
               <input className={field + ' mt-1 block w-full'} name="tags" defaultValue={file.tags.join(', ')} />
             </label>
-            {file.petitionDetails && <PetitionDetailFields values={file.petitionDetails} open />}
+            {file.petitionDetails && <PetitionDetailFields values={unsaved ?? file.petitionDetails} open />}
             <div className="flex flex-wrap justify-between gap-2">
               <button type="submit" className={solidButton} disabled={busy}>Değişiklikleri kaydet</button>
               <button type="button" className={quietButton + ' !text-[var(--error)]'} disabled={busy} onClick={() => ask(true)}>Dosyayı sil</button>
