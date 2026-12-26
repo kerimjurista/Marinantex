@@ -2543,7 +2543,7 @@ export default function EditorUnified({
       updateSlashMenu(simple || nextMention ? null : slashMenuUi(editor, SLASH_COMMANDS));
       const outline = collectOutlineItems(editor);
       setOutlineItems((prev) =>
-        prev.length === outline.length && prev.every((item, index) => item.id === outline[index].id && item.text === outline[index].text && item.level === outline[index].level)
+        prev.length === outline.length && outline.every(({ id, text, level }, index) => prev[index]?.id === id && prev[index]?.text === text && prev[index]?.level === level)
           ? prev
           : outline,
       );
