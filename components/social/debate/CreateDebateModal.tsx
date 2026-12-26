@@ -24,7 +24,7 @@ interface CreateDebateModalProps {
 const CATEGORIES = [
   { id: 'general', label: 'Genel Gündem', icon: '🌍' },
   { id: 'politics', label: 'Siyaset', icon: '🏛️' },
-  { id: 'technology', label: 'Teknoloji & AI', icon: '🤖' },
+  { id: 'technology', label: 'Teknoloji', icon: '🤖' },
   { id: 'law', label: 'Hukuk & Adalet', icon: '⚖️' },
   { id: 'economy', label: 'Ekonomi', icon: '💰' },
   { id: 'sports', label: 'Spor', icon: '⚽' },
@@ -48,7 +48,7 @@ export default function CreateDebateModal({ isOpen, onClose, onCreated }: Create
     const topicBase = title || description;
     if (topicBase.length < 3) {
       // GÜNCELLENDİ: react-hot-toast kullanımı
-      toast.error("Konu Eksik: AI'ın çalışması için en azından konuyu kısaca yazmalısın.");
+      toast.error("Öneri için önce konuyu kısaca yaz.");
       return;
     }
 
@@ -57,7 +57,7 @@ export default function CreateDebateModal({ isOpen, onClose, onCreated }: Create
       const titles = await generateSmartTitles(topicBase);
       setGeneratedTitles(titles);
       // GÜNCELLENDİ: react-hot-toast kullanımı
-      toast.success("AI Başlıklar Hazır! İlgi çekici bir tanesini seçebilirsin.");
+      toast.success("Başlık önerileri hazır, birini seçebilirsin.");
     } catch {
       toast.error("Hata: Başlık üretilemedi.");
     } finally {
@@ -96,20 +96,20 @@ export default function CreateDebateModal({ isOpen, onClose, onCreated }: Create
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !isPending && !open && onClose()}>
-      <DialogContent className="sm:max-w-[600px] bg-white border-slate-200 p-0 overflow-hidden gap-0">
+      <DialogContent className="lex-layer max-h-[calc(100dvh-2rem)] sm:max-w-[600px] bg-[var(--surface)] border-[var(--border)] p-0 overflow-y-auto gap-0">
         
         {/* Header */}
-        <div className="bg-slate-50 border-b border-slate-100 p-6 pb-4">
+        <div className="bg-[color-mix(in_srgb,var(--text)_4%,var(--surface))] border-b border-[var(--border)] p-6 pb-4">
            <DialogHeader>
              <div className="flex items-center gap-3 mb-2">
-               <div className="bg-indigo-100 p-2.5 rounded-xl">
-                 <Gavel className="w-6 h-6 text-indigo-600" />
+               <div className="bg-[color-mix(in_srgb,var(--primary)_8%,var(--surface))] p-2.5 rounded-xl">
+                 <Gavel className="w-6 h-6 text-[var(--primary)]" />
                </div>
-               <DialogTitle className="text-xl font-black text-slate-800 tracking-tight">
+               <DialogTitle className="text-xl font-semibold text-[var(--text)] tracking-tight">
                  Yeni Münazara Başlat
                </DialogTitle>
              </div>
-             <DialogDescription className="text-slate-500 font-medium ml-1">
+             <DialogDescription className="text-[var(--secondary)] font-medium ml-1">
                Topluluğun fikrini merak ettiğin bir konu hakkında tartışma başlat.
              </DialogDescription>
            </DialogHeader>
@@ -120,7 +120,7 @@ export default function CreateDebateModal({ isOpen, onClose, onCreated }: Create
            
            {/* Kategori Seçimi */}
            <div className="space-y-3">
-              <Label className="text-xs font-bold uppercase text-slate-400 tracking-wider ml-1">Kategori</Label>
+              <Label className="text-xs font-bold text-[var(--secondary)] ml-1">Kategori</Label>
               <div className="grid grid-cols-3 gap-2">
                  {CATEGORIES.map((cat) => (
                     <button
@@ -129,8 +129,8 @@ export default function CreateDebateModal({ isOpen, onClose, onCreated }: Create
                       className={cn(
                         "flex items-center justify-center gap-2 p-2.5 rounded-lg border text-sm font-bold transition-all",
                         category === cat.id 
-                          ? "bg-indigo-50 border-indigo-200 text-indigo-700 ring-1 ring-indigo-200" 
-                          : "bg-white border-slate-200 text-slate-600 hover:border-slate-300 hover:bg-slate-50"
+                          ? "bg-[color-mix(in_srgb,var(--primary)_8%,var(--surface))] border-[color-mix(in_srgb,var(--primary)_35%,var(--surface))] text-[var(--primary)] ring-1 ring-[color-mix(in_srgb,var(--primary)_35%,var(--surface))]" 
+                          : "bg-[var(--surface)] border-[var(--border)] text-[var(--secondary)] hover:border-[var(--border)] hover:bg-[color-mix(in_srgb,var(--text)_4%,var(--surface))]"
                       )}
                     >
                        <span>{cat.icon}</span>
@@ -143,14 +143,14 @@ export default function CreateDebateModal({ isOpen, onClose, onCreated }: Create
            {/* Başlık Alanı */}
            <div className="space-y-2 relative">
               <div className="flex justify-between items-center px-1">
-                 <Label className="text-sm font-bold text-slate-700">Tartışma Başlığı</Label>
+                 <Label className="text-sm font-bold text-[var(--text)]">Tartışma Başlığı</Label>
                  <button 
                    onClick={handleGenerateTitles}
                    disabled={isGenerating || isPending}
-                   className="text-[10px] font-bold text-purple-600 hover:text-purple-700 hover:bg-purple-50 px-2 py-1 rounded-full transition-colors flex items-center gap-1 disabled:opacity-50"
+                   className="text-[10px] font-bold text-[var(--primary)] hover:text-[var(--primary)] hover:bg-[color-mix(in_srgb,var(--primary)_8%,var(--surface))] px-2 py-1 rounded-full transition-colors flex items-center gap-1 disabled:opacity-50"
                  >
                     {isGenerating ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3" />}
-                    AI ile Başlık Üret
+                    Başlık öner
                  </button>
               </div>
               
@@ -158,7 +158,7 @@ export default function CreateDebateModal({ isOpen, onClose, onCreated }: Create
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="Örn: Yapay zeka avukatların yerini alabilir mi?"
-                className="h-12 text-base font-semibold border-slate-200 focus-visible:ring-indigo-500/20"
+                className="h-12 text-base font-semibold border-[var(--border)] focus-visible:ring-[color-mix(in_srgb,var(--primary)_35%,var(--surface))]"
                 maxLength={100}
               />
 
@@ -170,13 +170,13 @@ export default function CreateDebateModal({ isOpen, onClose, onCreated }: Create
                     exit={{ opacity: 0, height: 0 }}
                     className="overflow-hidden"
                   >
-                    <div className="mt-2 p-3 bg-purple-50 rounded-xl border border-purple-100 space-y-2">
-                       <p className="text-[10px] font-bold text-purple-400 uppercase tracking-wider mb-1 px-1">AI Önerileri</p>
+                    <div className="mt-2 p-3 bg-[color-mix(in_srgb,var(--primary)_8%,var(--surface))] rounded-xl border border-[color-mix(in_srgb,var(--primary)_35%,var(--surface))] space-y-2">
+                       <p className="text-[10px] font-bold text-[var(--primary)] mb-1 px-1">Öneriler</p>
                        {generatedTitles.map((t, i) => (
                           <button
                             key={i}
                             onClick={() => { setTitle(t); setGeneratedTitles([]); }}
-                            className="block w-full text-left text-sm font-medium text-purple-900 bg-white/50 hover:bg-white p-2 rounded-lg border border-transparent hover:border-purple-200 transition-all"
+                            className="block w-full text-left text-sm font-medium text-[var(--primary)] bg-[var(--surface)] hover:bg-[var(--surface)] p-2 rounded-lg border border-transparent hover:border-[color-mix(in_srgb,var(--primary)_35%,var(--surface))] transition-all"
                           >
                              {t}
                           </button>
@@ -189,28 +189,28 @@ export default function CreateDebateModal({ isOpen, onClose, onCreated }: Create
 
            {/* Açıklama */}
            <div className="space-y-2">
-              <Label className="text-sm font-bold text-slate-700 px-1">Detaylı Açıklama</Label>
+              <Label className="text-sm font-bold text-[var(--text)] px-1">Detaylı Açıklama</Label>
               <Textarea 
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="İnsanların konuyu daha iyi anlaması için bağlam ekle..."
-                className="min-h-[120px] resize-none border-slate-200 focus-visible:ring-indigo-500/20 text-slate-600"
+                className="min-h-[120px] resize-none border-[var(--border)] focus-visible:ring-[color-mix(in_srgb,var(--primary)_35%,var(--surface))] text-[var(--secondary)]"
                 maxLength={500}
               />
               <div className="flex justify-end">
-                 <span className="text-[10px] text-slate-400">{description.length}/500</span>
+                 <span className="text-[10px] text-[var(--secondary)]">{description.length}/500</span>
               </div>
            </div>
 
         </div>
 
         {/* Footer */}
-        <div className="p-6 pt-2 bg-white flex justify-end gap-3">
+        <div className="p-6 pt-2 bg-[var(--surface)] flex justify-end gap-3">
            <Button 
              variant="ghost" 
              onClick={onClose} 
              disabled={isPending}
-             className="text-slate-500 hover:text-slate-800 hover:bg-slate-100 font-bold"
+             className="text-[var(--secondary)] hover:text-[var(--text)] hover:bg-[color-mix(in_srgb,var(--text)_4%,var(--surface))] font-bold"
            >
              Vazgeç
            </Button>
@@ -218,7 +218,7 @@ export default function CreateDebateModal({ isOpen, onClose, onCreated }: Create
              onClick={handleCreate}
              disabled={!title || !description || isPending}
              className={cn(
-                "bg-indigo-600 hover:bg-indigo-700 text-white px-6 font-bold transition-all shadow-lg shadow-indigo-200",
+                "bg-[var(--primary)] hover:bg-[var(--primary)] text-[var(--on-primary,#fff)] px-6 font-bold transition-all shadow-sm ",
                 isPending && "opacity-80 scale-95"
              )}
            >

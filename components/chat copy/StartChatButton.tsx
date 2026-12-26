@@ -30,10 +30,10 @@ export default function StartChatButton({ userId }: { userId: string }) {
     <button
       onClick={handleStartChat}
       disabled={loading}
-      className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors disabled:opacity-50 text-sm font-medium"
+      className="flex items-center gap-2 px-4 py-2 bg-[var(--primary)] hover:bg-[var(--primary)] text-[var(--on-primary,#fff)] rounded-lg transition-colors disabled:opacity-50 text-sm font-medium"
     >
       {loading ? (
-        <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+        <span className="w-4 h-4 border-2 border-[var(--border)] border-t-[var(--border)] rounded-full animate-spin" />
       ) : (
         <MessageCircle size={16} />
       )}

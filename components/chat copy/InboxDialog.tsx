@@ -119,25 +119,25 @@ export default function InboxDialog({ isOpen, onClose, currentUserId }: InboxDia
               exit={{ y: "100%", opacity: 0, scale: 0.95 }}
               transition={{ type: "spring", damping: 25, stiffness: 300 }}
               className={`
-                relative flex flex-col bg-white overflow-hidden shadow-2xl border border-slate-200
+                relative flex flex-col bg-[var(--surface)] overflow-hidden shadow-2xl border border-[var(--border)]
                 w-full h-[92vh] rounded-t-3xl          
                 sm:w-[400px] sm:h-[600px] sm:rounded-2xl 
               `}
             >
               {/* --- HEADER --- */}
-              <div className="flex items-center justify-between p-4 border-b border-slate-100 bg-white z-10 shrink-0 h-[72px]">
+              <div className="flex items-center justify-between p-4 border-b border-[var(--border)] bg-[var(--surface)] z-10 shrink-0 h-[72px]">
                 {view === 'search' ? (
                     <div className="flex items-center gap-3 w-full animate-in slide-in-from-right-4 fade-in">
-                        <button onClick={() => setView('list')} className="p-2 -ml-2 hover:bg-slate-100 rounded-full text-slate-600 transition-colors">
+                        <button onClick={() => setView('list')} className="p-2 -ml-2 hover:bg-[color-mix(in_srgb,var(--text)_4%,var(--surface))] rounded-full text-[var(--secondary)] transition-colors">
                             <ArrowLeft size={22} />
                         </button>
                         <div className="relative flex-1">
-                            <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                            <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--secondary)]" />
                             <input 
                                 autoFocus
                                 type="text" 
                                 placeholder="Kimi arıyorsun?" 
-                                className="w-full bg-slate-100 rounded-full py-2.5 pl-10 pr-4 text-sm outline-none focus:ring-2 focus:ring-orange-100 focus:bg-white transition-all border border-transparent focus:border-orange-200"
+                                className="w-full bg-[color-mix(in_srgb,var(--text)_4%,var(--surface))] rounded-full py-2.5 pl-10 pr-4 text-sm outline-none focus:ring-2 focus:ring-[color-mix(in_srgb,var(--primary)_35%,var(--surface))] focus:bg-[var(--surface)] transition-all border border-transparent focus:border-[color-mix(in_srgb,var(--primary)_35%,var(--surface))]"
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
                             />
@@ -145,20 +145,20 @@ export default function InboxDialog({ isOpen, onClose, currentUserId }: InboxDia
                     </div>
                 ) : (
                     <>
-                        <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
+                        <h2 className="text-xl font-bold text-[var(--text)] flex items-center gap-2">
                            Mesajlar
                         </h2>
                         <div className="flex items-center gap-1">
                             <button 
                                 onClick={() => setView('search')}
-                                className="p-2.5 bg-slate-50 hover:bg-orange-50 text-slate-700 hover:text-orange-600 rounded-full transition-all active:scale-95 border border-transparent hover:border-orange-100"
+                                className="p-2.5 bg-[color-mix(in_srgb,var(--text)_4%,var(--surface))] hover:bg-[color-mix(in_srgb,var(--primary)_8%,var(--surface))] text-[var(--text)] hover:text-[var(--primary)] rounded-full transition-all active:scale-95 border border-transparent hover:border-[color-mix(in_srgb,var(--primary)_35%,var(--surface))]"
                                 title="Yeni Mesaj"
                             >
                                 <Edit size={20} />
                             </button>
                             <button 
                                 onClick={onClose} 
-                                className="p-2.5 hover:bg-red-50 text-slate-400 hover:text-red-500 rounded-full transition-colors active:scale-95"
+                                className="p-2.5 hover:bg-[color-mix(in_srgb,var(--error)_8%,var(--surface))] text-[var(--secondary)] hover:text-[var(--error)] rounded-full transition-colors active:scale-95"
                             >
                                 <X size={22} />
                             </button>
@@ -168,28 +168,28 @@ export default function InboxDialog({ isOpen, onClose, currentUserId }: InboxDia
               </div>
 
               {/* --- İÇERİK --- */}
-              <div className="flex-1 overflow-y-auto p-2 bg-white custom-scrollbar">
+              <div className="flex-1 overflow-y-auto p-2 bg-[var(--surface)] custom-scrollbar">
                 
                 {/* LİSTE GÖRÜNÜMÜ */}
                 {view === 'list' && (
                     <div className="space-y-1">
                         {loading ? (
-                            <div className="flex flex-col items-center justify-center h-40 text-slate-400 gap-3">
-                                <Loader2 className="animate-spin text-orange-500" size={28} />
+                            <div className="flex flex-col items-center justify-center h-40 text-[var(--secondary)] gap-3">
+                                <Loader2 className="animate-spin text-[var(--primary)]" size={28} />
                                 <span className="text-xs font-medium">Sohbetler yükleniyor...</span>
                             </div>
                         ) : conversations.length === 0 ? (
-                            <div className="flex flex-col items-center justify-center h-64 text-slate-400 text-center px-8">
-                                <div className="w-20 h-20 bg-slate-50 rounded-full flex items-center justify-center mb-4">
-                                    <MessageCircle size={36} className="text-slate-300" />
+                            <div className="flex flex-col items-center justify-center h-64 text-[var(--secondary)] text-center px-8">
+                                <div className="w-20 h-20 bg-[color-mix(in_srgb,var(--text)_4%,var(--surface))] rounded-full flex items-center justify-center mb-4">
+                                    <MessageCircle size={36} className="text-[var(--secondary)]" />
                                 </div>
-                                <p className="font-bold text-slate-700 text-lg">Henüz mesajın yok</p>
-                                <p className="text-sm text-slate-500 mt-2">
+                                <p className="font-bold text-[var(--text)] text-lg">Henüz mesajın yok</p>
+                                <p className="text-sm text-[var(--secondary)] mt-2">
                                     Arkadaşlarına ulaşmak için sağ üstteki kaleme veya aşağıdaki butona bas.
                                 </p>
                                 <button 
                                     onClick={() => setView('search')}
-                                    className="mt-6 px-6 py-2.5 bg-slate-900 text-white rounded-full text-sm font-medium hover:bg-slate-800 transition-all active:scale-95"
+                                    className="mt-6 px-6 py-2.5 bg-[var(--primary)] text-[var(--on-primary,#fff)] rounded-full text-sm font-medium hover:bg-[var(--primary)] transition-all active:scale-95"
                                 >
                                     Sohbet Başlat
                                 </button>
@@ -203,17 +203,17 @@ export default function InboxDialog({ isOpen, onClose, currentUserId }: InboxDia
                                     <button
                                         key={conv.id}
                                         onClick={() => handleStartChat(conv.otherUserId, otherUser.full_name, otherUser.avatar_url)} 
-                                        className={`w-full text-left p-3 hover:bg-slate-50 rounded-2xl transition-all flex items-center gap-3 group active:scale-[0.98] border border-transparent hover:border-slate-100 ${unread ? 'bg-orange-50/50' : ''}`}
+                                        className={`w-full text-left p-3 hover:bg-[color-mix(in_srgb,var(--text)_4%,var(--surface))] rounded-2xl transition-all flex items-center gap-3 group active:scale-[0.98] border border-transparent hover:border-[var(--border)] ${unread ? 'bg-[color-mix(in_srgb,var(--primary)_8%,var(--surface))]' : ''}`}
                                     >
                                         <div className="relative shrink-0">
                                             {otherUser.avatar_url ? (
                                                 <InlineImage unoptimized width={96} height={96}
                                                     src={otherUser.avatar_url} 
-                                                    className="w-12 h-12 rounded-full object-cover border border-slate-100 shadow-sm" 
+                                                    className="w-12 h-12 rounded-full object-cover border border-[var(--border)] shadow-sm" 
                                                     alt="" 
                                                 />
                                             ) : (
-                                                <div className="w-12 h-12 bg-gradient-to-br from-slate-100 to-slate-200 rounded-full flex items-center justify-center border border-slate-200 text-slate-500 font-bold text-lg">
+                                                <div className="w-12 h-12 rounded-full flex items-center justify-center border border-[var(--border)] text-[var(--secondary)] font-bold text-lg">
                                                     {otherUser.full_name?.[0]?.toUpperCase() || <User size={20} />}
                                                 </div>
                                             )}
@@ -221,14 +221,14 @@ export default function InboxDialog({ isOpen, onClose, currentUserId }: InboxDia
                                         
                                         <div className="flex-1 min-w-0">
                                             <div className="flex justify-between items-baseline mb-0.5">
-                                                <span className={`text-[15px] group-hover:text-orange-600 transition-colors truncate ${unread ? 'font-bold text-slate-900' : 'font-medium text-slate-700'}`}>
+                                                <span className={`text-[15px] group-hover:text-[var(--primary)] transition-colors truncate ${unread ? 'font-bold text-[var(--text)]' : 'font-medium text-[var(--text)]'}`}>
                                                     {otherUser.full_name}
                                                 </span>
-                                                <span className="text-[10px] text-slate-400 font-medium whitespace-nowrap ml-2">
+                                                <span className="text-[10px] text-[var(--secondary)] font-medium whitespace-nowrap ml-2">
                                                     {conv.updated_at && formatDistanceToNow(new Date(conv.updated_at), { addSuffix: true, locale: tr })}
                                                 </span>
                                             </div>
-                                            <p className={`text-sm truncate ${unread ? 'text-slate-900 font-semibold' : 'text-slate-500'}`}>
+                                            <p className={`text-sm truncate ${unread ? 'text-[var(--text)] font-semibold' : 'text-[var(--secondary)]'}`}>
                                                 {conv.last_message || 'Bir mesaj gönderildi'}
                                             </p>
                                         </div>
@@ -243,38 +243,38 @@ export default function InboxDialog({ isOpen, onClose, currentUserId }: InboxDia
                 {view === 'search' && (
                     <div className="pt-2 animate-in fade-in zoom-in-95 duration-200">
                         {isSearching ? (
-                            <div className="flex justify-center py-12"><Loader2 className="animate-spin text-orange-500" /></div>
+                            <div className="flex justify-center py-12"><Loader2 className="animate-spin text-[var(--primary)]" /></div>
                         ) : searchResults.length > 0 ? (
                             <div className="space-y-1">
-                                <p className="px-4 text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Sonuçlar</p>
+                                <p className="px-4 text-xs font-bold text-[var(--secondary)] mb-2">Sonuçlar</p>
                                 {searchResults.map(user => (
                                     <button
                                         key={user.id}
                                         onClick={() => handleStartChat(user.id, user.full_name, user.avatar_url)}
-                                        className="w-full text-left p-3 hover:bg-orange-50 rounded-2xl transition-colors flex items-center gap-3 active:scale-[0.98]"
+                                        className="w-full text-left p-3 hover:bg-[color-mix(in_srgb,var(--primary)_8%,var(--surface))] rounded-2xl transition-colors flex items-center gap-3 active:scale-[0.98]"
                                     >
                                         {user.avatar_url ? (
-                                            <InlineImage unoptimized width={96} height={96} src={user.avatar_url} className="w-12 h-12 rounded-full object-cover border border-slate-200" alt="" />
+                                            <InlineImage unoptimized width={96} height={96} src={user.avatar_url} className="w-12 h-12 rounded-full object-cover border border-[var(--border)]" alt="" />
                                         ) : (
-                                            <div className="w-12 h-12 bg-indigo-100 text-indigo-600 rounded-full flex items-center justify-center font-bold text-lg">
+                                            <div className="w-12 h-12 bg-[color-mix(in_srgb,var(--primary)_8%,var(--surface))] text-[var(--primary)] rounded-full flex items-center justify-center font-bold text-lg">
                                                 {user.full_name?.[0]?.toUpperCase() || 'U'}
                                             </div>
                                         )}
                                         <div>
-                                            <p className="font-bold text-slate-800 text-[15px]">{user.full_name}</p>
-                                            <p className="text-xs text-slate-500 font-medium">@{user.username}</p>
+                                            <p className="font-bold text-[var(--text)] text-[15px]">{user.full_name}</p>
+                                            <p className="text-xs text-[var(--secondary)] font-medium">@{user.username}</p>
                                         </div>
                                     </button>
                                 ))}
                             </div>
                         ) : searchQuery.length > 1 ? (
-                            <div className="text-center py-16 text-slate-400">
-                                <User size={48} className="mx-auto mb-3 text-slate-200" />
+                            <div className="text-center py-16 text-[var(--secondary)]">
+                                <User size={48} className="mx-auto mb-3 text-[var(--secondary)]" />
                                 <p>Kullanıcı bulunamadı.</p>
                             </div>
                         ) : (
-                            <div className="text-center py-16 text-slate-400 px-8">
-                                <Search size={48} className="mx-auto mb-3 text-slate-200" />
+                            <div className="text-center py-16 text-[var(--secondary)] px-8">
+                                <Search size={48} className="mx-auto mb-3 text-[var(--secondary)]" />
                                 <p className="text-sm">Mesaj göndermek istediğin kişinin adını veya kullanıcı adını yaz.</p>
                             </div>
                         )}

@@ -16,7 +16,7 @@ export const NotificationList = ({ notifications, loading, hasMore, onLoadMore, 
   
   if (loading && notifications.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center py-12 text-slate-400">
+      <div className="flex flex-col items-center justify-center py-12 text-[var(--secondary)]">
         <Loader2 className="animate-spin mb-2" size={24} />
         <p className="text-sm">Bildirimler yükleniyor...</p>
       </div>
@@ -26,11 +26,11 @@ export const NotificationList = ({ notifications, loading, hasMore, onLoadMore, 
   if (notifications.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-16 px-4 text-center">
-        <div className="w-16 h-16 bg-slate-100 rounded-full flex items-center justify-center mb-4">
+        <div className="w-16 h-16 bg-[color-mix(in_srgb,var(--text)_4%,var(--surface))] rounded-full flex items-center justify-center mb-4">
            <span className="text-3xl">📭</span>
         </div>
-        <h3 className="text-slate-900 font-bold text-lg">Henüz bildirim yok</h3>
-        <p className="text-slate-500 text-sm mt-2 max-w-xs">
+        <h3 className="text-[var(--text)] font-bold text-lg">Henüz bildirim yok</h3>
+        <p className="text-[var(--secondary)] text-sm mt-2 max-w-xs">
           Başkalarıyla etkileşime geçtiğinde veya paylaşımlarına yorum geldiğinde burada göreceksin.
         </p>
       </div>
@@ -51,7 +51,7 @@ export const NotificationList = ({ notifications, loading, hasMore, onLoadMore, 
         <button
           onClick={onLoadMore}
           disabled={loading}
-          className="w-full py-4 text-sm font-medium text-blue-600 hover:text-blue-700 hover:bg-slate-50 transition-colors border-t border-slate-100 flex items-center justify-center gap-2"
+          className="w-full py-4 text-sm font-medium text-[var(--primary)] hover:text-[var(--primary)] hover:bg-[color-mix(in_srgb,var(--text)_4%,var(--surface))] transition-colors border-t border-[var(--border)] flex items-center justify-center gap-2"
         >
           {loading && <Loader2 className="animate-spin" size={16} />}
           {loading ? 'Yükleniyor...' : 'Daha Eski Bildirimleri Gör'}

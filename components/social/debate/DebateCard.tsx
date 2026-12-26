@@ -143,43 +143,43 @@ export default function DebateCard({ debate }: DebateCardProps) {
   return (
     <>
     <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
-      <Card className="overflow-hidden border-slate-200 shadow-sm hover:shadow-md transition-shadow bg-white group/card">
+      <Card className="overflow-hidden border-[var(--border)] shadow-sm hover:shadow-sm transition-shadow bg-[var(--surface)] group/card">
         
         {/* HEADER */}
         <CardHeader className="p-4 pb-2 flex flex-row items-start justify-between space-y-0">
             <div className="flex gap-3">
-               <Avatar className="h-10 w-10 border border-slate-100 shadow-sm">
+               <Avatar className="h-10 w-10 border border-[var(--border)] shadow-sm">
                  <AvatarImage src={debate.created_by?.avatar_url ?? undefined} />
-                 <AvatarFallback className="bg-slate-50 text-slate-500 font-bold">
+                 <AvatarFallback className="bg-[color-mix(in_srgb,var(--text)_4%,var(--surface))] text-[var(--secondary)] font-bold">
                     {debate.created_by?.full_name?.substring(0,2).toUpperCase() || "??"}
                  </AvatarFallback>
                </Avatar>
                <div>
-                  <p className="text-sm font-bold text-slate-900">{debate.created_by?.full_name || "Anonim"}</p>
-                  <p className="text-xs text-slate-500 flex items-center gap-1.5 mt-0.5">
-                      {debate.created_by?.job_title && <span className="font-medium text-slate-600">{debate.created_by.job_title}</span>}
-                      <span className="w-1 h-1 rounded-full bg-slate-300"></span>
+                  <p className="text-sm font-bold text-[var(--text)]">{debate.created_by?.full_name || "Anonim"}</p>
+                  <p className="text-xs text-[var(--secondary)] flex items-center gap-1.5 mt-0.5">
+                      {debate.created_by?.job_title && <span className="font-medium text-[var(--secondary)]">{debate.created_by.job_title}</span>}
+                      <span className="w-1 h-1 rounded-full bg-[color-mix(in_srgb,var(--text)_12%,var(--surface))]"></span>
                       {formatDistanceToNow(new Date(debate.created_at || new Date()), { addSuffix: true, locale: tr })}
                   </p>
                </div>
             </div>
             {debate.is_active && (
-                <div className="flex items-center gap-1.5 bg-emerald-50 border border-emerald-100 text-emerald-700 text-[10px] px-2.5 py-1 rounded-full font-bold shadow-sm">
+                <div className="flex items-center gap-1.5 bg-[color-mix(in_srgb,var(--success)_8%,var(--surface))] border border-[color-mix(in_srgb,var(--success)_35%,var(--surface))] text-[var(--success)] text-[10px] px-2.5 py-1 rounded-full font-bold shadow-sm">
                     <span className="relative flex h-2 w-2">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                      <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[var(--success)] opacity-75"></span>
+                      <span className="relative inline-flex rounded-full h-2 w-2 bg-[var(--success)]"></span>
                     </span>
-                    CANLI
+                    Açık
                 </div>
             )}
         </CardHeader>
 
         <CardContent className="p-4 pt-2 space-y-4">
             <div>
-                <h3 className="text-lg font-black text-slate-800 leading-tight mb-2">
+                <h3 className="mb-2">
                     {debate.title}
                 </h3>
-                <p className="text-sm text-slate-600 line-clamp-3 whitespace-pre-wrap">
+                <p className="text-sm text-[var(--secondary)] line-clamp-3 whitespace-pre-wrap">
                     {debate.description}
                 </p>
             </div>
@@ -194,16 +194,16 @@ export default function DebateCard({ debate }: DebateCardProps) {
                 disabled={isPending}
                 className={cn(
                   "relative flex-1 h-12 rounded-lg border-2 overflow-hidden transition-all duration-200 group isolate",
-                  "bg-white border-emerald-200 hover:border-emerald-600",
-                  !hasVoted && "hover:bg-emerald-600"
+                  "bg-[var(--surface)] border-[color-mix(in_srgb,var(--success)_35%,var(--surface))] hover:border-[color-mix(in_srgb,var(--success)_35%,var(--surface))]",
+                  !hasVoted && "hover:bg-[var(--success)]"
                 )}
               >
                 {/* 2. ARKA PLAN METNİ (Yeşil Yazı) */}
                 <div className={cn(
                     "absolute inset-0 flex items-center justify-center gap-1 text-xs font-bold sm:gap-2 sm:text-base sm:tracking-wide transition-colors z-0",
-                    !hasVoted ? "text-emerald-600 group-hover:text-transparent" : "text-emerald-600"
+                    !hasVoted ? "text-[var(--success)] group-hover:opacity-0" : "text-[var(--success)]"
                 )}>
-                    {isPending && userVote === 'A' ? <Loader2 className="w-4 h-4 animate-spin" /> : "KATILIYORUM"}
+                    {isPending && userVote === 'A' ? <Loader2 className="w-4 h-4 animate-spin" /> : "Katılıyorum"}
                     {hasVoted && <span className="opacity-80">%{percentA}</span>}
                 </div>
 
@@ -213,14 +213,14 @@ export default function DebateCard({ debate }: DebateCardProps) {
                         initial={{ width: 0 }}
                         animate={{ width: `${percentA}%` }}
                         transition={{ duration: 0.8, ease: "circOut" }}
-                        className="absolute top-0 left-0 h-full bg-emerald-600 overflow-hidden z-10"
+                        className="absolute top-0 left-0 h-full bg-[var(--success)] overflow-hidden z-10"
                     >
                         {/* 4. ÖN PLAN METNİ (Beyaz Yazı) */}
                         <div 
-                            className="absolute top-0 left-0 h-full flex items-center justify-center gap-1 text-xs font-bold sm:gap-2 sm:text-base sm:tracking-wide text-white whitespace-nowrap"
+                            className="absolute top-0 left-0 h-full flex items-center justify-center gap-1 text-xs font-bold sm:gap-2 sm:text-base sm:tracking-wide text-[var(--on-primary,#fff)] whitespace-nowrap"
                             style={{ width: btnWidth ? `${btnWidth}px` : '100%' }}
                         >
-                            {isPending && userVote === 'A' ? <Loader2 className="w-4 h-4 animate-spin" /> : "KATILIYORUM"}
+                            {isPending && userVote === 'A' ? <Loader2 className="w-4 h-4 animate-spin" /> : "Katılıyorum"}
                             <span className="opacity-90">%{percentA}</span>
                         </div>
                     </motion.div>
@@ -228,8 +228,8 @@ export default function DebateCard({ debate }: DebateCardProps) {
 
                 {/* Hover Text */}
                 {!hasVoted && (
-                    <div className="absolute inset-0 flex items-center justify-center text-xs font-bold text-white sm:text-base sm:tracking-wide opacity-0 group-hover:opacity-100 transition-opacity z-20">
-                        KATILIYORUM
+                    <div className="absolute inset-0 flex items-center justify-center text-xs font-bold text-[var(--on-primary,#fff)] sm:text-base sm:tracking-wide opacity-0 group-hover:opacity-100 transition-opacity z-20">
+                        Katılıyorum
                     </div>
                 )}
               </button>
@@ -241,16 +241,16 @@ export default function DebateCard({ debate }: DebateCardProps) {
                 disabled={isPending}
                 className={cn(
                   "relative flex-1 h-12 rounded-lg border-2 overflow-hidden transition-all duration-200 group isolate",
-                  "bg-white border-rose-200 hover:border-rose-600",
-                  !hasVoted && "hover:bg-rose-600"
+                  "bg-[var(--surface)] border-[color-mix(in_srgb,var(--error)_35%,var(--surface))] hover:border-[color-mix(in_srgb,var(--error)_35%,var(--surface))]",
+                  !hasVoted && "hover:bg-[var(--error)]"
                 )}
               >
                 {/* Arka Plan Metni (Kırmızı) */}
                 <div className={cn(
                     "absolute inset-0 flex items-center justify-center gap-1 text-xs font-bold sm:gap-2 sm:text-base sm:tracking-wide transition-colors z-0",
-                    !hasVoted ? "text-rose-600 group-hover:text-transparent" : "text-rose-600"
+                    !hasVoted ? "text-[var(--error)] group-hover:opacity-0" : "text-[var(--error)]"
                 )}>
-                    {isPending && userVote === 'B' ? <Loader2 className="w-4 h-4 animate-spin" /> : "KATILMIYORUM"}
+                    {isPending && userVote === 'B' ? <Loader2 className="w-4 h-4 animate-spin" /> : "Katılmıyorum"}
                     {hasVoted && <span className="opacity-80">%{percentB}</span>}
                 </div>
 
@@ -260,14 +260,14 @@ export default function DebateCard({ debate }: DebateCardProps) {
                         initial={{ width: 0 }}
                         animate={{ width: `${percentB}%` }}
                         transition={{ duration: 0.8, ease: "circOut" }}
-                        className="absolute top-0 left-0 h-full bg-rose-600 overflow-hidden z-10"
+                        className="absolute top-0 left-0 h-full bg-[var(--error)] overflow-hidden z-10"
                     >
                         {/* Ön Plan Metni (Beyaz) */}
                         <div 
-                            className="absolute top-0 left-0 h-full flex items-center justify-center gap-1 text-xs font-bold sm:gap-2 sm:text-base sm:tracking-wide text-white whitespace-nowrap"
+                            className="absolute top-0 left-0 h-full flex items-center justify-center gap-1 text-xs font-bold sm:gap-2 sm:text-base sm:tracking-wide text-[var(--on-primary,#fff)] whitespace-nowrap"
                             style={{ width: btnWidth ? `${btnWidth}px` : '100%' }}
                         >
-                            {isPending && userVote === 'B' ? <Loader2 className="w-4 h-4 animate-spin" /> : "KATILMIYORUM"}
+                            {isPending && userVote === 'B' ? <Loader2 className="w-4 h-4 animate-spin" /> : "Katılmıyorum"}
                             <span className="opacity-90">%{percentB}</span>
                         </div>
                     </motion.div>
@@ -275,8 +275,8 @@ export default function DebateCard({ debate }: DebateCardProps) {
 
                 {/* Hover Text */}
                 {!hasVoted && (
-                    <div className="absolute inset-0 flex items-center justify-center text-xs font-bold text-white sm:text-base sm:tracking-wide opacity-0 group-hover:opacity-100 transition-opacity z-20">
-                        KATILMIYORUM
+                    <div className="absolute inset-0 flex items-center justify-center text-xs font-bold text-[var(--on-primary,#fff)] sm:text-base sm:tracking-wide opacity-0 group-hover:opacity-100 transition-opacity z-20">
+                        Katılmıyorum
                     </div>
                 )}
               </button>
@@ -286,19 +286,19 @@ export default function DebateCard({ debate }: DebateCardProps) {
             <div className="flex justify-between items-center -mt-1 px-1">
                  {/* Sayaç Bilgisi */}
                  {hasVoted && changeCount > 0 && changeCount < 3 && (
-                     <span className="text-[10px] text-amber-600 bg-amber-50 px-2 py-0.5 rounded border border-amber-100">
+                     <span className="text-[10px] text-[var(--primary)] bg-[color-mix(in_srgb,var(--primary)_8%,var(--surface))] px-2 py-0.5 rounded border border-[color-mix(in_srgb,var(--primary)_35%,var(--surface))]">
                         Kalan Hak: {3 - changeCount}
                      </span>
                  )}
                  {hasVoted && changeCount >= 3 && (
-                     <span className="text-[10px] text-red-600 bg-red-50 px-2 py-0.5 rounded border border-red-100 flex items-center gap-1">
+                     <span className="text-[10px] text-[var(--error)] bg-[color-mix(in_srgb,var(--error)_8%,var(--surface))] px-2 py-0.5 rounded border border-[color-mix(in_srgb,var(--error)_35%,var(--surface))] flex items-center gap-1">
                         <Lock className="w-3 h-3" />
                         Karar Kilitlendi
                      </span>
                  )}
 
                  <div className="ml-auto">
-                     <p className="text-[10px] text-slate-400 font-medium flex items-center gap-1">
+                     <p className="text-[10px] text-[var(--secondary)] font-medium flex items-center gap-1">
                         <Users className="w-3 h-3" />
                         {total} kişi
                      </p>
@@ -308,7 +308,7 @@ export default function DebateCard({ debate }: DebateCardProps) {
         </CardContent>
 
         {/* FOOTER */}
-        <CardFooter className="p-0 flex flex-col items-stretch border-t border-slate-100 bg-slate-50/30">
+        <CardFooter className="p-0 flex flex-col items-stretch border-t border-[var(--border)] bg-[color-mix(in_srgb,var(--text)_4%,var(--surface))]">
              <div className="flex justify-between items-center px-4 py-3 w-full">
                  <div className="flex gap-2">
                      <Button 
@@ -316,8 +316,8 @@ export default function DebateCard({ debate }: DebateCardProps) {
                         size="sm"
                         onClick={() => setShowComments(!showComments)}
                         className={cn(
-                            "h-8 px-2.5 text-xs font-medium text-slate-500 hover:text-slate-800 hover:bg-white gap-1.5 transition-colors rounded-md",
-                            showComments && "bg-white text-indigo-600 shadow-sm"
+                            "h-8 px-2.5 text-xs font-medium text-[var(--secondary)] hover:text-[var(--text)] hover:bg-[var(--surface)] gap-1.5 transition-colors rounded-md",
+                            showComments && "bg-[var(--surface)] text-[var(--primary)] shadow-sm"
                         )}
                      >
                         <MessageCircle className="w-4 h-4" />
@@ -332,7 +332,7 @@ export default function DebateCard({ debate }: DebateCardProps) {
                             () => toast.success("Başlık ve bağlantı kopyalandı"),
                             () => toast.error("Kopyalanamadı"),
                         )}
-                        className="h-8 px-2.5 text-xs font-medium text-slate-500 hover:text-slate-800 hover:bg-white gap-1.5 transition-colors rounded-md"
+                        className="h-8 px-2.5 text-xs font-medium text-[var(--secondary)] hover:text-[var(--text)] hover:bg-[var(--surface)] gap-1.5 transition-colors rounded-md"
                      >
                         <Share2 className="w-4 h-4" />
                         <span>Paylaş</span>
@@ -346,7 +346,7 @@ export default function DebateCard({ debate }: DebateCardProps) {
                         initial={{ height: 0, opacity: 0 }}
                         animate={{ height: "auto", opacity: 1 }}
                         exit={{ height: 0, opacity: 0 }}
-                        className="overflow-hidden border-t border-slate-100 bg-slate-50"
+                        className="overflow-hidden border-t border-[var(--border)] bg-[color-mix(in_srgb,var(--text)_4%,var(--surface))]"
                      >
                          <DebateCommentColumn 
                             debateId={debate.id} 

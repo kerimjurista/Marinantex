@@ -120,11 +120,11 @@ export default function ChatWindow({ conversationId, initialMessages, currentUse
     // LAYOUT YAPISI (Input büyümesi ve Overlay sorununu çözen kısım)
     // flex-col: Alt alta dizer.
     // h-full: Tüm yüksekliği kaplar.
-    <div className={`flex flex-col h-full w-full bg-white relative ${className}`}>
+    <div className={`flex flex-col h-full w-full bg-[var(--surface)] relative ${className}`}>
         
         {/* MESAJ LİSTESİ */}
         {/* min-h-0: Input büyürse burası küçülür (Eski mesajların üstünü kapatmaz, listeyi yukarı iter) */}
-        <div className="flex-1 overflow-y-auto min-h-0 bg-slate-50 relative w-full">
+        <div className="flex-1 overflow-y-auto min-h-0 bg-[color-mix(in_srgb,var(--text)_4%,var(--surface))] relative w-full">
             <MessageList 
                 messages={optimisticMessages} 
                 currentUserId={currentUser.id} 
@@ -137,7 +137,7 @@ export default function ChatWindow({ conversationId, initialMessages, currentUse
 
         {/* INPUT ALANI */}
         {/* shrink-0: Asla ezilmez, boyutu neyse odur. */}
-        <div className="shrink-0 w-full bg-white border-t border-slate-100 z-20 pb-[env(safe-area-inset-bottom)]">
+        <div className="shrink-0 w-full bg-[var(--surface)] border-t border-[var(--border)] z-20 pb-[env(safe-area-inset-bottom)]">
             <ChatInput conversationId={conversationId} onSend={handleSendMessage} />
         </div>
     </div>

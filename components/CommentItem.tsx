@@ -66,11 +66,11 @@ const CommentItem = memo(({ node, currentUserId, currentUserData, onReply, depth
       <div className="flex gap-3 group relative z-10">
         {/* Avatar */}
         <div className="flex-shrink-0 mt-1">
-          <div className="w-8 h-8 rounded-full bg-white border border-slate-200 shadow-sm overflow-hidden">
+          <div className="w-8 h-8 rounded-full bg-[var(--surface)] border border-[var(--border)] shadow-sm overflow-hidden">
             {node.author_avatar ? (
               <InlineImage unoptimized width={96} height={96} src={node.author_avatar} alt="" className="w-full h-full object-cover" />
             ) : (
-              <div className="w-full h-full flex items-center justify-center text-xs font-bold text-slate-400 bg-slate-50">
+              <div className="w-full h-full flex items-center justify-center text-xs font-bold text-[var(--secondary)] bg-[color-mix(in_srgb,var(--text)_4%,var(--surface))]">
                 {node.author_name?.charAt(0) || "?"}
               </div>
             )}
@@ -80,24 +80,24 @@ const CommentItem = memo(({ node, currentUserId, currentUserData, onReply, depth
         {/* Content Body */}
         <div className="flex-1 min-w-0">
           <div className={`p-3 rounded-2xl border transition-all duration-200 ${
-            isFocused ? 'bg-white border-purple-300 shadow-md ring-1 ring-purple-100' : 'bg-white border-slate-200 shadow-sm'
+            isFocused ? 'bg-[var(--surface)] border-[color-mix(in_srgb,var(--primary)_35%,var(--surface))] shadow-sm ring-1 ring-[color-mix(in_srgb,var(--primary)_35%,var(--surface))]' : 'bg-[var(--surface)] border-[var(--border)] shadow-sm'
           }`}>
             <div className="flex items-center gap-2 mb-1">
-              <span className="text-xs font-bold text-slate-900">{node.author_name}</span>
+              <span className="text-xs font-bold text-[var(--text)]">{node.author_name}</span>
               
               {/* --- YENİ EKLENEN KISIM: KULLANICI ADI --- */}
               {/* Eğer veri varsa ve isimden farklıysa gösterir */}
               {node.author_username && (
-                <span className="text-xs text-slate-500 font-normal">
+                <span className="text-xs text-[var(--secondary)] font-normal">
                   @{node.author_username}
                 </span>
               )}
               
-              <span className="text-[10px] text-slate-400">
+              <span className="text-[10px] text-[var(--secondary)]">
                 {formatDistanceToNow(new Date(node.created_at), { addSuffix: true, locale: tr })}
               </span>
             </div>
-            <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-wrap">
+            <p className="text-sm text-[var(--text)] leading-relaxed whitespace-pre-wrap">
               {node.content}
             </p>
           </div>
@@ -128,7 +128,7 @@ const CommentItem = memo(({ node, currentUserId, currentUserData, onReply, depth
           {/* Recursive Input */}
           <div className={`overflow-hidden transition-all duration-300 ease-in-out ${isFocused ? 'max-h-40 opacity-100 mt-3' : 'max-h-0 opacity-0'}`}>
             <form onSubmit={handleReplySubmit} className="relative flex items-center gap-2">
-              <div className="absolute left-0 top-0 bottom-0 w-[2px] bg-purple-100 rounded-full" />
+              <div className="absolute left-0 top-0 bottom-0 w-[2px] bg-[color-mix(in_srgb,var(--primary)_8%,var(--surface))] rounded-full" />
               <div className="flex-1 relative ml-2">
                 <input 
                   type="text" 
@@ -137,12 +137,12 @@ const CommentItem = memo(({ node, currentUserId, currentUserData, onReply, depth
                   onChange={(e) => setReplyInput(e.target.value)}
                   placeholder={`@${node.author_name} ile müzakere et...`}
                   disabled={isSubmitting}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl py-2.5 pl-4 pr-10 text-sm focus:outline-none focus:bg-white focus:border-purple-300 transition-all"
+                  className="w-full bg-[color-mix(in_srgb,var(--text)_4%,var(--surface))] border border-[var(--border)] rounded-xl py-2.5 pl-4 pr-10 text-sm focus:outline-none focus:bg-[var(--surface)] focus:border-[color-mix(in_srgb,var(--primary)_35%,var(--surface))] transition-all"
                 />
                 <button 
                   type="submit" 
                   disabled={!replyInput.trim() || isSubmitting}
-                  className="absolute right-1.5 top-1.5 p-1.5 text-white bg-slate-900 rounded-lg hover:bg-black disabled:opacity-30 transition-all"
+                  className="absolute right-1.5 top-1.5 p-1.5 text-[var(--on-primary,#fff)] bg-[var(--primary)] rounded-lg hover:bg-[var(--primary)] disabled:opacity-30 transition-all"
                 >
                   <Bird size={14} />
                 </button>
@@ -158,7 +158,7 @@ const CommentItem = memo(({ node, currentUserId, currentUserData, onReply, depth
           {!areChildrenVisible ? (
              <button 
                onClick={() => setAreChildrenVisible(true)}
-               className="ml-12 mt-1 text-xs font-semibold text-purple-600 hover:underline flex items-center gap-1"
+               className="ml-12 mt-1 text-xs font-semibold text-[var(--primary)] hover:underline flex items-center gap-1"
              >
                <CornerDownRight size={12} />
                {node.children.length} yanıtı göster...
@@ -168,7 +168,7 @@ const CommentItem = memo(({ node, currentUserId, currentUserData, onReply, depth
                {/* GUIDE LINE (The Tree Stem) */}
                <div className="ml-4 flex flex-col items-center relative">
                   {/* Vertical Line */}
-                  <div className="absolute top-0 bottom-4 left-0 w-[2px] bg-slate-200" />
+                  <div className="absolute top-0 bottom-4 left-0 w-[2px] bg-[color-mix(in_srgb,var(--text)_12%,var(--surface))]" />
                </div>
 
                {/* Children Container with Indentation */}
@@ -176,7 +176,7 @@ const CommentItem = memo(({ node, currentUserId, currentUserData, onReply, depth
                  {visibleChildren.map((child) => (
                    <div key={child.id} className="relative">
                      {/* L-Shape Connector (Pseudo-element visual) */}
-                     <div className="absolute -left-6 top-5 w-4 h-[2px] bg-slate-200 rounded-bl-lg"></div>
+                     <div className="absolute -left-6 top-5 w-4 h-[2px] bg-[color-mix(in_srgb,var(--text)_12%,var(--surface))] rounded-bl-lg"></div>
                      
                      <CommentItem 
                        node={child}
@@ -192,7 +192,7 @@ const CommentItem = memo(({ node, currentUserId, currentUserData, onReply, depth
                  {remainingChildren > 0 && (
                    <button 
                      onClick={() => setVisibleChildCount(prev => prev + 5)}
-                     className="text-xs font-bold text-slate-500 hover:text-purple-600 pl-2 pt-1 flex items-center gap-1 transition-colors relative z-10"
+                     className="text-xs font-bold text-[var(--secondary)] hover:text-[var(--primary)] pl-2 pt-1 flex items-center gap-1 transition-colors relative z-10"
                    >
                      <CornerDownRight size={12} />
                      {remainingChildren} diğer yanıtı göster...

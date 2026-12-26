@@ -95,9 +95,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 }
                 if (/^[a-z]+$/.test(parsed.accent || '')) root.setAttribute('data-accent', parsed.accent);
                 var pathname = window.location.pathname || '';
-                var isSocialRoute =
-                  pathname === '/social' ||
-                  pathname.indexOf('/social/') === 0;
                 var isMailRoute =
                   pathname === '/mail' ||
                   pathname.indexOf('/mail/') === 0 ||
@@ -105,7 +102,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                   pathname.indexOf('/dashboard/mail/') === 0;
                 var effectiveTheme = isMailRoute
                   ? 'light-mode'
-                  : (isSocialRoute ? 'reading-mode' : shownTheme);
+                  : shownTheme;
 
                 root.setAttribute('data-theme', effectiveTheme);
                 localStorage.setItem('${THEME_STORAGE_KEY}', normalizedTheme);

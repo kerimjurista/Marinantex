@@ -55,13 +55,13 @@ export default function ChatDialog({ isOpen, onClose, recipientId, recipientName
           }}
           exit={{ opacity: 0, y: 100, scale: 0.95 }}
           transition={{ type: "spring", damping: 25, stiffness: 300 }}
-          className={`fixed bottom-0 right-0 bg-white shadow-2xl border-x border-t border-slate-200 overflow-hidden flex flex-col ${
+          className={`fixed bottom-0 right-0 bg-[var(--surface)] shadow-2xl border-x border-t border-[var(--border)] overflow-hidden flex flex-col ${
             isExpanded ? 'inset-0 z-[70]' : 'z-[60] h-[500px] max-h-[calc(100dvh-1rem)] w-full rounded-t-3xl sm:right-4 sm:w-96'
           }`}
         >
           {/* --- HEADER --- */}
           <div 
-            className="flex items-center justify-between p-3 bg-white border-b border-slate-100 cursor-pointer select-none"
+            className="flex items-center justify-between p-3 bg-[var(--surface)] border-b border-[var(--border)] cursor-pointer select-none"
             onClick={() => {
                 if(isMinimized) setIsMinimized(false);
             }}
@@ -74,7 +74,7 @@ export default function ChatDialog({ isOpen, onClose, recipientId, recipientName
                         e.stopPropagation(); 
                         onClose(); // Pencereyi kapatır, böylece alttaki Inbox görünür
                     }}
-                    className="p-1.5 -ml-1 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-full transition-colors"
+                    className="p-1.5 -ml-1 text-[var(--secondary)] hover:text-[var(--secondary)] hover:bg-[color-mix(in_srgb,var(--text)_4%,var(--surface))] rounded-full transition-colors"
                     title="Geri Dön (Inbox)"
                 >
                     <ArrowLeft size={20} />
@@ -88,16 +88,18 @@ export default function ChatDialog({ isOpen, onClose, recipientId, recipientName
                 >
                    <div className="relative">
                        {recipientAvatar ? (
-                           <InlineImage unoptimized width={96} height={96} src={recipientAvatar} className="w-9 h-9 rounded-full object-cover border border-slate-200 group-hover:opacity-80 transition-opacity" alt="" />
+                           <InlineImage unoptimized width={96} height={96} src={recipientAvatar} className="w-9 h-9 rounded-full object-cover border border-[var(--border)] group-hover:opacity-80 transition-opacity" alt="" />
                        ) : (
-                           <div className="w-9 h-9 rounded-full bg-orange-100 border border-orange-200 group-hover:bg-orange-200 transition-colors" />
+                           <div className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border)] text-sm font-semibold text-[var(--secondary)]">
+                             {recipientName?.[0]?.toLocaleUpperCase('tr')}
+                           </div>
                        )}
                    </div>
                    <div>
-                       <h3 className="text-sm font-bold text-slate-900 group-hover:text-orange-500 transition-colors underline-offset-2 group-hover:underline">
+                       <h3 className="text-sm font-bold text-[var(--text)] group-hover:text-[var(--primary)] transition-colors underline-offset-2 group-hover:underline">
                             {recipientName}
                        </h3>
-                       <span className="text-[11px] text-slate-500 block leading-none mt-0.5 no-underline">
+                       <span className="text-[11px] text-[var(--secondary)] block leading-none mt-0.5 no-underline">
                            {isMinimized ? 'Açmak için tıkla' : ''}
                        </span>
                    </div>
@@ -108,7 +110,7 @@ export default function ChatDialog({ isOpen, onClose, recipientId, recipientName
             <div className="flex items-center gap-1">
                 <button 
                     onClick={(e) => { e.stopPropagation(); setIsMinimized(!isMinimized); setIsExpanded(false); }}
-                    className="p-1.5 text-slate-400 hover:text-orange-500 hover:bg-orange-50 rounded-full transition-colors"
+                    className="p-1.5 text-[var(--secondary)] hover:text-[var(--primary)] hover:bg-[color-mix(in_srgb,var(--primary)_8%,var(--surface))] rounded-full transition-colors"
                     title="Aşağı İndir"
                 >
                     <Minus size={18} />
@@ -117,7 +119,7 @@ export default function ChatDialog({ isOpen, onClose, recipientId, recipientName
                 {!isMinimized && (
                     <button 
                         onClick={(e) => { e.stopPropagation(); setIsExpanded(!isExpanded); }}
-                        className="p-1.5 text-slate-400 hover:text-orange-500 hover:bg-orange-50 rounded-full transition-colors"
+                        className="p-1.5 text-[var(--secondary)] hover:text-[var(--primary)] hover:bg-[color-mix(in_srgb,var(--primary)_8%,var(--surface))] rounded-full transition-colors"
                         title={isExpanded ? "Küçült" : "Tam Ekran"}
                     >
                         {isExpanded ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
@@ -126,7 +128,7 @@ export default function ChatDialog({ isOpen, onClose, recipientId, recipientName
 
                 <button 
                     onClick={(e) => { e.stopPropagation(); onClose(); }}
-                    className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-full transition-colors"
+                    className="p-1.5 text-[var(--secondary)] hover:text-[var(--error)] hover:bg-[color-mix(in_srgb,var(--error)_8%,var(--surface))] rounded-full transition-colors"
                     title="Kapat"
                 >
                     <X size={18} />
@@ -135,10 +137,10 @@ export default function ChatDialog({ isOpen, onClose, recipientId, recipientName
           </div>
 
           {/* --- CONTENT --- */}
-          <div className={`flex-1 bg-white relative overflow-hidden ${isMinimized ? 'hidden' : 'flex flex-col'}`}>
+          <div className={`flex-1 bg-[var(--surface)] relative overflow-hidden ${isMinimized ? 'hidden' : 'flex flex-col'}`}>
             {loading ? (
-                <div className="h-full flex flex-col items-center justify-center text-slate-400 gap-3">
-                    <Loader2 className="animate-spin text-orange-500" size={32} />
+                <div className="h-full flex flex-col items-center justify-center text-[var(--secondary)] gap-3">
+                    <Loader2 className="animate-spin text-[var(--primary)]" size={32} />
                     <p className="text-xs font-medium">Sohbet yükleniyor...</p>
                 </div>
             ) : (

@@ -38,7 +38,10 @@ function isDashboardRoute(pathname: string): boolean {
     pathname.startsWith('/dashboard') ||
     pathname.startsWith('/tools') ||
     pathname.startsWith('/cases') ||
-    pathname.startsWith('/office')
+    pathname.startsWith('/office') ||
+    pathname === '/social' ||
+    pathname.startsWith('/post/') ||
+    pathname.startsWith('/profile/')
   );
 }
 

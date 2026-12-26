@@ -38,21 +38,21 @@ export default function PollVotersModal({ poll, isOpen, onClose, initialOptionId
   return (
     <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
       {/* Modal Container */}
-      <div className="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[80vh] animate-in zoom-in-95 duration-200">
+      <div className="bg-[var(--surface)] w-full max-w-md rounded-2xl shadow-sm overflow-hidden flex flex-col max-h-[80vh] animate-in zoom-in-95 duration-200">
         
         {/* Header */}
-        <div className="p-4 border-b border-gray-100 flex items-center justify-between bg-gray-50/50">
-          <h3 className="font-bold text-gray-900">Oy Verenler</h3>
+        <div className="p-4 border-b border-[var(--border)] flex items-center justify-between bg-[color-mix(in_srgb,var(--text)_4%,var(--surface))]">
+          <h3 className="font-bold text-[var(--text)]">Oy Verenler</h3>
           <button 
             onClick={onClose}
-            className="p-2 hover:bg-gray-200 rounded-full transition-colors text-gray-500"
+            className="p-2 hover:bg-[color-mix(in_srgb,var(--text)_12%,var(--surface))] rounded-full transition-colors text-[var(--secondary)]"
           >
             <X size={18} />
           </button>
         </div>
 
         {/* Tabs (Seçenekler) */}
-        <div className="flex overflow-x-auto p-2 gap-2 border-b border-gray-100 scrollbar-hide">
+        <div className="flex overflow-x-auto p-2 gap-2 border-b border-[var(--border)] scrollbar-hide">
           {poll.options.sort((a, b) => a.display_order - b.display_order).map((opt) => (
             <button
               key={opt.id}
@@ -60,8 +60,8 @@ export default function PollVotersModal({ poll, isOpen, onClose, initialOptionId
               className={cn(
                 "px-4 py-2 rounded-lg text-xs font-medium whitespace-nowrap transition-all",
                 activeTab === opt.id 
-                  ? "bg-blue-600 text-white shadow-sm" 
-                  : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                  ? "bg-[var(--primary)] text-[var(--on-primary,#fff)] shadow-sm" 
+                  : "bg-[color-mix(in_srgb,var(--text)_4%,var(--surface))] text-[var(--secondary)] hover:bg-[color-mix(in_srgb,var(--text)_12%,var(--surface))]"
               )}
             >
               {opt.option_text.length > 20 ? opt.option_text.slice(0, 20) + '...' : opt.option_text}
@@ -73,12 +73,12 @@ export default function PollVotersModal({ poll, isOpen, onClose, initialOptionId
         {/* User List */}
         <div className="flex-1 overflow-y-auto p-2 min-h-[300px]">
           {loading ? (
-            <div className="h-full flex flex-col items-center justify-center text-gray-400 gap-2">
-              <Loader2 size={24} className="animate-spin text-blue-500" />
+            <div className="h-full flex flex-col items-center justify-center text-[var(--secondary)] gap-2">
+              <Loader2 size={24} className="animate-spin text-[var(--primary)]" />
               <span className="text-xs">Yükleniyor...</span>
             </div>
           ) : voters.length === 0 ? (
-            <div className="h-full flex flex-col items-center justify-center text-gray-400 gap-2">
+            <div className="h-full flex flex-col items-center justify-center text-[var(--secondary)] gap-2">
               <User size={32} className="opacity-20" />
               <span className="text-sm">Bu seçeneğe henüz kimse oy vermemiş.</span>
             </div>
@@ -88,9 +88,9 @@ export default function PollVotersModal({ poll, isOpen, onClose, initialOptionId
                 <Link 
                   key={user.user_id} 
                   href={`/profile/${user.user_id}`}
-                  className="flex items-center gap-3 p-2 hover:bg-gray-50 rounded-xl transition-colors group"
+                  className="flex items-center gap-3 p-2 hover:bg-[color-mix(in_srgb,var(--text)_4%,var(--surface))] rounded-xl transition-colors group"
                 >
-                  <div className="w-10 h-10 rounded-full bg-gray-200 overflow-hidden border border-gray-100 shrink-0">
+                  <div className="w-10 h-10 rounded-full bg-[color-mix(in_srgb,var(--text)_12%,var(--surface))] overflow-hidden border border-[var(--border)] shrink-0">
                     {user.avatar_url ? (
                       <Image unoptimized 
                         src={user.avatar_url} 
@@ -100,16 +100,16 @@ export default function PollVotersModal({ poll, isOpen, onClose, initialOptionId
                         className="object-cover w-full h-full"
                       />
                     ) : (
-                      <div className="w-full h-full flex items-center justify-center text-gray-500 font-bold">
+                      <div className="w-full h-full flex items-center justify-center text-[var(--secondary)] font-bold">
                         {user.full_name?.[0] || "?"}
                       </div>
                     )}
                   </div>
                   <div className="flex flex-col">
-                    <span className="text-sm font-semibold text-gray-900 group-hover:text-blue-600 transition-colors">
+                    <span className="text-sm font-semibold text-[var(--text)] group-hover:text-[var(--primary)] transition-colors">
                       {user.full_name || "İsimsiz Kullanıcı"}
                     </span>
-                    <span className="text-xs text-gray-500">@{user.username}</span>
+                    <span className="text-xs text-[var(--secondary)]">@{user.username}</span>
                   </div>
                 </Link>
               ))}

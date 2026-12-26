@@ -82,6 +82,22 @@ drop trigger if exists trg_poll_votes_count on public.poll_votes;
 create trigger trg_poll_votes_count after insert or update or delete on public.poll_votes
   for each row execute function public.count_poll_votes();
 
+-- Etkinliğe katılım: "Katıl" düğmesinin yazacağı tablo yoktu.
+create table if not exists public.event_participants (
+  post_id uuid not null references public.posts(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  status text not null default 'going' check (status = 'going'),
+  created_at timestamptz not null default now(),
+  primary key (post_id, user_id)
+);
+create index if not exists event_participants_user_idx on public.event_participants (user_id);
+alter table public.event_participants enable row level security;
+revoke all on public.event_participants from anon, authenticated;
+grant select, insert, delete on public.event_participants to authenticated;
+drop policy if exists event_participants_own on public.event_participants;
+create policy event_participants_own on public.event_participants
+  for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+
 -- Münazarada kimse başkasının adına oy veremez.
 create or replace function public.own_debate_vote_only()
 returns trigger language plpgsql set search_path = '' as $$

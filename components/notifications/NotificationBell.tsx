@@ -47,7 +47,7 @@ export const NotificationBell = ({
           "group relative flex items-center justify-center w-10 h-10 rounded-full transition-all duration-300",
           
           // --- ARKA PLAN (Hover: Açık Turuncu) ---
-          !asDiv && "hover:bg-amber-50 dark:hover:bg-slate-800",
+          !asDiv && "hover:bg-[color-mix(in_srgb,var(--primary)_8%,var(--surface))] ",
           
           !asDiv && "active:scale-95 focus:outline-none cursor-pointer",
           className
@@ -62,7 +62,7 @@ export const NotificationBell = ({
             // RENK AYARI:
             // Varsayılan: Slate-600
             // Hover: Slate-900 (LACİVERT/KOYU) - Turuncu değil!
-            "text-slate-600 dark:text-slate-400 group-hover:text-slate-900 dark:group-hover:text-white",
+            "text-[var(--secondary)] group-hover:text-[var(--text)] ",
             
             isOpen ? "fill-current" : "fill-none",
             "stroke-[2px]",
@@ -77,9 +77,9 @@ export const NotificationBell = ({
               "absolute top-[5px] right-[5px]",
               "flex items-center justify-center",
               "min-w-[18px] h-[18px] px-[4px]",
-              "bg-amber-600 text-white",
+              "bg-[var(--primary)] text-[var(--on-primary,#fff)]",
               "rounded-full text-[10px] font-bold leading-none",
-              "ring-2 ring-white dark:ring-slate-950", 
+              "ring-2 ring-[var(--border)] ", 
               "select-none animate-in zoom-in duration-300 shadow-sm"
             )}
           >
