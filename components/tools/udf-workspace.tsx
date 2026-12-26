@@ -160,7 +160,7 @@ import { adoptVisitorDocuments, documentId, draftStorageKey, dropOldest, isBlank
 import { documentOfFile, fileIdentity, findRecent, linkFile } from '@/lib/udf/document-identity';
 import { AI_ACTIONS, EDIT_ACTION_IDS, TRANSLATIONS, type AiAction } from '@/lib/udf/ai-edit';
 import { caseFields, fetchCaseFields } from '@/lib/udf/case-fields';
-import { hasGaps } from '@/lib/udf/gaps';
+import { fillFromCase, hasGaps } from '@/lib/udf/gaps';
 import { wizardDocuments, wizardKey } from '@/lib/udf/petition-draft';
 import { answerToDocument, openWithDocument, takeDocument } from '@/lib/udf/document-transfer';
 import { dictionaryLink } from '@/lib/udf/links';
@@ -1646,6 +1646,9 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
   }
 
   const guest = useGuest();
+  // Büro hesabı yoksa bilgiler bu tarayıcıdaki dosyalardan gelir.
+  const localFiles = canSaveToCase ? undefined : guest?.files();
+  const canFill = canSaveToCase || Boolean(localFiles?.length);
   const signed = Boolean(document?.signedOriginal);
   const statusText = busy ? (scanStop && status) || 'Hazırlanıyor...' : status;
   const locked = busy || !document;
@@ -1834,7 +1837,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
           { label: 'Bu belgeyi Dilekçelerim’e ekle', icon: LayoutTemplate, disabled: locked, onSelect: keepAsTemplate },
           'divider',
           { label: 'Eksik bilgileri tamamla', icon: ListChecks, disabled: readOnly, onSelect: openGaps },
-          canSaveToCase && { label: 'Davadan doldur', icon: WandSparkles, disabled: locked || signed || reading, onSelect: () => setTool('fill') },
+          canFill && { label: 'Dosyadan doldur', icon: WandSparkles, disabled: locked || signed || reading, onSelect: () => setTool('fill') },
         ],
       },
       {
@@ -2317,16 +2320,15 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
       {tool === 'fill' && (
         <FillDialog
           initialCaseId={caseId}
+          local={localFiles}
           close={() => setTool(null)}
           onFill={(filledCaseId, fields) => {
-            const { content, filled } = fillTemplate(currentContent(), fields);
-            setCaseId(filledCaseId);
+            if (canSaveToCase) setCaseId(filledCaseId);
             setTool(null);
-            if (filled) {
-              // Tek adımda "Geri al" ile eski hâline döner.
-              editorRef.current?.commands.setContent({ type: 'doc', content: content.content }, true);
-              announce(`${filled} alan dolduruldu`);
-            } else announce('Doldurulacak alan bulunamadı');
+            if (!editorRef.current) return;
+            const { filled, missing, left } = fillFromCase(editorRef.current, fields);
+            announce(filled ? `${filled} yer dosyadan dolduruldu${left ? `, ${left} eksik bilgi kaldı` : ''}` : 'Dosyadan doldurulacak yer bulunamadı');
+            if (missing.length) setNotices([`“${fields['dosya adı']}” dosyasında kayıtlı olmadığı için boş kalanlar: ${missing.join(', ')}. Bunları “Eksik bilgiler” kartından yazabilirsiniz.`]);
           }}
         />
       )}
@@ -2390,7 +2392,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
         <GapsCard
           key={gaps.key}
           editor={readyEditor}
-          fromCase={canSaveToCase ? () => setTool('fill') : undefined}
+          fromCase={canFill ? () => setTool('fill') : undefined}
           close={closeGaps}
           onDone={announce}
         />

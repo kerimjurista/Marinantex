@@ -71,7 +71,7 @@ The existing toolbar and export/menu behavior remain in place. New actions are a
 
 - `apps/web/lib/editor/docx/readDocx.ts`: reads `.docx` in the browser with the same ZIP and XML readers. `.doc` and password protected files are refused with an explanation.
 - `apps/web/lib/editor/review/`: pre-send check, masking of personal data, text comparison. Pure functions, no network.
-- `lib/udf/templates.ts`: petition templates and `{{field}}` filling
+- `lib/udf/templates.ts`: petition templates and `{{field}}` filling (`lib/udf/gaps.ts` `fillFromCase` writes the fields of the chosen case into an open document)
 - `components/tools/udf/`: the dialogs. The draft and the office letterhead are always kept in the browser (`lexlieu:udf-draft:<user>`, `lexlieu:udf-letterhead:<user>`).
 - `lib/udf/browser-documents.ts`: closed documents (`lexlieu:udf-recent:<user>`, last 10) and the user's own templates (`lexlieu:udf-templates:<user>`). The identity of a document comes from the opened file (`lib/udf/document-identity.ts`: hash of owner and bytes), so the same file opened in another tab or computer continues the same document; the notice offers the file's own text as a separate document. A file downloaded from a document is linked to it (`lexlieu:udf-file-links:<user>`). The account draft uses the same id (`documentId`). "Aynı metinleri bul" on the entry screen moves older records with the same name and text to the trash. There is only one draft key, so a document with unsaved work goes to the recent list before another one replaces it, and so does a draft written by another tab. The user is asked only when it does not fit.
 - `lib/udf/word.ts`: writes `.docx` from the document model with the `docx` library of the root app.
