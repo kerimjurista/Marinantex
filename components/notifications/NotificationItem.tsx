@@ -79,12 +79,12 @@ export const NotificationItem = ({ notification, onRead }: NotificationItemProps
            {actor?.avatar_url ? (
            <Image unoptimized 
              src={actor.avatar_url} 
-             alt={actor.username || 'User'} 
+             alt={""} 
              fill 
              className="object-cover"
            />
            ) : (
-             <span className="flex h-full w-full items-center justify-center bg-[color-mix(in_srgb,var(--text)_4%,var(--surface))] font-bold text-[var(--secondary)]">{actor?.username?.[0]?.toUpperCase() || '?'}</span>
+             <span className="flex h-full w-full items-center justify-center bg-[color-mix(in_srgb,var(--text)_4%,var(--surface))] font-bold text-[var(--secondary)]">{actor?.full_name?.[0]?.toUpperCase() || '?'}</span>
            )}
         </div>
         {/* İkon Rozeti (Sağ Alt) */}
@@ -96,7 +96,7 @@ export const NotificationItem = ({ notification, onRead }: NotificationItemProps
       {/* Orta Taraf: Metin */}
       <div className="flex-1 min-w-0">
         <p className="text-sm text-[var(--text)] leading-snug">
-          <span className="font-bold text-[var(--text)] mr-1">{actor?.username}</span>
+          <span className="font-bold text-[var(--text)] mr-1">{actor?.full_name ?? "Bir üye"}</span>
           {getMessage()}
         </p>
         <p className="text-xs text-[var(--secondary)] mt-1 font-medium">

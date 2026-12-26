@@ -167,7 +167,11 @@ export function ProfileCard({ children, note }: { children?: ReactNode; note?: R
         <SaveNote />
         {account?.storage && (
           <p className="text-xs text-[var(--secondary)]">
-            {staff ? 'Fotoğrafınızı, unvanınızı, durumunuzu ve kısa tanıtımınızı yalnızca büronuzdaki ekip görür.' : 'Fotoğrafınızı yalnızca siz görürsünüz.'}
+            {account.role === 'lawyer'
+              ? 'Adınızı ve fotoğrafınızı LexWoow’daki avukatlar da görür. Durumunuzu yalnızca büronuz görür. Diğer bilgileri Kartvizit bölümünden isterseniz açarsınız.'
+              : staff
+                ? 'Fotoğrafınızı, unvanınızı, durumunuzu ve kısa tanıtımınızı yalnızca büronuzdaki ekip görür.'
+                : 'Fotoğrafınızı yalnızca siz görürsünüz.'}
           </p>
         )}
       </div>

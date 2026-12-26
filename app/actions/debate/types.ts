@@ -1,3 +1,5 @@
+import type { SocialMember } from '@/lib/social/members';
+
 export type VoteResponse = {
   success?: boolean;
   error?: string;
@@ -45,6 +47,7 @@ export type Comment = {
 
 export type PersuasionCandidate = Pick<Comment, 'id' | 'content' | 'persuasion_count' | 'profiles'>;
 
-export function singleProfile(profile: Comment['profiles'] | Comment['profiles'][]) {
-  return Array.isArray(profile) ? profile[0] : profile;
+/** Adı açılmayan yazar için görüşü gizlemeden genel bir ad kullanılır. */
+export function author(members: Map<string, SocialMember>, id: string): Comment['profiles'] {
+  return members.get(id) ?? { id, full_name: 'Üye' };
 }

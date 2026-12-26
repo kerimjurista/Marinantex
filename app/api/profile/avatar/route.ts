@@ -1,15 +1,15 @@
 import { failure, otherAccount, profileOwner, reply } from '@/lib/personalization/access.server';
+import { canSeeMember } from '@/lib/social/members';
 import { checkAvatar, MAX_AVATAR_BYTES, type ImageKind } from '@/lib/personalization/avatar-image';
 
 export const dynamic = 'force-dynamic';
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-const staff = (role: unknown) => role === 'lawyer' || role === 'assistant';
 
 const imageKind = (request: Request): ImageKind =>
   new URL(request.url).searchParams.get('kind') === 'cover' ? 'cover' : 'photo';
 
-/** Kişi kendi fotoğrafını, büro çalışanı ayrıca aynı bürodaki çalışanların fotoğrafını görür. Kapağı yalnızca sahibi görür. */
+/** Kişi kendi fotoğrafını, büro çalışanı ayrıca bürosundaki ekibin ve LexWoow'daki avukatların fotoğrafını görür. Kapağı yalnızca sahibi görür. */
 export async function GET(request: Request) {
   try {
     const owner = await profileOwner();
@@ -18,14 +18,10 @@ export async function GET(request: Request) {
     const target = (kind === 'photo' && new URL(request.url).searchParams.get('user')) || owner.id;
     if (!UUID.test(target)) return new Response(null, { status: 400 });
     if (target !== owner.id) {
-      if (!staff(owner.role) || !owner.bureau) return new Response(null, { status: 404 });
-      const colleague = await owner.db
-        .from('profiles')
-        .select('role')
-        .eq('id', target)
-        .eq('bureau_id', owner.bureau)
-        .maybeSingle();
-      if (!staff(colleague.data?.role)) return new Response(null, { status: 404 });
+      const { data: member } = await owner.db.from('profiles').select('id, role, bureau_id, is_private').eq('id', target).maybeSingle();
+      const viewer = { id: owner.id, role: owner.role, bureau_id: owner.bureau };
+      if (!member || !canSeeMember(viewer, member) || (member.is_private && member.bureau_id !== owner.bureau))
+        return new Response(null, { status: 404 });
     }
     const { data } = await owner.db.from('user_avatars').select('image').eq('owner', target).eq('kind', kind).maybeSingle();
     if (!data) return new Response(null, { status: 404 });

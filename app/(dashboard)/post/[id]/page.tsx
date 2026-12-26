@@ -1,5 +1,6 @@
 'use client';
 
+import { getMembers } from '@/app/actions/members';
 import { createClient } from '@/utils/supabase/client';
 import { useParams } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
@@ -56,7 +57,9 @@ export default function PostDetailPage() {
       ]);
       if (!active) return;
       setUserId(viewer);
-      setPost(detail.data);
+      const author = detail.data && (await getMembers([detail.data.user_id]))[detail.data.user_id];
+      if (!active) return;
+      setPost(detail.data && { ...detail.data, author_avatar: author?.avatar_url ?? detail.data.author_avatar });
       setReaction((mine?.data?.reaction_type as Reaction | undefined) ?? null);
       setLoading(false);
     }

@@ -1,5 +1,6 @@
 "use client";
 
+import { getMembers } from '@/app/actions/members';
 import { useState, useEffect, useMemo } from "react";
 import { createClient } from "@/utils/supabase/client";
 import { Bird, Hourglass } from "lucide-react"; // Added Hourglass icon
@@ -44,7 +45,9 @@ export default function CommentSection({ postId, postOwnerId }: CommentSectionPr
         return;
       }
 
-      setFlatComments(data as FlatComment[]);
+      const rows = data as FlatComment[];
+      const members = await getMembers([...new Set(rows.map((row) => row.user_id))]);
+      setFlatComments(rows.map((row) => ({ ...row, author_avatar: members[row.user_id]?.avatar_url ?? row.author_avatar })));
     };
 
     init();

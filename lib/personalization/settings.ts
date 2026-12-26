@@ -125,6 +125,8 @@ const styleSetSchema = z.custom<StyleSet>(isStyleSet);
 const fields = {
   card: cardSchema,
   presence: presenceSchema.nullable(),
+  /** LexWoow profilinde kişinin kendi isteğiyle açtığı bilgiler. */
+  shared: z.array(z.enum(['phone', 'email', 'address', 'bar', 'web', 'kep', 'title', 'about'])).max(8),
   title: z.enum(['', ...TITLES]),
   displayName: line(40),
   about: line(160),
@@ -163,6 +165,7 @@ export const DEFAULT_PERSONALIZATION: Personalization = {
   hiddenWidgets: [],
   card: { style: 'lacivert', phone: '', email: '', kep: '', web: '', bar: '', registry: '', address: '' },
   presence: null,
+  shared: [],
 };
 
 /** Süresi dolan durum artık gösterilmez. */

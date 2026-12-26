@@ -2,7 +2,8 @@
 
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/utils/supabase/server';
-import { singleProfile, type VoteResponse } from './types';
+import { socialMembers } from '@/lib/social/members.server';
+import { author, type VoteResponse } from './types';
 
 async function readDebateStats(supabase: Awaited<ReturnType<typeof createClient>>, debateId: string) {
   const { data, error } = await supabase
@@ -42,6 +43,7 @@ async function writeDebateStats(
 
 async function getPersuasionCandidates(
   supabase: Awaited<ReturnType<typeof createClient>>,
+  viewerId: string,
   debateId: string,
   targetSide: 'A' | 'B',
 ) {
@@ -52,12 +54,7 @@ async function getPersuasionCandidates(
       id,
       content,
       persuasion_count,
-      profiles:user_id (
-        id,
-        full_name,
-        avatar_url,
-        job_title
-      )
+      user_id
     `,
     )
     .eq('debate_id', debateId)
@@ -66,7 +63,8 @@ async function getPersuasionCandidates(
     .order('created_at', { ascending: false })
     .limit(8);
 
-  return (data ?? []).map(row => ({ ...row, profiles: singleProfile(row.profiles) }));
+  const members = await socialMembers(viewerId, (data ?? []).map((row) => row.user_id));
+  return (data ?? []).map(({ user_id, ...row }) => ({ ...row, profiles: author(members, user_id) }));
 }
 
 export async function voteDailyDebate(debateId: string, choice: 'A' | 'B'): Promise<VoteResponse> {
@@ -110,7 +108,7 @@ export async function voteDailyDebate(debateId: string, choice: 'A' | 'B'): Prom
     }
 
     if (existingVote?.choice && Number(existingVote.change_count ?? 0) >= 3) {
-      const candidates = await getPersuasionCandidates(supabase, debateId, choice === 'A' ? 'B' : 'A');
+      const candidates = await getPersuasionCandidates(supabase, user.id, debateId, choice === 'A' ? 'B' : 'A');
       return {
         error: 'Fikir değiştirme limitiniz doldu.',
         requiresPersuasion: true,
@@ -248,13 +246,7 @@ export async function postDebateComment(debateId: string, content: string, side:
       content,
       side,
       persuasion_count,
-      created_at,
-      profiles:user_id (
-        id,
-        full_name,
-        avatar_url,
-        job_title
-      )
+      created_at
     `,
     )
     .single();
@@ -262,7 +254,7 @@ export async function postDebateComment(debateId: string, content: string, side:
   if (error) return { error: error.message };
 
   revalidatePath('/social');
-  return { success: true, savedData: { ...savedComment, profiles: singleProfile(savedComment.profiles) } };
+  return { success: true, savedData: { ...savedComment, profiles: author(await socialMembers(user.id, [user.id]), user.id) } };
 }
 
 export async function createDebate(formData: FormData) {

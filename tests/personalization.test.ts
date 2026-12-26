@@ -165,25 +165,30 @@ describe('fotoğraf', () => {
     await GET_PHOTO(new Request('http://x/api/profile/avatar?kind=cover&user=' + OTHER));
     expect(images.filters).toEqual({ owner: ME, kind: 'cover' });
   });
-  it('başkasının fotoğrafını yalnızca aynı bürodaki çalışana verir', async () => {
+  it('avukat fotoğrafını bütün bürolara, asistanınkini yalnızca kendi bürosuna verir', async () => {
     const image = Buffer.from(jpeg()).toString('base64');
     const ask = (user: string) => GET_PHOTO(new Request('http://x/api/profile/avatar?user=' + user));
-    const world = (role: string | null) => {
-      const profiles = table({ data: role && { role } });
+    const world = (role: string | null, bureau_id = 'büro', is_private = false) => {
+      const profiles = table({ data: role && { id: OTHER, role, bureau_id, is_private } });
       mocked.from.mockImplementation((name: string) => (name === 'profiles' ? profiles.chain : table({ data: { image } }).chain));
-      return profiles.filters;
     };
-    const filters = world('assistant');
-    expect((await ask(OTHER)).status).toBe(200);
-    expect(filters).toEqual({ id: OTHER, bureau_id: 'büro' });
+    const status = async () => (await ask(OTHER)).status;
+    world('assistant');
+    expect(await status()).toBe(200);
+    world('assistant', 'başka');
+    expect(await status()).toBe(404);
+    world('lawyer', 'başka');
+    expect(await status()).toBe(200);
+    world('lawyer', 'başka', true);
+    expect(await status()).toBe(404);
     world('client');
-    expect((await ask(OTHER)).status).toBe(404);
+    expect(await status()).toBe(404);
     world(null);
-    expect((await ask(OTHER)).status).toBe(404);
+    expect(await status()).toBe(404);
     expect((await ask('x')).status).toBe(400);
     world('lawyer');
     mocked.profile.mockResolvedValue({ data: { full_name: 'M', role: 'client', bureau_id: 'büro' }, error: null });
-    expect((await ask(OTHER)).status).toBe(404);
+    expect(await status()).toBe(404);
     expect((await ask(ME)).headers.get('content-type')).toBe('image/jpeg');
   });
 });

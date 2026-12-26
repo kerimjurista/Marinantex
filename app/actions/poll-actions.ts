@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { socialMembers } from '@/lib/social/members.server';
 import { createClient } from '@/utils/supabase/server';
 
 type PollVoteResult = {
@@ -86,18 +87,16 @@ export async function castPollVote(pollId: string, optionId: string): Promise<Po
 
 export async function getPollVoters(pollId: string, optionId: string) {
   const supabase = await createClient();
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) return { success: false, error: 'Giriş yapmalısın.', data: [] };
+  const poll = await supabase.from('polls').select('is_anonymous').eq('id', pollId).maybeSingle();
+  if (poll.data?.is_anonymous !== false) return { success: false, error: 'Bu anketin oyları gizli.', data: [] };
 
   const { data, error } = await supabase
     .from('poll_votes')
     .select(
       `
-      user_id,
-      profiles:user_id (
-        id,
-        full_name,
-        username,
-        avatar_url
-      )
+      user_id
     `,
     )
     .eq('poll_id', pollId)
@@ -106,9 +105,10 @@ export async function getPollVoters(pollId: string, optionId: string) {
 
   if (error) return { success: false, error: error.message, data: [] };
 
+  const members = await socialMembers(auth.user.id, data.map((row) => row.user_id));
   const mapped =
     data?.map(row => {
-      const profile = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles;
+      const profile = members.get(row.user_id);
       return {
         user_id: row.user_id,
         full_name: profile?.full_name ?? null,

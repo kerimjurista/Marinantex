@@ -1,5 +1,6 @@
 'use server'
 
+import { searchSocialMembers, socialMembers } from '@/lib/social/members.server';
 import { createClient } from '@/utils/supabase/server';
 
 const MAX_CHAR_LIMIT = 1000;
@@ -160,16 +161,13 @@ export async function getUserConversations() {
   
   if (otherUserIds.length === 0) return [];
 
-  const { data: profiles } = await supabase
-    .from('profiles')
-    .select('id, full_name, username, avatar_url')
-    .in('id', otherUserIds);
+  const profiles = await socialMembers(user.id, otherUserIds);
 
   // 4. Verileri Birleştir
   const result = myConvos.map(myConvo => {
     const details = conversationDetails?.find(d => d.id === myConvo.conversation_id);
     const otherPart = otherParticipants?.find(op => op.conversation_id === myConvo.conversation_id);
-    const profile = profiles?.find(p => p.id === otherPart?.user_id);
+    const profile = profiles.get(otherPart?.user_id ?? '');
 
     if (!profile) return null;
 
@@ -197,17 +195,5 @@ export async function searchUsers(query: string) {
 
   if (!user || !query || query.length < 2) return [];
 
-  const { data, error } = await supabase
-    .from('profiles')
-    .select('id, full_name, username, avatar_url')
-    .or(`username.ilike.%${query}%,full_name.ilike.%${query}%`)
-    .neq('id', user.id) 
-    .limit(10);
-
-  if (error) {
-    console.error('Kullanıcı arama hatası:', error);
-    return [];
-  }
-
-  return data || [];
+  return searchSocialMembers(user.id, query);
 }

@@ -202,7 +202,7 @@ export default function InboxDialog({ isOpen, onClose, currentUserId }: InboxDia
                                 return (
                                     <button
                                         key={conv.id}
-                                        onClick={() => handleStartChat(conv.otherUserId, otherUser.full_name, otherUser.avatar_url)} 
+                                        onClick={() => handleStartChat(conv.otherUserId, otherUser.full_name, otherUser.avatar_url ?? undefined)} 
                                         className={`w-full text-left p-3 hover:bg-[color-mix(in_srgb,var(--text)_4%,var(--surface))] rounded-2xl transition-all flex items-center gap-3 group active:scale-[0.98] border border-transparent hover:border-[var(--border)] ${unread ? 'bg-[color-mix(in_srgb,var(--primary)_8%,var(--surface))]' : ''}`}
                                     >
                                         <div className="relative shrink-0">
@@ -250,7 +250,7 @@ export default function InboxDialog({ isOpen, onClose, currentUserId }: InboxDia
                                 {searchResults.map(user => (
                                     <button
                                         key={user.id}
-                                        onClick={() => handleStartChat(user.id, user.full_name, user.avatar_url)}
+                                        onClick={() => handleStartChat(user.id, user.full_name, user.avatar_url ?? undefined)}
                                         className="w-full text-left p-3 hover:bg-[color-mix(in_srgb,var(--primary)_8%,var(--surface))] rounded-2xl transition-colors flex items-center gap-3 active:scale-[0.98]"
                                     >
                                         {user.avatar_url ? (

@@ -13,7 +13,8 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { BadgeCheck, ShieldCheck, Zap, Ticket, Calendar, MapPin, ArrowRight } from 'lucide-react'; 
 import { motion, useAnimation } from 'framer-motion';
-import { fetchFeed } from '@/app/actions/feed'; 
+import { fetchFeed } from '@/app/actions/feed';
+import { getMembers } from '@/app/actions/members';
 import PollCard from './poll-card'; // YENİ: PollCard import edildi
 
 // --- OPTİMİZASYON 1: İkonu dışarı aldık ---
@@ -385,8 +386,8 @@ export default function PostList({ userId, filter = 'all', searchQuery }: { user
          if (userId === cUserId && currentUserProfile) {
              pageOwnerProfile = currentUserProfile;
          } else {
-             const { data } = await supabase.from('profiles').select('username, full_name, avatar_url, reputation').eq('id', userId).single();
-             pageOwnerProfile = data;
+             const member = (await getMembers([userId]))[userId];
+             pageOwnerProfile = member ? { ...member, reputation: 0 } : null;
          }
       }
 
@@ -404,7 +405,7 @@ export default function PostList({ userId, filter = 'all', searchQuery }: { user
              finalUsername = pageOwnerProfile.username ?? undefined;
              finalFullName = pageOwnerProfile.full_name;
              finalAvatar = pageOwnerProfile.avatar_url ?? undefined;
-             finalReputation = pageOwnerProfile.reputation;
+             finalReputation = pageOwnerProfile.reputation || finalReputation;
         } 
         else if (isMine && currentUserProfile) {
              if (!finalUsername) finalUsername = currentUserProfile.username ?? undefined;
@@ -470,7 +471,7 @@ export default function PostList({ userId, filter = 'all', searchQuery }: { user
          else {
             try {
                 // FetchFeed artık Mixed Array dönüyor
-                const { posts: smartPosts, spotlight: smartSpotlight } = await fetchFeed(cUserId, searchQuery);
+                const { posts: smartPosts, spotlight: smartSpotlight } = await fetchFeed(searchQuery);
                 const mapped = smartPosts.map(mapToFeedItem);
                 setPosts(mapped);
                 setSpotlight(smartSpotlight);

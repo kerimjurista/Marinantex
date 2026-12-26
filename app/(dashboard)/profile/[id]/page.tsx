@@ -10,24 +10,17 @@ import toast, { Toaster } from 'react-hot-toast';
 import ChatDialog from '@/components/chat copy/ChatDialog';
 import PostList from '@/components/PostList';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { getMemberProfile } from '@/app/actions/members';
+import type { MemberProfile } from '@/lib/social/members.server';
 import { createClient } from '@/utils/supabase/client';
 
-interface Member {
-  full_name: string | null;
-  username: string | null;
-  avatar_url: string | null;
-  biography: string | null;
-  university: string | null;
-  is_social_private: boolean;
-  is_academic_private: boolean;
-}
 type FollowStatus = 'none' | 'pending' | 'accepted';
 
 export default function MemberProfilePage() {
   const memberId = useParams<{ id: string }>()?.id ?? '';
   const supabase = useMemo(() => createClient(), []);
-  const [member, setMember] = useState<Member | null>(null);
+  const [member, setMember] = useState<MemberProfile | null>(null);
   const [viewerId, setViewerId] = useState<string | null>(null);
   const [follow, setFollow] = useState<FollowStatus>('none');
   const [loading, setLoading] = useState(true);
@@ -39,12 +32,7 @@ export default function MemberProfilePage() {
       const { data: auth } = await supabase.auth.getUser();
       const viewer = auth.user?.id ?? null;
       const [profile, following] = await Promise.all([
-        supabase
-          .from('profiles')
-          .select('full_name, username, avatar_url, biography, university, is_social_private, is_academic_private')
-          .eq('id', memberId)
-          .maybeSingle()
-          .overrideTypes<Member | null, { merge: false }>(),
+        getMemberProfile(memberId),
         viewer && viewer !== memberId
           ? supabase
               .from('follows')
@@ -54,30 +42,9 @@ export default function MemberProfilePage() {
               .maybeSingle()
           : null,
       ]);
-      let found = profile.data;
-      if (!found) {
-        // Başka bürodaki üyenin profil satırı kapalıdır; paylaşımında görünen adı yeterlidir.
-        const { data: post } = await supabase
-          .from('posts_with_stats')
-          .select('author_name, author_username, author_avatar')
-          .eq('user_id', memberId)
-          .limit(1)
-          .maybeSingle();
-        if (post) {
-          found = {
-            full_name: post.author_name,
-            username: post.author_username,
-            avatar_url: post.author_avatar,
-            biography: null,
-            university: null,
-            is_social_private: false,
-            is_academic_private: false,
-          };
-        }
-      }
       if (!active) return;
       setViewerId(viewer);
-      setMember(found);
+      setMember(profile);
       setFollow((following?.data?.status as FollowStatus | undefined) ?? 'none');
       setLoading(false);
     }
@@ -110,14 +77,17 @@ export default function MemberProfilePage() {
     );
   }
 
-  const name = member.full_name ?? 'İsimsiz üye';
+  const name = member.full_name;
   const isOwner = viewerId === memberId;
-  const locked = member.is_social_private && !isOwner && follow !== 'accepted';
+  const locked = member.postsPrivate && !isOwner && follow !== 'accepted';
+  const title = member.details.find((detail) => detail.field === 'title');
+  const about = member.details.find((detail) => detail.field === 'about');
+  const contact = member.details.filter((detail) => detail !== title && detail !== about);
 
   async function toggleFollow() {
     if (!viewerId || !member) return;
     if (follow === 'none') {
-      const status = member.is_social_private || member.is_academic_private ? 'pending' : 'accepted';
+      const status = member.postsPrivate ? 'pending' : 'accepted';
       const { error } = await supabase
         .from('follows')
         .insert({ follower_id: viewerId, following_id: memberId, status });
@@ -160,16 +130,16 @@ export default function MemberProfilePage() {
             )}
           </div>
           <div className="min-w-0 flex-1 basis-52">
-            <h2 className="font-serif text-2xl">{name}</h2>
+            <h2 className="font-serif text-2xl">{title && !name.startsWith(title.value) ? `${title.value} ${name}` : name}</h2>
             {member.username && <p className="text-sm text-[var(--secondary)]">@{member.username}</p>}
-            {member.biography && <p className="mt-2 text-sm leading-relaxed">{member.biography}</p>}
-            {member.university && (isOwner || !member.is_academic_private || follow === 'accepted') && (
-              <p className="mt-1 text-sm text-[var(--secondary)]">{member.university}</p>
-            )}
+            {about && <p className="mt-2 text-sm leading-relaxed">{about.value}</p>}
           </div>
           {isOwner ? (
-            <Link href="/dashboard/profile" className="text-sm font-semibold text-[var(--primary)] underline">
-              Profilimi düzenle
+            <Link
+              href="/dashboard/profile?bolum=kartvizit"
+              className="text-sm font-semibold text-[var(--primary)] underline"
+            >
+              Görünen bilgilerimi seç
             </Link>
           ) : (
             <div className="flex flex-wrap gap-2">
@@ -185,6 +155,35 @@ export default function MemberProfilePage() {
           )}
         </CardContent>
       </Card>
+      {contact.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>İletişim</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <dl className="grid gap-4 text-sm sm:grid-cols-2">
+              {contact.map(({ field, label, value, href }) => (
+                <div key={field} className={field === 'address' ? 'sm:col-span-2' : undefined}>
+                  <dt className="text-xs text-[var(--secondary)]">{label}</dt>
+                  <dd className="mt-0.5 break-words font-medium">
+                    {href ? (
+                      <a
+                        href={href}
+                        {...(field === 'web' && { target: '_blank', rel: 'noopener noreferrer nofollow' })}
+                        className="text-[var(--primary)] underline"
+                      >
+                        {value}
+                      </a>
+                    ) : (
+                      value
+                    )}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </CardContent>
+        </Card>
+      )}
       {locked ? (
         <Card>
           <CardContent className="!p-10 text-center text-sm text-[var(--secondary)]">
