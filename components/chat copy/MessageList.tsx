@@ -69,7 +69,7 @@ export default function MessageList({ messages, currentUserId, onLoadMore }: Mes
                                         <div className="mb-2 mt-1">
                                             {msg.media_type?.startsWith('image') ? (
                                                 <div className="relative w-full h-48 sm:h-64 rounded-lg overflow-hidden border border-black/10">
-                                                    <Image 
+                                                    <Image unoptimized 
                                                         src={msg.signedUrl || msg.media_url} 
                                                         alt="attachment" 
                                                         fill

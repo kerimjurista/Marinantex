@@ -200,7 +200,7 @@ export default function DebateCard({ debate }: DebateCardProps) {
               >
                 {/* 2. ARKA PLAN METNİ (Yeşil Yazı) */}
                 <div className={cn(
-                    "absolute inset-0 flex items-center justify-center gap-2 font-bold tracking-wide transition-colors z-0",
+                    "absolute inset-0 flex items-center justify-center gap-1 text-xs font-bold sm:gap-2 sm:text-base sm:tracking-wide transition-colors z-0",
                     !hasVoted ? "text-emerald-600 group-hover:text-transparent" : "text-emerald-600"
                 )}>
                     {isPending && userVote === 'A' ? <Loader2 className="w-4 h-4 animate-spin" /> : "KATILIYORUM"}
@@ -217,7 +217,7 @@ export default function DebateCard({ debate }: DebateCardProps) {
                     >
                         {/* 4. ÖN PLAN METNİ (Beyaz Yazı) */}
                         <div 
-                            className="absolute top-0 left-0 h-full flex items-center justify-center gap-2 font-bold tracking-wide text-white whitespace-nowrap"
+                            className="absolute top-0 left-0 h-full flex items-center justify-center gap-1 text-xs font-bold sm:gap-2 sm:text-base sm:tracking-wide text-white whitespace-nowrap"
                             style={{ width: btnWidth ? `${btnWidth}px` : '100%' }}
                         >
                             {isPending && userVote === 'A' ? <Loader2 className="w-4 h-4 animate-spin" /> : "KATILIYORUM"}
@@ -228,7 +228,7 @@ export default function DebateCard({ debate }: DebateCardProps) {
 
                 {/* Hover Text */}
                 {!hasVoted && (
-                    <div className="absolute inset-0 flex items-center justify-center font-bold tracking-wide text-white opacity-0 group-hover:opacity-100 transition-opacity z-20">
+                    <div className="absolute inset-0 flex items-center justify-center text-xs font-bold text-white sm:text-base sm:tracking-wide opacity-0 group-hover:opacity-100 transition-opacity z-20">
                         KATILIYORUM
                     </div>
                 )}
@@ -247,7 +247,7 @@ export default function DebateCard({ debate }: DebateCardProps) {
               >
                 {/* Arka Plan Metni (Kırmızı) */}
                 <div className={cn(
-                    "absolute inset-0 flex items-center justify-center gap-2 font-bold tracking-wide transition-colors z-0",
+                    "absolute inset-0 flex items-center justify-center gap-1 text-xs font-bold sm:gap-2 sm:text-base sm:tracking-wide transition-colors z-0",
                     !hasVoted ? "text-rose-600 group-hover:text-transparent" : "text-rose-600"
                 )}>
                     {isPending && userVote === 'B' ? <Loader2 className="w-4 h-4 animate-spin" /> : "KATILMIYORUM"}
@@ -264,7 +264,7 @@ export default function DebateCard({ debate }: DebateCardProps) {
                     >
                         {/* Ön Plan Metni (Beyaz) */}
                         <div 
-                            className="absolute top-0 left-0 h-full flex items-center justify-center gap-2 font-bold tracking-wide text-white whitespace-nowrap"
+                            className="absolute top-0 left-0 h-full flex items-center justify-center gap-1 text-xs font-bold sm:gap-2 sm:text-base sm:tracking-wide text-white whitespace-nowrap"
                             style={{ width: btnWidth ? `${btnWidth}px` : '100%' }}
                         >
                             {isPending && userVote === 'B' ? <Loader2 className="w-4 h-4 animate-spin" /> : "KATILMIYORUM"}
@@ -275,7 +275,7 @@ export default function DebateCard({ debate }: DebateCardProps) {
 
                 {/* Hover Text */}
                 {!hasVoted && (
-                    <div className="absolute inset-0 flex items-center justify-center font-bold tracking-wide text-white opacity-0 group-hover:opacity-100 transition-opacity z-20">
+                    <div className="absolute inset-0 flex items-center justify-center text-xs font-bold text-white sm:text-base sm:tracking-wide opacity-0 group-hover:opacity-100 transition-opacity z-20">
                         KATILMIYORUM
                     </div>
                 )}
@@ -328,6 +328,10 @@ export default function DebateCard({ debate }: DebateCardProps) {
                      <Button 
                         variant="ghost" 
                         size="sm"
+                        onClick={() => navigator.clipboard.writeText(`${debate.title}\n${window.location.origin}/social`).then(
+                            () => toast.success("Başlık ve bağlantı kopyalandı"),
+                            () => toast.error("Kopyalanamadı"),
+                        )}
                         className="h-8 px-2.5 text-xs font-medium text-slate-500 hover:text-slate-800 hover:bg-white gap-1.5 transition-colors rounded-md"
                      >
                         <Share2 className="w-4 h-4" />

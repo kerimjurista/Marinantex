@@ -1,7 +1,6 @@
 'use server'
 
 import { createClient } from '@/utils/supabase/server';
-import { revalidatePath } from 'next/cache';
 
 const MAX_CHAR_LIMIT = 1000;
 
@@ -55,6 +54,10 @@ export async function sendMessage(formData: FormData) {
     .insert({
       conversation_id: conversationId,
       sender_id: user.id,
+      // Tablo müvekkil mesajlarıyla ortaktır; bu iki sütun orada zorunludur.
+      sender_user_id: user.id,
+      body: content || 'Dosya gönderildi',
+      status: 'sent',
       content: content,
       media_url: mediaUrl,
       media_type: mediaType,
@@ -72,7 +75,6 @@ export async function sendMessage(formData: FormData) {
     })
     .eq('id', conversationId);
 
-  revalidatePath(`/messages/${conversationId}`);
   return newMessage;
 }
 

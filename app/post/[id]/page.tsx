@@ -271,7 +271,7 @@ export default function PostDetailPage() {
                 <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-orange-500 to-amber-500"></div>
                 <div className="flex items-center gap-3 mb-4">
                    <div className="w-12 h-12 rounded-full bg-slate-100 overflow-hidden relative border border-slate-100 cursor-pointer shadow-sm" onClick={() => router.push(`/profile/${post.user_id}`)}>
-                       <Image src={post.profiles?.avatar_url || '/default-avatar.png'} alt="avatar" fill className="object-cover" />
+                       {post.profiles?.avatar_url ? <Image unoptimized src={post.profiles.avatar_url} alt="" fill className="object-cover" /> : <span className="flex h-full w-full items-center justify-center font-bold text-slate-500">{post.profiles?.full_name?.[0]?.toUpperCase() || '?'}</span>}
                    </div>
                    <div>
                        <div className="text-[#0f172a] font-bold text-lg leading-tight cursor-pointer hover:text-orange-600 transition-colors" onClick={() => router.push(`/profile/${post.user_id}`)}>{post.profiles?.full_name}</div>
@@ -281,7 +281,7 @@ export default function PostDetailPage() {
                 <p className="text-slate-800 text-lg whitespace-pre-wrap leading-relaxed">{post.content}</p>
                 {post.image_url && (
                    <div className="mt-4 relative h-64 md:h-96 w-full rounded-2xl overflow-hidden shadow-sm group">
-                       <Image src={post.image_url} alt="post" fill className="object-cover group-hover:scale-105 transition-transform duration-500" />
+                       <Image unoptimized src={post.image_url} alt="post" fill className="object-cover group-hover:scale-105 transition-transform duration-500" />
                    </div>
                 )}
              </div>

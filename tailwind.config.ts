@@ -6,6 +6,7 @@ const config: Config = {
     './app/**/*.{js,jsx,ts,tsx,mdx}',
     './components/**/*.{js,jsx,ts,tsx,mdx}',
     './lib/**/*.{js,jsx,ts,tsx,mdx}',
+    './shims/**/*.{ts,tsx}',
     './store/**/*.{js,jsx,ts,tsx,mdx}',
     './apps/web/{app,components,lib}/**/*.{js,jsx,ts,tsx,mdx}',
   ],

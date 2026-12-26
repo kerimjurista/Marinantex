@@ -15,12 +15,14 @@ import {
   UserPlus,
   Gem,
   Trash2,
+  MessagesSquare,
 } from 'lucide-react';
 import type { Personalization } from '@/lib/personalization/settings';
 import { aracSihirbaziNavItems } from '@/lib/arac-sihirbazi/nav-item';
 const TRASH_HREF = '/dashboard/trash';
-/** Yalnız büro hesabında açılan sayfalar; misafirin kayıtları tarayıcı sekmesinde durur, menüsünde görünmezler. */
-export const OFFICE_ONLY: readonly string[] = [TRASH_HREF];
+const SOCIAL_HREF = '/social';
+/** Yalnız büro hesabında açılan sayfalar; misafirin ve bürosuz üyenin menüsünde görünmezler. */
+export const OFFICE_ONLY: readonly string[] = [TRASH_HREF, SOCIAL_HREF];
 export const NAV_GROUPS = [
   {
     label: 'Çalışma Alanı',
@@ -33,6 +35,7 @@ export const NAV_GROUPS = [
       { href: '/tools/sure-hesaplayici', label: 'Süre ve Tahsilat', icon: CalendarClock },
       { href: '/office?tab=notifications', label: 'Ofisim', icon: Building2 },
       { href: '/dashboard/news', label: 'Haberler', icon: Newspaper },
+      { href: SOCIAL_HREF, label: 'LexWoow', icon: MessagesSquare },
       { href: '/tools/hukuk-ai', label: 'Noblerai', icon: PenTool },
       ...aracSihirbaziNavItems,
       { href: '/tools/udf', label: 'UDF Editörü', icon: FileType },

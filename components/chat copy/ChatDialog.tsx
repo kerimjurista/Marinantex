@@ -52,17 +52,12 @@ export default function ChatDialog({ isOpen, onClose, recipientId, recipientName
             opacity: 1, 
             y: isMinimized ? 'calc(100% - 60px)' : 0, 
             scale: 1,
-            ...isExpanded ? { 
-                position: 'fixed', inset: 0, borderRadius: 0, zIndex: 50
-            } : { 
-                position: 'fixed', bottom: 0, right: 0, width: '100%', maxWidth: '24rem', height: '500px',
-                borderTopLeftRadius: '1.5rem', borderTopRightRadius: '1.5rem', zIndex: 40,
-                marginRight: '1rem', marginBottom: '0' 
-            }
           }}
           exit={{ opacity: 0, y: 100, scale: 0.95 }}
           transition={{ type: "spring", damping: 25, stiffness: 300 }}
-          className="bg-white shadow-2xl border-x border-t border-slate-200 overflow-hidden flex flex-col"
+          className={`fixed bottom-0 right-0 bg-white shadow-2xl border-x border-t border-slate-200 overflow-hidden flex flex-col ${
+            isExpanded ? 'inset-0 z-[70]' : 'z-[60] h-[500px] max-h-[calc(100dvh-1rem)] w-full rounded-t-3xl sm:right-4 sm:w-96'
+          }`}
         >
           {/* --- HEADER --- */}
           <div 
@@ -97,14 +92,13 @@ export default function ChatDialog({ isOpen, onClose, recipientId, recipientName
                        ) : (
                            <div className="w-9 h-9 rounded-full bg-orange-100 border border-orange-200 group-hover:bg-orange-200 transition-colors" />
                        )}
-                       <div className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-green-500 border-2 border-white rounded-full"></div>
                    </div>
                    <div>
                        <h3 className="text-sm font-bold text-slate-900 group-hover:text-orange-500 transition-colors underline-offset-2 group-hover:underline">
                             {recipientName}
                        </h3>
                        <span className="text-[11px] text-slate-500 block leading-none mt-0.5 no-underline">
-                           {isMinimized ? 'Açmak için tıkla' : 'Çevrimiçi'}
+                           {isMinimized ? 'Açmak için tıkla' : ''}
                        </span>
                    </div>
                 </Link>

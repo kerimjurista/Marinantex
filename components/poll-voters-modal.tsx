@@ -92,7 +92,7 @@ export default function PollVotersModal({ poll, isOpen, onClose, initialOptionId
                 >
                   <div className="w-10 h-10 rounded-full bg-gray-200 overflow-hidden border border-gray-100 shrink-0">
                     {user.avatar_url ? (
-                      <Image 
+                      <Image unoptimized 
                         src={user.avatar_url} 
                         alt={user.username || "User"} 
                         width={40} 

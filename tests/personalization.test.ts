@@ -73,6 +73,12 @@ describe('tercihler', () => {
     expect(hrefs.length).toBe(NAV_GROUPS.flatMap((group) => [...group.items]).length - 1);
     expect(personalNav(DEFAULT_PERSONALIZATION).map((group) => group.label)).toEqual(NAV_GROUPS.map((group) => group.label));
   });
+  it('LexWoow yalnız büro hesabının menüsünde ve gerçek bir sayfada açılır', () => {
+    const hrefs = (office: boolean) => personalNav(DEFAULT_PERSONALIZATION, office).flatMap((group) => group.items.map((item) => item.href as string));
+    expect(hrefs(true)).toContain('/social');
+    expect(hrefs(false)).not.toContain('/social');
+    expect(knownPage('/social')).toBe(true);
+  });
   it('açılış sayfaları gerçekten vardır', () => {
     for (const page of START_PAGES) expect(knownPage(page.href), page.href).toBe(true);
   });

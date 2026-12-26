@@ -76,12 +76,16 @@ export const NotificationItem = ({ notification, onRead }: NotificationItemProps
       {/* Sol Taraf: Avatar ve İkon Rozeti */}
       <div className="relative flex-shrink-0">
         <div className="w-12 h-12 relative rounded-full overflow-hidden border border-slate-200">
-           <Image 
-             src={actor?.avatar_url || '/default-avatar.png'} 
-             alt={actor?.username || 'User'} 
+           {actor?.avatar_url ? (
+           <Image unoptimized 
+             src={actor.avatar_url} 
+             alt={actor.username || 'User'} 
              fill 
              className="object-cover"
            />
+           ) : (
+             <span className="flex h-full w-full items-center justify-center bg-slate-100 font-bold text-slate-500">{actor?.username?.[0]?.toUpperCase() || '?'}</span>
+           )}
         </div>
         {/* İkon Rozeti (Sağ Alt) */}
         <div className={`absolute -bottom-1 -right-1 w-6 h-6 rounded-full border-2 border-white flex items-center justify-center ${getIconBgColor()}`}>

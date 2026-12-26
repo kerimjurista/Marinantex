@@ -3,16 +3,15 @@
 import { useState, useEffect, useMemo } from "react";
 import { 
   Users, TrendingUp, ArrowLeft, 
-  Gavel, Home, ShoppingCart, Calendar,
+  Gavel, Home, Calendar,
   Sparkles, User, Search, MessageCircle, Send,
-  Scale, Film, Plus 
+  Scale, Plus 
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { createClient } from "@/utils/supabase/client";
 import PostList from "@/components/PostList"; 
 import { Toaster } from "react-hot-toast";
-import Link from "next/link";
 import { UserProfile } from "@/app/types";
 import CreatePost from "@/components/CreatePost";
 import InboxDialog from "@/components/chat copy/InboxDialog";
@@ -22,7 +21,6 @@ import { Logo } from "@/components/brand/Logo";
 import { NotificationDrawer } from "@/components/notifications/NotificationDrawer";
 import { NotificationBell } from "@/components/notifications/NotificationBell"; 
 import { useNotifications } from "@/hooks/useNotifications";
-
 
 // DÜZELTME: Artık DebateList bileşenini çağırıyoruz
 import CreateDebateModal from "@/components/social/debate/CreateDebateModal";
@@ -112,7 +110,7 @@ export default function LexwoowPage() {
       {/* HEADER (Mobil) */}
       <div className="sticky top-0 z-30 bg-white/80 backdrop-blur-xl border-b border-slate-200/60 p-4 shadow-sm lg:hidden">
         <div className="flex items-center gap-3">
-          <button onClick={() => router.push('/')} className="p-2 hover:bg-slate-100 rounded-full text-slate-500 transition-all active:scale-90">
+          <button onClick={() => router.push('/dashboard')} className="p-2 hover:bg-slate-100 rounded-full text-slate-500 transition-all active:scale-90">
             <ArrowLeft size={22} />
           </button>
           <div className="relative flex-1">
@@ -134,6 +132,21 @@ export default function LexwoowPage() {
             />
           )}
         </div>
+        <nav aria-label="LexWoow bölümleri" className="mt-3 flex gap-2 overflow-x-auto">
+          {([['debate', 'Münazara'], ['woow', 'WOOW'], ['events', 'Etkinlikler'], ['profile', 'Hesabım']] as const).map(([tab, label]) => (
+            <button
+              key={tab}
+              aria-current={activeTab === tab ? 'page' : undefined}
+              onClick={() => { setActiveTab(tab); setSearchTerm(""); setRefreshKey(prev => prev + 1); }}
+              className={cn(
+                "shrink-0 rounded-full px-3.5 py-2 text-sm font-bold transition-colors",
+                activeTab === tab ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700'
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
       </div>
 
       <main className="max-w-[1400px] mx-auto px-4 grid grid-cols-1 lg:grid-cols-[240px_1fr_280px] gap-6 mt-4">
@@ -190,11 +203,6 @@ export default function LexwoowPage() {
                      </button>
                    )}
 
-                   <button className="flex items-center gap-3 px-3 py-2.5 text-base font-medium text-purple-600 hover:bg-purple-50 rounded-full transition-all w-full text-left group">
-                      <div className="w-8 flex justify-center"><Sparkles size={20} className="group-hover:rotate-12 transition-transform" /></div>
-                      <span className="bg-clip-text text-transparent bg-gradient-to-r from-purple-600 to-pink-500 font-bold">Geft-AI</span>
-                   </button>
-
                    <button 
                      onClick={() => { setActiveTab('profile'); setSearchTerm(""); }} 
                      className={cn(
@@ -214,11 +222,6 @@ export default function LexwoowPage() {
                       <span>Mesajlar</span>
                    </button>
 
-                   <Link href={'/market' as import('next').Route} className="flex items-center gap-3 px-3 py-2.5 text-base font-medium text-slate-600 hover:bg-slate-100 rounded-full transition-all w-full">
-                      <div className="w-8 flex justify-center"><ShoppingCart size={20} /></div>
-                      <span>Market</span>
-                   </Link>
-
                    <button 
                      onClick={() => { setActiveTab('events'); setSearchTerm(""); setRefreshKey(prev => prev + 1); }}
                      className={cn(
@@ -231,18 +234,8 @@ export default function LexwoowPage() {
                       <div className="w-8 flex justify-center"><Calendar size={20} /></div>
                       <span>Etkinlikler</span>
                    </button>
-                   
-                   <button 
-                     onClick={() => router.push('/reels' as import('next').Route)}
-                     className="flex items-center gap-3 px-3 py-2.5 text-base font-medium text-slate-600 hover:bg-rose-50 hover:text-rose-600 rounded-full transition-all w-full text-left group"
-                   >
-                      <div className="w-8 flex justify-center">
-                         <Film size={20} className="group-hover:scale-110 transition-transform" />
-                      </div>
-                      <span className="font-bold">Reels Akışı</span>
-                   </button>
-                   
-                   <button onClick={() => router.push('/')} className="flex items-center gap-3 px-3 py-2.5 text-base font-medium text-slate-600 hover:text-red-600 hover:bg-red-50 rounded-full transition-all w-full text-left mt-1">
+
+                   <button onClick={() => router.push('/dashboard')} className="flex items-center gap-3 px-3 py-2.5 text-base font-medium text-slate-600 hover:text-red-600 hover:bg-red-50 rounded-full transition-all w-full text-left mt-1">
                       <div className="w-8 flex justify-center"><ArrowLeft size={20} /></div>
                       <span>Ana Menü</span>
                    </button>

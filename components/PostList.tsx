@@ -152,7 +152,7 @@ const PostItem = memo(({
               onClick={goToProfile}
             >
               {post.author_avatar ? (
-                <Image 
+                <Image unoptimized 
                   src={post.author_avatar} 
                   alt="" 
                   width={40} 
@@ -240,7 +240,7 @@ const PostItem = memo(({
             className="relative w-full h-64 mb-3 rounded-xl overflow-hidden border border-slate-100 cursor-pointer shadow-sm"
             onClick={goToFullView}
           >
-            <Image 
+            <Image unoptimized 
               src={post.image_url} 
               alt="Post Görseli" 
               fill 
