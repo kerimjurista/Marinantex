@@ -2,6 +2,8 @@
 import { useEffect, useState } from 'react';
 import { FileText, Landmark, PenLine, Plus, Sparkles, Upload } from 'lucide-react';
 import { CaseDocumentList, type DocumentDetails } from '@/components/dashboard/case-document-list';
+import { PetitionDetailFields } from '@/components/dashboard/petition-detail-fields';
+import { petitionDetailsFromForm, readPetitionDetails } from '@/lib/dashboard/petition-details';
 import { CaseAgenda, CaseHeader, isActive } from '@/components/dashboard/case-file-parts';
 import { CaseSummary } from '@/components/dashboard/case-summary';
 import { describeDocuments } from '@/lib/dashboard/case-document-list';
@@ -290,6 +292,7 @@ export function CaseFile({ file: f }: { file: FileItem }) {
                 .split(',')
                 .map((t) => t.trim())
                 .filter(Boolean);
+              r.petitionDetails = petitionDetailsFromForm(fields);
               r.details = { ...d, email: value('email'), phone: value('phone') };
               setSaved(save() ? 'Değişiklikler kaydedildi.' : 'Değişiklikler saklanamadı. Sekme depolamasını kontrol edin.');
             }}
@@ -309,6 +312,7 @@ export function CaseFile({ file: f }: { file: FileItem }) {
                 {name === 'title' && problems.message('title')}
               </label>
             ))}
+            <PetitionDetailFields values={readPetitionDetails(f.petitionDetails)} open />
             <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-2">
               <button type="submit" className={solidButton}>Değişiklikleri kaydet</button>
               <button type="button" className={`${quietButton} !text-[var(--error)]`} onClick={() => show('delete')}>Dosyayı sil</button>

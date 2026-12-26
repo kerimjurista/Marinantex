@@ -105,6 +105,7 @@ import { hasToc, insertToc } from '@/apps/web/lib/editor/styles/toc';
 import { addTotalRow, changeSelectedCase, clearFormatting, insertPlainText, sortTable, wordParts, type TableResult } from '@/apps/web/lib/editor/word-tools';
 import { checkDocument } from '@/apps/web/lib/editor/review/checkDocument';
 import { useGuest } from '@/components/guest/context';
+import { usePersonalization } from '@/components/personalization/provider';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { SaveUdfToCase } from '@/components/tools/save-udf-to-case';
@@ -986,7 +987,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     if (from) {
       setBusy(true);
       try {
-        const local = guest?.files().find((item) => item.id === from);
+        const local = localFiles?.find((item) => item.id === from);
         const fields = local ? caseFields(local) : canSaveToCase ? await fetchCaseFields(from) : null;
         if (fields) {
           content = fillTemplate(content, fields).content;
@@ -1646,8 +1647,9 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
   }
 
   const guest = useGuest();
+  const { settings: personal } = usePersonalization();
   // Büro hesabı yoksa bilgiler bu tarayıcıdaki dosyalardan gelir.
-  const localFiles = canSaveToCase ? undefined : guest?.files();
+  const localFiles = canSaveToCase ? undefined : guest?.files().map((item) => ({ ...item, lawyerAddress: personal.card.address }));
   const canFill = canSaveToCase || Boolean(localFiles?.length);
   const signed = Boolean(document?.signedOriginal);
   const statusText = busy ? (scanStop && status) || 'Hazırlanıyor...' : status;
@@ -2328,7 +2330,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
             if (!editorRef.current) return;
             const { filled, missing, left } = fillFromCase(editorRef.current, fields);
             announce(filled ? `${filled} yer dosyadan dolduruldu${left ? `, ${left} eksik bilgi kaldı` : ''}` : 'Dosyadan doldurulacak yer bulunamadı');
-            if (missing.length) setNotices([`“${fields['dosya adı']}” dosyasında kayıtlı olmadığı için boş kalanlar: ${missing.join(', ')}. Bunları “Eksik bilgiler” kartından yazabilirsiniz.`]);
+            if (missing.length) setNotices([`“${fields['dosya adı']}” dosyasında kayıtlı olmadığı için boş kalanlar: ${missing.join(', ')}. Bunları “Eksik bilgiler” kartından yazabilir ya da dosyanın “Dosya bilgileri” bölümüne ekleyip yeniden doldurabilirsiniz.`]);
           }}
         />
       )}

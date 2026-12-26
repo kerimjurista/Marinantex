@@ -7,10 +7,35 @@ export type CaseFields = {
   'dosya no': string;
   'avukat': string;
   'tarih': string;
+  'avukat adresi': string;
+  'mahkeme': string;
+  'ceza mahkemesi': string;
+  'icra dairesi': string;
+  'icra dosya no': string;
+  'esas no': string;
+  'yer': string;
+  'müvekkil adresi': string;
+  'karşı taraf': string;
+  'karşı taraf adresi': string;
 };
 
-/** Dilekçede yerin önünde zaten "Av." yazıyorsa addaki unvan ikinci kez yazılmaz. */
-export const withoutRepeatedTitle = (before: string, value: string) => (/(^|[^\p{L}])av\.\s*$/iu.test(before) ? value.replace(/^av\.\s*/iu, '') : value);
+// Yerin ardından gelen kurum adı, değerin sonunda da varsa bir kez yazılır.
+const REPEATED: [after: RegExp, end: RegExp][] = [
+  [/^\s+ceza mahkemesi/, /\s+ceza mahkemesi$/],
+  [/^\s+mahkemesi/, /\s+mahkemesi$/],
+  [/^\s+icra dairesi/, /\s+icra (dairesi|müdürlüğü)$/],
+];
+const HEADING = /^\s+[\p{Lu}\s]*(MAHKEMESİ|DAİRESİ|HÂKİMLİĞİ|BAŞSAVCILIĞI|HEYETİ)/u;
+
+/** Değeri dilekçedeki yerine uydurur: "Av." ve "Mahkemesi" iki kez yazılmaz, büyük harfli başlıkta büyük harf kullanılır. */
+export function fitValue(before: string, value: string, after: string): string {
+  let fitted = /(^|[^\p{L}])av\.\s*$/iu.test(before) ? value.replace(/^av\.\s*/iu, '') : value;
+  for (const [next, end] of REPEATED) {
+    const repeated = next.test(after.toLocaleLowerCase('tr')) && end.exec(fitted.toLocaleLowerCase('tr'));
+    if (repeated) fitted = fitted.slice(0, repeated.index);
+  }
+  return HEADING.test(after) ? fitted.toLocaleUpperCase('tr') : fitted;
+}
 
 /** "{{Müvekkil}}" gibi alanları doldurur. Değeri olmayan alan olduğu gibi kalır. */
 export function fillTemplate(content: JSONContent, fields: Partial<CaseFields>): { content: JSONContent; filled: number } {
@@ -21,7 +46,7 @@ export function fillTemplate(content: JSONContent, fields: Partial<CaseFields>):
       const value = values.get(name.toLocaleLowerCase('tr'))?.trim();
       if (!value) return field;
       filled += 1;
-      return withoutRepeatedTitle(text.slice(0, at), value);
+      return fitValue(text.slice(0, at), value, text.slice(at + field.length));
     });
   const visit = (node: JSONContent): JSONContent => ({
     ...node,

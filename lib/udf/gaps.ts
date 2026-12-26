@@ -1,6 +1,6 @@
 import type { Editor, JSONContent } from '@tiptap/react';
 import { isDeletedNode } from '@/apps/web/lib/editor/suggestions';
-import { withoutRepeatedTitle, type CaseFields } from './templates';
+import { fitValue, type CaseFields } from './templates';
 
 /** Dilekçede doldurulmayı bekleyen "{{...}}" yerleri. */
 export type Gap = { key: string; label: string };
@@ -25,7 +25,7 @@ export function hasGaps(content: JSONContent): boolean {
   return (typeof content.text === 'string' && content.text.search(PATTERN) >= 0) || (content.content ?? []).some(hasGaps);
 }
 
-type Place = Gap & { from: number; to: number; before: string };
+type Place = Gap & { from: number; to: number; before: string; after: string };
 
 /** Belgedeki yerler, belgedeki sırayla. */
 function places(editor: Editor): Place[] {
@@ -41,7 +41,7 @@ function places(editor: Editor): Place[] {
     });
     for (const match of text.matchAll(PATTERN)) {
       const from = position + 1 + match.index;
-      found.push({ ...name(match[1]), from, to: from + match[0].length, before: text.slice(0, match.index) });
+      found.push({ ...name(match[1]), from, to: from + match[0].length, before: text.slice(0, match.index), after: text.slice(match.index + match[0].length) });
     }
     return false;
   });
@@ -57,7 +57,7 @@ export function fillGaps(editor: Editor, values: Record<string, string>): number
   const targets = places(editor).filter(({ key }) => values[key]?.trim());
   if (!targets.length) return 0;
   const { tr } = editor.state;
-  for (const { key, from, to, before } of targets.reverse()) tr.insertText(withoutRepeatedTitle(before, values[key].trim()), from, to);
+  for (const { key, from, to, before, after } of targets.reverse()) tr.insertText(fitValue(before, values[key].trim(), after), from, to);
   editor.view.dispatch(tr);
   return targets.length;
 }

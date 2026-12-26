@@ -146,6 +146,8 @@ describe('GET /api/dashboard/cases/detail', () => {
         .fn()
         .mockReturnValueOnce(caseLookup)
         .mockReturnValueOnce(buildCaseQueryChain({ data: { full_name: 'Örnek Avukat' } }))
+        .mockReturnValueOnce(buildCaseQueryChain({ data: { details: { court: 'Ankara 3. Asliye Hukuk Mahkemesi' } }, error: null }))
+        .mockReturnValueOnce(buildCaseQueryChain({ data: { settings: { card: { style: 'lacivert', phone: '', email: '', kep: '', web: '', bar: '', registry: '', address: 'Kızılay' } } } }))
         .mockReturnValueOnce({ select: () => ({ eq: () => ({ order: () => ({ limit: () => ({ data: [] }) }) }) }) })
         .mockReturnValueOnce(caseClientsLookup)
         .mockReturnValueOnce(aiSummaryLookup)
@@ -163,7 +165,7 @@ describe('GET /api/dashboard/cases/detail', () => {
 
     expect(response.status).toBe(200);
     expect(payload.case?.id).toBe('11111111-1111-4111-8111-111111111111');
-    expect(payload.case).toMatchObject({ lawyer: 'Örnek Avukat', canEdit: true, notes: [] });
+    expect(payload.case).toMatchObject({ lawyer: 'Örnek Avukat', canEdit: true, notes: [], lawyerAddress: 'Kızılay', petitionDetails: { court: 'Ankara 3. Asliye Hukuk Mahkemesi', caseNumber: '' } });
     expect(payload.case?.linkedClients?.length).toBe(1);
     expect(payload.aiSummary?.id).toBe('sum-1');
   });
@@ -224,4 +226,28 @@ it.each([
           : { status: previousStatus, tags: [] },
     ),
   );
+});
+
+it('dava bilgilerini yalnız dosya kaydedildiyse yazar, yazılamazsa söyler', async () => {
+  mocked.requireInternalOfficeUser.mockResolvedValue({ ok: true, userId: 'owner', role: 'lawyer' });
+  const send = async (written: unknown, saved: { error: unknown }) => {
+    const upsert = vi.fn(async () => saved);
+    const from = vi
+      .fn()
+      .mockReturnValueOnce(buildCaseQueryChain({ data: { tags: [] } }))
+      .mockReturnValueOnce({ update: () => buildCaseQueryChain({ data: written }) })
+      .mockReturnValueOnce({ upsert })
+      .mockReturnValueOnce({ insert: vi.fn() });
+    mocked.createAdminClient.mockReturnValue({ from });
+    const body = { action: 'edit', caseId: '11111111-1111-4111-8111-111111111111', updatedAt: '2026-03-26T11:00:00.000Z', title: 'Dosya', fileNo: '', tags: [], petitionDetails: { opponent: ' Deneme A.Ş. ' } };
+    const response = await PATCH(new Request('https://example.invalid/', { method: 'PATCH', body: JSON.stringify(body) }));
+    return { status: response.status, body: await response.json(), upsert };
+  };
+  const saved = await send({ id: 'one' }, { error: null });
+  expect(saved.body).toEqual({ ok: true, petitionDetailsFailed: false });
+  expect(saved.upsert).toHaveBeenCalledWith(expect.objectContaining({ updated_by: 'owner', details: { court: '', caseNumber: '', clientAddress: '', opponent: 'Deneme A.Ş.', opponentAddress: '' } }), { onConflict: 'case_id' });
+  expect((await send({ id: 'one' }, { error: { code: 'x' } })).body.petitionDetailsFailed).toBe(true);
+  const stale = await send(null, { error: null });
+  expect(stale.status).toBe(409);
+  expect(stale.upsert).not.toHaveBeenCalled();
 });

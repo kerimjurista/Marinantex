@@ -36,8 +36,8 @@ export function FillDialog({ initialCaseId, local, close, onFill }: {
       <form onSubmit={submit} className="space-y-4">
         {field}
         <p className="text-xs text-[var(--secondary)]">
-          Belgedeki {'{{müvekkil}}'}, {'{{avukat}}'}, {'{{dosya adı}}'}, {'{{dosya no}}'} ve {'{{tarih}}'} alanları doldurulur. Dosyada mahkeme ve
-          esas numarası ayrı tutulmadığı için bunları elle yazın.
+          Müvekkil, avukat, dosya adı ve numarası, bugünün tarihi ile dosyanın “Dosya bilgileri” bölümünde yazılı mahkeme, esas no, adresler ve
+          karşı taraf belgeye yazılır. Avukat adresi profildeki kartvizitten gelir.
         </p>
         <DialogError>{error}</DialogError>
         <div className="flex justify-end gap-2">

@@ -1,4 +1,6 @@
 ﻿'use client';
+import { PetitionDetailFields } from '@/components/dashboard/petition-detail-fields';
+import { EMPTY_PETITION_DETAILS, hasPetitionDetails } from '@/lib/dashboard/petition-details';
 import { displayPortalText } from '@/lib/portal/display-text';
 import { WorkspaceDialog } from '@/components/ui/workspace-dialog';
 import { useFieldErrors } from '@/components/ui/field-errors';
@@ -224,6 +226,7 @@ function CasesPageContent() {
   const [clientDetailPhone, setClientDetailPhone] = useState('');
   const [clientDetailFileNo, setClientDetailFileNo] = useState('');
   const [clientDetailPartyType, setClientDetailPartyType] = useState<'' | 'plaintiff' | 'defendant' | 'consultant'>('');
+  const [petitionDetails, setPetitionDetails] = useState(EMPTY_PETITION_DETAILS);
   const [newCaseLawyerId, setNewCaseLawyerId] = useState('');
   const [newCaseTag, setNewCaseTag] = useState('');
   const [newCaseIncludeAutoCode, setNewCaseIncludeAutoCode] = useState(true);
@@ -743,6 +746,7 @@ function CasesPageContent() {
           autoCode: newCaseIncludeAutoCode,
           caseCode: !newCaseIncludeAutoCode ? undefined : null,
           tags: newCaseTag.trim() ? [newCaseTag.trim()] : [],
+          petitionDetails,
           clientDetails: {
             fullName: clientDetailFullName.trim() || undefined,
             contactName: clientDetailContactName.trim() || undefined,
@@ -759,6 +763,7 @@ function CasesPageContent() {
         case?: { id: string; title: string; caseCode?: string | null };
         clientCandidateCreated?: boolean;
         linkedExistingClient?: boolean;
+        petitionDetailsFailed?: boolean;
         inviteUrl?: string | null;
       };
 
@@ -800,8 +805,9 @@ function CasesPageContent() {
           : payload.clientCandidateCreated
             ? 'Yeni dosya oluşturuldu. Müvekkil detayıyla bir müvekkil adayı kaydedildi.'
             : 'Yeni dosya başarıyla oluşturuldu.';
+      const message = payload.petitionDetailsFailed ? `${successMessage} Dava bilgileri kaydedilemedi, dosyanın “Dosya bilgileri” bölümünden yeniden yazın.` : successMessage;
 
-      setActionMessage(successMessage);
+      setActionMessage(message);
       setInviteUrl(payload.inviteUrl ?? null);
       if (payload.case?.id) {
         setActionLink({ href: `/dashboard/cases/${payload.case.id}${payload.case.caseCode?'?kod='+encodeURIComponent(payload.case.caseCode):''}`, label: 'Yeni dosyaya git' });
@@ -823,6 +829,7 @@ function CasesPageContent() {
       setClientDetailPhone('');
       setClientDetailFileNo('');
       setClientDetailPartyType('');
+      setPetitionDetails(EMPTY_PETITION_DETAILS);
       setNewCaseLawyerId('');
       setNewCaseTag('');
       setNewCaseIncludeAutoCode(true);
@@ -834,7 +841,7 @@ function CasesPageContent() {
       setPage(1);
       const refreshResult = await refetch();
       if (refreshResult.error) {
-        setActionMessage(`${successMessage} Liste yenilenemedi, sayfayı yenileyin.`);
+        setActionMessage(`${message} Liste yenilenemedi, sayfayı yenileyin.`);
       }
     } catch {
       setActionMessage('Dosya oluşturulurken hata oluştu.');
@@ -1069,6 +1076,7 @@ function CasesPageContent() {
                   setClientDetailPhone('');
                   setClientDetailFileNo('');
                   setClientDetailPartyType('');
+                  setPetitionDetails(EMPTY_PETITION_DETAILS);
                   if (!newCaseLawyerId) {
                     const currentLawyer = caseFormMeta?.lawyers.find((lawyer) =>
                       teamMembers.some((member) => member.id === lawyer.id && member.isCurrentUser)
@@ -1763,6 +1771,8 @@ function CasesPageContent() {
                       </div>
                     </div>
                   </div>
+
+                  <PetitionDetailFields values={petitionDetails} onChange={setPetitionDetails} />
                 </div>
               ) : null}
 
@@ -1796,6 +1806,9 @@ function CasesPageContent() {
                             ? 'Girildi (iç not + müvekkil adayı)'
                             : 'Girildi (iç not)'
                           : 'Yok'}
+                      </li>
+                      <li>
+                        <span className="text-slate-500">Dava bilgileri:</span> {hasPetitionDetails(petitionDetails) ? 'Girildi' : 'Yok'}
                       </li>
                     </ul>
                   </div>
@@ -1888,6 +1901,7 @@ function CasesPageContent() {
                     setClientDetailPhone('');
                     setClientDetailFileNo('');
                     setClientDetailPartyType('');
+                    setPetitionDetails(EMPTY_PETITION_DETAILS);
                     setNewCaseLawyerId('');
                     setNewCaseTag('');
                     setNewCaseIncludeAutoCode(true);

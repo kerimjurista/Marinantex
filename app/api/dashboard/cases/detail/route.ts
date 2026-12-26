@@ -2,6 +2,9 @@
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
 import { createAdminClient } from '@/utils/supabase/admin';
 import { canAccessCase } from '@/lib/dashboard/access';
+import { petitionDetailsSchema } from '@/lib/dashboard/petition-details';
+import { loadPetitionDetails, savePetitionDetails } from '@/lib/dashboard/petition-details.server';
+import { readPersonalization } from '@/lib/personalization/settings';
 
 const detailQuerySchema = z.object({
   caseId: z.string().uuid(),
@@ -46,8 +49,10 @@ export async function GET(request: Request) {
     return Response.json({ error: 'Dosya bulunamadı.' }, { status: 404 });
   }
 
-  const [lawyer, notes] = await Promise.all([
+  const [lawyer, petitionDetails, lawyerSettings, notes] = await Promise.all([
     admin.from('profiles').select('full_name').eq('id', caseResult.data.lawyer_id).maybeSingle(),
+    loadPetitionDetails(admin, caseId),
+    admin.from('user_personalization').select('settings').eq('owner', caseResult.data.lawyer_id).maybeSingle(),
     admin
       .from('case_updates')
       .select('id,message,created_at')
@@ -126,6 +131,9 @@ export async function GET(request: Request) {
       id: caseResult.data.id,
       title: caseResult.data.title,
       lawyer: lawyer.data?.full_name,
+      // Avukatın profilindeki kartvizitte yazan adres.
+      lawyerAddress: readPersonalization(lawyerSettings.data?.settings).card.address,
+      petitionDetails,
       canEdit: caseResult.data.lawyer_id === access.userId,
       clientName: caseResult.data.client_display_name,
       notes: notes.data ?? null,
@@ -169,6 +177,7 @@ const change = z.object({ caseId: z.string().uuid(), updatedAt: z.string().datet
             .refine((t) => t !== '__lex_trash__'),
         )
         .max(8),
+      petitionDetails: petitionDetailsSchema.optional(),
     }),
     z.object({ action: z.literal('trash') }),
     z.object({ action: z.literal('restore') }),
@@ -220,6 +229,9 @@ export async function PATCH(request: Request) {
     .select('id')
     .maybeSingle();
   if (!result.data) return Response.json({}, { status: result.error ? 500 : 409 });
+  const petitionDetailsFailed = Boolean(
+    input.action === 'edit' && input.petitionDetails && !(await savePetitionDetails(admin, input.caseId, access.userId, input.petitionDetails)),
+  );
   await admin
     .from('case_timeline_events')
     .insert({
@@ -233,5 +245,5 @@ export async function PATCH(request: Request) {
         restore: 'Dosya geri yüklendi',
       }[input.action],
     });
-  return Response.json({ ok: true });
+  return Response.json({ ok: true, petitionDetailsFailed });
 }
