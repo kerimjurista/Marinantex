@@ -4,7 +4,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import { EditorContent, type Editor } from "@tiptap/react";
 import { Minus, Plus } from "lucide-react";
 import { renderUyapCompatibleHtml } from "../../lib/editor/clipboard";
-import { selectionStats, textStats } from "../../lib/editor/word-tools";
+import { selectionStats, documentStats } from "../../lib/editor/word-tools";
 import type { BlockNode, ParagraphNode } from "../../lib/editor/udf/types";
 import { PAGE_GAP_PX, applyFills, createPageBoxes, measureLayout, type PageLayout } from "../../lib/editor/pagination";
 import { formatPageNumber, hasContent, pageMarginsPt, ptToPx, resolvePagePart, type DocPage, type UdfPagePart, type UdfSource } from "../../lib/editor/udf";
@@ -100,7 +100,7 @@ function WordCount({ editor, pages }: { editor: Editor; pages: number | null }) 
   }, [open]);
   const { doc } = editor.state;
   const selected = selectionStats(editor.state);
-  const total = useMemo(() => textStats(doc), [doc]);
+  const total = useMemo(() => documentStats(doc), [doc]);
   const all = open ? total : null;
   const rows = all
     ? ([

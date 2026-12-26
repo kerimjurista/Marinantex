@@ -285,6 +285,25 @@ export function textStats(doc: ProseMirrorNode, from = 0, to = doc.content.size)
   };
 }
 
+const blockStats = new WeakMap<ProseMirrorNode, TextStats>();
+
+/** Bütün belgenin sayımı. Yazarken yalnız değişen paragraf yeniden sayılır; değişmeyen düğümler aynı nesne olarak kalır. */
+export function documentStats(doc: ProseMirrorNode): TextStats {
+  const total: TextStats = { words: 0, characters: 0, charactersWithoutSpaces: 0, paragraphs: 0 };
+  doc.forEach((node, offset) => {
+    let stats = blockStats.get(node);
+    if (!stats) {
+      stats = textStats(doc, offset, offset + node.nodeSize);
+      blockStats.set(node, stats);
+    }
+    total.words += stats.words;
+    total.characters += stats.characters;
+    total.charactersWithoutSpaces += stats.charactersWithoutSpaces;
+    total.paragraphs += stats.paragraphs;
+  });
+  return total;
+}
+
 /** Seçili metnin sayımı; tabloda seçilen bütün hücreler sayılır. */
 export function selectionStats({ doc, selection }: EditorState): TextStats | null {
   if (selection.empty) return null;

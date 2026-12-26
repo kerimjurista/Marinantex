@@ -20,7 +20,7 @@ import TextStyle from "@tiptap/extension-text-style";
 import Typography from "@tiptap/extension-typography";
 import Underline from "@tiptap/extension-underline";
 import { Extension, Node, mergeAttributes } from "@tiptap/core";
-import { Slice } from "@tiptap/pm/model";
+import { Slice, type Node as ProseMirrorNode } from "@tiptap/pm/model";
 import {
   BubbleMenu,
   EditorContent,
@@ -341,7 +341,8 @@ export interface EditorUnifiedProps {
   onParentSave?: () => void;
   enableLegacyEvents?: boolean;
   onReady?: (editor: Editor) => void;
-  onChange?: (data: { json: JSONContent; html: string; text: string }) => void;
+  /** Her harfte çağrılır; belge büyükse pahalı olan JSON'a çevirme işi alıcıya bırakılır. */
+  onChange?: (doc: ProseMirrorNode) => void;
   /** Üst bilgi, yön ve kenar boşluğu gibi belge gövdesinde olmayan ayarlar. */
   onPageMetaChange?: (pageMeta: DocumentPageMeta | null) => void;
   /** Yalnız yazı araçlarını gösterir; paylaşım, sürüm ve iş akışı panelleri ile "/" ve "@" menüleri kapanır. */
@@ -2529,15 +2530,23 @@ export default function EditorUnified({
     };
 
     const refreshComputedState = () => {
-      const count =
-        (editor.storage.characterCount as { words?: () => number })?.words?.() ??
-        editor.getText().trim().split(/\s+/).filter(Boolean).length;
-      setWordCount(count);
+      // Sade görünümün sözcük sayısı durum çubuğunda ayrıca hesaplanır.
+      if (!simple) {
+        const count =
+          (editor.storage.characterCount as { words?: () => number })?.words?.() ??
+          editor.getText().trim().split(/\s+/).filter(Boolean).length;
+        setWordCount(count);
+      }
       syncImageResizeHandle();
       const nextMention = simple ? null : mentionUi(editor, mentionSource);
       updateMention(nextMention);
       updateSlashMenu(simple || nextMention ? null : slashMenuUi(editor, SLASH_COMMANDS));
-      setOutlineItems(collectOutlineItems(editor));
+      const outline = collectOutlineItems(editor);
+      setOutlineItems((prev) =>
+        prev.length === outline.length && outline.every(({ id, text, level }, index) => prev[index]?.id === id && prev[index]?.text === text && prev[index]?.level === level)
+          ? prev
+          : outline,
+      );
       const liveFindQuery = findQueryRef.current;
       if (liveFindQuery.trim()) {
         const nextMatches = findInDocument(editor.state.doc, liveFindQuery, {
@@ -2552,7 +2561,7 @@ export default function EditorUnified({
           return Math.min(prev, nextMatches.length - 1);
         });
       } else {
-        setFindMatches([]);
+        setFindMatches((prev) => (prev.length ? [] : prev));
         setActiveFindMatch(-1);
       }
     };
@@ -2599,11 +2608,7 @@ export default function EditorUnified({
           }
         }, 1200);
       }
-      onChange?.({
-        json: editor.getJSON() as JSONContent,
-        html: editor.getHTML(),
-        text: editor.getText(),
-      });
+      onChange?.(editor.state.doc);
     };
 
     const handleSelectionUpdate = () => {
@@ -2619,11 +2624,7 @@ export default function EditorUnified({
     };
 
     refreshComputedState();
-    if (!parentManaged) onChange?.({
-      json: editor.getJSON() as JSONContent,
-      html: editor.getHTML(),
-      text: editor.getText(),
-    });
+    if (!parentManaged) onChange?.(editor.state.doc);
     editor.on("update", handleUpdate);
     editor.on("selectionUpdate", handleSelectionUpdate);
     return () => {
