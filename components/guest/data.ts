@@ -1,3 +1,4 @@
+import type { PetitionDetails } from '@/lib/dashboard/petition-details';
 import type { SavedSummary } from '@/lib/dashboard/case-summary';
 import type { DocumentFacts } from '@/lib/dashboard/document-facts';
 import { todayKey, istanbulDate } from '@/lib/date';
@@ -11,6 +12,7 @@ type FileRow = DashboardCaseItem & {
  documents?:Array<{id:string;document:string;note:string;documentDate?:string|null;kind?:string|null;found?:DocumentFacts;size?:number;addedAt?:string}>;
  summary?:SavedSummary;
  lawyer?:string;tags?:string[];details?:{partyType?:'plaintiff'|'defendant'|'consultant';email?:string;phone?:string;contactName?:string;fullName?:string};
+ petitionDetails?: PetitionDetails;
  caseCode?: string; clientIds: string[]; document: string; note: string };
 type Person = { id: string; fullName: string; fileNo: string; updatedAt: string };
 type Entry = {
@@ -333,7 +335,7 @@ export function guestSource(data: Sample, save: () => void | boolean) {
       data.sequence=1+Math.max(100,data.sequence||0,...files().map(row=>Number(row.caseCode.slice(2))||0));
       const code='D-'+data.sequence;
       const f: FileRow = {
-        id:code,caseCode:code,lawyer:body.lawyerId===staff.id?staff.fullName:undefined,tags:body.tags,details:body.clientDetails,
+        id:code,caseCode:code,lawyer:body.lawyerId===staff.id?staff.fullName:undefined,tags:body.tags,details:body.clientDetails,petitionDetails:body.petitionDetails,
         title: body.title,
         clientIds: body.clientIds || [],
         clientName: body.clientDetails?.fullName || '',

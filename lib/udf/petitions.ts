@@ -86,6 +86,8 @@ export function buildPetition({ to, rows, intro, facts, law, evidence, asks, clo
 
 const LAWYER: Row = ['VEKİLİ', 'Av. {{avukat}}, {{avukat adresi}}'];
 const CASE_NO: Row = ['ESAS NO', '{{esas no}}'];
+// Temyiz edilen karar istinaf dairesinindir; dosyadaki ilk derece esas numarası buraya yazılmaz.
+const APPEAL_NO: Row = ['ESAS NO', '{{istinaf esas no}}'];
 const claimant = (label = 'DAVACI'): Row[] => [[label, '{{müvekkil}} (T.C. Kimlik No: {{müvekkil kimlik no}}), {{müvekkil adresi}}'], LAWYER];
 const opponent = (label = 'DAVALI'): Row => [label, '{{karşı taraf}}, {{karşı taraf adresi}}'];
 const POWER = 'Vekâletname';
@@ -214,7 +216,7 @@ export const PETITIONS: Petition[] = [
   }),
   petition('Genel', 'temyiz', 'Temyiz dilekçesi (hukuk)', 'Süre, bölge adliye mahkemesi kararının tebliğinden itibaren iki haftadır (HMK m. 361). Kararın temyiz edilebilir olduğunu kontrol edin.', {
     to: 'YARGITAY İLGİLİ HUKUK DAİRESİNE\nSunulmak üzere {{bölge adliye mahkemesi ve daire}} HUKUK DAİRESİNE',
-    rows: [CASE_NO, ['KARAR NO', '{{karar no}}'], ...claimant('TEMYİZ EDEN'), opponent('KARŞI TARAF'), ['KARAR TARİHİ', '{{karar tarihi}}'], ['TEBLİĞ TARİHİ', '{{tebliğ tarihi}}'], ['KONU', 'Yukarıda yazılı kararın temyizen bozulması talebidir.']],
+    rows: [APPEAL_NO, ['KARAR NO', '{{karar no}}'], ...claimant('TEMYİZ EDEN'), opponent('KARŞI TARAF'), ['KARAR TARİHİ', '{{karar tarihi}}'], ['TEBLİĞ TARİHİ', '{{tebliğ tarihi}}'], ['KONU', 'Yukarıda yazılı kararın temyizen bozulması talebidir.']],
     facts: ['Kararın özeti: {{karar özeti}}', 'Hukukun yanlış uygulanmasına ilişkin sebeplerimiz: {{temyiz sebepleri}}', 'Usul hükümlerine aykırılık: {{usul sebepleri}}'],
     law: '6100 sayılı HMK m. 361 ve devamı, {{ilgili mevzuat}}',
     asks: ['Temyiz başvurumuzun kabulüne ve kararın bozulmasına,', COSTS],
@@ -529,7 +531,7 @@ export const PETITIONS: Petition[] = [
   }),
   petition('Ceza', 'ceza-temyiz', 'Temyiz dilekçesi (ceza)', 'Süre, gerekçeli hükmün tebliğinden itibaren iki haftadır (CMK m. 291). Bozma sebebi dilekçede gösterilmelidir (CMK m. 294).', {
     to: 'YARGITAY İLGİLİ CEZA DAİRESİNE\nSunulmak üzere {{bölge adliye mahkemesi ve daire}} CEZA DAİRESİNE',
-    rows: [CASE_NO, ['KARAR NO', '{{karar no}}'], ['TEMYİZ EDEN SANIK', '{{müvekkil}}'], ['MÜDAFİİ', 'Av. {{avukat}}'], ['SUÇ', '{{isnat edilen suç}}'], ['TEBLİĞ TARİHİ', '{{tebliğ tarihi}}'], ['KONU', 'Hükmün temyizen bozulması talebidir.']],
+    rows: [APPEAL_NO, ['KARAR NO', '{{karar no}}'], ['TEMYİZ EDEN SANIK', '{{müvekkil}}'], ['MÜDAFİİ', 'Av. {{avukat}}'], ['SUÇ', '{{isnat edilen suç}}'], ['TEBLİĞ TARİHİ', '{{tebliğ tarihi}}'], ['KONU', 'Hükmün temyizen bozulması talebidir.']],
     facts: ['Hükmün özeti: {{hüküm özeti}}', 'Hukuka aykırılık sebepleri: {{temyiz sebepleri}}', 'Hukuka kesin aykırılık hâlleri: {{varsa ilgili hâl}}'],
     law: '5271 sayılı CMK m. 286 ve devamı',
     asks: ['temyiz başvurumuzun kabulüyle hükmün bozulmasına'],

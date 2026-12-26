@@ -3,12 +3,16 @@ import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { field, panel, quietButton, solidButton } from './action-menu';
+import { petitionDetailsFromForm, hasPetitionDetails, PETITION_DETAIL_FIELDS, type PetitionDetails } from '@/lib/dashboard/petition-details';
+import { PetitionDetailFields } from './petition-detail-fields';
+import { field, muted, panel, quietButton, solidButton } from './action-menu';
 
 type Entry = { id: string; title: string; when: string; source: string; description?: string; caseId: string; status?: string | null; taskStatus?: string | null };
 export type OfficeFields = {
   lawyer?: string;
   canEdit: boolean;
+  /** Okunamadıysa null. */
+  petitionDetails?: PetitionDetails | null;
   clientName?: string;
   notes: { id: string; created_at: string; message: string }[] | null;
 };
@@ -26,11 +30,14 @@ const party: Record<string, string> = { plaintiff: 'Davacı', defendant: 'Daval�
 export function CaseInfo({ file, refresh }: { file: FileData; refresh: () => void }) {
   const [msg, set] = useState(''),
     [busy, lock] = useState(false),
-    [asking, ask] = useState(false);
+    [asking, ask] = useState(false),
+    // Kaydedilemeyen dava bilgileri; form yenilenince de yazıldığı gibi durur.
+    [unsaved, keep] = useState<PetitionDetails | null>(null);
   const removed = file.tags.includes('__lex_trash__');
   async function update(action: string, fields?: FormData) {
     lock(true);
     set('');
+    const petitionDetails = fields && file.petitionDetails ? petitionDetailsFromForm(fields) : undefined;
     try {
       const r = await fetch('/api/dashboard/cases/detail', {
         method: 'PATCH',
@@ -45,9 +52,11 @@ export function CaseInfo({ file, refresh }: { file: FileData; refresh: () => voi
             .split(',')
             .map((t) => t.trim())
             .filter(Boolean),
+          petitionDetails,
         }),
       });
-      if (!r.ok || !(await r.json()).ok) {
+      const answer = await r.json();
+      if (!r.ok || !answer.ok) {
         set(
           r.status === 409
             ? 'Dosya değişti. Yenileyip tekrar deneyin.'
@@ -55,7 +64,8 @@ export function CaseInfo({ file, refresh }: { file: FileData; refresh: () => voi
         );
         return;
       }
-      set(action === 'trash' ? 'Dosya çöp kutusuna taşındı. Çöp Kutusu sayfasından geri alabilir veya kalıcı silebilirsiniz.' : 'Değişiklikler kaydedildi.');
+      keep(answer.petitionDetailsFailed ? petitionDetails ?? null : null);
+      set(action === 'trash' ? 'Dosya çöp kutusuna taşındı. Çöp Kutusu sayfasından geri alabilir veya kalıcı silebilirsiniz.' : answer.petitionDetailsFailed ? 'Dosya kaydedildi ama dava bilgileri kaydedilemedi. Yeniden deneyin.' : 'Değişiklikler kaydedildi.');
       refresh();
     } catch {
       set('Bağlantı hatası. Kaydı kontrol edin.');
@@ -69,6 +79,16 @@ export function CaseInfo({ file, refresh }: { file: FileData; refresh: () => voi
       {file.linkedClients.map((c) => (
         <p key={c.id} className="break-words">{[c.fullName, party[c.party || ''], c.phone, c.email].filter(Boolean).join(' · ')}</p>
       ))}
+      {!file.canEdit && file.petitionDetails && hasPetitionDetails(file.petitionDetails) && (
+        <dl className="grid gap-2">
+          {PETITION_DETAIL_FIELDS.filter(({ name }) => file.petitionDetails?.[name]).map(({ name, label }) => (
+            <div key={name}>
+              <dt className={`text-xs ${muted}`}>{label}</dt>
+              <dd className="break-words font-medium">{file.petitionDetails?.[name]}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
       {!file.canEdit && <p>Bu dosyanın bilgilerini yalnız sorumlu avukatı değiştirebilir.</p>}
       {file.canEdit &&
         (removed ? (
@@ -96,6 +116,7 @@ export function CaseInfo({ file, refresh }: { file: FileData; refresh: () => voi
               Etiketler (virgülle ayırın)
               <input className={field + ' mt-1 block w-full'} name="tags" defaultValue={file.tags.join(', ')} />
             </label>
+            {file.petitionDetails && <PetitionDetailFields values={unsaved ?? file.petitionDetails} open />}
             <div className="flex flex-wrap justify-between gap-2">
               <button type="submit" className={solidButton} disabled={busy}>Değişiklikleri kaydet</button>
               <button type="button" className={quietButton + ' !text-[var(--error)]'} disabled={busy} onClick={() => ask(true)}>Dosyayı sil</button>

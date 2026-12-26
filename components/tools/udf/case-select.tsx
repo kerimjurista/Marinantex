@@ -3,19 +3,24 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Input } from '@/components/ui/input';
 
-type CaseOption = { id: string; title: string; fileNo: string | null; clientName?: string };
+export type CaseOption = { id: string; title: string; fileNo?: string | null; clientName?: string | null };
+
+const label = (item: CaseOption) => [item.title, item.fileNo, item.clientName].filter(Boolean).join(' · ');
 
 /**
  * Aranabilir dosya seçimi. `caseId`, yalnızca seçili dosya listede görünüyorsa
- * doludur; böylece kullanıcı görmediği bir dosyaya işlem yapmaz.
+ * doludur; böylece kullanıcı görmediği bir dosyaya işlem yapmaz. `local` verilirse
+ * liste bu tarayıcıdaki dosyalardan gelir, sunucuya sorulmaz.
  */
-export function useCaseSelect(initialCaseId: string): { caseId: string; field: ReactNode } {
+export function useCaseSelect(initialCaseId: string, local?: CaseOption[]): { caseId: string; field: ReactNode } {
   const [value, setValue] = useState(initialCaseId);
   const [query, setQuery] = useState('');
-  const [cases, setCases] = useState<CaseOption[] | null>(null);
+  const [remote, setCases] = useState<CaseOption[] | null>(null);
   const [error, setError] = useState('');
 
+  const offline = Boolean(local);
   useEffect(() => {
+    if (offline) return;
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       try {
@@ -32,7 +37,10 @@ export function useCaseSelect(initialCaseId: string): { caseId: string; field: R
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [query]);
+  }, [query, offline]);
+
+  const wanted = query.trim().toLocaleLowerCase('tr');
+  const cases = local ? local.filter((item) => label(item).toLocaleLowerCase('tr').includes(wanted)) : remote;
 
   const caseId = cases?.some((item) => item.id === value) ? value : '';
   const field = (
@@ -52,7 +60,7 @@ export function useCaseSelect(initialCaseId: string): { caseId: string; field: R
           <option value="">{cases ? (cases.length ? 'Dosya seçin' : 'Dosya bulunamadı') : 'Yükleniyor...'}</option>
           {cases?.map((item) => (
             <option key={item.id} value={item.id}>
-              {[item.title, item.fileNo, item.clientName].filter(Boolean).join(' · ')}
+              {label(item)}
             </option>
           ))}
         </select>

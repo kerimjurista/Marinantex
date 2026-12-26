@@ -2,6 +2,8 @@
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
 import { createAdminClient } from '@/utils/supabase/admin';
 import { logDashboardAudit } from '@/lib/dashboard/audit';
+import { hasPetitionDetails, petitionDetailsSchema } from '@/lib/dashboard/petition-details';
+import { savePetitionDetails } from '@/lib/dashboard/petition-details.server';
 import { resolveAccessibleClientIds, resolveInternalUserBureauScope } from '@/lib/dashboard/client-access';
 
 const createCaseSchema = z.object({
@@ -14,6 +16,7 @@ const createCaseSchema = z.object({
   caseCode: z.string().trim().max(50).nullable().optional(),
   fileNo: z.string().trim().max(64).optional(),
   tags: z.array(z.string().trim().min(1).max(30).refine(t=>t.toLowerCase()!=='__lex_trash__')).max(8).default([]),
+  petitionDetails: petitionDetailsSchema.optional(),
   clientDetails: z
     .object({
       fullName: z.string().trim().max(120).optional(),
@@ -338,6 +341,11 @@ export async function POST(request: Request) {
     return Response.json({ error: 'Dosya oluşturulamadı.' }, { status: 500 });
   }
 
+  const petitionDetails = payload.petitionDetails;
+  const petitionDetailsFailed = Boolean(
+    petitionDetails && hasPetitionDetails(petitionDetails) && !(await savePetitionDetails(admin, data.id, access.userId, petitionDetails)),
+  );
+
   if (clientsTableAvailable && selectedClientIds.length > 0) {
     const relationRows = selectedClientIds.map((clientId) => ({
       case_id: data.id,
@@ -499,6 +507,7 @@ export async function POST(request: Request) {
     },
     clientCandidateCreated: createdClientCandidate,
     linkedExistingClient,
+    petitionDetailsFailed,
     inviteUrl,
   });
 }
