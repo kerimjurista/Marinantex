@@ -56,7 +56,7 @@ export function ExhibitsDialog({ editor, title, initial, readContent, close, onR
       return next;
     });
 
-  function pick(files: File[]) {
+  function pick(files: File[], target: string | null) {
     const usable = files.filter((file) => isExhibitFile(file.name));
     setError(usable.length < files.length ? 'Yalnız PDF, JPG, PNG, UDF ve DOCX dosyaları eklenebilir.' : '');
     if (target) {
@@ -129,7 +129,7 @@ export function ExhibitsDialog({ editor, title, initial, readContent, close, onR
   }
 
   return (
-    <DialogFrame title="Ekler" close={close} busy={busy} wide>
+    <DialogFrame title="Ekler" close={close} busy={busy} wide onFiles={(files) => pick(files, null)}>
       <p className="text-sm text-[var(--secondary)]">
         Ekler sıraya göre numaralanır ve “EKLER” başlığının altına yazılır. Sırayı değiştirince metindeki “Ek-1” gibi atıflar da değişir.
       </p>
@@ -140,11 +140,11 @@ export function ExhibitsDialog({ editor, title, initial, readContent, close, onR
         aria-label="Ek dosyası"
         className="hidden"
         onChange={(event) => {
-          pick(Array.from(event.target.files ?? []));
+          pick(Array.from(event.target.files ?? []), target);
           event.target.value = '';
         }}
       />
-      {rows.length === 0 && <p className="text-sm">Henüz ek yok. Dosyaları birlikte seçebilir veya yalnız adını yazabilirsiniz.</p>}
+      {rows.length === 0 && <p className="text-sm">Henüz ek yok. Dosyaları birlikte seçebilir, bu pencereye sürükleyebilir veya yalnız adını yazabilirsiniz.</p>}
       <ol className="max-h-[44vh] divide-y divide-[var(--border)] overflow-y-auto">
         {rows.map((row, index) => (
           <li key={row.id} className="flex flex-wrap items-center gap-2 py-2 text-sm">

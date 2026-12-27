@@ -21,6 +21,7 @@ import Typography from "@tiptap/extension-typography";
 import Underline from "@tiptap/extension-underline";
 import { Extension, Node, mergeAttributes } from "@tiptap/core";
 import { Slice, type Node as ProseMirrorNode } from "@tiptap/pm/model";
+import type { Transaction } from "@tiptap/pm/state";
 import {
   BubbleMenu,
   EditorContent,
@@ -35,6 +36,8 @@ import { type ComponentProps, useCallback, useEffect, useMemo, useRef, useState,
 import { createPortal, flushSync } from "react-dom";
 import { LAW_DATA } from "@/lib/laws";
 import { InlineImage } from "./extensions/inline-image-extension";
+import { ImageFileError, needsRedraw, prepareImage, reducedMessage } from "../../lib/editor/image-file";
+import { imageDropPosition, insertImage } from "../../lib/editor/insert-image";
 import { insertPageBreak as insertPageBreakAt } from "../../lib/editor/page-break";
 import { parsePlainText } from "../../lib/editor/clipboard/parsePlainText";
 import { DocumentCanvas, ZOOM_STEPS, type Zoom } from "./document-canvas";
@@ -371,6 +374,8 @@ export interface SimpleEditorTools {
   readOnly: boolean;
   insertTable: () => void;
   insertImage: () => void;
+  /** Görselleri verilen ekran noktasına, nokta yoksa imlecin yanına ekler. */
+  insertImageFiles: (files: File[], point?: { left: number; top: number }) => Promise<void>;
   insertPageBreak: () => void;
   find: () => void;
   orientation: PageOrientationValue;
@@ -2334,11 +2339,9 @@ export default function EditorUnified({
         }
 
         const items = Array.from(clipboardData?.items ?? []);
-        const imageItem = items.find((item) => item.type.startsWith("image/"));
-        if (!imageItem) return false;
-        const file = imageItem.getAsFile();
-        if (!file) return false;
-        window.dispatchEvent(new CustomEvent("editor:insert-image-file", { detail: { file } }));
+        const files = items.flatMap((item) => (item.type.startsWith("image/") ? (item.getAsFile() ?? []) : []));
+        if (!files.length) return false;
+        window.dispatchEvent(new CustomEvent("editor:insert-image-file", { detail: { files } }));
         event.preventDefault();
         return true;
       },
@@ -2406,9 +2409,9 @@ export default function EditorUnified({
           event.preventDefault();
           return true;
         }
-        const imageFile = Array.from(dt.files ?? []).find((file) => file.type.startsWith("image/"));
-        if (imageFile) {
-          window.dispatchEvent(new CustomEvent("editor:insert-image-file", { detail: { file: imageFile } }));
+        const files = Array.from(dt.files ?? []).filter((file) => file.type.startsWith("image/"));
+        if (files.length) {
+          window.dispatchEvent(new CustomEvent("editor:insert-image-file", { detail: { files, point: { left: event.clientX, top: event.clientY } } }));
           event.preventDefault();
           return true;
         }
@@ -2483,25 +2486,28 @@ export default function EditorUnified({
     return true;
   }, [editor]);
 
-  const insertImageFile = useCallback((file: File) => {
-    if (!editor) return;
-    if (!file.type.startsWith("image/")) {
-      setMessage("Sadece görsel dosyası desteklenir.");
-      return;
-    }
-    if (file.size > 8 * 1024 * 1024) {
-      setMessage("Görsel boyutu 8MB sınırını aşıyor.");
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const src = typeof reader.result === "string" ? reader.result : "";
-      if (!src) return;
-      // Sade görünümde hücredeki görsel yazıyla aynı satırda durur; UDF'ye böyle yazılır.
-      if (simple && editor.isActive("table")) editor.chain().focus().insertContent({ type: "inlineImage", attrs: { src } }).run();
-      else editor.chain().focus().setImage({ src }).run();
+  const insertImageFiles = useCallback(async (files: File[], point?: { left: number; top: number }) => {
+    if (!editor || !editor.isEditable) return;
+    let at = point ? imageDropPosition(editor.view, point) : null;
+    // Büyük görsel hazırlanırken yazmaya devam edilebilir; bırakılan yer metinle birlikte kayar.
+    const follow = ({ transaction }: { transaction: Transaction }) => {
+      if (at !== null) at = transaction.mapping.map(at);
     };
-    reader.readAsDataURL(file);
+    editor.on("transaction", follow);
+    try {
+      for (const file of files) {
+        if (needsRedraw(file)) setMessage("Görsel hazırlanıyor...");
+        const { src, before, after } = await prepareImage(file);
+        if (editor.isDestroyed) return;
+        const end = insertImage(editor, src, at, simple);
+        if (at !== null) at = end;
+        setMessage(after < before ? reducedMessage(before, after) : point && simple ? "Görsel belgeye eklendi. Yazısını metne çevirmek için Dosya > Dosya aç’ı kullanın." : "");
+      }
+    } catch (cause) {
+      setMessage(cause instanceof ImageFileError ? cause.message : "Görsel eklenemedi.");
+    } finally {
+      editor.off("transaction", follow);
+    }
   }, [editor, simple]);
 
   useEffect(() => {
@@ -2721,16 +2727,15 @@ export default function EditorUnified({
 
   useEffect(() => {
     const handler = (event: Event) => {
-      const custom = event as CustomEvent<{ file?: File }>;
-      const file = custom.detail?.file;
-      if (!file) return;
-      insertImageFile(file);
+      const custom = event as CustomEvent<{ files?: File[]; point?: { left: number; top: number } }>;
+      const files = custom.detail?.files;
+      if (files?.length) void insertImageFiles(files, custom.detail.point);
     };
     window.addEventListener("editor:insert-image-file", handler);
     return () => {
       window.removeEventListener("editor:insert-image-file", handler);
     };
-  }, [insertImageFile]);
+  }, [insertImageFiles]);
 
   useEffect(() => {
     const currentQuery = mention?.query?.trim();
@@ -3782,9 +3787,18 @@ export default function EditorUnified({
     const reposition = () => {
       refreshImageResizeHandle();
     };
+    // Görsel sonradan yüklenince veya üstündeki yazı kayınca tutamaç köşede kalsın.
+    const image = getSelectedImageElement(editor);
+    const observer = new ResizeObserver(() => {
+      const box = image?.getBoundingClientRect();
+      if (box && (Math.abs(box.bottom - 7 - imageResizeHandle.top) > 0.5 || Math.abs(box.right - 7 - imageResizeHandle.left) > 0.5)) reposition();
+    });
+    if (image) observer.observe(image);
+    if (editor) observer.observe(editor.view.dom);
     window.addEventListener("scroll", reposition, true);
     window.addEventListener("resize", reposition);
     return () => {
+      observer.disconnect();
       window.removeEventListener("scroll", reposition, true);
       window.removeEventListener("resize", reposition);
     };
@@ -7281,8 +7295,7 @@ export default function EditorUnified({
           accept="image/*"
           className="hidden"
           onChange={(event) => {
-            const file = event.target.files?.[0];
-            if (file) insertImageFile(file);
+            void insertImageFiles(Array.from(event.target.files ?? []));
             event.currentTarget.value = "";
           }}
         />
@@ -7558,6 +7571,7 @@ export default function EditorUnified({
           readOnly: editorReadOnly,
           insertTable: () => editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(),
           insertImage: addImage,
+          insertImageFiles,
           insertPageBreak: addPageBreak,
           find: openFind,
           orientation: pageOrientation,
@@ -7613,12 +7627,12 @@ export default function EditorUnified({
         <input
           ref={imageInputRef}
           type="file"
-          accept="image/png,image/jpeg"
+          accept="image/*"
+          multiple
           aria-label="Eklenecek görsel"
           className="hidden"
           onChange={(event) => {
-            const file = event.target.files?.[0];
-            if (file) insertImageFile(file);
+            void insertImageFiles(Array.from(event.target.files ?? []));
             event.currentTarget.value = "";
           }}
         />

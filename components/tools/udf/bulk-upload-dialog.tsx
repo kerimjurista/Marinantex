@@ -133,13 +133,13 @@ export function BulkUploadDialog({ caseId, caseField, close, onUploaded, store }
   }
 
   return (
-    <DialogFrame title="Davaya toplu belge ekle" close={close} busy={busy} wide>
+    <DialogFrame title="Davaya toplu belge ekle" close={close} busy={busy} wide onFiles={(files) => void choose(files)}>
       {pdfUpload.dialog}
       <p className="text-sm text-[var(--secondary)]">
         {store ? 'Belgenin yalnız metni alınır ve bu sekmede saklanır.' : 'PDF seçimi 100 MB, kayıt 5 MB. Büyük PDF’ler cihazınızda hazırlanır.'} Belgenin tarihi ve türü adından, e-imzasından veya metninden okunur.
       </p>
       <p className="text-sm text-[var(--secondary)]">
-        UYAP’tan indirdiğiniz evrakı birlikte seçin. ZIP dosyası seçerseniz içindekiler tek tek eklenir. Davada zaten bulunan belge ikinci kez eklenmez.
+        UYAP’tan indirdiğiniz evrakı birlikte seçin veya bu pencereye sürükleyin. ZIP dosyası seçerseniz içindekiler tek tek eklenir. Davada zaten bulunan belge ikinci kez eklenmez.
       </p>
       {caseField && (
         <fieldset disabled={busy} className="space-y-3">

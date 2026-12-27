@@ -2,18 +2,22 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Route } from 'next';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { AssistantBubble } from '@/components/assistant/assistant-bubble';
 import { AssistantCommandWheel } from '@/components/assistant/assistant-command-wheel';
 import { useGuest } from '@/components/guest/context';
-import { AssistantPanel } from '@/components/assistant/assistant-panel';
 import { useAssistantShortcut } from '@/hooks/use-assistant-shortcut';
 import {
   BUBBLE_SIZES, clampBubble, loadPosition, loadSettings, loadWide, savePosition, saveSettings, saveWide, snapBubble,
   type AssistantSettings,
 } from '@/lib/assistant/bubble';
+import { leavePage } from '@/lib/navigation-guard';
 import { useAssistantStore } from '@/store/assistant-store';
 import type { AssistantProactiveSignal } from '@/types/assistant';
+
+// Panel ilk açılışta iner; her sayfa sohbeti ve büro işlemlerini beklemez.
+const AssistantPanel = dynamic(() => import('@/components/assistant/assistant-panel').then((part) => part.AssistantPanel), { ssr: false });
 
 const screenSize = () => ({ width: window.innerWidth, height: window.innerHeight });
 
@@ -29,6 +33,8 @@ export function AssistantShell() {
   const [signal, setSignal] = useState<AssistantProactiveSignal | null>(null);
   const bubble = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);
+  const [panelSeen, setPanelSeen] = useState(false);
+  if (isOpen && !panelSeen) setPanelSeen(true);
   const size = BUBBLE_SIZES[settings.size];
 
   useEffect(() => {
@@ -130,7 +136,7 @@ export function AssistantShell() {
         />
       )}
 
-      <AssistantPanel
+      {panelSeen && <AssistantPanel
         open={isOpen}
         tab={tab}
         action={action}
@@ -147,7 +153,7 @@ export function AssistantShell() {
           setSettings(next);
           saveSettings(next);
         }}
-      />
+      />}
 
       {signal && !isOpen && (
         <div role="status" className="fixed bottom-36 right-4 z-40 max-w-[min(340px,calc(100vw-32px))] rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 text-sm text-[var(--text)] shadow-lg print:hidden">
@@ -159,7 +165,8 @@ export function AssistantShell() {
                 className="min-h-9 rounded-lg bg-[var(--ink-accent,#1a4447)] px-3 font-medium text-white"
                 onClick={() => {
                   setSignal(null);
-                  router.push(signal.route as Route);
+                  const { route } = signal;
+                  leavePage(() => router.push(route as Route));
                 }}
               >
                 Aç

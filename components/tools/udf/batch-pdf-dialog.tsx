@@ -90,7 +90,7 @@ export function BatchPdfDialog({ canUseCases, initialCaseId, close }: { canUseCa
 
   const done = rows.filter((row) => row.state === 'done').length;
   return (
-    <DialogFrame title="Toplu PDF" close={close} busy={busy} wide>
+    <DialogFrame title="Toplu PDF" close={close} busy={busy} wide onFiles={(files) => void convert(files.map((file) => ({ name: file.name, load: async () => file })))}>
       <p className="text-sm text-[var(--secondary)]">
         UDF ve Word dosyaları cihazınızda PDF’e çevrilir ve tek bir ZIP dosyası olarak iner.
       </p>

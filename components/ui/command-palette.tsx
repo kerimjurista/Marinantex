@@ -9,6 +9,7 @@ import { ArrowRight, Search, Wallet, X } from 'lucide-react';
 import { NAV_GROUPS, OFFICE_ONLY } from '@/components/layout/workspace-nav';
 import { isAracSihirbaziEnabled } from '@/lib/arac-sihirbazi/flag';
 import { ARAC_SIHIRBAZI_NAV_LABEL } from '@/lib/arac-sihirbazi/nav-item';
+import { leavePage } from '@/lib/navigation-guard';
 import { cn } from '@/lib/utils';
 
 interface CommandItem {
@@ -120,8 +121,10 @@ export function CommandPalette() {
   const handleSelect = useCallback(
     (href: string) => {
       setOpen(false);
-      if (guest) location.assign(href);
-      else router.push(href as Route);
+      leavePage(() => {
+        if (guest) location.assign(href);
+        else router.push(href as Route);
+      });
     },
     [router, guest],
   );

@@ -10,6 +10,7 @@ const state = vi.hoisted(() => {
 vi.mock('@supabase/ssr', () => ({
   createServerClient: () => ({
     auth: {
+      getSession: async () => ({ data: { session: null } }),
       getUser: async () => ({
         data: {
           user: state.signed

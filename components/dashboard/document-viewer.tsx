@@ -6,8 +6,6 @@ import { WorkspaceDialog } from '@/components/ui/workspace-dialog';
 import { openPdfPreview } from '@/lib/arac-sihirbazi/pdfjs-loader';
 import { quietButton } from './action-menu';
 
-export const canView = (mimeType: string) => ['application/pdf', 'image/jpeg', 'image/png'].includes(mimeType);
-
 /** PDF ve görselleri indirmeden, sayfadan ayrılmadan gösterir. */
 export function DocumentViewer({ name, mimeType, url, close }: { name: string; mimeType: string; url: string; close: () => void }) {
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
