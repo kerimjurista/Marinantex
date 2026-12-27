@@ -1,5 +1,6 @@
 'use client';
 import { usePdfUpload } from '@/components/dashboard/pdf-upload';
+import { fetchSavedPdf } from '@/lib/hukuk-ai/pdf-download';
 import { MAX_PDF, PART_BYTES } from '@/lib/dashboard/document-parts';
 import {WorkspaceDialog} from '@/components/ui/workspace-dialog';
 import {ConfirmDialog} from '@/components/ui/confirm-dialog';
@@ -521,19 +522,19 @@ export function Workspace({
       error(e);
     }
   }
+  const [downloading, setDownloading] = useState(false);
   async function downloadPdf() {
+    if (downloading) return;
+    setDownloading(true);
     try {
-      const result = await fetch(url, {
-        method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({action:'pdf', thread, docId}),
-      });
-      if (!result.ok || result.headers.get('content-type') !== 'application/pdf') throw Error();
+      const pdf = await fetchSavedPdf(url, thread, docId);
       const link = document.createElement('a');
-      link.href = URL.createObjectURL(await result.blob());
+      link.href = URL.createObjectURL(pdf);
       link.download = 'Belge.pdf';
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 30000);
     } catch { setNote('PDF indirilemedi. Lütfen tekrar deneyin.'); }
+    finally { setDownloading(false); }
   }
   async function attach(f?: File, name = f?.name) {
     if (!f || !name || locked || unavailable || pending || picking) return;
@@ -1422,7 +1423,7 @@ export function Workspace({
                   )}
                   {file && <button type="button" disabled={locked} onClick={() => reviewFile(file)}>Metni gör</button>}
                   {!file && !visitor && docs.some((d) => d.id === docId && d.pdf) && (
-                    <button type="button" disabled={locked} onClick={() => void downloadPdf()}>Kaydedilen PDF’yi indir</button>
+                    <button type="button" disabled={locked || downloading} onClick={() => void downloadPdf()}>{downloading ? 'PDF indiriliyor…' : 'Kaydedilen PDF’yi indir'}</button>
                   )}
                   <button
                     type="button"

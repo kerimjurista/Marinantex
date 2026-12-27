@@ -97,10 +97,12 @@ export function appwriteDocuments(settings: unknown) {
     }
   }
 
-  async function read(id: string, size: number) {
+  async function read(id: string, size: number, index?: number) {
+    const all = parts(id, size);
+    if (index !== undefined && (!Number.isInteger(index) || index < 0 || index >= all.length)) throw Error('Geçersiz parça.');
     await ready();
     const buffers: ArrayBuffer[] = [];
-    for (const part of parts(id, size)) {
+    for (const part of index === undefined ? all : [all[index]]) {
       const buffer = await (await request('/files/' + part.name + '/download')).arrayBuffer();
       if (buffer.byteLength === part.bytes) {
         buffers.push(buffer);

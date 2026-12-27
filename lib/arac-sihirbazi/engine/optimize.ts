@@ -35,12 +35,16 @@ async function compressRaster(input: Uint8Array, { dpi, quality }: { dpi: number
   return { bytes, pageCount: target.getPageCount() };
 }
 
-export async function compressPdf(input: Uint8Array, options: { level: CompressLevel; uploadDpi?: 135 | 125; preserveMetadata?: boolean }, ctx: EngineContext): Promise<PdfOutput> {
+export async function compressPdf(input: Uint8Array, options: { level: CompressLevel; uploadDpi?: 200 | 135 | 125; fineText?: boolean; preserveMetadata?: boolean }, ctx: EngineContext): Promise<PdfOutput> {
   assertInputLimits([input]);
   if (options.level === 'hafif') return compressLossless(input, ctx, options.preserveMetadata);
   if (!isRasterLevel(options.level) || !RASTER_LEVELS[options.level]) throw new PdfEngineError('INVALID_OPTIONS', { reason: 'level' });
+  if (options.level === 'orta' && options.uploadDpi === 200) {
+    return compressRaster(input, { dpi: 200, quality: 0.82 }, ctx);
+  }
   if (options.level === 'orta' && (options.uploadDpi === 135 || options.uploadDpi === 125)) {
-    return compressRaster(input, { dpi: options.uploadDpi, quality: options.uploadDpi === 135 ? 0.59 : 0.55 }, ctx);
+    const quality = options.uploadDpi === 135 ? 0.59 : options.fineText ? 0.58 : 0.55;
+    return compressRaster(input, { dpi: options.uploadDpi, quality }, ctx);
   }
   return compressRaster(input, RASTER_LEVELS[options.level], ctx);
 }

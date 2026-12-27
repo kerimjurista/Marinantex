@@ -55,10 +55,10 @@ export async function writePdf(scope: Scope, content: string, index: number, blo
   return true;
 }
 
-export async function readPdf(scope: Scope, content: string) {
+export async function readPdf(scope: Scope, content: string, part?: number) {
   const ref = reference(content);
   if (!ref?.ready || !ref.size) throw Error('PDF bulunamadı.');
-  return storage().read(key('pdf', scope), ref.size);
+  return storage().read(key('pdf', scope), ref.size, part);
 }
 
 export async function removeAttachment(scope: Scope, content: string) {

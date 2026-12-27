@@ -95,3 +95,16 @@ it('150 DPI sığmadığında 110 DPI öncesinde uygun ara çözünürlükte dur
   expect(stages).toEqual(['hafif', 'orta', 135, 125]);
   expect(result.candidate?.raster).toBe(true);
 });
+
+it('alanı yeterli küçük belgede önce 200 DPI dener, sığmazsa 150 DPI kullanır', async () => {
+  const stages: unknown[] = [];
+  const call = vi.fn(async (op, _bytes, options) => {
+    if (op === 'inspect') return { ...inspectOk, pageSizes: [{ width: 595, height: 842 }] };
+    stages.push(options.uploadDpi ?? options.level);
+    const fits = options.level === 'orta' && !options.uploadDpi;
+    return { pageCount: 1, bytes: new Uint8Array(fits ? 100 : MAX_PDF + 1) };
+  });
+  const result = await optimizeUpload(source(MAX_PDF + 5), MAX_PDF, engine(call), signal, vi.fn());
+  expect(stages).toEqual(['hafif', 200, 'orta']);
+  expect(result.candidate?.raster).toBe(true);
+});

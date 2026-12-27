@@ -1,3 +1,4 @@
+import { pagePixels } from '@/lib/arac-sihirbazi/engine/raster-plan';
 import { LIMITS } from '@/lib/arac-sihirbazi/engine/limits';
 import type { CompressLevel } from '@/lib/arac-sihirbazi/engine/compress-levels';
 import type { createEngineClient } from '@/lib/arac-sihirbazi/worker/client';
@@ -24,20 +25,26 @@ export async function optimizeUpload(file: File, limit: number, engine: PdfEngin
     return { message: reason + ' Belge değiştirilemez.' + (file.size > limit
       ? ' Aslı ' + pdfSize(limit) + ' sınırını aştığı için yüklenemez.' : '') };
   }
-  const stages: [CompressLevel, string, (135 | 125)?][] = [
+  const stages: [CompressLevel, string, (200 | 135 | 125)?, boolean?][] = [
     ['hafif', 'Metin ve görseller korunuyor'],
     ['orta', 'Dengeli görüntü kalitesi deneniyor'],
     ['orta', 'İnce yazılar için 135 DPI deneniyor', 135],
-    ['orta', 'İnce yazılar için 125 DPI deneniyor', 125],
+    ['orta', 'İnce yazılar için 125 DPI deneniyor', 125, true],
+    ['orta', '125 DPI korunarak dosya küçültülüyor', 125],
     ['agresif', 'Daha küçük bir kopya hazırlanıyor'],
   ];
+  // Sayfa başına yeterli alan varsa küçük yazıları daha yüksek çözünürlükte tut.
+  if (info.pageCount && limit / info.pageCount >= 256 * 1024 &&
+      info.pageSizes?.length === info.pageCount && info.pageSizes.every(page => pagePixels(page, 200) <= 8_000_000)) {
+    stages.splice(1, 0, ['orta', 'İnce yazılar için 200 DPI deneniyor', 200]);
+  }
   let candidate: Candidate | undefined;
-  for (const [level, label, uploadDpi] of stages) {
+  for (const [level, label, uploadDpi, fineText] of stages) {
     // Görüntüye dönüştürme yalnızca asıl PDF ve kayıpsız kopya sığmazsa denenir.
     if (level !== 'hafif' && file.size <= limit) break;
     signal.throwIfAborted();
     progress(label);
-    const output = await engine.call('compressPdf', input, { level, uploadDpi, preserveMetadata: true }, {
+    const output = await engine.call('compressPdf', input, { level, uploadDpi, fineText, preserveMetadata: true }, {
       signal, onProgress: percent => progress(label + ' · %' + percent),
     });
     const size = output.bytes.byteLength;
