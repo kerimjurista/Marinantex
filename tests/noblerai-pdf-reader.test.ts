@@ -52,3 +52,14 @@ it('parola hatasında otomatik yeniden deneme yapmaz', async () => {
   await expect(extractRaw(file)).rejects.toThrow('Parola');
   expect(getDocument).toHaveBeenCalledOnce();
 });
+
+it('eksik sayfa bildirimi isteyen kullanıcıya diğer sayfaları numaralarıyla verir', async () => {
+  getDocument.mockReturnValueOnce(task(Promise.resolve({
+    numPages: 3,
+    getPage: async (i: number) => { if (i === 2) throw Error('okunamadı'); return page; },
+  })));
+  const skipped: number[] = [];
+  const text = await extractRaw(file, undefined, skipped);
+  expect(skipped).toEqual([2]);
+  expect(text).toBe('Okunamayan PDF sayfaları: 2.\n[Sayfa 1] Tutanak\n[Sayfa 3] Tutanak');
+});

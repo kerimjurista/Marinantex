@@ -67,6 +67,8 @@ export const placeNames = set(places);
 
 // Sık geçen sözcüklerin kökleri. Kökün ardında yalnız Türkçe ek varsa sözcük ad sayılmaz.
 const stems = set(`
+demokrasi demokratik demokratikleşme demokratikleşmesi anayasası anayasal yasama yürütme yargılama bağımsızlığı hukukî sadeleştirilmesi
+siyasal siyasi parti program proje reform bürokrasi kamulaştırma özelleştirme sürdürülebilir kalkınma enflasyon ekonomi istikrar
 bordro sirküler levha mazbata rektörlük fıkra brüt beraat danıştay atıf reşit ferdi boşanma soybağı vasiyetname saklı acı acil açı açık açıkla açıl ad adalet adı adım adli adliye adres adet ağır ağustos ahlak ait aile akdi akit akraba aksi al alacak alacaklı alan alıcı alın alış aldı altı ama amaç amme an ana anayasa ancak anlaş anlam anlat anne anonim apartman ara araba araç aralık araştır arabulucu art artı artık artış arz arsa asgari asıl asker asla asliye aşağı aşama aşma at ata atfen aykırı ay aylık ayıp ayır ayrı ayrıca ayrıntı aynı az azami
 bağ bağlı bağış bahse baba bakan bakanlık bakım bakiye baki bana banka bankacı barış barındır basın basit baş başka başla başlangıç başlık başvur batı bazı bedel bedelsiz beden bekle belge belirle belirsiz belirt belirtil belli ben benzer beri beş beyan beyaz bil bildir bildirim bile bilgi bilgisayar bilim bilinen bilirkişi bina bin bir biraz birbir birinci birlik birlikte bit bitir biz bizzat blok boş boşalt boşan bono borç borçlu böl bölge bölüm böyle bu bugün buluş bulun bulunan bura bütün büyük büro büyükşehir
 cadde cari ceza cevap cihaz cilt cumhuriyet cumartesi cuma cep cins civar çağır çalış çalışan çarşamba çarp çek çekiş çerçeve çeşit çevre çık çıkar çift çizim çocuk çok çöz çünkü

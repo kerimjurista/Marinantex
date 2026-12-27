@@ -544,9 +544,11 @@ export function Workspace({
       if (!selected) { setNote(''); return; }
       const { extractRaw, unreadableReason } = await import('@/lib/hukuk-ai/files');
       try {
+        const skipped: number[] = [];
+        const raw = await extractRaw(f, setNote, skipped);
         setPending({
           name,
-          masked: maskText(await extractRaw(f, setNote), vault),
+          masked: maskText(raw, vault),
           origin: { name },
           original: !visitor && selected.size <= MAX_PDF && /\.pdf$/i.test(f.name) ? selected : undefined,
         });
@@ -931,6 +933,8 @@ export function Workspace({
           intro={
             <p className="hai-origin">
               <b>{pending.name}</b>
+              {pending.masked.text.startsWith('Okunamayan PDF sayfaları:') &&
+                <strong role="alert" className="block">{pending.masked.text.split('\n')[0]} Yalnızca okunan sayfalar incelenecek.</strong>}
               {pending.origin.caseTitle && <> · {[pending.origin.caseCode, pending.origin.caseTitle].filter(Boolean).join(' · ')}</>}
             </p>
           }
