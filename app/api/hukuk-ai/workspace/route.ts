@@ -52,7 +52,7 @@ const schema = z.discriminatedUnion('action', [
       .max(3),
   }),
   z.object({ action: z.literal('removePdf'), thread: id, docId: id }),
-  z.object({ action: z.literal('pdf'), thread: id, docId: id }),
+  z.object({ action: z.literal('pdf'), thread: id, docId: id, part: z.number().int().min(0).max(2).optional() }),
   z.object({ action: z.literal('open'), thread: id }),
   /** Çöp kutusuna taşır; geri alma "restore", kalıcı silme "purge". */
   z.object({ action: z.literal('delete'), thread: id }),
@@ -297,8 +297,15 @@ export async function POST(req: Request) {
       const scoped = { ...match, id: body.docId };
       const {data} = await db.from(personal ? 'hai_personal_documents' : 'hai_documents')
         .select('content').match(scoped).eq('name','Belge.pdf').single();
-      if (!data || !reference(data.content)?.ready) return fail('PDF bulunamadı.', 404);
-      const pdf = await readPdf(scoped, data.content);
+      const ref = data && reference(data.content);
+      if (!data || !ref?.ready || !ref.size) return fail('PDF bulunamadı.', 404);
+      if (body.part !== undefined && body.part * PART_BYTES >= ref.size) return fail('Geçersiz PDF parçası.', 416);
+      const pdf = await readPdf(scoped, data.content, body.part);
+      if (body.part !== undefined) return new Response(pdf, {headers: {
+        'Cache-Control': 'private, no-store', 'Content-Type': 'application/octet-stream',
+        'X-Pdf-Size': String(ref.size), 'X-Pdf-Part': String(body.part),
+        'Content-Length': String(pdf.size), 'X-Content-Type-Options': 'nosniff',
+      }});
       return new Response(pdf.stream(), {headers: {
         'Cache-Control': 'private, no-store', 'Content-Type': 'application/pdf',
         'Content-Disposition': 'attachment; filename="Belge.pdf"', 'X-Content-Type-Options': 'nosniff',
