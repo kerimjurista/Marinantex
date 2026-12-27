@@ -24,18 +24,20 @@ export async function optimizeUpload(file: File, limit: number, engine: PdfEngin
     return { message: reason + ' Belge değiştirilemez.' + (file.size > limit
       ? ' Aslı ' + pdfSize(limit) + ' sınırını aştığı için yüklenemez.' : '') };
   }
-  const stages: [CompressLevel, string][] = [
+  const stages: [CompressLevel, string, (135 | 125)?][] = [
     ['hafif', 'Metin ve görseller korunuyor'],
     ['orta', 'Dengeli görüntü kalitesi deneniyor'],
+    ['orta', 'İnce yazılar için 135 DPI deneniyor', 135],
+    ['orta', 'İnce yazılar için 125 DPI deneniyor', 125],
     ['agresif', 'Daha küçük bir kopya hazırlanıyor'],
   ];
   let candidate: Candidate | undefined;
-  for (const [level, label] of stages) {
+  for (const [level, label, uploadDpi] of stages) {
     // Görüntüye dönüştürme yalnızca asıl PDF ve kayıpsız kopya sığmazsa denenir.
     if (level !== 'hafif' && file.size <= limit) break;
     signal.throwIfAborted();
     progress(label);
-    const output = await engine.call('compressPdf', input, { level, preserveMetadata: true }, {
+    const output = await engine.call('compressPdf', input, { level, uploadDpi, preserveMetadata: true }, {
       signal, onProgress: percent => progress(label + ' · %' + percent),
     });
     const size = output.bytes.byteLength;

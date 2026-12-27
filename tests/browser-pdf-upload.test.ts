@@ -83,3 +83,15 @@ it.each([
   expect(result.candidate?.raster).toBe(raster);
   expect(levels).toEqual(raster ? ['hafif', 'orta'] : ['hafif']);
 });
+
+it('150 DPI sığmadığında 110 DPI öncesinde uygun ara çözünürlükte durur', async () => {
+  const stages: unknown[] = [];
+  const call = vi.fn(async (op, _bytes, options) => {
+    if (op === 'inspect') return inspectOk;
+    stages.push(options.uploadDpi ?? options.level);
+    return { pageCount: 1, bytes: new Uint8Array(options.uploadDpi === 125 ? 100 : 201) };
+  });
+  const result = await optimizeUpload(source(500), 200, engine(call), signal, vi.fn());
+  expect(stages).toEqual(['hafif', 'orta', 135, 125]);
+  expect(result.candidate?.raster).toBe(true);
+});

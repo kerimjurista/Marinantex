@@ -1,3 +1,4 @@
+import { scanPage } from './scan';
 import { PDF_SELECTION } from '@/lib/dashboard/pdf-upload';
 import { uploadLimit } from '@/lib/dashboard/document-parts';
 import { sanitize } from './context';
@@ -87,7 +88,7 @@ async function ocr(image: File | HTMLCanvasElement) {
   }
 }
 /** Maskelenmemiş metin; yalnız maskeleme fonksiyonuna verilir. */
-export async function extractRaw(file: File, progress?: (message: string) => void) {
+export async function extractRaw(file: File, progress?: (message: string) => void, skipped?: number[]) {
   // Local selection may be larger than the stored copy. Read the text layer
   // before rasterization; downloads and server reservations keep their own caps.
   const localPdf = /\.pdf$/i.test(file.name) && file.size > 0;
@@ -142,34 +143,48 @@ export async function extractRaw(file: File, progress?: (message: string) => voi
       if (doc.numPages > 60) throw stop('long');
       for (let i = 1; i <= doc.numPages; i++) {
         progress?.(`PDF okunuyor · ${i} / ${doc.numPages}`);
-        const page = await bounded(doc.getPage(i), 30000);
-        let pageText = (await bounded(page.getTextContent(), 30000)).items
-          .map((item) => ('str' in item ? item.str : ''))
-          .join(' ')
-          .trim();
-        if (!pageText) {
-          const canvas = document.createElement('canvas'),
-            viewport = page.getViewport({ scale: 1.6 });
-          if (viewport.width * viewport.height > 10000000) throw Error();
-          canvas.width = viewport.width;
-          canvas.height = viewport.height;
-          progress?.(`Taranmış sayfadaki yazılar tanınıyor · ${i} / ${doc.numPages}`);
+        let pageText: string;
+        try {
+          const page = await bounded(doc.getPage(i), 30000);
           try {
-            await bounded(page.render({ canvas, viewport }).promise, 45000);
-            reader ??= createTurkishOcr();
-            const worker = await bounded(reader, 45000);
-            const { data } = await bounded(worker.recognize(canvas), 90000);
-            if (data.confidence < 45) throw stop('scan');
-            pageText = data.text;
+            pageText = (await bounded(page.getTextContent(), 30000)).items
+              .map((item) => ('str' in item ? item.str : ''))
+              .join(' ')
+              .trim();
+            if (!pageText) {
+              const canvas = document.createElement('canvas'),
+                viewport = page.getViewport({ scale: 1.6 });
+              if (viewport.width * viewport.height > 10000000) throw Error();
+              canvas.width = viewport.width;
+              canvas.height = viewport.height;
+              progress?.(`Taranmış sayfadaki yazılar tanınıyor · ${i} / ${doc.numPages}`);
+              try {
+                await bounded(page.render({ canvas, viewport }).promise, 45000);
+                reader ??= createTurkishOcr();
+                const worker = await bounded(reader, 45000);
+                pageText = await scanPage(canvas, async image => (await bounded(worker.recognize(image), 90000)).data);
+              } finally {
+                canvas.width = canvas.height = 0;
+              }
+            }
           } finally {
-            canvas.width = canvas.height = 0;
+            page.cleanup();
           }
+          if (!pageText.trim()) throw stop('scan');
+        } catch (error) {
+          if (!skipped) throw error;
+          skipped.push(i);
+          if (error instanceof ReaderTimeout) {
+            void reader?.then(worker => worker.terminate()).catch(() => {});
+            reader = undefined;
+          }
+          continue;
         }
-        page.cleanup();
-        if (!pageText.trim()) throw stop('scan');
         text += '\n[Sayfa ' + i + '] ' + pageText;
         if (text.length > 100000) throw stop('long');
       }
+      if (!text.trim()) throw stop('scan');
+      if (skipped?.length) text = 'Okunamayan PDF sayfaları: ' + skipped.join(', ') + '.' + text;
     } finally {
       void reader?.then(worker => worker.terminate()).catch(() => {});
       void task.destroy().catch(() => {});
