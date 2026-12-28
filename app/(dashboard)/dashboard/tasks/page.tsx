@@ -3,6 +3,11 @@ import { TrashLink } from '@/components/dashboard/move-to-trash';
 import {OfficeRecord} from '@/components/dashboard/office-file';
 import { WorkspaceDialog } from '@/components/ui/workspace-dialog';
 import { useFieldErrors } from '@/components/ui/field-errors';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { Floating, focusMoved, MoveGrip, MoveNoticeBar, useDragMove, type DropSpot, type MoveNotice } from '@/components/ui/drag-move';
+import { isLegalDeadline, reorder, sortTasks } from '@/lib/dashboard/move-records';
+import { readTaskOrder, saveTaskOrder } from '@/lib/dashboard/task-order';
+import { TaskMoveDialog } from '@/components/dashboard/task-move-dialog';
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useGuest, WorkspaceLink as Link } from '@/components/guest/context';
@@ -124,12 +129,10 @@ function isTaskOverdue(task: TaskListItem) {
   return dueAtTs < Date.now();
 }
 
-// Önce bitmemiş işler, tarihi en yakın (geciken en üstte); tarihsizler sonra, tamamlananlar en sonda.
-function compareTasks(a: TaskListItem, b: TaskListItem) {
-  const due = (task: TaskListItem) => (task.dueAt && Date.parse(task.dueAt)) || Infinity;
-  const [left, right] = [due(a), due(b)];
-  return Number(a.status === 'done') - Number(b.status === 'done') || (left === right ? 0 : left - right);
-}
+const STATUS_LABEL: Record<TaskListItem['status'], string> = { open: 'Açık', in_progress: 'Devam ediyor', done: 'Tamamlandı' };
+const STATUSES = ['open', 'in_progress', 'done'] as const;
+const NO_ORDER: string[] = [];
+type TaskMove = { status?: TaskListItem['status']; order?: string[] };
 
 async function fetchDashboardTasks(
   request: (url: string, init?: RequestInit) => Promise<Response>,
@@ -230,12 +233,26 @@ function DashboardTasksPageContent() {
     staleTime: 1000 * 60 * 2,
   });
 
-  const tasks = useMemo(() => tasksData?.items ?? [], [tasksData]);
+  // Durumu değişen görev, sunucu yanıtı beklenmeden yeni durumunda görünür.
+  const [placed, setPlaced] = useState<{ id: string; status: TaskListItem['status'] } | null>(null);
+  const [moveNotice, setMoveNotice] = useState<MoveNotice | null>(null);
+  const [moveTarget, setMoveTarget] = useState<TaskListItem | null>(null);
+  const [deadlineMove, setDeadlineMove] = useState<{ task: TaskListItem; move: TaskMove } | null>(null);
+  const tasks = useMemo(
+    () => (tasksData?.items ?? []).map((task) => (task.id === placed?.id ? { ...task, status: placed.status } : task)),
+    [placed, tasksData],
+  );
+  // Sıra kişiye özeldir: misafirde oturum kayıtlarında, üyede bu tarayıcıda hesabına bağlı durur.
+  const memberId = guest ? null : (teamMembers.find((member) => member.isCurrentUser)?.id ?? null);
+  const savedOrder = useMemo(() => readTaskOrder(memberId), [memberId]);
+  const [changedOrder, setChangedOrder] = useState<string[] | null>(null);
+  const order = changedOrder ?? (guest ? guest.data.taskOrder : savedOrder) ?? NO_ORDER;
+  const sortedTasks = useMemo(() => sortTasks(tasks, order), [order, tasks]);
   const caseOptions = casesData?.items ?? [];
 
   const filteredTasks = useMemo(
     () =>
-      tasks.filter((task) => {
+      sortedTasks.filter((task) => {
         if (statusFilter !== 'all' && task.status !== statusFilter) {
           return false;
         }
@@ -262,8 +279,8 @@ function DashboardTasksPageContent() {
           .join(' '));
 
         return haystack.includes(searchText(query.trim()));
-      }).sort(compareTasks),
-    [overdueOnly, priorityFilter, query, statusFilter, tasks],
+      }),
+    [overdueOnly, priorityFilter, query, statusFilter, sortedTasks],
   );
 
   const stats = useMemo(
@@ -440,6 +457,86 @@ function DashboardTasksPageContent() {
     }
   }
 
+  function setOrder(next: string[]) {
+    setChangedOrder(next);
+    if (guest) {
+      guest.data.taskOrder = next;
+      guest.save();
+    } else saveTaskOrder(memberId, next);
+  }
+
+  async function moveTask(task: TaskListItem, move: TaskMove, undoing = false) {
+    const previous: TaskMove = { ...(move.status && { status: task.status }), ...(move.order && { order }) };
+    // Başarısız geri alma yeniden denenebilir.
+    const retry = undoing ? () => void moveTask(task, move, true) : undefined;
+    setMoveNotice(null);
+    setUpdating(task.id);
+    if (move.status) setPlaced({ id: task.id, status: move.status });
+    try {
+      if (move.status) {
+        // Dosya görevi takvim yolundan güncellenir; dosya erişimini sunucu denetler.
+        const viaCalendar = guest || task.caseId;
+        const response = await request(viaCalendar ? '/api/dashboard/calendar' : '/api/dashboard/tasks', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(viaCalendar
+            ? { itemId: task.id, caseId: task.caseId, source: 'task_deadline', status: move.status }
+            : { id: task.id, status: move.status }),
+        });
+        if (!response.ok) {
+          setMoveNotice({ error: true, undo: retry, text: response.status === 403 ? 'Bu dosyadaki görevi güncelleme yetkiniz yok.' : `“${task.title}” taşınamadı. Tekrar deneyin.` });
+          return;
+        }
+      }
+      if (move.order) setOrder(move.order);
+      if (move.status) await refetchTasks();
+      const result = move.status ? `“${task.title}” durumu: ${STATUS_LABEL[move.status]}.` : `“${task.title}” sırası değişti.`;
+      setMoveNotice({
+        text: undoing ? 'Geri alındı. ' + result : result,
+        undo: undoing ? undefined : () => void moveTask({ ...task, status: move.status ?? task.status }, previous, true),
+      });
+    } catch {
+      setMoveNotice({ error: true, undo: retry, text: `“${task.title}” taşınırken bağlantı hatası oluştu. Sayfayı yenileyip durumunu kontrol edin.` });
+    } finally {
+      setPlaced(null);
+      setUpdating('');
+      focusMoved(task.id);
+    }
+  }
+
+  function askMove(task: TaskListItem, move: TaskMove) {
+    if (updating || (!move.status && !move.order)) return;
+    if (move.status && isLegalDeadline(task)) setDeadlineMove({ task, move });
+    else void moveTask(task, move);
+  }
+
+  // Bırakma yeri ya bir durumdur ("durum:done") ya da sırası alınacak görevdir ("gorev:<id>").
+  function dropMove(task: TaskListItem, spot: DropSpot): TaskMove | null {
+    const [kind, value] = spot.key.split(':');
+    if (kind === 'durum') return value === task.status ? null : { status: value as TaskListItem['status'] };
+    const target = sortedTasks.find((item) => item.id === value);
+    // Tamamlananlar hep sonda durur; iki bölüm arasında sıra değil durum değişir.
+    if (!target || (target.status === 'done') !== (task.status === 'done')) return null;
+    const next = reorder(sortedTasks.map((item) => item.id), task.id, value, spot.lower);
+    return next && { order: next };
+  }
+
+  const drag = useDragMove<TaskListItem>({
+    describe: (task, spot) => {
+      const move = dropMove(task, spot);
+      if (!move) return null;
+      if (move.status) return 'Yeni durum: ' + STATUS_LABEL[move.status];
+      const target = sortedTasks.find((item) => item.id === spot.key.slice(6));
+      return `Yeni sıra: “${target?.title}” görevinin ${spot.lower ? 'altı' : 'üstü'}`;
+    },
+    onDrop: (task, spot) => {
+      const move = dropMove(task, spot);
+      if (move) askMove(task, move);
+    },
+  });
+  // Taşıma penceresindeki sıra, ekranda görünen (süzülmüş) komşulara göredir.
+  const neighbours = moveTarget ? filteredTasks.filter((task) => (task.status === 'done') === (moveTarget.status === 'done')) : [];
+
   const problems = useFieldErrors();
   async function changeTask(){
     if(!change || updating)return;
@@ -480,6 +577,7 @@ function DashboardTasksPageContent() {
         warning=payload.warning;
       }
       setChange(null);
+      setMoveNotice(null);
       setStatusMessage(warning || (remove?(guest?'Görev silindi.':'Görev çöp kutusuna taşındı.'):'Görev güncellendi.'));
       await refetchTasks();
     }catch{setChangeError('Görev değiştirilemedi. Tekrar deneyin.');}
@@ -559,6 +657,42 @@ function DashboardTasksPageContent() {
     <div
       className="space-y-4 text-[var(--text)] font-sans"
     >
+      {drag.preview}
+      {drag.item && (
+        <Floating><div className="task-drop-bar" aria-hidden="true">
+          {STATUSES.map((status) => (
+            <div key={status} data-drop={'durum:' + status} data-drop-fixed="" data-over={drag.spot?.key === 'durum:' + status || undefined}
+              data-current={drag.item?.status === status || undefined}>
+              {STATUS_LABEL[status]}
+              {drag.item?.status === status && <small>Şu anki durum</small>}
+            </div>
+          ))}
+        </div></Floating>
+      )}
+      <MoveNoticeBar notice={drag.item ? null : moveNotice} close={() => setMoveNotice(null)} />
+      {moveTarget && (
+        <TaskMoveDialog title={moveTarget.title} status={moveTarget.status} statuses={STATUSES.map((value) => ({ value, label: STATUS_LABEL[value] }))}
+          ids={neighbours.map((task) => task.id)} id={moveTarget.id} close={() => setMoveTarget(null)}
+          move={(status, place) => {
+            setMoveTarget(null);
+            askMove(moveTarget, {
+              ...(status !== moveTarget.status && { status }),
+              ...(place && { order: reorder(sortedTasks.map((task) => task.id), moveTarget.id, place.target, place.after) ?? undefined }),
+            });
+          }} />
+      )}
+      {deadlineMove && (
+        <ConfirmDialog title="Süreli görevi taşı" action="Durumu değiştir" destructive={false} cancel={() => setDeadlineMove(null)}
+          confirm={() => { setDeadlineMove(null); void moveTask(deadlineMove.task, deadlineMove.move); }}>
+          <p className="font-medium">{deadlineMove.task.title}</p>
+          <p>
+            {TASK_DEADLINE_TYPE_OPTIONS.find((option) => option.value === deadlineMove.task.deadlineType)?.label}
+            {deadlineMove.task.dueAt ? ': ' + formatDateTR(deadlineMove.task.dueAt) + ' · ' + dateTimeInputTR(deadlineMove.task.dueAt).slice(11) : ''}
+          </p>
+          <p>{STATUS_LABEL[deadlineMove.task.status]} → <b>{STATUS_LABEL[deadlineMove.move.status!]}</b></p>
+          <p>Bu görev bir süreye bağlı. Durumunu değiştirmek istediğinizden emin olun.</p>
+        </ConfirmDialog>
+      )}
       <Card className="border-slate-200 shadow-sm">
         <CardHeader>
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -631,7 +765,21 @@ function DashboardTasksPageContent() {
                 Filtreyi Kapat
               </Button>
             ) : null}
+            {order.length > 0 ? (
+              <Button type="button" size="sm" variant="outline" onClick={() => {
+                setOrder([]);
+                setMoveNotice({ text: 'Görevler tarihe göre sıralandı.', undo: () => { setOrder(order); setMoveNotice(null); } });
+              }}>
+                Tarihe göre sırala
+              </Button>
+            ) : null}
           </div>
+          {filteredTasks.length > 0 ? (
+            <p className="text-xs text-slate-500">
+              Görevi fareyle sürükleyip sırasını veya durumunu değiştirin. Klavye veya dokunmatik ekranda görevin “Taşı” tutamağını kullanın.
+              {order.length > 0 && !guest ? ' Verdiğiniz sıra yalnız bu tarayıcıda saklanır.' : ''}
+            </p>
+          ) : null}
 
           {statusMessage ? <p role="status" className="text-xs text-slate-600">{statusMessage}</p> : null}
 
@@ -672,9 +820,15 @@ function DashboardTasksPageContent() {
                       return (
                         <tr
                           key={task.id}
+                          onPointerDown={updating ? undefined : drag.start(task, task.title)}
+                          data-movable=""
+                          data-dragging={drag.item?.id === task.id || undefined}
+                          data-drop={'gorev:' + task.id}
+                          data-insert={drag.spot?.key === 'gorev:' + task.id ? (drag.spot.lower ? 'after' : 'before') : undefined}
                           className={`border-t border-border ${taskOverdue ? 'bg-red-50/40 hover:bg-red-50/70' : 'hover:bg-slate-50/60'}`}
                         >
-                          <td className="px-4 py-3">
+                          <td className="relative py-3 pl-9 pr-4">
+                            <MoveGrip id={task.id} title={task.title} disabled={!!updating} open={() => setMoveTarget(task)} />
                             <p className="font-medium text-slate-900">{task.title}</p>
                             {task.description ? (
                               <p className="mt-1 line-clamp-2 text-xs text-slate-500">{task.description}</p>
@@ -718,6 +872,7 @@ function DashboardTasksPageContent() {
                                       return;
                                     }
                                     if (!res.ok) throw Error();
+                                    setMoveNotice(null);
                                     setStatusMessage(done ? 'Görev tamamlandı.' : 'Görev yeniden açıldı.');
                                     await refetchTasks();
                                   } catch {
@@ -739,6 +894,7 @@ function DashboardTasksPageContent() {
                                   if (item) {
                                     item.status = ev.target.checked ? 'done' : 'open';
                                     guest.save();
+                                    setMoveNotice(null);
                                     void refetchTasks();
                                   }
                                 }}

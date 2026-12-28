@@ -131,6 +131,36 @@ it('lets both sides of a delegated task complete it, but only the creator edit i
   expect([mine.status, received.status, foreign.status, mine.title]).toEqual(['done', 'done', 'open', 'Yeni başlık']);
 });
 
+it('moves a personal task between statuses for both sides and keeps the rest', async () => {
+  const received = task({ assigned_to: me, created_by: other });
+  const foreign = task({ assigned_to: other, created_by: other });
+  const inCase = task({ case_id: myCase });
+  tables.office_tasks.push(received, foreign, inCase);
+  const before = { ...received };
+  for (const status of ['in_progress', 'done', 'open']) {
+    expect((await send(patchTask, { id: received.id, status })).status).toBe(200);
+    expect(received).toEqual({ ...before, status, updated_at: expect.any(String) });
+  }
+  expect((await send(patchTask, { id: foreign.id, status: 'done' })).status).toBe(404);
+  expect((await send(patchTask, { id: inCase.id, status: 'done' })).status).toBe(404);
+  expect((await send(patchTask, { id: received.id, status: 'iptal' })).status).toBe(400);
+  expect((await send(patchTask, { id: received.id, status: 'done', title: 'Yeni başlık' })).status).toBe(400);
+  expect([foreign.status, inCase.status, received.status]).toEqual(['open', 'open', 'open']);
+});
+
+it('moves only the date of a member calendar event', async () => {
+  const event: Row = {
+    id: 'e1', case_id: myCase, event_type: 'reminder', title: 'Duruşma', description: 'Salon 3',
+    metadata: { eventKind: 'hearing', scheduledAt: due, workflowStatus: 'prepared' },
+  };
+  tables.case_timeline_events = [event];
+  const move = { source: 'timeline_event', itemId: 'e1', caseId: myCase, scheduledAt: later };
+  expect((await send(patchCalendar, move)).status).toBe(200);
+  expect(event).toMatchObject({ title: 'Duruşma', description: 'Salon 3', metadata: { eventKind: 'hearing', scheduledAt: later, workflowStatus: 'prepared' } });
+  expect((await send(patchCalendar, { ...move, scheduledAt: due })).status).toBe(200);
+  expect(event.metadata).toEqual({ eventKind: 'hearing', scheduledAt: due, workflowStatus: 'prepared' });
+});
+
 it.each([{}, { dueAt: 'yarın' }, { priority: 'acil' }, { title: 'ab' }, { title: 'Başlık', assigned_to: other }, { done: true, dueAt: later }, { dueAt: later, caseId: myCase }])(
   'rejects %j on the personal route',
   async (body) => {
