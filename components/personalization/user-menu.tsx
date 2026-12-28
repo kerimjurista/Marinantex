@@ -142,8 +142,8 @@ export function UserMenu({ expanded, path, onNavigate }: {
               ))}
             </nav>
             {staff && (
-              <div className={cn(block, 'px-3 py-3')}>
-                <PresencePicker id="menu-durum" />
+              <div className={block}>
+                <PresencePicker />
               </div>
             )}
             <div className={cn(block, 'px-2.5 pt-2.5')}>

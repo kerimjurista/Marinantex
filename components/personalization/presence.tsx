@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { Select } from '@/components/ui/select';
+import { useEffect, useState, type ReactNode } from 'react';
+import { ChevronDown } from 'lucide-react';
 import { timeZone } from '@/lib/date';
 import { PRESENCES, activePresence, type Presence, type PresenceState } from '@/lib/personalization/settings';
 import { cn } from '@/lib/utils';
@@ -28,15 +28,19 @@ function endOf(duration: Duration): string | null {
   return new Date(Math.floor((now + 3 * HOUR) / day) * day + day - 3 * HOUR).toISOString();
 }
 
-export function presenceText(presence: Presence): string {
-  const { label } = PRESENCES[presence.state];
-  if (!presence.until) return label;
+/** Bitişi belirsizse boş döner. */
+function untilText(presence: Presence): string {
+  if (!presence.until) return '';
   const until = new Date(presence.until);
   const key = (date: Date) => date.toLocaleDateString('tr-TR', { timeZone });
   const time = until.toLocaleTimeString('tr-TR', { timeZone, hour: '2-digit', minute: '2-digit' });
-  if (key(until) === key(new Date())) return `${label} · ${time} saatine kadar`;
-  if (time === '00:00' && until.getTime() - Date.now() < 24 * HOUR) return `${label} · bugün`;
-  return `${label} · ${until.toLocaleDateString('tr-TR', { timeZone, day: 'numeric', month: 'long' })} tarihine kadar`;
+  if (key(until) === key(new Date())) return `${time} saatine kadar`;
+  if (time === '00:00' && until.getTime() - Date.now() < 24 * HOUR) return 'bugün';
+  return `${until.toLocaleDateString('tr-TR', { timeZone, day: 'numeric', month: 'long' })} tarihine kadar`;
+}
+
+export function presenceText(presence: Presence): string {
+  return [PRESENCES[presence.state].label, untilText(presence)].filter(Boolean).join(' · ');
 }
 
 export function PresenceChip({ presence, className }: { presence: Presence; className?: string }) {
@@ -60,34 +64,58 @@ export function useMyPresence(): Presence | null {
   return activePresence(settings.presence);
 }
 
-export function PresencePicker({ id }: { id: string }) {
+/** Menüdeki diğer satırlar gibi görünen seçim: satırın her yerine tıklanır, liste tarayıcının kendi listesidir. */
+function PickerRow({ name, dot, text, value, onPick, children }: {
+  name: string;
+  dot?: string;
+  text: string;
+  value: string;
+  onPick: (value: string) => void;
+  children: ReactNode;
+}) {
+  return (
+    <div className="relative">
+      <select aria-label={name} value={value} onChange={(event) => onPick(event.target.value)} className="peer absolute inset-0 h-full w-full cursor-pointer bg-[var(--surface)] text-[var(--text)] opacity-0">
+        {children}
+      </select>
+      <div aria-hidden className="pointer-events-none flex min-h-[40px] items-center gap-3 rounded-lg px-2.5 text-sm peer-hover:bg-[color-mix(in_srgb,var(--text)_7%,var(--surface))] peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-[var(--primary)]">
+        <span className="grid w-[17px] shrink-0 place-items-center">
+          {dot && <span className="h-2.5 w-2.5 rounded-full" style={{ background: dot }} />}
+        </span>
+        <span className="flex-1">{name}</span>
+        <span className="truncate text-[var(--secondary)]">{text}</span>
+        <ChevronDown size={14} className="-ml-2 shrink-0 text-[var(--secondary)]" />
+      </div>
+    </div>
+  );
+}
+
+export function PresencePicker() {
   const { save } = usePersonalization();
   const presence = useMyPresence();
-  const [duration, setDuration] = useState<Duration>('bugun');
   return (
-    <div>
-      <label htmlFor={id} className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--secondary)]">Durumum</label>
-      <div className="flex flex-wrap gap-2">
-        <Select id={id} className="min-w-0 flex-1 basis-32" value={presence?.state ?? ''}
-          onChange={(event) => {
-            const state = event.target.value as PresenceState | '';
-            save({ presence: state ? { state, until: endOf(duration) } : null });
-          }}>
-          <option value="">Müsait</option>
-          {(Object.keys(PRESENCES) as PresenceState[]).map((state) => <option key={state} value={state}>{PRESENCES[state].label}</option>)}
-        </Select>
-        {presence && (
-        <Select aria-label="Durumun süresi" className="min-w-0 flex-1 basis-32" value={duration}
-          onChange={(event) => {
-            const next = event.target.value as Duration;
-            setDuration(next);
-            if (presence) save({ presence: { state: presence.state, until: endOf(next) } });
-          }}>
+    <>
+      <PickerRow
+        name="Durumum"
+        dot={presence ? PRESENCES[presence.state].color : '#2e9e6b'}
+        text={presence ? PRESENCES[presence.state].label : 'Müsait'}
+        value={presence?.state ?? ''}
+        onPick={(state) => save({ presence: state ? { state: state as PresenceState, until: presence ? presence.until : endOf('bugun') } : null })}
+      >
+        <option value="">Müsait</option>
+        {(Object.keys(PRESENCES) as PresenceState[]).map((state) => <option key={state} value={state}>{PRESENCES[state].label}</option>)}
+      </PickerRow>
+      {presence && (
+        <PickerRow
+          name="Süre"
+          text={untilText(presence) || 'ben kaldırana kadar'}
+          value=""
+          onPick={(duration) => save({ presence: { state: presence.state, until: endOf(duration as Duration) } })}
+        >
+          <option value="" disabled>Süre seçin</option>
           {DURATIONS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-        </Select>
-        )}
-      </div>
-      {presence && <PresenceChip presence={presence} className="mt-2" />}
-    </div>
+        </PickerRow>
+      )}
+    </>
   );
 }
