@@ -76,6 +76,7 @@ export function PresencePicker({ id }: { id: string }) {
           <option value="">Müsait</option>
           {(Object.keys(PRESENCES) as PresenceState[]).map((state) => <option key={state} value={state}>{PRESENCES[state].label}</option>)}
         </Select>
+        {presence && (
         <Select aria-label="Durumun süresi" className="min-w-0 flex-1 basis-32" value={duration}
           onChange={(event) => {
             const next = event.target.value as Duration;
@@ -84,6 +85,7 @@ export function PresencePicker({ id }: { id: string }) {
           }}>
           {DURATIONS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
         </Select>
+        )}
       </div>
       {presence && <PresenceChip presence={presence} className="mt-2" />}
     </div>

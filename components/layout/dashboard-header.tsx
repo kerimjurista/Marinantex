@@ -3,7 +3,6 @@
 import { usePathname } from 'next/navigation';
 import { useGuest, WorkspaceLink } from '@/components/guest/context';
 
-import { UserMenu } from '@/components/personalization/user-menu';
 import { CommandPaletteTrigger } from '@/components/ui/command-palette';
 
 import { cn } from '@/lib/utils';
@@ -95,12 +94,10 @@ export function DashboardHeader() {
           <div className="hidden sm:block">
             <CommandPaletteTrigger />
           </div>
-          {guest && !guest.signedIn ? (
+          {guest && !guest.signedIn && (
             <a className="login-action" href="/login?switch=1">
               Giriş Yap
             </a>
-          ) : (
-            <UserMenu />
           )}
         </div>
       </div>

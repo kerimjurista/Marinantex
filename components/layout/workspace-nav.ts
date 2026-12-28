@@ -16,11 +16,12 @@ import {
   Gem,
   Trash2,
 } from 'lucide-react';
-import type { Personalization } from '@/lib/personalization/settings';
+import { ALWAYS_VISIBLE, type Personalization } from '@/lib/personalization/settings';
 import { aracSihirbaziNavItems } from '@/lib/arac-sihirbazi/nav-item';
 const TRASH_HREF = '/dashboard/trash';
 /** Yalnız büro hesabında açılan sayfalar; misafirin kayıtları tarayıcı sekmesinde durur, menüsünde görünmezler. */
 export const OFFICE_ONLY: readonly string[] = [TRASH_HREF];
+const ACCOUNT_GROUP = 'Yönetim';
 export const NAV_GROUPS = [
   {
     label: 'Çalışma Alanı',
@@ -40,7 +41,7 @@ export const NAV_GROUPS = [
     ],
   },
   {
-    label: 'Yönetim',
+    label: ACCOUNT_GROUP,
     items: [
       { href: '/dashboard/profile', label: 'Profil', icon: UserCircle2 },
       { href: '/dashboard/pro', label: 'Pro', icon: Gem },
@@ -66,3 +67,11 @@ export function personalNav({ pinned, hidden }: Pick<Personalization, 'pinned' |
   }));
   return [{ label: 'Sabitlediklerim', items: first }, ...rest].filter((group) => group.items.length > 0);
 }
+
+/** Yan menünün satırları. Hesap sayfaları burada değil, alttaki hesap düğmesinde durur; sabitlenen hesap sayfası yine başa gelir. */
+export const sidebarNav = (settings: Pick<Personalization, 'pinned' | 'hidden'>, office = true) =>
+  personalNav(settings, office).filter((group) => group.label !== ACCOUNT_GROUP);
+
+/** Hesap düğmesinin sayfaları; sabitlenmiş olanlar da burada kalır, Profil ve Ayarlar gizlenemez. */
+export const accountNav = ({ hidden }: Pick<Personalization, 'hidden'>, office = true): NavItem[] =>
+  personalNav({ pinned: [], hidden: hidden.filter((href) => !ALWAYS_VISIBLE.includes(href)) }, office).find((group) => group.label === ACCOUNT_GROUP)?.items ?? [];
