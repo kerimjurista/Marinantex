@@ -2196,3 +2196,30 @@ html[data-theme='dark-mode'][data-accent]:not([data-accent='default'], [data-con
 html[data-theme='dark-mode'][data-accent]:not([data-accent='default'], [data-contrast-level='high']) .lex-workspace {
   --primary: var(--accent-night);
 }
+
+/* Köke çizilen onay penceresi, sayfa kaydırılmışken de ekranın ortasında açılsın. */
+.app-glass-shell>dialog{position:fixed}
+/* Takvim ve görevlerde sürükleyerek taşıma. */
+[data-movable]{cursor:grab}
+[data-movable] :is(a,button,input):not([data-drag-from]){cursor:pointer}
+[data-movable] summary{cursor:grab}
+[data-dragging]{opacity:.45}
+[data-drop][data-over]{outline:2px dashed var(--primary);outline-offset:-2px;background-color:color-mix(in srgb,var(--primary) 9%,var(--surface))}
+tr[data-insert=before]>td{box-shadow:inset 0 3px 0 var(--primary)}
+tr[data-insert=after]>td{box-shadow:inset 0 -3px 0 var(--primary)}
+.lex-workspace .app-main-content button.move-grip{position:absolute;top:4px;right:0;display:grid;place-items:center;width:24px;height:24px;min-height:24px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--secondary);cursor:grab}
+.lex-workspace .app-main-content button.move-grip:is(:hover,:focus-visible){background:color-mix(in srgb,var(--text) 10%,transparent);color:var(--text)}
+.lex-workspace .app-main-content td>button.move-grip{top:10px;left:8px;right:auto}
+.agenda-empty-hour{min-height:30px;border:1px dashed var(--border);border-radius:9px}
+.drag-ghost{position:fixed;top:0;left:0;z-index:90;display:grid;gap:2px;max-width:280px;padding:8px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text);box-shadow:0 10px 30px #0c242540;font-size:12px;pointer-events:none}
+.drag-ghost b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.move-notice{position:fixed;inset-inline:12px;bottom:24px;z-index:60;display:flex;justify-content:center;pointer-events:none}
+.move-notice>div{display:flex;align-items:center;gap:10px;max-width:640px;padding:8px 8px 8px 16px;border-radius:12px;background:#16302f;color:#fff;box-shadow:0 10px 30px #0c242540;font-size:14px;pointer-events:auto}
+.move-notice>div[data-error]{background:#8a1f17}
+.lex-workspace .move-notice button{flex:none;min-width:36px;min-height:36px;padding:0 12px;border:0;border-radius:8px;background:#ffffff24;color:#fff;font-weight:600}
+.lex-workspace .move-notice button:focus-visible{outline:2px solid #fff;outline-offset:1px}
+.task-drop-bar{position:fixed;inset-inline:12px;bottom:24px;z-index:70;display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:720px;margin-inline:auto;padding:10px;border:1px solid var(--border);border-radius:16px;background:var(--surface);color:var(--text);box-shadow:0 14px 40px #0c242540}
+.task-drop-bar>div{display:grid;place-items:center;min-height:64px;border:1px dashed var(--border);border-radius:10px;font-size:14px;font-weight:600}
+.task-drop-bar>div[data-current]{opacity:.55}
+.task-drop-bar small{font-size:11px;font-weight:400}
+@media(max-width:767px){.move-notice{bottom:64px}.lex-workspace .app-main-content td>button.move-grip{top:-10px;left:auto;right:-6px;width:40px;height:40px}.lex-workspace .app-main-content table.card-table tbody td:has(>.move-grip){padding-right:40px}}
