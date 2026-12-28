@@ -3,6 +3,7 @@
 import { useEffect, useRef, type KeyboardEvent } from 'react';
 import { useGuest, WorkspaceLink as Link } from '@/components/guest/context';
 import { usePathname } from 'next/navigation';
+import { LinkProgress } from './link-progress';
 import type { Route } from 'next';
 import { Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { MyAvatar } from '@/components/personalization/user-avatar';
@@ -217,6 +218,7 @@ export function DashboardSidebar() {
                         />
 
                         {isSidebarOpen ? <span className="relative z-[1] truncate text-sm">{item.label}{item.label==='Noblerai'&&<small className="ml-2 rounded border px-1">Beta</small>}</span> : null}
+                        <LinkProgress />
                       </Link>
                     );
                   })}

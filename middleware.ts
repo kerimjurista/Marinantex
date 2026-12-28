@@ -1,4 +1,5 @@
 import { knownPage, localPage } from '@/lib/page-routes';
+import { verifyAndRead } from '@/lib/security/early-read';
 import { personalMember } from '@/lib/security/personal-member';
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
@@ -131,9 +132,7 @@ export async function middleware(request: NextRequest) {
     },
   });
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { user, read } = await verifyAndRead(supabase.auth, (id) => supabase.from('profiles').select('role').eq('id', id).maybeSingle());
 
   if (pathname === '/mail' || pathname.startsWith('/mail/')) {
     const redirectUrl = request.nextUrl.clone();
@@ -168,11 +167,7 @@ export async function middleware(request: NextRequest) {
   // The callback verifies the OAuth code before reading the new user's profile.
   if ((pathname === '/api/issue-report' && request.method === 'POST') || pathname === '/auth/callback' || (isAuthRoute(pathname) && isSwitchAccountFlow)) return response;
 
-  const { data: profile, error: profileError } = await supabase
-    .from('profiles')
-    .select('role')
-    .eq('id', user.id)
-    .maybeSingle();
+  const { data: profile, error: profileError } = await read();
 
   if (profileError) {
     return withSecurityHeaders(new NextResponse('Profil şu anda doğrulanamıyor.', { status: 503 }));

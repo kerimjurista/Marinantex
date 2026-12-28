@@ -1,4 +1,5 @@
 import type { JSONContent } from '@tiptap/react';
+import { imageAddress } from './image-vault';
 import { paragraphsKey } from './paragraphs';
 
 /** Tarayıcıda saklanan belge: eski taslak veya kullanıcının kendi şablonu. */
@@ -19,6 +20,8 @@ export const documentId = (item: { id: string; account?: { id: string } }): stri
 export type BrowserStore = Pick<Storage, 'getItem' | 'setItem'>;
 
 const RECENT_LIMIT = 60;
+/** Tarayıcı bütün kayıtlar için bundan fazlasını vermez; daha uzun metin için eski belgeler boşuna silinmez. */
+export const STORE_LIMIT = 5_200_000;
 
 export const VISITOR = 'visitor';
 export const draftStorageKey = (owner: string) => `lexlieu:udf-draft:${owner}`;
@@ -41,6 +44,7 @@ export function readDocuments(store: BrowserStore, key: string): BrowserDocument
 /** Veritabanı alan sırasını değiştirir; karşılaştırma sıradan etkilenmez. */
 export function sameContent(a: unknown, b: unknown): boolean {
   if (a === b) return true;
+  if (typeof a === 'string' && typeof b === 'string') return imageAddress(a) === imageAddress(b);
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
   const [left, right] = [a, b].map((value) => Object.entries(value).filter(([, item]) => item !== undefined && item !== null));
   return left.length === right.length && left.every(([key, value]) => sameContent(value, (b as Record<string, unknown>)[key]));
@@ -61,6 +65,7 @@ export function unlinkAccount(store: BrowserStore, key: string, account: string)
 
 /** En yenisi başta durur. Yer yetmezse önce çöp kutusunun, sonra listenin en eskileri düşer; yeni belge hiç sığmazsa `false` döner. */
 export function keepRecent(store: BrowserStore, key: string, item: BrowserDocument, trash?: string): boolean {
+  if (JSON.stringify(item).length > STORE_LIMIT) return false;
   const items = [item, ...readDocuments(store, key).filter((other) => other.id !== item.id)].slice(0, RECENT_LIMIT);
   while (items.length) {
     if (write(store, key, items)) return true;
@@ -80,6 +85,20 @@ export function removeDocument(store: BrowserStore, key: string, id: string): Br
   const items = readDocuments(store, key).filter((item) => item.id !== id);
   write(store, key, items);
   return items;
+}
+
+/** Açık belge her şeyden önce gelir; yer yetmezse önce çöp kutusunun, sonra önceki belgelerin en eskileri silinir. */
+export function writeDraftText(store: BrowserStore, key: string, text: string, recent: string, trash: string): boolean {
+  if (text.length > STORE_LIMIT) return false;
+  do {
+    try {
+      store.setItem(key, text);
+      return true;
+    } catch {
+      // Yer açılıp yeniden denenir.
+    }
+  } while (dropOldest(store, trash) || dropOldest(store, recent));
+  return false;
 }
 
 /** Tarayıcıda yer açmak için en eski belgeyi siler; silecek belge yoksa `false` döner. */

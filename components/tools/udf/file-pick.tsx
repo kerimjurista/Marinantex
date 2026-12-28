@@ -2,13 +2,19 @@
 
 import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { FileDrop } from '@/components/ui/file-drop';
 
 /** Dosya seçme düğmesi; tarayıcının kendi dosya kutusu dile ve temaya uymaz. */
 export function FilePick({ label, accept, disabled, onPick }: { label: string; accept: string; disabled?: boolean; onPick: (file: File) => void }) {
   const input = useRef<HTMLInputElement>(null);
   const [name, setName] = useState('');
+  const pick = (file: File | undefined) => {
+    if (!file) return;
+    setName(file.name);
+    onPick(file);
+  };
   return (
-    <div className="space-y-1.5 text-sm">
+    <FileDrop disabled={disabled} onFiles={([file]) => pick(file)} className="space-y-1.5 text-sm">
       <p>{label}</p>
       <div className="flex min-w-0 items-center gap-3">
         <Button type="button" variant="outline" size="sm" disabled={disabled} className="shrink-0" onClick={() => input.current?.click()}>
@@ -25,11 +31,9 @@ export function FilePick({ label, accept, disabled, onPick }: { label: string; a
         onChange={(event) => {
           const file = event.target.files?.[0];
           event.target.value = '';
-          if (!file) return;
-          setName(file.name);
-          onPick(file);
+          pick(file);
         }}
       />
-    </div>
+    </FileDrop>
   );
 }

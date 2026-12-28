@@ -4,15 +4,13 @@ import { usePdfUpload } from '@/components/dashboard/pdf-upload';
 import { createClient } from '@/utils/supabase/client';
 import { uploadDocumentParts, DOCUMENT_BUCKET, uploadLimit } from '@/lib/dashboard/document-parts';
 import { DocumentToolLink } from '@/lib/arac-sihirbazi/ui/document-tool-link';
-import { BulkUploadDialog } from '@/components/tools/udf/bulk-upload-dialog';
-import { UyapImportDialog } from '@/components/tools/udf/uyap-import-dialog';
 import { DocumentTrash, useDocumentTrash } from './document-trash';
 import { TrashLink } from './move-to-trash';
 import { CaseInfo, NewCaseDocument, useAgenda, type OfficeFields } from './office-file';
 import { ActionMenu, menuItem, muted, panel, quietButton, solidButton } from './action-menu';
 import { CaseAgenda, CaseHeader, isActive, type CaseStatus } from './case-file-parts';
 import { CaseDocumentList, type DocumentDetails } from './case-document-list';
-import { canView, DocumentViewer } from './document-viewer';
+import { canView } from './viewable';
 import { DialogFrame } from '@/components/tools/udf/dialog-frame';
 import { readDocumentFacts, type DocumentFacts } from '@/lib/dashboard/document-facts';
 import { describeDocuments, formatName, OTHER_KIND } from '@/lib/dashboard/case-document-list';
@@ -22,11 +20,13 @@ import { CaseSummary } from './case-summary';
 import { CaseClients } from './case-clients';
 import { displayPortalText } from '@/lib/portal/display-text';
 import { useEffect, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import type { Route } from 'next';
 import { useQuery } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { FileDrop } from '@/components/ui/file-drop';
 import { Input } from '@/components/ui/input';
 import { useFieldErrors } from '@/components/ui/field-errors';
 import { Textarea } from '@/components/ui/textarea';
@@ -35,6 +35,11 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs } from '@/components/ui/tabs';
 import { openInNoblerai } from '@/lib/hukuk-ai/case-documents';
 import { formatDateTR } from '@/lib/date';
+
+// Pencereler ilk açılışta iner; dosya sayfası onları beklemez.
+const DocumentViewer = dynamic(() => import('./document-viewer').then((part) => part.DocumentViewer), { ssr: false });
+const BulkUploadDialog = dynamic(() => import('@/components/tools/udf/bulk-upload-dialog').then((part) => part.BulkUploadDialog), { ssr: false });
+const UyapImportDialog = dynamic(() => import('@/components/tools/udf/uyap-import-dialog').then((part) => part.UyapImportDialog), { ssr: false });
 
 interface CaseDetailWorkspaceProps {
   caseId: string;
@@ -549,6 +554,12 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
           }}
         />
       ) : (
+        <FileDrop
+          disabled={isUploading}
+          onFiles={async (files) => {
+            for (const file of files) if (!(await uploadDocument(file).catch(() => false))) break;
+          }}
+        >
         <section className={panel}>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-lg font-semibold">Belgeler</h2>
@@ -622,13 +633,14 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
                   </>
                 );
               }}
-              empty={<p className={`py-8 text-center text-sm ${muted}`}>Henüz belge yok. İlk belgeyi “Belge ekle” ile yükleyin.</p>}
+              empty={<p className={`py-8 text-center text-sm ${muted}`}>Henüz belge yok. İlk belgeyi “Belge ekle” ile yükleyin veya buraya sürükleyin.</p>}
             />
           )}
           <p className={`mt-4 text-xs ${muted}`}>
             Yeni belgeyi müvekkil görmez; görmesini istediğinizi satırındaki menüden açın. PDF seçimi 100 MB, kayıt 5 MB. DOCX, UDF, XLSX, JPG ve PNG 10 MB.
           </p>
         </section>
+        </FileDrop>
       ),
     },
     {

@@ -9,6 +9,7 @@ import { UdfTrash, useUdfTrash } from '@/components/tools/udf/udf-trash';
 import { LawLibrary } from '@/components/tools/udf/law-library';
 import { PetitionLibrary } from '@/components/tools/udf/petition-library';
 import { useLibrary } from '@/components/tools/udf/use-library';
+import { restoreImages } from '@/lib/udf/image-vault';
 import { documentId, draftStorageKey, isBlank, readDocuments, recentKey, removeDocument, templatesKey, writeDocuments, type BrowserDocument } from '@/lib/udf/browser-documents';
 import { moveToBrowserTrash } from '@/lib/udf/browser-trash';
 import { readOldDocuments, removeOldDocument } from '@/lib/udf/old-editor-documents';
@@ -148,7 +149,7 @@ export function DocumentsHome({ owner, accountOn, accountDraftId, current, busy,
         name: item.name,
         savedAt: item.savedAt,
         text: plainText(item.content),
-        load: async () => item.content,
+        load: async () => (await restoreImages(item.content)).content,
         open: () => onOpen(item, place),
         remove: () => remove(item),
       }));
@@ -176,7 +177,7 @@ export function DocumentsHome({ owner, accountOn, accountDraftId, current, busy,
           name: copy?.name ?? draft.name,
           savedAt: copy?.savedAt ?? draft.updatedAt,
           text: copy ? plainText(copy.content) : '',
-          load: async () => copy?.content ?? (await fetchDraft(draft.id)).content,
+          load: async () => (copy ? (await restoreImages(copy.content)).content : (await fetchDraft(draft.id)).content),
           open: () => (copy ? onOpen(copy, 'browser') : onOpenDraft(draft.id)),
           remove: async () => {
             await deleteDraft(draft.id);

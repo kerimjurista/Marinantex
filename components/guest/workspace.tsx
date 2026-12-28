@@ -1,14 +1,20 @@
 'use client';
-import {CaseFile,FocusedRecord} from './case-file';
 import { useState, useReducer, useEffect, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 import { QueryClientProvider, QueryClient } from '@tanstack/react-query';
 import { GuestContext, useGuest, WorkspaceLink } from './context';
 import { useFieldErrors } from '@/components/ui/field-errors';
-import { LegalSearch } from '@/components/tools/legal-search';
-import { Personal } from './personal';
 import { guestSource, sample } from './data';
 import { AssistantShellGate } from '@/components/assistant/assistant-shell-gate';
+import dynamic from 'next/dynamic';
+
+// Bu dosya her sayfanın iskeletinde yer alır; misafir ekranları ve belge araçları yalnız açılınca iner.
+const loading = () => <p role="status" className="p-8">Yükleniyor…</p>;
+const CaseFile = dynamic(() => import('./case-file').then((part) => part.CaseFile), { loading });
+const FocusedRecord = dynamic(() => import('./case-file').then((part) => part.FocusedRecord), { loading });
+const LegalSearch = dynamic(() => import('@/components/tools/legal-search').then((part) => part.LegalSearch), { loading });
+const Personal = dynamic(() => import('./personal').then((part) => part.Personal), { loading });
+
 export function LocalRecords({ children, memberId }: { children: ReactNode; memberId: string | null }) {
   const path = usePathname() || '/dashboard';
   const [ready, setReady] = useState(false);

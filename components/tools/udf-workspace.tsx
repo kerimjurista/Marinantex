@@ -80,6 +80,7 @@ import { ContextMenu } from '@/apps/web/components/editor/context-menu';
 import { MenuBar, type Menu, type Submenu } from '@/apps/web/components/editor/menu-bar';
 import { copyUyapCompatible, pasteMerged } from '@/apps/web/lib/editor/clipboard';
 import { withoutComments } from '@/apps/web/lib/editor/comment-mark';
+import { BLANK_LINE_CSS } from '@/apps/web/lib/editor/pagination';
 import { copyBlocks, insertBlocks } from '@/apps/web/lib/editor/passage';
 import {
   applyLetterhead,
@@ -94,6 +95,7 @@ import {
   type UdfSignature,
   type UdfSource,
 } from '@/apps/web/lib/editor/udf';
+import { MAX_UDF_FILE_BYTES } from '@/apps/web/lib/editor/udf/importUdf';
 import { FONT_FACE_CSS } from '@/apps/web/lib/editor/udf/shared-fonts';
 import { TEXT_CASES } from '@/apps/web/lib/editor/text-case';
 import { OPEN_FOOTNOTE_EVENT } from '@/apps/web/lib/editor/footnotes';
@@ -157,7 +159,12 @@ import { useTextStyles } from '@/components/tools/udf/use-text-styles';
 import { ToolSearchDialog } from '@/components/tools/udf/tool-search-dialog';
 import { SignatureList } from '@/components/tools/udf/signature-list';
 import { answerText } from '@/lib/hukuk-ai/export';
-import { adoptVisitorDocuments, documentId, draftStorageKey, dropOldest, isBlank, keepRecent, readDocuments, recentKey, removeDocument, removeSaved, sameContent, saveTemplate, templatesKey, trashKey, uniqueName, unlinkAccount, type BrowserDocument } from '@/lib/udf/browser-documents';
+import { adoptVisitorDocuments, documentId, draftStorageKey, isBlank, keepRecent, readDocuments, recentKey, removeDocument, removeSaved, sameContent, saveTemplate, templatesKey, trashKey, uniqueName, unlinkAccount, writeDraftText, type BrowserDocument } from '@/lib/udf/browser-documents';
+import { hasPackedImages, ImageKeeper, packImages, restoreImages, sweepImages } from '@/lib/udf/image-vault';
+import { isImageFile, planDrop } from '@/lib/udf/dropped-files';
+import { guardNavigation } from '@/lib/navigation-guard';
+import { ImageFileError, prepareImage } from '@/apps/web/lib/editor/image-file';
+import { LeaveDialog, ImageChoiceDialog } from '@/components/tools/udf/leave-dialog';
 import { documentOfFile, fileIdentity, findRecent, linkFile } from '@/lib/udf/document-identity';
 import { AI_ACTIONS, EDIT_ACTION_IDS, TRANSLATIONS, type AiAction } from '@/lib/udf/ai-edit';
 import { caseFields, fetchCaseFields } from '@/lib/udf/case-fields';
@@ -177,7 +184,7 @@ import { FREQUENT_PETITIONS, PETITIONS } from '@/lib/udf/petitions';
 import { fillTemplate } from '@/lib/udf/templates';
 
 /** `seen`: açık taslaktan okunduysa onun kayıt anı. `recent`: “Önceki belgeler”deki kaydın kimliği. */
-type SavedDocument = { name: string; content: JSONContent; draft: DraftIdentity | null; seen?: string; recent?: string };
+type SavedDocument = { name: string; content: JSONContent; draft: DraftIdentity | null; seen?: string; recent?: string; missing?: number };
 
 type OpenDocument = {
   /** Tarayıcıdaki taslağın kimliği; verilmezse belge yeni sayılır. */
@@ -265,6 +272,7 @@ ${Object.entries(HEADING_SIZE_PT).map(([level, size]) => `[data-simple-page] .Pr
 .ProseMirror [data-footnote-number] { font-size: .65em; line-height: 0; vertical-align: super; }
 /* Noblerai kartı açıkken üzerinde çalışılan bölüm. */
 .ProseMirror .passage-mark { background: #fde68a; }
+${BLANK_LINE_CSS}
 .ProseMirror ul[data-type="taskList"] { list-style: none; padding-left: 0; }
 .ProseMirror ul[data-type="taskList"] > li { display: flex; gap: .5rem; }
 .ProseMirror ul[data-type="taskList"] > li > label { flex: none; user-select: none; }
@@ -314,19 +322,11 @@ function readDraft(key: string): Draft | null {
   }
 }
 
-/** Açık belge her şeyden önce gelir; yer yetmezse önce çöp kutusunun, sonra önceki belgelerin en eskileri silinir. */
 function writeDraft(key: string, draft: Draft, recent: string, trash: string): boolean {
-  const text = JSON.stringify(draft);
-  do {
-    try {
-      window.localStorage.setItem(key, text);
-      return true;
-    } catch {
-      // Yer açılıp yeniden denenir.
-    }
-  } while (dropOldest(window.localStorage, trash) || dropOldest(window.localStorage, recent));
-  return false;
+  return writeDraftText(window.localStorage, key, JSON.stringify(draft), recent, trash);
 }
+
+const missingImages = (count: number) => `Belgedeki ${count} görsel bu tarayıcıda bulunamadı. Görseli yeniden ekleyin.`;
 
 function selectedBlocksWithoutComments({ state }: Editor): JSONContent | null {
   const blocks = state.selection.empty ? null : copyBlocks(state);
@@ -361,7 +361,9 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
   }, []);
   useEffect(() => () => window.clearTimeout(toastTimer.current), []);
   const [busy, setBusy] = useState(false);
-  const [dragging, setDragging] = useState(false);
+  const [dragging, setDragging] = useState<false | 'file' | 'image'>(false);
+  /** Belge olarak açılmak istenen görsel; ne yapılacağı sorulur. */
+  const [pickedImage, setPickedImage] = useState<File | null>(null);
   const [pendingReplace, setPendingReplace] = useState<(() => void) | null>(null);
   const [tool, setTool] = useState<Tool | null>(null);
   const [savingToCase, setSavingToCase] = useState(false);
@@ -435,6 +437,16 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
   const draftTimer = useRef<number | null>(null);
   /** Zamanlayıcıyı bekleyen taslak kaydı; sayfadan çıkılırsa beklemeden yapılır. */
   const pendingDraft = useRef<(() => void) | null>(null);
+  /** Büyük görselleri taslağın dışında saklar. */
+  const [images] = useState(() => new ImageKeeper());
+  /** Açık belgenin son hâli tarayıcıda duruyor mu. */
+  const localState = useRef<'saved' | 'saving' | 'failed'>('saved');
+  const storing = useRef<Promise<void>>(Promise.resolve());
+  /** Yeni kayıt başlayınca veya başka belge açılınca önceki yarım kayıt yazılmaz. */
+  const storeTurn = useRef(0);
+  /** Kaydedilmemiş belgeden çıkış; kullanıcı onaylarsa yapılır. */
+  const [leaving, setLeaving] = useState<(() => void) | null>(null);
+  const passing = useRef(false);
   const nameRef = useRef(name);
   nameRef.current = name;
   const changedRef = useRef(false);
@@ -458,6 +470,8 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
   const load = useCallback((next: Omit<OpenDocument, 'key'>, draft: DraftIdentity | null = null, keepPrevious = false) => {
     if (draftTimer.current) window.clearTimeout(draftTimer.current);
     pendingDraft.current = null;
+    storeTurn.current += 1;
+    localState.current = 'saved';
     sync.attach(draft, keepPrevious, draft ? next.content : undefined);
     setAccountSaved(false);
     editorRef.current = null;
@@ -504,10 +518,78 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     setHome(true);
   }, []);
 
+  /** Bekleyen kaydı hemen yapar; belge hâlâ hiçbir yerde durmuyorsa `true` döner. */
+  const unsaved = useCallback(() => {
+    if (draftTimer.current) window.clearTimeout(draftTimer.current);
+    pendingDraft.current?.();
+    const open = documentRef.current;
+    return Boolean(open && !open.signedOriginal && changedRef.current && !accountSavedRef.current && localState.current !== 'saved' && !isBlank(readContent()));
+  }, [readContent]);
+
+  /** Belge saklanamadıysa önce sorar. */
+  const leave = useCallback((go: () => void) => {
+    const pass = () => {
+      passing.current = true;
+      go();
+      window.setTimeout(() => {
+        passing.current = false;
+      }, 1000);
+    };
+    if (!unsaved()) return pass();
+    void storing.current.then(() => {
+      if (unsaved()) setLeaving(() => pass);
+      else pass();
+    });
+  }, [unsaved]);
+
   function goHome() {
-    leaveEditor();
-    window.history.pushState(null, '', window.location.pathname);
+    leave(() => {
+      leaveEditor();
+      window.history.pushState(null, '', window.location.pathname);
+    });
   }
+
+  /** Sayfanın son adresi; engellenen geri tuşundan sonra buraya dönülür. */
+  const place = useRef<{ url: string; state: unknown } | null>(null);
+  useEffect(() => {
+    place.current = { url: window.location.href, state: window.history.state };
+  });
+
+  useEffect(() => {
+    const onUnload = (event: BeforeUnloadEvent) => {
+      if (passing.current || !unsaved()) return;
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    // Uygulamanın kendi yönlendirmesinden önce çalışmalı.
+    const onBack = (event: PopStateEvent) => {
+      if (passing.current || !place.current || !unsaved()) return;
+      // Giriş ekranından belgeye dönmek bir şey kaybettirmez.
+      if (homeRef.current && window.location.pathname === '/tools/udf' && window.location.hash === EDITOR_HASH) return;
+      event.stopImmediatePropagation();
+      window.history.pushState(place.current.state, '', place.current.url);
+      leave(() => window.history.go(-1));
+    };
+    const onLink = (event: globalThis.MouseEvent) => {
+      if (passing.current || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href]') : null;
+      if (!link || link.isContentEditable || (link.target && link.target !== '_self') || link.hasAttribute('download') || !/^https?:$/.test(link.protocol)) return;
+      if (!unsaved()) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      leave(() => link.click());
+    };
+    const release = guardNavigation(leave);
+    window.addEventListener('beforeunload', onUnload);
+    window.addEventListener('popstate', onBack, true);
+    window.addEventListener('click', onLink, true);
+    return () => {
+      release();
+      window.removeEventListener('beforeunload', onUnload);
+      window.removeEventListener('popstate', onBack, true);
+      window.removeEventListener('click', onLink, true);
+    };
+  }, [leave, unsaved]);
 
   const show = useCallback(
     (...next: Parameters<typeof load>) => {
@@ -528,44 +610,52 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
         action();
         return;
       }
-      const kept = keepRecent(window.localStorage, recents, {
-        id: draftId.current,
-        name: nameRef.current.trim() || NEW_NAME,
-        content,
-        savedAt: new Date().toISOString(),
-        ...(sync.current ? { account: { id: sync.current.id, revision: sync.current.revision } } : {}),
-      }, trashed);
-      if (!kept) {
-        setPendingReplace(() => action);
-        return;
-      }
-      maybeRecent.current = true;
-      action();
+      const packed = packImages(content);
+      const keep = (kept: JSONContent) => {
+        const done = keepRecent(window.localStorage, recents, {
+          id: draftId.current,
+          name: nameRef.current.trim() || NEW_NAME,
+          content: kept,
+          savedAt: new Date().toISOString(),
+          ...(sync.current ? { account: { id: sync.current.id, revision: sync.current.revision } } : {}),
+        }, trashed);
+        if (!done) {
+          setPendingReplace(() => action);
+          return;
+        }
+        maybeRecent.current = true;
+        action();
+      };
+      if (images.holds(packed.images)) keep(packed.content);
+      else void images.keep(packed.images).then((held) => keep(held ? packed.content : content));
     },
-    [readContent, recents, sync, trashed],
+    [images, readContent, recents, sync, trashed],
   );
 
   /** Belgenin en yeni hâli: açık taslakta, “Önceki belgeler”de veya hesapta. */
   const findSaved = useCallback(
     async (id: string): Promise<SavedDocument | null> => {
-      const stored = readDraft(draftKey);
-      const open = stored?.id && documentId({ id: stored.id, account: stored.account }) === id ? stored : null;
+      const local = readDraft(draftKey);
+      const open = local?.id && documentId({ id: local.id, account: local.account }) === id ? local : null;
       const recent = open ? undefined : findRecent(window.localStorage, owner, id);
       const here = open ?? recent;
       // Buradaki yazı hesaba gitmediyse o açılır; hesaptaki hâli yazılırken sürümlere ayrılır.
       const sent = !here || Boolean(open?.account?.synced);
       const there = canSaveToCase && sent ? await fetchDraft(id).catch(() => null) : null;
       if (there && (!here || there.revision > (here.account?.revision ?? 0))) return { name: there.name, content: there.content, draft: there, seen: open?.savedAt };
-      return here && !isBlank(here.content) ? { name: here.name, content: here.content, draft: here.account ?? null, seen: open?.savedAt, recent: recent?.id } : null;
+      if (!here || isBlank(here.content)) return null;
+      const { content, missing } = await restoreImages(here.content);
+      return { name: here.name, content, missing, draft: here.account ?? null, seen: open?.savedAt, recent: recent?.id };
     },
     [canSaveToCase, draftKey, owner],
   );
 
   const showSaved = useCallback(
-    (id: string, { name: savedName, content, draft, seen, recent }: SavedDocument) => {
+    (id: string, { name: savedName, content, draft, seen, recent, missing }: SavedDocument) => {
       show({ id, name: savedName, content, signedOriginal: null, edited: true }, draft);
       if (seen) seenDraft.current = seen;
       openedRecent.current = recent ?? '';
+      if (missing) setError(missingImages(missing));
     },
     [show],
   );
@@ -634,6 +724,12 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
   const openScannedRef = useRef(openScanned);
   openScannedRef.current = openScanned;
 
+  // Artık hiçbir kayıtta geçmeyen görsellerin yeri boşaltılır.
+  useEffect(() => {
+    const timer = window.setTimeout(() => void sweepImages(window.localStorage).catch(() => undefined), 15_000);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   /** İndirilen dosya yeniden açılırsa ikinci belge olmasın diye belgesine bağlanır. */
   function rememberFile(file: Blob) {
     const id = draftId.current;
@@ -646,58 +742,73 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     const documentId = query.get('documentId');
     const adopted = adoptVisitorDocuments(window.localStorage, owner);
     const draft = readDraft(draftKey);
-    seenDraft.current = draft?.savedAt ?? null;
-    load(
-      { id: draft?.id, name: draft?.name ?? NEW_NAME, content: draft?.content ?? EMPTY_CONTENT, signedOriginal: null, restored: Boolean(draft && !draft.account?.synced) },
-      draft?.account,
-    );
-    if (window.location.hash === EDITOR_HASH) enterEditor();
-    if (draft) setStatus(`${DATE_TIME.format(new Date(draft.savedAt))} tarihli taslak açıldı`);
-    if (adopted) setNotices(['Giriş yapmadan bu tarayıcıda yazdığınız belgeler hesabınızın kayıtlarına taşındı. Dosya menüsündeki “Önceki belgeler”e de bakın.']);
-    // Kaldırılan Dilekçe Sihirbazı'nın bu tarayıcıdaki taslağı “Önceki belgeler”e taşınır.
-    for (const [store, key] of [[window.localStorage, wizardKey(owner)], [window.sessionStorage, wizardKey('visitor')]] as const) {
-      const found = wizardDocuments(store.getItem(key));
-      if (!found.length || !found.every((item) => keepRecent(window.localStorage, recents, item, trashed))) continue;
-      store.removeItem(key);
-      setNotices(['Dilekçe Sihirbazı artık UDF Editörü’nün içinde. Kayıtlı taslağınız “Önceki belgeler”e taşındı.']);
-    }
-    const petitions = query.get('dilekce') === '1';
-    if (petitions) {
-      if (fromCase) petitionCase.current = fromCase;
-      // Yenileyince pencere kendiliğinden açılmasın.
-      query.delete('dilekce');
-      window.history.replaceState(window.history.state, '', `${window.location.pathname}${query.size ? `?${query}` : ''}${window.location.hash}`);
-    }
-    const answer = takeDocument();
-    if (answer === null) setError('Belge aktarılamadı. Geldiğiniz sayfadan yeniden açın.');
-    if (answer) {
-      const openAnswer = () => {
-        show({ name: answer.title, content: answer.content ?? answerToDocument(answerText(answer.text)), signedOriginal: null, edited: true });
-        if (canSaveToCase && answer.caseId) setCaseId(answer.caseId);
-        if (answer.content && hasGaps(answer.content)) setGaps({ key: 1 });
-        if (!answer.plain) setNotices(['Bu metin Noblerai yanıtından alındı. Atıfları resmî kaynaktan doğrulayın, eksik bilgileri tamamlayın.']);
-      };
-      replaceDocument(openAnswer);
+    const begin = (content?: JSONContent, missing = 0) => {
+      seenDraft.current = draft?.savedAt ?? null;
+      load(
+        { id: draft?.id, name: draft?.name ?? NEW_NAME, content: content ?? EMPTY_CONTENT, signedOriginal: null, restored: Boolean(draft && !draft.account?.synced) },
+        draft?.account,
+      );
+      if (window.location.hash === EDITOR_HASH) enterEditor();
+      if (draft) setStatus(`${DATE_TIME.format(new Date(draft.savedAt))} tarihli taslak açıldı`);
+      if (missing) setError(missingImages(missing));
+      if (adopted) setNotices(['Giriş yapmadan bu tarayıcıda yazdığınız belgeler hesabınızın kayıtlarına taşındı. Dosya menüsündeki “Önceki belgeler”e de bakın.']);
+      // Kaldırılan Dilekçe Sihirbazı'nın bu tarayıcıdaki taslağı “Önceki belgeler”e taşınır.
+      for (const [store, key] of [[window.localStorage, wizardKey(owner)], [window.sessionStorage, wizardKey('visitor')]] as const) {
+        const found = wizardDocuments(store.getItem(key));
+        if (!found.length || !found.every((item) => keepRecent(window.localStorage, recents, item, trashed))) continue;
+        store.removeItem(key);
+        setNotices(['Dilekçe Sihirbazı artık UDF Editörü’nün içinde. Kayıtlı taslağınız “Önceki belgeler”e taşındı.']);
+      }
+      const petitions = query.get('dilekce') === '1';
+      if (petitions) {
+        if (fromCase) petitionCase.current = fromCase;
+        // Yenileyince pencere kendiliğinden açılmasın.
+        query.delete('dilekce');
+        window.history.replaceState(window.history.state, '', `${window.location.pathname}${query.size ? `?${query}` : ''}${window.location.hash}`);
+      }
+      const answer = takeDocument();
+      if (answer === null) setError('Belge aktarılamadı. Geldiğiniz sayfadan yeniden açın.');
+      if (answer) {
+        const openAnswer = () => {
+          show({ name: answer.title, content: answer.content ?? answerToDocument(answerText(answer.text)), signedOriginal: null, edited: true });
+          if (canSaveToCase && answer.caseId) setCaseId(answer.caseId);
+          if (answer.content && hasGaps(answer.content)) setGaps({ key: 1 });
+          if (!answer.plain) setNotices(['Bu metin Noblerai yanıtından alındı. Atıfları resmî kaynaktan doğrulayın, eksik bilgileri tamamlayın.']);
+        };
+        replaceDocument(openAnswer);
+        return;
+      }
+      const oldId = query.get('eski');
+      const old = oldId && readOldDocuments(window.localStorage).find((item) => item.id === oldId);
+      if (old) {
+        oldDocument.current = old.id;
+        replaceDocument(() => show({ id: old.id, name: old.name, content: old.content, signedOriginal: null, edited: true }));
+        return;
+      }
+      if (petitions) setTool('petitions');
+      if (!canSaveToCase || !fromCase) return;
+      setCaseId(fromCase);
+      if (!documentId) return;
+      setBusy(true);
+      fetchCaseDocument(fromCase, documentId)
+        .then((file) => replaceDocument(() => void openFile(file)))
+        .catch((cause: unknown) => {
+          setError(cause instanceof Error ? cause.message : 'Belge dosyadan alınamadı.');
+        })
+        .finally(() => setBusy(false));
+    };
+    // Görselleri ayrı duran taslak, onlar okununca açılır.
+    if (!draft || !hasPackedImages(draft.content)) {
+      begin(draft?.content);
       return;
     }
-    const oldId = query.get('eski');
-    const old = oldId && readOldDocuments(window.localStorage).find((item) => item.id === oldId);
-    if (old) {
-      oldDocument.current = old.id;
-      replaceDocument(() => show({ id: old.id, name: old.name, content: old.content, signedOriginal: null, edited: true }));
-      return;
-    }
-    if (petitions) setTool('petitions');
-    if (!canSaveToCase || !fromCase) return;
-    setCaseId(fromCase);
-    if (!documentId) return;
-    setBusy(true);
-    fetchCaseDocument(fromCase, documentId)
-      .then((file) => replaceDocument(() => void openFile(file)))
-      .catch((cause: unknown) => {
-        setError(cause instanceof Error ? cause.message : 'Belge dosyadan alınamadı.');
-      })
-      .finally(() => setBusy(false));
+    let active = true;
+    void restoreImages(draft.content).then(({ content, missing }) => {
+      if (active) begin(content, missing);
+    });
+    return () => {
+      active = false;
+    };
   }, [canSaveToCase, draftKey, enterEditor, load, openFile, owner, recents, replaceDocument, show, trashed]);
 
   /** Tarayıcının geri ve ileri tuşu giriş ekranı ile belge arasında gezer. */
@@ -739,7 +850,10 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
       const draft = readDraft(draftKey);
       if (!draft?.account || sync.current?.id !== draft.account.id) return;
       if (!draft.account.synced) {
-        sync.queue({ name: draft.name.trim() || NEW_NAME, content: draft.content });
+        const { content } = await restoreImages(draft.content);
+        // Okunurken yazılan yeni hâl zaten sırada.
+        if (!active || sync.current?.id !== draft.account.id || !sync.idle) return;
+        sync.queue({ name: draft.name.trim() || NEW_NAME, content });
         // Yeni yazı başlamadan yollanır; önceki sayfanın yarım kalan kaydıyla çakışmasın.
         void sync.flush();
         return;
@@ -766,17 +880,24 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
   useEffect(() => {
     let checked = 0;
     let active = true;
-    const idle = () => !pendingDraft.current && Boolean(documentRef.current) && !documentRef.current?.signedOriginal;
+    const idle = () => !pendingDraft.current && localState.current !== 'saving' && Boolean(documentRef.current) && !documentRef.current?.signedOriginal;
+    const adopt = (stored: Draft, content: JSONContent, missing = 0) => {
+      seenDraft.current = stored.savedAt;
+      sync.supersede();
+      load({ id: stored.id, name: stored.name, content, signedOriginal: null, restored: !stored.account?.synced }, stored.account);
+      setAccountSaved(Boolean(stored.account?.synced));
+      setStatus('Belgenin öteki sekmede yazılan son hâli açıldı');
+      if (missing) setError(missingImages(missing));
+    };
     const follow = () => {
       if (window.document.visibilityState !== 'visible' || !idle()) return;
       const stored = readDraft(draftKey);
       const same = stored?.id && documentId({ id: stored.id, account: stored.account }) === draftId.current;
       if (stored && same && stored.savedAt !== seenDraft.current) {
-        seenDraft.current = stored.savedAt;
-        sync.supersede();
-        load({ id: stored.id, name: stored.name, content: stored.content, signedOriginal: null, restored: !stored.account?.synced }, stored.account);
-        setAccountSaved(Boolean(stored.account?.synced));
-        setStatus('Belgenin öteki sekmede yazılan son hâli açıldı');
+        if (hasPackedImages(stored.content)) void restoreImages(stored.content).then(({ content, missing }) => {
+          if (active && idle() && readDraft(draftKey)?.savedAt === stored.savedAt) adopt(stored, content, missing);
+        });
+        else adopt(stored, stored.content);
       } else if (same && stored?.account && sync.idle && stored.account.id === sync.current?.id && stored.account.revision > sync.current.revision) {
         sync.attach(stored.account);
       }
@@ -821,7 +942,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     const local = readDraft(draftKey);
     if (event.type === 'failed') {
       if (event.code === 'STORAGE_OFF') setAccountOn(false);
-      else setStatus(`${event.message} Taslak bu tarayıcıda duruyor.`);
+      else setStatus(localState.current === 'failed' ? `${event.message} Bu tarayıcıya da sığmadı. Belgeyi UDF olarak indirin.` : `${event.message} Taslak bu tarayıcıda duruyor.`);
       return;
     }
     if (event.replaced) setNotices(['Bu belge başka bir yerde de değiştirilmiş. Buradaki hâli kaydedildi; oradaki hâli Dosya > Taslaklarım > Sürümler’de duruyor.']);
@@ -833,7 +954,8 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     if (!local || local.savedAt !== seenDraft.current) return;
     writeDraft(draftKey, {
       ...local,
-      account: { id: event.draft.id, revision: event.draft.revision, synced: event.upToDate },
+      // Buradaki hâl eskiyse sonraki açılışta hesaptaki alınır.
+      account: { id: event.draft.id, revision: localState.current === 'failed' ? 0 : event.draft.revision, synced: event.upToDate },
     }, recents, trashed);
   };
 
@@ -856,46 +978,62 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
       const openedId = draftId.current;
       const account = canSaveToCase ? sync.queue({ name: nameRef.current.trim() || NEW_NAME, content }, openedId) : null;
       if (account) draftId.current = account.id;
-      const stored = readDraft(draftKey);
-      const sameDocument = Boolean(stored?.id && [openedId, draftId.current].includes(documentId({ id: stored.id, account: stored.account })));
-      // Başka sekmede yazılan belge kaybolmasın. Hesapta duran belge listeye ikinci kez eklenmez; gitmemiş olan, hesaba yazılınca listeden kalkar.
-      // Araya başka sekme girdiyse bu belgeyi listeye o koymuş olabilir.
-      if (maybeRecent.current || (stored && stored.savedAt !== seenDraft.current)) {
-        maybeRecent.current = false;
-        removeDocument(window.localStorage, recents, openedId);
-        if (openedRecent.current) removeDocument(window.localStorage, recents, openedRecent.current);
+      const write = (kept: JSONContent) => {
+        const before = readDraft(draftKey);
+        const sameDocument = Boolean(before?.id && [openedId, draftId.current].includes(documentId({ id: before.id, account: before.account })));
+        // Başka sekmede yazılan belge kaybolmasın. Hesapta duran belge listeye ikinci kez eklenmez; gitmemiş olan, hesaba yazılınca listeden kalkar.
+        // Araya başka sekme girdiyse bu belgeyi listeye o koymuş olabilir.
+        if (maybeRecent.current || (before && before.savedAt !== seenDraft.current)) {
+          maybeRecent.current = false;
+          removeDocument(window.localStorage, recents, openedId);
+          if (openedRecent.current) removeDocument(window.localStorage, recents, openedRecent.current);
+        }
+        // Aynı belgeyse öteki sekme kendi hâlini hesaba kendisi yollar, sürümlerde durur.
+        const safe = sameDocument && (sameContent(before?.content, content) || (sync.enabled && navigator.onLine));
+        if (before && before.savedAt !== seenDraft.current && !isBlank(before.content) && !before.account?.synced && !safe) {
+          const link = sameDocument ? undefined : before.account;
+          keepRecent(window.localStorage, recents, {
+            id: sameDocument || !before.id ? crypto.randomUUID() : before.id,
+            // Yalnız iki sekmede aynı anda yazılırsa olur; hangisi olduğu adından anlaşılsın.
+            name: `${before.name.trim() || NEW_NAME}${sameDocument ? ' (öteki sekmedeki hâli)' : ''}`,
+            content: before.content,
+            savedAt: before.savedAt,
+            ...(link ? { account: { id: link.id, revision: link.revision } } : {}),
+          }, trashed);
+        }
+        const saved = writeDraft(draftKey, {
+          id: draftId.current,
+          name: nameRef.current,
+          content: kept,
+          savedAt: savedAt.toISOString(),
+          ...(account ? { account: { id: account.id, revision: account.revision, synced: false } } : {}),
+        }, recents, trashed);
+        if (saved) seenDraft.current = savedAt.toISOString();
+        if (saved && oldDocument.current === openedId) {
+          oldDocument.current = null;
+          removeOldDocument(window.localStorage, openedId);
+        }
+        localState.current = saved ? 'saved' : 'failed';
+        if (saved) setStatus(`Taslak bu tarayıcıda ${TIME.format(savedAt)} itibarıyla kayıtlı`);
+        else setStatus('Taslak bu tarayıcıya kaydedilemedi. Belgeyi UDF olarak indirin.');
+      };
+      const packed = packImages(content);
+      storeTurn.current += 1;
+      if (images.holds(packed.images)) {
+        write(packed.content);
+        return;
       }
-      // Aynı belgeyse öteki sekme kendi hâlini hesaba kendisi yollar, sürümlerde durur.
-      const safe = sameDocument && (sameContent(stored?.content, content) || (sync.enabled && navigator.onLine));
-      if (stored && stored.savedAt !== seenDraft.current && !isBlank(stored.content) && !stored.account?.synced && !safe) {
-        const link = sameDocument ? undefined : stored.account;
-        keepRecent(window.localStorage, recents, {
-          id: sameDocument || !stored.id ? crypto.randomUUID() : stored.id,
-          // Yalnız iki sekmede aynı anda yazılırsa olur; hangisi olduğu adından anlaşılsın.
-          name: `${stored.name.trim() || NEW_NAME}${sameDocument ? ' (öteki sekmedeki hâli)' : ''}`,
-          content: stored.content,
-          savedAt: stored.savedAt,
-          ...(link ? { account: { id: link.id, revision: link.revision } } : {}),
-        }, trashed);
-      }
-      const saved = writeDraft(draftKey, {
-        id: draftId.current,
-        name: nameRef.current,
-        content,
-        savedAt: savedAt.toISOString(),
-        ...(account ? { account: { id: account.id, revision: account.revision, synced: false } } : {}),
-      }, recents, trashed);
-      if (saved) seenDraft.current = savedAt.toISOString();
-      if (saved && oldDocument.current === openedId) {
-        oldDocument.current = null;
-        removeOldDocument(window.localStorage, openedId);
-      }
-      if (saved) setStatus(`Taslak bu tarayıcıda ${TIME.format(savedAt)} itibarıyla kayıtlı`);
-      else setStatus('Taslak bu tarayıcıya kaydedilemedi. Belgeyi UDF olarak indirin.');
+      // Önce görseller yazılır; taslak olmayan görseli göstermesin.
+      const turn = storeTurn.current;
+      localState.current = 'saving';
+      setStatus('Taslak kaydediliyor...');
+      storing.current = images.keep(packed.images).then((held) => {
+        if (turn === storeTurn.current) write(held ? packed.content : content);
+      });
     };
     pendingDraft.current = save;
     draftTimer.current = window.setTimeout(save, 800);
-  }, [canSaveToCase, document, draftKey, readContent, recents, sync, trashed]);
+  }, [canSaveToCase, document, draftKey, images, readContent, recents, sync, trashed]);
 
   useEffect(() => {
     if (!document?.edited) return;
@@ -1022,10 +1160,16 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     try {
       const { file, warnings } = buildLinkedUdf();
       triggerDownload(file.name, file);
-      setNotices([...warnings, ...(document?.signedOriginal ? [] : reviewMessages())]);
+      setNotices([
+        ...(file.size > MAX_UDF_FILE_BYTES ? ['Bu UDF 16 MB’tan büyük, editör yeniden açamaz. Görselleri küçültün veya azaltın.'] : []),
+        ...warnings,
+        ...(document?.signedOriginal ? [] : reviewMessages()),
+      ]);
       announce('UDF indirildi');
+      return true;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'UDF oluşturulamadı.');
+      return false;
     }
   }
 
@@ -1637,13 +1781,46 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     void (isScanFile(file.name) ? openScanned(file) : openFile(file));
   }
 
+  /** Görsel seçildiyse yazısı kendiliğinden okunmaz, önce sorulur. */
+  function openPicked(file: File) {
+    if (isImageFile(file)) setPickedImage(file);
+    else replaceDocument(() => openAny(file));
+  }
+
+  const canInsertImage = () => Boolean(!homeRef.current && editorRef.current?.isEditable && toolsRef.current);
+
+  async function placeImage(file: File) {
+    if (canInsertImage()) return toolsRef.current!.insertImageFiles([file]);
+    setBusy(true);
+    try {
+      const { src } = await prepareImage(file);
+      replaceDocument(() => {
+        setNotices([]);
+        setError('');
+        show({ name: file.name.replace(/\.[^.]+$/, '') || NEW_NAME, content: { type: 'doc', content: [{ type: 'image', attrs: { src } }, ...EMPTY_CONTENT.content!] }, signedOriginal: null, edited: true });
+      });
+    } catch (cause) {
+      setError(cause instanceof ImageFileError ? cause.message : 'Görsel eklenemedi.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Belgenin içinde taşınan görsel veya açık pencereye bırakılan dosya bu sayfanın işi değildir. */
+  const foreignDrag = (event: DragEvent) =>
+    !event.dataTransfer.types.includes('Files') || Boolean(editorRef.current?.view.dragging) || (event.target instanceof Element && Boolean(event.target.closest('dialog, [role="dialog"], [data-file-drop]')));
+
   function handleDrop(event: DragEvent) {
     setDragging(false);
-    const file = Array.from(event.dataTransfer.files).find((item) => isOpenableFile(item.name) || isScanFile(item.name));
-    if (!file) return;
+    if (foreignDrag(event)) return;
     event.preventDefault();
     event.stopPropagation();
-    replaceDocument(() => openAny(file));
+    if (busy) return;
+    const plan = planDrop(Array.from(event.dataTransfer.files), { editing: !home && entered, locked: !canInsertImage(), opens: (file) => isOpenableFile(file) || isScanFile(file) });
+    if (plan.kind === 'insert') void toolsRef.current?.insertImageFiles(plan.images, { left: event.clientX, top: event.clientY });
+    else if (plan.kind === 'open') replaceDocument(() => openAny(plan.file));
+    else if (plan.kind === 'ask') setPickedImage(plan.image);
+    else setError(plan.reason === 'locked' ? 'Bu belge şu an salt okunur, görsel eklenemez. Önce düzenleme moduna geçin.' : 'Bu dosya türü açılamaz. UDF, Word, PDF veya görsel bırakın.');
   }
 
   const guest = useGuest();
@@ -1695,12 +1872,13 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     // Liste açıldıktan sonra öteki sekme belgeyi değiştirmiş olabilir; ikinci bir belge doğmasın.
     const item = (place === 'browser' && readDocuments(window.localStorage, recents).find(({ id }) => id === listed.id)) || listed;
     const moved = place === 'browser' && item === listed ? await findSaved(documentId(listed)) : null;
+    const { content, missing } = await restoreImages(item.content);
     replaceDocument(() => {
       setNotices([]);
       setError('');
       oldDocument.current = place === 'old' ? item.id : null;
-      if (place === 'browser') showSaved(item.id, moved ?? { name: item.name, content: item.content, draft: item.account ?? null, recent: item.id });
-      else show({ ...(place === 'template' ? {} : { id: item.id }), name: item.name, content: item.content, signedOriginal: null, edited: true });
+      if (place === 'browser') showSaved(item.id, moved ?? { name: item.name, content, missing, draft: item.account ?? null, recent: item.id });
+      else show({ ...(place === 'template' ? {} : { id: item.id }), name: item.name, content, signedOriginal: null, edited: true });
     });
   }
 
@@ -2040,9 +2218,10 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
     <div
       className="relative flex h-[100dvh] min-w-0 flex-col bg-[var(--surface)]"
       onDragOver={(event) => {
-        if (!event.dataTransfer.types.includes('Files')) return;
+        if (foreignDrag(event)) return;
         event.preventDefault();
-        setDragging(true);
+        const items = Array.from(event.dataTransfer.items);
+        setDragging(!home && items.length > 0 && items.every((item) => item.type.startsWith('image/')) ? 'image' : 'file');
       }}
       onDragLeave={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
@@ -2060,7 +2239,7 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
         onChange={(event) => {
           const file = event.target.files?.[0];
           event.target.value = '';
-          if (file) replaceDocument(() => openAny(file));
+          if (file) openPicked(file);
         }}
       />
       {document && entered && (
@@ -2186,10 +2365,42 @@ export function UdfWorkspace({ owner, canSaveToCase = false }: { owner: string; 
         </Button>
       )}
 
-      {dragging && (
+      {/* Görselin düşeceği yer görünsün diye sayfa örtülmez. */}
+      {dragging === 'image' && (
+        <div className="pointer-events-none absolute inset-0 z-40 flex items-end justify-center border-2 border-dashed border-[var(--primary)] pb-14">
+          <span className="rounded-full bg-slate-900 px-4 py-2 text-sm font-medium text-white shadow-lg">Görseli belgede istediğiniz yere bırakın</span>
+        </div>
+      )}
+      {dragging === 'file' && (
         <div className="pointer-events-none absolute inset-0 z-40 grid place-items-start justify-center rounded-2xl border-2 border-dashed border-[var(--primary)] bg-white/80 pt-24 text-lg font-medium text-slate-800">
           UDF, Word, PDF veya görseli buraya bırakın
         </div>
+      )}
+      {leaving && (
+        <LeaveDialog
+          download={downloadUdf}
+          stay={() => setLeaving(null)}
+          leave={() => {
+            setLeaving(null);
+            leaving();
+          }}
+        />
+      )}
+      {pickedImage && (
+        <ImageChoiceDialog
+          name={pickedImage.name}
+          into={canInsertImage() ? 'open' : 'new'}
+          readable={isScanFile(pickedImage.name)}
+          close={() => setPickedImage(null)}
+          onPlace={() => {
+            setPickedImage(null);
+            void placeImage(pickedImage);
+          }}
+          onRead={() => {
+            setPickedImage(null);
+            replaceDocument(() => openAny(pickedImage));
+          }}
+        />
       )}
       {pendingReplace && (
         <ConfirmDialog
