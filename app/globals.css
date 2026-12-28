@@ -2156,7 +2156,6 @@ html[data-theme=dark-mode] .agenda-board .bg-amber-50\/60{background-color:color
 @media(max-width:600px){.lex-workspace .app-glass-topbar{padding-inline:56px 10px}.lex-workspace .app-glass-topbar>div{flex-wrap:wrap}.lex-workspace .record-label{font-size:10px}.lex-workspace .login-action{padding:9px;font-size:12px}.lex-workspace [data-workspace-card]>div{padding-inline:13px}.agenda-board .inline-flex.rounded-xl{max-width:100%;flex-wrap:wrap}.agenda-board .inline-flex.rounded-xl button{padding-inline:7px}.agenda-board .grid-cols-\[1fr_auto\]{grid-template-columns:1fr}.agenda-week{grid-template-columns:1fr}.agenda-week section>div{display:flex;justify-content:space-between}.agenda-board button{min-height:36px}}
 
 .folio a{text-decoration:underline;text-underline-offset:4px}
-.lex-workspace aside select[aria-label=Tema]{max-width:124px}.lex-workspace aside div:has(>select[aria-label=Tema]){flex-wrap:wrap;max-width:100%}
 .agenda-week li>.flex{flex-wrap:wrap}
 .agenda-week li>.flex>div{max-width:100%;width:fit-content;overflow-wrap:normal;line-height:1.35;padding:3px 6px}
 .agenda-week li>p{overflow-wrap:break-word;hyphens:auto}
@@ -2223,3 +2222,25 @@ tr[data-insert=after]>td{box-shadow:inset 0 -3px 0 var(--primary)}
 .task-drop-bar>div[data-current]{opacity:.55}
 .task-drop-bar small{font-size:11px;font-weight:400}
 @media(max-width:767px){.move-notice{bottom:64px}.lex-workspace .app-main-content td>button.move-grip{top:-10px;left:auto;right:-6px;width:40px;height:40px}.lex-workspace .app-main-content table.card-table tbody td:has(>.move-grip){padding-right:40px}}
+/* Yüksek kontrast: seçili tema korunur, yazılar ve çizgiler belirginleşir. Çalışma alanı renklerini ayrıca tanımladığı için orada yeniden verilir. */
+html[data-theme][data-contrast-level='high'],
+html[data-theme][data-contrast-level='high'] .lex-workspace {
+  --text: #000;
+  --secondary: #30363b;
+  --border: #6f7a80;
+  --main-text: var(--text);
+  --main-muted: var(--secondary);
+  --main-border: var(--border);
+  --main-text-shadow: none;
+  --glass-border-soft: var(--border);
+  --sidebar-border: var(--border);
+}
+html[data-theme='dark-mode'][data-contrast-level='high'],
+html[data-theme='dark-mode'][data-contrast-level='high'] .lex-workspace {
+  --text: #fff;
+  --secondary: #dbe3f7;
+  --border: #8492b5;
+}
+html[data-contrast-level='high'] .lex-workspace aside nav a:not([aria-current]){opacity:1}
+/* Telefonda açık yan menünün altını asistan balonu örtmesin. */
+@media(max-width:767px){body:has([aria-controls=workspace-sidebar][aria-expanded=true]) .lex-bubble{visibility:hidden}}
