@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { Check, ChevronDown } from 'lucide-react';
 import { timeZone } from '@/lib/date';
 import { PRESENCES, activePresence, type Presence, type PresenceState } from '@/lib/personalization/settings';
 import { cn } from '@/lib/utils';
@@ -64,57 +64,128 @@ export function useMyPresence(): Presence | null {
   return activePresence(settings.presence);
 }
 
-/** Menüdeki diğer satırlar gibi görünen seçim: satırın her yerine tıklanır, liste tarayıcının kendi listesidir. */
-function PickerRow({ name, dot, text, value, onPick, children }: {
+const AVAILABLE = { value: '', label: 'Müsait', color: '#2e9e6b' };
+type Option = { value: string; label: string; color?: string };
+
+/** Menü satırı; seçenekler satırın sağında, üstünde küçük bir listede açılır. */
+function PickerRow({ name, dot, text, value, options, onPick }: {
   name: string;
   dot?: string;
   text: string;
-  value: string;
+  /** Seçili seçenek; bilinmiyorsa boş bırakılır. */
+  value?: string;
+  options: readonly Option[];
   onPick: (value: string) => void;
-  children: ReactNode;
 }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: PointerEvent) => {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', outside);
+    (list.current?.querySelector<HTMLElement>('[aria-checked=true]') ?? list.current?.querySelector<HTMLElement>('button'))?.focus();
+    return () => document.removeEventListener('pointerdown', outside);
+  }, [open]);
+
+  const close = () => {
+    setOpen(false);
+    button.current?.focus();
+  };
+  const keys = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Escape' || event.key === 'Tab') {
+      // Yalnız bu liste kapanır; hesap menüsü açık kalır.
+      event.preventDefault();
+      event.stopPropagation();
+      close();
+      return;
+    }
+    const items = [...event.currentTarget.querySelectorAll<HTMLElement>('button')];
+    const at = items.indexOf(document.activeElement as HTMLElement);
+    const next = { ArrowDown: (at + 1) % items.length, ArrowUp: (at - 1 + items.length) % items.length, Home: 0, End: items.length - 1 }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    items[next]?.focus();
+  };
+
+  const hover = 'hover:bg-[color-mix(in_srgb,var(--text)_7%,var(--surface))]';
   return (
-    <div className="relative">
-      <select aria-label={name} value={value} onChange={(event) => onPick(event.target.value)} className="peer absolute inset-0 h-full w-full cursor-pointer bg-[var(--surface)] text-[var(--text)] opacity-0">
-        {children}
-      </select>
-      <div aria-hidden className="pointer-events-none flex min-h-[40px] items-center gap-3 rounded-lg px-2.5 text-sm peer-hover:bg-[color-mix(in_srgb,var(--text)_7%,var(--surface))] peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-[var(--primary)]">
-        <span className="grid w-[17px] shrink-0 place-items-center">
-          {dot && <span className="h-2.5 w-2.5 rounded-full" style={{ background: dot }} />}
+    <div ref={root} className="relative">
+      <button
+        ref={button}
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={`${name}: ${text}`}
+        onClick={() => setOpen(!open)}
+        className={cn('flex min-h-[40px] w-full items-center gap-3 rounded-lg px-2.5 text-left text-sm', hover)}
+      >
+        <span aria-hidden className="grid w-[17px] shrink-0 place-items-center">
+          {dot && <span className="h-2 w-2 rounded-full" style={{ background: dot }} />}
         </span>
         <span className="flex-1">{name}</span>
-        <span className="truncate text-[var(--secondary)]">{text}</span>
-        <ChevronDown size={14} className="-ml-2 shrink-0 text-[var(--secondary)]" />
-      </div>
+        <span className="truncate text-[13px] text-[var(--secondary)]">{text}</span>
+        <ChevronDown size={14} aria-hidden className="-ml-2 shrink-0 text-[var(--secondary)]" />
+      </button>
+      {open && (
+        <div
+          ref={list}
+          role="menu"
+          aria-label={name}
+          onKeyDown={keys}
+          className="absolute bottom-full right-0 z-10 mb-1 w-max min-w-[148px] rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1 shadow-lg"
+        >
+          {options.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              role="menuitemradio"
+              aria-checked={option.value === value}
+              onClick={() => {
+                onPick(option.value);
+                close();
+              }}
+              className={cn('flex min-h-[40px] w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] md:min-h-[32px] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--primary)]', hover)}
+            >
+              {option.color && <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ background: option.color }} />}
+              <span className="flex-1">{option.label}</span>
+              {option.value === value && <Check size={14} aria-hidden className="shrink-0 text-[var(--secondary)]" />}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
 
+const STATES: Option[] = [AVAILABLE, ...(Object.keys(PRESENCES) as PresenceState[]).map((value) => ({ value, ...PRESENCES[value] }))];
+const LENGTHS: Option[] = DURATIONS.map(({ id, label }) => ({ value: id, label }));
+
 export function PresencePicker() {
   const { save } = usePersonalization();
   const presence = useMyPresence();
+  const current = presence ? PRESENCES[presence.state] : AVAILABLE;
   return (
     <>
       <PickerRow
         name="Durumum"
-        dot={presence ? PRESENCES[presence.state].color : '#2e9e6b'}
-        text={presence ? PRESENCES[presence.state].label : 'Müsait'}
+        dot={current.color}
+        text={current.label}
         value={presence?.state ?? ''}
+        options={STATES}
         onPick={(state) => save({ presence: state ? { state: state as PresenceState, until: presence ? presence.until : endOf('bugun') } : null })}
-      >
-        <option value="">Müsait</option>
-        {(Object.keys(PRESENCES) as PresenceState[]).map((state) => <option key={state} value={state}>{PRESENCES[state].label}</option>)}
-      </PickerRow>
+      />
       {presence && (
         <PickerRow
           name="Süre"
           text={untilText(presence) || 'ben kaldırana kadar'}
-          value=""
+          options={LENGTHS}
           onPick={(duration) => save({ presence: { state: presence.state, until: endOf(duration as Duration) } })}
-        >
-          <option value="" disabled>Süre seçin</option>
-          {DURATIONS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-        </PickerRow>
+        />
       )}
     </>
   );
