@@ -10,7 +10,7 @@ import { useDebounced } from '@/lib/use-debounced';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { focusMoved, MoveGrip, MoveNoticeBar, useDragMove, type DropSpot, type MoveNotice } from '@/components/ui/drag-move';
 import { CalendarMoveDialog } from '@/components/dashboard/calendar-move-dialog';
-import { isLegalDeadline, moveToDay, moveToHour } from '@/lib/dashboard/move-records';
+import { isHearing, isLegalDeadline, moveToDay, moveToHour } from '@/lib/dashboard/move-records';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Route } from 'next';
@@ -745,7 +745,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
   const [moving, setMoving] = useState(false);
   const [moveNotice, setMoveNotice] = useState<MoveNotice | null>(null);
   const [moveTarget, setMoveTarget] = useState<CalendarListItem | null>(null);
-  const [deadlineMove, setDeadlineMove] = useState<{ item: CalendarListItem; when: string } | null>(null);
+  const [confirmMove, setConfirmMove] = useState<{ item: CalendarListItem; when: string } | null>(null);
   const items = useMemo(()=>(data?.items ?? []).map((item)=>item.id===placed?.id?{...item,when:placed.when}:item),[data,placed]);
   const cases = useMemo(()=>data?.cases ?? [],[data]);
   const assignees = data?.assignees ?? [];
@@ -1037,7 +1037,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
 
   function askMove(item: CalendarListItem, when: string | null) {
     if (!when || moving || Date.parse(when) === Date.parse(item.when)) return;
-    if (isLegalDeadline(item)) setDeadlineMove({ item, when });
+    if (isHearing(item) || isLegalDeadline(item)) setConfirmMove({ item, when });
     else void moveItem(item, when);
   }
 
@@ -1232,12 +1232,17 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
         <CalendarMoveDialog title={moveTarget.title} when={moveTarget.when} close={() => setMoveTarget(null)}
           move={(when) => { setMoveTarget(null); askMove(moveTarget, when); }} />
       ) : null}
-      {deadlineMove ? (
-        <ConfirmDialog title="Süre kaydını taşı" action="Süreyi taşı" destructive={false} cancel={() => setDeadlineMove(null)}
-          confirm={() => { setDeadlineMove(null); void moveItem(deadlineMove.item, deadlineMove.when); }}>
-          <p className="font-medium">{deadlineMove.item.title}</p>
-          <p>{formatDateTimeTR(deadlineMove.item.when)} → <b>{formatDateTimeTR(deadlineMove.when)}</b></p>
-          <p>Takvimdeki tarihi değiştirmek yasal süreyi uzatmaz. Yeni tarihin doğru olduğundan emin olun.</p>
+      {confirmMove ? (
+        <ConfirmDialog title={isHearing(confirmMove.item) ? 'Duruşmayı taşı' : 'Süre kaydını taşı'} action={isHearing(confirmMove.item) ? 'Duruşmayı taşı' : 'Süreyi taşı'}
+          destructive={false} cancel={() => setConfirmMove(null)}
+          confirm={() => { setConfirmMove(null); void moveItem(confirmMove.item, confirmMove.when); }}>
+          <p className="font-medium">{confirmMove.item.title}</p>
+          <p>{formatDateTimeTR(confirmMove.item.when)} → <b>{formatDateTimeTR(confirmMove.when)}</b></p>
+          <p>
+            {isHearing(confirmMove.item)
+              ? 'Takvimdeki tarihi değiştirmek mahkemenin verdiği duruşma gününü değiştirmez. Yeni tarihin doğru olduğundan emin olun.'
+              : 'Takvimdeki tarihi değiştirmek yasal süreyi uzatmaz. Yeni tarihin doğru olduğundan emin olun.'}
+          </p>
         </ConfirmDialog>
       ) : null}
       {confirmingRemoval && editingItem ? (
