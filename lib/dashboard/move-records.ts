@@ -22,6 +22,11 @@ export function isLegalDeadline(item: { source?: string; eventKind?: string | nu
   return Boolean(item.deadlineType) && item.deadlineType !== 'due_date';
 }
 
+/** Duruşma kaydı: duruşma etkinliği veya "Duruşma Tarihi" türündeki görev. */
+export function isHearing(item: { eventKind?: string | null; deadlineType?: string | null }) {
+  return item.eventKind === 'hearing' || item.deadlineType === 'hearing_date';
+}
+
 type SortableTask = { id: string; status: string; dueAt: string | null };
 
 // Önce bitmemiş işler, tarihi en yakın (geciken en üstte); tarihsizler sonra, tamamlananlar en sonda.

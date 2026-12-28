@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { guestSource, sample } from '../components/guest/data';
-import { isLegalDeadline, moveToDay, moveToHour, reorder, sortTasks } from '../lib/dashboard/move-records';
+import { isHearing, isLegalDeadline, moveToDay, moveToHour, reorder, sortTasks } from '../lib/dashboard/move-records';
 import { readTaskOrder, saveTaskOrder } from '../lib/dashboard/task-order';
 
 beforeEach(() => vi.unstubAllGlobals());
@@ -23,6 +23,13 @@ it('asks for confirmation only for legal deadlines', () => {
   expect(isLegalDeadline({ source: 'task_deadline', eventKind: 'deadline', deadlineType: 'due_date' })).toBe(false);
   for (const deadlineType of ['objection_deadline', 'response_deadline', 'hearing_date', 'service_control'])
     expect(isLegalDeadline({ source: 'task_deadline', eventKind: 'deadline', deadlineType })).toBe(true);
+});
+
+it('recognises hearings, which are moved only after confirmation', () => {
+  expect(isHearing({ eventKind: 'hearing' })).toBe(true);
+  expect(isHearing({ eventKind: 'deadline', deadlineType: 'hearing_date' })).toBe(true);
+  for (const eventKind of ['deadline', 'service', 'delivery', 'reminder']) expect(isHearing({ eventKind })).toBe(false);
+  expect(isHearing({ eventKind: 'deadline', deadlineType: 'due_date' })).toBe(false);
 });
 
 const task = (id: string, day: number | null, status = 'open') => ({
