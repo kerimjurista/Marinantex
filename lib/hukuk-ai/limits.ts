@@ -10,3 +10,8 @@ export function questionLimit(configured: number, pro = false) {
   return configured < DAILY_QUESTIONS ? configured : pro ? PRO_QUESTIONS : DAILY_QUESTIONS;
 }
 export const editLimit = (pro: boolean) => (pro ? PRO_EDITS : DAILY_EDITS);
+
+/** Üyenin dakikada gönderebileceği istek. Google'ın dakikalık sınırı bütün siteye ortaktır. */
+export const MINUTE_REQUESTS = 6;
+/** Sınır mesajı tek biçimdedir; sohbette sayı her saniye azalır. */
+export const waitMessage = (seconds: number) => (seconds > 0 ? `${seconds} saniye sonra tekrar sorabilirsiniz.` : 'Şimdi tekrar sorabilirsiniz.');

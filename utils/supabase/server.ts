@@ -1,5 +1,6 @@
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import { cookies } from 'next/headers';
+import { SHORT_SESSION, isShortSession, sessionOptions } from '@/lib/auth/remember';
 import { serverEnv } from '@/lib/config/env.server';
 
 const supabaseUrl = serverEnv.NEXT_PUBLIC_SUPABASE_URL;
@@ -23,8 +24,9 @@ export async function createClient() {
       },
       setAll(cookiesToSet: Array<{ name: string; value: string; options: CookieOptions }>) {
         try {
+          const short = isShortSession(cookieStore.get(SHORT_SESSION)?.value);
           cookiesToSet.forEach(({ name, value, options }) => {
-            cookieStore.set(name, value, options);
+            cookieStore.set(name, value, sessionOptions(short, name, options));
           });
         } catch {
           // This can happen in Server Components. If middleware refreshes auth,

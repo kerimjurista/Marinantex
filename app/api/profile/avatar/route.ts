@@ -1,4 +1,5 @@
 import { failure, otherAccount, profileOwner, reply } from '@/lib/personalization/access.server';
+import { SOCIAL_OPEN } from '@/lib/page-routes';
 import { canSeeMember } from '@/lib/social/members';
 import { checkAvatar, MAX_AVATAR_BYTES, type ImageKind } from '@/lib/personalization/avatar-image';
 
@@ -20,7 +21,8 @@ export async function GET(request: Request) {
     if (target !== owner.id) {
       const { data: member } = await owner.db.from('profiles').select('id, role, bureau_id, is_private').eq('id', target).maybeSingle();
       const viewer = { id: owner.id, role: owner.role, bureau_id: owner.bureau };
-      if (!member || !canSeeMember(viewer, member) || (member.is_private && member.bureau_id !== owner.bureau))
+      const outside = member?.bureau_id !== owner.bureau;
+      if (!member || !canSeeMember(viewer, member) || (outside && (!SOCIAL_OPEN || member.is_private)))
         return new Response(null, { status: 404 });
     }
     const { data } = await owner.db.from('user_avatars').select('image').eq('owner', target).eq('kind', kind).maybeSingle();

@@ -15,6 +15,10 @@ export type Result = {
   first_ms?: number;
   fallbacks: number;
   reason?: string;
+  /** Yanıtı ana model vermediyse, ana modelin neden kullanılamadığı. */
+  fallback_reason?: string;
+  /** Birden çok sağlayıcı denendi; aynı zincir baştan çalıştırılmaz. */
+  chained?: boolean;
   answer: string;
   state: 'done' | 'partial' | 'failed';
 };
@@ -22,6 +26,9 @@ export const bounded = (x: string | undefined, d: number, max: number) => {
   const n = Number(x);
   return Number.isInteger(n) && n > 0 && n <= max ? n : d;
 };
+const gemmaModel = 'gemma-4-31b-it';
+const cloudChatModel = '@cf/google/gemma-4-26b-a4b-it';
+const cloudEditModel = '@cf/openai/gpt-oss-120b';
 export function providers() {
   const e = process.env,
     verified = (e.AI_FREE_VERIFIED ?? 'gemini').split(',').map((s) => s.trim());
@@ -39,10 +46,20 @@ export function providers() {
       wait: 4000,
     },
     {
+      // Aynı Google anahtarı, ayrı günlük kota.
+      id: 'gemma',
+      key: e.GOOGLE_GENERATIVE_AI_API_KEY || e.GEMINI_API_KEY,
+      model: gemmaModel,
+      expected: gemmaModel,
+      url: '',
+      wait: 7000,
+    },
+    {
       id: 'cloudflare',
       key: workerKey || (cloud && /^[a-f0-9]{32}$/i.test(cloud) ? e.CLOUDFLARE_API_TOKEN?.trim() : undefined),
-      model: e.CLOUDFLARE_MODEL || '@cf/openai/gpt-oss-120b',
-      expected: '@cf/openai/gpt-oss-120b',
+      // Sohbet Gemma'yı, editör düzeltmesi gpt-oss'u kullanır. Eski CLOUDFLARE_MODEL değeri bağlantıyı kapatmaz.
+      model: !e.CLOUDFLARE_MODEL || [cloudChatModel, cloudEditModel].includes(e.CLOUDFLARE_MODEL) ? cloudChatModel : e.CLOUDFLARE_MODEL,
+      expected: cloudChatModel,
       url: workerKey
         ? 'https://noblerai.lexlieu.workers.dev/v1/chat/completions'
         : 'https://api.cloudflare.com/client/v4/accounts/' + cloud + '/ai/v1/chat/completions',
@@ -66,8 +83,26 @@ function delay(value: string | null) {
   );
   return duration || Math.max(0, Date.parse(value) - Date.now()) || 0;
 }
-/** Cloudflare'in günlük ücretsiz hakkı 00.00 UTC'de (Türkiye'de 03.00) yenilenir. */
-const untilUtcMidnight = () => 86400000 - (Date.now() % 86400000);
+const pacific = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit' });
+const pacificParts = (time: number) => Object.fromEntries(pacific.formatToParts(time).map(({ type, value }) => [type, Number(value)]));
+/** Google günlük kotayı Pasifik saatiyle gece yarısı yeniler (Türkiye'de kışın 11.00, yazın 10.00). */
+export function nextPacificMidnight(now = Date.now()) {
+  const { year, month, day } = pacificParts(now);
+  // Kışın UTC-8, yazın UTC-7. Saat değişimi 02.00'de olduğu için gece yarısının farkı kesindir.
+  const winter = Date.UTC(year, month - 1, day + 1, 8);
+  return pacificParts(winter).hour === 0 ? winter : winter - 3600000;
+}
+/** Yanıtı ana model dışında bir model verdi mi? Sabit yanıtlarda ve madde metninde sağlayıcı yoktur. */
+export const usedBackup = (provider?: string | null) => !!provider && provider !== 'gemini';
+/** Günlük hakkın yenilenme anı. Cloudflare'de 00.00 UTC'dir (Türkiye'de 03.00). */
+export const quotaReset = (provider: string, now = Date.now()) =>
+  new Date(provider === 'cloudflare' ? now + 86400000 - (now % 86400000) : nextPacificMidnight(now)).toISOString();
+/** Düşünme metni yanıta karışmaz; kapanmamışsa yanıt kullanılamaz. */
+const thought = /<(think|thought)\b[^>]*>[\s\S]*?<\/\1>|<\|channel>thought[\s\S]*?<channel\|>/gi;
+export function withoutThought(text: string) {
+  const clean = text.replace(thought, '').trim();
+  return /<\/?(?:think|thought)\b|<\|?(?:channel|start)\|?>/i.test(clean) ? '' : clean;
+}
 async function* events(response: Response, stream: boolean) {
   if (!stream || response.headers.get('content-type')?.includes('application/json')) {
     yield await response.json();
@@ -94,8 +129,15 @@ async function* events(response: Response, stream: boolean) {
     void reader.cancel().catch(() => {});
   }
 }
-import {reviewSchema} from './review';
+import {reviewSchema,sections} from './review';
 import {contractSchema} from './contract';
+const markdownReview =
+  ' Yanıtı JSON değil Markdown olarak yaz. Yalnız şu başlıkları bu sırayla ve “### ” ile kullan: ' + sections.join(', ') +
+  '. İlk başlığın altına doğrudan cevabı yaz. Diğer başlıkların altında kısa maddeler kullan; yazacak bilgi yoksa o başlığı yazma.';
+/** Yedeğe düşen kısa yanıtın, sorunun başından itibaren en uzun süresi. */
+const BACKUP_TOTAL = 15000;
+/** Yazmaya başlayan model bu kadar süre yeni parça göndermezse kesilir. */
+const STALL = 6000;
 export async function generate(
   prompt: string,
   document: boolean,
@@ -136,7 +178,11 @@ export async function generate(
   const candidates = allowed.filter((p) => {
     const h = health.find((v) => v.provider === p.id);
     return p.ready && h?.enabled && (!(Date.parse(h.cooldown || '') > start) || h.reason === 'timeout');
-  });
+  }).map((p) => ({ ...p, model: passage ? cloudEditModel : p.model, short: false }));
+  const main = list.find((p) => p.id === 'gemini');
+  const mainHealth = health.find((h) => h.provider === 'gemini');
+  let mainReason = !main?.ready ? 'not_ready' : !mainHealth?.enabled ? 'disabled' : mainHealth.reason || 'cooldown';
+  // Gemma da Google'dadır: ana hizmetle aynı onay ve aynı içerik geçerlidir. Cloudflare ayrı izin ister, belge ve geçmiş almaz.
   // UI requests pass null when the user opts out. Never forward attachments or history.
   const allowBackup = !document && !!backupQuestion?.trim() && process.env.AI_FALLBACK_ENABLED !== 'false';
   if (passage && !candidates.length) {
@@ -144,40 +190,51 @@ export async function generate(
     if (cause === 'daily' || cause === 'rate') out.reason = cause;
   }
   if (!allowBackup && !passage) {
-    candidates.splice(0, candidates.length, ...candidates.filter((p) => p.id === 'gemini'));
+    candidates.splice(0, candidates.length, ...candidates.filter((p) => p.id !== 'cloudflare'));
   }
   let retried = false;
+  const tried = new Set<string>();
+  // Belge ve uzun taslaklar on beş saniyeye sığmaz; bunlarda yalnız işlevin süre sınırı geçerlidir.
+  const slow = document || long.includes(task) || task === 'expand' || task === 'contract';
   for (const [index, p] of candidates.entries()) {
-    // A lost SSE tail leaves an unusable half-summary. Validate the complete response before displaying it.
-    const atomic = passage || !!p.worker || (p.id === 'gemini' && (document || task !== 'normal'));
-    const stream = !atomic && process.env.AI_STREAMING_ENABLED !== 'false';
-    if (signal.aborted || Date.now() - start > 47000) break;
+    const google = p.id === 'gemini' || p.id === 'gemma';
+    const backup = !passage && p.id !== 'gemini';
+    // Yanıt ancak tamamlanınca verilir; akış yalnız modelin durup durmadığını görmek içindir.
+    const stream = !passage && !p.worker && process.env.AI_STREAMING_ENABLED !== 'false';
+    const now = Date.now();
+    if (signal.aborted || now - start > 47000) break;
     out.provider = p.id;
     out.model = p.model;
     out.fallbacks = attempts++;
     out.reason = 'network';
     delete out.tokens_in;
     delete out.tokens_out;
+    tried.add(p.id);
+    out.chained = tried.size > 1;
+    if (backup) out.fallback_reason = mainReason;
     const controller = new AbortController();
     const stop = () => controller.abort();
     signal.addEventListener('abort', stop, { once: true });
+    const next = candidates.slice(index + 1).some((c) => c.id !== p.id);
     // With no remaining fallback, allow a slow first response instead of cutting off the only provider.
-    const wait = index === candidates.length - 1 ? Math.max(p.wait, 15000) : p.wait === 4000 ? 8500 : p.wait;
-    const first = setTimeout(stop, stream ? wait * (document ? 2 : 1) : atomic ? 47000 : 35000);
-    const total = setTimeout(
-      stop,
-      Math.min(
-        index < candidates.length - 1 && !document ? 23000 : document ? 48000 : 35000,
-        50000 - (Date.now() - start),
-      ),
-    );
+    const wait = !next ? Math.max(p.wait, 15000) : p.wait === 4000 ? 5000 : p.wait;
+    const limit = !backup
+      ? next ? (slow ? 30000 : 23000) : slow ? 48000 : 35000
+      : slow
+        ? 50000 - (now - start) - (next ? 15000 : 0)
+        : Math.max(BACKUP_TOTAL - (now - start) - (next ? 5000 : 0), next ? 4000 : 5000);
+    const first = setTimeout(stop, stream ? wait * (document ? 2 : 1) : slow ? 47000 : 35000);
+    const total = setTimeout(stop, Math.min(limit, 50000 - (now - start)));
+    let stall: ReturnType<typeof setTimeout> | undefined;
     let terminal = false,
       finished = false,
       retryAfter = 0,
       cool = 20000,
       remaining: string | null = null;
+    const told = instructions +
+      (backup && task === 'normal' && !document ? markdownReview : '') +
+      (p.short ? ` Önceki yanıt uzunluk sınırını aştı. Yalnız en önemli noktaları en çok ${slow ? 600 : 250} kelimeyle yaz ve yanıtı tamamla.` : '');
     try {
-      const google = p.id === 'gemini';
       const response = await fetch(
         google
           ? 'https://generativelanguage.googleapis.com/v1beta/models/' +
@@ -196,10 +253,10 @@ export async function generate(
           body: JSON.stringify(
             google
               ? {
-                  systemInstruction: { parts: [{ text: instructions }] },
+                  systemInstruction: { parts: [{ text: told }] },
                   contents: [{ role: 'user', parts: [{ text: prompt }] }],
                   generationConfig: { temperature:0.15, maxOutputTokens: outputLimit,
-                    ...(task==='normal' && !document ? {responseMimeType:'application/json',responseSchema:reviewSchema}:
+                    ...(p.id === 'gemma' ? { thinkingConfig: { thinkingLevel: 'minimal' } } : task==='normal' && !document ? {responseMimeType:'application/json',responseSchema:reviewSchema}:
                       task==='contract' ? {responseMimeType:'application/json',responseSchema:contractSchema}:{}),
                   },
                 }
@@ -207,11 +264,12 @@ export async function generate(
                   model: p.model,
                   stream,
                   messages: [
-                    { role: 'system', content: instructions },
+                    { role: 'system', content: told },
                     { role: 'user', content: backupQuestion || prompt },
                   ],
                   max_tokens: outputLimit,
-                  ...(passage ? { temperature: 0.15 } : {}),
+                  temperature: 0.15,
+                  ...(p.model === cloudChatModel ? { chat_template_kwargs: { enable_thinking: false } } : {}),
                 },
           ),
         },
@@ -223,15 +281,14 @@ export async function generate(
         const daily = /per.day|perday|daily|requests_per_day/i.test(body);
         const blocked = /safety|moderation|policy|prohibited|content.filter|privacy/i.test(body);
         const quota = response.status === 429;
-        const invalid =
-          [400, 422].includes(response.status) &&
-          !/api.key.invalid|invalid.api.key|model.not.found|model.unavailable/i.test(body);
-        terminal = blocked || invalid || response.status === 451;
+        // Yalnız güvenlik gerekçeli ret son bulur; diğer 400'lerde sıradaki model denenir.
+        terminal = blocked || response.status === 451;
         out.reason = terminal ? 'blocked' : quota ? (daily ? 'daily' : 'rate') : 'http_' + response.status;
         retryAfter = Math.max(delay(response.headers.get('retry-after')), reset);
         cool =
-          retryAfter ||
-          (quota ? (daily ? (google ? 86400000 : untilUtcMidnight()) : 60000) : [401, 403, 404].includes(response.status) ? 300000 : 20000);
+          quota && daily
+            ? Date.parse(quotaReset(p.id)) - Date.now()
+            : retryAfter || (quota ? 60000 : [401, 403, 404].includes(response.status) ? 300000 : 20000);
         throw Error();
       }
       out.reason = 'invalid';
@@ -251,9 +308,8 @@ export async function generate(
           throw Error();
         }
         if (chunk.error) throw Error();
-        if (atomic && reason && !['STOP', 'stop'].includes(reason)) {
+        if (reason && !['STOP', 'stop'].includes(reason)) {
           out.reason = ['MAX_TOKENS', 'length'].includes(reason) ? 'length' : 'incomplete';
-          terminal = true;
           throw Error();
         }
         const text = google
@@ -273,12 +329,14 @@ export async function generate(
             out.first_ms = Date.now() - start;
           }
           out.answer += text;
-          if (!atomic) emit(text);
+          clearTimeout(stall);
+          if (stream) stall = setTimeout(stop, Math.min(STALL, wait * 4));
         }
         if (reason) finished = ['STOP', 'stop'].includes(reason);
       }
+      out.answer = withoutThought(out.answer);
       if (!out.answer || !finished || signal.aborted) throw Error();
-      if (atomic) emit(out.answer);
+      emit(out.answer);
       out.state = 'done';
       delete out.reason;
       record({
@@ -293,43 +351,42 @@ export async function generate(
     } catch {
       if (signal.aborted) out.reason = 'cancelled';
       else if (controller.signal.aborted) out.reason = 'timeout';
-      if (atomic || !out.answer) {
-        out.answer = '';
-        if (
-          !terminal &&
-          p.id === 'gemini' &&
-          index === candidates.length - 1 &&
-          !retried &&
-          !signal.aborted &&
-          Date.now() - start < 21000 &&
-          retryAfter <= 3000 &&
-          ['network', 'invalid', 'http_502', 'http_503', 'http_504'].includes(out.reason || '')
-        ) {
-          retried = true;
-          if (out.reason?.startsWith('http_'))
-            await new Promise((resolve) => setTimeout(resolve, Math.max(1200, retryAfter)));
-          candidates.splice(index + 1, 0, p);
-          continue;
-        }
-      }
-      if (!terminal && !signal.aborted)
-        record({
-          provider: p.id,
-          enabled: true,
-          reason: out.reason || 'network',
-          remaining,
-          cooldown: ['timeout', 'invalid'].includes(out.reason || '')
-            ? null
-            : new Date(Date.now() + Math.min(cool, 86400000)).toISOString(),
-        });
-      if (out.answer) {
-        out.state = 'partial';
-        return out;
-      }
+      out.answer = '';
+      if (p.id === 'gemini') mainReason = out.reason || 'network';
       if (terminal || signal.aborted) return out;
+      if (out.reason === 'length') {
+        // Uzunluk sağlayıcının arızası değildir: aynı modelden bir kez kısa yanıt istenir, sonra sıradakine geçilir.
+        if (!p.short && !passage) candidates.splice(index + 1, 0, { ...p, short: true });
+        continue;
+      }
+      if (
+        p.id === 'gemini' &&
+        !next &&
+        !retried &&
+        Date.now() - start < 21000 &&
+        retryAfter <= 3000 &&
+        ['network', 'invalid', 'http_502', 'http_503', 'http_504'].includes(out.reason || '')
+      ) {
+        retried = true;
+        if (out.reason?.startsWith('http_'))
+          await new Promise((resolve) => setTimeout(resolve, Math.max(1200, retryAfter)));
+        candidates.splice(index + 1, 0, p);
+        continue;
+      }
+      record({
+        provider: p.id,
+        enabled: true,
+        reason: out.reason || 'network',
+        remaining,
+        // Tek bir isteğin biçim hatası sağlayıcıyı herkes için kapatmaz.
+        cooldown: ['timeout', 'invalid', 'incomplete', 'http_400', 'http_422'].includes(out.reason || '')
+          ? null
+          : new Date(Date.now() + Math.min(cool, 90000000)).toISOString(),
+      });
     } finally {
       clearTimeout(first);
       clearTimeout(total);
+      clearTimeout(stall);
       signal.removeEventListener('abort', stop);
       stop();
     }
@@ -338,7 +395,7 @@ export async function generate(
 }
 
 // Geçici hatalarda veya yarım kalan yanıtta en fazla iki kez daha dener. Toplam süre fonksiyon sınırının (60 sn) altında tutulur.
-const final = ['blocked', 'daily', 'rate', 'length', 'cancelled'];
+const final = ['blocked', 'daily', 'rate', 'length', 'cancelled', 'http_400', 'http_422'];
 export async function withRetries(
   run: (signal: AbortSignal) => Promise<Result>,
   signal: AbortSignal,
@@ -356,7 +413,7 @@ export async function withRetries(
     last = await run(stop);
     if (budget.aborted && !signal.aborted) last = { ...last, reason: 'timeout' };
     // Yarım kalan akış da (partial) yeniden denenir; route'lar yalnız tamamlanmış yanıtı gösterir.
-    if (last.state === 'done' || final.includes(last.reason || '') || signal.aborted) return last;
+    if (last.state === 'done' || last.chained || final.includes(last.reason || '') || signal.aborted) return last;
     console.warn('[noblerai] deneme başarısız, yeniden deneniyor', { attempt: i + 1, provider: last.provider, reason: last.reason });
   }
   return last;

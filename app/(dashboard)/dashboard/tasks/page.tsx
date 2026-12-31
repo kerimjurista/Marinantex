@@ -968,16 +968,13 @@ function DashboardTasksPageContent() {
         </form>
       </WorkspaceDialog>}
       {modalOpen ? (
-        <WorkspaceDialog label="Görev ekle" close={() => setModalOpen(false)} busy={isSubmitting}>
+        <WorkspaceDialog label="Görev ekle" close={() => setModalOpen(false)} busy={isSubmitting} keepInput>
           <form
             noValidate
             aria-label="Görev ekle"
             onSubmit={(e) => {
               e.preventDefault();
               void submitTask();
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape' && !isSubmitting) setModalOpen(false);
             }}
             className="flex max-h-[90dvh] w-full max-w-xl flex-col rounded-2xl bg-white p-5 shadow-xl"
           >

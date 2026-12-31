@@ -100,8 +100,13 @@ it.each([true, false])('opens every document tool without a bureau signed=%s', a
 });
 it('still sends members away from bureau-only pages', async () => {
   state.signed = true;
-  for (const path of ['/dashboard/mail', '/dashboard/corpus', '/cases/ornek/finance', '/portal'])
+  for (const path of ['/dashboard/trash', '/cases/ornek/finance', '/portal'])
     expect((await get(path)).headers.get('location'), path).toBe('https://fixture.invalid/dashboard');
+});
+it.each([true, false])('tamamlanmamış sayfalar oturumdan bağımsız 404 verir signed=%s', async (signed) => {
+  state.signed = signed;
+  for (const path of ['/dashboard/mail', '/mail', '/mail/gelen', '/dashboard/corpus', '/dashboard/lounge', '/lounge', '/social', '/post/1', '/messages', '/messages/1', '/profile', '/profile/1', '/cases/ornek/intelligence'])
+    expect((await get(path)).status, path).toBe(404);
 });
 it('returns to the requested address with its query after signing in', async () => {
   const location = new URL((await get('/portal/messages?q=kira')).headers.get('location')!);

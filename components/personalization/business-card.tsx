@@ -9,6 +9,7 @@ import { CARD_STYLES, type BusinessCard as Card, type CardStyle } from '@/lib/pe
 import { cn } from '@/lib/utils';
 import { TextField } from './profile-card';
 import { usePersonalization } from './provider';
+import { SOCIAL_OPEN } from '@/lib/page-routes';
 import { SharedFields } from './shared-fields';
 
 // 85 × 55 mm, baskıya uygun yaklaşık 300 dpi.
@@ -263,7 +264,7 @@ export function BusinessCard() {
                 commit={(address) => change({ address })} />
             </div>
           </div>
-          {account.role === 'lawyer' && account.storage && <SharedFields />}
+          {account.role === 'lawyer' && account.storage && SOCIAL_OPEN && <SharedFields />}
           {account.role !== 'assistant' && (
             <p className="text-xs text-[var(--secondary)]">
               Alanlar TBB Reklam Yasağı Yönetmeliği’nin 6. maddesine göre seçildi. Karekodu basılı kartta kullanmadan önce baronuza danışın.

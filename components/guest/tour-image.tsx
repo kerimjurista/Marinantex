@@ -1,25 +1,15 @@
-'use client';
 import Image from 'next/image';
-import { useState } from 'react';
 
 export function TourImage({ name, alt }: { name: string; alt: string }) {
-  const [local, setLocal] = useState(false);
-  const base = local ? '/tour/' : 'https://lexlieu-tour.lexlieu.workers.dev/v1/';
+  const base = '/tour/' + name;
   return (
-    <picture key={base}>
+    <picture>
+      <source media="(max-width: 600px)" srcSet={base + '-telefon.webp'} width={390} height={620} />
       <source
-        srcSet={base + name + '.webp 1440w, ' + base + name + (local ? '@' : '%40') + '2x.webp 2880w'}
-        sizes="(max-width: 780px) 96vw, (max-width: 1530px) 86vw, 1290px"
+        srcSet={base + '.webp 1440w, ' + base + '@2x.webp 2880w'}
+        sizes="(max-width: 780px) 86vw, (max-width: 1530px) 60vw, 900px"
       />
-      <Image
-        src={'/tour/' + name + '.webp'}
-        alt={alt}
-        width={1440}
-        height={900}
-        unoptimized
-        loading="lazy"
-        onError={() => setLocal(true)}
-      />
+      <Image src={base + '.webp'} alt={alt} width={1440} height={900} unoptimized loading="lazy" />
     </picture>
   );
 }

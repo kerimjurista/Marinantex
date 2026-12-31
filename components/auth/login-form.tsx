@@ -1,18 +1,18 @@
 'use client';
 import { BotCheck, useBotGate } from './bot-check';
+import { RememberMe, type RememberChoice } from './remember-me';
 
-import { useActionState, useEffect, useRef, useState } from 'react';
+import { useActionState, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import type { Route } from 'next';
-import type { UrlObject } from 'url';
 import { Input } from '@/components/ui/input';
 import { useFieldErrors } from '@/components/ui/field-errors';
 import { Button } from '@/components/ui/button';
 import { loginAction } from '@/app/(auth)/actions';
 import type { ActionResult } from '@/types';
 
-interface LoginFormProps {
+interface LoginFormProps extends RememberChoice {
   nextPath?: string;
   email: string;
   onEmail: (value: string) => void;
@@ -42,7 +42,7 @@ async function bridgeApiSession(input: { email: string; password: string }): Pro
   });
 }
 
-export function LoginForm({ nextPath, email: emailValue, onEmail }: LoginFormProps) {
+export function LoginForm({ nextPath, email: emailValue, onEmail, remember, onRemember }: LoginFormProps) {
   const gate = useBotGate();
   const router = useRouter();
   const [state, formAction, isPending] = useActionState(loginAction, initialState);
@@ -53,7 +53,7 @@ export function LoginForm({ nextPath, email: emailValue, onEmail }: LoginFormPro
   const [capsLockOn, setCapsLockOn] = useState(false);
   const problems = useFieldErrors();
   // Sunucu hatası bilgilerle ilgiliyse iki alana da bağlanır ve odak e-postaya döner.
-  const wrongLogin = /şifre|e-posta/i.test(state.error ?? '');
+  const wrongLogin = /şifre/i.test(state.error ?? '');
   const field = (name: string) => {
     const own = problems.field(name);
     return !own['aria-invalid'] && wrongLogin && !isPending
@@ -61,10 +61,22 @@ export function LoginForm({ nextPath, email: emailValue, onEmail }: LoginFormPro
       : own;
   };
   useEffect(() => {
-    if (/şifre|e-posta/i.test(state.error ?? '')) document.querySelector<HTMLElement>('form [name="email"]')?.focus();
+    if (/şifre/i.test(state.error ?? '')) document.querySelector<HTMLElement>('form [name="email"]')?.focus();
   }, [state]);
 
-  const forgotPasswordHref: UrlObject = { pathname: '/forgot-password', query: { next: nextPath } };
+  // Sayfa hazır olmadan yazılan veya tarayıcının doldurduğu bilgi ilk çizimde silinmesin.
+  const { form } = gate;
+  useLayoutEffect(() => {
+    const typed = (name: string) => form.current?.querySelector<HTMLInputElement>(`[name="${name}"]`)?.value;
+    const email = typed('email');
+    const password = typed('password');
+    if (email) onEmail(email);
+    if (password) setPasswordValue(password);
+  }, [form, onEmail]);
+  // Giriş başarılıysa yeni sayfa açılana kadar düğme kilitli kalır.
+  const busy = isPending || state.success;
+
+  const forgotPasswordHref = (nextPath ? `/forgot-password?next=${encodeURIComponent(nextPath)}` : '/forgot-password') as Route;
 
   useEffect(() => {
     const redirectTo = state.data?.redirectTo;
@@ -155,8 +167,7 @@ export function LoginForm({ nextPath, email: emailValue, onEmail }: LoginFormPro
           <button
             type="button"
             onClick={() => setIsPasswordVisible((prev) => !prev)}
-            aria-pressed={isPasswordVisible}
-            aria-label="Şifreyi göster"
+            aria-label={isPasswordVisible ? 'Şifreyi gizle' : 'Şifreyi göster'}
             className="absolute inset-y-1 right-1 rounded-md px-3 text-sm font-semibold hover:underline"
           >
             {isPasswordVisible ? 'Gizle' : 'Göster'}
@@ -167,10 +178,11 @@ export function LoginForm({ nextPath, email: emailValue, onEmail }: LoginFormPro
           <p className="mt-1 text-sm text-[var(--warning)]">Caps Lock açık olabilir, şifrenizi kontrol edin.</p>
         ) : null}
         {/* Etiketle aynı satırda görünür; klavyede şifreden sonra gelir. */}
-        <Link href={forgotPasswordHref} className="absolute right-0 top-0 text-sm underline underline-offset-4">
+        <Link href={forgotPasswordHref} className="absolute -top-1 right-0 py-1 text-sm underline underline-offset-4">
           Şifremi unuttum
         </Link>
       </div>
+      <RememberMe remember={remember} onRemember={onRemember} />
       <input type="hidden" name="nextPath" value={nextPath ?? ''} />
 
       {state.error ? (
@@ -178,11 +190,14 @@ export function LoginForm({ nextPath, email: emailValue, onEmail }: LoginFormPro
           {state.error}
         </p>
       ) : null}
-      <BotCheck action="login" cycle={state} onToken={gate.setProof} />
-      {gate.message}
-      <Button type="submit" className="auth-cta w-full" disabled={isPending || gate.waiting}>
-        {isPending ? 'Giriş yapılıyor…' : gate.waiting ? 'Güvenlik kontrolü yapılıyor…' : 'Giriş Yap'}
-      </Button>
+      {/* Görünmeyen güvenlik kutusu düğmenin üstünde boşluk bırakmasın. */}
+      <div>
+        <BotCheck action="login" cycle={state} onToken={gate.setProof} />
+        {gate.message}
+        <Button type="submit" className="auth-cta w-full" disabled={busy || gate.waiting}>
+          {busy ? 'Giriş yapılıyor…' : gate.waiting ? 'Güvenlik kontrolü yapılıyor…' : 'Giriş yap'}
+        </Button>
+      </div>
     </form>
   );
 }

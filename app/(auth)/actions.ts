@@ -7,8 +7,11 @@ import { botCheck } from '@/lib/security/bot-check';
 import { z } from 'zod';
 import { redirect } from 'next/navigation';
 import { startPage } from '@/lib/personalization/start-page.server';
+import { safeNext } from '@/lib/auth/next-path';
 import { localNext } from '@/lib/page-routes';
-import { headers } from 'next/headers';
+import { SHORT_SESSION, shortSessionCookie } from '@/lib/auth/remember';
+import { cookies, headers } from 'next/headers';
+import { isAuthRetryableFetchError } from '@supabase/supabase-js';
 import { createClient } from '@/utils/supabase/server';
 import { createAdminClient } from '../../utils/supabase/admin';
 import type { ActionResult } from '@/types';
@@ -82,7 +85,7 @@ function isSafeRedirect(pathname: string | undefined): pathname is string {
     return false;
   }
 
-  return !pathname.includes('\\') && pathname.startsWith('/') && !pathname.startsWith('//') && !pathname.startsWith('/api');
+  return safeNext(pathname) !== null;
 }
 
 export async function loginAction(
@@ -115,6 +118,10 @@ export async function loginAction(
       return { success: false, error: 'Çok fazla giriş denemesi yaptınız. Lütfen birkaç dakika sonra tekrar deneyin.' };
     }
 
+    // Tercih, oturum çerezleri yazılmadan önce belli olmalı.
+    const cookieStore = await cookies();
+    if (formData.get('remember')) cookieStore.delete(SHORT_SESSION);
+    else cookieStore.set(SHORT_SESSION, '1', { ...shortSessionCookie, secure: process.env.NODE_ENV === 'production' });
     const supabase = await createClient();
 
     const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
@@ -128,7 +135,7 @@ export async function loginAction(
         : authError?.status === 429
           ? 'Çok fazla deneme yapıldı. Bir süre sonra tekrar deneyin.'
           : authError?.code === 'invalid_credentials'
-            ? 'E-posta veya parola hatalı.'
+            ? 'E-posta veya şifre hatalı.'
             : 'Giriş hizmetine ulaşılamadı. Lütfen daha sonra tekrar deneyin.';
       return { success: false, error };
     }
@@ -556,14 +563,39 @@ export async function requestLoginLink(email: string, next: string, proof: strin
   if (!origin || !/^https:\/\/lexlieu\.vercel\.app$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin))
     return false;
   const callback = new URL('/auth/callback', origin);
-  if (typeof next === 'string' && /^\/(?![\\/]|api)/.test(next))
-    callback.searchParams.set('next', next);
+  const target = safeNext(next);
+  if (target) callback.searchParams.set('next', target);
   const client = await createClient();
-  await client.auth.signInWithOtp({
+  const { error } = await client.auth.signInWithOtp({
     email,
     options: { emailRedirectTo: callback.href, shouldCreateUser: false },
   });
-  return true;
+  // Servise hiç ulaşılamadıysa "gönderildi" denmez. Diğer hatalar hesabın olup olmadığını belli edeceği için söylenmez.
+  return !(error && isAuthRetryableFetchError(error));
+}
+
+/**
+ * Şifresini unutanın oturumu yoktur; API yolları oturumsuz isteği reddettiği için form buradan gider.
+ * Güvenlik kontrolü, bot tuzağı ve istek sınırları aynı işlevin içinde uygulanır.
+ */
+export async function requestPasswordReset(input: {
+  email: string;
+  expectedRole?: string;
+  nextPath?: string;
+  honeypot?: string;
+  formStartedAt?: number;
+  turnstileToken?: string;
+}): Promise<{ success: boolean; error?: string; message?: string }> {
+  const incoming = new Headers(await headers());
+  const origin = process.env.VERCEL_ENV === 'production' ? 'https://lexlieu.vercel.app' : incoming.get('origin');
+  if (!origin) return { success: false, error: 'Bağlantı gönderilemedi. Lütfen tekrar deneyin.' };
+  incoming.delete('content-length');
+  incoming.set('content-type', 'application/json');
+  const { POST } = await import('@/app/api/auth/forgot-password/route');
+  const response = await POST(
+    new Request(new URL('/api/auth/forgot-password', origin), { method: 'POST', headers: incoming, body: JSON.stringify(input) }),
+  );
+  return response.json();
 }
 
 export async function joinPersonal(method: 'google' | 'email', email: string, proof: string, next: string) {

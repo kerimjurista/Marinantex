@@ -5,12 +5,14 @@ import Image from 'next/image';
 import { BotCheck, needsCheck } from './bot-check';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { useEarlyText } from '@/lib/auth/use-early-text';
 import { useFieldErrors } from '@/components/ui/field-errors';
 import { joinPersonal } from '@/app/(auth)/actions';
 
 export function PersonalSignup({ next }: { next: string }) {
   const problems = useFieldErrors();
   const [email, setEmail] = useState('');
+  useEarlyText('email', setEmail);
   const [proof, setProof] = useState('');
   const [busy, setBusy] = useState(false);
   const [cycle, setCycle] = useState(0);

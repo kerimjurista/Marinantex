@@ -8,6 +8,7 @@ import { Select } from '@/components/ui/select';
 import { TITLES, callName, coverBackground, type Personalization } from '@/lib/personalization/settings';
 import type { ImageKind } from '@/lib/personalization/avatar-image';
 import { timeZone } from '@/lib/date';
+import { SOCIAL_OPEN } from '@/lib/page-routes';
 import { PhotoDialog } from './photo-dialog';
 import { usePersonalization } from './provider';
 import { MyAvatar } from './user-avatar';
@@ -167,7 +168,7 @@ export function ProfileCard({ children, note }: { children?: ReactNode; note?: R
         <SaveNote />
         {account?.storage && (
           <p className="text-xs text-[var(--secondary)]">
-            {account.role === 'lawyer'
+            {account.role === 'lawyer' && SOCIAL_OPEN
               ? 'Adınızı ve fotoğrafınızı LexWoow’daki avukatlar da görür. Durumunuzu yalnızca büronuz görür. Diğer bilgileri Kartvizit bölümünden isterseniz açarsınız.'
               : staff
                 ? 'Fotoğrafınızı, unvanınızı, durumunuzu ve kısa tanıtımınızı yalnızca büronuzdaki ekip görür.'

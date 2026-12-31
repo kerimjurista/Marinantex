@@ -6,8 +6,8 @@ export const SETTINGS_KEY = 'babylexit_assistant_settings_v1';
 
 const EDGE_GAP = 12;
 const MOBILE_BOTTOM = 88;
-// Masaüstünde sağ alttaki "Hata bildir" düğmesinin üstünde durur.
-const DESKTOP_BOTTOM = 48;
+// Sayfanın alt boşluğuna sığar; en alta kaydırılınca hiçbir düğmeyi örtmez.
+const DESKTOP_BOTTOM = 12;
 
 export const BUBBLE_SIZES = { small: 56, medium: 72, large: 88 } as const;
 
@@ -16,7 +16,7 @@ export type AssistantSettings = {
   motion: boolean;
   alerts: boolean;
 };
-export const DEFAULT_SETTINGS: AssistantSettings = { size: 'medium', motion: true, alerts: true };
+export const DEFAULT_SETTINGS: AssistantSettings = { size: 'small', motion: true, alerts: true };
 
 type Point = { x: number; y: number };
 type Screen = { width: number; height: number };
@@ -43,6 +43,15 @@ export function snapBubble(point: Point, size: number, screen: Screen): Point {
   };
 }
 
+/** Pencere boyutu değişince ahtapot aynı köşede kalır; sağdaki sola geçmez. */
+export function keepCorner(point: Point, from: Screen, size: number, to: Screen): Point {
+  return snapBubble(
+    { x: point.x + size / 2 > from.width / 2 ? Infinity : 0, y: point.y + size / 2 > from.height / 2 ? Infinity : 0 },
+    size,
+    to,
+  );
+}
+
 function read(key: string): unknown {
   try {
     return JSON.parse(optionalStorage.getItem(key) ?? 'null');
@@ -52,12 +61,12 @@ function read(key: string): unknown {
 }
 
 export function loadPosition(size: number, screen: Screen): Point {
-  const saved = read(POSITION_KEY) as Partial<Point> | null;
+  const saved = read(POSITION_KEY) as Partial<Point & Screen> | null;
   return typeof saved?.x === 'number' && typeof saved.y === 'number'
-    ? snapBubble({ x: saved.x, y: saved.y }, size, screen)
+    ? keepCorner({ x: saved.x, y: saved.y }, { width: saved.width ?? screen.width, height: saved.height ?? screen.height }, size, screen)
     : clampBubble({ x: Infinity, y: Infinity }, size, screen);
 }
-export const savePosition = (point: Point) => optionalStorage.setItem(POSITION_KEY, JSON.stringify(point));
+export const savePosition = (point: Point, screen: Screen) => optionalStorage.setItem(POSITION_KEY, JSON.stringify({ ...point, ...screen }));
 
 export const loadWide = () => optionalStorage.getItem(WIDE_KEY) === 'expanded';
 export const saveWide = (wide: boolean) => optionalStorage.setItem(WIDE_KEY, wide ? 'expanded' : 'split');

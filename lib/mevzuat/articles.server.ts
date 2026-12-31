@@ -2,7 +2,8 @@ import type { Source } from '@/lib/hukuk-ai/context';
 import { todayKey } from '@/lib/date';
 import { articleState, articleTitle, cites, goneArticle, lastArticle, lawNote, lawShort, missingArticle, oldText, onlyArticles, outdated, staleText } from './cite';
 import { lawRule } from '@/lib/hukuk-ai/guard';
-import { foreignArticles, topicArticles, type Branch } from './topics';
+import { figures } from '@/lib/hukuk-ai/plain';
+import { branchSigns, foreignArticles, lawGap, mediation, topicArticles, type Branch } from './topics';
 
 // Kanun metinleri yalnız sunucuda okunur; bu dosya istemci bileşenlerinden çağrılmaz.
 /** İleri tarihte yürürlüğe giren iptal kararı; not, resmî kopyadaki dipnotun aynısıdır. */
@@ -16,6 +17,13 @@ const files: Record<string, () => Promise<unknown>> = {
   4857: () => import('./data/4857.json'),
   5326: () => import('./data/5326.json'),
   5271: () => import('./data/5271.json'),
+  2577: () => import('./data/2577.json'),
+  5237: () => import('./data/5237.json'),
+  4721: () => import('./data/4721.json'),
+  6102: () => import('./data/6102.json'),
+  6325: () => import('./data/6325.json'),
+  7036: () => import('./data/7036.json'),
+  6502: () => import('./data/6502.json'),
 };
 const loaded = new Map<string, Promise<Law>>();
 function load(no: string): Promise<Law> | null {
@@ -81,23 +89,130 @@ function clip(text: string, size: number) {
   const stop = Math.max(part.lastIndexOf('\n'), part.lastIndexOf('. ') + 1);
   return part.slice(0, stop > part.length / 2 ? stop : part.length).trimEnd() + ' ' + clipped;
 }
+const lower = (text: string) => text.toLocaleLowerCase('tr-TR').replaceAll('i̇', 'i').replaceAll('â', 'a').replaceAll('î', 'i').replaceAll('û', 'u');
+// Her soruda geçebilen sözcükler konu göstermez.
+const common = new Set(['hangi', 'nasıl', 'neler', 'nedir', 'nered', 'karşı', 'karar', 'mahke', 'madde', 'kanun', 'dava', 'davas', 'davay', 'sonra', 'önce', 'içind', 'kadar', 'gerek', 'yapıl', 'yapma', 'yapar', 'olara', 'olan', 'olur', 'için', 'göre', 'veya', 'ayrıc', 'şekil', 'hakkı', 'hukuk', 'uygul', 'edili', 'veril', 'soru', 'durum', 'açılı', 'açmak', 'süres', 'süre', 'süred', 'kişi', 'taraf']);
+/** Sözcüklerin ilk beş harfi; Türkçe ekler karşılaştırmayı bozmaz. */
+const stems = (text: string) => new Set((lower(text).match(/\p{L}{4,}/gu) ?? []).map((word) => word.slice(0, 5)).filter((word) => !common.has(word)));
+const shared = (a: Set<string>, b: Set<string>) => [...a].filter((word) => b.has(word)).length;
+
+/** Sorunun aradığı bilgiyi maddede başka sözcükle yazan kurallar: "kanun yolu" sorusunun yanıtı "istinaf" fıkrasındadır. */
+const hints: [RegExp, RegExp, number][] = [
+  [/kanun yol|itiraz|istinaf|temyiz|başvur|merci|nereye/u, /istinaf|temyiz|itiraz|kanun yol/u, 2],
+  [/süre|kaç gün|kaç hafta|kaç ay|ne zaman|ne kadar zaman/u, /(?:gün|hafta|ay|yıl)(?:dır|dir|lık|lik)?(?: iç| geç|\P{L}|$)/u, 2],
+  [/hükmün açıklan|(?<!\p{L})hagb(?!\p{L})/u, /geri bırakılması karar/u, 0.5],
+  [/arabulu/u, /arabulu/u, 1],
+];
+/** Uzun maddede baştan kesmek yerine soruyla ilgili fıkralar numaralarıyla ve kanundaki sırasıyla seçilir. */
+function relevant(text: string, size: number, question: string) {
+  if (text.length <= size) return text;
+  // Fıkralar "(1)" biçimindeyse içteki "1." listesi fıkra değildir.
+  const parts = text.split(/^\(\d+\) /mu.test(text) ? /\n(?=\(\d+\) )/u : /\n(?=\d+\. )/u);
+  if (parts.length < 2) return clip(text, size);
+  const ask = lower(question);
+  const words = stems(question);
+  const scored = parts.map((part, at) => {
+    const value = lower(part);
+    const own = [...words].filter((word) => value.includes(word));
+    // Her fıkrada geçen sözcük ayırt edici değildir.
+    const rare = own.reduce((sum, word) => sum + 1 / parts.filter((other) => lower(other).includes(word)).length, 0);
+    return { part, at, score: hints.reduce((sum, [asked, said, weight]) => (asked.test(ask) && said.test(value) ? sum + weight : sum), rare) };
+  });
+  if (!scored.some(({ score }) => score > 0)) return clip(text, size);
+  const number = (part: string) => /^\(?(\d+)[.)]/u.exec(part)?.[1];
+  const room = size - clipped.length - 160;
+  const chosen: typeof scored = [];
+  let used = 0;
+  for (const item of [...scored].sort((a, b) => b.score - a.score || a.at - b.at)) {
+    const length = item.part.length + 1;
+    if (used + length <= room) chosen.push(item);
+    else if (!chosen.length) chosen.push({ ...item, part: clip(item.part, room) });
+    else continue;
+    used += Math.min(length, room);
+  }
+  chosen.sort((a, b) => a.at - b.at);
+  const left = scored.filter(({ at }) => !chosen.some((item) => item.at === at)).map(({ part }) => number(part)).filter(Boolean);
+  return chosen.map(({ part }) => part).join('\n') + (left.length ? '\n(Bu maddenin burada yer almayan fıkraları: ' + left.join(', ') + '.)' : '') + ' ' + clipped;
+}
+
+type Past = { question: string; answer: string };
+// Yeni soru bunlardan önceki sohbette geçmeyen birini anıyorsa konu değişmiştir.
+const subjects = [/(?<!\p{L})kira(?!z)|tahliye/u, /boşan|nafaka|velayet|evlilik/u, /miras|vasiyet|tenkis/u, /tüketici|ayıplı/u, /tapu|kadastro|kamulaştır/u, /marka|patent|telif/u, /(?<!\p{L})(?:çek|bono|poliçe|senet)(?!\p{L})|kambiyo/u, /işçi|işveren|işe iade|kıdem/u, /şirket|ortaklık|genel kurul/u, /(?<!\p{L})(?:icra|haciz|iflas)/u, /sanı[kğ]|suç|hapis|savcı|tutuk|beraat/u, /trafik|araç|kaza/u, /vergi|gümrük/u, /memur|idare|danıştay/u, /sigorta|sgk/u, /vekalet|avukat/u, /kişisel veri|kvkk/u];
+const followUp = /^(?:peki|ya|ama|ancak|öyleyse|o zaman|o halde|bu durumda|bunun|bunu|buna|bunda|bu süre|bu karar|bu dava|bu tutar)(?!\p{L})|(?<!\p{L})(?:bu süre|bu karar|bu dava|o süre|aynı durum|yukarıda)\p{L}*|daha (?:uzun|ayrıntılı|kısa|açık)|devam et|örnek ver|ayrıntılandır/u;
+function related(question: string, past: Past) {
+  const before = lower(past.question + '\n' + past.answer);
+  const value = lower(question);
+  if (subjects.some((subject) => subject.test(value) && !subject.test(before))) return false;
+  const [now, then] = [branchSigns(question), branchSigns(past.question)];
+  if (now.length && then.length && !now.some((branch) => then.includes(branch))) return false;
+  // İş, ceza, idare ve icra sözcükleri tek başına aynı konuyu gösterir; "hukuk" göstermez.
+  if (now.some((branch) => branch !== 'Hukuk' && then.includes(branch))) return true;
+  const words = stems(question);
+  return followUp.test(value.trim()) || shared(words, stems(past.question)) > 0 || shared(words, stems(past.answer)) > 1;
+}
+/** Maddesi bulunamayan takip sorusunda, aynı sohbetin maddesi bulunan son sorusu; konu değiştiyse null. */
+function carried(question: string, history: Past[], branch: Branch): string | null {
+  if (cites(question).length || topicArticles(question, '', branch).length || lawGap(question)) return null;
+  let current = question;
+  for (const past of history.slice(-4).reverse()) {
+    if (!related(current, past)) return null;
+    if (cites(past.question).some((item) => item.state === 'var') || topicArticles(past.question, '', branch).length) return past.question;
+    current = past.question;
+  }
+  return null;
+}
+
+/** Atıfın geçtiği cümle ile madde metni aynı konudan ve aynı süreden söz ediyor mu? */
+function agrees(sentence: string, row: Article) {
+  const said = figures(sentence.replace(/\([^)]*\)/gu, ' '));
+  const written = new Set(figures(row.text).map(({ key }) => key));
+  if (said.length && !said.some(({ key }) => written.has(key))) return false;
+  return shared(stems(sentence), stems(row.title + ' ' + row.text)) >= 2;
+}
+const doubt = /\s*\((?:[^()\n]{0,30}\s)?teyit edilmeli\p{L}*[^()\n]{0,40}\)/giu;
+/**
+ * "(teyit edilmeli)" notu, metni sistemde olan ve cümleyle uyuşan maddeden kalkar.
+ * Uyuşmayan veya metni olmayan maddede bir kez kalır; maddeye bağlı olmayan nota dokunulmaz.
+ */
+export async function settleNotes(answer: string): Promise<string> {
+  const notes = [...answer.matchAll(doubt)];
+  if (!notes.length) return answer;
+  const found = cites(answer);
+  const seen = new Set<string>();
+  const cut: [number, number][] = [];
+  for (const note of notes) {
+    const item = found.filter(({ at, label }) => at + label.length <= note.index && !/\n/.test(answer.slice(at, note.index)) && note.index - at - label.length <= 80).at(-1);
+    if (!item) continue;
+    const key = item.no + ':' + item.article;
+    const start = Math.max(answer.lastIndexOf('\n', item.at), answer.slice(0, item.at).search(/[.!?]\s+(?=\p{Lu}[^.!?]*$)/u)) + 1;
+    const row = item.state === 'var' ? await readArticle(item.no, item.article) : null;
+    const rest = answer.slice(note.index + note[0].length);
+    const end = /[.!?](?:\s|$)|\n/u.exec(rest)?.index ?? rest.length;
+    if ((row && agrees(answer.slice(start, note.index) + rest.slice(0, end), row)) || seen.has(key)) cut.push([note.index, note.index + note[0].length]);
+    seen.add(key);
+  }
+  return cut.reverse().reduce((text, [from, to]) => text.slice(0, from) + text.slice(to), answer);
+}
 /**
  * Soruda veya belgede açıkça geçen maddeler ile elle eşlenmiş konuların maddeleri.
+ * Maddesi bulunamayan takip sorusu, konu değişmediyse önceki sorunun maddelerini kullanır.
  * law: modele giden metin; sources: yanıtla birlikte gösterilen kısa kesit.
  */
-export async function lawContext(question: string, doc = '', branch: Branch = 'Otomatik'): Promise<{ law: Source[]; sources: Source[] }> {
+export async function lawContext(asked: string, doc = '', branch: Branch = 'Otomatik', history: Past[] = []): Promise<{ law: Source[]; sources: Source[] }> {
+  const before = doc ? null : carried(asked, history, branch);
+  const question = before ?? asked;
   const named = (text: string) => cites(text).filter((item) => item.state === 'var').map((item) => item.no + ':' + item.article);
   const foreign = foreignArticles(question, doc);
   const topics = topicArticles(question, doc, branch);
   // Ödeme emrinde takip türünün maddeleri sınıra takılmasın diye önce gelir; belgenin andığı başka usul alınmaz.
   const orders = topics.filter((key) => key.startsWith('2004:'));
-  const wanted = [...new Set([...named(question).slice(0, most - Math.min(orders.length, 3)), ...orders, ...named(question), ...named(doc).filter((key) => !foreign.includes(key)), ...topics])].slice(0, most);
+  const wanted = [...new Set([...named(question).slice(0, most - Math.min(orders.length, 3)), ...orders, ...named(question), ...named(doc).filter((key) => !foreign.includes(key)), ...topics, ...mediation(question, doc).map(({ law }) => law)])].slice(0, most);
   const rows = (await Promise.all(wanted.map((key) => readArticle(...(key.split(':') as [string, string]))))).filter((row): row is Article => row?.state === 'var');
   let left = total;
   const law: Source[] = [];
   for (const row of rows) {
     if (left < 300) break;
-    const text = clip([row.text, ...annulled(row.notes).map((note) => 'Not: ' + note), ...(stale(row) ? ['Not: ' + staleText] : [])].join('\n'), Math.min(each, left));
+    const text = relevant([row.text, ...annulled(row.notes).map((note) => 'Not: ' + note), ...(stale(row) ? ['Not: ' + staleText] : [])].join('\n'), Math.min(each, left), before ? asked + '\n' + before : question + '\n' + doc.slice(0, 1500));
     left -= text.length;
     law.push({ title: row.label + (row.title ? ' — ' + row.title : '') + ' (kopya tarihi ' + day(row.copy) + ')', url: row.url, snippet: text });
   }

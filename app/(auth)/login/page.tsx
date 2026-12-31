@@ -1,9 +1,12 @@
+import { cookies } from 'next/headers';
 import { AuthCinematicShell } from '@/components/auth/auth-cinematic-shell';
 import { loginErrorMessage } from '@/lib/auth/messages';
+import { SHORT_SESSION, isShortSession } from '@/lib/auth/remember';
+import { first, safeNext } from '@/lib/auth/next-path';
 import { LoginRoleSwitcher } from '@/components/auth/login-role-switcher';
 
 interface LoginPageProps {
-  searchParams: Promise<{ next?: string; error?: string; error_code?: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
 export default async function LoginPage({ searchParams }: LoginPageProps) {
@@ -12,8 +15,9 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
   return (
     <AuthCinematicShell title="Giriş yap" highlights={[]} footerNote={null}>
       <LoginRoleSwitcher
-        nextPath={params.next}
-        errorMessage={loginErrorMessage(params.error, params.error_code)}
+        remembered={!isShortSession((await cookies()).get(SHORT_SESSION)?.value)}
+        nextPath={safeNext(first(params.next)) ?? undefined}
+        errorMessage={loginErrorMessage(first(params.error), first(params.error_code))}
       />
     </AuthCinematicShell>
   );

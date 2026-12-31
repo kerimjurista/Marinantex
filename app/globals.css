@@ -1975,7 +1975,55 @@ body:has(.auth-legal) .auth-shell {
 .auth-foot p a {
   font-weight: 700;
 }
+/* Giriş, üyelik ve şifre ekranları. */
+.auth-card :is(.auth-cta, .auth-alt-cta):focus-visible {
+  outline: 3px solid #11978a;
+  outline-offset: 3px;
+}
+.login-panel .auth-foot a {
+  padding-block: 4px;
+}
+.login-panel form [role='alert']:has(+ .auth-cta) {
+  margin-bottom: 12px;
+}
+/* iPhone, yazısı 16 pikselden küçük alana dokununca sayfayı yakınlaştırır. */
+@media (pointer: coarse), (max-width: 767px) {
+  .auth-card :is(input, select) {
+    font-size: max(16px, 1rem);
+  }
+}
+@media (max-height: 820px) {
+  .auth-shell:has(.login-panel) {
+    gap: 16px;
+    padding-block: 20px;
+  }
+  .auth-card:has(.login-panel) {
+    padding-block: 20px;
+  }
+  .login-panel form {
+    gap: 12px;
+  }
+  .login-panel .auth-foot {
+    gap: 6px;
+    padding-top: 14px;
+  }
+}
+/* Dar ekranda alttaki bağlantılar iki satıra iner. */
+@media (max-width: 430px) {
+  body:has(.auth-legal) .auth-shell:has(.login-panel) {
+    min-height: calc(100svh - 74px);
+  }
+}
+/* Ortak zeminin deseni alttaki bağlantı satırının üstüne binmesin. */
+/* Çerez penceresi dar ekranda kartın altını kapatır; sayfa kaydırılınca hepsi görünür. */
+@media (max-width: 1279px) {
+  body:has(.auth-shell):has(.cookie-note) {
+    padding-bottom: 16.5rem;
+    background: #0e3134;
+  }
+}
 .auth-legal {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -2034,9 +2082,10 @@ html[data-theme=dark-mode] .lex-workspace :is(.text-slate-900,.text-slate-800,.t
 .lex-workspace .app-main-pane{background:var(--bg)}
 .lex-workspace :is(.app-glass-sidebar,.app-glass-sidebar nav section){background:var(--surface)}
 .lex-workspace .app-main-content .font-serif{font-family:var(--font-serif),serif;font-weight:500;letter-spacing:-.025em}
+.lex-workspace{font-variant-numeric:lining-nums}
 .priority-grid{display:flex;flex-wrap:wrap;gap:10px}
-.priority-grid>div{flex:1 1 160px;flex-direction:column-reverse;border:0;background:#edf5f3}
-.priority-grid>div span{font:500 32px/1 var(--font-serif);background:none;border:0;padding:0}
+.priority-grid>div{flex:1 1 160px;flex-direction:column-reverse;justify-content:flex-end;border:0;background:#edf5f3}
+.priority-grid>div span{font:500 32px/1 var(--font-serif);background:none;border:0;padding:0;min-width:0}
 .attention-list{display:flex;flex-direction:column;flex-grow:1}
 .attention-list li{display:grid}
 .attention-list:has(li:nth-child(4)) li{flex-grow:1}
@@ -2052,8 +2101,14 @@ html[data-theme=dark-mode] .lex-workspace aside img{filter:brightness(0) invert(
 html[data-theme=dark-mode] .lex-workspace .text-blue-600{color:#adcafa}
 html[data-theme=dark-mode] .lex-workspace button.bg-gradient-to-r{background:#195957!important;color:#fff!important}
 .lex-workspace .app-main-content input::placeholder{color:var(--secondary);opacity:1}
-/* Mobilde "Hata bildir" alt menünün sağındaki boşlukta durur; içeriğin üstüne binmez. */
-@media(max-width:767px){body:has(.quick-nav) .issue-open{bottom:7px}body:has(.lex-workspace :is(.fixed.inset-0,.hai-full)) .issue-open{visibility:hidden}}
+/* Çalışma alanında "Hata bildir" hesap menüsündedir; yüzen düğme sayfadaki düğmeleri örtmez. */
+body:has(.lex-workspace) .issue-open{display:none}
+/* Asistanın durduğu sağ köşe boş kalır. */
+body:has(.lex-bubble) .issue-open{right:auto;left:8px}
+/* Telefonda asistan alt menünün sağındaki boşlukta durur; içeriğin üstüne binmez. */
+@media(max-width:767px){body:has(.quick-nav) .lex-bubble:not(:has([aria-expanded=true])){left:auto!important;right:8px;bottom:calc(5px + env(safe-area-inset-bottom));transform:none}body:has(.quick-nav) .lex-bubble button{width:46px!important;height:46px!important}body:has(.quick-nav) .lex-bubble button :is(img,svg){width:32px;height:32px}
+.quick-nav a{display:flex;flex:1;min-height:56px;align-items:center;justify-content:center}.quick-nav a[aria-current=page]{font-weight:700;color:var(--primary);box-shadow:inset 0 2px var(--primary)}}
+@media(max-width:767px){body:has(.lex-workspace :is(.fixed.inset-0,.hai-full)) .issue-open{visibility:hidden}}
 /* Düzenleyicinin araç çubuğu telefonda ekranın çoğunu kaplar; yapışırsa metni, başlığı ve menü düğmesini örter. */
 @media(max-width:767px){.lex-workspace main .sticky.top-0{position:static}}
 @media(max-width:479px){.lex-workspace table{min-width:560px}.lex-workspace main .grid-cols-2>div{min-width:0}}
@@ -2063,8 +2118,9 @@ html[data-theme=dark-mode] .lex-workspace button.bg-gradient-to-r{background:#19
 body:has(.lex-workspace main .fixed.inset-0){overflow:hidden}
 .lex-workspace main .fixed.inset-0>div{max-height:calc(100dvh - 32px);overscroll-behavior:contain}
 
-/* Telefonda dosya, görev ve müvekkil satırları kart olur. Aynı tablo kullanıldığı için içerik bir kez okunur. */
-@media(max-width:767px){
+/* Telefonda dosya, görev ve müvekkil satırları kart olur. Aynı tablo kullanıldığı için içerik bir kez okunur.
+   Yan menü yer kapladığı için tablette de tablo sığmaz. */
+@media(max-width:1100px){
 .lex-workspace table.card-table{display:block;min-width:0}
 .card-table :is(thead,tbody){display:block}
 .card-table thead th{display:none}
@@ -2112,6 +2168,8 @@ html[data-theme=dark-mode] .lex-layer{--ink-accent:#194943;--soft-accent:#183532
 .lex-workspace .app-glass-topbar{background:var(--surface);box-shadow:none;border-color:var(--border);text-shadow:none}
 .lex-workspace .app-glass-topbar h1{font:500 clamp(21px,2.2vw,32px)/1.2 var(--font-serif);letter-spacing:-.04em}
 .lex-workspace .record-label{color:var(--secondary);font-size:12px;margin-right:5px}
+/* Dolu düğmeler tek renktedir. */
+.lex-workspace button:is(.bg-blue-600,.bg-blue-700,.bg-blue-800,.bg-slate-900){background:var(--ink-accent);color:white;border-color:transparent}
 .lex-workspace .login-action,.calendar-new{font-weight:650;font-size:13px;padding:10px 16px;border-radius:9px;white-space:nowrap}
 .lex-workspace [data-workspace-card]{border:1px solid var(--border);border-radius:17px;background:var(--surface);box-shadow:0 3px 10px #123b3405;backdrop-filter:none}
 .lex-workspace [data-workspace-card] :is(h3,h2:where([data-card-title])){font:550 21px/1.25 var(--font-serif);letter-spacing:-.025em}
@@ -2225,7 +2283,8 @@ tr[data-insert=after]>td{box-shadow:inset 0 -3px 0 var(--primary)}
 .task-drop-bar>div{display:grid;place-items:center;min-height:64px;border:1px dashed var(--border);border-radius:10px;font-size:14px;font-weight:600}
 .task-drop-bar>div[data-current]{opacity:.55}
 .task-drop-bar small{font-size:11px;font-weight:400}
-@media(max-width:767px){.move-notice{bottom:64px}.lex-workspace .app-main-content td>button.move-grip{top:-10px;left:auto;right:-6px;width:40px;height:40px}.lex-workspace .app-main-content table.card-table tbody td:has(>.move-grip){padding-right:40px}}
+@media(max-width:767px){.move-notice{bottom:64px}}
+@media(max-width:1100px){.lex-workspace .app-main-content td>button.move-grip{top:-10px;left:auto;right:-6px;width:40px;height:40px}.lex-workspace .app-main-content table.card-table tbody td:has(>.move-grip){padding-right:40px}}
 /* Yüksek kontrast: seçili tema korunur, yazılar ve çizgiler belirginleşir. Çalışma alanı renklerini ayrıca tanımladığı için orada yeniden verilir. */
 html[data-theme][data-contrast-level='high'],
 html[data-theme][data-contrast-level='high'] .lex-workspace {

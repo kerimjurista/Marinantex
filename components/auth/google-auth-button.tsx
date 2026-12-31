@@ -1,32 +1,36 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Image from 'next/image';
 import { Button } from '@/components/ui/button';
+import { rememberInBrowser } from '@/lib/auth/remember';
+import { safeNext } from '@/lib/auth/next-path';
 import { createClient as createSupabaseClient } from '@/utils/supabase/client';
 
 interface GoogleAuthButtonProps {
   nextPath?: string;
   className?: string;
+  /** Seçeneğin olmadığı ekranlarda verilmez; cihazdaki son tercih geçerli kalır. */
+  remember?: boolean;
 }
 
-function isSafeNext(nextPath: string | undefined): nextPath is string {
-  if (!nextPath) {
-    return false;
-  }
-
-  return nextPath.startsWith('/') && !nextPath.startsWith('//') && !nextPath.startsWith('/api');
-}
-
-export function GoogleAuthButton({ nextPath, className }: GoogleAuthButtonProps) {
+export function GoogleAuthButton({ nextPath, className, remember }: GoogleAuthButtonProps) {
   const [isPending, setIsPending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
-  const safeNext = useMemo(() => (isSafeNext(nextPath) ? nextPath : ''), [nextPath]);
+  const target = useMemo(() => safeNext(nextPath) ?? '', [nextPath]);
+
+  // Google'dan geri dönülünce tarayıcı sayfayı eski hâliyle açabilir; düğme kilitli kalmasın.
+  useEffect(() => {
+    const back = (event: PageTransitionEvent) => event.persisted && setIsPending(false);
+    window.addEventListener('pageshow', back);
+    return () => window.removeEventListener('pageshow', back);
+  }, []);
 
   async function handleGoogleLogin() {
     setMessage(null);
     setIsPending(true);
+    let leaving = false;
 
     try {
       const settings = await fetch(new URL('/auth/v1/settings', process.env.NEXT_PUBLIC_SUPABASE_URL), {
@@ -39,12 +43,13 @@ export function GoogleAuthButton({ nextPath, className }: GoogleAuthButtonProps)
         setMessage('Google ile giriş şu an kapalı. Şifrenizle veya e-posta bağlantısıyla devam edebilirsiniz.');
         return;
       }
+      if (remember !== undefined) rememberInBrowser(remember);
       const supabase = createSupabaseClient();
       const origin = window.location.origin;
       const redirectUrl = new URL('/auth/callback', origin);
 
-      if (safeNext) {
-        redirectUrl.searchParams.set('next', safeNext);
+      if (target) {
+        redirectUrl.searchParams.set('next', target);
       }
 
       const { error } = await supabase.auth.signInWithOAuth({
@@ -57,11 +62,12 @@ export function GoogleAuthButton({ nextPath, className }: GoogleAuthButtonProps)
 
       if (error) {
         setMessage('Google ile giriş başlatılamadı. E-posta bağlantısını kullanabilir veya üye olmadan devam edebilirsiniz.');
-      }
+      } else leaving = true;
     } catch {
       setMessage('Google ile giriş başlatılamadı. E-posta bağlantısını kullanabilir veya üye olmadan devam edebilirsiniz.');
     } finally {
-      setIsPending(false);
+      // Tarayıcı Google'a giderken düğme yeniden basılabilir olmasın.
+      if (!leaving) setIsPending(false);
     }
   }
 
@@ -75,7 +81,7 @@ export function GoogleAuthButton({ nextPath, className }: GoogleAuthButtonProps)
         disabled={isPending}
       >
         <Image src="/brand/google-g-logo.png" alt="" width={20} height={20} aria-hidden="true" />
-        {isPending ? 'Google yönlendiriliyor...' : 'Google ile devam et'}
+        {isPending ? 'Google’a yönlendiriliyor…' : 'Google ile devam et'}
       </Button>
       {message ? (
         <p role="alert" className="mt-2 text-sm text-[var(--warning)]">

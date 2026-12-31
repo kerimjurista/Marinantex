@@ -18,6 +18,19 @@ export function publicationDate(raw: string) {
   return Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : null;
 }
 
+// Yayın günü bulunamayan meclis tutanağı, önerge ve PDF arşiv belgesidir; güncel haber gibi gösterilmez.
+export function undatedArchive(item: { link: string; dateVerified?: boolean }) {
+  if (item.dateVerified) return false;
+  try {
+    const url = new URL(item.link);
+    return /\.(pdf|docx?|tiff?)$/i.test(url.pathname) ||
+      // Meclisin haber sayfası arşiv değildir; tarihi o an okunamamış olabilir.
+      (/(^|\.)tbmm\.gov\.tr$/i.test(url.hostname) && !/^\/haber\//i.test(url.pathname));
+  } catch {
+    return true;
+  }
+}
+
 // Arama servisi eski bir sayfayı yeni taradığında bugünün tarihini verir; sayfanın kendi tarihi esas alınır.
 export function outdatedPage(item: {title: string; link: string; publishedAt: string}, maxDays = 14) {
   const published = Date.parse(item.publishedAt);

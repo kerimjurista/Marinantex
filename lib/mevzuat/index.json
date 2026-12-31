@@ -52,5 +52,68 @@
   "last": 335,
   "extra": "38/a 110/a 128/a 140/a 308/a ek-1 geçici-1 geçici-2 geçici-3 geçici-4 geçici-5 geçici-6 geçici-7 geçici-8",
   "gone": "295"
+ },
+ {
+  "no": "2577",
+  "tertip": 5,
+  "short": "İYUK",
+  "name": "İdari Yargılama Usulü Kanunu",
+  "last": 65,
+  "extra": "20/a 20/b 20/c ek-1 ek-2 ek-3 geçici-1 geçici-2 geçici-3 geçici-4 geçici-5 geçici-6 geçici-7 geçici-8 geçici-9 geçici-10 geçici-11",
+  "gone": "47 54 ek-3 geçici-3"
+ },
+ {
+  "no": "5237",
+  "tertip": 5,
+  "short": "TCK",
+  "name": "Türk Ceza Kanunu",
+  "last": 345,
+  "extra": "123/a 217/a 245/a geçici-1",
+  "gone": "18 222 263"
+ },
+ {
+  "no": "4721",
+  "tertip": 5,
+  "short": "TMK",
+  "name": "Türk Medeni Kanunu",
+  "last": 1030,
+  "extra": "geçici-1",
+  "gone": "61 187 659 660 661 662 663 664 665 666 667 668"
+ },
+ {
+  "no": "6102",
+  "tertip": 5,
+  "short": "TTK",
+  "name": "Türk Ticaret Kanunu",
+  "last": 1535,
+  "extra": "5/a geçici-1 geçici-2 geçici-3 geçici-4 geçici-5 geçici-6 geçici-7 geçici-8 geçici-9 geçici-10 geçici-11 geçici-12 geçici-13 geçici-14 geçici-15",
+  "gone": "148 170 187 341 349 351 428 430 431 458 469 524 525 526 563 615 628 geçici-2 geçici-3 geçici-5"
+ },
+ {
+  "no": "6325",
+  "tertip": 5,
+  "short": "HUAK",
+  "name": "Hukuk Uyuşmazlıklarında Arabuluculuk Kanunu",
+  "last": 38,
+  "extra": "17/a 17/b 18/a 18/b geçici-1 geçici-2 geçici-3",
+  "gone": ""
+ },
+ {
+  "no": "7036",
+  "tertip": 5,
+  "short": "İş Mahkemeleri Kanunu",
+  "name": "İş Mahkemeleri Kanunu",
+  "last": 39,
+  "extra": "geçici-1",
+  "gone": ""
+ },
+ {
+  "no": "6502",
+  "tertip": 5,
+  "short": "TKHK",
+  "name": "Tüketicinin Korunması Hakkında Kanun",
+  "last": 88,
+  "extra": "47/a 57/a 73/a 77/a geçici-1 geçici-2 geçici-3",
+  "gone": ""
  }
 ]

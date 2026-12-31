@@ -15,6 +15,9 @@ export function udfError(error: string, status: number, code?: string): Response
 
 /** Tablolar henüz kurulmamışsa sayfa yalnızca tarayıcıda saklamaya devam eder. */
 export function databaseFailure(error: { code?: string }, message: string): Response {
+  if (error.code === 'U1001') return udfError('100 MB UDF depolama sınırına ulaşıldı.', 413, 'QUOTA');
+  if (error.code === 'U1002') return udfError('500 kayıt sınırına ulaşıldı.', 409, 'FULL');
+  if (error.code === 'U1003') return udfError('Ortak depolama alanı dolmak üzere. Yeni kayıt durduruldu.', 507, 'STORAGE_FULL');
   const missing = ['42P01', '42883', 'PGRST202', 'PGRST205'].includes(error.code ?? '');
   return missing ? udfError('Hesapta saklama henüz açık değil.', 503, 'STORAGE_OFF') : udfError(message, 500);
 }

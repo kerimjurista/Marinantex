@@ -1,7 +1,8 @@
 import { botCheck } from '@/lib/security/bot-check';
 import { createHash } from 'node:crypto';
-import { createClient as createSupabaseClient } from '@supabase/supabase-js';
+import { isAuthRetryableFetchError, createClient as createSupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
+import { safeNext } from '@/lib/auth/next-path';
 import { serverEnv } from '@/lib/config/env.server';
 import { extractRequestIp } from '@/lib/security/request-ip';
 import { checkDistributedRateLimit } from '@/lib/security/rate-limit';
@@ -11,11 +12,6 @@ function parsePositiveInt(raw: string | undefined, fallback: number): number {
   const parsed = Number(raw);
   if (!Number.isFinite(parsed) || parsed <= 0) return fallback;
   return Math.trunc(parsed);
-}
-
-function isSafeNext(nextPath: string | undefined): nextPath is string {
-  if (!nextPath) return false;
-  return nextPath.startsWith('/') && !nextPath.startsWith('//') && !nextPath.startsWith('/api');
 }
 
 function hashEmail(email: string): string {
@@ -35,6 +31,9 @@ const genericSuccess = {
   success: true,
   message: 'Eğer bu e-posta kayıtlıysa şifre sıfırlama bağlantısı gönderildi.',
 };
+
+const unavailable = () =>
+  Response.json({ success: false, error: 'Bağlantı gönderilemedi. Birkaç dakika sonra tekrar deneyin.' }, { status: 503 });
 
 export async function POST(request: Request) {
   let payloadInput: unknown;
@@ -112,8 +111,9 @@ export async function POST(request: Request) {
   if (parsed.data.expectedRole) {
     redirectUrl.searchParams.set('as', parsed.data.expectedRole);
   }
-  if (isSafeNext(parsed.data.nextPath)) {
-    redirectUrl.searchParams.set('next', parsed.data.nextPath);
+  const next = safeNext(parsed.data.nextPath);
+  if (next) {
+    redirectUrl.searchParams.set('next', next);
   }
 
   const supabase = createSupabaseClient(serverEnv.NEXT_PUBLIC_SUPABASE_URL, serverEnv.NEXT_PUBLIC_SUPABASE_ANON_KEY, {
@@ -128,8 +128,11 @@ export async function POST(request: Request) {
       redirectTo: redirectUrl.toString(),
     });
     if (error) console.warn('password_recovery_provider_failed');
+    // Hizmet arızası hesapla ilgili bilgi vermez; "gönderildi" demek kullanıcıyı boşuna bekletir.
+    if (error && isAuthRetryableFetchError(error)) return unavailable();
   } catch {
     console.warn('password_recovery_provider_unavailable');
+    return unavailable();
   }
 
   return Response.json(genericSuccess, { status: 200 });

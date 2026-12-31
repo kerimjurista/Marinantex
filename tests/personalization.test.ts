@@ -19,7 +19,7 @@ import {
   AVATAR_COLORS, COVERS, DEFAULT_PERSONALIZATION, START_PAGES, callName, greeting, initials, readPersonalization,
 } from '@/lib/personalization/settings';
 import { startPage } from '@/lib/personalization/start-page.server';
-import { knownPage } from '@/lib/page-routes';
+import { knownPage, SOCIAL_OPEN } from '@/lib/page-routes';
 import { ACCENTS, THEME_PRESETS, WORKSPACE_LIGHT_PRIMARY } from '@/lib/theme/theme-presets';
 
 const ME = '11111111-1111-4111-8111-111111111111';
@@ -73,11 +73,11 @@ describe('tercihler', () => {
     expect(hrefs.length).toBe(NAV_GROUPS.flatMap((group) => [...group.items]).length - 1);
     expect(personalNav(DEFAULT_PERSONALIZATION).map((group) => group.label)).toEqual(NAV_GROUPS.map((group) => group.label));
   });
-  it('LexWoow yalnız büro hesabının menüsünde ve gerçek bir sayfada açılır', () => {
+  it('LexWoow kapalıyken menüde yoktur; açılınca yalnız büro hesabının menüsündedir', () => {
     const hrefs = (office: boolean) => personalNav(DEFAULT_PERSONALIZATION, office).flatMap((group) => group.items.map((item) => item.href as string));
-    expect(hrefs(true)).toContain('/social');
+    expect(hrefs(true).includes('/social')).toBe(SOCIAL_OPEN);
     expect(hrefs(false)).not.toContain('/social');
-    expect(knownPage('/social')).toBe(true);
+    expect(knownPage('/social')).toBe(SOCIAL_OPEN);
   });
   it('açılış sayfaları gerçekten vardır', () => {
     for (const page of START_PAGES) expect(knownPage(page.href), page.href).toBe(true);
@@ -177,7 +177,10 @@ describe('fotoğraf', () => {
     expect(await status()).toBe(200);
     world('assistant', 'başka');
     expect(await status()).toBe(404);
+    // Büro dışına fotoğraf yalnız LexWoow açıkken verilir.
     world('lawyer', 'başka');
+    expect(await status()).toBe(SOCIAL_OPEN ? 200 : 404);
+    world('lawyer');
     expect(await status()).toBe(200);
     world('lawyer', 'başka', true);
     expect(await status()).toBe(404);

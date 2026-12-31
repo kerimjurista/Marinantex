@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { GET } from '@/app/auth/callback/route';
+import { safeNext } from '@/lib/auth/next-path';
 
 const state = vi.hoisted(() => ({
   profile: null as { role: string } | null,
@@ -43,5 +44,19 @@ describe('Launch login destinations', () => {
     Object.assign(state, { profile: role ? { role } : null, invite, provider, error });
     const result = await GET(new Request('https://example.invalid/auth/callback?code=fixture'));
     expect(new URL(result.headers.get('location')!).pathname).toBe(path);
+  });
+  // Tarayıcı sekme ve satır sonunu yok saydığı için bu adresler başka siteye gider.
+  it.each(['/\t/saldiri.example', '/\n/saldiri.example', '//saldiri.example', '/\\saldiri.example', 'https://saldiri.example'])(
+    'başka siteye götüren dönüş adresini kabul etmez: %j', async (next) => {
+      expect(safeNext(next)).toBeNull();
+      Object.assign(state, { profile: { role: 'lawyer' }, invite: false, provider: 'google', error: false });
+      const result = await GET(new Request('https://example.invalid/auth/callback?code=fixture&next=' + encodeURIComponent(next)));
+      expect(result.headers.get('location')).toBe('https://example.invalid/dashboard');
+    });
+  it('site içi dönüş adresini sorgusuyla korur', async () => {
+    expect(safeNext('/dashboard/cases?q=Ağaç 1')).toBe('/dashboard/cases?q=Ağaç 1');
+    expect(safeNext(['/a', '/b'])).toBeNull();
+    const result = await GET(new Request('https://example.invalid/auth/callback?code=fixture&next=%2Fdashboard%2Fcases%3Fq%3D1'));
+    expect(result.headers.get('location')).toBe('https://example.invalid/dashboard/cases?q=1');
   });
 });

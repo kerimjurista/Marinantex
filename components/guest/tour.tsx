@@ -2,11 +2,11 @@
 import { useEffect, useState } from 'react';
 import { TourImage } from '@/components/guest/tour-image';
 const steps = [
-  ['clients', 'Müvekkil', 'Mavi Kıyı Tasarım’ın kartından ilişkili dosyaları bulun.'],
-  ['cases', 'Dosya', 'Tasarım bedelinin tahsiline ilişkin dosyayı açın ve notları inceleyin.'],
-  ['tasks', 'Görev', 'Teslim tutanağını inceleme görevini takip edin.'],
-  ['calendar', 'Takvim', 'Ön inceleme duruşmasını ve teslim tarihlerini aynı takvimde görün.'],
-  ['editor', 'Belge', 'UDF Editörü’nde belgelerinizi açın, düzenleyin ve indirin.'],
+  ['clients', 'Müvekkil', 'Müvekkil kayıtları ve her müvekkilin dosyaları.'],
+  ['cases', 'Dosya', 'Dosyaları durumuna veya müvekkiline göre süzün.'],
+  ['tasks', 'Görev', 'Yapılacak işler, sorumluları ve son tarihleri.'],
+  ['calendar', 'Takvim', 'Duruşmalar, görevler ve resmî tatiller aynı takvimde.'],
+  ['editor', 'Belge', 'Dilekçeyi UDF Editörü’nde yazın, UDF veya PDF olarak indirin.'],
 ];
 export default function Tour() {
   const [index, select] = useState(0);

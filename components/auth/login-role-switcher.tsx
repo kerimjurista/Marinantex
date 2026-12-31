@@ -10,17 +10,19 @@ import { MagicLinkForm } from '@/components/auth/magic-link-form';
 
 interface LoginRoleSwitcherProps {
   nextPath?: string;
+  remembered: boolean;
   errorMessage?: string | null;
 }
 
 /** Tek ana yol e-posta ve şifredir; şifresi olmayan üye aynı alandan giriş bağlantısı ister. */
-export function LoginRoleSwitcher({ nextPath, errorMessage }: LoginRoleSwitcherProps) {
+export function LoginRoleSwitcher({ nextPath, remembered, errorMessage }: LoginRoleSwitcherProps) {
   const [byLink, setByLink] = useState(false);
   const [email, setEmail] = useState('');
+  const [remember, setRemember] = useState(remembered);
   const target = localNext(nextPath);
 
   return (
-    <div className="space-y-5">
+    <div className="login-panel space-y-5">
       {errorMessage ? (
         <p role="alert" className="field-error text-sm">
           {errorMessage}
@@ -28,23 +30,23 @@ export function LoginRoleSwitcher({ nextPath, errorMessage }: LoginRoleSwitcherP
       ) : null}
 
       {byLink ? (
-        <MagicLinkForm nextPath={nextPath} email={email} onEmail={setEmail} />
+        <MagicLinkForm remember={remember} onRemember={setRemember} nextPath={nextPath} email={email} onEmail={setEmail} />
       ) : (
-        <LoginForm nextPath={nextPath} email={email} onEmail={setEmail} />
+        <LoginForm remember={remember} onRemember={setRemember} nextPath={nextPath} email={email} onEmail={setEmail} />
       )}
       <button type="button" className="auth-link" onClick={() => setByLink((on) => !on)}>
         {byLink ? 'Şifreyle giriş yap' : 'Şifrem yok, e-postama giriş bağlantısı gönder'}
       </button>
 
       <div className="auth-or">veya</div>
-      <GoogleAuthButton nextPath={nextPath} />
+      <GoogleAuthButton nextPath={nextPath} remember={remember} />
 
       <div className="auth-foot">
         <p>
           Hesabınız yok mu?{' '}
           <Link href={(target ? `/signup?switch=1&next=${encodeURIComponent(target)}` : '/signup?switch=1') as Route}>Ücretsiz üye ol</Link>
         </p>
-        <Link href={(target ?? '/dashboard') as Route}>Üye olmadan devam et</Link>
+        <Link prefetch={false} href={(target ?? '/dashboard') as Route}>Üye olmadan devam et</Link>
       </div>
     </div>
   );

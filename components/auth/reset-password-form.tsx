@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import type { Route } from 'next';
 import { Input } from '@/components/ui/input';
+import { safeNext } from '@/lib/auth/next-path';
+import { useEarlyText } from '@/lib/auth/use-early-text';
 import { useFieldErrors } from '@/components/ui/field-errors';
 import { Button } from '@/components/ui/button';
 import { passwordErrorMessage, recoverySession } from '@/lib/auth/messages';
@@ -13,14 +15,6 @@ import { createClient as createSupabaseClient } from '@/utils/supabase/client';
 interface ResetPasswordFormProps {
   expectedRole?: 'lawyer' | 'assistant' | 'client';
   nextPath?: string;
-}
-
-function isSafeNext(nextPath: string | undefined): nextPath is string {
-  if (!nextPath) {
-    return false;
-  }
-
-  return nextPath.startsWith('/') && !nextPath.startsWith('//') && !nextPath.startsWith('/api');
 }
 
 function getPasswordStrength(password: string): { label: string; tone: string } {
@@ -40,12 +34,14 @@ export function ResetPasswordForm({ expectedRole, nextPath }: ResetPasswordFormP
   const router = useRouter();
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  useEarlyText('password', setPassword);
+  useEarlyText('confirmPassword', setConfirmPassword);
   const [isPending, setIsPending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [hasSession, setHasSession] = useState<boolean | null>(null);
   const [capsLockOn, setCapsLockOn] = useState(false);
 
-  const safeNext = useMemo(() => (isSafeNext(nextPath) ? nextPath : ''), [nextPath]);
+  const target = useMemo(() => safeNext(nextPath) ?? '', [nextPath]);
 
   const loginHref = useMemo<Route>(() => {
     const params = new URLSearchParams();
@@ -53,12 +49,12 @@ export function ResetPasswordForm({ expectedRole, nextPath }: ResetPasswordFormP
     if (expectedRole) {
       params.set('as', expectedRole);
     }
-    if (safeNext) {
-      params.set('next', safeNext);
+    if (target) {
+      params.set('next', target);
     }
 
     return `/login?${params.toString()}` as Route;
-  }, [expectedRole, safeNext]);
+  }, [expectedRole, target]);
   const passwordStrength = useMemo(() => getPasswordStrength(password), [password]);
 
   useEffect(() => {

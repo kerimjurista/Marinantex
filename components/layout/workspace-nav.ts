@@ -19,6 +19,7 @@ import {
   Globe,
 } from 'lucide-react';
 import { ALWAYS_VISIBLE, type Personalization } from '@/lib/personalization/settings';
+import { SOCIAL_OPEN } from '@/lib/page-routes';
 import { aracSihirbaziNavItems } from '@/lib/arac-sihirbazi/nav-item';
 const TRASH_HREF = '/dashboard/trash';
 const SOCIAL_HREF = '/social';
@@ -37,7 +38,7 @@ export const NAV_GROUPS = [
       { href: '/tools/sure-hesaplayici', label: 'Süre ve Tahsilat', icon: CalendarClock },
       { href: '/office?tab=notifications', label: 'Ofisim', icon: Building2 },
       { href: '/dashboard/news', label: 'Haberler', icon: Newspaper },
-      { href: SOCIAL_HREF, label: 'LexWoow', icon: MessagesSquare },
+      ...(SOCIAL_OPEN ? [{ href: SOCIAL_HREF, label: 'LexWoow', icon: MessagesSquare } as const] : []),
       { href: '/dashboard/site', label: 'Web sitem', icon: Globe },
       { href: '/tools/hukuk-ai', label: 'Noblerai', icon: PenTool },
       ...aracSihirbaziNavItems,

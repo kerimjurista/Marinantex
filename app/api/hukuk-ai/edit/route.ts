@@ -9,7 +9,7 @@ import { guestId } from '@/lib/hukuk-ai/guest-id.server';
 import { challenge, meter } from '@/lib/hukuk-ai/meter.server';
 import { personalAccess } from '@/lib/hukuk-ai/personal-access.server';
 import { bounded, generate, withRetries, type Health } from '@/lib/hukuk-ai/providers';
-import { editLimit } from '@/lib/hukuk-ai/limits';
+import { editLimit, MINUTE_REQUESTS } from '@/lib/hukuk-ai/limits';
 import { isProOrFree } from '@/lib/pro.server';
 import { EDIT_USAGE, dailyQuota, reserveLimit, usedToday } from '@/lib/hukuk-ai/quota.server';
 import { admitsQuestion } from '@/lib/hukuk-ai/rate.server';
@@ -107,7 +107,7 @@ async function handle(req: Request, who: string, guest: boolean): Promise<Respon
         who,
         rid: id,
         daily_limit: reserveLimit(quota, used.questions),
-        rpm_limit: limits?.rpm ?? bounded(process.env.AI_USER_REQUESTS_PER_MINUTE, 3, 60),
+        rpm_limit: limits?.rpm ?? bounded(process.env.AI_USER_REQUESTS_PER_MINUTE, MINUTE_REQUESTS, 60),
       })
       .throwOnError();
     if (slot !== 'ok')
@@ -150,7 +150,7 @@ async function handle(req: Request, who: string, guest: boolean): Promise<Respon
     const prompt = summary
       ? JSON.stringify({ soru: 'Dosya özetini hazırla.', belgeler: text })
       : JSON.stringify({ görev: AI_ACTIONS[action].instruction, istek: request || undefined, metin: text, çevre: around || undefined });
-    // 'passage' yalnız Cloudflare Workers AI'a gider, yedeği yoktur. Özet, sohbetteki belgeler gibi yalnız Gemini'ye gider.
+    // 'passage' yalnız Cloudflare Workers AI'a gider, yedeği yoktur. Özet, sohbetteki belgeler gibi yalnız Google'a (Gemini, olmazsa Gemma) gider.
     const result = await withRetries(
       (signal) => generate(prompt, true, health.data || [], signal, () => {}, (item) => updates.push(item), summary ? 'caseSummary' : 'passage'),
       req.signal,

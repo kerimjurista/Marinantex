@@ -71,6 +71,8 @@ export function BotCheck({
           appearance: visible ? 'always' : 'interaction-only',
           size: target.clientWidth > 0 && target.clientWidth < 300 ? 'compact' : 'flexible',
           language: 'tr',
+          // Kutu cihazın değil uygulamanın temasını izler.
+          theme: document.documentElement.dataset.theme === 'dark-mode' ? 'dark' : 'light',
           callback: (value: string) => {
             if (alive) {
               setFailed(false);
@@ -81,7 +83,10 @@ export function BotCheck({
             if (alive) onToken('');
           },
           'error-callback': fail,
-          'timeout-callback': fail,
+          // Kutu bir süre işaretlenmezse Cloudflare onu kendisi yeniler; bu bir yükleme hatası değildir.
+          'timeout-callback': () => {
+            if (alive) onToken('');
+          },
         });
         remove = () => api.remove(id);
       })

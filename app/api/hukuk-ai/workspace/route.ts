@@ -2,31 +2,33 @@ import { reserveAssistant } from '@/lib/dashboard/document-storage';
 import { maxPdf, reference, saveText, readText, writePdf, readPdf, removeAttachment } from '@/lib/hukuk-ai/documents.server';
 import { PART_BYTES } from '@/lib/dashboard/document-parts';
 import {appealDeadline} from '@/lib/hukuk-ai/laws';
-import {articleAnswer,articleResponse,backupPrompt,lawContext} from '@/lib/mevzuat/articles.server';
+import {articleAnswer,articleResponse,backupPrompt,lawContext,settleNotes} from '@/lib/mevzuat/articles.server';
 import {branches,procedureNotes} from '@/lib/mevzuat/topics';
 import {finishAnswer} from '@/lib/hukuk-ai/finish';
 import {plainQuestion} from '@/lib/hukuk-ai/plain';
-import {injection,refusal,localAnswer,threadTitle} from '@/lib/hukuk-ai/guard';
+import {freeAnswer,injection,refusal,localAnswer,threadTitle} from '@/lib/hukuk-ai/guard';
 import { admitsQuestion } from '@/lib/hukuk-ai/rate.server';
+import type { Stage } from '@/lib/hukuk-ai/stage';
 
 import { personalAccess } from '@/lib/hukuk-ai/personal-access.server';
 import {challenge,meter} from '@/lib/hukuk-ai/meter.server';
 import { historyState } from '@/lib/hukuk-ai/history.server';
 import { inTrash, restoreThread, trashThread } from '@/lib/hukuk-ai/trash.server';
-import { DAILY_QUESTIONS, questionLimit } from '@/lib/hukuk-ai/limits';
+import { DAILY_QUESTIONS, MINUTE_REQUESTS, questionLimit, waitMessage } from '@/lib/hukuk-ai/limits';
 import { isProOrFree } from '@/lib/pro.server';
-import { dailyQuota, reserveLimit, usedToday } from '@/lib/hukuk-ai/quota.server';
+import { dailyQuota, reserveLimit, secondsToWait, usedToday } from '@/lib/hukuk-ai/quota.server';
 import { createClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
 import { serverEnv } from '@/lib/config/env.server';
-import { generate, withRetries, providers, bounded, type Health } from '@/lib/hukuk-ai/providers';
+import { generate, withRetries, providers, bounded, quotaReset, usedBackup, type Health } from '@/lib/hukuk-ai/providers';
 import {
   introduction,
   writingTask,
   context,
   plainContext,
   modes,
+  type Source,
   sanitize,
   blocked,
   sensitive,
@@ -90,7 +92,7 @@ const schema = z.discriminatedUnion('action', [
   }),
   z.object({
     action: z.literal('admin'),
-    provider: z.enum(['gemini', 'cloudflare', 'groq']).optional(),
+    provider: z.enum(['gemini', 'gemma', 'cloudflare']).optional(),
     enabled: z.boolean().optional(),
     daily: z.number().int().min(1).max(1000).optional(),
     rpm: z.number().int().min(1).max(60).optional(),
@@ -102,6 +104,8 @@ function json(value: unknown, status = 200) {
 function fail(error: string, status = 400) {
   return json({ error }, status);
 }
+/** Yapay zekâsız yönlendirme, madde yanıtıyla aynı yoldan ve soru hakkı kullanmadan kaydedilir. */
+const guided = (answer: string | null) => (answer ? { answer, sources: [] as Source[] } : null);
 const databaseError = 'Sohbet verilerine erişilemedi. Lütfen tekrar deneyin.';
 const day = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Istanbul' });
 /** Madde metni paneli. Oturum denetimi middleware'dedir; dönen bilgi herkese açık kanun metnidir. */
@@ -175,7 +179,7 @@ export async function POST(req: Request) {
       if (error) throw error;
       return {
         daily: questionLimit(data.daily ?? bounded(process.env.AI_DAILY_USER_LIMIT, DAILY_QUESTIONS, 1000), pro),
-        rpm: data.rpm ?? bounded(process.env.AI_USER_REQUESTS_PER_MINUTE, 3, 60),
+        rpm: data.rpm ?? bounded(process.env.AI_USER_REQUESTS_PER_MINUTE, MINUTE_REQUESTS, 60),
       };
     };
     if (body.action === 'admin') {
@@ -192,20 +196,24 @@ export async function POST(req: Request) {
         db.from('hai_health').select('*').throwOnError(),
         db
           .from('hai_usage')
-          .select('state,provider,tokens_in,tokens_out,first_ms,elapsed_ms,fallbacks')
+          .select('*')
           .eq('day', day())
           .limit(1000)
           .throwOnError(),
         limits(),
       ]);
-      const rows = usage.data ?? [];
+      const rows = (usage.data ?? []).map(({ state, provider, tokens_in, tokens_out, first_ms, elapsed_ms, fallbacks, fallback_reason }) =>
+        ({ state, provider, tokens_in, tokens_out, first_ms, elapsed_ms, fallbacks, fallback_reason }));
       return json({
         config,
         stats: rows,
         health: providers().map((p) => ({
           ...health.data?.find((h) => h.provider === p.id),
+          provider: p.id,
+          listed: !!health.data?.some((h) => h.provider === p.id),
           ready: p.ready,
           model: p.model,
+          reset: quotaReset(p.id),
         })),
       });
     }
@@ -316,7 +324,7 @@ export async function POST(req: Request) {
       const [turns, docs, originals] = await Promise.all([
         db
           .from(personal ? 'hai_personal_turns' : 'hai_turns')
-          .select('id,question,answer,mode,state,feedback,sources')
+          .select('id,question,answer,mode,state,feedback,sources,provider')
           .match(match)
           .order('created_at')
           .throwOnError(),
@@ -330,7 +338,7 @@ export async function POST(req: Request) {
           .select('id,content').match(match).eq('name','Belge.pdf').like('content','noblerai:aw1:%').throwOnError(),
       ]);
       const pdfIds = new Map(originals.data.map(row => [row.id,reference(row.content)]));
-      return json({ turns: turns.data, docs: docs.data.map(row => ({...row, pdf: !!pdfIds.get(row.id)?.ready, removable: !!pdfIds.get(row.id)})) });
+      return json({ turns: turns.data.map(({ provider, ...turn }) => ({ ...turn, backup: usedBackup(provider) })), docs: docs.data.map(row => ({...row, pdf: !!pdfIds.get(row.id)?.ready, removable: !!pdfIds.get(row.id)})) });
     }
     const question = sanitize(body.question);
     let doc = sanitize(body.document?.content || '');
@@ -379,7 +387,7 @@ export async function POST(req: Request) {
     const gate=await meter(db,req,owner);
     if(gate==='rate')return fail('Dakikalık veya günlük güvenlik sınırına ulaştınız. Daha sonra tekrar deneyin.',429);
     // Yalnız madde metnini soran soru yapay zekâya gitmez ve günlük haktan düşmez; istek sınırları yukarıda aynen uygulanır.
-    const article = doc || explain ? null : await articleAnswer(question);
+    const article = doc || explain ? null : await articleAnswer(question) ?? guided(freeAnswer(question, body.mode));
     if (article) {
       const threads = () => db.from(personal ? 'hai_personal_threads' : 'hai_threads');
       if (body.thread) await threads().update({ updated_at: new Date().toISOString() }).match({ ...scope, id: thread }).throwOnError();
@@ -408,15 +416,17 @@ export async function POST(req: Request) {
     });
     if (error || slot !== 'ok') await hold?.release();
     if (error) throw error;
+    if (slot === 'rate') {
+      const retryAfter = await secondsToWait(db, owner, config.rpm);
+      return json({ error: waitMessage(retryAfter), retryAfter }, 429);
+    }
     if (slot !== 'ok')
       return fail(
         slot === 'daily'
           ? 'Günlük soru hakkınız doldu.'
           : slot === 'busy'
             ? 'Devam eden bir yanıtınız var.'
-            : slot === 'duplicate'
-              ? 'Bu istek daha önce işlendi.'
-              : 'Dakikalık sınıra ulaştınız. Biraz bekleyin.',
+            : 'Bu istek daha önce işlendi.',
         429,
       );
     const abort = new AbortController();
@@ -433,14 +443,8 @@ export async function POST(req: Request) {
         }
         const updates: Health[] = [];
         try {
+          send({stage:'kaynak' satisfies Stage});
           const deadline=!doc && !explain && body.mode!==modes[3] && appealDeadline(question,history.data?.find(t=>t.state==='done'));
-          const found = explain ? { law: [], sources: [] } : await lawContext(deadline ? 'Kabahatler Kanunu m. 27' : question, doc, body.branch);
-          const task = explain ? 'plain' : writingTask(question, body.mode, !!doc);
-          const identity = deadline || (!doc && !explain && body.mode === modes[0] ? (localAnswer(question) || introduction(question)) : null);
-          const sources = found.sources.length ? found.sources :
-            !identity && !explain && ['İçtihat araştır', 'Mevzuat incele', 'Hukuki soru sor'].includes(body.mode) && !doc
-              ? await lookup(question, signal)
-              : [];
           const prior = [...(history.data ?? [])]
             .reverse()
             .filter((t) => !sensitive(t.question) && !injection(t.question+'\n'+t.answer))
@@ -452,7 +456,15 @@ export async function POST(req: Request) {
                 .filter((line: string) => !sensitive(line))
                 .join('\n'),
             }));
+          const found = explain ? { law: [], sources: [] } : await lawContext(deadline ? 'Kabahatler Kanunu m. 27' : question, doc, body.branch, deadline ? [] : prior.filter((t) => t.state === 'done'));
+          const task = explain ? 'plain' : writingTask(question, body.mode, !!doc);
+          const identity = deadline || (!doc && !explain && body.mode === modes[0] ? (localAnswer(question) || introduction(question)) : null);
+          const sources = found.sources.length ? found.sources :
+            !identity && !explain && ['İçtihat araştır', 'Mevzuat incele', 'Hukuki soru sor'].includes(body.mode) && !doc
+              ? await lookup(question, signal)
+              : [];
 
+          if (!identity) send({stage:'yazim' satisfies Stage});
           const result = identity
             ? { state: 'done', answer: identity, fallbacks: 0, first_ms: 0, reason: undefined }
             : await withRetries((retrySignal) => generate(
@@ -467,7 +479,8 @@ export async function POST(req: Request) {
                 body.backup && access.nobleraiChoice === true && !doc && !explain ? backupPrompt(question, found.law) : null,
               ), signal);
           if (result.answer) {
-            result.answer = finishAnswer({ raw: result.answer, task, question, doc, branch: body.branch, prior, explain });
+            if (!identity) send({stage:'denetim' satisfies Stage});
+            result.answer = await settleNotes(finishAnswer({ raw: result.answer, task, question, doc, branch: body.branch, prior, explain }));
             // Sadeleştirmeden geriye metin kalmadıysa yanıt sayılmaz ve hak düşmez.
             if (!result.answer) Object.assign(result, { state: 'failed', reason: 'invalid' });
           }
@@ -514,6 +527,9 @@ export async function POST(req: Request) {
             ),
           ]);
           if (finish.error) throw finish.error;
+          // Sütun henüz eklenmemişse yanıt etkilenmez; hata yalnız bu ayrıntının yazılmamasıdır.
+          if ('fallback_reason' in result && result.fallback_reason)
+            await db.from('hai_usage').update({ fallback_reason: result.fallback_reason }).match({ id: body.request, owner });
           if(!body.thread && result.state==='done'){
             await db.from(personal?'hai_personal_threads':'hai_threads')
               .update({title:threadTitle(question,result.answer,body.mode)}).match({...scope,id:thread});
@@ -529,7 +545,7 @@ export async function POST(req: Request) {
                       ? 'Hizmetin istek sınırına ulaşıldı. Lütfen daha sonra tekrar deneyin. Günlük hakkınız korunuyor.'
                       : 'Şu anda yanıt alınamadı. Sorunuzu tekrar gönderebilirsiniz. Günlük hakkınız korunuyor.',
             });
-          else send({ thread, state: result.state, sources, attachmentFailed: !!body.document && !payload.document });
+          else send({ thread, state: result.state, sources, backup: 'provider' in result && usedBackup(result.provider), attachmentFailed: !!body.document && !payload.document });
         } catch {
           await db
             .from('hai_usage')

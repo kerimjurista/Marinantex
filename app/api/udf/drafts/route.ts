@@ -31,7 +31,7 @@ export async function GET(request: Request) {
       .eq('bureau', bureau)
       .is(TRASHED_AT, null)
       .order('updated_at', { ascending: false })
-      .limit(200);
+      .limit(500);
     if (error) return databaseFailure(error, 'Taslaklar alınamadı.');
     return udfJson({ items: data.map((item) => ({ id: item.id, name: item.name, updatedAt: item.updated_at })) });
   }
@@ -83,7 +83,9 @@ export async function PUT(request: Request) {
   if (dualEnabled()) {
     try {
       result = await dualSave(scope, parsed.data);
-    } catch {
+    } catch (error) {
+      if (error && typeof error === 'object' && 'code' in error && typeof error.code === 'string' && ['U1001','U1002','U1003'].includes(error.code))
+        return databaseFailure({ code: error.code }, 'Kayıt yapılamadı.');
       return udfError('Kayıt doğrulanamadı. Belgeyi kapatmadan yeniden deneyin.', 503, 'FAILED');
     }
   } else {
@@ -100,7 +102,7 @@ export async function PUT(request: Request) {
     result = data;
   }
   if (result.state === 'saved') return udfJson({ revision: result.revision, updatedAt: result.updatedAt });
-  if (result.state === 'full') return udfError('En çok 200 taslak saklanabilir. Eski taslakları silip çöp kutusunu boşaltın.', 409, 'FULL');
+  if (result.state === 'full') return udfError('En çok 500 taslak saklanabilir. Eski taslakları silip çöp kutusunu boşaltın.', 409, 'FULL');
   if (result.state === 'conflict') {
     // Çöp kutusundaki taslak, açık kalan sekmeden kopya olarak geri gelmesin.
     const trashed = await scope.db.from('udf_drafts').select('id').eq('id', id).eq('owner', scope.owner).eq('bureau', scope.bureau).not(TRASHED_AT, 'is', null).maybeSingle();

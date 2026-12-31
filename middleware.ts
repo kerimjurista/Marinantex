@@ -3,6 +3,7 @@ import { knownPage, localPage } from '@/lib/page-routes';
 import { verifyAndRead } from '@/lib/security/early-read';
 import { personalMember } from '@/lib/security/personal-member';
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
+import { SHORT_SESSION, isShortSession, sessionOptions } from '@/lib/auth/remember';
 import { NextResponse, type NextRequest } from 'next/server';
 import type { Database } from '@/types/database';
 
@@ -115,7 +116,7 @@ export async function middleware(request: NextRequest) {
   if (pathname === '/api/cron/document-trash' && request.method === 'GET') return response;
   // Ödeme hizmetinin dönüşü ve bildirimi oturum çerezi taşımaz; ikisi de sonucu hizmetten okur, gelen değere güvenmez.
   if (/^\/api\/pro\/(callback|webhook)$/.test(pathname)) return response;
-  if (!/^\/(api|auth|assets|mail-workspace|mail|_next)(\/|$)/.test(pathname) &&
+  if (!/^\/(api|auth|assets|mail-workspace|_next)(\/|$)/.test(pathname) &&
       !knownPage(pathname.replace(/%20/g, ' '))) {
     const target = request.nextUrl.clone();
     target.pathname = '/sayfa-bulunamadi';
@@ -157,20 +158,15 @@ export async function middleware(request: NextRequest) {
           }),
         );
 
+        const short = isShortSession(request.cookies.get(SHORT_SESSION)?.value);
         cookiesToSet.forEach(({ name, value, options }) => {
-          response.cookies.set(name, value, options);
+          response.cookies.set(name, value, sessionOptions(short, name, options));
         });
       },
     },
   });
 
   const { user, read } = await verifyAndRead(supabase.auth, (id) => supabase.from('profiles').select('role').eq('id', id).maybeSingle());
-
-  if (pathname === '/mail' || pathname.startsWith('/mail/')) {
-    const redirectUrl = request.nextUrl.clone();
-    redirectUrl.pathname = pathname.replace(/^\/mail/, '/dashboard/mail');
-    return withSecurityHeaders(NextResponse.redirect(redirectUrl));
-  }
 
   const isSwitchAccountFlow = request.nextUrl.searchParams.get('switch') === '1';
 

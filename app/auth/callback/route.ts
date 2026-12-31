@@ -1,6 +1,7 @@
 import { pendingInviteRole } from '@/lib/auth/invites.server';
 import { personalMember } from '@/lib/security/personal-member';
 import { startPage } from '@/lib/personalization/start-page.server';
+import { safeNext } from '@/lib/auth/next-path';
 import { localNext } from '@/lib/page-routes';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/utils/supabase/server';
@@ -14,7 +15,7 @@ function isSafeRedirect(pathname: string | null): pathname is string {
     return false;
   }
 
-  return !pathname.includes('\\') && pathname.startsWith('/') && !pathname.startsWith('//') && !pathname.startsWith('/api');
+  return safeNext(pathname) !== null;
 }
 
 export async function GET(request: Request) {

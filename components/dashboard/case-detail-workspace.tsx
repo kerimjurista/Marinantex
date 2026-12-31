@@ -103,6 +103,15 @@ type TimelineEvent = {
   updatedAt: string;
 };
 
+const TAB_NAMES: Record<string, string> = {
+  documents: 'belgeler',
+  agenda: 'durusma-gorev',
+  notes: 'notlar',
+  timeline: 'gecmis',
+  'ai-summary': 'ozet',
+  info: 'bilgiler',
+};
+
 export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
   const [overviewDraft, setOverviewDraft] = useState('');
   const [overviewAction, setOverviewAction] = useState<string | null>(null);
@@ -401,7 +410,11 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
     const item = documents.find((row) => row.id === id);
     if (!item) return;
     if (canView(item.mimeType)) setViewing(item);
-    else window.location.assign(/\.udf$/i.test(item.fileName) ? editorUrl(item.id) : downloadUrl(item.id));
+    else if (/\.udf$/i.test(item.fileName)) window.location.assign(editorUrl(item.id));
+    else {
+      setUploadAction(`“${item.fileName}” burada açılamıyor, bilgisayarınıza indiriliyor.`);
+      window.location.assign(downloadUrl(item.id));
+    }
   }
 
   async function changeStatus(status: CaseStatus) {
@@ -878,7 +891,6 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
         links={
           <ActionMenu label="Dosyanın diğer ekranları" trigger={<MoreHorizontal size={18} aria-hidden />} className="min-w-10 !px-0">
             <Link href={`/dashboard/time-billing?caseId=${caseId}` as Route} className={menuItem}>Çalışma ve Tahsilat</Link>
-            <Link href={`/cases/${caseId}/intelligence` as Route} className={menuItem}>Dosya Analizi</Link>
           </ActionMenu>
         }
         notice={
@@ -888,7 +900,16 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
           </>
         }
       />
-      <Tabs items={tabItems} initial={new URLSearchParams(window.location.search).get('sekme') === 'belgeler' ? 'documents' : undefined} />
+      <Tabs
+        items={tabItems}
+        initial={Object.keys(TAB_NAMES).find((value) => TAB_NAMES[value] === new URLSearchParams(window.location.search).get('sekme'))}
+        // Yenilenen veya paylaşılan adres aynı sekmeyi açar.
+        onChange={(value) => {
+          const url = new URL(window.location.href);
+          url.searchParams.set('sekme', TAB_NAMES[value] ?? value);
+          window.history.replaceState(window.history.state, '', url);
+        }}
+      />
       {viewing && <DocumentViewer name={viewing.fileName} mimeType={viewing.mimeType} url={downloadUrl(viewing.id)} close={() => setViewing(null)} />}
       {writing && (
         <DialogFrame title="Metin yazarak belge oluştur" close={() => setWriting(false)} busy={isUploading}>

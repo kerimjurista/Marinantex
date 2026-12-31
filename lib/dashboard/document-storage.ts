@@ -7,8 +7,8 @@ export const DOCUMENT_BUCKET = 'case-documents-private-v1';
 const MiB = 1024 * 1024;
 // Physical Supabase bucket limit for legacy transfers. New upload limits live in document-parts.
 export const MAX_FILE = 20 * MiB;
-export const MAX_USER = 10 * MiB;
-export const MAX_OFFICE = 250 * MiB;
+export const MAX_USER = 100 * MiB;
+export const MAX_OFFICE = 1000 * MiB;
 export const MAX_BUCKET = 800 * MiB;
 
 export const fileTypes = new Map([
@@ -201,7 +201,7 @@ export async function checkReservation(admin: SupabaseClient, userId: string, of
     const shared = await sharedBytes(admin,userId,rows,pending);
     if (shared.total >= STOP) return 'Ortak alan %90 sınırına ulaştı. Yeni kayıtlar durduruldu.';
     if (shared.used + shared.reserved + totals(rows,userId,office,true).userBytes > MAX_USER)
-      return 'Kişisel depolama sınırı 10 MB. Profilinizden alan kullanımını kontrol edin.';
+      return 'Kişisel depolama sınırı 100 MiB. Profilinizden alan kullanımını kontrol edin.';
     if (marker) return null;
   }
   return quotaMessage(rows, userId, office, external);

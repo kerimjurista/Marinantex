@@ -5,6 +5,7 @@ import { useActionState, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { Route } from 'next';
 import { Input } from '@/components/ui/input';
+import { useEarlyText } from '@/lib/auth/use-early-text';
 import { useFieldErrors } from '@/components/ui/field-errors';
 import { Button } from '@/components/ui/button';
 import { signupAction } from '@/app/(auth)/actions';
@@ -47,6 +48,8 @@ export function SignupForm({ inviteToken, prefilledEmail, prefilledFullName, pre
   const [state, formAction, isPending] = useActionState(signupAction, initialState);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  useEarlyText('password', setPassword);
+  useEarlyText('confirmPassword', setConfirmPassword);
   const problems = useFieldErrors();
 
   const normalizedPrefilledUsername = (prefilledUsername ?? '').trim().toLowerCase();

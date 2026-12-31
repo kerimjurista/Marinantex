@@ -50,8 +50,8 @@ export function AccountTools(){
    if(await Notification.requestPermission()==='granted')new Notification('Lexlieu',{body:text});
   }catch{set('Bildirim gönderilemedi.')}
  }
- return <section className="space-y-4 rounded-xl border p-5">
- <h2 className="font-semibold">Hesap ve çalışma alanı</h2>
+ return <section className="space-y-4 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 text-sm text-[var(--text)] [&_details]:rounded-lg [&_details]:border [&_details]:border-[var(--border)] [&_details]:px-4 [&_details]:py-3 [&_details_button]:mt-2 [&_details_button]:min-h-10 [&_details_button]:rounded-lg [&_details_button]:border [&_details_button]:border-[var(--border)] [&_details_button]:px-3 [&_details_button]:font-medium [&_details_p]:mt-2 [&_details_input]:mx-2 [&_details_input]:min-h-10 [&_details_input]:rounded-lg [&_details_input]:border [&_details_input]:px-3 [&_summary]:cursor-pointer [&_summary]:font-medium">
+ <h2 className="text-lg font-semibold">Hesap ve çalışma alanı</h2>
  <AccountIdentity member={!guest||guest.signedIn}/>
  {leaving&&<ConfirmDialog title="Diğer oturumları kapat" action="Oturumları kapat" cancel={()=>setLeaving(false)} confirm={()=>{setLeaving(false);void security('signout')}}>
  <p>Bu cihaz dışındaki oturumlar kapatılsın mı?</p></ConfirmDialog>}

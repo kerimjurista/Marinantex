@@ -17,6 +17,18 @@ export default function Info() {
         <PrivacyLinks />
       </div>
       <Card className="mb-5 p-5 sm:p-8">
+        <h2 id="beta">Beta sürümü</h2>
+        <p>
+          Lexlieu şu anda sınırlı sayıda kullanıcıyla denenen bir beta sürümüdür. Hatalar, kesintiler ve
+          değişiklikler olabilir. Önemli kayıtlarınızın bir kopyasını ayrıca saklayın.
+        </p>
+        <p>
+          Hesap bilgileriniz, girdiğiniz kayıtlar ve hata bildirimleriniz hizmeti çalıştırmak, hataları gidermek
+          ve uygulamayı geliştirmek için işlenebilir. Bu işlem sırasında aşağıda sayılan hizmet sağlayıcılar
+          kullanılır. Bu bölüm bilgilendirme amaçlıdır, onay talebi değildir.
+        </p>
+      </Card>
+      <Card className="mb-5 p-5 sm:p-8">
         <h2 id="kvkk">Kişisel verilerin işlenmesi hakkında ön bilgilendirme</h2>
         <aside className="mb-6 rounded-xl border p-4 [&_dl]:my-3 [&_dt]:font-medium [&_ul]:mb-3">
           <strong>Veri sorumlusu</strong>
@@ -71,8 +83,9 @@ export default function Info() {
           eşitleme için tarayıcının yerel depolamasında tutulur. Aynı ağdaki farklı tarayıcılar üç hakkı
           paylaşmaz. Ağ adresinden türetilen kod yalnızca kötüye kullanımı önlemek için saatte 60
           misafir soru isteği sınırında kullanılır. Soru,
-          sohbet bağlamı ve seçilen belge metni Google Gemini’ye iletilebilir. Yedek kullanımına izin
-          verdiğinizde ana hizmet yanıt veremezse yalnızca son anonim metin sorusu etkinleştirilmiş Cloudflare Workers AI hizmetine gönderilebilir. Yedeğe belge ve sohbet geçmişi
+          sohbet bağlamı ve seçilen belge metni Google’ın Gemini modeline iletilebilir. Gemini yanıt veremezse aynı içerik,
+          aynı koşullarla Google’ın Gemma modeline iletilir. Yedek kullanımına izin
+          verdiğinizde Google hizmetleri yanıt veremezse yalnızca son anonim metin sorusu etkinleştirilmiş Cloudflare Workers AI hizmetine gönderilebilir. Cloudflare’e belge ve sohbet geçmişi
           gönderilmez. Ücretsiz hizmette içerik ürün geliştirmede kullanılabilir ve insanlar tarafından
           incelenebilir. Kişisel, gizli veya müvekkile ait bilgi girmeyin. Yeni sohbet açmak üyelerin önceki
           kayıtlarını silmez. Sohbeti geçmiş menüsünden çöp kutusuna taşıyıp oradan kalıcı silebilir, diğer kayıtlar için aşağıdaki başvuru bölümüne bakabilirsiniz.
@@ -95,6 +108,8 @@ export default function Info() {
         <p>
           Supabase oturum çerezleri (sb-…-auth-token ve parçaları) hesabınıza erişimi sürdürür. Süre oturum
           yapılandırmasına ve yenilemeye bağlıdır. Oturumu kapatmak için uygulamadaki çıkış düğmesini kullanın.
+          Giriş ekranında “Beni hatırla” seçeneğini kapatırsanız bu tercih lexlieu-oturum adlı çerezde en çok bir
+          yıl tutulur ve oturum çerezleri tarayıcı kapanınca silinecek biçimde yazılır.
           Misafir kayıtları sekme oturumunda tutulur.
         </p>
         <p>

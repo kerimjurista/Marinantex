@@ -3,8 +3,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check } from 'lucide-react';
 import { WorkspaceLink } from '@/components/guest/context';
-import { Button } from '@/components/ui/button';
-import { WorkspaceDialog } from '@/components/ui/workspace-dialog';
 import { lira, NO_BILLING, PRO_MONTHLY, PRO_ROWS, PRO_YEARLY, type ProState } from '@/lib/pro';
 import { ProBuy } from './pro-buy';
 import { ProManage } from './pro-manage';
@@ -25,7 +23,6 @@ const RESULTS: Record<string, { text: string; error?: boolean }> = {
 
 export function ProPlans() {
   const [yearly, setYearly] = useState(false);
-  const [asked, setAsked] = useState(false);
   const { account } = usePersonalization();
   const owner = account?.id ?? null;
   const [state, setState] = useState<ProState | null>(null);
@@ -101,11 +98,17 @@ export function ProPlans() {
               <span className="ml-2 text-sm">{yearly ? '/ yıl' : '/ ay'}</span>
               <span className="mt-1 block text-sm">{yearly ? 'KDV dahil. On aylık ücrete on iki ay.' : 'KDV dahil.'}</span>
             </p>
-            {sellable && <button type="button" onClick={() => { if (failed) return; if (state?.open) { setResult(''); setBuying(true); } else setAsked(true); }}
+            {sellable && state?.open && <button type="button" onClick={() => { setResult(''); setBuying(true); }}
               className="mt-5 min-h-12 rounded-full px-8 text-base font-semibold hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
               style={{ background: '#cba65c', color: '#101c38' }}>
               Pro’yu satın al
             </button>}
+            {sellable && (state ? !state.open : !owner) && <>
+              <p className="mt-5 inline-block rounded-full border px-6 py-3 text-base font-semibold" style={{ borderColor: '#cba65c' }}>
+                Yakında satışta
+              </p>
+              <p className="mt-2 text-sm">{NO_BILLING}</p>
+            </>}
           </div>
         </div>
       </section>
@@ -134,16 +137,6 @@ export function ProPlans() {
         </p>
       </section>
       <WorkspaceLink href="/dashboard/profile" className="inline-block text-sm underline">Profile dön</WorkspaceLink>
-
-      {asked && (
-        <WorkspaceDialog label="Pro satın alma" close={() => setAsked(false)}>
-          <div className="w-[min(92vw,26rem)] space-y-5 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 text-center">
-            <h2 className="font-serif text-2xl">Lexlieu Pro</h2>
-            <p>{NO_BILLING}</p>
-            <Button onClick={() => setAsked(false)}>Tamam</Button>
-          </div>
-        </WorkspaceDialog>
-      )}
     </div>
   );
 }

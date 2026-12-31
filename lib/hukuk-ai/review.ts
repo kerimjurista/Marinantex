@@ -1,4 +1,4 @@
-import { sanitizeCitations, directions, unverified } from './guard';
+import { caseTopics, sanitizeCitations, directions, unverified } from './guard';
 import { lawNote } from '@/lib/mevzuat/cite';
 export const sections = ['Hukuki değerlendirme','Önemli tarihler','Riskler','Eksik bilgiler','Mevzuat','İçtihat'];
 export const reviewSchema={
@@ -57,7 +57,6 @@ export function readReview(text:string){
 
 // Never put a raw question or a document fragment into a URL.
 // Adrese yalnız bu listedeki sabit konu adı yazılır; kişi adı, maske etiketi veya dosya numarası geçemez.
-const caseTopics=['iki haklı ihtar','tahliye taahhüdü','kira artışı','kira tespiti','itirazın iptali','işe iade','kıdem tazminatı','fazla çalışma','haklı neden','idari para cezası','ihtiyati tedbir','ihtiyati haciz','kira','tahliye','boşanma','nafaka','zamanaşımı','tazminat','miras','sözleşme'];
 export function caseSearchUrl(question:string,answer=''){
  const topic=[question,answer].map(text=>text.toLocaleLowerCase('tr-TR')).map(text=>caseTopics.find(t=>text.includes(t))).find(Boolean);
  return '/tools/kaynak-ictihat-arama?tab=ictihat'+(topic?'&q='+encodeURIComponent(topic):'');
