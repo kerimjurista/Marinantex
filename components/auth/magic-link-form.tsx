@@ -5,16 +5,18 @@ import { Input } from '@/components/ui/input';
 import { useFieldErrors } from '@/components/ui/field-errors';
 import { Button } from '@/components/ui/button';
 import { safeNext } from '@/lib/auth/next-path';
+import { rememberInBrowser } from '@/lib/auth/remember';
 import { BotCheck, useBotGate } from './bot-check';
+import { RememberMe, type RememberChoice } from './remember-me';
 import { requestLoginLink } from '@/app/(auth)/actions';
 
-interface MagicLinkFormProps {
+interface MagicLinkFormProps extends RememberChoice {
   nextPath?: string;
   email: string;
   onEmail: (value: string) => void;
 }
 
-export function MagicLinkForm({ nextPath, email, onEmail }: MagicLinkFormProps) {
+export function MagicLinkForm({ nextPath, email, onEmail, remember, onRemember }: MagicLinkFormProps) {
   const gate = useBotGate();
   const [isPending, setIsPending] = useState(false);
   const [message, setMessage] = useState<{ text: string; failed: boolean } | null>(null);
@@ -28,6 +30,7 @@ export function MagicLinkForm({ nextPath, email, onEmail }: MagicLinkFormProps) 
     if (problems.check({ email: !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && 'Geçerli bir e-posta adresi girin.' })) return;
     if (gate.hold(event)) return;
     setIsPending(true);
+    rememberInBrowser(remember);
 
     try {
       if (!(await requestLoginLink(email.trim().toLowerCase(), target, gate.proof))) {
@@ -60,6 +63,7 @@ export function MagicLinkForm({ nextPath, email, onEmail }: MagicLinkFormProps) 
         />
         {problems.message('email')}
       </div>
+      <RememberMe remember={remember} onRemember={onRemember} />
       {message ? (
         <p role={message.failed ? 'alert' : 'status'} className={message.failed ? 'field-error text-sm' : 'text-sm text-[var(--main-muted,var(--secondary))]'}>
           {message.text}

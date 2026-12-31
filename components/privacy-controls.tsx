@@ -71,27 +71,30 @@ export function PrivacyControls() {
       {open && (
         <section
           aria-label="Çerez tercihleri"
-          className="fixed bottom-4 left-4 z-[90] max-h-[50dvh] w-[min(32rem,calc(100vw-2rem))] overflow-auto rounded-2xl border border-slate-300 bg-white p-5 text-sm leading-6 text-slate-800 shadow-xl"
+          className="cookie-note fixed bottom-4 left-4 z-[90] flex max-h-[80dvh] w-[min(32rem,calc(100vw-2rem))] flex-col rounded-2xl border border-slate-300 bg-white p-4 text-sm leading-5 text-slate-800 shadow-xl sm:p-5 sm:leading-6"
         >
-          <h2 className="text-lg font-semibold">Bu cihazdaki tercihleriniz</h2>
-          <p>
-            Oturum ve talep ettiğiniz işlemler için gerekli kayıtları kullanıyoruz. İzninizle asistan
-            kişiselleştirmesini, komut geçmişini ve haber tercihlerini bu tarayıcıda saklarız.{' '}
-            <a href="/bilgi#cerez" target="_blank" rel="noopener noreferrer" className="underline">
-              Çerez Aydınlatma Metni ↗
-            </a>
-          </p>
-          {manage && (
-            <div className="my-3">
-              <p>Gerekli kayıtlar · Her zaman etkin</p>
-              <label>
-                <input type="checkbox" checked={allow} onChange={(e) => setAllow(e.target.checked)} /> İşlevsel
-                kayıtların bu cihazda saklanmasına izin veriyorum.
-              </label>
-              <p>İzni kaldırmak yerel isteğe bağlı kayıtları siler. Hesap verileri ve oturum etkilenmez.</p>
-            </div>
-          )}
-          <div className="mt-4 grid gap-2 sm:grid-cols-3 [&_button]:rounded-lg [&_button]:border [&_button]:border-slate-400 [&_button]:p-2 [&_button:hover]:bg-slate-100">
+          {/* Büyük yazıda metin kayar, düğmeler hep görünür. */}
+          <div className="min-h-0 overflow-auto">
+            <h2 className="text-lg font-semibold">Bu cihazdaki tercihleriniz</h2>
+            <p>
+              Oturum ve talep ettiğiniz işlemler için gerekli kayıtları kullanıyoruz. İzninizle asistan
+              kişiselleştirmesini, komut geçmişini ve haber tercihlerini bu tarayıcıda saklarız.{' '}
+              <a href="/bilgi#cerez" target="_blank" rel="noopener noreferrer" className="underline">
+                Çerez Aydınlatma Metni ↗︎
+              </a>
+            </p>
+            {manage && (
+              <div className="my-3">
+                <p>Gerekli kayıtlar · Her zaman etkin</p>
+                <label>
+                  <input type="checkbox" checked={allow} onChange={(e) => setAllow(e.target.checked)} /> İşlevsel
+                  kayıtların bu cihazda saklanmasına izin veriyorum.
+                </label>
+                <p>İzni kaldırmak yerel isteğe bağlı kayıtları siler. Hesap verileri ve oturum etkilenmez.</p>
+              </div>
+            )}
+          </div>
+          <div className="mt-3 grid shrink-0 grid-cols-[repeat(auto-fit,minmax(min(100%,5.5rem),1fr))] gap-2 sm:mt-4 [&_button]:rounded-lg [&_button]:border [&_button]:border-slate-400 [&_button]:p-2 [&_button:hover]:bg-slate-100">
             <button onClick={() => save(false)}>Tümünü Reddet</button>
             {manage ? (
               <button onClick={() => save(allow)}>Tercihleri Kaydet</button>
@@ -101,7 +104,7 @@ export function PrivacyControls() {
             <button onClick={() => save(true)}>Tümünü Kabul Et</button>
           </div>
           {manage && (
-            <button className="mt-3 underline" onClick={() => setOpen(false)}>
+            <button className="mt-3 shrink-0 underline" onClick={() => setOpen(false)}>
               Değiştirmeden kapat
             </button>
           )}

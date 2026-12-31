@@ -1,5 +1,6 @@
 'use client';
 import { BotCheck, useBotGate } from './bot-check';
+import { RememberMe, type RememberChoice } from './remember-me';
 
 import { useActionState, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -11,7 +12,7 @@ import { Button } from '@/components/ui/button';
 import { loginAction } from '@/app/(auth)/actions';
 import type { ActionResult } from '@/types';
 
-interface LoginFormProps {
+interface LoginFormProps extends RememberChoice {
   nextPath?: string;
   email: string;
   onEmail: (value: string) => void;
@@ -41,7 +42,7 @@ async function bridgeApiSession(input: { email: string; password: string }): Pro
   });
 }
 
-export function LoginForm({ nextPath, email: emailValue, onEmail }: LoginFormProps) {
+export function LoginForm({ nextPath, email: emailValue, onEmail, remember, onRemember }: LoginFormProps) {
   const gate = useBotGate();
   const router = useRouter();
   const [state, formAction, isPending] = useActionState(loginAction, initialState);
@@ -181,6 +182,7 @@ export function LoginForm({ nextPath, email: emailValue, onEmail }: LoginFormPro
           Şifremi unuttum
         </Link>
       </div>
+      <RememberMe remember={remember} onRemember={onRemember} />
       <input type="hidden" name="nextPath" value={nextPath ?? ''} />
 
       {state.error ? (

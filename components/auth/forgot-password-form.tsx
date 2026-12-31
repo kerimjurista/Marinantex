@@ -4,6 +4,9 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { BotCheck, needsCheck } from './bot-check';
 import { Input } from '@/components/ui/input';
+import { safeNext } from '@/lib/auth/next-path';
+import { requestPasswordReset } from '@/app/(auth)/actions';
+import { useEarlyText } from '@/lib/auth/use-early-text';
 import { useFieldErrors } from '@/components/ui/field-errors';
 import { Button } from '@/components/ui/button';
 
@@ -13,21 +16,14 @@ interface ForgotPasswordFormProps {
   initialEmail?: string;
 }
 
-function isSafeNext(nextPath: string | undefined): nextPath is string {
-  if (!nextPath) {
-    return false;
-  }
-
-  return nextPath.startsWith('/') && !nextPath.startsWith('//') && !nextPath.startsWith('/api');
-}
-
 export function ForgotPasswordForm({ expectedRole, nextPath, initialEmail = '' }: ForgotPasswordFormProps) {
   const [proof,setProof]=useState('');
   const [email, setEmail] = useState(initialEmail);
+  useEarlyText('email', setEmail);
   const [isPending, setIsPending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [formStartedAt] = useState(() => Date.now());
-  const safeNext = useMemo(() => (isSafeNext(nextPath) ? nextPath : ''), [nextPath]);
+  const target = useMemo(() => safeNext(nextPath) ?? '', [nextPath]);
 
   const loginHref = useMemo(() => {
     const query: Record<string, string> = {
@@ -37,15 +33,15 @@ export function ForgotPasswordForm({ expectedRole, nextPath, initialEmail = '' }
     if (expectedRole) {
       query.as = expectedRole;
     }
-    if (safeNext) {
-      query.next = safeNext;
+    if (target) {
+      query.next = target;
     }
 
     return {
       pathname: '/login',
       query,
     };
-  }, [expectedRole, safeNext]);
+  }, [expectedRole, target]);
 
   const problems = useFieldErrors();
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -61,33 +57,21 @@ export function ForgotPasswordForm({ expectedRole, nextPath, initialEmail = '' }
       const turnstileToken = String(submittedForm.get('cf-turnstile-response') ?? '').trim();
       const honeypotValue = String(submittedForm.get('website') ?? '');
 
-      const response = await fetch('/api/auth/forgot-password', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          email: normalizedEmail,
-          expectedRole,
-          nextPath: safeNext || undefined,
-          honeypot: honeypotValue,
-          formStartedAt,
-          turnstileToken: turnstileToken || undefined,
-        }),
+      const payload = await requestPasswordReset({
+        email: normalizedEmail,
+        expectedRole,
+        nextPath: target || undefined,
+        honeypot: honeypotValue,
+        formStartedAt,
+        turnstileToken: turnstileToken || undefined,
       });
 
-      const payload = (await response.json().catch(() => null)) as { success?: boolean; error?: string; message?: string } | null;
-      if (response.status === 429) {
-        setMessage(payload?.error ?? 'Kısa sürede çok fazla istek gönderildi. Lütfen daha sonra tekrar deneyin.');
+      if (!payload.success) {
+        setMessage(payload.error ?? 'Bağlantı gönderilemedi. Lütfen tekrar deneyin.');
         return;
       }
 
-      if (!response.ok) {
-        setMessage(payload?.error ?? 'Bağlantı gönderilemedi. Lütfen tekrar deneyin.');
-        return;
-      }
-
-      setMessage(payload?.message ?? 'Eğer bu e-posta kayıtlıysa şifre sıfırlama bağlantısı gönderildi.');
+      setMessage(payload.message ?? 'Eğer bu e-posta kayıtlıysa şifre sıfırlama bağlantısı gönderildi.');
     } catch {
       setMessage('Bağlantı gönderilemedi. Lütfen tekrar deneyin.');
     } finally {

@@ -1,18 +1,11 @@
 import { redirect } from 'next/navigation';
 import { createClient } from '@/utils/supabase/server';
+import { first, safeNext } from '@/lib/auth/next-path';
 import { OnboardingForm } from '@/components/auth/onboarding-form';
 import { AuthCinematicShell } from '@/components/auth/auth-cinematic-shell';
 
 interface OnboardingPageProps {
-  searchParams: Promise<{ next?: string; as?: string }>;
-}
-
-function isSafeRedirect(pathname: string | undefined): pathname is string {
-  if (!pathname) {
-    return false;
-  }
-
-  return pathname.startsWith('/') && !pathname.startsWith('//') && !pathname.startsWith('/api');
+  searchParams: Promise<{ next?: string | string[]; as?: string }>;
 }
 
 export default async function OnboardingPage({ searchParams }: OnboardingPageProps) {
@@ -42,7 +35,7 @@ export default async function OnboardingPage({ searchParams }: OnboardingPagePro
       description="Hesabınızı kullanabilmek için birkaç temel bilgiye ihtiyacımız var. Bu adımı tamamladığınızda çalışma alanınız açılır."
       highlights={['Ad-soyad, telefon ve rol bilgisi', 'Rolünüze göre otomatik yönlendirme', 'Profil ayarlarından sonradan güncelleme']}
     >
-      <OnboardingForm nextPath={isSafeRedirect(params.next) ? params.next : undefined} lockedRole={lockedRole}
+      <OnboardingForm nextPath={safeNext(first(params.next)) ?? undefined} lockedRole={lockedRole}
         fullName={typeof user.user_metadata?.full_name === 'string' ? user.user_metadata.full_name : undefined} />
     </AuthCinematicShell>
   );

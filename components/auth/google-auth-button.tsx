@@ -3,15 +3,18 @@
 import { useEffect, useMemo, useState } from 'react';
 import Image from 'next/image';
 import { Button } from '@/components/ui/button';
+import { rememberInBrowser } from '@/lib/auth/remember';
 import { safeNext } from '@/lib/auth/next-path';
 import { createClient as createSupabaseClient } from '@/utils/supabase/client';
 
 interface GoogleAuthButtonProps {
   nextPath?: string;
   className?: string;
+  /** Seçeneğin olmadığı ekranlarda verilmez; cihazdaki son tercih geçerli kalır. */
+  remember?: boolean;
 }
 
-export function GoogleAuthButton({ nextPath, className }: GoogleAuthButtonProps) {
+export function GoogleAuthButton({ nextPath, className, remember }: GoogleAuthButtonProps) {
   const [isPending, setIsPending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -40,6 +43,7 @@ export function GoogleAuthButton({ nextPath, className }: GoogleAuthButtonProps)
         setMessage('Google ile giriş şu an kapalı. Şifrenizle veya e-posta bağlantısıyla devam edebilirsiniz.');
         return;
       }
+      if (remember !== undefined) rememberInBrowser(remember);
       const supabase = createSupabaseClient();
       const origin = window.location.origin;
       const redirectUrl = new URL('/auth/callback', origin);

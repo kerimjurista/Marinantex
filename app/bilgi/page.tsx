@@ -95,6 +95,8 @@ export default function Info() {
         <p>
           Supabase oturum çerezleri (sb-…-auth-token ve parçaları) hesabınıza erişimi sürdürür. Süre oturum
           yapılandırmasına ve yenilemeye bağlıdır. Oturumu kapatmak için uygulamadaki çıkış düğmesini kullanın.
+          Giriş ekranında “Beni hatırla” seçeneğini kapatırsanız bu tercih lexlieu-oturum adlı çerezde en çok bir
+          yıl tutulur ve oturum çerezleri tarayıcı kapanınca silinecek biçimde yazılır.
           Misafir kayıtları sekme oturumunda tutulur.
         </p>
         <p>

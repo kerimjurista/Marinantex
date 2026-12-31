@@ -2,6 +2,7 @@ import { knownPage, localPage } from '@/lib/page-routes';
 import { verifyAndRead } from '@/lib/security/early-read';
 import { personalMember } from '@/lib/security/personal-member';
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
+import { SHORT_SESSION, isShortSession, sessionOptions } from '@/lib/auth/remember';
 import { NextResponse, type NextRequest } from 'next/server';
 import type { Database } from '@/types/database';
 
@@ -125,8 +126,9 @@ export async function middleware(request: NextRequest) {
           }),
         );
 
+        const short = isShortSession(request.cookies.get(SHORT_SESSION)?.value);
         cookiesToSet.forEach(({ name, value, options }) => {
-          response.cookies.set(name, value, options);
+          response.cookies.set(name, value, sessionOptions(short, name, options));
         });
       },
     },

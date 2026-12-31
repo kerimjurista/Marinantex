@@ -10,13 +10,15 @@ import { MagicLinkForm } from '@/components/auth/magic-link-form';
 
 interface LoginRoleSwitcherProps {
   nextPath?: string;
+  remembered: boolean;
   errorMessage?: string | null;
 }
 
 /** Tek ana yol e-posta ve şifredir; şifresi olmayan üye aynı alandan giriş bağlantısı ister. */
-export function LoginRoleSwitcher({ nextPath, errorMessage }: LoginRoleSwitcherProps) {
+export function LoginRoleSwitcher({ nextPath, remembered, errorMessage }: LoginRoleSwitcherProps) {
   const [byLink, setByLink] = useState(false);
   const [email, setEmail] = useState('');
+  const [remember, setRemember] = useState(remembered);
   const target = localNext(nextPath);
 
   return (
@@ -28,16 +30,16 @@ export function LoginRoleSwitcher({ nextPath, errorMessage }: LoginRoleSwitcherP
       ) : null}
 
       {byLink ? (
-        <MagicLinkForm nextPath={nextPath} email={email} onEmail={setEmail} />
+        <MagicLinkForm remember={remember} onRemember={setRemember} nextPath={nextPath} email={email} onEmail={setEmail} />
       ) : (
-        <LoginForm nextPath={nextPath} email={email} onEmail={setEmail} />
+        <LoginForm remember={remember} onRemember={setRemember} nextPath={nextPath} email={email} onEmail={setEmail} />
       )}
       <button type="button" className="auth-link" onClick={() => setByLink((on) => !on)}>
         {byLink ? 'Şifreyle giriş yap' : 'Şifrem yok, e-postama giriş bağlantısı gönder'}
       </button>
 
       <div className="auth-or">veya</div>
-      <GoogleAuthButton nextPath={nextPath} />
+      <GoogleAuthButton nextPath={nextPath} remember={remember} />
 
       <div className="auth-foot">
         <p>

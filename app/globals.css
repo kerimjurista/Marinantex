@@ -1975,8 +1975,8 @@ body:has(.auth-legal) .auth-shell {
 .auth-foot p a {
   font-weight: 700;
 }
-/* Yalnız giriş ekranı. */
-.login-panel :is(.auth-cta, .auth-alt-cta):focus-visible {
+/* Giriş, üyelik ve şifre ekranları. */
+.auth-card :is(.auth-cta, .auth-alt-cta):focus-visible {
   outline: 3px solid #11978a;
   outline-offset: 3px;
 }
@@ -1988,14 +1988,24 @@ body:has(.auth-legal) .auth-shell {
 }
 /* iPhone, yazısı 16 pikselden küçük alana dokununca sayfayı yakınlaştırır. */
 @media (pointer: coarse), (max-width: 767px) {
-  .login-panel input {
+  .auth-card :is(input, select) {
     font-size: max(16px, 1rem);
   }
 }
-@media (max-height: 800px) {
+@media (max-height: 820px) {
   .auth-shell:has(.login-panel) {
     gap: 16px;
     padding-block: 20px;
+  }
+  .auth-card:has(.login-panel) {
+    padding-block: 20px;
+  }
+  .login-panel form {
+    gap: 12px;
+  }
+  .login-panel .auth-foot {
+    gap: 6px;
+    padding-top: 14px;
   }
 }
 /* Dar ekranda alttaki bağlantılar iki satıra iner. */
@@ -2005,10 +2015,15 @@ body:has(.auth-legal) .auth-shell {
   }
 }
 /* Ortak zeminin deseni alttaki bağlantı satırının üstüne binmesin. */
-body:has(.login-panel) .auth-legal {
-  position: relative;
+/* Çerez penceresi dar ekranda kartın altını kapatır; sayfa kaydırılınca hepsi görünür. */
+@media (max-width: 1279px) {
+  body:has(.auth-shell):has(.cookie-note) {
+    padding-bottom: 16.5rem;
+    background: #0e3134;
+  }
 }
 .auth-legal {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
