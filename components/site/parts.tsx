@@ -44,10 +44,10 @@ export const Place = ({ content }: { content: SiteContent }) => {
 export const Go = ({ content, prefix }: SiteProps) => (contactRows(content).length ? <a className="ls-btn" href={`#${prefix}contact`}>İletişim bilgileri</a> : null);
 
 /** Fotoğraf yoksa baş harfler durur; siteye hiçbir zaman başka birinin yüzü konmaz. */
-export const Photo = ({ src, name, className = '' }: { src: string | null; name: string; className?: string }) =>
+export const Photo = ({ src, name, className = '', beside = false }: { src: string | null; name: string; className?: string; beside?: boolean }) =>
   src
     // eslint-disable-next-line @next/next/no-img-element -- resim zaten küçültülmüş olarak kendi alanımızdan gelir
-    ? <img className={`ls-photo ${className}`} src={src} alt={name} loading="lazy" decoding="async" />
+    ? <img className={`ls-photo ${className}`} src={src} alt={beside ? '' : name} loading="lazy" decoding="async" />
     : <span className={`ls-photo ls-mono ${className}`} aria-hidden="true"><span>{initials(name)}</span></span>;
 
 export const Facts = ({ content }: { content: SiteContent }) => {

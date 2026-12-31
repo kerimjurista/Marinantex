@@ -22,7 +22,7 @@ type Step = (typeof STEPS)[number]['id'];
 const SAVE_TEXT = { idle: '', saving: 'Kaydediliyor…', saved: '', error: '', stale: '' } as const;
 
 export function SiteStudio() {
-  const { status, account, state, saveState, change, flush, publish, reload } = useSiteDraft();
+  const { status, account, state, saveState, change, flush, act, reload } = useSiteDraft();
   const wanted = useSearchParams()?.get('adim');
   const step: Step = STEPS.find(({ id }) => id === wanted)?.id ?? 'bilgiler';
   const [device, setDevice] = useState<Device>('pc');
@@ -145,7 +145,7 @@ export function SiteStudio() {
       {step === 'onizleme' && (
         <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
           {preview('h-[75vh] min-h-[26rem] xl:h-[calc(100vh-13rem)]')}
-          <ReviewStep draft={draft} problems={problems} findings={findings} versions={state.versions} published={state.published} owner={account?.id ?? null} remote={state.remote} publish={publish} change={change} fix={fix} />
+          <ReviewStep draft={draft} problems={problems} findings={findings} versions={state.versions} published={state.published} owner={account?.id ?? null} remote={state.remote} site={state.site} act={act} change={change} fix={fix} />
         </div>
       )}
 

@@ -1,5 +1,6 @@
 import type { NextConfig } from 'next';
 import path from 'path';
+import { SITE_POLICY } from './lib/site/policy';
 
 const mailWorkspaceProxyTarget =
   process.env.MAIL_WORKSPACE_PROXY_TARGET?.trim() ||
@@ -46,6 +47,15 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      // Avukat siteleri betiksizdir; uygulamanın genel kuralı yerine en dar kural geçerlidir.
+      {
+        source: '/:path*',
+        has: [{ type: 'host' as const, value: '(?:.*\\.)?lexlieu\\.com' }],
+        headers: [
+          { key: 'Referrer-Policy', value: 'no-referrer' },
+          { key: 'Content-Security-Policy', value: SITE_POLICY },
+        ],
+      },
       ...['tour', 'brand', 'fonts', 'hukuk-ai', 'yazim'].map((prefix) => ({
         source: '/' + prefix + '/:path*',
         headers: [
@@ -70,6 +80,8 @@ const nextConfig: NextConfig = {
     ignoreBuildErrors: true,
   },
   outputFileTracingRoot: path.join(__dirname),
+  // Avukat siteleri stil dosyalarını sunucuda okur.
+  outputFileTracingIncludes: { '/avukat-sitesi/[address]/[[...path]]': ['./components/site/*.css', './app/typefaces.css'] },
   async rewrites() {
     return [
       {

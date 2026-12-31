@@ -24,6 +24,7 @@ const ROUTE_MAP: Record<string, string> = {
   '/dashboard/profile': 'Profil',
   '/dashboard/settings': 'Ayarlar',
   '/dashboard/site': 'Web sitem',
+  '/dashboard/site/onaylar': 'Site onayları',
   '/dashboard/invites': 'Davetler',
   '/dashboard/trash': 'Çöp Kutusu',
   '/dashboard/corpus': 'Kaynak havuzu',

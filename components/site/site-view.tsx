@@ -53,7 +53,7 @@ function Posts({ content, design, colors: tones, covers, postHref }: SiteProps) 
 
 const Team = ({ content }: SiteProps) => (
   <ul className="ls-team">
-    {content.team.map(({ name, role, photo }, at) => <li key={at}><Photo src={photo} name={name} /><h3>{name}</h3>{role && <p>{role}</p>}</li>)}
+    {content.team.map(({ name, role, photo }, at) => <li key={at}><Photo src={photo} name={name} beside /><h3>{name}</h3>{role && <p>{role}</p>}</li>)}
   </ul>
 );
 const VIEWS = { about: About, areas: Areas, posts: Posts, team: Team } satisfies Record<Section, (props: SiteProps) => unknown>;
@@ -74,6 +74,8 @@ function Contact(props: SiteProps) {
 }
 
 export type SiteViewProps = {
+  /** Ziyaretçiye açık sayfa: altta yasal sayfaların bağlantıları durur. */
+  live?: boolean;
   content: SiteContent;
   design: string;
   /** 0 tasarımın kendi rengi, 1 ve 2 öteki seçenekler. */
@@ -83,7 +85,7 @@ export type SiteViewProps = {
 };
 
 /** Bir avukatın sitesi. Hem yayındaki sayfada hem önizlemede aynı bileşen çalışır; düzen, durduğu kutunun genişliğine göre değişir. */
-export function SiteView({ content, design: key, palette = 0, prefix = '', postHref }: SiteViewProps) {
+export function SiteView({ content, design: key, palette = 0, prefix = '', postHref, live = false }: SiteViewProps) {
   const design = designOf(key);
   const tones = colors(PALETTES[design.palettes[palette] ?? design.palettes[0]]);
   const props: SiteProps = { content, design, colors: tones, prefix, covers: coverScenes(content.posts), postHref: postHref ?? (() => `#${prefix}posts`) };
@@ -112,7 +114,12 @@ export function SiteView({ content, design: key, palette = 0, prefix = '', postH
           })}
           <Contact {...props} />
         </Main>
-        <footer className="ls-foot">Bu sitedeki bilgiler genel niteliktedir, hukuki görüş yerine geçmez.</footer>
+        <footer className="ls-foot">Bu sitedeki bilgiler genel niteliktedir, hukuki görüş yerine geçmez.
+          <span className="ls-legal">
+            {(['Yasal uyarı', 'Gizlilik'] as const).map((label) => (live ? <a key={label} href={label === 'Gizlilik' ? '/gizlilik' : '/yasal-uyari'}>{label}</a> : <span key={label}>{label}</span>))}
+            <span>Lexlieu ile hazırlandı</span>
+          </span>
+        </footer>
       </div>
     </div>
   );

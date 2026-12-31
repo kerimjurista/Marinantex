@@ -1,3 +1,4 @@
+import { SITE_HEADER, siteFont, siteHost, sitePath } from '@/lib/site/address';
 import { knownPage, localPage } from '@/lib/page-routes';
 import { verifyAndRead } from '@/lib/security/early-read';
 import { personalMember } from '@/lib/security/personal-member';
@@ -61,7 +62,23 @@ function withSecurityHeaders(response: NextResponse): NextResponse {
   return response;
 }
 
+/** Avukat sitelerinin sunucu adı: oturum okunmaz, izin verilen birkaç yol dışında her şey 404 döner. */
+function lawyerSite(request: NextRequest, address: string): NextResponse {
+  const { pathname } = request.nextUrl;
+  if (!address) return NextResponse.redirect('https://lexlieu.vercel.app/', 307);
+  if (request.method !== 'GET' && request.method !== 'HEAD') return new NextResponse(null, { status: 405 });
+  if (siteFont(pathname)) return NextResponse.next();
+  const target = request.nextUrl.clone();
+  target.pathname = `/avukat-sitesi/${address}${sitePath(pathname) ? pathname.replace(/\/$/, '') : '/yok'}`;
+  target.search = '';
+  // Ziyaretçinin gönderdiği çerez ve kimlik bilgisi siteye geçirilmez.
+  return NextResponse.rewrite(target, { request: { headers: new Headers({ [SITE_HEADER]: address, host: request.headers.get('host') ?? '' }) } });
+}
+
 export async function middleware(request: NextRequest) {
+  const address = siteHost(request.headers.get('host'));
+  if (address !== null) return lawyerSite(request, address);
+  request.headers.delete(SITE_HEADER);
   request.headers.delete('x-lexlieu-local');
   request.headers.delete('x-lexlieu-member');
   let response = withSecurityHeaders(
@@ -187,7 +204,7 @@ export async function middleware(request: NextRequest) {
       personalMember(user)
     )
       return localResponse('member');
-    if (/^\/api\/site(\/(photo|publish))?$/.test(pathname) && personalMember(user)) return localResponse('member');
+    if (/^\/api\/site(\/(photo|publish|check|approvals))?$/.test(pathname) && personalMember(user)) return localResponse('member');
     if (pathname.startsWith('/onboarding')) {
       return response;
     }
@@ -240,5 +257,9 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)'],
+  matcher: [
+    '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+    // Avukat adreslerinde dosyalar dahil her istek buradan geçer. Ad, lib/site/address.ts içindeki SITE_DOMAIN ile aynıdır.
+    { source: '/:path*', has: [{ type: 'host', value: '(?:.*\\.)?lexlieu\\.com' }] },
+  ],
 };

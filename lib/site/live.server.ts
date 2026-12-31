@@ -1,0 +1,85 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import type { ReactNode } from 'react';
+import { createAdminClient } from '@/utils/supabase/admin';
+import { siteUrl } from './address';
+import { barLine, fullName, type SiteContent } from './content';
+import { colors, designOf, FONTS, fontStack, PALETTES } from './designs';
+import { draftContent, PHOTO_ID, readDraft, type SiteDraft } from './draft';
+
+/** Siteler ziyaretçiye bu ortam değişkeniyle açılır; kapatılınca bütün siteler birden kapanır. */
+export const siteOpen = () => process.env.LAWYER_SITES_OPEN === 'true';
+
+export type LiveSite = { owner: string; draft: SiteDraft };
+
+/** Yalnız yayında, onaylı ve kapatılmamış site döner. Kapalı olmasının nedeni ziyaretçiye söylenmez. */
+export async function liveSite(address: string): Promise<LiveSite | null> {
+  if (!siteOpen()) return null;
+  const db = createAdminClient();
+  const site = await db.from('lawyer_sites').select('owner, published').eq('address', address).eq('online', true).maybeSingle();
+  if (site.error) throw site.error;
+  if (!site.data?.published) return null;
+  const owner = site.data.owner as string;
+  const [check, version] = await Promise.all([
+    db.from('lawyer_site_checks').select('approved_at, blocked_at').eq('owner', owner).maybeSingle(),
+    db.from('lawyer_site_versions').select('site').eq('owner', owner).eq('id', site.data.published).maybeSingle(),
+  ]);
+  if (check.error ?? version.error) throw check.error ?? version.error;
+  const draft = readDraft(version.data?.site);
+  return draft && check.data?.approved_at && !check.data.blocked_at ? { owner, draft } : null;
+}
+
+/** Yalnız yayındaki sürümün fotoğrafı; taslaktaki veya eski sürümdeki fotoğraf istenemez. */
+export async function livePhoto({ owner, draft }: LiveSite, id: string): Promise<Uint8Array | null> {
+  if (!PHOTO_ID.test(id) || draft.photo !== id || draft.hidden.includes('photo')) return null;
+  const { data, error } = await createAdminClient().from('lawyer_site_photos').select('image').eq('owner', owner).eq('id', id).maybeSingle();
+  if (error) throw error;
+  return data ? new Uint8Array(Buffer.from(data.image as string, 'base64')) : null;
+}
+
+const read = (file: string) => readFileSync(path.join(process.cwd(), 'components/site', file), 'utf8');
+let sheets: { rules: string; faces: { family: string; css: string }[] } | null = null;
+/** Sayfaya yalnız kullanılan yazı tipleri yazılır. */
+function styles(used: readonly string[]): string {
+  sheets ??= {
+    rules: read('site.css').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s*\n\s*/g, '\n'),
+    faces: [...(read('site-fonts.css') + readFileSync(path.join(process.cwd(), 'app/typefaces.css'), 'utf8')).matchAll(/@font-face\s*\{[^}]*\}/g)].map(([css]) => ({
+      css: css.replace(/\s*\n\s*/g, ' '), family: /font-family:\s*['"]?([^;'"]+)/.exec(css)?.[1].trim() ?? '',
+    })),
+  };
+  const names = used.map((name) => name.replace(/'/g, ''));
+  return sheets.faces.filter(({ family }) => names.includes(family)).map(({ css }) => css).join('\n') + sheets.rules;
+}
+
+const escape = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
+
+export type SiteDocument = { title: string; description?: string; canonical?: string; design?: string; palette?: number; index?: boolean; body: ReactNode };
+/** Betiksiz, kendi başına duran sayfa. Uygulamanın düzeni, çerez kutusu ve kodu bu sayfaya hiç girmez. */
+export async function siteDocument({ title, description, canonical, design: key = '', palette = 0, index = false, body }: SiteDocument): Promise<string> {
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const design = designOf(key);
+  const tones = colors(PALETTES[design.palettes[palette] ?? design.palettes[0]]);
+  const icon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="${tones.ac}"/><circle cx="16" cy="16" r="6" fill="${tones.on}"/></svg>`;
+  return `<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escape(title)}</title>` +
+    (description ? `<meta name="description" content="${escape(description)}"><meta property="og:description" content="${escape(description)}">` : '') +
+    `<meta property="og:title" content="${escape(title)}"><meta property="og:type" content="website"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="${tones.bg}">` +
+    (index ? '' : '<meta name="robots" content="noindex">') +
+    (canonical ? `<link rel="canonical" href="${escape(canonical)}">` : '') +
+    `<link rel="icon" href="data:image/svg+xml,${encodeURIComponent(icon)}">` +
+    `<style>${styles([FONTS[design.head], FONTS[design.body]])}\nhtml{scroll-behavior:smooth}body{margin:0;background:${tones.bg}}.ls{min-height:100vh}.ls .ls-text{max-width:720px}.ls .ls-text h1{font-size:34px;line-height:1.2;margin:0 0 24px}.ls .ls-text h2{font-size:21px;margin:32px 0 8px}.ls .ls-text p{margin:0 0 12px}.ls .ls-text a{text-decoration:underline;text-underline-offset:3px}@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}</style>` +
+    `</head><body>${renderToStaticMarkup(body)}</body></html>`;
+}
+
+export const siteStyle = (key: string, palette: number) => {
+  const design = designOf(key);
+  const tones = colors(PALETTES[design.palettes[palette] ?? design.palettes[0]]);
+  return { ...Object.fromEntries(Object.entries(tones).map(([name, value]) => [`--${name}`, value])), '--head': fontStack(design.head), '--body': fontStack(design.body), '--w': design.weight, '--z': 1 };
+};
+
+export const liveContent = (draft: SiteDraft): SiteContent => draftContent(draft, null, '/foto/');
+/** Arama sonucunda yalnız kimlik görünür; anahtar sözcük, uzmanlık veya şehir sıralaması için söz eklenmez. */
+export const siteMeta = (address: string, content: SiteContent) => ({
+  title: fullName(content),
+  description: [fullName(content), barLine(content)].filter(Boolean).join(', '),
+  canonical: siteUrl(address) + '/',
+});

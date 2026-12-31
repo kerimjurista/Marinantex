@@ -1,6 +1,8 @@
 import { otherAccount, profileOwner, reply } from '@/lib/personalization/access.server';
 import { readPersonalization } from '@/lib/personalization/settings';
+import { addressBases, addressChoices, type Identity, type SiteStatus } from './address';
 import { PHOTO_ID, type ProfileSource } from './draft';
+import { siteOpen } from './live.server';
 
 type Owner = Extract<Awaited<ReturnType<typeof profileOwner>>, { ok: true }>;
 
@@ -35,4 +37,39 @@ export async function dropUnusedPhotos({ db, id }: Owner, keep: string[]) {
   const used = new Set<unknown>([...keep, (site.data as { photo?: string } | null)?.photo, ...(versions.data as { photo?: string }[]).map((row) => row.photo)]);
   const unused = (photos.data as { id: string }[]).map((row) => row.id).filter((photo) => PHOTO_ID.test(photo) && !used.has(photo));
   if (unused.length) await db.from('lawyer_site_photos').delete().eq('owner', id).in('id', unused);
+}
+
+export type CheckRow = { request: Identity | null; code: string | null; sent_at: string | null; note: string | null; approved: Identity | null; blocked_at: string | null; block_note: string | null };
+export const CHECK_COLUMNS = 'request, code, sent_at, note, approved, blocked_at, block_note';
+
+/** Avukatın kendi ekranında gördüğü yayın durumu. */
+export async function siteStatus({ db, id }: Owner): Promise<SiteStatus> {
+  const [site, check, admin] = await Promise.all([
+    db.from('lawyer_sites').select('address, online').eq('owner', id).maybeSingle(),
+    db.from('lawyer_site_checks').select(CHECK_COLUMNS).eq('owner', id).maybeSingle(),
+    db.from('lawyer_site_admins').select('owner').eq('owner', id).maybeSingle(),
+  ]);
+  const error = site.error ?? check.error ?? admin.error;
+  if (error) throw error;
+  const row = check.data as CheckRow | null;
+  const address = (site.data?.address as string | null | undefined) ?? null;
+  return {
+    open: siteOpen(),
+    address,
+    online: siteOpen() && Boolean(site.data?.online) && Boolean(row?.approved) && !row?.blocked_at,
+    pending: row?.request ? { identity: row.request, code: row.code ?? '' } : null,
+    note: row?.note ?? null,
+    approved: row?.approved ?? null,
+    blocked: row?.blocked_at ? (row.block_note ?? '') : null,
+    choices: row?.approved ? await freeAddresses({ db, id }, row.approved) : [],
+    admin: Boolean(admin.data),
+  };
+}
+
+export async function freeAddresses({ db, id }: Pick<Owner, 'db' | 'id'>, identity: Identity): Promise<string[]> {
+  const bases = addressBases(identity);
+  const wanted = bases.flatMap((base) => [base, ...Array.from({ length: 9 }, (_, n) => `${base}-${identity.registry}${n ? `-${n + 1}` : ''}`)]);
+  const { data, error } = await db.from('lawyer_sites').select('owner, address').in('address', wanted);
+  if (error) throw error;
+  return addressChoices(identity, new Set((data as { owner: string; address: string }[]).filter((row) => row.owner !== id).map((row) => row.address)));
 }

@@ -1,6 +1,6 @@
 import { failure, reply, storageMissing } from '@/lib/personalization/access.server';
 import { PHOTO_ID, readDraft, siteDraftSchema } from '@/lib/site/draft';
-import { profileSource, siteOwner } from '@/lib/site/store.server';
+import { profileSource, siteOwner, siteStatus } from '@/lib/site/store.server';
 
 export const dynamic = 'force-dynamic';
 
@@ -8,20 +8,22 @@ export async function GET(request: Request) {
   try {
     const { owner, refuse } = await siteOwner(request);
     if (refuse) return refuse;
-    const [source, site, versions] = await Promise.all([
+    const [source, site, versions, status] = await Promise.all([
       profileSource(owner),
       owner.db.from('lawyer_sites').select('draft, revision, published').eq('owner', owner.id).maybeSingle(),
       owner.db.from('lawyer_site_versions').select('id, created_at').eq('owner', owner.id).order('created_at', { ascending: false }),
+      siteStatus(owner).catch(() => null),
     ]);
-    if (storageMissing(site.error)) return reply({ storage: false, source, draft: null, revision: 0, published: null, versions: [] });
+    if (storageMissing(site.error)) return reply({ storage: false, source, draft: null, revision: 0, published: null, versions: [], status: null });
     // Boş taslak dönerse kayıtlı taslağın üzerine yazılabilir.
-    if (site.error || versions.error) return reply({ error: 'Siteniz alınamadı.' }, 503);
+    if (site.error || versions.error || !status) return reply({ error: 'Siteniz alınamadı.' }, 503);
     return reply({
       storage: true,
       source,
       draft: readDraft(site.data?.draft),
       revision: site.data?.revision ?? 0,
       published: site.data?.published ?? null,
+      status,
       versions: versions.data.map((row) => ({ id: row.id as string, at: row.created_at as string })),
     });
   } catch {

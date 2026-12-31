@@ -4,16 +4,18 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import type { DraftFinding } from '@/lib/site/ad-check';
-import { readDraft, SITE_OPEN, type DraftProblem, type SiteDraft } from '@/lib/site/draft';
+import type { SiteStatus } from '@/lib/site/address';
+import { readDraft, type DraftProblem, type SiteDraft } from '@/lib/site/draft';
 import { timeZone } from '@/lib/date';
 import { PaletteChoice } from './design-step';
 import { Findings } from './details-step';
+import { PublishPanel } from './publish-panel';
 import type { Version } from './use-draft';
 
 const card = 'space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5';
 const when = (at: string) => new Date(at).toLocaleString('tr-TR', { timeZone, day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
-export function ReviewStep({ draft, problems, findings, versions, published, owner, remote, publish, change, fix }: {
+export function ReviewStep({ draft, problems, findings, versions, published, owner, remote, site, act, change, fix }: {
   draft: SiteDraft;
   problems: DraftProblem[];
   findings: DraftFinding[];
@@ -21,7 +23,8 @@ export function ReviewStep({ draft, problems, findings, versions, published, own
   published: string | null;
   owner: string | null;
   remote: boolean;
-  publish: () => Promise<string | null>;
+  site: SiteStatus | null;
+  act: (kind: 'publish' | 'check' | 'close', address?: string) => Promise<string | null>;
   change: (patch: Partial<SiteDraft>) => void;
   /** Bilgiler adımındaki alana götürür. */
   fix: (field: string) => void;
@@ -29,16 +32,19 @@ export function ReviewStep({ draft, problems, findings, versions, published, own
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
   const [back, setBack] = useState<Version | null>(null);
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState<{ address?: string } | null>(null);
+  const open = Boolean(site?.open);
 
-  async function store() {
-    setAsking(false);
+  async function run(kind: 'publish' | 'check' | 'close', done: string, address?: string) {
+    setAsking(null);
     setBusy(true);
     setMessage(null);
-    const error = await publish();
+    const error = await act(kind, address);
     setBusy(false);
-    setMessage(error ? { text: error, error: true } : { text: SITE_OPEN ? 'Siteniz yayınlandı.' : 'Bu hâli kaydedildi. Taslağı değiştirseniz de kayıtlı sürüm aynı kalır.' });
+    setMessage(error ? { text: error, error: true } : { text: done });
   }
+  const store = (address?: string) => run('publish', open ? 'Siteniz yayınlandı. Değişiklik ziyaretçilere en geç bir dakika içinde görünür.' : 'Bu hâli kaydedildi. Taslağı değiştirseniz de kayıtlı sürüm aynı kalır.', address);
+  const ask = (address?: string) => (findings.length ? setAsking({ address }) : void store(address));
   async function restore(version: Version) {
     setBack(null);
     setBusy(true);
@@ -87,15 +93,18 @@ export function ReviewStep({ draft, problems, findings, versions, published, own
       </section>
 
       <section className={card}>
-        <h2 className="text-lg font-semibold">{SITE_OPEN ? 'Yayın' : 'Kayıtlı sürüm'}</h2>
-        {!SITE_OPEN && <p className="text-sm text-[var(--secondary)]">Siteler henüz ziyaretçilere açık değil. Şimdi beğendiğiniz hâli kaydedebilirsiniz.</p>}
+        <h2 className="text-lg font-semibold">{open ? 'Yayın' : 'Kayıtlı sürüm'}</h2>
+        {!open && <p className="text-sm text-[var(--secondary)]">Siteler henüz ziyaretçilere açık değil. Şimdi beğendiğiniz hâli kaydedebilirsiniz.</p>}
         {!remote ? (
           <p className="text-sm">{owner ? 'Hesapta saklama henüz açık değil. Taslağınız bu tarayıcıda duruyor.' : <>Taslağınız yalnız bu tarayıcıda duruyor. Hesabınıza kaydetmek için <a className="font-semibold underline" href="/signup?switch=1">ücretsiz üye olun</a>.</>}</p>
         ) : (
           <>
-            <Button disabled={busy || problems.length > 0} className="disabled:opacity-50" onClick={() => (findings.length ? setAsking(true) : void store())}>
-              {busy ? 'Bekleyin…' : SITE_OPEN ? 'Yayınla' : 'Bu hâlini kaydet'}
-            </Button>
+            {open && site ? (
+              <PublishPanel status={site} draft={draft} ready={!problems.length} busy={busy} publish={ask}
+                send={() => void run('check', 'Bilgileriniz onaya gönderildi.')} takeDown={() => void run('close', 'Siteniz yayından kaldırıldı.')} />
+            ) : (
+              <Button disabled={busy || problems.length > 0} className="disabled:opacity-50" onClick={() => ask()}>{busy ? 'Bekleyin…' : 'Bu hâlini kaydet'}</Button>
+            )}
             {problems.length > 0 && <p className="text-sm">Önce yukarıdaki eksikleri tamamlayın.</p>}
           </>
         )}
@@ -104,7 +113,7 @@ export function ReviewStep({ draft, problems, findings, versions, published, own
           <ul className="divide-y divide-[var(--border)] border-t border-[var(--border)] text-sm">
             {versions.map((version) => (
               <li key={version.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                <span>{when(version.at)}{version.id === published && <strong className="ml-2">{SITE_OPEN ? 'Yayında' : 'Son kayıt'}</strong>}</span>
+                <span>{when(version.at)}{version.id === published && <strong className="ml-2">{site?.online ? 'Yayında' : 'Son kayıt'}</strong>}</span>
                 <Button size="sm" variant="ghost" disabled={busy} aria-label={`Bu sürüme dön: ${when(version.at)}`} onClick={() => setBack(version)}>Bu sürüme dön</Button>
               </li>
             ))}
@@ -118,7 +127,7 @@ export function ReviewStep({ draft, problems, findings, versions, published, own
         </ConfirmDialog>
       )}
       {asking && (
-        <ConfirmDialog title={`${findings.length} uyarı var`} action={SITE_OPEN ? 'Yine de yayınla' : 'Yine de kaydet'} destructive={false} cancelLabel="Metne dön" cancel={() => { setAsking(false); fix(findings[0].field); }} confirm={() => void store()}>
+        <ConfirmDialog title={`${findings.length} uyarı var`} action={open ? 'Yine de yayınla' : 'Yine de kaydet'} destructive={false} cancelLabel="Metne dön" cancel={() => { setAsking(null); fix(findings[0].field); }} confirm={() => void store(asking.address)}>
           <p>Metninizde reklam yasağına aykırı görünebilecek ifadeler duruyor.</p>
         </ConfirmDialog>
       )}

@@ -3,8 +3,6 @@ import type { BusinessCard, Personalization } from '@/lib/personalization/settin
 import { mailHref, phoneHref, siteContentSchema, type SiteContent } from './content';
 import { DESIGNS } from './designs';
 
-/** Siteler ziyaretçiye açılana kadar "Yayınla" yalnız sürüm kaydeder; ekran bunu açıkça söyler. */
-export const SITE_OPEN = false;
 export const MAX_AREAS = 16;
 export const MAX_ABOUT = 6000;
 export const MAX_VERSIONS = 10;
@@ -103,9 +101,9 @@ export const profileFieldLabel = (key: string) => (key === 'name' ? 'Ad soyad' :
 export const shows = (draft: Pick<SiteDraft, 'hidden'>, field: SiteField) => !draft.hidden.includes(field);
 
 /** Taslağı tasarımların okuduğu bilgiye çevirir. Gizlenen bilgi sayfanın kaynağına da yazılmaz. */
-export function draftContent(draft: SiteDraft, profilePhoto: string | null = null): SiteContent {
+export function draftContent(draft: SiteDraft, profilePhoto: string | null = null, photoPath = '/api/site/photo?id='): SiteContent {
   const pick = (field: Exclude<SiteField, 'photo' | 'about' | 'areas'>) => (shows(draft, field) ? draft[field].trim() : '');
-  const photo = !shows(draft, 'photo') || !draft.photo ? null : draft.photo === 'profil' ? profilePhoto : `/api/site/photo?id=${draft.photo}`;
+  const photo = !shows(draft, 'photo') || !draft.photo ? null : draft.photo === 'profil' ? profilePhoto : photoPath + draft.photo;
   const name = draft.name.trim() || 'Adınız Soyadınız';
   const office = draft.kind === 'buro';
   return siteContentSchema.parse({

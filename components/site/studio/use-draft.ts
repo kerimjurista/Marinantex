@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePersonalization } from '@/components/personalization/provider';
+import type { SiteStatus } from '@/lib/site/address';
 import { profileDraft, readDraft, type ProfileSource, type SiteDraft } from '@/lib/site/draft';
 
 export type Version = { id: string; at: string };
-type Loaded = { storage: boolean; source: ProfileSource; draft: unknown; revision: number; published: string | null; versions: Version[] };
+type Loaded = { storage: boolean; source: ProfileSource; draft: unknown; revision: number; published: string | null; versions: Version[]; status: SiteStatus | null };
 type State = {
   draft: SiteDraft;
   source: ProfileSource;
@@ -17,6 +18,8 @@ type State = {
   earlier: SiteDraft | null;
   published: string | null;
   versions: Version[];
+  /** Hesapta saklama yoksa boştur. */
+  site: SiteStatus | null;
 };
 export type SaveState = 'idle' | 'saving' | 'saved' | 'error' | 'stale';
 
@@ -61,7 +64,7 @@ export function useSiteDraft() {
         const saved = readLocal('guest');
         live.current = { owner: null, remote: false };
         latest.current = saved ?? profileDraft(source);
-        setState({ draft: latest.current, source, remote: false, fresh: !saved, earlier: null, published: null, versions: [] });
+        setState({ draft: latest.current, source, remote: false, fresh: !saved, earlier: null, published: null, versions: [], site: null });
         return;
       }
       const response = await fetch('/api/site?owner=' + owner, { cache: 'no-store' });
@@ -74,7 +77,7 @@ export function useSiteDraft() {
       latest.current = saved ?? profileDraft(body.source);
       setState({
         draft: latest.current, source: body.source, remote: body.storage, fresh: !saved,
-        earlier: saved ? null : readLocal('guest'), published: body.published, versions: body.versions,
+        earlier: saved ? null : readLocal('guest'), published: body.published, versions: body.versions, site: body.status,
       });
       setSaveState('idle');
     }
@@ -153,24 +156,30 @@ export function useSiteDraft() {
     };
   }, [flush]);
 
-  /** Ekrandaki taslağı sürüm yapar; önce bekleyen kayıt biter. */
-  const publish = useCallback(async (): Promise<string | null> => {
+  /** Taslağa dayanan işlemler: önce bekleyen kayıt biter, sonra sunucu ekrandaki sürüm numarasıyla çalışır. Hata metni ya da null döner. */
+  const act = useCallback(async (kind: 'publish' | 'check' | 'close', address?: string): Promise<string | null> => {
+    const failure = { publish: 'Sürüm kaydedilemedi.', check: 'Onaya gönderilemedi.', close: 'Site yayından kaldırılamadı.' }[kind];
     const target = live.current;
-    if (!target?.remote) return 'Sürüm kaydetmek için hesabınızla giriş yapın.';
-    if (!(await flush())) return 'Taslak kaydedilemedi. Bağlantınızı kontrol edip yeniden deneyin.';
+    if (!target?.remote) return 'Bunun için hesabınızla giriş yapın.';
+    if (kind !== 'close' && !(await flush())) return 'Taslak kaydedilemedi. Bağlantınızı kontrol edip yeniden deneyin.';
     try {
-      const response = await fetch('/api/site/publish?owner=' + target.owner, {
-        method: 'POST',
+      const response = await fetch(`/api/site/${kind === 'check' ? 'check' : 'publish'}?owner=${target.owner}`, {
+        method: kind === 'close' ? 'DELETE' : 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ revision: revision.current }),
+        body: kind === 'close' ? undefined : JSON.stringify({ revision: revision.current, address }),
       });
-      const body = (await response.json()) as { error?: string; code?: string; published: string; versions: Version[] };
+      const body = (await response.json()) as { error?: string; code?: string; published?: string; versions?: Version[]; status?: SiteStatus };
       if (body.code === 'STALE') setSaveState('stale');
-      if (!response.ok) return body.error ?? 'Sürüm kaydedilemedi.';
-      setState((current) => current && { ...current, published: body.published, versions: body.versions });
+      if (body.code === 'ADDRESS' || body.code === 'BLOCKED' || body.code === 'CHECK') {
+        // Seçenekler veya onay bu arada değişti; ekran güncel durumu göstersin.
+        const fresh = (await (await fetch('/api/site?owner=' + target.owner, { cache: 'no-store' })).json()) as Loaded;
+        if (fresh.status) setState((current) => current && { ...current, site: fresh.status });
+      }
+      if (!response.ok) return body.error ?? failure;
+      setState((current) => current && { ...current, published: body.published ?? current.published, versions: body.versions ?? current.versions, site: body.status ?? current.site });
       return null;
     } catch {
-      return 'Sürüm kaydedilemedi. Bağlantınızı kontrol edip yeniden deneyin.';
+      return `${failure} Bağlantınızı kontrol edip yeniden deneyin.`;
     }
   }, [flush]);
 
@@ -180,5 +189,5 @@ export function useSiteDraft() {
     setAttempt((value) => value + 1);
   }, []);
 
-  return { status: blocked ? 'blocked' : status === 'error' || failed ? 'error' : state ? 'ready' : 'loading', account, state, saveState, change, flush, publish, reload } as const;
+  return { status: blocked ? 'blocked' : status === 'error' || failed ? 'error' : state ? 'ready' : 'loading', account, state, saveState, change, flush, act, reload } as const;
 }

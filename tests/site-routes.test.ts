@@ -3,7 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { MAX_VERSIONS, profileDraft, type SiteDraft } from '@/lib/site/draft';
 
 type Row = Record<string, any>;
-const mock = vi.hoisted(() => ({ user: null as Row | null, role: 'lawyer' as string, tables: {} as Record<string, Row[]>, broken: {} as Record<string, string>, clock: 0 }));
+const mock = vi.hoisted(() => ({ user: null as Row | null, role: 'lawyer' as string, tables: {} as Record<string, Row[]>, broken: {} as Record<string, string>, clock: 0, allowed: true }));
 
 /** Tabloları bellekte tutan küçük taklit: yalnız bu uçların kullandığı sorgular. */
 function from(name: string) {
@@ -12,6 +12,12 @@ function from(name: string) {
   const run = (): { data: any; error: any } => {
     if (mock.broken[name]) return { data: null, error: { code: mock.broken[name] } };
     const table = (mock.tables[name] ??= []);
+    if (action === 'upsert') {
+      const row = table.find((item) => item.owner === value.owner);
+      if (row) Object.assign(row, value);
+      else table.push({ ...value });
+      return { data: null, error: null };
+    }
     if (action === 'insert') {
       if (name === 'lawyer_sites' && table.some((row) => row.owner === value.owner)) return { data: null, error: { code: '23505' } };
       const row: Row = { id: randomUUID(), created_at: new Date(2026, 0, 1, 0, 0, mock.clock++).toISOString(), ...(name === 'lawyer_sites' ? { revision: 1, published: null } : {}), ...value };
@@ -28,6 +34,7 @@ function from(name: string) {
   const query: any = {
     select: (text = '') => ((columns = text), query),
     insert: (row: Row) => ((action = 'insert'), (value = structuredClone(row)), query),
+    upsert: (row: Row) => ((action = 'upsert'), (value = structuredClone(row)), query),
     update: (row: Row) => ((action = 'update'), (value = structuredClone(row)), query),
     delete: () => ((action = 'delete'), query),
     eq: (key: string, wanted: unknown) => (tests.push((row) => row[key] === wanted), query),
@@ -47,6 +54,10 @@ vi.mock('@/utils/supabase/server', () => ({
   }),
 }));
 
+vi.mock('@/lib/security/rate-limit', () => ({ checkDistributedRateLimit: async () => ({ allowed: mock.allowed }) }));
+
+import * as check from '@/app/api/site/check/route';
+import * as approvals from '@/app/api/site/approvals/route';
 import * as site from '@/app/api/site/route';
 import * as photo from '@/app/api/site/photo/route';
 import * as publish from '@/app/api/site/publish/route';
@@ -59,7 +70,8 @@ const as = (id: string) => { mock.user = { id, email: 'a@example.test' }; };
 let draft: SiteDraft;
 
 beforeEach(() => {
-  Object.assign(mock, { role: 'lawyer', tables: {}, broken: {}, clock: 0 });
+  vi.unstubAllEnvs();
+  Object.assign(mock, { role: 'lawyer', tables: {}, broken: {}, clock: 0, allowed: true });
   as(A);
   draft = profileDraft({ name: 'Ada Er', email: null, title: '', about: '', card: {}, office: '', hasPhoto: false } as never);
   Object.assign(draft, { bar: 'Ankara Barosu', registry: '12345', phone: '0312 000 00 00' });
@@ -148,4 +160,119 @@ it('başka üyenin taslağı, sürümü ve fotoğrafı görünmez', async () => 
   expect((await publish.GET(new Request(url('/publish', `id=${published}`)))).status).toBe(404);
   expect((await photo.GET(new Request(url('/photo', `id=${image}`)))).status).toBe(404);
   expect((await photo.PUT(new Request(url('/photo'), { method: 'PUT', body: '<svg onload=1>' }))).status).toBe(400);
+});
+
+const post = (route: { POST: (request: Request) => Promise<Response> }, body: unknown) => route.POST(new Request('http://x/api', { method: 'POST', body: JSON.stringify(body) }));
+const row = (name: string, owner = A) => mock.tables[name]?.find((item) => item.owner === owner);
+async function approved() {
+  vi.stubEnv('LAWYER_SITES_OPEN', 'true');
+  await put(draft, 0);
+  expect((await post(check, { revision: 1 })).status).toBe(200);
+  mock.tables.lawyer_site_admins = [{ owner: B }];
+  as(B);
+  expect((await post(approvals, { action: 'approve', id: A, code: row('lawyer_site_checks')!.code })).status).toBe(200);
+  as(A);
+}
+
+it('siteler açılmadan kaydedilen sürüm hiçbir zaman kendiliğinden yayına çıkmaz', async () => {
+  await put(draft, 0);
+  expect((await store(1)).status).toBe(200);
+  expect(row('lawyer_sites')!.online).toBe(false);
+  expect((await post(check, { revision: 1 })).status).toBe(403);
+});
+
+it('onaysız avukat yayınlayamaz; onaydan sonra yalnız listedeki adresi alır', async () => {
+  vi.stubEnv('LAWYER_SITES_OPEN', 'true');
+  await put(draft, 0);
+  expect((await (await post(publish, { revision: 1, address: 'adaer' })).json()).code).toBe('CHECK');
+  expect(mock.tables.lawyer_site_versions ?? []).toEqual([]);
+  mock.tables = {};
+  await approved();
+  for (const address of ['ankaraavukat', 'www', '', undefined]) expect((await (await post(publish, { revision: 1, address })).json()).code).toBe('ADDRESS');
+  const body = await (await post(publish, { revision: 1, address: 'adaer' })).json();
+  expect(body.status).toMatchObject({ online: true, address: 'adaer', pending: null });
+  // Sonraki yayınlarda adres yeniden sorulmaz.
+  expect((await post(publish, { revision: 1 })).status).toBe(200);
+});
+
+it('adı değişen avukat yeniden onay ister, yayındaki sitesi ve eski onayı bozulmaz', async () => {
+  await approved();
+  await post(publish, { revision: 1, address: 'adaer' });
+  await put({ ...draft, name: 'Başka Avukat' }, 1);
+  expect((await (await post(publish, { revision: 2 })).json()).code).toBe('CHECK');
+  await post(check, { revision: 2 });
+  expect(row('lawyer_site_checks')).toMatchObject({ approved: { name: 'Ada Er' }, request: { name: 'Başka Avukat' } });
+  expect(row('lawyer_sites')!.online).toBe(true);
+});
+
+it('onay kodu listede görünmez, yanlış veya eski kod onaylamaz, aynı istek kodu değiştirmez', async () => {
+  vi.stubEnv('LAWYER_SITES_OPEN', 'true');
+  await put(draft, 0);
+  await post(check, { revision: 1 });
+  const old = row('lawyer_site_checks')!.code as string;
+  await post(check, { revision: 1 });
+  expect(row('lawyer_site_checks')!.code).toBe(old);
+  await put({ ...draft, registry: '777' }, 1);
+  await post(check, { revision: 2 });
+  mock.tables.lawyer_site_admins = [{ owner: B }];
+  as(B);
+  const list = await (await approvals.GET()).text();
+  expect(list).toContain('777');
+  expect(list).not.toContain(row('lawyer_site_checks')!.code);
+  if (row('lawyer_site_checks')!.code !== old) expect((await post(approvals, { action: 'approve', id: A, code: old })).status).toBe(409);
+  expect(row('lawyer_site_checks')!.approved).toBeUndefined();
+});
+
+it('onay ekranı yönetici olmayana kapalıdır, avukat kendini onaylayamaz', async () => {
+  vi.stubEnv('LAWYER_SITES_OPEN', 'true');
+  await put(draft, 0);
+  await post(check, { revision: 1 });
+  expect((await approvals.GET()).status).toBe(404);
+  expect((await post(approvals, { action: 'approve', id: A, code: row('lawyer_site_checks')!.code })).status).toBe(404);
+  mock.user = null;
+  expect((await approvals.GET()).status).toBe(401);
+});
+
+it('ret nedeni avukata görünür; kapatılan site engel kalkınca kendiliğinden açılmaz', async () => {
+  await approved();
+  await post(publish, { revision: 1, address: 'adaer' });
+  as(B);
+  expect((await post(approvals, { action: 'block', id: A, note: 'x' })).status).toBe(400);
+  expect((await post(approvals, { action: 'block', id: A, note: 'Şikâyet geldi' })).status).toBe(200);
+  as(A);
+  expect((await (await site.GET(new Request(url()))).json()).status).toMatchObject({ online: false, blocked: 'Şikâyet geldi' });
+  expect((await (await post(publish, { revision: 1 })).json()).code).toBe('BLOCKED');
+  as(B);
+  await post(approvals, { action: 'unblock', id: A });
+  expect(row('lawyer_sites')!.online).toBe(false);
+  as(A);
+  await put({ ...draft, registry: '777' }, 1);
+  await post(check, { revision: 2 });
+  as(B);
+  expect((await post(approvals, { action: 'reject', id: A, note: 'Sicil bulunamadı', sentAt: row('lawyer_site_checks')!.sent_at })).status).toBe(200);
+  as(A);
+  expect((await (await site.GET(new Request(url()))).json()).status).toMatchObject({ note: 'Sicil bulunamadı', pending: null, approved: { registry: '12345' } });
+});
+
+it('yayından kaldırınca taslak, sürüm ve adres kalır; başkasının adresi alınamaz', async () => {
+  await approved();
+  mock.tables.lawyer_sites.push({ owner: B, address: 'adaer' });
+  expect((await (await post(publish, { revision: 1, address: 'adaer' })).json()).code).toBe('ADDRESS');
+  const body = await (await post(publish, { revision: 1, address: 'adaer-12345' })).json();
+  expect(body.status.address).toBe('adaer-12345');
+  const closed = await (await publish.DELETE(new Request(url('/publish'), { method: 'DELETE' }))).json();
+  expect(closed.status).toMatchObject({ online: false, address: 'adaer-12345' });
+  expect(mock.tables.lawyer_site_versions).toHaveLength(1);
+});
+
+it('sık onay isteği ve kod denemesi durdurulur', async () => {
+  vi.stubEnv('LAWYER_SITES_OPEN', 'true');
+  await put(draft, 0);
+  await post(check, { revision: 1 });
+  const { code } = row('lawyer_site_checks')!;
+  mock.allowed = false;
+  mock.tables.lawyer_site_admins = [{ owner: A }];
+  expect((await post(approvals, { action: 'approve', id: A, code })).status).toBe(429);
+  await put({ ...draft, registry: '777' }, 1);
+  expect((await post(check, { revision: 2 })).status).toBe(429);
 });

@@ -40,6 +40,8 @@
 .ls .ls-prose p + p { margin-top: 1em; }
 .ls .ls-links { display: flex; flex-wrap: wrap; gap: 2px clamp(16px, 2.2cqw, 34px); }
 .ls .ls-links a { display: inline-flex; align-items: center; min-height: 44px; }
+.ls .ls-legal { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 6px; }
+.ls .ls-legal a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .ls .ls-foot { padding: 26px var(--x); font-size: 14px; color: var(--mut); border-top: 1px solid var(--ln); }
 
 /* menü */

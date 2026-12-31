@@ -9,6 +9,10 @@ create table if not exists public.lawyer_sites (
   -- Taslağı en son yazan sekme.
   editor uuid not null,
   published uuid,
+  -- lexlieu.com altındaki adres. Yayına ilk çıkışta seçilir, iki siteye aynı adres verilemez.
+  address text unique check (address ~ '^[a-z0-9]([a-z0-9-]{1,61})[a-z0-9]$'),
+  -- Yalnız avukat "Yayınla" derse açılır; kaydedilmiş sürüm kendiliğinden yayına çıkmaz.
+  online boolean not null default false,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -34,10 +38,30 @@ create table if not exists public.lawyer_site_photos (
 );
 create index if not exists lawyer_site_photos_owner_idx on public.lawyer_site_photos (owner);
 
+-- Baro kaydı onayı. Bekleyen istek, geçerli onayı bozmaz: yayındaki site yeni istek sonuçlanana kadar açık kalır.
+create table if not exists public.lawyer_site_checks (
+  owner uuid primary key references auth.users(id) on delete cascade,
+  request jsonb check (request is null or jsonb_typeof(request) = 'object'),
+  -- Avukatın baroda kayıtlı numarasından arandığında söyleyeceği kod. Her istekte yenilenir.
+  code text check (code ~ '^[0-9]{6}$'),
+  sent_at timestamptz,
+  note text check (length(note) <= 300),
+  approved jsonb check (approved is null or jsonb_typeof(approved) = 'object'),
+  approved_at timestamptz,
+  approved_by uuid references auth.users(id) on delete set null,
+  blocked_at timestamptz,
+  block_note text check (length(block_note) <= 300)
+);
+create index if not exists lawyer_site_checks_sent_idx on public.lawyer_site_checks (sent_at) where request is not null;
+-- Onay ekranını açabilen yöneticiler. Satırlar yalnız veritabanından eklenir.
+create table if not exists public.lawyer_site_admins (
+  owner uuid primary key references auth.users(id) on delete cascade
+);
+
 do $$
 declare t text;
 begin
-  foreach t in array array['lawyer_sites', 'lawyer_site_versions', 'lawyer_site_photos'] loop
+  foreach t in array array['lawyer_sites', 'lawyer_site_versions', 'lawyer_site_photos', 'lawyer_site_checks', 'lawyer_site_admins'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on public.%I from public, anon, authenticated', t);
     execute format('grant select, insert, update, delete on public.%I to service_role', t);
