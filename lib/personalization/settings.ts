@@ -56,7 +56,7 @@ export type PresenceState = keyof typeof PRESENCES;
 export const WIDGETS = [
   { id: 'greeting', label: 'Karşılama kartı' },
   { id: 'priorities', label: 'Günün Öncelikleri' },
-  { id: 'calendar', label: 'Takvim' },
+  { id: 'calendar', label: 'Bugün' },
 ] as const;
 export type WidgetId = (typeof WIDGETS)[number]['id'];
 
