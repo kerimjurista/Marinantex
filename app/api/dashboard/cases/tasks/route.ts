@@ -4,6 +4,7 @@ import { createAdminClient } from '@/utils/supabase/admin';
 import { canAccessCase } from '@/lib/dashboard/access';
 import { resolveInternalUserBureauScope } from '@/lib/dashboard/client-access';
 import { logDashboardAudit } from '@/lib/dashboard/audit';
+import { touchCases } from '@/lib/dashboard/touch-case';
 import { syncTaskReminderTimelineEvents } from '@/lib/dashboard/calendar-sync';
 
 const taskTypeSchema = z.enum([
@@ -241,6 +242,7 @@ export async function POST(request: Request) {
     console.error('task_calendar_sync_failed', syncError);
   }
 
+  await touchCases(admin, [payload.caseId]);
   await logDashboardAudit(admin, {
     actorUserId: access.userId,
     action: 'case_task_created',

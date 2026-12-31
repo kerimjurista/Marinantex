@@ -341,7 +341,7 @@ export function guestSource(data: Sample, save: () => void | boolean) {
         title: body.title,
         clientIds: body.clientIds || [],
         clientName: body.clientDetails?.fullName || '',
-        fileNo: body.clientDetails?.fileNo || '',
+        fileNo: body.fileNo || body.clientDetails?.fileNo || '',
         status: body.status || 'open',
         updatedAt: date(),
         lastTaskAt: null,
@@ -363,7 +363,7 @@ export function guestSource(data: Sample, save: () => void | boolean) {
     if (route === '/cases/notes' && method === 'POST') {
       data.notes.unshift({ id: uid(), message: body.message, caseId: body.caseId, createdAt: date() });
       const file = data.cases.find((f) => f.id === body.caseId);
-      if (file) file.lastNoteAt = date();
+      if (file) file.lastNoteAt = file.updatedAt = date();
       return changed();
     }
     if (route === '/calendar' && method !== 'POST') {
@@ -394,7 +394,7 @@ export function guestSource(data: Sample, save: () => void | boolean) {
         if (route !== '/calendar' || body.createTask)
           data.events.push({ ...entry, id: uid(), source: 'task_deadline', eventKind: 'deadline' });
         const file = data.cases.find((f) => f.id === caseId);
-        if (file) file.lastTaskAt = date();
+        if (file) file.lastTaskAt = file.updatedAt = date();
       }
       return changed();
     }

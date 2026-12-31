@@ -8,6 +8,7 @@ import { requireInternalOfficeUser } from '@/lib/office/team-access';
 import { createAdminClient } from '@/utils/supabase/admin';
 import { canAccessCase } from '@/lib/dashboard/access';
 import { logDashboardAudit } from '@/lib/dashboard/audit';
+import { touchCases } from '@/lib/dashboard/touch-case';
 import { isVisibleToClient } from '@/lib/portal/document-visibility';
 import { DOCUMENT_KINDS, validDay } from '@/lib/dashboard/case-document-list';
 import { BAD_UDF, isUdf, matchesType, UDF_TYPE } from '@/lib/dashboard/document-check.server';
@@ -165,6 +166,7 @@ async function announce(admin: ReturnType<typeof createAdminClient>, caseId: str
     created_by: userId,
   });
 
+  await touchCases(admin, [caseId]);
   await logDashboardAudit(admin, {
     actorUserId: userId,
     action: 'case_document_uploaded',

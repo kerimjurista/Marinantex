@@ -3,6 +3,7 @@ import { requireInternalOfficeUser } from '@/lib/office/team-access';
 import { createAdminClient } from '@/utils/supabase/admin';
 import { canAccessCase } from '@/lib/dashboard/access';
 import { logDashboardAudit } from '@/lib/dashboard/audit';
+import { touchCases } from '@/lib/dashboard/touch-case';
 
 const listCaseNotesSchema = z.object({
   caseId: z.string().uuid(),
@@ -102,6 +103,7 @@ export async function POST(request: Request) {
     created_by: access.userId,
   });
 
+  await touchCases(admin, [payload.caseId]);
   await logDashboardAudit(admin, {
     actorUserId: access.userId,
     action: 'case_note_created',

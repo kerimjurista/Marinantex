@@ -6,6 +6,7 @@ import { createAdminClient } from '@/utils/supabase/admin';
 import { resolveInternalUserBureauScope } from '@/lib/dashboard/client-access';
 import { canAccessCase } from '@/lib/dashboard/access';
 import { logDashboardAudit } from '@/lib/dashboard/audit';
+import { touchCases } from '@/lib/dashboard/touch-case';
 import { searchText } from '@/lib/dashboard/search-text';
 import {
   getReminderScheduledAt,
@@ -1382,6 +1383,7 @@ export async function POST(request: Request) {
       created_by: access.userId,
     });
 
+    await touchCases(admin, [payload.caseId]);
     await logDashboardAudit(admin, {
       actorUserId: access.userId,
       action: 'calendar_task_created',
@@ -1428,6 +1430,7 @@ export async function POST(request: Request) {
     return Response.json({ error: 'Takvim etkinliği kaydedilemedi.' }, { status: 500 });
   }
 
+  await touchCases(admin, [payload.caseId]);
   await logDashboardAudit(admin, {
     actorUserId: access.userId,
     action: 'calendar_event_created',

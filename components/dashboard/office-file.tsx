@@ -35,6 +35,8 @@ export function CaseInfo({ file, refresh }: { file: FileData; refresh: () => voi
     [unsaved, keep] = useState<PetitionDetails | null>(null);
   const removed = file.tags.includes('__lex_trash__');
   async function update(action: string, fields?: FormData) {
+    const tags = String(fields?.get('tags') || '').split(',').map((tag) => tag.trim()).filter(Boolean);
+    if (tags.length > 8 || tags.some((tag) => tag.length > 30)) return set('En çok 8 etiket yazabilirsiniz; her etiket en çok 30 karakter olabilir.');
     lock(true);
     set('');
     const petitionDetails = fields && file.petitionDetails ? petitionDetailsFromForm(fields) : undefined;
@@ -48,10 +50,7 @@ export function CaseInfo({ file, refresh }: { file: FileData; refresh: () => voi
           action,
           title: fields?.get('title'),
           fileNo: fields?.get('fileNo'),
-          tags: String(fields?.get('tags') || '')
-            .split(',')
-            .map((t) => t.trim())
-            .filter(Boolean),
+          tags,
           petitionDetails,
         }),
       });

@@ -36,6 +36,28 @@ function includesSearch(haystack: string, query?: string) {
   return searchText(haystack).includes(searchText(query));
 }
 
+type SearchedCase = {
+  title: string;
+  caseCode: string | null;
+  clientName: string;
+  fileNo: string | null;
+  clients: Array<{ publicRefCode: string; relationRefCode: string }>;
+};
+
+function matchesSearch(item: SearchedCase, query?: string) {
+  return includesSearch(
+    [
+      item.title,
+      item.caseCode,
+      item.clientName,
+      item.fileNo ?? '',
+      ...item.clients.map((client) => client.publicRefCode),
+      ...item.clients.map((client) => client.relationRefCode),
+    ].join(' '),
+    query,
+  );
+}
+
 export async function GET(request: Request) {
   try {
     const access = await requireInternalOfficeUser();
@@ -193,56 +215,74 @@ export async function GET(request: Request) {
       });
     }
 
-    // One scoped read per page. Keep the legacy path for schemas missing relationships and for wide searches.
+    type Expanded = CaseListRow & {
+      case_updates: { created_at: string }[];
+      office_tasks: { created_at: string }[];
+      case_clients: {
+        public_ref_code: string;
+        clients: { id: string; full_name: string; public_ref_code: string; file_no: string | null } | null;
+      }[];
+    };
+    const toItem = (row: Expanded) => {
+      const clients = row.case_clients.flatMap(({ clients: c, public_ref_code }) =>
+        c
+          ? [
+              {
+                id: c.id,
+                fullName: c.full_name,
+                publicRefCode: c.public_ref_code,
+                fileNo: c.file_no,
+                relationRefCode: public_ref_code,
+              },
+            ]
+          : [],
+      );
+      return {
+        id: row.id,
+        title: row.title,caseCode:row.case_code,inTrash:row.tags?.includes('__lex_trash__')??false,
+        status: row.status,
+        fileNo: row.file_no,
+        updatedAt: row.updated_at,
+        clients,
+        clientName: clients.length
+          ? clients.map((c) => c.fullName).join(', ')
+          : (row.client_display_name ?? 'Atanmamış Müvekkil'),
+        lastNoteAt: row.case_updates[0]?.created_at ?? null,
+        lastTaskAt: row.office_tasks[0]?.created_at ?? null,
+      };
+    };
+    const isExpanded = (rows: Expanded[]) =>
+      rows.every((r) => Array.isArray(r.case_clients) && Array.isArray(r.office_tasks) && Array.isArray(r.case_updates));
+
+    // One scoped read per page. Keep the legacy path for schemas missing relationships.
     if (!shouldUseWideRange) {
       const expanded = await buildQuery(true).range(from, to);
       if (!expanded.error && expanded.data) {
-        type Expanded = CaseListRow & {
-          case_updates: { created_at: string }[];
-          office_tasks: { created_at: string }[];
-          case_clients: {
-            public_ref_code: string;
-            clients: { id: string; full_name: string; public_ref_code: string; file_no: string | null } | null;
-          }[];
-        };
         const records = expanded.data as unknown as Expanded[];
-        if (
-          records.every(
-            (r) => Array.isArray(r.case_clients) && Array.isArray(r.office_tasks) && Array.isArray(r.case_updates),
-          )
-        ) {
-          return respond(
-            records.map((row) => {
-              const clients = row.case_clients.flatMap(({ clients: c, public_ref_code }) =>
-                c
-                  ? [
-                      {
-                        id: c.id,
-                        fullName: c.full_name,
-                        publicRefCode: c.public_ref_code,
-                        fileNo: c.file_no,
-                        relationRefCode: public_ref_code,
-                      },
-                    ]
-                  : [],
-              );
-              return {
-                id: row.id,
-                title: row.title,caseCode:row.case_code,inTrash:row.tags?.includes('__lex_trash__')??false,
-                status: row.status,
-                fileNo: row.file_no,
-                updatedAt: row.updated_at,
-                clients,
-                clientName: clients.length
-                  ? clients.map((c) => c.fullName).join(', ')
-                  : (row.client_display_name ?? 'Atanmamış Müvekkil'),
-                lastNoteAt: row.case_updates[0]?.created_at ?? null,
-                lastTaskAt: row.office_tasks[0]?.created_at ?? null,
-              };
-            }),
-            expanded.count ?? 0,
-          );
+        if (isExpanded(records)) return respond(records.map(toItem), expanded.count ?? 0);
+      }
+      // Son sayfadaki dosyalar kapanınca veya silinince istenen sayfa boşta kalır; ekran son dolu sayfaya döner.
+      if (expanded.error?.code === 'PGRST103') return respond([], (await buildQuery(false).range(0, 0)).count ?? 0);
+    } else {
+      // Aramada müvekkil adı da eşleştiği için dosyalar ilişkileriyle okunur; kimlikler adrese dizilirse uzun listede istek sığmıyor.
+      const size = 400;
+      const found: Expanded[] = [];
+      let complete = true;
+      for (let start = 0; start < size * 10; start += size) {
+        const part = await buildQuery(true).range(start, start + size - 1);
+        const records = (part.data ?? []) as unknown as Expanded[];
+        // Dosya sayısı parça boyunun tam katıysa son parça boş döner.
+        if (part.error?.code === 'PGRST103') break;
+        if (part.error || !isExpanded(records)) {
+          complete = false;
+          break;
         }
+        found.push(...records);
+        if (records.length < size) break;
+      }
+      if (complete) {
+        const matched = found.map(toItem).filter((item) => matchesSearch(item, q));
+        return respond(matched.slice(from, from + pageSize), matched.length);
       }
     }
     if (shouldUseWideRange) {
@@ -408,17 +448,7 @@ export async function GET(request: Request) {
       };
     });
 
-    const searchedItems = preFilteredItems.filter((item) => {
-      const searchSource = [
-        item.title,item.caseCode,
-        item.clientName,
-        item.fileNo ?? '',
-        ...item.clients.map((client) => client.publicRefCode),
-        ...item.clients.map((client) => client.relationRefCode),
-      ].join(' ');
-
-      return includesSearch(searchSource, q);
-    });
+    const searchedItems = preFilteredItems.filter((item) => matchesSearch(item, q));
 
     const pagedItems = shouldUseWideRange ? searchedItems.slice(from, from + pageSize) : searchedItems;
     const total = shouldUseWideRange ? searchedItems.length : baseTotalCount;
