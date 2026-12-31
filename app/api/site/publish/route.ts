@@ -1,8 +1,7 @@
 import { failure, reply } from '@/lib/personalization/access.server';
 import { draftProblems, MAX_VERSIONS, PHOTO_ID, readDraft, shows } from '@/lib/site/draft';
 import { identityOf, sameIdentity } from '@/lib/site/address';
-import { siteOpen } from '@/lib/site/live.server';
-import { dropUnusedPhotos, siteOwner, siteStatus } from '@/lib/site/store.server';
+import { dropUnusedPhotos, openFor, siteOwner, siteStatus } from '@/lib/site/store.server';
 
 export const dynamic = 'force-dynamic';
 
@@ -39,7 +38,7 @@ export async function POST(request: Request) {
 
     // Siteler açılmadan kaydedilen sürüm yayına çıkmaz; açıldığında avukatın yeniden "Yayınla" demesi gerekir.
     let place: { online: boolean; address?: string } = { online: false };
-    if (siteOpen()) {
+    if (openFor(owner.email)) {
       const status = await siteStatus(owner);
       if (status.blocked !== null) return reply({ error: 'Siteniz yönetici tarafından kapatıldı.', code: 'BLOCKED' }, 403);
       if (!status.approved || !sameIdentity(status.approved, identityOf(draft))) return reply({ error: 'Bu bilgilerle yayınlamak için baro kaydı onayı gerekir.', code: 'CHECK' }, 403);

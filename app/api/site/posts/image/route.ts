@@ -8,6 +8,8 @@ export const dynamic = 'force-dynamic';
 
 /** Silinip yeniden eklenenlerle birlikte bir yazı için saklanan en çok görsel. */
 const MAX_STORED = MAX_IMAGES * 3;
+/** Bir avukatın bütün yazılarında saklanan en çok görsel; tek hesap veritabanını dolduramasın. */
+const MAX_ALL = 500;
 
 /** Yazının görselini burada yalnız sahibi görür. */
 export async function GET(request: Request) {
@@ -40,6 +42,9 @@ export async function PUT(request: Request) {
     const stored = await table().select('id').eq('owner', owner.id).eq('post', post);
     if (stored.error) return failure(stored.error, 'Görsel kaydedilemedi.');
     if (stored.data.length >= MAX_STORED) return reply({ error: 'Bu yazıya daha fazla görsel eklenemez.' }, 409);
+    const all = await table().select('id', { count: 'exact', head: true }).eq('owner', owner.id);
+    if (all.error) return failure(all.error, 'Görsel kaydedilemedi.');
+    if ((all.count ?? 0) >= MAX_ALL) return reply({ error: `Bütün yazılarınızda en çok ${MAX_ALL} görsel saklanabilir. Eski yazılardan birini silin.` }, 409);
     const { data, error } = await table().insert({ owner: owner.id, post, image: Buffer.from(bytes).toString('base64') }).select('id').single();
     if (error?.code === '23503') return reply({ error: 'Yazı bulunamadı.' }, 404);
     return error ? failure(error, 'Görsel kaydedilemedi.') : reply({ id: data.id });

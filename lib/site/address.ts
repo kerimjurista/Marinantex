@@ -99,11 +99,11 @@ export type SiteStatus = {
 export const SITE_HEADER = 'x-lexlieu-site';
 /** Ziyaretçinin açabildiği yollar. Uygulamanın kalan hiçbir sayfası ve hizmeti avukat adresinde yoktur. */
 export const sitePath = (path: string) => /^\/(robots\.txt|sitemap\.xml|foto\/[0-9a-f-]{36})$/.test(path) || findPage(path) !== null;
-const FORMS: readonly FoundPage['page'][] = ['newsletter', 'confirm', 'leave'];
-/** Form gönderilebilen tek yer e-bülten sayfalarıdır. */
+const FORMS: readonly FoundPage['page'][] = ['newsletter', 'confirm', 'leave', 'report'];
+/** Form gönderilebilen yerler e-bülten sayfaları ile içerik bildirimidir. */
 export const siteForm = (path: string) => FORMS.includes(findPage(path)?.page as FoundPage['page']);
 /** Sorgusu siteye geçirilen sayfalar: yayın araması ve e-postadaki onay ile çıkış bağlantısı. */
 export const siteQuery = (path: string) => { const found = findPage(path); return found !== null && ((found.page === 'posts' && !found.item) || found.page === 'confirm' || found.page === 'leave'); };
-/** Ziyaretçinin IP adresi; yalnız abonelik isteğinin sayısını sınırlamak için geçirilir, saklanmaz. */
+/** Ziyaretçinin IP adresi; yalnız abonelik ve bildirim isteklerinin sayısını sınırlamak için geçirilir, saklanmaz. */
 export const SITE_IP = 'x-lexlieu-ip';
 export const siteFont = (path: string) => /^\/fonts\/(site|lexlieu)\/[\w.-]+\.woff2$/.test(path);

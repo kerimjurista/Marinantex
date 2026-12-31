@@ -112,7 +112,7 @@ export function SiteView({ content, design: key, palette = 0, prefix = '', postH
   } as CSSProperties;
   const t = words(content.lang);
   // Önizlemede bağlantılar bir yere götürmez.
-  const link = (page: 'legal' | 'privacy' | 'career' | 'newsletter', label: string) => (live ? <a key={page} href={sitePage(page, content.lang)}>{label}</a> : <span key={page}>{label}</span>);
+  const link = (page: 'legal' | 'privacy' | 'report' | 'career' | 'newsletter', label: string) => (live ? <a key={page} href={sitePage(page, content.lang)}>{label}</a> : <span key={page}>{label}</span>);
   const sections = design.order.filter((section) => has(content, section));
   return (
     <div className="ls" lang={content.lang} style={style}>
@@ -143,6 +143,7 @@ export function SiteView({ content, design: key, palette = 0, prefix = '', postH
             {link('legal', t.legal)}
             {link('privacy', t.privacy)}
             {content.career.length > 0 && link('career', t.career)}
+            {link('report', t.report)}
             {content.made && <span>{t.made}</span>}
           </span>
         </footer>

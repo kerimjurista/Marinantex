@@ -40,7 +40,7 @@ export function Shell({ content, design: key, style, alternate, hasPosts = true,
         <Main className="ls-section">{children}</Main>
         <footer className="ls-foot">
           {[fullName(content), barLine(content)].filter(Boolean).join(', ')}
-          <span className="ls-legal"><a href={sitePage('legal', lang)}>{t.legal}</a><a href={sitePage('privacy', lang)}>{t.privacy}</a>{content.newsletter && <a href={sitePage('newsletter', lang)}>{t.newsletter}</a>}{content.made && <span>{t.made}</span>}</span>
+          <span className="ls-legal"><a href={sitePage('legal', lang)}>{t.legal}</a><a href={sitePage('privacy', lang)}>{t.privacy}</a><a href={sitePage('report', lang)}>{t.report}</a>{content.newsletter && <a href={sitePage('newsletter', lang)}>{t.newsletter}</a>}{content.made && <span>{t.made}</span>}</span>
         </footer>
       </div>
     </div>

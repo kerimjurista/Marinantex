@@ -41,7 +41,7 @@
 .ls .ls-links { display: flex; flex-wrap: wrap; gap: 2px clamp(16px, 2.2cqw, 34px); }
 .ls .ls-links a { display: inline-flex; align-items: center; min-height: 44px; }
 .ls .ls-legal { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 6px; }
-.ls .ls-legal a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.ls .ls-legal a { padding-block: 3px; color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .ls .ls-lang { padding: 0 var(--x, clamp(20px, 5cqw, 84px)); text-align: right; font-size: 15px; background: var(--bg); color: var(--fg); }
 .ls .ls-lang a { display: inline-flex; align-items: center; min-height: 40px; text-decoration: underline; text-underline-offset: .25em; }
 .ls .ls-newsletter { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px 40px; padding: clamp(32px, 4cqw, 56px) var(--x); border-top: 1px solid var(--ln); }
@@ -345,9 +345,9 @@
 .ls .h-derkenar .sheet { display: grid; grid-template-columns: minmax(0, 40em) minmax(200px, 300px); gap: 40px 5cqw; justify-content: center; padding-top: 6cqw; }
 .ls .h-derkenar .t { font-size: clamp(19px, 1.7cqw, 24px); line-height: 1.6; }
 .ls .h-derkenar h1 { font-size: calc(clamp(38px, 5.6cqw, 78px) * var(--z)); padding-bottom: 16px; }
-.ls .h-derkenar aside { border-left: 2px solid var(--ac); padding-left: 26px; align-self: end; }
-.ls .h-derkenar aside div { display: block; border: 0; padding: 0 0 20px; font-style: italic; }
-.ls .h-derkenar aside dt { color: var(--ac); }
+.ls .h-derkenar .side { border-left: 2px solid var(--ac); padding-left: 26px; align-self: end; }
+.ls .h-derkenar .side div { display: block; border: 0; padding: 0 0 20px; font-style: italic; }
+.ls .h-derkenar .side dt { color: var(--ac); }
 
 .ls .h-cilt { padding-top: 3cqw; background: var(--soft); }
 .ls .h-cilt .t { padding: 0 var(--x) 4cqw; }
@@ -514,14 +514,16 @@
 .ls .ls-person-posts > h2 { margin-bottom: 24px; }
 .ls .ls-form { display: grid; gap: 18px; max-width: 560px; }
 .ls .ls-form label { display: grid; gap: 6px; }
-.ls .ls-form input[type='email'] { width: 100%; height: 50px; padding: 0 12px; border: 1px solid var(--mut); border-radius: 0; background: var(--bg); color: var(--fg); font: 400 17px/1.4 var(--body); }
+.ls .ls-form :is(input[type='email'], select, textarea) { width: 100%; height: 50px; padding: 0 12px; border: 1px solid var(--mut); border-radius: 0; background: var(--bg); color: var(--fg); font: 400 17px/1.4 var(--body); }
+.ls .ls-form label textarea[name] { height: auto; min-height: 150px; padding: 12px; resize: vertical; }
+.ls .ls-form small { font-size: 15px; }
 .ls .ls-form .tick { grid-template-columns: 24px minmax(0, 1fr); gap: 12px; align-items: start; font-size: 15px; line-height: 1.5; }
 .ls .ls-form .tick input { width: 24px; height: 24px; margin: 0; accent-color: var(--ac); }
 .ls .ls-form .trap { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .ls .ls-form .wrong { padding: 12px 16px; border-left: 4px solid var(--ac); background: var(--soft); font-weight: 600; }
 .ls .ls-form a { text-decoration: underline; text-underline-offset: .2em; }
 .ls .ls-form button { justify-self: start; border: 0; cursor: pointer; font-family: var(--body); font-size: 17px; }
-.ls .ls-form :is(input, button):focus-visible { outline: 3px solid var(--ac); outline-offset: 2px; }
+.ls .ls-form :is(input, select, textarea, button):focus-visible { outline: 3px solid var(--ac); outline-offset: 2px; }
 .ls h1 ~ .ls-form { margin-top: 24px; }
 .ls .ls-others { max-width: 760px; margin: 56px auto 0; }
 .ls .ls-others h2 { font-size: 26px; margin-bottom: 12px; }
@@ -584,7 +586,7 @@
   .ls .h-sahaf .book .right { background: none; }
   .ls .h-dergi > svg { height: 70cqw; }
   .ls .h-arsiv section { grid-template-columns: minmax(0, 1fr); }
-  .ls .h-derkenar aside { align-self: start; }
+  .ls .h-derkenar .side { align-self: start; }
   .ls .h-cilt .shelf { flex-direction: column; align-items: stretch; gap: 3px; }
   .ls .h-cilt li { flex: none; width: calc(100% - var(--h) * 6px); }
   .ls .h-cilt li a { writing-mode: horizontal-tb; height: auto; min-height: 52px; padding: 8px 40px; background: linear-gradient(#0002, transparent 20% 80%, #0003), linear-gradient(90deg, transparent 16px, #e3c27c 16px 20px, transparent 20px calc(100% - 20px), #e3c27c calc(100% - 20px) calc(100% - 16px), transparent 0), var(--spine); }

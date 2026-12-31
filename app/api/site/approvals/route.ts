@@ -9,14 +9,17 @@ export async function GET() {
   try {
     const { owner, refuse } = await siteAdmin();
     if (refuse) return refuse;
-    const [checks, sites] = await Promise.all([
+    const [checks, sites, reports] = await Promise.all([
       owner.db.from('lawyer_site_checks').select('owner, request, sent_at, approved, blocked_at, block_note').order('sent_at', { ascending: true }),
       owner.db.from('lawyer_sites').select('owner, address, online'),
+      owner.db.from('lawyer_site_reports').select('id, owner, address, reason, message, email, created_at').is('closed_at', null).order('created_at', { ascending: true }),
     ]);
     if (checks.error || sites.error) return reply({ error: 'Liste alınamadı.' }, 503);
     const places = new Map(sites.data.map((row) => [row.owner as string, row]));
     // Kod listeye konmaz: yönetici onu avukattan duymak zorundadır.
     return reply({
+      // Bildirimler okunamazsa ekranın kalanı açılır ama bu söylenir.
+      reports: reports.error ? null : reports.data,
       items: checks.data.map((row) => ({
         id: row.owner, request: row.request, sentAt: row.sent_at, approved: row.approved, blocked: row.blocked_at ? (row.block_note ?? '') : null,
         address: places.get(row.owner as string)?.address ?? null, online: Boolean(places.get(row.owner as string)?.online),
@@ -34,6 +37,8 @@ const decision = z.discriminatedUnion('action', [
   z.object({ action: z.literal('reject'), id, note, sentAt: z.string() }),
   z.object({ action: z.literal('block'), id, note }),
   z.object({ action: z.literal('unblock'), id }),
+  /** `id`: bildirimin kimliği. */
+  z.object({ action: z.literal('reviewed'), id }),
 ]);
 
 export async function POST(request: Request) {
@@ -45,6 +50,10 @@ export async function POST(request: Request) {
     const input = parsed.data;
     const table = () => owner.db.from('lawyer_site_checks');
     const now = new Date().toISOString();
+    if (input.action === 'reviewed') {
+      const { error } = await owner.db.from('lawyer_site_reports').update({ closed_at: now, closed_by: owner.id }).eq('id', input.id).is('closed_at', null);
+      return error ? failure(error, 'Kaydedilemedi.') : reply({ ok: true });
+    }
     if (input.action === 'approve') {
       const rate = await checkDistributedRateLimit({ key: 'site-approve:' + input.id, limit: 10, windowMs: 3_600_000 });
       if (!rate.allowed) return reply({ error: 'Bu istek için çok fazla kod denendi. Bir saat sonra yeniden deneyin.' }, 429);

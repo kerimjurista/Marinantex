@@ -2,9 +2,11 @@
 
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import { timeZone } from '@/lib/date';
 import { siteUrl, type Identity } from '@/lib/site/address';
+import { REASONS, type SiteReport } from '@/lib/site/report';
 import { ProGift, ProTasks, type ProWork } from './pro-admin';
 
 type Item = { id: string; request: Identity | null; sentAt: string | null; approved: Identity | null; blocked: string | null; address: string | null; online: boolean };
@@ -74,7 +76,43 @@ function Card({ item, waiting, gift, act }: { item: Item; waiting: boolean; gift
   );
 }
 
+/** Ziyaretçi bildirimi: siteyi aç, gerekiyorsa kapat, incelendi diye kapat. */
+function Report({ report, item, act, reviewed }: { report: SiteReport; item?: Item; act: (item: Item, action: Action, value?: string) => Promise<string | null>; reviewed: (id: string) => Promise<string | null> }) {
+  const [busy, setBusy] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const [note, setNote] = useState('Ziyaretçi bildirimi: ' + REASONS[report.reason].tr);
+  const [error, setError] = useState('');
+  const run = async (work: () => Promise<string | null>) => {
+    setBusy(true);
+    setError((await work()) ?? '');
+    setBusy(false);
+  };
+  const name = item?.approved?.name ?? report.address;
+  return (
+    <li className={card}>
+      <p className="font-semibold">{REASONS[report.reason].tr}</p>
+      <p><a className="break-all font-medium underline" href={`https://${report.address}`} target="_blank" rel="noreferrer">{report.address}</a>{item?.approved && `, ${item.approved.title} ${item.approved.name}`}. {day(report.created_at)}</p>
+      <p className="whitespace-pre-line [overflow-wrap:anywhere]">{report.message}</p>
+      {report.email && <p>Yanıt için: <a className="break-all underline" href={`mailto:${report.email}`}>{report.email}</a></p>}
+      {item && item.blocked !== null && <p className="font-medium">Bu site kapalı.</p>}
+      <div className="flex flex-wrap gap-2">
+        {item && item.blocked === null && <Button size="sm" variant="destructive" disabled={busy} aria-label={`Siteyi kapat: ${name}`} onClick={() => setClosing(true)}>Siteyi kapat</Button>}
+        <Button size="sm" variant="outline" disabled={busy} aria-label={`İncelendi: ${name}`} onClick={() => void run(() => reviewed(report.id))}>İncelendi, listeden çıkar</Button>
+      </div>
+      {error && <p role="alert" className="text-[var(--error)]">{error}</p>}
+      {closing && item && (
+        <ConfirmDialog title={`${report.address} kapatılsın mı?`} action="Siteyi kapat" cancel={() => setClosing(false)} confirm={() => { if (note.trim().length < 5) return; setClosing(false); void run(() => act(item, 'block', note)); }}>
+          <p>Site en geç bir dakika içinde ziyaretçilere kapanır. Avukat nedeni kendi ekranında görür, siz engeli kaldırmadan yeniden yayınlayamaz.</p>
+          <label className="block space-y-1.5"><span className="font-medium">Avukatın göreceği neden</span><Input value={note} maxLength={300} onChange={(event) => setNote(event.target.value)} /></label>
+        </ConfirmDialog>
+      )}
+    </li>
+  );
+}
+
 export function SiteApprovals() {
+  const [reports, setReports] = useState<SiteReport[] | null>([]);
+  const [search, setSearch] = useState('');
   const [items, setItems] = useState<Item[] | null>(null);
   const [problem, setProblem] = useState('');
   const [work, setWork] = useState<ProWork | null>(null);
@@ -87,7 +125,9 @@ export function SiteApprovals() {
       const response = await fetch('/api/site/approvals', { cache: 'no-store' });
       if (response.status === 404 || response.status === 401 || response.status === 403) return setProblem('Bu ekran yalnız yöneticiye açıktır.');
       if (!response.ok) throw new Error();
-      setItems(((await response.json()) as { items: Item[] }).items);
+      const answer = (await response.json()) as { items: Item[]; reports: SiteReport[] | null };
+      setItems(answer.items);
+      setReports(answer.reports);
       setProblem('');
     } catch {
       setProblem('Liste alınamadı. Bağlantınızı kontrol edip sayfayı yenileyin.');
@@ -109,12 +149,31 @@ export function SiteApprovals() {
     }
   }
 
+  async function reviewed(id: string): Promise<string | null> {
+    try {
+      const response = await fetch('/api/site/approvals', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'reviewed', id }) });
+      if (!response.ok) return 'Kaydedilemedi.';
+      await load();
+      return null;
+    } catch {
+      return 'Kaydedilemedi. Bağlantınızı kontrol edin.';
+    }
+  }
+
   if (problem) return <p role="alert" className={card}>{problem}</p>;
   if (!items) return <div role="status" aria-label="Liste yükleniyor" className="h-60 animate-pulse rounded-2xl bg-[var(--border)]" />;
   const waiting = items.filter((item) => item.request && item.blocked === null);
   const known = items.filter((item) => item.approved || item.blocked !== null);
+  const wanted = search.trim().toLocaleLowerCase('tr');
+  const shown = wanted ? known.filter(({ approved, address }) => [approved?.name, approved?.office, approved?.registry, address].some((text) => text?.toLocaleLowerCase('tr').includes(wanted))) : known;
   return (
     <div className="max-w-3xl space-y-8">
+      {reports === null ? <p role="alert" className="text-sm">Ziyaretçi bildirimleri alınamadı. Sayfayı yenileyin.</p> : reports.length > 0 && (
+        <section className="space-y-3">
+          <h2 className="text-lg font-semibold">Ziyaretçi bildirimleri ({reports.length})</h2>
+          <ul className="space-y-3">{reports.map((report) => <Report key={report.id} report={report} item={items.find(({ id }) => id === report.owner)} act={act} reviewed={reviewed} />)}</ul>
+        </section>
+      )}
       {work && <ProTasks work={work} reload={loadWork} />}
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">Onay bekleyenler ({waiting.length})</h2>
@@ -127,7 +186,9 @@ export function SiteApprovals() {
       </section>
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">Onaylı avukatlar ({known.length})</h2>
-        {known.length ? <ul className="space-y-3">{known.map((item) => <Card key={item.id + String(item.blocked)} item={item} waiting={false} act={act} gift={work && item.approved && <ProGift id={item.id} name={item.approved.name} until={work.gifts[item.id]} reload={loadWork} />} />)}</ul> : <p className="text-sm text-[var(--secondary)]">Henüz onaylı avukat yok.</p>}
+        {known.length > 5 && <div className="space-y-1.5 text-sm"><label htmlFor="site-ara" className="font-medium">Ad, büro, sicil no veya adresle ara</label><Input id="site-ara" type="search" value={search} onChange={(event) => setSearch(event.target.value)} /></div>}
+        {known.length > 0 && !shown.length && <p role="status" className="text-sm">Aramanıza uyan avukat yok.</p>}
+        {known.length ? <ul className="space-y-3">{shown.map((item) => <Card key={item.id + String(item.blocked)} item={item} waiting={false} act={act} gift={work && item.approved && <ProGift id={item.id} name={item.approved.name} until={work.gifts[item.id]} reload={loadWork} />} />)}</ul> : <p className="text-sm text-[var(--secondary)]">Henüz onaylı avukat yok.</p>}
       </section>
     </div>
   );

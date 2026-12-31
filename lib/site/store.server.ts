@@ -43,8 +43,14 @@ export async function dropUnusedPhotos({ db, id }: Owner, keep: string[]) {
 export type CheckRow = { request: Identity | null; code: string | null; sent_at: string | null; note: string | null; approved: Identity | null; blocked_at: string | null; block_note: string | null };
 export const CHECK_COLUMNS = 'request, code, sent_at, note, approved, blocked_at, block_note';
 
+/** Deneme döneminde yalnız listedeki e-postalar site yayınlayabilir; diğerleri taslak hazırlar. Liste boşsa herkese açıktır. */
+export function openFor(email: string | null | undefined): boolean {
+  const invited = (process.env.LAWYER_SITES_TRIAL ?? '').toLowerCase().split(/[\s,;]+/).filter(Boolean);
+  return siteOpen() && (!invited.length || invited.includes((email ?? '').trim().toLowerCase()));
+}
+
 /** Avukatın kendi ekranında gördüğü yayın durumu. */
-export async function siteStatus({ db, id }: Owner): Promise<SiteStatus> {
+export async function siteStatus({ db, id, email }: Owner): Promise<SiteStatus> {
   const [site, check, admin, domain, pro] = await Promise.all([
     db.from('lawyer_sites').select('address, online').eq('owner', id).maybeSingle(),
     db.from('lawyer_site_checks').select(CHECK_COLUMNS).eq('owner', id).maybeSingle(),
@@ -57,7 +63,7 @@ export async function siteStatus({ db, id }: Owner): Promise<SiteStatus> {
   const row = check.data as CheckRow | null;
   const address = (site.data?.address as string | null | undefined) ?? null;
   return {
-    open: siteOpen(),
+    open: openFor(email),
     address,
     url: address && (domain && pro ? `https://${domain}` : siteUrl(address)),
     online: siteOpen() && Boolean(site.data?.online) && Boolean(row?.approved) && !row?.blocked_at,

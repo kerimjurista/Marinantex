@@ -3,8 +3,7 @@ import { failure, reply } from '@/lib/personalization/access.server';
 import { checkDistributedRateLimit } from '@/lib/security/rate-limit';
 import { identityOf, sameIdentity } from '@/lib/site/address';
 import { draftProblems, readDraft } from '@/lib/site/draft';
-import { siteOpen } from '@/lib/site/live.server';
-import { siteOwner, siteStatus } from '@/lib/site/store.server';
+import { openFor, siteOwner, siteStatus } from '@/lib/site/store.server';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,7 +12,7 @@ export async function POST(request: Request) {
   try {
     const { owner, refuse } = await siteOwner(request);
     if (refuse) return refuse;
-    if (!siteOpen()) return reply({ error: 'Siteler henüz ziyaretçilere açık değil.' }, 403);
+    if (!openFor(owner.email)) return reply({ error: 'Siteler henüz ziyaretçilere açık değil.' }, 403);
     const { db, id } = owner;
     const revision = Number(((await request.json().catch(() => null)) as { revision?: unknown } | null)?.revision);
     const current = await db.from('lawyer_sites').select('draft, revision').eq('owner', id).maybeSingle();

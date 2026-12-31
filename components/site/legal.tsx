@@ -19,7 +19,7 @@ function Notice({ content, lawyer }: Text) {
       <h2>Reklam ve iş alma amacı yoktur</h2>
       <p>Site reklam veya iş alma amacı taşımaz, yalnız avukatı tanıtan bilgileri verir.</p>
       <h2>Barındırma</h2>
-      <p>Site, Lexlieu altyapısında barındırılır. Lexlieu hukuki hizmet vermez ve bu siteye yapılan başvurulara aracılık etmez.</p>
+      <p>Site, Lexlieu altyapısında barındırılır. Lexlieu hukuki hizmet vermez ve bu siteye yapılan başvurulara aracılık etmez. Hukuka aykırı bulduğunuz içeriği <a href={sitePage('report', 'tr')}>Lexlieu’ye bildirebilirsiniz</a>.</p>
     </>
   );
 }
@@ -36,7 +36,7 @@ function NoticeEn({ content, lawyer }: Text) {
       <h2>Not advertising</h2>
       <p>This site is not advertising and does not solicit work. It only gives information about the attorney.</p>
       <h2>Hosting</h2>
-      <p>The site is hosted by Lexlieu. Lexlieu does not provide legal services and does not act as an intermediary for enquiries made through this site.</p>
+      <p>The site is hosted by Lexlieu. Lexlieu does not provide legal services and does not act as an intermediary for enquiries made through this site. You can <a href={sitePage('report', 'en')}>report unlawful content to Lexlieu</a>.</p>
     </>
   );
 }
@@ -67,6 +67,8 @@ function Privacy({ content, lawyer }: Text) {
           <p>E-postalar yurt dışında sunucusu olan bir gönderim hizmetiyle iletilir. Bültenlerde açılma veya tıklama izlenmez.</p>
         </>
       )}
+      <h2>İçerik bildirimi</h2>
+      <p>“İçeriği bildir” formundaki açıklamanız ve yazarsanız e-posta adresiniz Lexlieu’ye gider, yalnız bildirimi incelemek için kullanılır. İnceleme bittikten bir yıl sonra silinir.</p>
       <h2>Bize ulaşırsanız</h2>
       <p>Telefonla, e-postayla veya posta yoluyla paylaştığınız bilgileri {lawyer} veri sorumlusu olarak, talebinizi yanıtlamak için işler. İlk iletişimde kimlik numarası, sağlık bilgisi gibi hassas bilgileri göndermeyin.</p>
       <h2>Haklarınız</h2>
@@ -90,6 +92,8 @@ function PrivacyEn({ content, lawyer }: Text) {
           <p>Emails are delivered by a sending service that has servers outside Türkiye. Opens and clicks are not tracked.</p>
         </>
       )}
+      <h2>Content reports</h2>
+      <p>Your description in the “Report content” form, and your email address if you give it, go to Lexlieu and are used only to review the report. They are deleted one year after the review ends.</p>
       <h2>If you contact us</h2>
       <p>{lawyer}, as data controller, processes the information that you share by phone, email or post in order to answer your request. Do not send sensitive information such as identity numbers or health details in your first message.</p>
       <h2>Your rights</h2>
