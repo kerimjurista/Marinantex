@@ -63,6 +63,8 @@ export type PreparedNewsSnapshot = {
   generatedAt: string;
   sourceHealth: NewsSourceHealth[];
   rawItems: RawFeedItem[];
+  /** Kaynağın kendi adresine çevrilemeyen, bu yüzden gösterilemeyen haber sayısı. */
+  unresolved: number;
 };
 
 let googleDecoderPromise: Promise<GoogleDecoderClient | null> | null = null;
@@ -102,11 +104,12 @@ const MEDIUM_SEVERITY_KEYWORDS = ['guncelleme', 'duzenleme', 'rehber', 'karar', 
 const STOP_WORDS = new Set(['ve', 'ile', 'icin', 'olan', 'gibi', 'hakkinda', 'karar', 'duyuru', 'kanun', 'yonetmelik']);
 const TRACKING_PARAM_PREFIXES = ['utm_', 'fbclid', 'gclid', 'igshid', 'ref', 'oc', 'ved'];
 const GOOGLE_NEWS_DECODE_LIMIT = 24;
-const GOOGLE_NEWS_DECODE_BUDGET_MS = 1800;
-const GOOGLE_NEWS_DECODE_TIMEOUT_MS = 900;
+// Sonuç saklandığı için tarama seyrek çalışır; yeni açılan sunucu bağlantıları ilk seferde çözebilmeli.
+const GOOGLE_NEWS_DECODE_BUDGET_MS = 4000;
+const GOOGLE_NEWS_DECODE_TIMEOUT_MS = 2500;
 const DECODED_LINKS = new Map<string, string>();
 const DECODED_LINKS_LIMIT = 500;
-const GOOGLE_NEWS_DECODE_CONCURRENCY = 6;
+const GOOGLE_NEWS_DECODE_CONCURRENCY = 12;
 const SOURCE_DAYS = new Map<string, string | null>();
 const GOOGLE_NEWS_RECENCY_FILTER = 'when:14d';
 const NEWS_ENRICH_LIMIT = 8;
@@ -130,7 +133,7 @@ const NEWS_SOURCE_FETCH_TIMEOUT_MS = 3200;
 const NEWS_SOURCE_ITEMS_PER_FEED = 6;
 
 const NEWS_CANDIDATE_POOL_LIMIT = 70;
-const NEWS_PIPELINE_BUDGET_MS = 6000;
+const NEWS_PIPELINE_BUDGET_MS = 9000;
 const NEWS_MIN_REMAINING_ENRICH_BUDGET_MS = 2200;
 const NEWS_STRICT_FRESH_AGE_HOURS = 24 * 3;
 const NEWS_SOFT_FRESH_AGE_HOURS = 24 * 10;
@@ -512,9 +515,12 @@ async function resolveGoogleNewsLinks(items: RawFeedItem[]) {
     const deadline = Date.now() + GOOGLE_NEWS_DECODE_BUDGET_MS;
     for (let i = 0; i < candidates.length && Date.now() < deadline; i += GOOGLE_NEWS_DECODE_CONCURRENCY) {
       await Promise.all(candidates.slice(i, i + GOOGLE_NEWS_DECODE_CONCURRENCY).map(async (link) => {
-        const result = await withSoftTimeout(decoder.decode(link).catch(() => null), GOOGLE_NEWS_DECODE_TIMEOUT_MS, null);
-        const url = result?.decoded_url?.trim();
-        if (result?.status && url && isHttpUrl(url) && !isGoogleNewsUrl(url)) DECODED_LINKS.set(link, canonicalizeUrl(url));
+        // Süreyi aşan yanıt da gelince saklanır; bir sonraki tarama onu hazır bulur.
+        const decoding = decoder.decode(link).then((result) => {
+          const url = result?.decoded_url?.trim();
+          if (result?.status && url && isHttpUrl(url) && !isGoogleNewsUrl(url)) DECODED_LINKS.set(link, canonicalizeUrl(url));
+        }).catch(() => undefined);
+        await withSoftTimeout(decoding, GOOGLE_NEWS_DECODE_TIMEOUT_MS, undefined);
       }));
     }
     for (const link of DECODED_LINKS.keys()) {
@@ -3089,9 +3095,14 @@ async function buildPreparedNewsSnapshot(): Promise<PreparedNewsSnapshot> {
   return {
     generatedAt: new Date().toISOString(),
     sourceHealth,
-    rawItems: aiSummarizedRawItems,
+    rawItems: aiSummarizedRawItems.filter(directArticle).filter(fromOwnSite),
+    unresolved: resolvedRawItems.filter((item) => isGoogleNewsUrl(item.link)).length,
   };
 }
+
+/** Boş veya yarısından çoğu eksik tarama paylaşılmaz; yoksa haberler bir sonraki yenilemeye kadar kaybolur. */
+export const isShareable = (snapshot: Pick<PreparedNewsSnapshot, 'rawItems' | 'unresolved'>) =>
+  snapshot.rawItems.length > 0 && snapshot.unresolved <= snapshot.rawItems.length;
 
 export async function getPreparedNewsSnapshot(forceRefresh = false) {
   const cached = forceRefresh ? null : getCachedPreparedNewsSnapshot();

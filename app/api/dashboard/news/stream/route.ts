@@ -1,6 +1,6 @@
 import { unstable_cache } from 'next/cache';
 import { z } from 'zod';
-import { buildDashboardNewsPayload, getPreparedNewsSnapshot } from '@/lib/news/live-stream';
+import { buildDashboardNewsPayload, getPreparedNewsSnapshot, isShareable } from '@/lib/news/live-stream';
 import type { DashboardCaseLite } from '@/lib/news/types';
 import { createClient } from '@/utils/supabase/server';
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
@@ -12,18 +12,18 @@ const querySchema = z.object({
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
-const SNAPSHOT_MAX_AGE_MS = 60 * 60 * 1000;
-// Kaynak taraması birkaç saniye sürer. Sonuç sunucular arasında paylaşılır: 10 dakikayı geçince
+const SNAPSHOT_MAX_AGE_MS = 12 * 60 * 60 * 1000;
+// Kaynak taraması birkaç saniye sürer. Sonuç sunucular arasında paylaşılır: 5 dakikayı geçince
 // eldeki akış hemen gösterilir, yenisi arka planda hazırlanır. İçinde kullanıcı verisi yoktur.
 const sharedSnapshot = unstable_cache(
   async () => {
     const snapshot = await getPreparedNewsSnapshot();
-    // Boş sonuç saklanmaz; kaynaklar açılınca haberler hemen görünür.
-    if (!snapshot.rawItems.length) throw new Error('empty news snapshot');
+    // Hata, eldeki eski akışın korunmasını sağlar.
+    if (!isShareable(snapshot)) throw new Error('incomplete news snapshot');
     return snapshot;
   },
-  ['dashboard-news-snapshot-v1'],
-  { revalidate: 600 },
+  ['dashboard-news-snapshot-v2'],
+  { revalidate: 300 },
 );
 async function loadSnapshot() {
   const snapshot = await sharedSnapshot().catch(() => null);
