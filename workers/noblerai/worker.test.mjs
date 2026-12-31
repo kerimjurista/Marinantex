@@ -43,6 +43,19 @@ test('only returns answer, never echoes prompts, reasoning or attachments', asyn
     choices: [{ message: { role: 'assistant', content: 'Merhaba' }, finish_reason: 'stop' }],
   });
 });
+test('chat uses Gemma without thinking, the editor keeps its own model', async () => {
+  const chat = { ...question, model: '@cf/google/gemma-4-26b-a4b-it' };
+  await post(chat, async (model, body) => {
+    assert.equal(model, chat.model);
+    assert.deepEqual(body.chat_template_kwargs, { enable_thinking: false });
+    return { choices: [{ message: { content: 'Merhaba' }, finish_reason: 'stop' }] };
+  });
+  await post(question, async (model, body) => {
+    assert.equal(model, '@cf/openai/gpt-oss-120b');
+    assert.equal(body.chat_template_kwargs, undefined);
+    return { choices: [{ message: { content: 'Merhaba' }, finish_reason: 'stop' }] };
+  });
+});
 test('does not leak upstream errors', async () => {
   const r = await post(question, () => {
     throw Error('quota private');

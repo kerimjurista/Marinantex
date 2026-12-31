@@ -14,7 +14,7 @@ import { caseSearchUrl, needsCases } from '@/lib/hukuk-ai/review';
 
 type Row = { id: string; label: string; title: string; status: string; text: string; notes: string[] };
 const data = (no: string) => JSON.parse(readFileSync('lib/mevzuat/data/' + no + '.json', 'utf8')) as { copy: string; url: string; articles: Row[] };
-const count: Record<string, number> = { 6100: 459, 2004: 486, 6098: 651, 4857: 137, 5326: 53, 5271: 349 };
+const count: Record<string, number> = { 6100: 459, 2004: 486, 6098: 651, 4857: 137, 5326: 53, 5271: 349, 2577: 82, 5237: 349, 4721: 1031, 6102: 1551, 6325: 45, 7036: 40, 6502: 95 };
 
 describe('M1 kanun verisi', () => {
   it.each(index.map((law) => [law.short, law] as const))('%s: eksik, yinelenen ve boş madde yok', (_name, law) => {
@@ -79,8 +79,8 @@ describe('M2 atıflar', () => {
     expect(renderAnswer('HMK m. 9999')).toContain(missingArticle);
     expect(renderAnswer('HMK m. 9999')).not.toContain('data-law');
     expect(renderAnswer('HMK m. 107')).toContain(goneArticle);
-    expect(renderAnswer('TMK m. 166', true)).toContain('Doğrulanmadı');
-    expect(renderAnswer('TMK m. 166', true)).not.toContain('data-law');
+    expect(renderAnswer('KVKK m. 5', true)).toContain('Doğrulanmadı');
+    expect(renderAnswer('KVKK m. 5', true)).not.toContain('data-law');
   });
   it('yargı kararı hiçbir zaman doğrulanmış görünmez', () => {
     const text = 'Yargıtay 3. Hukuk Dairesi 2031/123 E. kararı';
@@ -94,7 +94,7 @@ describe('M2 atıflar', () => {
     expect((await (await get('kanun=2004&madde=62')).json()).article.text).toContain('yedi gün');
     const none = await get('kanun=6100&madde=9999');
     expect([none.status, (await none.json()).error]).toEqual([404, missingArticle]);
-    expect((await get('kanun=4721&madde=166')).status).toBe(404);
+    expect((await get('kanun=6698&madde=5')).status).toBe(404);
     for (const query of ['kanun=../x&madde=1', 'kanun=6100&madde=__proto__', 'kanun=6100', 'kanun=6100&madde=1;2']) expect((await get(query)).status).toBe(400);
   });
 });
@@ -164,7 +164,7 @@ describe('M4 yalnız madde soran soru', () => {
     expect((await articleAnswer('HMK m. 9999'))!.answer).toContain('Kanunun son maddesi 452.');
     expect((await articleAnswer('HMK 107 nedir?'))!.answer).toContain('Bu madde yürürlükte değil.\n\n(Mülga: 16/7/2026-7589/19 md.)');
   });
-  it.each(['TMK m. 166 ne diyor?', "TBK 347'yi açıkla", 'TBK 347 ne diyor, kiracım çıkmıyor ne yapayım?', 'TBK 347 neden önemli?', 'Kira artışı nedir?'])('%s yapay zekâya kalır', async (question) => expect(await articleAnswer(question)).toBeNull());
+  it.each(['KVKK m. 5 ne diyor?', "TBK 347'yi açıkla", 'TBK 347 ne diyor, kiracım çıkmıyor ne yapayım?', 'TBK 347 neden önemli?', 'Kira artışı nedir?'])('%s yapay zekâya kalır', async (question) => expect(await articleAnswer(question)).toBeNull());
   it.each(["Türk Borçlar Kanunu'nun 347. maddesi ne diyor?", 'İİK 62 metnini göster', "HMK 317'nin ikinci fıkrası ne diyor?", 'Kabahatler Kanunu m. 27'])('%s metinle yanıtlanır', (question) => expect(onlyArticles(question)).toHaveLength(1));
   it('misafirde hak alınmadan önce yanıtlanır', () => {
     const source = readFileSync('app/api/visitor/noblerai/route.ts', 'utf8');
@@ -190,11 +190,11 @@ describe('M5 içtihat araması', () => {
 });
 
 it('M6 dışa aktarımda etiketler düzgündür', () => {
-  const text = answerBlocks('Kabahatler Kanunu m. 27 uyarınca itiraz edilir. HMK m. 9999 ve HMK m. 107 ile TMK m. 166 da anıldı.').map(blockText).join('\n');
+  const text = answerBlocks('Kabahatler Kanunu m. 27 uyarınca itiraz edilir. HMK m. 9999 ve HMK m. 107 ile KVKK m. 5 de anıldı.').map(blockText).join('\n');
   expect(text).toContain('Kabahatler Kanunu m. 27 uyarınca');
   expect(text).toContain('HMK m. 9999 (bu madde bulunamadı, numara yanlış olabilir)');
   expect(text).toContain('HMK m. 107 (yürürlükte değil)');
-  expect(text).toContain('TMK m. 166 (doğrulanmadı — resmî kaynaktan teyit edin)');
+  expect(text).toContain('KVKK m. 5 (doğrulanmadı — resmî kaynaktan teyit edin)');
   expect(text).toContain('Bu yanıttaki madde ve karar atıflarını resmî kaynaktan doğrulayın.');
   expect(text).not.toMatch(/doğrulandı|Madde metni/u);
   expect(citations('TBK 347 ve TBK m. 347')).toHaveLength(1);

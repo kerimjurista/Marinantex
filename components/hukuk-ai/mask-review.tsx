@@ -74,7 +74,7 @@ export function MaskReview({
   return (
     <Sheet title={title} close={close} wide>
       {intro}
-      <p className="hai-warn">Bu metin Google Gemini’ye gönderilir ve model geliştirmede kullanılabilir. Kalan kişisel bilgileri silin.</p>
+      <p className="hai-warn">Bu metin Google’a (Gemini, yanıt vermezse Gemma) gönderilir ve model geliştirmede kullanılabilir. Kalan kişisel bilgileri silin.</p>
       <p className="hai-summary">
         <b role="status">{maskSummary(checked)}</b> Maskeleme bazı bilgileri kaçırabilir; göndermeden önce metni okuyun.
       </p>

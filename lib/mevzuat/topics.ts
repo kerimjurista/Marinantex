@@ -1,3 +1,4 @@
+import { noLaw } from './cite';
 import { bankruptOrder, billBankruptOrder, billOrder, openOrder, paymentOrders, plainOrder, pledgeOrder, rentOrder } from '../hukuk-ai/petition-guard';
 
 /**
@@ -15,7 +16,7 @@ const signs: [Own, RegExp][] = [
   ['Ceza', /beraa?t|mahkumi?yet|(?<!\p{L})sanı[kğ]|ağır ceza|asliye ceza|sulh ceza|ceza (?:dava|mahkeme|daire|yargıla|muhakeme|dosya|hukuku)|cezaevi|hapis(?!hane)|adli para ceza|savcı|iddianame|kovuşturma|(?<!disiplin )soruşturma(?! izni)|tutuk|gözaltı|müdafi|uzlaştırma|hükmün açıklan|(?<!\p{L})(?:hagb|cmk|tck)(?!\p{L})|ceza kanunu/u],
   ['İdare', /idare mahkeme|vergi (?:mahkeme|dava|ceza|ziyaı|usul)|(?<!\p{L})idari (?:dava|işlem|yargı|merci)|danıştay|tam yargı|(?<!\p{L})iyuk(?!\p{L})|disiplin (?:ceza|soruşturma)|devlet memur|(?<!icra )(?<!\p{L})memur(?:un|luk|iyet| disiplin|a |lar)|göreve iade|yürütmenin durdurulması/u],
   ['İcra', /icra (?:mahkeme|hukuk|müdür|daire|takib|takip|memur|emr|dosya|ceza)|haci?z|ödeme emr|iflas|(?<!\p{L})iik(?!\p{L})/u],
-  ['İş', /işçi|işveren|iş mahkeme|iş (?:sözleşme|kanun|akdi)|işe iade|kıdem tazminat|ihbar tazminat|fazla (?:mesai|çalışma)/u],
+  ['İş', /işçi|işveren|iş mahkeme|iş (?:sözleşme|kanun|akdi)|işe iade|işe başlatm|boşta geçen süre|kıdem tazminat|ihbar tazminat|fazla (?:mesai|çalışma)/u],
   ['Hukuk', /(?:asliye|sulh) hukuk|hukuk (?:dava|mahkeme|daire|yargıla|muhakeme)|(?:aile|tüketici|ticaret|kadastro) mahkeme|boşanma|nafaka|velayet|miras|tapu|alacak dava|tazminat dava|menfi tespit|itirazın iptali|(?<!\p{L})(?:kira|kiracı|kiralanan)|haksız fiil|(?<!\p{L})(?:hmk|tbk|tmk)(?!\p{L})/u],
 ];
 /** Metnin kendi sözcüklerinden anlaşılan yargı kolları. */
@@ -24,6 +25,7 @@ export const branchSigns = (text: string): Own[] => {
   return signs.filter(([, sign]) => sign.test(value)).map(([branch]) => branch);
 };
 const civil: Own[] = ['Hukuk', 'İcra', 'İş'];
+const criminalOrPublic = (used: Own[]) => used.includes('Ceza') || used.includes('İdare');
 const kin = (a: Own, b: Own) => a === b || (civil.includes(a) && civil.includes(b));
 
 // Konut ve çatılı işyeri kuralları bu kiralara uygulanmaz.
@@ -48,6 +50,8 @@ const topics: Topic[] = [
   { topic: 'Gereksinim nedeniyle tahliye', branch: 'Hukuk', yes: /(?:ihtiya[cç]|gereksinim)\p{L}*.{0,40}(?:kiracı|kiralanan|tahliye|(?<!\p{L})kira(?!\p{L}))|(?:kiracı|kiralanan|tahliye).{0,40}(?:ihtiya[cç]|gereksinim)/u, not: new RegExp(otherRent.source + '|kredi|lojman', 'u'), articles: ['6098:350', '6098:351'] },
   { topic: 'Tahliye taahhüdü ve iki haklı ihtar', branch: 'Hukuk', yes: /tahliye taahhüd|iki haklı ihtar/u, not: new RegExp(otherRent.source + '|tahliye emr|icra|takip|takib|lojman', 'u'), articles: ['6098:352'] },
   { topic: 'Tahliye emrine itiraz', branch: 'İcra', yes: /tahliye emr|tahliye taahhüd\p{L}*.{0,50}(?:icra|takip|takib)|(?:icra|takip|takib)\p{L}*.{0,50}tahliye taahhüd/u, articles: ['2004:272', '2004:274'] },
+  // İtirazdan sonraki aşama: kiralayan icra mahkemesinden itirazın kaldırılmasını ister.
+  { topic: 'Tahliye emrine itirazdan sonrası', branch: 'İcra', yes: /tahliye emr|tahliye taahhüd\p{L}*.{0,50}(?:icra|takip|takib)|(?:icra|takip|takib)\p{L}*.{0,50}tahliye taahhüd/u, also: /itiraz ed(?:il)?(?:ir|er|ince|ildi|ti)|itiraz(?:ı|ın|ımız|ımın)? üzerine|itiraz(?:dan|ımdan|ımızdan|ın)? (?:sonra|ardından)|sonrası|sonra ne|ne yap|nasıl ilerle/u, articles: ['2004:275'] },
   { topic: 'Haksız fiilde zamanaşımı', branch: 'Hukuk', yes: /haksız fiil\p{L}*.{0,40}zamanaşımı|zamanaşımı.{0,40}haksız fiil/u, not: /trafik|karayol|motorlu araç|idare|iş kazası|deniz|haksız rekabet/u, articles: ['6098:72'] },
   { topic: 'Sebepsiz zenginleşmede zamanaşımı', branch: 'Hukuk', yes: /sebepsiz zenginleşme\p{L}*.{0,40}zamanaşımı|zamanaşımı.{0,40}sebepsiz zenginleşme/u, articles: ['6098:82'] },
   { topic: 'Alacakta genel zamanaşımı', branch: 'Hukuk', yes: /(?:alaca[kğ]|genel|sözleşme)\p{L}*.{0,25}zamanaşımı/u, not: /ücret|kıdem|ihbar|izin|mesai|fazla çalışma|iş (?:sözleşme|akdi|kanun)|işçi|sebepsiz|haksız fiil|vergi|sgk|prim|sosyal güvenlik|amme|kamu alaca|(?<!\p{L})(?:çek|bono|poliçe|ilam|suç|ceza|dava zamanaşımı)|kambiyo|nafaka|sigorta|taşıma|navlun|ayıp|tüketici|idar|rücu|ilaml|kefal|tazminat/u, articles: ['6098:146', '6098:147'] },
@@ -55,7 +59,7 @@ const topics: Topic[] = [
   { topic: 'Kıdem, ihbar ve izin alacağında zamanaşımı', branch: 'İş', yes: /(?:kıdem|ihbar|kötüniyet) tazminat\p{L}*.{0,40}zamanaşımı|yıllık (?:ücretli )?izin\p{L}*.{0,40}zamanaşımı/u, not: official, articles: ['4857:ek-3'] },
   { topic: 'Fazla çalışma', branch: 'İş', yes: /fazla (?:çalışma|mesai)/u, not: official, articles: ['4857:41'] },
   { topic: 'İhbar süresi', branch: 'İş', yes: /ihbar (?:süre|tazminat)|bildirim süre\p{L}*.{0,30}(?:işçi|işveren|iş sözleşme)/u, not: new RegExp(official.source + '|zamanaşımı|belirli süreli|ayıp|muayene|satıcı|satım|tüketici|hasar|sigorta|suç|dava(?:nın|yı) ihbar|(?<!\\p{L})kira', 'u'), articles: ['4857:17'] },
-  { topic: 'İşe iade', branch: 'İş', yes: /işe iade|(?:geçersiz fesih|feshin geçersizliği)/u, not: new RegExp(official.source + '|(?<!\\p{L})kira|ihraç', 'u'), articles: ['4857:18', '4857:20', '4857:21'] },
+  { topic: 'İşe iade', branch: 'İş', yes: /işe iade|işe başlatm|boşta geçen süre|kesinleş\p{L}* .{0,60}başvur\p{L}*.{0,20}işçi|işçi.{0,60}kesinleş\p{L}* .{0,60}başvur|(?:geçersiz fesih|feshin geçersizliği)/u, not: new RegExp(official.source + '|(?<!\\p{L})kira|ihraç', 'u'), articles: ['4857:18', '4857:20', '4857:21'] },
   { topic: 'İşçinin haklı nedenle feshi', branch: 'İş', yes: /işçi(?:nin| tarafından| olarak)?(?!\p{L}).{0,30}haklı (?:neden|sebep|sebeb)\p{L}*.{0,20}fes[ih]/u, not: new RegExp(official.source + '|işverenin .{0,40}haklı|işveren tarafından', 'u'), articles: ['4857:24'] },
   { topic: 'İşverenin haklı nedenle feshi', branch: 'İş', yes: /işveren(?:in| tarafından| olarak)?(?!\p{L}).{0,40}haklı (?:neden|sebep|sebeb)\p{L}*.{0,20}fes[ih]/u, not: new RegExp(official.source + '|işçi(?:nin| tarafından) .{0,40}haklı', 'u'), articles: ['4857:25'] },
   { topic: 'Yıllık izin', branch: 'İş', yes: /yıllık (?:ücretli )?izin/u, not: new RegExp(official.source + '|zamanaşımı', 'u'), articles: ['4857:53'] },
@@ -71,6 +75,28 @@ const topics: Topic[] = [
   { topic: 'Kovuşturmaya yer olmadığı kararına itiraz', branch: 'Ceza', yes: /kovuşturmaya yer olmadığı|takipsizlik/u, not: /icra|işlemden kaldır|hukuk|dava takip|disiplin|idari/u, articles: ['5271:173'] },
   { topic: 'İdari para cezasına itiraz', branch: 'Ceza', yes: /idari para ceza/u, not: /sgk|sosyal güvenlik|5510|prim|kurul|kurum|rekabet|spk|bddk|epdk|rtük|kvkk|(?<!\p{L})imar|gümrük|vergi|ödeme emr|idare mahkeme|danıştay|istinaf|temyiz|sulh ceza.{0,60}karar\p{L}*.{0,30}itiraz/u, articles: ['5326:27'] },
   { topic: 'Sulh ceza hâkimliğinin idari para cezası kararına itiraz', branch: 'Ceza', yes: /sulh ceza.{0,80}karar\p{L}*.{0,30}itiraz/u, also: /idari para ceza/u, articles: ['5326:29'] },
+  { topic: 'Suçta şikâyet süresi', branch: 'Ceza', yes: /şikayet(?:e bağlı suç\p{L}*.{0,30})? süresi/u, also: /suç|hakaret|tehdit|yaralama|(?<!\p{L})tck|savcı|ceza/u, not: /icra|kambiyo|taahhüd|karşılıksız|(?<!\p{L})çek|disiplin|idari/u, articles: ['5237:73'] },
+  { topic: 'Dava zamanaşımı', branch: 'Ceza', yes: /(?<!\p{L})dava zamanaşımı|(?:suç|(?<!\p{L})tck|ceza dava)\p{L}*.{0,30}zamanaşımı/u, not: /haksız fiil|tazminat|ceza zamanaşımı|disiplin|idari|vergi|alaca/u, articles: ['5237:66'] },
+  { topic: 'İptal davası süresi', branch: 'İdare', yes: /iptal davas|(?:idari|idare|vergi|danıştay).{0,60}dava açma süre|dava açma süre.{0,60}(?:idar|vergi|danıştay)|idari işlem\p{L}*.{0,60}(?:iptal|dava)/u, not: /genel kurul|itirazın iptal|tasarruf|marka|patent|tapu|hakem|sözleşme|vasiyet|miras|sendika|kooperatif|dernek|anayasa|evlen|evlilik|şirket|(?<!\p{L})icra|haci?z|tam yargı|ivedi|acele kamulaştır|kamu ihale|özelleştirme/u, articles: ['2577:7', '2577:11'] },
+  { topic: 'İvedi yargılama', branch: 'İdare', yes: /ivedi yargıla|(?:acele kamulaştır|kamu ihale|özelleştirme)\p{L}*.{0,60}(?:dava|iptal|süre)/u, articles: ['2577:20/a'] },
+  { topic: 'Tam yargı davası', branch: 'İdare', yes: /tam yargı/u, not: /istinaf|temyiz/u, articles: ['2577:12', '2577:13'] },
+  { topic: 'İdari işlemde yürütmenin durdurulması', branch: 'İdare', yes: /yürütme\p{L}* durdurul/u, not: /hakem|istinaf|temyiz/u, articles: ['2577:27'] },
+  { topic: 'Boşanma sebepleri', branch: 'Hukuk', yes: /anlaşmalı boşan|çekişmeli boşan|boşanma (?:neden|sebep|sebeb|şart|dava)|evlilik birliğinin/u, not: /zamanaşımı|istinaf|temyiz|karar|yabancı|tazminat|nafaka/u, articles: ['4721:166'] },
+  { topic: 'Boşanmada nafaka', branch: 'Hukuk', yes: /yoksulluk nafaka|nafaka\p{L}*.{0,30}(?:kaldırıl|artırıl|azaltıl)/u, not: /iştirak|yardım nafaka|icra|haci?z|zamanaşımı|istinaf|temyiz/u, articles: ['4721:175', '4721:176'] },
+  { topic: 'Boşanmada tazminat', branch: 'Hukuk', yes: /boşanma\p{L}*.{0,40}tazminat|tazminat.{0,40}boşanma/u, not: /istinaf|temyiz/u, articles: ['4721:174', '4721:178'] },
+  { topic: 'Mirasın reddi', branch: 'Hukuk', yes: /miras\p{L}* red|reddi miras|miras\p{L}*.{0,20}redded/u, not: /istinaf|temyiz/u, articles: ['4721:605', '4721:606', '4721:609'] },
+  { topic: 'Tenkis davasında süre', branch: 'Hukuk', yes: /tenkis/u, not: /istinaf|temyiz|sözleşme|fatura/u, articles: ['4721:571'] },
+  { topic: 'Genel kurul kararının iptali', branch: 'Hukuk', yes: /genel kurul\p{L}*.{0,40}iptal|iptal.{0,40}genel kurul/u, not: /dernek|kooperatif|kat malik|sendika|limited|site|apartman|istinaf|temyiz/u, articles: ['6102:445', '6102:446'] },
+  { topic: 'Çekin ibraz süresi', branch: 'Hukuk', yes: /(?<!\p{L})çek\p{L}{0,4}(?!\p{L}).{0,30}ibraz/u, articles: ['6102:796'] },
+  { topic: 'Çekte zamanaşımı', branch: 'Hukuk', yes: /(?<!\p{L})çek(?:te|in|e|ler\p{L}*)?(?!\p{L}).{0,30}zamanaşımı/u, not: /suç|ceza/u, articles: ['6102:814'] },
+  { topic: 'Bonoda zamanaşımı', branch: 'Hukuk', yes: /(?<!\p{L})bono\p{L}{0,4}(?!\p{L}).{0,30}zamanaşımı/u, articles: ['6102:749', '6102:778'] },
+  { topic: 'Ayıplı mal', branch: 'Hukuk', yes: /ayıplı (?:mal|ürün|eşya|telefon|araç)|tüketici\p{L}*.{0,40}ayıp|ayıp\p{L}*.{0,40}tüketici/u, not: /ticari|tacir|eser sözleşme|hakem heyeti/u, articles: ['6502:11', '6502:12'] },
+  { topic: 'Mesafeli sözleşmede cayma', branch: 'Hukuk', yes: /mesafeli (?:satış|sözleşme)|internetten.{0,40}cayma|cayma hakkı.{0,40}internet/u, articles: ['6502:48'] },
+  { topic: 'Tüketici hakem heyeti', branch: 'Hukuk', yes: /hakem heyeti/u, not: /spor|futbol|sigorta|istinaf|temyiz/u, articles: ['6502:68', '6502:70'] },
+  { topic: 'Kira uyuşmazlığında arabuluculuk', branch: 'Hukuk', yes: /arabulu/u, also: /(?<!\p{L})kira|ortaklığın giderilmesi|kat mülkiyet|komşu/u, articles: ['6325:18/b', '6325:18/a'] },
+  { topic: 'İş uyuşmazlığında arabuluculuk', branch: 'İş', yes: /arabulu/u, also: /işçi|işveren|işe iade|iş mahkeme|kıdem|ihbar|fazla (?:mesai|çalışma)/u, articles: ['7036:3'] },
+  { topic: 'Ticari davada arabuluculuk', branch: 'Hukuk', yes: /arabulu/u, also: /ticari|tacir|ticaret/u, articles: ['6102:5/a', '6325:18/a'] },
+  { topic: 'Tüketici uyuşmazlığında arabuluculuk', branch: 'Hukuk', yes: /arabulu/u, also: /tüketici/u, articles: ['6502:73/a'] },
 ];
 
 const orderArticles: Record<string, string[]> = {
@@ -101,6 +127,13 @@ export const topicList = [
   { topic: 'İcra mahkemesi kararında istinaf ve temyiz', articles: ['2004:363', '2004:364'] },
   { topic: 'Ceza davasında istinaf süresi', articles: ['5271:273'] },
   { topic: 'Ceza davasında temyiz süresi', articles: ['5271:291'] },
+  { topic: 'Hükmün açıklanmasının geri bırakılması', articles: ['5271:231', '5271:geçici-6', '5271:272', '5271:286'] },
+  { topic: 'Sulh ceza hâkimliği kararına itiraz', articles: ['5271:268'] },
+  { topic: 'İcra mahkemesinin hapis kararına itiraz', articles: ['2004:353'] },
+  { topic: 'Hakem kararının iptali', articles: ['6100:439'] },
+  { topic: 'Yargılamanın yenilenmesi', articles: ['6100:375', '6100:377', '5271:311', '2577:53'] },
+  { topic: 'İdari davada istinaf ve temyiz süresi', articles: ['2577:45', '2577:46'] },
+  { topic: 'İdari davada savunma süresi', articles: ['2577:16'] },
 ];
 
 /** Sorunun, yoksa belge başlığının, o da yoksa üyenin seçiminin gösterdiği yargı kolları. */
@@ -110,19 +143,46 @@ function usedBranches(question: string, doc: string, selected: Branch): { own: O
   return { own, used: own.length || selected === 'Otomatik' ? own : [selected] };
 }
 const appeal = /(?:istinaf|temyiz)\p{L}*/u;
+const remedy = /istinaf|temyiz|itiraz|kanun yol|başvur|merci|nereye/u;
+/**
+ * Genel istinaf ve temyiz süresinin uygulanmadığı kararlar. null: konu bunlardan biri değil.
+ * Boş liste: konu bunlardan biri, ancak metni sistemde yok; yanıtta bu açıkça yazılır.
+ */
+function specialArticles(value: string, used: Own[]): string[] | null {
+  if (/hükmün açıklan|(?<!\p{L})hagb(?!\p{L})/u.test(value))
+    return ['5271:231', '5271:geçici-6', ...(remedy.test(value) ? ['5271:272', ...(/süre|kaç gün|kaç hafta|ne zaman/u.test(value) ? ['5271:273'] : []), '5271:286'] : [])];
+  if (/karar(?:ın)? düzelt(?:me|il)/u.test(value)) return [];
+  if (/yargılamanın (?:iade|yenilen)/u.test(value)) {
+    const own = [...(used.includes('Ceza') ? ['5271:311', '5271:318'] : []), ...(used.includes('İdare') ? ['2577:53'] : []), ...(used.some((item) => civil.includes(item)) ? ['6100:375', '6100:377'] : [])];
+    return own.length ? own : ['6100:375', '6100:377', '5271:311', '2577:53'];
+  }
+  if (!remedy.test(value) && !/iptal/u.test(value)) return null;
+  if (/hakem heyeti/u.test(value)) return /spor|futbol|sigorta/u.test(value) ? [] : appeal.test(value) ? ['6502:70'] : null;
+  // Milletlerarası, spor ve sigorta tahkimi kendi kanunlarına bağlıdır.
+  if (/(?<!\p{L})(?:hakem|tahkim)/u.test(value)) return /milletlerarası|4686|spor|futbol|sigorta/u.test(value) ? [] : ['6100:439'];
+  if (/idari para ceza/u.test(value)) {
+    if (!appeal.test(value)) return null;
+    return /sgk|sosyal güvenlik|5510|kurul|kurum|rekabet|spk|bddk|epdk|rtük|kvkk|(?<!\p{L})imar|gümrük|vergi|idare mahkeme|danıştay/u.test(value) ? [] : ['5326:28', '5326:29'];
+  }
+  if (/icra ceza/u.test(value)) return ['2004:353'];
+  if (/sulh ceza/u.test(value)) return ['5271:268'];
+  return null;
+}
+/** Sorulan kanun yolunun metni sistemde yok. */
+export const lawGap = (question: string) => specialArticles(flat(question), branchSigns(question))?.length === 0;
 /** Kanun yolu ve cevap süresi yargı koluna göre değişir; kol belli değilse iki kolun maddesi birlikte verilir. */
 function courtArticles(value: string, used: Own[]): string[] {
   const second = /istinaf/u.test(value);
   const third = /temyiz/u.test(value);
   const pick = (a: string, b: string) => [...(second ? [a] : []), ...(third ? [b] : [])];
-  const special = /hakem|tahkim|hükmün açıklan|hagb|sulh ceza|icra ceza|idari para ceza|yargılamanın (?:iade|yenilen)|karar düzeltme/u.test(value);
+  const special = specialArticles(value, used);
+  if (special) return special;
   if (appeal.test(value)) {
-    if (special) return [];
     if (/(?:istinaf|temyiz)\p{L}* (?:dilekçesine |başvurusuna |istemine )?cevap/u.test(value)) return second && !third && used.length > 0 && !used.includes('Ceza') && !used.includes('İdare') ? ['6100:347'] : [];
+    if (used.includes('İdare')) return /ivedi/u.test(value) ? ['2577:20/a'] : pick('2577:45', '2577:46');
     const timed = /süre|kaç gün|kaç hafta|ne zaman|son gün|gün içinde|hafta içinde/u.test(value);
     const crime = used.includes('Ceza');
     if (!timed && !crime) return [];
-    if (used.includes('İdare')) return [];
     const execution = /icra (?:mahkeme|hukuk)/u.test(value) || (used.length === 1 && used[0] === 'İcra' && !/icra|haci?z|ödeme emr|iflas/u.test(value));
     const law = [
       ...(crime ? pick('5271:273', '5271:291') : []),
@@ -132,7 +192,8 @@ function courtArticles(value: string, used: Own[]): string[] {
   }
   const answer = /cevap dilekçesi\p{L}*.{0,40}(?:süre|kaç gün|kaç hafta|ne zaman)|(?:süre|kaç gün)\p{L}*.{0,40}cevap dilekçesi|dava\p{L}*.{0,40}cevap (?:verme )?süre|basit yargılama.{0,60}cevap|cevap.{0,40}basit yargılama|yazılı yargılama.{0,60}cevap|^cevap (?:verme )?süresi/u;
   if (!answer.test(value) || /cevaba cevap|ikinci cevap|ihtarname|bilgi edinme|savcı/u.test(value)) return [];
-  if (used.includes('İdare') || used.includes('Ceza') || /icra (?:mahkeme|hukuk)/u.test(value) || (used.length === 1 && used[0] === 'İcra')) return [];
+  if (used.includes('İdare')) return ['2577:16'];
+  if (used.includes('Ceza') || /icra (?:mahkeme|hukuk)/u.test(value) || (used.length === 1 && used[0] === 'İcra')) return [];
   if (/yazılı yargılama/u.test(value)) return ['6100:127'];
   // HMK m. 316: sulh hukuk, nafaka, velayet ve hizmet ilişkisi davaları basit yargılamadır.
   if (/basit yargılama|sulh hukuk|nafaka|velayet|vesayet|(?<!\p{L})kira/u.test(value) || used.includes('İş')) return ['6100:317'];
@@ -174,6 +235,31 @@ export function topicArticles(question: string, doc = '', selected: Branch = 'Ot
   return [...new Set(found)];
 }
 
+export type Mediation = { law: string; cite: string; note: string; except: string };
+const mediations: [law: string, cite: string, yes: RegExp, not: RegExp, rule: string, except: string][] = [
+  ['7036:3', 'İş Mahkemeleri Kanunu m. 3', /işçi|işveren|işe iade|kıdem|ihbar tazminat|fazla (?:mesai|çalışma)/u, official, 'İşçi ve işveren alacağı, tazminatı ve işe iade davalarında', 'İş kazası veya meslek hastalığından doğan maddi ve manevi tazminat davaları bunun dışındadır.'],
+  ['6325:18/b', 'HUAK m. 18/B', /(?<!\p{L})kira(?!z)|kiralanan|ortaklığın giderilmesi|kat mülkiyet|komşu(?:luk)? hakk/u, /ilamsız|(?:icra|haciz) (?:takip|takib|yol)|tahliye emr/u, 'Kira ilişkisinden, ortaklığın giderilmesinden, kat mülkiyetinden ve komşu hakkından doğan davalarda', 'Kiralananın İİK’ya göre ilamsız icra yoluyla tahliyesi bunun dışındadır.'],
+  ['6502:73/a', 'TKHK m. 73/A', /tüketici|ayıplı (?:mal|ürün|hizmet)/u, /(?!)/u, 'Tüketici mahkemesinde görülen davalarda', 'Tüketici hakem heyetinin görevindeki uyuşmazlıklar, heyet kararına itiraz, TKHK m. 73/6 ve m. 74 davaları ile taşınmazın aynından doğan uyuşmazlıklar bunun dışındadır.'],
+  ['6102:5/a', 'TTK m. 5/A', /ticari (?:dava|alaca|satış|satım|iş)|tacir|ticaret mahkeme/u, /genel kurul|iflas/u, 'Konusu bir miktar para olan ticari alacak, tazminat, itirazın iptali, menfi tespit ve istirdat davalarında', 'Konusu para olmayan ticari davalar bunun dışındadır.'],
+];
+/** Dava şartı arabuluculuk. Kapsam ve istisnalar lib/mevzuat/data içindeki madde metinlerinden alınmıştır. */
+export function mediation(question: string, doc = ''): Mediation[] {
+  const value = flat(question + '\n' + doc.slice(0, 3000));
+  if (!/dava|dilekçe|arabulu|işe iade|alaca[kğ]|tazminat|ilk adım|ne yap|nereye|tahliye|kira tespit/u.test(value)) return [];
+  if (appeal.test(value) || /cevap dilekçe|itiraz|zamanaşımı/u.test(flat(question)) || criminalOrPublic(branchSigns(question)) || orders(question, doc).length) return [];
+  if (/iş kazası|meslek hastalığı/u.test(value))
+    return /arabulu|dava/u.test(value) ? [{ law: '7036:3', cite: 'İş Mahkemeleri Kanunu m. 3', except: '', note: 'İş kazası veya meslek hastalığından doğan maddi ve manevi tazminat davalarında arabuluculuk dava şartı değildir (İş Mahkemeleri Kanunu m. 3/3).' }] : [];
+  return mediations.filter(([, , yes, not]) => yes.test(value) && !not.test(value)).slice(0, 1).map(([law, cite, , , rule, except]) => ({
+    law, cite, except,
+    note: rule + ' dava açılmadan önce arabulucuya başvurmak dava şartıdır (' + cite + '). ' + except + ' Dava açma adımlarını anlatıyorsan bunu ilk adım olarak ve istisnasıyla yaz.',
+  }));
+}
+
+/** Sorudaki konuların adları; karar aramada arama terimi olur. Yalnız sabit adlar döner, soru metni dönmez. */
+export const topicNames = (question: string) => {
+  const value = flat(question);
+  return topics.filter(({ yes, not, also }) => yes.test(value) && !not?.test(value) && (!also || also.test(value))).map(({ topic }) => topic);
+};
 export const orderCheck = 'Takip türünü ödeme emrinden kontrol edin.';
 /** Modele giden usul notları: takip türü veya yargı kolu belli değilse iki yol ayrı ayrı yazılır. */
 export function procedureNotes(question: string, doc = '', selected: Branch = 'Otomatik'): string[] {
@@ -183,8 +269,11 @@ export function procedureNotes(question: string, doc = '', selected: Branch = 'O
   if (kinds.length > 1 || kinds[0] === openOrder)
     notes.push('Ödeme emrinin takip türü belli değil. İki süreyi de yaz: ilamsız takipte 7 gün ve icra dairesi (İİK m. 62), kambiyo takibinde 5 gün ve icra mahkemesi (İİK m. 168). Yanıtta aynen şu cümle bulunsun: ' + orderCheck);
   if (!used.length && appeal.test(flat(question)) && courtArticles(flat(question), used).length)
-    notes.push('Yargı kolu belli değil. Hukuk ve ceza davası için süreyi ayrı ayrı yaz; idari davada başka kanun uygulandığını belirt.');
-  if (used.includes('İdare')) notes.push('İdari yargıda HMK ve CMK sürelerini uygulama. İYUK metni sistemde yoktur; süre yazarsan “(teyit edilmeli)” ekle.');
+    notes.push('Yargı kolu belli değil. Hukuk ve ceza davası için süreyi ayrı ayrı yaz; idari davada istinaf ve temyiz süresinin otuz gün olduğunu (İYUK m. 45 ve 46) belirt.');
+  if (used.includes('İdare')) notes.push('İdari yargıda HMK ve CMK sürelerini uygulama; İYUK’u esas al.');
+  if (/karar(?:ın)? düzelt(?:me|il)/u.test(flat(question))) notes.push('Karar düzeltme: İYUK m. 54 yürürlükten kaldırılmıştır; HMK’da bu adla bir kanun yolu yoktur. Başka dayanak yazma.');
+  if (lawGap(question)) notes.push('Sorulan kanun yolunun madde metni sistemde yok. Yanıtta aynen şu cümle bulunsun: ' + noLaw);
+  notes.push(...mediation(question, doc).map(({ note }) => note));
   if (selected !== 'Otomatik') notes.push('Üyenin seçtiği yargı kolu: ' + selected + '.' + (own.length && !own.some((item) => kin(item, selected)) ? ' Soru ' + own[0] + ' yargısına ilişkin görünüyor; sorunun usulünü esas al.' : ''));
   return notes;
 }
@@ -203,6 +292,7 @@ export function withProcedure(answer: string, question: string, doc: string, sel
     const next = text.search(/(?<=\S)\s*\n\n###\s/u);
     text = next > 0 ? text.slice(0, next).trimEnd() + '\n\n' + orderCheck + text.slice(next) : text.trimEnd() + '\n\n' + orderCheck;
   }
+  if (lawGap(question) && !text.includes(noLaw)) text = text.trimEnd() + '\n\n' + noLaw;
   const conflict = branchConflict(question, doc, selected);
   return conflict ? conflict + '\n\n' + text : text;
 }

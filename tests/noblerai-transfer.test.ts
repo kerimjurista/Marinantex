@@ -69,8 +69,8 @@ it('lists dates and rulings without repeating sentences', () => {
   expect(rulings(answer).map((r) => r.label)).toEqual(['Yargıtay 3. Hukuk Dairesi · 2031/123 E.']);
 });
 it('shows the full unverified label only in the basis list', () => {
-  const inline = renderAnswer('Bu hak TMK m. 166 kapsamındadır.');
+  const inline = renderAnswer('Bu hak KVKK m. 5 kapsamındadır.');
   expect(inline).not.toContain('>⚠ Doğrulanmadı');
   expect(inline).toContain('>⚠</a>');
-  expect(renderAnswer('- TMK m. 166', true)).toContain('>⚠ Doğrulanmadı — resmî kaynaktan teyit edin</a>');
+  expect(renderAnswer('- KVKK m. 5', true)).toContain('>⚠ Doğrulanmadı — resmî kaynaktan teyit edin</a>');
 });

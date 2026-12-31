@@ -1,6 +1,9 @@
 import { useReturnFocus } from '@/components/ui/workspace-dialog';
 import { useEffect, useRef, useState } from 'react';
 
+export const backupChoice =
+  'Google hizmetleri yanıt vermezse yalnızca son anonim metin sorumu Cloudflare’deki ücretsiz yedek modele gönder. Belge ve sohbet geçmişi gönderilmez.';
+
 export function Permission({
   visitor,
   onAccept,
@@ -35,7 +38,7 @@ export function Permission({
       <h2 id="permission-title">Noblerai’ye hoş geldiniz</h2>
       <p>Yalnızca anonim içerik paylaşın. Ad, T.C. kimlik numarası, dosya numarası, adres veya büro sırrı girmeyin.</p>
       <p>
-        Sorunuz, sohbet bağlamı ve seçtiğiniz belge metni dış yapay zekâ hizmetinde işlenir. <strong>İçerik incelenebilir ve model geliştirmek için saklanabilir.</strong>
+        Sorunuz, sohbet bağlamı ve seçtiğiniz belge metni Google’ın yapay zekâ hizmetinde (Gemini, yanıt vermezse Gemma) işlenir. <strong>İçerik incelenebilir ve model geliştirmek için saklanabilir.</strong>
       </p>
       <p>
         {visitor
@@ -53,8 +56,7 @@ export function Permission({
           checked={allow}
           onChange={(e) => setAllow(e.target.checked)}
         />
-        Ana hizmet yanıt vermezse yalnızca son anonim metin sorumu ücretsiz yedek modele gönder. Belge ve
-        geçmiş paylaşılmaz.
+        {backupChoice}
       </label>
       {error && <p role="alert">{error}</p>}
       <footer>
