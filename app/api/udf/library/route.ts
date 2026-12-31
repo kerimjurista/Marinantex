@@ -4,7 +4,7 @@ import { MAX_DRAFT_BYTES, databaseFailure, readJsonBody, udfError, udfJson, udfS
 
 export const dynamic = 'force-dynamic';
 
-const MAX_ITEMS = 200;
+const MAX_ITEMS = 500;
 const uuid = z.string().uuid();
 const kindSchema = z.enum(['paragraph', 'template']);
 const itemSchema = z.object({
@@ -52,7 +52,7 @@ export async function PUT(request: Request) {
   const parsed = itemSchema.safeParse(body);
   if (!parsed.success) return udfError('Geçersiz kayıt.', 400);
   const { id, kind, name, content, savedAt } = parsed.data;
-  const { count, error: countError } = await db.from('udf_library').select('id', { count: 'exact', head: true }).eq('owner', owner).eq('bureau', bureau).eq('kind', kind);
+  const { count, error: countError } = await db.from('udf_library').select('id', { count: 'exact', head: true }).eq('owner', owner).eq('bureau', bureau);
   if (countError) return databaseFailure(countError, 'Kayıt yapılamadı.');
   if ((count ?? 0) >= MAX_ITEMS) return udfError(`Hesapta en çok ${MAX_ITEMS} kayıt durur. Kullanmadıklarınızı silip çöp kutusunu boşaltın.`, 409, 'FULL');
   // Aynı kayıt ikinci kez gelirse olduğu gibi kalır; başkasının kaydının üstüne yazılamaz.

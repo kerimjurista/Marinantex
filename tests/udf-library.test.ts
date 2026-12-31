@@ -94,7 +94,9 @@ describe('/api/udf/library', () => {
     const { chain } = table({ count: 3 });
     expect((await PUT(put({ ...item(1), kind: 'paragraph', owner: 'başkası' }))).status).toBe(200);
     expect(chain.upsert).toHaveBeenCalledWith(expect.objectContaining({ owner: 'ben', bureau: 'büro', kind: 'paragraph' }), { onConflict: 'id', ignoreDuplicates: true });
-    table({ count: 200 });
+    table({ count: 499 });
+    expect((await PUT(put({ ...item(1), kind: "paragraph" }))).status).toBe(200);
+    table({ count: 500 });
     expect((await PUT(put({ ...item(1), kind: 'paragraph' }))).status).toBe(409);
     expect((await PUT(put({ ...item(1), kind: 'başka' }))).status).toBe(400);
     table({ error: { code: 'PGRST205' } });

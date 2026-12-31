@@ -183,7 +183,9 @@ describe('POST /api/dashboard/cases/documents', () => {
     const usage=(file_size:number,uploaded_by:string,office:string)=>({file_size,uploaded_by,metadata:{office}});
     expect(quotaMessage([usage(MAX_USER,'actor','office')],'actor','office')).toBeNull();
     expect(quotaMessage([usage(MAX_USER+1,'actor','office')],'actor','office')).toContain('Kişisel');
-    expect(quotaMessage([usage(MAX_OFFICE+1,'other','office')],'actor','office')).toContain('Büronun');
+    expect(MAX_OFFICE).toBe(1000*1024*1024);
+    expect(quotaMessage([usage(MAX_OFFICE,'other','office')],'actor','office',true)).toBeNull();
+    expect(quotaMessage([usage(MAX_OFFICE+1,'other','office')],'actor','office',true)).toContain('Büronun');
     expect(quotaMessage([usage(MAX_BUCKET,'other','another'),{file_size:1,uploaded_by:'actor',metadata:{pending:true}}],'actor','office')).toBeTruthy();
   });
   it.each([
