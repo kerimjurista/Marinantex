@@ -81,7 +81,10 @@ export function BotCheck({
             if (alive) onToken('');
           },
           'error-callback': fail,
-          'timeout-callback': fail,
+          // Kutu bir süre işaretlenmezse Cloudflare onu kendisi yeniler; bu bir yükleme hatası değildir.
+          'timeout-callback': () => {
+            if (alive) onToken('');
+          },
         });
         remove = () => api.remove(id);
       })
