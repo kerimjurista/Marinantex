@@ -7,7 +7,7 @@ import {ConfirmDialog} from '@/components/ui/confirm-dialog';
 import {threadTitle} from '@/lib/hukuk-ai/guard';
 import {LawSource} from './law-panel';
 import {historyLabels} from '@/lib/hukuk-ai/local-tools';
-import {sanitizeCitations} from '@/lib/hukuk-ai/guard';
+import {freeAnswer,guidanceOnly,sanitizeCitations} from '@/lib/hukuk-ai/guard';
 import {exportText} from '@/lib/hukuk-ai/export';
 import {ReadAnswer} from './local-tools';
 import { takeDocument, type DocumentTransfer } from '@/lib/udf/document-transfer';
@@ -369,7 +369,7 @@ export function Workspace({
   const exhausted = quota.startsWith('0 /');
   const source = file ? file.origin : origins[docId];
   // Yalnız madde metnini soran soru hak kullanmaz; hak bittiğinde de gönderilebilir.
-  const lawOnly = (text: string) => !file && !docId && onlyArticles(sanitize(text)).length > 0;
+  const lawOnly = (text: string) => !file && !docId && (onlyArticles(sanitize(text)).length > 0 || freeAnswer(sanitize(text), mode) !== null);
   const freeDraft = lawOnly(draft);
   const unavailable=exhausted || (!!visitor && (quota==='—'||quotaError));
 
@@ -1260,7 +1260,7 @@ export function Workspace({
                   </div>
                   {t.answer && <><RealValues.Provider value={revealed.has(t.id) ? vault : null}><AnswerCard text={t.answer} /></RealValues.Provider>
                     <TagNote text={t.answer} vault={vault} shown={revealed.has(t.id)} />
-                    {t.state!=='pending'&&needsCases(t)&&<a className="underline" href={caseSearchUrl(t.question,t.answer)}>Kaynak / İçtihat Arama →</a>}
+                    {t.state!=='pending'&&needsCases(t)&&<a className={guidanceOnly(t.answer)?'hai-cases':'underline'} href={caseSearchUrl(t.question,t.answer)}>Kaynak / İçtihat Arama →</a>}
                   </>}
                   {t.state==='failed' && <div role="status" className="hai-failed">
                     <p>Yanıt alınamadı. Sorunuz korunuyor; düzenleyebilir veya tekrar deneyebilirsiniz.</p>
@@ -1275,7 +1275,7 @@ export function Workspace({
                   )}
                   {t.state !== 'pending' && (
                     <div className="hai-tools">
-                      {t.answer && (
+                      {t.answer && !guidanceOnly(t.answer) && (
                         <Icon name="Yanıtı kopyala" run={() => copy(revealed.has(t.id) ? restoreText(t.answer, vault) : t.answer)}>
                           <Copy />
                         </Icon>
@@ -1283,7 +1283,7 @@ export function Workspace({
                       {(!isPlain(t.question) || sourceOf(t)) && <Icon disabled={locked} name={t.state==='failed'?'Tekrar dene':'Yeniden oluştur'} run={() => send(t.question, t.mode, true, sourceOf(t))}>
                         <RotateCcw />
                       </Icon>}
-                      {t.answer && <RealValues.Provider value={revealed.has(t.id) ? vault : null}><ReadAnswer answer={t.answer}/></RealValues.Provider>}
+                      {t.answer && !guidanceOnly(t.answer) && <RealValues.Provider value={revealed.has(t.id) ? vault : null}><ReadAnswer answer={t.answer}/></RealValues.Provider>}
                       {t.answer && restoreReport(t.answer, vault).restorable && (
                         <button
                           type="button"
@@ -1297,17 +1297,17 @@ export function Workspace({
                           Gerçek bilgileri yerleştir
                         </button>
                       )}
-                      {t.answer && (
+                      {t.answer && !guidanceOnly(t.answer) && (
                         <>
                           <button type="button" disabled={!!drafts.busy} onClick={() => withChoice([t], (real) => void drafts.edit(t, origins[t.id], real === null ? undefined : { vault, real }))}>UDF Editörü’nde düzenle ↗</button>
                           <button type="button" disabled={!!drafts.busy} onClick={() => withChoice([t], (real) => drafts.save(t, origins[t.id], real === null ? undefined : { vault, real }))}>Dosyaya kaydet</button>
                         </>
                       )}
-                      {canExplain(t) && (!visitor || t.seal) && (
+                      {canExplain(t) && !guidanceOnly(t.answer) && (!visitor || t.seal) && (
                         <button type="button" disabled={locked || unavailable || joined} onClick={() => void send(plainQuestion, modes[0], true, t)}>{plainLabel}</button>
                       )}
                       <MoreActions plain={!t.answer}>
-                        {t.answer && <button type="button" disabled={!!drafts.busy} onClick={() => withChoice([t], (real) => void drafts.petition(t, origins[t.id], real === null ? undefined : { vault, real }))}>Dilekçe olarak hazırla ↗</button>}
+                        {t.answer && !guidanceOnly(t.answer) && <button type="button" disabled={!!drafts.busy} onClick={() => withChoice([t], (real) => void drafts.petition(t, origins[t.id], real === null ? undefined : { vault, real }))}>Dilekçe olarak hazırla ↗</button>}
                         {t.answer && /\d+\s*(gün|ay|hafta)|süre/i.test(t.answer) && <a target="_blank" rel="noopener noreferrer" href={calculatorUrl(deadlineHint([deadlineFacts(t.question), facts[t.id]], todayKey()))}>Görev ve takvim tarihi seç ↗</a>}
                         {!visitor && t.state === 'done' && (
                           <>

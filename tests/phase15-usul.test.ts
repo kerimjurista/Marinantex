@@ -35,9 +35,9 @@ describe('zorunlu testler', () => {
       expect(law.join()).not.toMatch(/168|169|170/);
     }
   });
-  it('beraat temyizi → CMK 291, HMK yok; idare istinafı → madde yok', async () => {
+  it('beraat temyizi → CMK 291, HMK yok; idare istinafı → İYUK 45, HMK ve CMK yok', async () => {
     expect(await sent('Beraat kararının temyiz süresi')).toEqual(['CMK m. 291']);
-    expect(await sent('İdare mahkemesi kararına istinaf süresi')).toEqual([]);
+    expect(await sent('İdare mahkemesi kararına istinaf süresi')).toEqual(['İYUK m. 45']);
   });
   it('kambiyo belgesinden itiraz dilekçesi: merci icra mahkemesi, süre 5 gün', () => {
     const good = groundPetition('**ANKARA İCRA MAHKEMESİNE**\n\n**KONU:** İtiraz', 'objection', form10);
@@ -83,19 +83,19 @@ describe('M0b yargı kolu', () => {
     ['Sanık kararı ne kadar sürede temyiz edebilir, süre nedir?', ['5271:291']],
     ['Ağır ceza mahkemesi kararına istinaf süresi', ['5271:273']],
     ['Asliye ceza mahkemesi kararının istinaf ve temyiz süresi', ['5271:273', '5271:291']],
-    ['Vergi mahkemesi kararına istinaf süresi', []],
-    ['Danıştay temyiz süresi', []],
+    ['Vergi mahkemesi kararına istinaf süresi', ['2577:45']],
+    ['Danıştay temyiz süresi', ['2577:46']],
     ['İcra mahkemesi kararına istinaf süresi', ['2004:363']],
     ['Asliye hukuk mahkemesi kararına istinaf süresi', ['6100:345']],
     ['Boşanma kararının temyiz süresi', ['6100:361']],
     ['Cezai şart davasında asliye hukuk istinaf süresi', ['6100:345']],
     ['İstinaf süresi kaç gün?', ['6100:345', '5271:273']],
-    ['İdari para cezası kararına istinaf süresi', []],
-    ['HAGB kararına istinaf süresi', []],
+    ['İdari para cezası kararına istinaf süresi', ['5326:28', '5326:29']],
+    ['HAGB kararına istinaf süresi', ['5271:231', '5271:geçici-6', '5271:272', '5271:273', '5271:286']],
   ])('%s', (question, expected) => expect(has(question)).toEqual(expected));
   it('soru kolu yazmıyorsa belge başlığı esas alınır', () => {
     expect(has('İstinaf süresi kaç gün?', 'T.C. ANKARA 3. ASLİYE CEZA MAHKEMESİ GEREKÇELİ KARAR Sanık beraat etti.')).toEqual(['5271:273']);
-    expect(has('İstinaf süresi kaç gün?', 'T.C. ANKARA 3. İDARE MAHKEMESİ KARAR')).toEqual([]);
+    expect(has('İstinaf süresi kaç gün?', 'T.C. ANKARA 3. İDARE MAHKEMESİ KARAR')).toEqual(['2577:45']);
     expect(has('İstinaf süresi kaç gün?', 'T.C. ANKARA 3. İCRA HUKUK MAHKEMESİ KARAR')).not.toContain('5271:273');
   });
 });
@@ -151,7 +151,7 @@ describe('M0c 28 konu: benzer ama başka usul', () => {
     ['İşverenin işçiyi haklı nedenle feshi', ['4857:25']],
     ['İşçinin işverene karşı haklı nedenle feshi', ['4857:24']],
     ['Yazılı yargılamada cevap süresi', ['6100:127']],
-    ['İdare mahkemesinde cevap dilekçesi süresi', []],
+    ['İdare mahkemesinde cevap dilekçesi süresi', ['2577:16']],
     ['İhtiyati tedbire itiraz süresi', ['6100:394']],
     ['İstinaf dilekçesine cevap süresi hukuk davasında', ['6100:347']],
     ['İcra mahkemesi kararının temyiz süresi', ['2004:364']],
@@ -169,9 +169,9 @@ describe('M2 seçim', () => {
     expect(has('İstinaf süresi kaç gün?', '', 'Hukuk')).toEqual(['6100:345']);
     expect(has('İstinaf süresi kaç gün?', '', 'İş')).toEqual(['6100:345']);
     expect(has('İstinaf süresi kaç gün?', '', 'İcra')).toEqual(['2004:363']);
-    expect(has('İstinaf süresi kaç gün?', '', 'İdare')).toEqual([]);
+    expect(has('İstinaf süresi kaç gün?', '', 'İdare')).toEqual(['2577:45']);
     expect(has('Cevap dilekçesi süresi', '', 'İş')).toEqual(['6100:317']);
-    expect(has('Cevap dilekçesi süresi', '', 'İdare')).toEqual([]);
+    expect(has('Cevap dilekçesi süresi', '', 'İdare')).toEqual(['2577:16']);
     expect(has('Alacakta zamanaşımı', '', 'İdare')).toEqual([]);
   });
   it('çelişkide soru esas alınır ve belirtilir', () => {

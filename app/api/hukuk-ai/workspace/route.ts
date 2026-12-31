@@ -2,11 +2,11 @@ import { reserveAssistant } from '@/lib/dashboard/document-storage';
 import { maxPdf, reference, saveText, readText, writePdf, readPdf, removeAttachment } from '@/lib/hukuk-ai/documents.server';
 import { PART_BYTES } from '@/lib/dashboard/document-parts';
 import {appealDeadline} from '@/lib/hukuk-ai/laws';
-import {articleAnswer,articleResponse,backupPrompt,lawContext} from '@/lib/mevzuat/articles.server';
+import {articleAnswer,articleResponse,backupPrompt,lawContext,settleNotes} from '@/lib/mevzuat/articles.server';
 import {branches,procedureNotes} from '@/lib/mevzuat/topics';
 import {finishAnswer} from '@/lib/hukuk-ai/finish';
 import {plainQuestion} from '@/lib/hukuk-ai/plain';
-import {injection,refusal,localAnswer,threadTitle} from '@/lib/hukuk-ai/guard';
+import {freeAnswer,injection,refusal,localAnswer,threadTitle} from '@/lib/hukuk-ai/guard';
 import { admitsQuestion } from '@/lib/hukuk-ai/rate.server';
 
 import { personalAccess } from '@/lib/hukuk-ai/personal-access.server';
@@ -26,6 +26,7 @@ import {
   context,
   plainContext,
   modes,
+  type Source,
   sanitize,
   blocked,
   sensitive,
@@ -101,6 +102,8 @@ function json(value: unknown, status = 200) {
 function fail(error: string, status = 400) {
   return json({ error }, status);
 }
+/** Yapay zekâsız yönlendirme, madde yanıtıyla aynı yoldan ve soru hakkı kullanmadan kaydedilir. */
+const guided = (answer: string | null) => (answer ? { answer, sources: [] as Source[] } : null);
 const databaseError = 'Sohbet verilerine erişilemedi. Lütfen tekrar deneyin.';
 const day = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Istanbul' });
 /** Madde metni paneli. Oturum denetimi middleware'dedir; dönen bilgi herkese açık kanun metnidir. */
@@ -378,7 +381,7 @@ export async function POST(req: Request) {
     const gate=await meter(db,req,owner);
     if(gate==='rate')return fail('Dakikalık veya günlük güvenlik sınırına ulaştınız. Daha sonra tekrar deneyin.',429);
     // Yalnız madde metnini soran soru yapay zekâya gitmez ve günlük haktan düşmez; istek sınırları yukarıda aynen uygulanır.
-    const article = doc || explain ? null : await articleAnswer(question);
+    const article = doc || explain ? null : await articleAnswer(question) ?? guided(freeAnswer(question, body.mode));
     if (article) {
       const threads = () => db.from(personal ? 'hai_personal_threads' : 'hai_threads');
       if (body.thread) await threads().update({ updated_at: new Date().toISOString() }).match({ ...scope, id: thread }).throwOnError();
@@ -433,13 +436,6 @@ export async function POST(req: Request) {
         const updates: Health[] = [];
         try {
           const deadline=!doc && !explain && body.mode!==modes[3] && appealDeadline(question,history.data?.find(t=>t.state==='done'));
-          const found = explain ? { law: [], sources: [] } : await lawContext(deadline ? 'Kabahatler Kanunu m. 27' : question, doc, body.branch);
-          const task = explain ? 'plain' : writingTask(question, body.mode, !!doc);
-          const identity = deadline || (!doc && !explain && body.mode === modes[0] ? (localAnswer(question) || introduction(question)) : null);
-          const sources = found.sources.length ? found.sources :
-            !identity && !explain && ['İçtihat araştır', 'Mevzuat incele', 'Hukuki soru sor'].includes(body.mode) && !doc
-              ? await lookup(question, signal)
-              : [];
           const prior = [...(history.data ?? [])]
             .reverse()
             .filter((t) => !sensitive(t.question) && !injection(t.question+'\n'+t.answer))
@@ -451,7 +447,13 @@ export async function POST(req: Request) {
                 .filter((line: string) => !sensitive(line))
                 .join('\n'),
             }));
-
+          const found = explain ? { law: [], sources: [] } : await lawContext(deadline ? 'Kabahatler Kanunu m. 27' : question, doc, body.branch, deadline ? [] : prior.filter((t) => t.state === 'done'));
+          const task = explain ? 'plain' : writingTask(question, body.mode, !!doc);
+          const identity = deadline || (!doc && !explain && body.mode === modes[0] ? (localAnswer(question) || introduction(question)) : null);
+          const sources = found.sources.length ? found.sources :
+            !identity && !explain && ['İçtihat araştır', 'Mevzuat incele', 'Hukuki soru sor'].includes(body.mode) && !doc
+              ? await lookup(question, signal)
+              : [];
           const result = identity
             ? { state: 'done', answer: identity, fallbacks: 0, first_ms: 0, reason: undefined }
             : await withRetries((retrySignal) => generate(
@@ -466,7 +468,7 @@ export async function POST(req: Request) {
                 body.backup && access.nobleraiChoice === true && !doc && !explain ? backupPrompt(question, found.law) : null,
               ), signal);
           if (result.answer) {
-            result.answer = finishAnswer({ raw: result.answer, task, question, doc, branch: body.branch, prior, explain });
+            result.answer = await settleNotes(finishAnswer({ raw: result.answer, task, question, doc, branch: body.branch, prior, explain }));
             // Sadeleştirmeden geriye metin kalmadıysa yanıt sayılmaz ve hak düşmez.
             if (!result.answer) Object.assign(result, { state: 'failed', reason: 'invalid' });
           }
