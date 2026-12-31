@@ -20,7 +20,7 @@ export function LoginRoleSwitcher({ nextPath, errorMessage }: LoginRoleSwitcherP
   const target = localNext(nextPath);
 
   return (
-    <div className="space-y-5">
+    <div className="login-panel space-y-5">
       {errorMessage ? (
         <p role="alert" className="field-error text-sm">
           {errorMessage}
@@ -44,7 +44,7 @@ export function LoginRoleSwitcher({ nextPath, errorMessage }: LoginRoleSwitcherP
           Hesabınız yok mu?{' '}
           <Link href={(target ? `/signup?switch=1&next=${encodeURIComponent(target)}` : '/signup?switch=1') as Route}>Ücretsiz üye ol</Link>
         </p>
-        <Link href={(target ?? '/dashboard') as Route}>Üye olmadan devam et</Link>
+        <Link prefetch={false} href={(target ?? '/dashboard') as Route}>Üye olmadan devam et</Link>
       </div>
     </div>
   );

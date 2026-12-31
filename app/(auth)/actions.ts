@@ -7,8 +7,10 @@ import { botCheck } from '@/lib/security/bot-check';
 import { z } from 'zod';
 import { redirect } from 'next/navigation';
 import { startPage } from '@/lib/personalization/start-page.server';
+import { safeNext } from '@/lib/auth/next-path';
 import { localNext } from '@/lib/page-routes';
 import { headers } from 'next/headers';
+import { isAuthRetryableFetchError } from '@supabase/supabase-js';
 import { createClient } from '@/utils/supabase/server';
 import { createAdminClient } from '../../utils/supabase/admin';
 import type { ActionResult } from '@/types';
@@ -82,7 +84,7 @@ function isSafeRedirect(pathname: string | undefined): pathname is string {
     return false;
   }
 
-  return !pathname.includes('\\') && pathname.startsWith('/') && !pathname.startsWith('//') && !pathname.startsWith('/api');
+  return safeNext(pathname) !== null;
 }
 
 export async function loginAction(
@@ -128,7 +130,7 @@ export async function loginAction(
         : authError?.status === 429
           ? 'Çok fazla deneme yapıldı. Bir süre sonra tekrar deneyin.'
           : authError?.code === 'invalid_credentials'
-            ? 'E-posta veya parola hatalı.'
+            ? 'E-posta veya şifre hatalı.'
             : 'Giriş hizmetine ulaşılamadı. Lütfen daha sonra tekrar deneyin.';
       return { success: false, error };
     }
@@ -556,14 +558,15 @@ export async function requestLoginLink(email: string, next: string, proof: strin
   if (!origin || !/^https:\/\/lexlieu\.vercel\.app$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin))
     return false;
   const callback = new URL('/auth/callback', origin);
-  if (typeof next === 'string' && /^\/(?![\\/]|api)/.test(next))
-    callback.searchParams.set('next', next);
+  const target = safeNext(next);
+  if (target) callback.searchParams.set('next', target);
   const client = await createClient();
-  await client.auth.signInWithOtp({
+  const { error } = await client.auth.signInWithOtp({
     email,
     options: { emailRedirectTo: callback.href, shouldCreateUser: false },
   });
-  return true;
+  // Servise hiç ulaşılamadıysa "gönderildi" denmez. Diğer hatalar hesabın olup olmadığını belli edeceği için söylenmez.
+  return !(error && isAuthRetryableFetchError(error));
 }
 
 export async function joinPersonal(method: 'google' | 'email', email: string, proof: string, next: string) {

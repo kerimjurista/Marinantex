@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { Input } from '@/components/ui/input';
 import { useFieldErrors } from '@/components/ui/field-errors';
 import { Button } from '@/components/ui/button';
+import { safeNext } from '@/lib/auth/next-path';
 import { BotCheck, useBotGate } from './bot-check';
 import { requestLoginLink } from '@/app/(auth)/actions';
 
@@ -13,20 +14,12 @@ interface MagicLinkFormProps {
   onEmail: (value: string) => void;
 }
 
-function isSafeNext(nextPath: string | undefined): nextPath is string {
-  if (!nextPath) {
-    return false;
-  }
-
-  return nextPath.startsWith('/') && !nextPath.startsWith('//') && !nextPath.startsWith('/api');
-}
-
 export function MagicLinkForm({ nextPath, email, onEmail }: MagicLinkFormProps) {
   const gate = useBotGate();
   const [isPending, setIsPending] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ text: string; failed: boolean } | null>(null);
 
-  const safeNext = useMemo(() => (isSafeNext(nextPath) ? nextPath : ''), [nextPath]);
+  const target = useMemo(() => safeNext(nextPath) ?? '', [nextPath]);
 
   const problems = useFieldErrors();
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -37,14 +30,17 @@ export function MagicLinkForm({ nextPath, email, onEmail }: MagicLinkFormProps) 
     setIsPending(true);
 
     try {
-      if (!(await requestLoginLink(email.trim().toLowerCase(), safeNext, gate.proof))) {
-        setMessage('Güvenlik kontrolü veya istek sınırı nedeniyle bağlantı gönderilemedi. Tekrar deneyin.');
+      if (!(await requestLoginLink(email.trim().toLowerCase(), target, gate.proof))) {
+        setMessage({ text: 'Bağlantı gönderilemedi. Birkaç dakika sonra tekrar deneyin.', failed: true });
         return;
       }
 
-      setMessage('Eğer hesabınız mevcutsa giriş bağlantısı e-posta adresinize gönderildi.');
+      setMessage({
+        text: 'Bu e-postayla bir hesap varsa giriş bağlantısı gönderildi. Birkaç dakika içinde gelmezse istenmeyen klasörüne bakın.',
+        failed: false,
+      });
     } catch {
-      setMessage('Beklenmeyen bir hata oluştu. Lütfen tekrar deneyin.');
+      setMessage({ text: 'Beklenmeyen bir hata oluştu. Lütfen tekrar deneyin.', failed: true });
     } finally {
       setIsPending(false);
     }
@@ -64,7 +60,11 @@ export function MagicLinkForm({ nextPath, email, onEmail }: MagicLinkFormProps) 
         />
         {problems.message('email')}
       </div>
-      {message ? <p role="status" className="text-sm text-[var(--main-muted,var(--secondary))]">{message}</p> : null}
+      {message ? (
+        <p role={message.failed ? 'alert' : 'status'} className={message.failed ? 'field-error text-sm' : 'text-sm text-[var(--main-muted,var(--secondary))]'}>
+          {message.text}
+        </p>
+      ) : null}
       <BotCheck action="magic" cycle={isPending} onToken={gate.setProof} />
       {gate.message}
       <Button type="submit" className="auth-cta w-full" disabled={isPending || gate.waiting}>
