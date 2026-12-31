@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Pool } from 'pg';
 import { readVerified, saveBoth, syncNext } from './dual-storage.server';
 import type { DraftScope } from './binary-draft.server';
@@ -30,6 +31,12 @@ export function dualSave(scope: DraftScope, input: Parameters<typeof saveBoth>[2
 }
 
 export async function dualContent(scope: DraftScope, id: string, original: unknown, version?: string) {
+  if (original && typeof original === 'object' && !('type' in original) && 'udfSha256' in original) {
+    const verified=await readVerified(connection(),scope,id,version);
+    if(verified?.source!=='binary' || createHash('sha256').update(verified.raw).digest('hex')!==original.udfSha256)
+      throw Error('Belge doğrulanamadı.');
+    return JSON.parse(verified.raw);
+  }
   if (!dualEnabled() || process.env.LEXLIEU_UDF_READ !== '1') return original;
   try {
     const verified = await readVerified(connection(), scope, id, version);
