@@ -14,7 +14,7 @@ import { checkPetition, mediationRecord, missingClaims } from '@/lib/hukuk-ai/pe
 import { generate } from '@/lib/hukuk-ai/providers';
 import { needsCases } from '@/lib/hukuk-ai/review';
 import { plainWording } from '@/lib/hukuk-ai/wording';
-import { clipped, lawContext, settleNotes } from '@/lib/mevzuat/articles.server';
+import { backupPrompt, clipped, lawContext, settleNotes } from '@/lib/mevzuat/articles.server';
 import { noLaw } from '@/lib/mevzuat/cite';
 import { mediation, procedureNotes, topicArticles, withProcedure } from '@/lib/mevzuat/topics';
 
@@ -171,12 +171,18 @@ describe('M7 karar numarası isteği', () => {
 
 describe.skipIf(process.env.NOBLERAI_SINAV !== '1')('Noblerai hukuk sınavı: canlı model', () => {
   const output = process.env.NOBLERAI_SINAV_CIKTI || path.join(tmpdir(), 'noblerai-hukuk-sinavi.md');
-  beforeAll(() => writeFileSync(output, '# Noblerai hukuk sınavı\n'));
+  // NOBLERAI_SINAV_MODEL: gemini, gemma veya cloudflare. Her model tek başına sınanır.
+  const model = process.env.NOBLERAI_SINAV_MODEL || 'gemini';
+  beforeAll(() => {
+    process.env.AI_FREE_VERIFIED = model;
+    process.env.AI_FALLBACK_ENABLED = 'true';
+  });
+  beforeAll(() => writeFileSync(output, '# Noblerai hukuk sınavı: ' + model + '\n'));
   it.each(scenes)('$name', { timeout: 60_000 }, async ({ name, question, before = [], answer }) => {
     const { law } = await lawContext(question, '', 'Otomatik', before);
     const prior = before.map((turn) => ({ ...turn, state: 'done' }));
-    const health = ['gemini', 'cloudflare'].map((provider) => ({ provider, enabled: true })) as Parameters<typeof generate>[2];
-    const result = await generate(context(prior, question, 'Hukuki soru sor', '', [], law, procedureNotes(question)), false, health, AbortSignal.timeout(55_000), () => {}, () => {}, 'normal', 0, null);
+    const health = [model].map((provider) => ({ provider, enabled: true })) as Parameters<typeof generate>[2];
+    const result = await generate(context(prior, question, 'Hukuki soru sor', '', [], law, procedureNotes(question)), false, health, AbortSignal.timeout(55_000), () => {}, () => {}, 'normal', 0, model === 'cloudflare' ? backupPrompt(question, law) : null);
     const text = result.answer ? await settleNotes(finishAnswer({ raw: result.answer, task: 'normal', question, doc: '', branch: 'Otomatik', prior })) : '';
     appendFileSync(output, '\n## ' + name + '\n\n**Soru:** ' + question + '\n\n' + (text || 'Yanıt alınamadı: ' + result.reason) + '\n');
     expect(text, result.reason).not.toBe('');

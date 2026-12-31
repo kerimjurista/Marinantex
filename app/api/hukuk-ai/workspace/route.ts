@@ -8,6 +8,7 @@ import {finishAnswer} from '@/lib/hukuk-ai/finish';
 import {plainQuestion} from '@/lib/hukuk-ai/plain';
 import {freeAnswer,injection,refusal,localAnswer,threadTitle} from '@/lib/hukuk-ai/guard';
 import { admitsQuestion } from '@/lib/hukuk-ai/rate.server';
+import type { Stage } from '@/lib/hukuk-ai/stage';
 
 import { personalAccess } from '@/lib/hukuk-ai/personal-access.server';
 import {challenge,meter} from '@/lib/hukuk-ai/meter.server';
@@ -441,6 +442,7 @@ export async function POST(req: Request) {
         }
         const updates: Health[] = [];
         try {
+          send({stage:'kaynak' satisfies Stage});
           const deadline=!doc && !explain && body.mode!==modes[3] && appealDeadline(question,history.data?.find(t=>t.state==='done'));
           const prior = [...(history.data ?? [])]
             .reverse()
@@ -460,6 +462,8 @@ export async function POST(req: Request) {
             !identity && !explain && ['İçtihat araştır', 'Mevzuat incele', 'Hukuki soru sor'].includes(body.mode) && !doc
               ? await lookup(question, signal)
               : [];
+
+          if (!identity) send({stage:'yazim' satisfies Stage});
           const result = identity
             ? { state: 'done', answer: identity, fallbacks: 0, first_ms: 0, reason: undefined }
             : await withRetries((retrySignal) => generate(
@@ -474,6 +478,7 @@ export async function POST(req: Request) {
                 body.backup && access.nobleraiChoice === true && !doc && !explain ? backupPrompt(question, found.law) : null,
               ), signal);
           if (result.answer) {
+            if (!identity) send({stage:'denetim' satisfies Stage});
             result.answer = await settleNotes(finishAnswer({ raw: result.answer, task, question, doc, branch: body.branch, prior, explain }));
             // Sadeleştirmeden geriye metin kalmadıysa yanıt sayılmaz ve hak düşmez.
             if (!result.answer) Object.assign(result, { state: 'failed', reason: 'invalid' });

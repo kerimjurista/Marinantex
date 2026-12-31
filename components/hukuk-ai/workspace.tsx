@@ -22,10 +22,12 @@ import {DocumentPicker,type ChosenDocument,type PendingDocument} from './documen
 import {ExportChoice,MaskReview} from './mask-review';
 import {useDraftActions} from './draft-actions';
 import {caseSearchUrl,needsCases} from '@/lib/hukuk-ai/review';
-import {Review,AnswerCard,RealValues} from './answer';
 import {FailedTurn} from './failed-turn';
+import {Review,RealValues} from './answer';
+import {RevealingAnswer,stillMotion} from './revealing-answer';
+import {stageText} from '@/lib/hukuk-ai/stage';
 import { takeNobleraiFile } from '@/lib/arac-sihirbazi/noblerai-handoff';
-import { useEffect, useId, useRef, useState, useMemo, useCallback, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, useMemo, useCallback, type ReactNode } from 'react';
 import {
   Plus,
   PanelLeft,
@@ -222,7 +224,14 @@ export function Workspace({
     input = useRef<HTMLTextAreaElement>(null),
     picker = useRef<HTMLInputElement>(null),
     feed = useRef<HTMLDivElement>(null),
-    follow = useRef(true);
+    // Geçmiş sohbet açıldığında bir kez en alta inilir; yeni soruda sorunun başı üstte durur.
+    follow = useRef(true),
+    moved = useRef(false);
+  const [stage, setStage] = useState('');
+  const [asked, setAsked] = useState('');
+  const [arrived, setArrived] = useState('');
+  const [revealing, setRevealing] = useState('');
+  const [spoken, setSpoken] = useState('');
   const current = threads.find((t) => t.id === thread),
     review = turns.find((t) => t.id === selected) || turns.at(-1);
   const [hideSuggestions, setHideSuggestions] = useState(false);
@@ -455,9 +464,40 @@ export function Workspace({
       el.style.height = Math.min(el.scrollHeight, 140) + 'px';
     }
   }, [draft]);
+  const watchEnd = useCallback(() => {
+    const el = feed.current;
+    if (el) setAway(el.scrollHeight - el.scrollTop - el.clientHeight >= 55);
+  }, []);
   useEffect(() => {
-    if (follow.current && feed.current) feed.current.scrollTop = turns.length ? feed.current.scrollHeight : 0;
+    if (!follow.current || !feed.current) return;
+    feed.current.scrollTop = turns.length ? feed.current.scrollHeight : 0;
+    if (turns.length) follow.current = false;
   }, [turns]);
+  const showTop = useCallback((selector: string) => {
+    const el = feed.current, target = el?.querySelector('.hai-asked' + selector);
+    if (el && target) el.scrollTop += target.getBoundingClientRect().top - el.getBoundingClientRect().top - 8;
+  }, []);
+  useLayoutEffect(() => {
+    if (asked) showTop('');
+  }, [asked, showTop]);
+  // Alçak ekranda veya uzun soruda "Kısa cevap" görünmeyecekse, kullanıcı kaydırmadıysa yanıtın başı üste alınır.
+  useLayoutEffect(() => {
+    const el = feed.current, article = el?.querySelector<HTMLElement>('.hai-asked');
+    const by = article?.querySelector('.hai-by'), first = article?.querySelector('.hai-reveal .hai-h, .hai-reveal .hai-markdown');
+    if (!arrived || moved.current || !el || !article || !by || !first) return;
+    if (first.getBoundingClientRect().top - el.getBoundingClientRect().top + 90 < el.clientHeight) return;
+    article.style.minHeight = by.getBoundingClientRect().top - article.getBoundingClientRect().top + el.clientHeight + 'px';
+    showTop(' .hai-by');
+  }, [arrived, showTop]);
+  useEffect(() => {
+    if (!spoken) return;
+    const timer = setTimeout(() => setSpoken(''), 5000);
+    return () => clearTimeout(timer);
+  }, [spoken]);
+  function finishReveal(t: Turn) {
+    setRevealing('');
+    setSpoken(exportText(t.answer));
+  }
   function clear() {
     setFile(undefined);
     setDocId('');
@@ -471,6 +511,8 @@ export function Workspace({
     setMode(prefs.mode);
     setBranch('Otomatik');
     follow.current = true;
+    setAsked('');
+    setRevealing('');
     setAway(false);
     if (window.innerWidth < 1320) setPanel('');
   }
@@ -715,7 +757,11 @@ export function Workspace({
     let until: number | undefined;
     const patch = (values: Partial<Turn>) =>
       setTurns((old) => old.map((a) => (a.id === id ? { ...a, ...values } : a)));
-    follow.current = true;
+    follow.current = false;
+    moved.current = false;
+    setAsked(id);
+    setRevealing('');
+    setStage('');
     setAway(false);
     setBusy(true);
     setNote('');
@@ -769,9 +815,13 @@ export function Workspace({
           if (!frame.startsWith('data: ')) continue;
           const d = JSON.parse(frame.slice(6));
           if (d.error) throw Error(d.error);
+          if (d.stage) setStage(stageText(d.stage));
           if (d.token) {
             partial += d.token;
             patch({ answer: partial });
+            setArrived(id);
+            if (stillMotion()) setSpoken(exportText(partial));
+            else setRevealing(id);
           }
           if (d.thread) {
             final = true;
@@ -810,6 +860,7 @@ export function Workspace({
       }
       if (!final) throw Error('Yanıt akışı yarıda kesildi.');
     } catch (e) {
+      setRevealing('');
       if (partial) patch({ state: 'unsaved' });
       else {
         // Neden yalnız sorunun altında yazar; aşağıda ikinci bir uyarı çıkmaz.
@@ -1194,9 +1245,12 @@ export function Workspace({
             ref={feed}
             onScroll={(e) => {
               const el = e.currentTarget;
-              follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 55;
-              setAway(!follow.current && turns.length > 0);
+              setAway(el.scrollHeight - el.scrollTop - el.clientHeight >= 55 && turns.length > 0);
             }}
+            onWheel={() => { moved.current = true; }}
+            onTouchMove={() => { moved.current = true; }}
+            onKeyDown={() => { moved.current = true; }}
+            onPointerDown={() => { moved.current = true; }}
           >
             {!turns.length ? (
               hideSuggestions ? (
@@ -1242,7 +1296,7 @@ export function Workspace({
               )
             ) : (
               turns.map((t) => (
-                <article key={t.id}>
+                <article key={t.id} className={t.id === asked ? 'hai-asked' : undefined}>
                   <div className="hai-question">{t.question}</div>
                   <div className="hai-tools end">
                     <Icon name="Soruyu kopyala" run={() => copy(t.question)}>
@@ -1262,14 +1316,14 @@ export function Workspace({
                     </Icon>
                   </div>
                   <div className="hai-by" role={t.state === 'pending' ? 'status' : undefined}>
-                    {t.state === 'pending' ? <WritingPen /> : <PenLine aria-hidden="true" />}
-                    Noblerai{t.state === 'pending' && !t.answer ? ' yanıt hazırlıyor…' : ''}
+                    {t.state === 'pending' || t.id === revealing ? <WritingPen /> : <PenLine aria-hidden="true" />}
+                    Noblerai{t.state === 'pending' && !t.answer ? ' · ' + (stage || 'Yanıt hazırlanıyor…') : ''}
                   </div>
-                  {t.answer && <><RealValues.Provider value={revealed.has(t.id) ? vault : null}><AnswerCard text={t.answer} /></RealValues.Provider>
-                    <TagNote text={t.answer} vault={vault} shown={revealed.has(t.id)} />
-                    {t.state!=='pending'&&needsCases(t)&&<a className={guidanceOnly(t.answer)?'hai-cases':'underline'} href={caseSearchUrl(t.question,t.answer)}>Kaynak / İçtihat Arama →</a>}
+                  {t.answer && <><RealValues.Provider value={revealed.has(t.id) ? vault : null}><RevealingAnswer text={t.answer} running={t.id === revealing} onStep={watchEnd} onDone={() => finishReveal(t)} /></RealValues.Provider>
+                    {t.id !== revealing && <TagNote text={t.answer} vault={vault} shown={revealed.has(t.id)} />}
+                    {t.state!=='pending'&&t.id!==revealing&&needsCases(t)&&<a className={guidanceOnly(t.answer)?'hai-cases':'underline'} href={caseSearchUrl(t.question,t.answer)}>Kaynak / İçtihat Arama →</a>}
                   </>}
-                  {t.backup && t.answer && t.state !== 'pending' && <p className="hai-backup">Yedek modelle yanıtlandı</p>}
+                  {t.backup && t.answer && t.state !== 'pending' && t.id !== revealing && <p className="hai-backup">Yedek modelle yanıtlandı</p>}
                   {t.state==='failed' && <FailedTurn message={t.failure} until={t.until} disabled={locked}
                     retry={!isPlain(t.question) || sourceOf(t) ? () => void send(t.question, t.mode, true, sourceOf(t)) : undefined} />}
                   {['partial', 'unsaved'].includes(t.state) && (
@@ -1279,7 +1333,7 @@ export function Workspace({
                         : 'Yanıt tamamlanmadan kesildi. Görünen metni kopyalayabilirsiniz.'}
                     </p>
                   )}
-                  {t.state !== 'pending' && (
+                  {t.state !== 'pending' && t.id !== revealing && (
                     <div className="hai-tools">
                       {t.answer && !guidanceOnly(t.answer) && (
                         <Icon name="Yanıtı kopyala" run={() => copy(revealed.has(t.id) ? restoreText(t.answer, vault) : t.answer)}>
@@ -1356,6 +1410,7 @@ export function Workspace({
               ))
             )}
           </div>
+          <p className="sr-only" role="status">{spoken}</p>
           {away && turns.length > 0 && (
             <button
               className="hai-down"

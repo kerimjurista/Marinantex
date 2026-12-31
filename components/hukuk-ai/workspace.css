@@ -1273,3 +1273,15 @@ html[data-keyboard] .hai .hai-document :is(.hai-tasks, small) { display: none; }
   font-size: 13px;
   opacity: 0.75;
 }
+/* Yeni sorunun başı üstte durabilsin diye son soru en az görünen alan kadar yer tutar. */
+.hai .hai-feed article.hai-asked {
+  min-height: calc(100% - 8px);
+}
+.hai .hai-reveal:focus {
+  outline: none;
+}
+.hai .hai-reveal-all {
+  margin-top: 8px;
+  font-size: 13px;
+  text-decoration: underline;
+}
