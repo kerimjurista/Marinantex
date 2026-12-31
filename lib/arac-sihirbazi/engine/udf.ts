@@ -1,7 +1,7 @@
 import type JSZip from 'jszip';
 import { type Block, type Borders, type FlowSection, type Inline, type Paragraph, type Table, type TabStop, type TextStyle } from './flow';
 import { flowToPdf, type DocumentOutput, type FlowDocument, type FlowImage } from './flow-document';
-import { matchFamily } from './font-families';
+import { matchDocumentFont } from './document-fonts';
 import { inspectImage } from './images';
 import { assertInputLimits } from './limits';
 import { letters, roman } from './numerals';
@@ -90,13 +90,11 @@ class UdfReader {
 
   private style(paragraph: XmlNode, run: XmlNode): TextStyle {
     const attrs: Record<string, string | undefined> = { ...this.resolve(run.attrs.resolver ?? paragraph.attrs.resolver ?? this.defaultStyle), ...paragraph.attrs, ...run.attrs };
-    const name = attrs.family ?? '';
-    if (name && !/^(times|arial|calibri|cambria|courier|liberation|carlito|caladea|helvetica|dialog|editor|serif|sansserif)/i.test(name)) this.notes.add('fonts');
     // Metne verilmeyen renk stil tablosundaki arayüz rengidir, belgede siyah basılır.
     const background = javaColor(run.attrs.background);
     const on = (key: string) => attrs[key] === 'true';
     return {
-      family: matchFamily(name, 'serif'),
+      ...matchDocumentFont(attrs.family, 'serif'),
       bold: on('bold'),
       italic: on('italic'),
       size: Math.max(1, Math.min(400, number(attrs.size) || 12)),
@@ -270,7 +268,7 @@ class UdfReader {
 
 /** Alt bilgideki sayfa numarası ayarı → "1/5" gibi ortalanmış alan. */
 function pageNumber(attrs: Record<string, string>): Paragraph {
-  const style: TextStyle = { ...BASE_STYLE, family: matchFamily(attrs['pageNumber-fontFace'], 'sans'), size: Math.min(40, number(attrs['pageNumber-fontSize']) || 11), color: javaColor(attrs['pageNumber-color']) ?? '#000000' };
+  const style: TextStyle = { ...BASE_STYLE, ...matchDocumentFont(attrs['pageNumber-fontFace'], 'sans'), size: Math.min(40, number(attrs['pageNumber-fontSize']) || 11), color: javaColor(attrs['pageNumber-color']) ?? '#000000' };
   const inlines: Inline[] = [{ kind: 'text', text: '', style, field: 'page' }];
   if (attrs['pageNumber-foreStr']) inlines.unshift({ kind: 'text', text: attrs['pageNumber-foreStr'], style });
   if (attrs['pageNumber-seperator']) inlines.push({ kind: 'text', text: attrs['pageNumber-seperator'], style }, { kind: 'text', text: '', style, field: 'pages' });
@@ -324,7 +322,7 @@ function readLegacy(root: XmlNode): FlowDocument {
   const paragraph = (node: XmlNode): Paragraph => {
     const align = ALIGNMENTS.find((item) => item === node.attrs.alignment) ?? 'left';
     const inlines = node.children.flatMap((run): Inline[] => {
-      const style: TextStyle = { ...BASE_STYLE, family: matchFamily(run.attrs.fontFamily, 'serif'), size: number(run.attrs.fontSize) ? Number(run.attrs.fontSize) * 0.75 : 12, bold: run.attrs.bold === '1', italic: run.attrs.italic === '1', underline: run.attrs.underline === '1' };
+      const style: TextStyle = { ...BASE_STYLE, ...matchDocumentFont(run.attrs.fontFamily, 'serif'), size: number(run.attrs.fontSize) ? Number(run.attrs.fontSize) * 0.75 : 12, bold: run.attrs.bold === '1', italic: run.attrs.italic === '1', underline: run.attrs.underline === '1' };
       if (run.name === 'lineBreak') return [{ kind: 'break', style }];
       if (run.name === 'tab') return [{ kind: 'tab', style }];
       const start = number(run.attrs.startOffset) ?? 0;

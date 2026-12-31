@@ -35,6 +35,8 @@ type Entry = {
 };
 export type Sample = {
   sequence?: number;
+  /** Görevlerin elle verilen sırası. */
+  taskOrder?: string[];
   cases: FileRow[];
   clients: Person[];
   events: Entry[];

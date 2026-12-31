@@ -235,28 +235,28 @@ export async function PATCH(request: Request) {
   const body = z
     .union([
       z.object({ id: z.string().uuid(), done: z.boolean() }).strict(),
+      z.object({ id: z.string().uuid(), status: z.enum(['open', 'in_progress', 'done']) }).strict(),
       personalUpdate,
     ])
     .safeParse(await request.json().catch(() => null));
   if (!body.success) return Response.json({ error: 'Geçersiz görev.' }, { status: 400 });
+  const status = 'done' in body.data ? (body.data.done ? 'done' : 'open') : 'status' in body.data ? body.data.status : null;
+  const edits: Partial<z.infer<typeof personalUpdate>> = status ? {} : (body.data as z.infer<typeof personalUpdate>);
   const update = createAdminClient()
     .from('office_tasks')
     .update({
-      ...('done' in body.data
-        ? { status: body.data.done ? 'done' : 'open' }
-        : {
-            ...(body.data.title !== undefined && { title: body.data.title }),
-            ...(body.data.dueAt !== undefined && { due_at: body.data.dueAt }),
-            ...(body.data.priority !== undefined && { priority: body.data.priority }),
-          }),
+      ...(status && { status }),
+      ...(edits.title !== undefined && { title: edits.title }),
+      ...(edits.dueAt !== undefined && { due_at: edits.dueAt }),
+      ...(edits.priority !== undefined && { priority: edits.priority }),
       updated_at: new Date().toISOString(),
     })
     .eq('id', body.data.id)
     .is('case_id', null)
     .not('title', 'like', TRASHED_TASK);
   // Sohbet mesajından açılan görevde oluşturan ve sorumlu farklı kişiler olabilir:
-  // ikisi de tamamlayabilir, içeriğini yalnızca oluşturan değiştirir.
-  const { data, error } = await ('done' in body.data
+  // ikisi de durumunu değiştirebilir, içeriğini yalnızca oluşturan değiştirir.
+  const { data, error } = await (status
     ? update.or(`assigned_to.eq.${access.userId},created_by.eq.${access.userId}`)
     : update.eq('created_by', access.userId)
   )

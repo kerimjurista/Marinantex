@@ -1,104 +1,172 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Contact, Gem, LogOut, Palette, Settings, UserCircle2 } from 'lucide-react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { createPortal } from 'react-dom';
+import { ChevronsUpDown, LogIn, LogOut } from 'lucide-react';
 import { logoutAndRedirectAction } from '@/app/(auth)/actions';
-import { WorkspaceLink } from '@/components/guest/context';
+import { useGuest, WorkspaceLink } from '@/components/guest/context';
+import { accountNav } from '@/components/layout/workspace-nav';
+import { ThemeToggle } from '@/components/ui/theme-toggle';
 import { PRESENCES } from '@/lib/personalization/settings';
+import { cn } from '@/lib/utils';
 import { usePersonalization } from './provider';
 import { PresencePicker, useMyPresence } from './presence';
 import { MyAvatar } from './user-avatar';
 
-const ITEMS = [
-  { href: '/dashboard/profile', label: 'Profilim', icon: UserCircle2 },
-  { href: '/dashboard/profile?bolum=kartvizit', label: 'Kartvizitim', icon: Contact },
-  { href: '/dashboard/profile?bolum=gorunum', label: 'Görünüm', icon: Palette },
-  { href: '/dashboard/pro', label: 'Pro’ya geç', icon: Gem },
-  { href: '/dashboard/settings', label: 'Ayarlar', icon: Settings },
-] as const;
+const WIDTH = 288;
+const GAP = 8;
 
-export function UserMenu() {
-  const { account } = usePersonalization();
+/** Yan menünün altındaki tek düğme: hesap sayfaları, durum, görünüm ve çıkış burada toplanır. */
+export function UserMenu({ expanded, path, onNavigate }: {
+  /** Yan menü açık mı; daraltılmışken yalnız avatar görünür. */
+  expanded: boolean;
+  path: string;
+  onNavigate: () => void;
+}) {
+  const guest = useGuest();
+  const { account, settings } = usePersonalization();
   const presence = useMyPresence();
   const staff = account?.role === 'lawyer' || account?.role === 'assistant';
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
+  const visitor = Boolean(guest && !guest.signedIn);
+  const [place, setPlace] = useState<{ left: number; bottom: number } | null>(null);
+  const panel = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
+  const pages = accountNav(settings, !guest);
+  const name = account?.name || (visitor ? 'Hesap ve görünüm' : 'Hesabım');
+  const here = pages.some(({ href }) => href === path);
 
   useEffect(() => {
-    if (!open) return;
+    if (!place) return;
     const onPointer = (event: PointerEvent) => {
-      if (!box.current?.contains(event.target as Node)) setOpen(false);
+      const target = event.target as Node;
+      if (!panel.current?.contains(target) && !button.current?.contains(target)) setPlace(null);
     };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      setOpen(false);
-      button.current?.focus();
-    };
+    const close = () => setPlace(null);
     document.addEventListener('pointerdown', onPointer);
-    document.addEventListener('keydown', onKey);
+    window.addEventListener('resize', close);
+    panel.current?.querySelector<HTMLElement>('a[href]')?.focus();
     return () => {
       document.removeEventListener('pointerdown', onPointer);
-      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', close);
     };
-  }, [open]);
+  }, [place]);
+  // Yan menü daralınca ya da açılınca düğme yer değiştirir.
+  useEffect(() => setPlace(null), [expanded, path]);
 
-  const item = 'flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm hover:bg-[color-mix(in_srgb,var(--surface),var(--primary)_10%)]';
+  const toggle = () => {
+    if (place) return setPlace(null);
+    const rect = button.current!.getBoundingClientRect();
+    setPlace(
+      expanded
+        ? { left: Math.max(GAP, Math.min(rect.left, window.innerWidth - WIDTH - GAP)), bottom: window.innerHeight - rect.top + GAP }
+        : { left: rect.right + GAP, bottom: Math.max(GAP, window.innerHeight - rect.bottom) },
+    );
+  };
+  const keys = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Escape') {
+      // Telefonda yan menünün kendisi açık kalır.
+      event.preventDefault();
+      setPlace(null);
+      button.current?.focus();
+    }
+    if (event.key !== 'Tab') return;
+    const items = [...event.currentTarget.querySelectorAll<HTMLElement>('a[href],button:not(:disabled),select,input:checked')];
+    if (document.activeElement !== (event.shiftKey ? items[0] : items.at(-1))) return;
+    event.preventDefault();
+    (event.shiftKey ? items.at(-1) : items[0])?.focus();
+  };
+  const leave = () => {
+    setPlace(null);
+    onNavigate();
+  };
+
+  const row = 'flex min-h-[40px] w-full items-center gap-3 rounded-lg px-2.5 text-left text-sm hover:bg-[color-mix(in_srgb,var(--text)_7%,var(--surface))]';
+  const block = 'border-t border-[var(--border)] p-1.5';
   return (
-    <div
-      ref={box}
-      className="relative"
-      onBlur={(event) => {
-        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
-      }}
-    >
+    <>
       <button
         ref={button}
         type="button"
-        aria-expanded={open}
-        aria-controls="hesap-menusu"
+        aria-haspopup="dialog"
+        aria-expanded={Boolean(place)}
         aria-label="Hesap menüsü"
-        onClick={() => setOpen((value) => !value)}
-        className="flex min-h-[44px] items-center gap-1.5 rounded-full border border-[var(--main-border,var(--border))] bg-[var(--surface)] py-1 pl-1 pr-2.5"
+        title={expanded ? undefined : 'Hesap menüsü'}
+        onClick={toggle}
+        className={cn(
+          'flex min-h-[48px] items-center gap-2.5 rounded-xl text-sm text-[var(--text)] hover:bg-[color-mix(in_srgb,var(--text)_7%,var(--surface))]',
+          expanded ? 'w-full px-2 text-left' : 'w-12 justify-center',
+          (place || here) && 'bg-[color-mix(in_srgb,var(--text)_7%,var(--surface))]',
+        )}
       >
-        <span className="relative">
-          <MyAvatar />
+        <span className="relative shrink-0">
+          <MyAvatar size={32} />
           {staff && presence && (
             <span aria-hidden className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-[var(--surface)]" style={{ background: PRESENCES[presence.state].color }} />
           )}
         </span>
-        <ChevronDown size={16} aria-hidden className={open ? 'rotate-180' : ''} />
+        {expanded && (
+          <>
+            <span className="min-w-0 flex-1 truncate font-medium">{name}</span>
+            <ChevronsUpDown size={16} aria-hidden className="shrink-0 text-[var(--secondary)]" />
+          </>
+        )}
       </button>
-      {open && (
-        <div
-          id="hesap-menusu"
-          className="absolute right-0 z-40 mt-2 w-72 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1.5 text-[var(--text)] shadow-xl"
-        >
-          {account && (
-            <div className="mb-1 border-b border-[var(--border)] px-3 pb-3 pt-2">
-              <p className="truncate font-semibold">{account.name || 'Hesabım'}</p>
-              <p className="truncate text-xs text-[var(--secondary)]">{account.email}</p>
+      {place &&
+        createPortal(
+          <div
+            ref={panel}
+            role="dialog"
+            aria-label="Hesap menüsü"
+            onKeyDown={keys}
+            style={{ left: place.left, bottom: place.bottom, width: WIDTH, maxHeight: `calc(100dvh - ${place.bottom + GAP}px)` }}
+            className="fixed z-[60] max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] shadow-2xl"
+          >
+            {account && (
+              <div className="border-b border-[var(--border)] px-4 py-3">
+                <p className="truncate text-sm font-semibold">{account.name || 'Hesabım'}</p>
+                <p className="truncate text-xs text-[var(--secondary)]">{account.email}</p>
+              </div>
+            )}
+            <nav aria-label="Hesap" className="p-1.5">
+              {pages.map(({ href, label, icon: Icon }) => (
+                <WorkspaceLink
+                  key={href}
+                  href={href}
+                  aria-current={path === href ? 'page' : undefined}
+                  className={cn(row, path === href && 'bg-[color-mix(in_srgb,var(--text)_7%,var(--surface))] font-semibold')}
+                  onClick={leave}
+                >
+                  <Icon size={17} aria-hidden className="shrink-0 text-[var(--secondary)]" />
+                  {label}
+                </WorkspaceLink>
+              ))}
+            </nav>
+            {staff && (
+              <div className={block}>
+                <PresencePicker />
+              </div>
+            )}
+            <div className={cn(block, 'px-2.5 pt-2.5')}>
+              <ThemeToggle />
             </div>
-          )}
-          {staff && (
-            <div className="mb-1 border-b border-[var(--border)] px-3 pb-3 pt-1">
-              <PresencePicker id="menu-durum" />
+            <div className={block}>
+              {visitor ? (
+                <a href="/login?switch=1" className={row}>
+                  <LogIn size={17} aria-hidden className="shrink-0 text-[var(--secondary)]" />
+                  Giriş yap
+                </a>
+              ) : (
+                <form action={logoutAndRedirectAction}>
+                  <button type="submit" className={row}>
+                    <LogOut size={17} aria-hidden className="shrink-0 text-[var(--secondary)]" />
+                    Çıkış yap
+                  </button>
+                </form>
+              )}
             </div>
-          )}
-          {ITEMS.filter((entry) => account || !entry.href.endsWith('=kartvizit')).map(({ href, label, icon: Icon }) => (
-            <WorkspaceLink key={href} href={href} className={item} onClick={() => setOpen(false)}>
-              <Icon size={17} aria-hidden />
-              {label}
-            </WorkspaceLink>
-          ))}
-          <form action={logoutAndRedirectAction} className="mt-1 border-t border-[var(--border)] pt-1">
-            <button type="submit" className={item}>
-              <LogOut size={17} aria-hidden />
-              Çıkış yap
-            </button>
-          </form>
-        </div>
-      )}
-    </div>
+          </div>,
+          document.querySelector('.lex-workspace') ?? document.body,
+        )}
+    </>
   );
 }

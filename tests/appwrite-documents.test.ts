@@ -117,6 +117,10 @@ it('Çok parçalı PDF’nin sıkışan ve ham parçalarını bayt kaybı olmada
   const [first, second] = [...files.values()];
   expect(first.size).toBeLessThan(PART_BYTES);
   expect(second.size).toBe(5);
+  expect(Buffer.from(await (await store.read(id, input.size, 0)).arrayBuffer()).equals(bytes.subarray(0, PART_BYTES))).toBe(true);
+  expect(await (await store.read(id, input.size, 1)).text()).toBe('%%EOF');
+  await expect(store.read(id, input.size, 2)).rejects.toThrow();
+  await expect(store.read(id, input.size, -1)).rejects.toThrow();
   expect(await store.retainedBytes(id, input.size)).toBe(first.size + 5);
   await store.verify(id, input.size);
   const output = await (await store.read(id, input.size)).arrayBuffer();

@@ -3,13 +3,13 @@
 import { useEffect, useRef, type KeyboardEvent } from 'react';
 import { useGuest, WorkspaceLink as Link } from '@/components/guest/context';
 import { usePathname } from 'next/navigation';
+import { LinkProgress } from './link-progress';
 import type { Route } from 'next';
 import { Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
-import { MyAvatar } from '@/components/personalization/user-avatar';
+import { UserMenu } from '@/components/personalization/user-menu';
 import { usePersonalization } from '@/components/personalization/provider';
-import { NAV_PARENTS, personalNav } from './workspace-nav';
+import { NAV_PARENTS, sidebarNav } from './workspace-nav';
 import { useUiStore } from '@/store/ui-store';
-import { ThemeToggle } from '@/components/ui/theme-toggle';
 import { Logo } from '@/components/brand/Logo';
 import { cn } from '@/lib/utils';
 
@@ -17,8 +17,8 @@ export function DashboardSidebar() {
   const { isSidebarOpen, toggleSidebar, setSidebarOpen } = useUiStore();
   const pathname = usePathname();
   const guest = useGuest();
-  const { account, settings } = usePersonalization();
-  const navGroups = personalNav(settings, !guest);
+  const { settings } = usePersonalization();
+  const navGroups = sidebarNav(settings, !guest);
   const safePathname = guest?.path ?? pathname ?? '';
   useEffect(() => {
     const mobile = window.matchMedia('(max-width: 767px)');
@@ -45,10 +45,7 @@ export function DashboardSidebar() {
     if (!isSidebarOpen || !window.matchMedia('(max-width: 767px)').matches || event.defaultPrevented) return;
     if (event.key === 'Escape') closeDrawer();
     if (event.key !== 'Tab') return;
-    const items = [...event.currentTarget.querySelectorAll<HTMLElement>('a[href],button:not(:disabled),select,input,summary')].filter(
-      // Kapalı "Görünüm" bölümündeki alanlar sekme sırasında değildir.
-      (item) => item.getClientRects().length && (item.tagName === 'SUMMARY' || !item.closest('details:not([open])')),
-    );
+    const items = [...event.currentTarget.querySelectorAll<HTMLElement>('a[href],button:not(:disabled),select,input')].filter((item) => item.getClientRects().length);
     const edge = event.shiftKey ? items[0] : items.at(-1);
     if (document.activeElement !== edge) return;
     event.preventDefault();
@@ -130,10 +127,7 @@ export function DashboardSidebar() {
 
           {/* NAV */}
           <nav
-            className={cn(
-              'min-h-0 flex-1 overflow-y-auto overscroll-contain py-3 pr-1 [scrollbar-gutter:stable]',
-              isSidebarOpen ? 'pb-24' : 'pb-12',
-            )}
+            className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-6 pr-1 pt-3 [scrollbar-gutter:stable]"
           >
             {navGroups.map((group) => (
               <section
@@ -217,6 +211,7 @@ export function DashboardSidebar() {
                         />
 
                         {isSidebarOpen ? <span className="relative z-[1] truncate text-sm">{item.label}{item.label==='Noblerai'&&<small className="ml-2 rounded border px-1">Beta</small>}</span> : null}
+                        <LinkProgress />
                       </Link>
                     );
                   })}
@@ -225,44 +220,14 @@ export function DashboardSidebar() {
             ))}
           </nav>
 
-          {/* Footer / Theme Dock */}
-          <div
-            className={cn(
-              'max-h-[30dvh] overflow-y-auto shrink-0 border-t border-[var(--sidebar-border,var(--border))]',
-              'bg-[color-mix(in_srgb,var(--sidebar-bg-1,var(--surface)),var(--bg)_10%)]/95 backdrop-blur-sm',
-              // collapsed modda footer içeriği merkezde
-              isSidebarOpen ? 'space-y-2 p-3' : 'flex flex-col items-center gap-2 p-2',
-            )}
-          >
-            {(!guest || guest.signedIn) && (
-              <Link
-                href="/dashboard/profile"
-                aria-label="Profilim"
-                title={isSidebarOpen ? undefined : 'Profilim'}
-                className="flex min-w-0 items-center gap-2.5 rounded-xl p-1 text-sm text-[var(--sidebar-text,var(--text))] hover:bg-[var(--sidebar-hover,color-mix(in_srgb,var(--surface),var(--primary)_8%))]"
-              >
-                <MyAvatar />
-                {isSidebarOpen && <span className="truncate font-medium">{account?.name || 'Profilim'}</span>}
-              </Link>
-            )}
-            <div
-              className={cn(
-                'rounded-2xl border border-[color-mix(in_srgb,var(--sidebar-border,var(--border)),white_8%)]',
-                'bg-[color-mix(in_srgb,var(--sidebar-bg-1,var(--surface)),white_6%)]',
-                'shadow-[0_16px_30px_-24px_rgba(0,0,0,0.45)]',
-                // collapsed modda sabit kare dock + tam merkez
-                isSidebarOpen ? 'p-2.5' : 'h-14 w-14 p-0 flex items-center justify-center',
-              )}
-            >
-              {isSidebarOpen ? (
-                <details><summary className="cursor-pointer text-sm">Görünüm</summary><ThemeToggle /></details>
-              ) : (
-                <ThemeToggle
-                  compact
-                  className="grid h-10 w-10 min-h-[40px] min-w-[40px] place-items-center p-0 leading-none align-middle -translate-y-px"
-                />
-              )}
-            </div>
+          <div className={cn('shrink-0 border-t border-[var(--sidebar-border,var(--border))] bg-[var(--surface)]', isSidebarOpen ? 'p-2' : 'flex justify-center p-2')}>
+            <UserMenu
+              expanded={isSidebarOpen}
+              path={safePathname}
+              onNavigate={() => {
+                if (window.innerWidth < 768) setSidebarOpen(false);
+              }}
+            />
           </div>
         </div>
       </div>

@@ -76,7 +76,7 @@ export function planTable(start: number, rows: Array<{ height: number; splittabl
   return { breaks, crossed };
 }
 
-type Fill = { pos: number; height: number; kind: "keep" } | { pos: number; height: number; kind: "break" } | { pos: number; height: number; kind: "row"; columns: number };
+type Fill = { pos: number; height: number; kind: "line" } | { pos: number; height: number; kind: "keep" } | { pos: number; height: number; kind: "break" } | { pos: number; height: number; kind: "row"; columns: number };
 export type PageLayout = { pages: number; crossed: number[]; fills: Fill[] };
 
 const paginationKey = new PluginKey<DecorationSet>("udf-pagination");
@@ -105,11 +105,43 @@ function keepFill(height: number) {
   };
 }
 
+/**
+ * Boş satırın genişliği yoktur; sayfa arasındaki kutunun yanına "sığdığı" için imleç kâğıdın dışında, sağ kenarda çizilir.
+ * Bir piksellik bu kutu satırı sonraki sayfaya indirir. Boş paragrafınkini `BLANK_LINE_CSS`, Shift+Enter ile açılanınkini `lineFill` koyar.
+ */
+export const BLANK_LINE_CSS = `[data-paged] .ProseMirror :is(p, h1, h2, h3, h4, h5, h6):not(.is-editor-empty):has(> br:first-child)::before { content: ""; display: inline-block; width: 1px; }
+[data-paged] .ProseMirror [data-blank-line] { display: inline-block; width: 1px; }`;
+
+function lineFill() {
+  const line = document.createElement("span");
+  line.dataset.blankLine = "";
+  line.setAttribute("aria-hidden", "true");
+  return line;
+}
+
+/** Shift+Enter ile açılan boş satırların başları. */
+export function blankLines(doc: ProseMirrorNode): number[] {
+  const found: number[] = [];
+  doc.descendants((node, pos) => {
+    if (node.type.name === "table") return false;
+    if (!node.isTextblock) return true;
+    node.forEach((child, offset, index) => {
+      if (child.type.name !== "hardBreak") return;
+      const next = node.maybeChild(index + 1);
+      if (!next || next.type.name === "hardBreak") found.push(pos + 1 + offset + child.nodeSize);
+    });
+    return false;
+  });
+  return found;
+}
+
 function toDecorations(doc: ProseMirrorNode, fills: Fill[]): DecorationSet {
   return DecorationSet.create(
     doc,
     fills.map((fill) =>
-      fill.kind === "break"
+      fill.kind === "line"
+        ? Decoration.widget(fill.pos, lineFill, { side: -1, key: "blank-line", ignoreSelection: true })
+        : fill.kind === "break"
         ? Decoration.node(fill.pos, fill.pos + 1, { style: `height:${fill.height}px`, class: "page-break" })
         : fill.kind === "keep"
         ? Decoration.widget(fill.pos, keepFill(fill.height), { side: -1, key: `keep-${fill.height}`, ignoreSelection: true })
@@ -168,6 +200,7 @@ export function measureLayout(view: EditorView, originTop: number, scale: number
   const { doc } = view.state;
   const fills: Fill[] = [];
   const crossed = new Set<number>();
+  for (const pos of blankLines(doc)) fills.push({ pos, kind: "line", height: 0 });
   const box = (element: Element) => {
     const rect = element.getBoundingClientRect();
     return { top: (rect.top - originTop) / scale, bottom: (rect.bottom - originTop) / scale };

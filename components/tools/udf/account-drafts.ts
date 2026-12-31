@@ -39,7 +39,14 @@ export const fetchDraft = (id: string, version?: string) =>
 /** İçeriği indirmeden, taslağın hesapta değişip değişmediğini söyler. */
 export const fetchRevision = (id: string) => request<{ revision: number }>(`${DRAFTS}?${new URLSearchParams({ id, revision: '1' })}`).then((body) => body.revision);
 export const deleteDraft = (id: string) => request<{ ok: true }>(`${DRAFTS}?${new URLSearchParams({ id })}`, { method: 'DELETE' });
-export const saveDraftToAccount = (draft: StoredDraft & { keepPrevious: boolean }) => request<{ revision: number; updatedAt: string }>(DRAFTS, put(draft));
+/** Sunucunun kabul ettiği en büyük belge; bkz. `MAX_DRAFT_BYTES`. */
+const ACCOUNT_LIMIT = 4 * 1024 * 1024;
+export async function saveDraftToAccount(draft: StoredDraft & { keepPrevious: boolean }): Promise<{ revision: number; updatedAt: string }> {
+  const body = put(draft);
+  // Sığmayacak belge her duraklamada boşuna yollanmaz.
+  if (typeof body.body === 'string' && body.body.length > ACCOUNT_LIMIT) throw new AccountStorageError('Belge hesapta saklanamayacak kadar büyük.', 'TOO_LARGE');
+  return request(DRAFTS, body);
+}
 export const fetchLetterhead = () => request<{ letterhead: Letterhead | null }>(LETTERHEAD).then((body) => body.letterhead);
 export const saveLetterheadToAccount = ({ header, footer, numbering }: Letterhead) => request<{ ok: true }>(LETTERHEAD, put({ header, footer, numbering }));
 

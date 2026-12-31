@@ -1,6 +1,6 @@
 import type { Block, Border, Borders, FlowSection, Inline, Paragraph, Table, TableCell, TextStyle } from './flow';
 import { isEmptyDocument, MAX_IMAGE_SIDE, type FlowDocument, type FlowImage } from './flow-document';
-import type { FaceFamily } from './font-families';
+import { FAMILY_NAMES } from './document-fonts';
 import { sniffImage } from './image-type';
 import { prepareImage } from './images';
 import { buildZip, escapeXml, XML_HEAD } from './office-zip';
@@ -8,8 +8,6 @@ import { PdfEngineError } from './types';
 
 // Ortak belge → Word (.docx). Yalnızca kullanılan öğeler yazılır; öğe sırası Word şemasındaki sıradır,
 // yanlış sıra dosyanın "bozuk" diye açılmasına yol açar.
-
-export const FAMILY_NAMES: Record<FaceFamily, string> = { serif: 'Times New Roman', sans: 'Arial', calibri: 'Calibri', cambria: 'Cambria', mono: 'Courier New', symbol: 'Times New Roman' };
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -20,7 +18,7 @@ const twips = (points: number) => Math.round(points * 20);
 const hex = (color: string) => color.slice(1).toUpperCase();
 
 function runProps(style: TextStyle): string {
-  const name = FAMILY_NAMES[style.family];
+  const name = escapeXml(style.missing ?? FAMILY_NAMES[style.family]);
   const size = Math.max(2, Math.round(style.size * 2));
   return [
     `<w:rFonts w:ascii="${name}" w:hAnsi="${name}" w:eastAsia="${name}" w:cs="${name}"/>`,

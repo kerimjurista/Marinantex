@@ -509,6 +509,7 @@ export const messages = {
       updating: 'Önizleme hazırlanıyor…',
       ready: (count: number) => `Önizleme güncel: ${count} sayfa.`,
     },
+    missingFonts: (names: string) => `Elimizde olmayan yazı tipi: ${names}. En yakın benzeri kullanıldı; satır ve sayfa sonları değişebilir.`,
     documentNotes: {
       missingGlyphs: 'Bazı karakterler yazı tiplerinde yok; yerlerine □ basıldı. Önizlemeyi kontrol edin.',
       images: 'Bazı görseller açılamadı ve atlandı (EMF, WMF gibi biçimler). Belgeye JPG ya da PNG olarak yeniden ekleyebilirsiniz.',
@@ -518,7 +519,6 @@ export const messages = {
       columns: 'Çok sütunlu bölümler tek sütun olarak dizildi.',
       objects: 'Grafik, şema ya da gömülü nesne içeren bölümler atlandı.',
       equations: 'Denklemler düz yazıya çevrildi; önizlemede kontrol edin.',
-      fonts: 'Belgedeki bazı yazı tipleri elimizde yok; en yakın benzeri kullanıldı. Satır ve sayfa sonları değişebilir.',
       revisions: 'Belgede izlenen değişiklikler var: eklenenler yazıldı, silinenler yazılmadı.',
       udfText: 'UDF dosyasının bazı bölümleri okunamadı ve atlandı. Önizlemeyi aslıyla karşılaştırın.',
       udfSigned: 'UDF dosyasındaki elektronik imza dönüştürülen belgeye geçmez. İmzalı asıl dosyayı saklayın.',

@@ -1,3 +1,4 @@
+import { summaryPages } from './summary-pages';
 import { withProcedure, type Branch } from '@/lib/mevzuat/topics';
 import { lawNote } from '@/lib/mevzuat/cite';
 import type { WritingTask } from './context';
@@ -23,5 +24,6 @@ export function finishAnswer({ raw, task, question, doc, branch, prior, explain 
   if (explain) return keepFacts(explain, groundTags(formatReview(text), [explain]));
   const contract = task === 'contract' ? formatContract(text, [doc, question, ...prior.map((turn) => turn.question)].join('\n')) : null;
   const grounded = groundPetition(groundTags(contract ?? formatReview(text), [doc, question, ...spoken]), task, doc, [question, ...prior.map((turn) => turn.question)]);
-  return grounded.trim() ? withProcedure(grounded, question, doc, branch) : grounded;
+  const answer = grounded.trim() ? withProcedure(grounded, question, doc, branch) : grounded;
+  return task === 'summary' && answer.trim() ? summaryPages(answer, doc) : answer;
 }

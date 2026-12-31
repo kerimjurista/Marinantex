@@ -1,5 +1,5 @@
 import type { PDFPageProxy } from 'pdfjs-dist';
-import { FONT_METRICS } from './font-families';
+import { FONT_METRICS } from './document-fonts';
 import type { TextStyle } from './flow';
 import type { Matrix } from './geometry';
 import type { OcrWord } from './ocr';

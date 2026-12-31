@@ -14,7 +14,7 @@ import {
   type PDFFont,
   type PDFImage,
 } from 'pdf-lib';
-import { fontKey, FONT_METRICS, type FaceFamily, type FontFace } from './font-families';
+import { faceFit, fontKey, FONT_METRICS, type FaceFit, type FaceFamily, type FontFace } from './document-fonts';
 import { embedFace } from './fonts';
 import type { Size } from './geometry';
 import { assertPageLimit } from './limits';
@@ -24,6 +24,8 @@ import { percentOf } from './runtime';
 // Word → PDF ve Metin → PDF bunu kullanır. Ölçüler puntodur; y ekseni sayfanın ÜSTÜNDEN aşağı sayılır.
 
 export interface TextStyle extends FontFace {
+  /** Elimizde olmayan yazı tipinin belgedeki adı; `family` en yakın benzeridir. */
+  missing?: string;
   size: number;
   /** #rrggbb */
   color: string;
@@ -124,12 +126,15 @@ interface LoadedFont {
   font: PDFFont;
   name: PDFName;
   characters: Set<number>;
+  fit: FaceFit | null;
 }
 
 export class FlowFonts {
   private readonly loaded = new Map<string, LoadedFont>();
   /** Hiçbir yazı tipinde bulunmayan karakter "□" ile değiştirildiyse true. */
   missing = false;
+  /** Yazıda kullanılan ama elimizde olmayan yazı tipleri. */
+  readonly unavailable = new Set<string>();
 
   constructor(
     private readonly doc: PDFDocument,
@@ -141,14 +146,15 @@ export class FlowFonts {
     let entry = this.loaded.get(key);
     if (!entry) {
       const font = await embedFace(this.doc, face);
-      entry = { font, name: PDFName.of(`${this.prefix}${this.loaded.size + 1}`), characters: new Set(font.getCharacterSet()) };
+      entry = { font, name: PDFName.of(`${this.prefix}${this.loaded.size + 1}`), characters: new Set(font.getCharacterSet()), fit: faceFit(face) };
       this.loaded.set(key, entry);
     }
     return entry;
   }
 
   /** Tek satırlık metnin yazı tiplerini yükler. */
-  async prepareText(text: string, style: FontFace): Promise<void> {
+  async prepareText(text: string, style: FontFace & { missing?: string }): Promise<void> {
+    if (style.missing && text.trim()) this.unavailable.add(style.missing);
     const { characters } = await this.load(style);
     for (const char of new Set(text)) {
       const code = char.codePointAt(0) ?? 0;
@@ -220,12 +226,21 @@ export class FlowFonts {
   }
 
   measure(text: string, style: TextStyle): number {
-    return this.get(style).font.widthOfTextAtSize(text, drawnSize(style));
+    const { font, fit } = this.get(style);
+    if (!fit) return font.widthOfTextAtSize(text, drawnSize(style));
+    return [...text].reduce((sum, char) => sum + this.advance(char, font, fit), 0) * drawnSize(style);
+  }
+
+  /** Harfin satırda kapladığı yer (em'e göre). */
+  advance(char: string, font: PDFFont, fit: FaceFit): number {
+    return fit.widthOf(char) ?? font.widthOfTextAtSize(char, 1) * fit.stretch;
   }
 }
 
 const SYMBOL_FACE: FontFace = { family: 'symbol', bold: false, italic: false };
 const RAISED = 0.65;
+/** Benzer harfin iki yanında toplam bırakılabilecek en büyük boşluk (em). */
+const MAX_LETTER_GAP = 0.06;
 const drawnSize = (style: TextStyle) => (style.raise ? style.size * RAISED : style.size);
 
 // --- Çizim ------------------------------------------------------------------------------------
@@ -267,11 +282,12 @@ class Painter {
 
   /** Aynı biçimdeki parçaları tek komutla yazar; boşluklara `gap` eklenir (iki yana yaslama). */
   text(x: number, baseline: number, parts: readonly string[], style: TextStyle, gap: number): void {
-    const { font, name } = this.fonts.get(style);
+    const { font, name, fit } = this.fonts.get(style);
     this.used.set(name, { kind: 'font', ref: font.ref });
     const size = drawnSize(style);
+    const shows = fit ? this.fitted(parts, font, fit, gap / size) : [];
     const array = this.doc.context.obj([]);
-    for (const part of parts) {
+    for (const part of fit ? [] : parts) {
       array.push(font.encodeText(part) as PDFHexString);
       if (gap !== 0 && part === ' ') array.push(num((-gap / size) * 1000));
     }
@@ -281,9 +297,34 @@ class Painter {
       PDFOperator.of(PDFOperatorNames.NonStrokingColorRgb, colorOperands(style.color)),
       PDFOperator.of(PDFOperatorNames.SetFontAndSize, [name, num(size)]),
       PDFOperator.of(PDFOperatorNames.SetTextMatrix, [num(1), num(0), num(0), num(1), num(x), num(this.page.height - baseline + rise)]),
-      PDFOperator.of(PDFOperatorNames.ShowTextAdjusted, [array]),
+      ...(fit ? shows : [PDFOperator.of(PDFOperatorNames.ShowTextAdjusted, [array])]),
       PDFOperator.of(PDFOperatorNames.EndText),
     );
+  }
+
+  /** Benzer harfleri çizer; her sonraki harf asıl yazı tipindeki yerinden başlar. */
+  private fitted(parts: readonly string[], font: PDFFont, fit: FaceFit, gap: number): PDFOperator[] {
+    const operators: PDFOperator[] = [];
+    let array = this.doc.context.obj([]);
+    let current = 0;
+    for (const char of parts.join('')) {
+      const own = font.widthOfTextAtSize(char, 1);
+      const advance = this.fonts.advance(char, font, fit);
+      // Harf aralığı açılırsa metin kopyalanırken araya boşluk girer; fark büyükse harfin kendisi ölçeklenir.
+      const stretch = own > 0 ? Math.max((advance - MAX_LETTER_GAP) / own, Math.min((advance + MAX_LETTER_GAP) / own, fit.stretch)) : fit.stretch;
+      const percent = Math.round(stretch * 1000) / 10;
+      if (percent !== current) {
+        array = this.doc.context.obj([]);
+        operators.push(PDFOperator.of(PDFOperatorNames.SetTextHorizontalScaling, [num(percent)]), PDFOperator.of(PDFOperatorNames.ShowTextAdjusted, [array]));
+        current = percent;
+      }
+      // Kalan boşluğun yarısı harfin soluna, yarısı sağına düşer.
+      const side = (own - advance / (percent / 100)) * 500;
+      array.push(num(side));
+      array.push(font.encodeText(char) as PDFHexString);
+      array.push(num(side - (char === ' ' ? (gap / percent) * 100000 : 0)));
+    }
+    return [...operators, PDFOperator.of(PDFOperatorNames.SetTextHorizontalScaling, [num(100)])];
   }
 
   image(index: number, x: number, top: number, width: number, height: number): void {

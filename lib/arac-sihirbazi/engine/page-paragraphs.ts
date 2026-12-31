@@ -1,5 +1,5 @@
 import type { Inline, Paragraph, TabStop, TextStyle } from './flow';
-import { FONT_METRICS } from './font-families';
+import { FONT_METRICS } from './document-fonts';
 import { bottomOf, segmentText, topOf, type Piece, type Segment } from './page-content';
 
 // Yerleri bilinen satırları paragraflara toplar. PDF'te paragraf bilgisi yoktur; bir satırın sağ kenara

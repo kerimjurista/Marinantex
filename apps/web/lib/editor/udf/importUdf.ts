@@ -19,7 +19,7 @@ import type {
 import { EMPTY_PARAGRAPH_PLACEHOLDER } from "./xmlBuilder";
 import { childrenByName, firstChild, parseXml, type XmlNode } from "./xmlParser";
 
-const MAX_UDF_FILE_BYTES = 16 * 1024 * 1024;
+export const MAX_UDF_FILE_BYTES = 16 * 1024 * 1024;
 
 function parseAlignment(raw?: string): DocAlignment {
   if (raw === "center" || raw === "right" || raw === "justify") {

@@ -1,7 +1,7 @@
 import type JSZip from 'jszip';
 import { type Block, type Border, type Borders, type FlowFonts, type FlowSection, type Inline, type Paragraph, type Table, type TableCell, type TableRow, type TextStyle } from './flow';
 import { flowToPdf, type DocumentOutput, type FlowDocument, type FlowImage } from './flow-document';
-import { matchFamily } from './font-families';
+import { matchDocumentFont } from './document-fonts';
 import type { ExcelToPdfOptions } from './excel-options';
 import { assertInputLimits, assertPageLimit } from './limits';
 import { BUILTIN_FORMATS, formatNumber, formatText } from './number-format';
@@ -110,6 +110,9 @@ interface Sheet {
   titles: [number, number] | null;
 }
 
+/** Aptos, Excel'in yeni varsayılanıdır; hücre sınırları sabit olduğundan Calibri benzeriyle düzen değişmez. */
+const excelFont = (name: string) => (/^aptos/i.test(name) ? { family: 'calibri' as const } : matchDocumentFont(name, 'calibri'));
+
 class ExcelReader {
   readonly images: FlowImage[] = [];
   private shared: CellValue['runs'][] = [];
@@ -141,10 +144,9 @@ class ExcelReader {
       return item ? !['0', 'false', 'none'].includes(item.attrs.val ?? '1') : false;
     };
     const name = (child(node, 'name') ?? child(node, 'rFont'))?.attrs.val;
-    if (name && !/^(times|arial|calibri|cambria|courier|liberation|carlito|caladea|helvetica|aptos)/i.test(name)) this.notes.add('fonts');
     const raise = child(node, 'vertAlign')?.attrs.val;
     return {
-      family: name ? matchFamily(name, 'calibri') : base.family,
+      ...(name ? excelFont(name) : { family: base.family, missing: base.missing }),
       bold: flag('b'),
       italic: flag('i'),
       size: Math.max(1, Math.min(400, Number(child(node, 'sz')?.attrs.val) || base.size)),
@@ -404,7 +406,7 @@ function headerBlocks(code: string | undefined, sheetName: string, width: number
   for (const [match, name, size, key] of code.matchAll(/&"([^"]*)"|&(\d+)|&K(?:[0-9A-F]{6}|\d\d[+-]\d{3})|&(.)|[^&]+/gs)) {
     if (name !== undefined) {
       const [family, look = ''] = name.split(',');
-      style = { ...style, family: family && family !== '-' ? matchFamily(family, 'calibri') : style.family, bold: /bold|kalın/i.test(look), italic: /italic|italik/i.test(look) };
+      style = { ...style, ...(family && family !== '-' ? { missing: undefined, ...excelFont(family) } : {}), bold: /bold|kalın/i.test(look), italic: /italic|italik/i.test(look) };
     } else if (size !== undefined) style = { ...style, size: Math.max(1, Math.min(72, Number(size))) };
     else if (key === 'L' || key === 'C' || key === 'R') {
       side = key;
@@ -486,7 +488,7 @@ class SheetLayout {
     for (const row of this.rows) {
       for (const column of this.columns) {
         for (const { text, style } of this.value(row, column)?.runs ?? []) {
-          const key = `${style.family}${style.bold}${style.italic}`;
+          const key = `${style.family}${style.bold}${style.italic}${style.missing ?? ''}`;
           const entry = seen.get(key) ?? { style, characters: new Set<string>() };
           seen.set(key, entry);
           for (const char of text) entry.characters.add(char);

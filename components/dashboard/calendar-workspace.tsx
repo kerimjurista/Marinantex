@@ -7,6 +7,10 @@ import { WorkspaceDialog } from '@/components/ui/workspace-dialog';
 import { TrashLink } from '@/components/dashboard/move-to-trash';
 import { useFieldErrors } from '@/components/ui/field-errors';
 import { useDebounced } from '@/lib/use-debounced';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { focusMoved, MoveGrip, MoveNoticeBar, useDragMove, type DropSpot, type MoveNotice } from '@/components/ui/drag-move';
+import { CalendarMoveDialog } from '@/components/dashboard/calendar-move-dialog';
+import { isHearing, isLegalDeadline, moveToDay, moveToHour } from '@/lib/dashboard/move-records';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Route } from 'next';
@@ -390,6 +394,15 @@ function workflowStatusVariant(status: WorkflowStatus): 'outline' | 'blue' | 'su
   return 'outline';
 }
 
+// Gün görünümünde boş da olsa gösterilen saatler; kayıt bu saatlere bırakılabilir.
+const DAY_HOURS = Array.from({ length: 12 }, (_, index) => index + 8);
+
+// Bırakma yeri "gün" veya "gün|saat" biçimindedir.
+function dropTime(item: CalendarListItem, spot: DropSpot) {
+  const [day, hour] = spot.key.split('|');
+  return hour ? moveToHour(day, Number(hour), spot.lower) : moveToDay(item.when, day);
+}
+
 const weekdayLabel = new Intl.DateTimeFormat('tr-TR', { weekday:'short', timeZone:'Europe/Istanbul' });
 const weekdays = Array.from({length:7},(_,i)=>weekdayLabel.format(Date.UTC(2024,0,1+i,12)));
 
@@ -727,7 +740,13 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
     },
   });
 
-  const items = useMemo(()=>data?.items ?? [],[data]);
+  // Taşınan kayıt, sunucu yanıtı beklenmeden yeni yerinde görünür.
+  const [placed, setPlaced] = useState<{ id: string; when: string } | null>(null);
+  const [moving, setMoving] = useState(false);
+  const [moveNotice, setMoveNotice] = useState<MoveNotice | null>(null);
+  const [moveTarget, setMoveTarget] = useState<CalendarListItem | null>(null);
+  const [confirmMove, setConfirmMove] = useState<{ item: CalendarListItem; when: string } | null>(null);
+  const items = useMemo(()=>(data?.items ?? []).map((item)=>item.id===placed?.id?{...item,when:placed.when}:item),[data,placed]);
   const cases = useMemo(()=>data?.cases ?? [],[data]);
   const assignees = data?.assignees ?? [];
   // Görev, seçili tarihlerde işi olmayan ekip üyesine de atanabilir.
@@ -861,6 +880,10 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
       groups.set(hour, current);
     });
 
+    if (dayItems.some((item) => item.canEdit)) {
+      for (const hour of DAY_HOURS) if (!groups.has(hour)) groups.set(hour, []);
+    }
+
     return [...groups.entries()]
       .sort((left, right) => left[0] - right[0])
       .map(([hour, hourItems]) => ({
@@ -978,6 +1001,62 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
     setFormMessage(null);
   }
 
+  async function moveItem(item: CalendarListItem, when: string, undoing = false) {
+    setMoving(true);
+    setPlaced({ id: item.id, when });
+    setMoveNotice(null);
+    // Başarısız geri alma yeniden denenebilir.
+    const retry = undoing ? () => void moveItem(item, when, true) : undefined;
+    // Açık düzenleme formu eski tarihi taşır; kaydedilirse taşımayı geri çevirir.
+    if (editingItem?.id === item.id) cancelEditing();
+    try {
+      const response = await request('/api/dashboard/calendar', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ source: item.source, itemId: item.sourceId, caseId: item.caseId, scheduledAt: when }),
+      });
+      const payload = (await response.json()) as { error?: string; conflictWarning?: CalendarConflictWarning | null };
+      if (!response.ok) {
+        setMoveNotice({ error: true, undo: retry, text: `“${item.title}” taşınamadı. ${payload.error ?? 'Tekrar deneyin.'}` });
+        return;
+      }
+      await refetch();
+      const conflictText = formatConflictWarningText(payload.conflictWarning);
+      setMoveNotice({
+        text: `“${item.title}” ${undoing ? 'eski tarihine alındı' : 'taşındı'}: ${formatDateTimeTR(when)}.${conflictText ? ' ' + conflictText : ''}`,
+        undo: undoing ? undefined : () => void moveItem({ ...item, when }, item.when, true),
+      });
+    } catch {
+      setMoveNotice({ error: true, undo: retry, text: `“${item.title}” taşınırken bağlantı hatası oluştu. Takvimi yenileyip tarihi kontrol edin.` });
+    } finally {
+      setPlaced(null);
+      setMoving(false);
+      focusMoved(item.id);
+    }
+  }
+
+  function askMove(item: CalendarListItem, when: string | null) {
+    if (!when || moving || Date.parse(when) === Date.parse(item.when)) return;
+    if (isHearing(item) || isLegalDeadline(item)) setConfirmMove({ item, when });
+    else void moveItem(item, when);
+  }
+
+  const drag = useDragMove<CalendarListItem>({
+    describe: (item, spot) => {
+      const when = dropTime(item, spot);
+      return when && Date.parse(when) !== Date.parse(item.when) ? 'Yeni tarih: ' + formatDateTimeTR(when) : null;
+    },
+    onDrop: (item, spot) => askMove(item, dropTime(item, spot)),
+  });
+  const canMove = (item: CalendarListItem) => item.canEdit && !isCalendarOnly;
+  const dragProps = (item: CalendarListItem) =>
+    canMove(item) && !moving
+      ? { onPointerDown: drag.start(item, item.title), 'data-movable': true, 'data-dragging': drag.item?.id === item.id || undefined }
+      : {};
+  const dropProps = (key: string) => ({ 'data-drop': key, 'data-over': drag.spot?.key === key || undefined });
+  const grip = (item: CalendarListItem) =>
+    canMove(item) ? <MoveGrip id={item.id} title={item.title} disabled={moving} open={() => setMoveTarget(item)} /> : null;
+
   function cancelEditing() {
     setEditingItem(null);
     setEditMessage(null);
@@ -1038,6 +1117,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
       }
 
       const conflictText = formatConflictWarningText(payload.conflictWarning);
+      setMoveNotice(null);
       setFormMessage(conflictText ? `Takvim kaydı güncellendi. ${conflictText}` : 'Takvim kaydı güncellendi.');
       await refetch();
       cancelEditing();
@@ -1078,6 +1158,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
         return;
       }
 
+      setMoveNotice(null);
       setFormMessage(editingItem.source === 'task_deadline' ? 'Görev takvimden kaldırıldı.' : guest ? 'Takvim kaydı silindi.' : 'Takvim kaydı çöp kutusuna taşındı.');
       await refetch();
       cancelEditing();
@@ -1145,6 +1226,25 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
 
   return (
     <div className={isCalendarOnly?"space-y-4":"agenda-board"}>
+      {drag.preview}
+      <MoveNoticeBar notice={drag.item ? null : moveNotice} close={() => setMoveNotice(null)} />
+      {moveTarget ? (
+        <CalendarMoveDialog title={moveTarget.title} when={moveTarget.when} close={() => setMoveTarget(null)}
+          move={(when) => { setMoveTarget(null); askMove(moveTarget, when); }} />
+      ) : null}
+      {confirmMove ? (
+        <ConfirmDialog title={isHearing(confirmMove.item) ? 'Duruşmayı taşı' : 'Süre kaydını taşı'} action={isHearing(confirmMove.item) ? 'Duruşmayı taşı' : 'Süreyi taşı'}
+          destructive={false} cancel={() => setConfirmMove(null)}
+          confirm={() => { setConfirmMove(null); void moveItem(confirmMove.item, confirmMove.when); }}>
+          <p className="font-medium">{confirmMove.item.title}</p>
+          <p>{formatDateTimeTR(confirmMove.item.when)} → <b>{formatDateTimeTR(confirmMove.when)}</b></p>
+          <p>
+            {isHearing(confirmMove.item)
+              ? 'Takvimdeki tarihi değiştirmek mahkemenin verdiği duruşma gününü değiştirmez. Yeni tarihin doğru olduğundan emin olun.'
+              : 'Takvimdeki tarihi değiştirmek yasal süreyi uzatmaz. Yeni tarihin doğru olduğundan emin olun.'}
+          </p>
+        </ConfirmDialog>
+      ) : null}
       {confirmingRemoval && editingItem ? (
         <WorkspaceDialog label={editingItem.source === 'task_deadline' ? 'Takvimden kaldır' : 'Takvim kaydını sil'} close={keepCalendarItem}>
           <div className="w-full max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 text-[var(--text)]">
@@ -1951,6 +2051,11 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                   ? 'Aylık takvim görünümü'
                   : 'Tarih sıralı etkinlik listesi'}
           </CardDescription>
+          {!isCalendarOnly && viewMode !== 'list' && items.some((item) => item.canEdit) ? (
+            <p className="text-xs text-slate-500">
+              Kaydı fareyle başka {viewMode === 'day' ? 'saate' : 'güne'} sürükleyin. Klavye veya dokunmatik ekranda kaydın “Taşı” tutamağını kullanın.
+            </p>
+          ) : null}
         </CardHeader>
         <CardContent>
           {isLoading ? (
@@ -2373,16 +2478,18 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
             ) : (
               <div className="space-y-3">
                 {dayHourGroups.map((group) => (
-                  <section key={group.hour} className="rounded-xl border border-slate-200 bg-white">
-                    <div className="border-b border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-700">
+                  <section key={group.hour} {...(group.hour < 0 ? {} : dropProps(`${dayAnchorKey}|${group.hour}`))}
+                    className={group.items.length ? 'rounded-xl border border-slate-200 bg-white' : 'agenda-empty-hour'}>
+                    <div className={!group.items.length ? 'px-3 py-1 text-xs text-slate-500' : "border-b border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-700"}>
                       {group.hour < 0 ? 'Tüm gün' : String(group.hour).padStart(2, '0') + ':00'}
                     </div>
-                    <ul className="space-y-2 p-3">
+                    {group.items.length > 0 && <ul className="space-y-2 p-3">
                       {group.items.map((item) => {
                         const googleUrl = buildGoogleCalendarUrl(item);
                         const importanceTone = resolveImportanceTone(item);
                         return (
-                          <li key={item.id} className={`rounded-lg border border-slate-200 px-3 py-2 ${importanceCardClass(importanceTone)}`}>
+                          <li key={item.id} {...dragProps(item)} className={`relative rounded-lg border border-slate-200 px-3 py-2 ${importanceCardClass(importanceTone)}`}>
+                            {grip(item)}
                             <div className="flex flex-wrap items-center gap-2">
                               <Badge variant={eventKindVariant(item.eventKind)}>{eventKindLabel(item.eventKind)}</Badge>
                               {item.source !== 'holiday' ? <Badge variant={workflowStatusVariant(item.workflowStatus)}>{workflowStatusLabel(item.workflowStatus)}</Badge> : null}
@@ -2418,7 +2525,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                           </li>
                         );
                       })}
-                    </ul>
+                    </ul>}
                   </section>
                 ))}
               </div>
@@ -2431,7 +2538,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                     const dayKey = toLocalDateKey(day);
                     const dayItems = weekItemsByDay.get(dayKey) ?? [];
                     return (
-                      <section key={dayKey} data-today={dayKey===todayKey()} className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                      <section key={dayKey} {...dropProps(dayKey)} data-today={dayKey===todayKey()} className="overflow-hidden rounded-xl border border-slate-200 bg-white">
                         <header className="border-b border-slate-200 px-2 py-2">
                           <time dateTime={dayKey} className="block text-xs font-semibold uppercase">{formatWeekDayHeader(day)}</time>
                           <span className="text-xs">{dayKey===todayKey()?'Bugün · ':''}{dayItems.length} kayıt</span>
@@ -2446,7 +2553,8 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                               const googleUrl = buildGoogleCalendarUrl(item);
                               const importanceTone = resolveImportanceTone(item);
                               return (
-                                <li key={item.id} className={`rounded-lg border border-slate-200 px-2 py-2 ${importanceCardClass(importanceTone)}`}>
+                                <li key={item.id} {...dragProps(item)} className={`relative rounded-lg border border-slate-200 px-2 py-2 ${importanceCardClass(importanceTone)}`}>
+                                  {grip(item)}
                                   <details>
                                     <summary className="cursor-pointer list-none text-xs">
                                       <span className="font-semibold">{item.source==='holiday'?'Tüm gün':formatTimeTR(item.when)}</span>
@@ -2512,6 +2620,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                     return (
                       <section
                         key={dayKey}
+                        {...dropProps(dayKey)}
                         className={
                           inCurrentMonth
                             ? 'min-h-[140px] rounded-xl border border-slate-200 bg-white p-2'
@@ -2549,10 +2658,12 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                                       ? 'bg-amber-500'
                                       : 'bg-slate-400';
                             return (
-                              <li key={item.id}>
+                              <li key={item.id} {...dragProps(item)} className="relative">
+                                {grip(item)}
                                 {item.canEdit && !isCalendarOnly ? (
                                   <button
                                     type="button"
+                                    data-drag-from=""
                                     onClick={() => startEditing(item)}
                                     className={`w-full rounded-md border border-slate-200 px-2 py-1 text-left hover:border-slate-300 ${colorClass}`}
                                   >
@@ -2605,7 +2716,8 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                       const googleUrl = buildGoogleCalendarUrl(item);
                       const importanceTone = resolveImportanceTone(item);
                       return (
-                        <li key={item.id} className={`space-y-2 px-3 py-3 ${importanceCardClass(importanceTone)}`}>
+                        <li key={item.id} className={`relative space-y-2 px-3 py-3 ${importanceCardClass(importanceTone)}`}>
+                          {grip(item)}
                           <div className="flex flex-wrap items-center gap-2">
                             <Badge variant={eventKindVariant(item.eventKind)}>{eventKindLabel(item.eventKind)}</Badge>
                             {item.source !== 'holiday' ? <Badge variant={workflowStatusVariant(item.workflowStatus)}>{workflowStatusLabel(item.workflowStatus)}</Badge> : null}
