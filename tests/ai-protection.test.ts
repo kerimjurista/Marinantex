@@ -17,7 +17,7 @@ const ask=()=>new Request('https://example.org/',{method:'POST',headers:{
 },body:JSON.stringify({action:'ask',question:'Örnek soru',mode:'Hukuki soru sor',anonymous:true,request:crypto.randomUUID()})});
 afterEach(()=>{vi.useRealTimers(); vi.clearAllMocks();});
 it('restores verification and shares rate enforcement across both routes',async()=>{
- vi.useFakeTimers().setSystemTime(new Date('2026-12-27T12:30:00Z'));
+ vi.useFakeTimers().setSystemTime(new Date('2027-01-01T20:59:00Z'));
  for(const route of [member, visitor]){
   mock.admit.mockResolvedValue(false);
   expect((await route(ask())).status).toBe(429);
@@ -29,7 +29,7 @@ it('restores verification and shares rate enforcement across both routes',async(
  expect(mock.rpc).not.toHaveBeenCalled();
 });
 it('keeps exhausted visitors blocked during the pause',async()=>{
- vi.useFakeTimers().setSystemTime(new Date('2026-12-27T12:29:59Z'));
+ vi.useFakeTimers().setSystemTime(new Date('2027-01-01T20:58:59Z'));
  mock.admit.mockResolvedValue(true);
  mock.rpc.mockReturnValue({throwOnError:async()=>({data:-1})});
  expect((await visitor(ask())).status).toBe(429);
