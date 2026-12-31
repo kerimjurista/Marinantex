@@ -70,7 +70,8 @@ function lawyerSite(request: NextRequest, address: string): NextResponse {
   if (siteFont(pathname)) return NextResponse.next();
   const target = request.nextUrl.clone();
   target.pathname = `/avukat-sitesi/${address}${sitePath(pathname) ? pathname.replace(/\/$/, '') : '/yok'}`;
-  target.search = '';
+  // Yalnız yayın araması sorgu taşır.
+  if (pathname !== '/yayinlar') target.search = '';
   // Ziyaretçinin gönderdiği çerez ve kimlik bilgisi siteye geçirilmez.
   return NextResponse.rewrite(target, { request: { headers: new Headers({ [SITE_HEADER]: address, host: request.headers.get('host') ?? '' }) } });
 }
@@ -204,7 +205,7 @@ export async function middleware(request: NextRequest) {
       personalMember(user)
     )
       return localResponse('member');
-    if (/^\/api\/site(\/(photo|publish|check|approvals))?$/.test(pathname) && personalMember(user)) return localResponse('member');
+    if (/^\/api\/site(\/(photo|publish|check|approvals|posts(\/(publish|image))?))?$/.test(pathname) && personalMember(user)) return localResponse('member');
     if (pathname.startsWith('/onboarding')) {
       return response;
     }

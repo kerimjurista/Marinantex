@@ -10,6 +10,7 @@ export type SiteProps = {
   /** Aynı sayfada birden çok site gösterilirse bağlantı hedefleri karışmasın diye her birine ayrı ön ek verilir. */
   prefix: string;
   postHref: (post: SitePost) => string;
+  allPosts?: string;
   covers: ReadonlyMap<string, SceneName>;
 };
 /** Ana sayfada gösterilen yazı sayısı; gerisi yayınlar sayfasındadır. */
@@ -26,10 +27,10 @@ export const has = (content: SiteContent, section: Section) =>
 export const heading = (content: SiteContent, section: Section) =>
   ({ about: content.kind === 'buro' ? 'Hakkımızda' : 'Hakkımda', areas: 'Faaliyet alanları', posts: 'Yayınlar', team: content.kind === 'buro' ? 'Ekibimiz' : 'Ekip' })[section];
 
-export function menu({ content, design, prefix }: Pick<SiteProps, 'content' | 'design' | 'prefix'>): { href: string; label: string }[] {
+export function menu({ content, design, prefix, allPosts }: Pick<SiteProps, 'content' | 'design' | 'prefix' | 'allPosts'>): { href: string; label: string }[] {
   const all: Section[] = ['about', 'areas', 'posts', 'team'];
   const shown = all.filter((section) => has(content, section) && (design.order.includes(section) || IN_HERO[design.key]?.includes(section)));
-  return [...shown.map((section) => ({ href: `#${prefix}${section}`, label: heading(content, section) })), ...(contactRows(content).length ? [{ href: `#${prefix}contact`, label: 'İletişim' }] : [])];
+  return [...shown.map((section) => ({ href: section === 'posts' && allPosts ? allPosts : `#${prefix}${section}`, label: heading(content, section) })), ...(contactRows(content).length ? [{ href: `#${prefix}contact`, label: 'İletişim' }] : [])];
 }
 
 export const Links = (props: SiteProps) => {
@@ -74,7 +75,8 @@ export const Meta = ({ post }: { post: SitePost }) => <p className="ls-meta"><b>
 export const homePosts = (content: SiteContent) => newestFirst(content.posts).slice(0, HOME_POSTS);
 export const Cover = ({ post, colors, covers }: { post: SitePost } & Pick<SiteProps, 'colors' | 'covers'>) => (
   <span className="ls-cover">
-    <Art scene={covers.get(post.id) ?? 'desk'} colors={colors} />
+    {/* eslint-disable-next-line @next/next/no-img-element -- kapak zaten küçültülmüş olarak kendi alanımızdan gelir */}
+    {post.cover ? <img src={post.cover} alt="" loading="lazy" decoding="async" /> : <Art scene={covers.get(post.id) ?? 'desk'} colors={colors} />}
     {post.type === 'Video' && <svg className="ls-play" viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="38" fill="#fff" /><path d="M32 24v32l26-16z" fill="#14161a" /></svg>}
   </span>
 );

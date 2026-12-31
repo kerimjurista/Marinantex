@@ -7,8 +7,8 @@ import { cn } from '@/lib/utils';
 import { IMAGE_SIZES, MAX_AVATAR_BYTES, cropRect, type Crop, type ImageKind } from '@/lib/personalization/avatar-image';
 
 /** Kırpma alanının genişliği; dar ekranda diyaloğa sığar. */
-const VIEW = { photo: 256, cover: 280, site: 224 } as const;
-const LABELS = { photo: 'Profil fotoğrafını ayarla', cover: 'Kapak fotoğrafını ayarla', site: 'Site fotoğrafını ayarla' } as const;
+const VIEW = { photo: 256, cover: 280, site: 224, post: 280 } as const;
+const LABELS = { photo: 'Profil fotoğrafını ayarla', cover: 'Kapak fotoğrafını ayarla', site: 'Site fotoğrafını ayarla', post: 'Kapak görselini ayarla' } as const;
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 /** Fotoğraf cihazda kırpılıp küçültülür; özgün dosya ve konum bilgisi sunucuya gitmez. */

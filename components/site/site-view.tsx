@@ -35,21 +35,29 @@ function Areas({ content, design }: SiteProps) {
   );
 }
 
-function Posts({ content, design, colors: tones, covers, postHref }: SiteProps) {
-  const pictures = design.posts === 'cards' || design.posts === 'lead';
+/** Yazı listesi; ana sayfada ve yayınlar sayfasında aynıdır. `even`: ilk yazı büyütülmez. */
+export function PostList({ posts, design, colors: tones, covers, postHref, heading: Heading = 'h3', even = false }: Pick<SiteProps, 'design' | 'colors' | 'covers' | 'postHref'> & { posts: readonly SitePost[]; heading?: 'h2' | 'h3'; even?: boolean }) {
+  const view = even && design.posts === 'lead' ? 'cards' : design.posts;
+  const pictures = view === 'cards' || view === 'lead';
   return (
-    <ul className={`posts-${design.posts}`}>
-      {homePosts(content).map((post) => (
+    <ul className={`posts-${view}`}>
+      {posts.map((post) => (
         <li key={post.id}>
           {pictures && <Cover post={post} colors={tones} covers={covers} />}
           <Meta post={post} />
-          <h3><a href={postHref(post)}>{post.title}</a></h3>
+          <Heading className="ls-h3"><a href={postHref(post)}>{post.title}</a></Heading>
           {post.summary && <p>{post.summary}</p>}
         </li>
       ))}
     </ul>
   );
 }
+const Posts = (props: SiteProps) => (
+  <>
+    <PostList {...props} posts={homePosts(props.content)} />
+    {props.allPosts && <p className="ls-all"><a href={props.allPosts}>Tüm yayınlar</a></p>}
+  </>
+);
 
 const Team = ({ content }: SiteProps) => (
   <ul className="ls-team">
@@ -82,13 +90,15 @@ export type SiteViewProps = {
   palette?: number;
   prefix?: string;
   postHref?: (post: SitePost) => string;
+  /** Bütün yayınların durduğu sayfa. */
+  allPosts?: string;
 };
 
 /** Bir avukatın sitesi. Hem yayındaki sayfada hem önizlemede aynı bileşen çalışır; düzen, durduğu kutunun genişliğine göre değişir. */
-export function SiteView({ content, design: key, palette = 0, prefix = '', postHref, live = false }: SiteViewProps) {
+export function SiteView({ content, design: key, palette = 0, prefix = '', postHref, allPosts, live = false }: SiteViewProps) {
   const design = designOf(key);
   const tones = colors(PALETTES[design.palettes[palette] ?? design.palettes[0]]);
-  const props: SiteProps = { content, design, colors: tones, prefix, covers: coverScenes(content.posts), postHref: postHref ?? (() => `#${prefix}posts`) };
+  const props: SiteProps = { content, design, colors: tones, prefix, covers: coverScenes(content.posts), allPosts, postHref: postHref ?? (() => `#${prefix}posts`) };
   const Hero = HEROES[design.key];
   // Önizleme zaten sayfanın ana bölümünün içinde durur.
   const Main = prefix ? 'div' : 'main';

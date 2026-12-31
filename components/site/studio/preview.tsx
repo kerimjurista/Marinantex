@@ -1,6 +1,6 @@
 'use client';
 
-import { memo, useEffect, useRef, useState, type MouseEvent } from 'react';
+import { memo, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { Monitor, Smartphone } from 'lucide-react';
 import { SiteView } from '@/components/site/site-view';
 import type { SiteContent } from '@/lib/site/content';
@@ -22,13 +22,14 @@ export function DeviceToggle({ device, onChange }: { device: Device; onChange: (
   );
 }
 
-/** Siteyi gerçek genişliğinde çizer, sonra bulunduğu yere sığacak kadar küçültür. Bağlantılar başka sayfaya götürmez. */
-export function SitePreview({ content, design, palette, device, className }: {
-  content: SiteContent;
-  design: string;
-  palette: number;
+/** İçindeki siteyi gerçek genişliğinde çizer, sonra bulunduğu yere sığacak kadar küçültür. Bağlantılar başka sayfaya götürmez. */
+export function PreviewFrame({ device, page: shown, label = 'Sitenizin görünümü', className, children }: {
   device: Device;
+  /** Değişince görünüm başa döner. */
+  page: string;
+  label?: string;
   className?: string;
+  children: ReactNode;
 }) {
   const pane = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLDivElement>(null);
@@ -45,7 +46,7 @@ export function SitePreview({ content, design, palette, device, className }: {
   // Yeni tarayıcılarda scrollTo bir söz döndürür; etki onu temizlik işlevi sanmasın.
   useEffect(() => {
     pane.current?.scrollTo(0, 0);
-  }, [design, device]);
+  }, [shown, device]);
 
   // Pencere düzenlenen alandan genişse site de genişler, boş kenar kalmaz.
   const width = device === 'pc' ? Math.max(WIDTH.pc, size.room) : WIDTH.telefon;
@@ -61,14 +62,22 @@ export function SitePreview({ content, design, palette, device, className }: {
     if (target) pane.current!.scrollBy({ top: target.getBoundingClientRect().top - pane.current!.getBoundingClientRect().top });
   }
   return (
-    <div ref={pane} role="region" aria-label="Sitenizin görünümü" tabIndex={0}
+    <div ref={pane} role="region" aria-label={label} tabIndex={0}
       className={cn('overflow-y-auto overflow-x-hidden overscroll-contain rounded-xl border border-[var(--border)] bg-[color-mix(in_srgb,var(--text)_10%,var(--surface))]', className)}>
       <div className="relative mx-auto overflow-hidden" style={{ width: width * scale, height: size.tall * scale || undefined, visibility: size.room ? 'visible' : 'hidden' }}>
         <div ref={page} onClickCapture={follow} className="absolute left-0 top-0 origin-top-left" style={{ width, transform: `scale(${scale})` }}>
-          <SiteView content={content} design={design} palette={palette} prefix="gorunum-" />
+          {children}
         </div>
       </div>
     </div>
+  );
+}
+
+export function SitePreview({ content, design, palette, device, className }: { content: SiteContent; design: string; palette: number; device: Device; className?: string }) {
+  return (
+    <PreviewFrame device={device} page={design} className={className}>
+      <SiteView content={content} design={design} palette={palette} prefix="gorunum-" />
+    </PreviewFrame>
   );
 }
 

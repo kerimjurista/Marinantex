@@ -10,7 +10,10 @@ import { DesignStep } from './design-step';
 import { DetailsStep } from './details-step';
 import { DeviceToggle, SitePreview, type Device } from './preview';
 import { ReviewStep } from './review-step';
+import { shownPosts } from '@/lib/site/post';
+import { SiteTabs } from './tabs';
 import { useSiteDraft } from './use-draft';
+import { postImage, useSitePosts } from './use-post';
 
 const STEPS = [
   { id: 'bilgiler', label: 'Bilgiler', next: 'Tasarım seç' },
@@ -52,7 +55,10 @@ export function SiteStudio() {
 
   const draft = state?.draft;
   const profilePhoto = account?.avatarVersion ? `/api/profile/avatar?v=${account.avatarVersion}` : null;
-  const content = useMemo(() => draft && draftContent(draft, profilePhoto), [draft, profilePhoto]);
+  const { rows, load: loadPosts } = useSitePosts(state?.remote ? (account?.id ?? null) : null);
+  useEffect(() => void loadPosts(), [loadPosts]);
+  const posts = useMemo(() => shownPosts(rows ?? [], postImage('')), [rows]);
+  const content = useMemo(() => draft && { ...draftContent(draft, profilePhoto), posts }, [draft, profilePhoto, posts]);
   const problems = useMemo(() => (draft ? draftProblems(draft) : []), [draft]);
   const findings = useMemo(() => (draft ? checkDraft(draft) : []), [draft]);
 
@@ -95,6 +101,7 @@ export function SiteStudio() {
 
   return (
     <div className="space-y-5">
+      <SiteTabs />
       <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1">
         <p ref={top} tabIndex={-1} className="max-w-2xl text-sm text-[var(--secondary)] outline-none">Bilgileriniz profilinizden gelir. Kontrol edin, tasarım seçin, sonucu görün.</p>
         <p role="status" className="min-h-5 text-sm text-[var(--secondary)]">{saved}</p>

@@ -53,16 +53,16 @@ function styles(used: readonly string[]): string {
 
 const escape = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 
-export type SiteDocument = { title: string; description?: string; canonical?: string; design?: string; palette?: number; index?: boolean; body: ReactNode };
+export type SiteDocument = { title: string; description?: string; canonical?: string; design?: string; palette?: number; index?: boolean; article?: boolean; body: ReactNode };
 /** Betiksiz, kendi başına duran sayfa. Uygulamanın düzeni, çerez kutusu ve kodu bu sayfaya hiç girmez. */
-export async function siteDocument({ title, description, canonical, design: key = '', palette = 0, index = false, body }: SiteDocument): Promise<string> {
+export async function siteDocument({ title, description, canonical, design: key = '', palette = 0, index = false, article = false, body }: SiteDocument): Promise<string> {
   const { renderToStaticMarkup } = await import('react-dom/server');
   const design = designOf(key);
   const tones = colors(PALETTES[design.palettes[palette] ?? design.palettes[0]]);
   const icon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="${tones.ac}"/><circle cx="16" cy="16" r="6" fill="${tones.on}"/></svg>`;
   return `<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escape(title)}</title>` +
     (description ? `<meta name="description" content="${escape(description)}"><meta property="og:description" content="${escape(description)}">` : '') +
-    `<meta property="og:title" content="${escape(title)}"><meta property="og:type" content="website"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="${tones.bg}">` +
+    `<meta property="og:title" content="${escape(title)}"><meta property="og:type" content="${article ? 'article' : 'website'}"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="${tones.bg}">` +
     (index ? '' : '<meta name="robots" content="noindex">') +
     (canonical ? `<link rel="canonical" href="${escape(canonical)}">` : '') +
     `<link rel="icon" href="data:image/svg+xml,${encodeURIComponent(icon)}">` +
@@ -76,7 +76,7 @@ export const siteStyle = (key: string, palette: number) => {
   return { ...Object.fromEntries(Object.entries(tones).map(([name, value]) => [`--${name}`, value])), '--head': fontStack(design.head), '--body': fontStack(design.body), '--w': design.weight, '--z': 1 };
 };
 
-export const liveContent = (draft: SiteDraft): SiteContent => draftContent(draft, null, '/foto/');
+export const liveContent = (draft: SiteDraft, posts: SiteContent['posts'] = []): SiteContent => ({ ...draftContent(draft, null, '/foto/'), posts });
 /** Arama sonucunda yalnız kimlik görünür; anahtar sözcük, uzmanlık veya şehir sıralaması için söz eklenmez. */
 export const siteMeta = (address: string, content: SiteContent) => ({
   title: fullName(content),

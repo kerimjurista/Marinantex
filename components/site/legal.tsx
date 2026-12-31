@@ -26,9 +26,9 @@ function Privacy({ content, lawyer }: Pick<Props, 'content' | 'lawyer'>) {
   return (
     <>
       <h1>Gizlilik</h1>
-      <p>Bu sitede çerez, ziyaretçi sayacı, reklam aracı veya form bulunmaz. Yazı tipleri de sitenin kendisinden gelir.</p>
+      <p>Bu sitede çerez, ziyaretçi sayacı, reklam aracı veya iletişim formu bulunmaz. Yazı tipleri de sitenin kendisinden gelir.</p>
       <h2>Bağlantı kayıtları</h2>
-      <p>Sayfa açılırken IP adresiniz, ziyaret zamanı ve tarayıcı türü barındırma hizmetinin güvenlik kayıtlarına düşer. Bu kayıtlar sitenin çalışması, güvenliği ve yasal yükümlülükler için işlenir. Barındırma hizmeti yurt dışındaki sunucuları da kullanır.</p>
+      <p>Sayfa açılırken IP adresiniz, ziyaret zamanı ve tarayıcı türü barındırma hizmetinin güvenlik kayıtlarına düşer. Bu kayıtlar sitenin çalışması, güvenliği ve yasal yükümlülükler için işlenir. Barındırma hizmeti yurt dışındaki sunucuları da kullanır. Yayınlar sayfasında aradığınız sözcükler sayfa adresine yazıldığı için bu kayıtlarda görünebilir.</p>
       <h2>Bize ulaşırsanız</h2>
       <p>Telefonla, e-postayla veya posta yoluyla paylaştığınız bilgileri {lawyer} veri sorumlusu olarak, talebinizi yanıtlamak için işler. İlk iletişimde kimlik numarası, sağlık bilgisi gibi hassas bilgileri göndermeyin.</p>
       <h2>Haklarınız</h2>

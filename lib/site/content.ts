@@ -25,13 +25,15 @@ export const siteContentSchema = z.object({
   about: z.array(line(6000)).max(80).default([]),
   areas: z.array(z.object({ name: line(60).min(1), text: line(220).default('') })).max(16).default([]),
   posts: z.array(z.object({
-    id: line(60).min(1),
+    /** Ziyaretçi sayfasında yazının adresi. */
+    id: line(90).min(1),
     type: z.enum(POST_TYPES),
     title: line(180).min(1),
     summary: line(400).default(''),
     area: line(60).default(''),
     author: line(90).default(''),
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    cover: ownImage.nullable().default(null),
   })).max(200).default([]),
   team: z.array(z.object({ name: line(90).min(1), role: line(90).default(''), photo: ownImage.nullable().default(null) })).max(60).default([]),
 });

@@ -85,5 +85,5 @@ export type SiteStatus = {
 /** Yalnız middleware'in yazdığı başlık: istek gerçekten bu avukatın adresine gelmiş. */
 export const SITE_HEADER = 'x-lexlieu-site';
 /** Ziyaretçinin açabildiği yollar. Uygulamanın kalan hiçbir sayfası ve hizmeti avukat adresinde yoktur. */
-export const sitePath = (path: string) => /^\/(yasal-uyari|gizlilik|robots\.txt|sitemap\.xml|foto\/[0-9a-f-]{36})?$/.test(path);
+export const sitePath = (path: string) => /^\/(yasal-uyari|gizlilik|robots\.txt|sitemap\.xml|foto\/[0-9a-f-]{36}|yayinlar(\/[a-z0-9-]{1,90}(\.pdf)?)?)?$/.test(path);
 export const siteFont = (path: string) => /^\/fonts\/(site|lexlieu)\/[\w.-]+\.woff2$/.test(path);
