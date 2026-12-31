@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import { packDraft, readDraft, type DraftScope } from './binary-draft.server';
 
@@ -35,6 +36,7 @@ async function decode(db:PoolClient, scope:DraftScope, row:Packed) {
 
 async function synchronize(db:PoolClient, scope:DraftScope, id:string) {
   const current=await db.query('select content::text raw from public.udf_drafts where id=$1 for update',[id]);
+  if(current.rowCount && pointer(JSON.parse(current.rows[0].raw))) throw Error('Paketli kayıt eşitlenemez.');
   if(!current.rowCount) throw Error('Taslak bulunamadı.');
   const versions=await db.query('select id,content::text raw from public.udf_draft_versions where draft=$1 order by id',[id]);
   const known=new Set(versions.rows.map(v=>v.id));
@@ -73,11 +75,60 @@ async function synchronize(db:PoolClient, scope:DraftScope, id:string) {
   await db.query('delete from udf_local.changed where draft=$1',[id]);
 }
 
+function checksum(raw:string) {
+  return createHash('sha256').update(raw).digest('hex');
+}
+
+export function pointer(value:unknown):string | undefined {
+  if (!value || typeof value !== 'object' || 'type' in value || !('udfSha256' in value)) return;
+  if (typeof value.udfSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(value.udfSha256)) throw Error('Belge adresi bozuk.');
+  return value.udfSha256;
+}
+
+// Kaynak satırda yalnızca özet bulunur. RPC eski özeti geçmişe taşıdığında
+// önce aynı sürümün paketini sakla, ardından güncel paketi değiştir.
+async function savePacked(db:PoolClient, scope:DraftScope, input:Draft, previous?:string) {
+  const {id}=input;
+  if(previous) {
+    const prior=(await db.query('select body,keys from udf_local.drafts where id=$1',[id])).rows[0];
+    if(!prior || checksum(await decode(db,scope,prior))!==previous) throw Error('Önceki kayıt doğrulanamadı.');
+  }
+  const raw:string=(await db.query('select $1::jsonb::text raw',[JSON.stringify(input.content)])).rows[0].raw;
+  const marker=JSON.stringify({udfSha256:checksum(raw)});
+  const {rows:[{result}]}=await db.query<{result:Result}>(
+    'select public.udf_save_draft($1,$2,$3,$4,$5,$6,$7) result',
+    [id,scope.owner,scope.bureau,input.name,marker,input.revision,input.keepPrevious]);
+  if(result.state!=='saved') return result;
+  if(previous) {
+    await db.query(`insert into udf_local.versions(owner,bureau,draft,id,name,saved,created,body,keys)
+      select n.owner,n.bureau,n.id,v.id,v.name,v.saved_at,v.created_at,n.body,n.keys
+      from udf_local.drafts n join public.udf_draft_versions v on v.draft=n.id
+      where n.id=$1 and v.content->>'udfSha256'=$2 and not exists
+        (select 1 from udf_local.versions h where h.draft=v.draft and h.id=v.id)`,[id,previous]);
+    if((await db.query(`select 1 from public.udf_draft_versions v where v.draft=$1 and not exists
+      (select 1 from udf_local.versions h where h.id=v.id and h.draft=v.draft) limit 1`,[id])).rowCount)
+      throw Error('Eksik sürüm.');
+  }
+  const {body,images}=packDraft(scope,raw);
+  for(const [key,bytes] of images) await db.query(
+    'insert into udf_local.images(owner,bureau,key,bytes) values($1,$2,$3,$4) on conflict do nothing',
+    [scope.owner,scope.bureau,key,bytes]);
+  const stored=(await db.query(`insert into udf_local.drafts(owner,bureau,id,name,revision,updated,created_at,body,keys)
+    select owner,bureau,id,name,revision,updated_at,created_at,$2,$3 from public.udf_drafts where id=$1
+    on conflict(owner,bureau,id) do update set name=excluded.name,revision=excluded.revision,
+    updated=excluded.updated,deleted=null,body=excluded.body,legacy=null,keys=excluded.keys returning body,keys`,
+    [id,body,[...images.keys()]])).rows[0];
+  if(!stored || await decode(db,scope,stored)!==raw) throw Error('Kayıt doğrulanamadı.');
+  return result;
+}
+
 export function saveBoth(pool:Pool,scope:DraftScope,input:Draft) {
   return scopedUdf(pool,scope,async db=>{
     await db.query("select pg_advisory_xact_lock(hashtextextended('udf:' || $1::uuid::text,0))",[scope.owner]);
-    const prior=await db.query("select content->>'trashedAt' deleted from public.udf_drafts where id=$1 for update",[input.id]);
+    const prior=await db.query("select content,content->>'trashedAt' deleted from public.udf_drafts where id=$1 for update",[input.id]);
     if(prior.rows[0]?.deleted) return {state:'missing'} as Result;
+    const previous=pointer(prior.rows[0]?.content);
+    if(previous || !prior.rowCount) return savePacked(db,scope,input,previous);
     const {rows:[{result}]}=await db.query<{result:Result}>(
       'select public.udf_save_draft($1,$2,$3,$4,$5,$6,$7) result',
       [input.id,scope.owner,scope.bureau,input.name,JSON.stringify(input.content),input.revision,input.keepPrevious]);
@@ -103,14 +154,14 @@ export function readVerified(pool:Pool,scope:DraftScope,id:string,version?:strin
       case when $2::uuid is null then n.body else h.body end body,
       case when $2::uuid is null then n.keys else h.keys end keys,c.draft as dirty
       from public.udf_drafts d left join public.udf_draft_versions v on v.draft=d.id and v.id=$2
-      left join udf_local.drafts n on n.id=d.id and n.revision=d.revision
+      left join udf_local.drafts n on n.id=d.id
       left join udf_local.versions h on h.draft=n.id and h.id=v.id
       left join udf_local.changed c on c.draft=d.id
       where d.id=$1 and d.content->>'trashedAt' is null and ($2 is null or v.id is not null)`,[id,version??null])).rows[0];
     if(!row) return null;
     if(!row.dirty && row.body) {
       const raw=await decode(db,scope,row).catch(()=>null);
-      if(raw!==null && raw===row.raw) return {source:'binary',raw};
+      if(raw!==null && (raw===row.raw || pointer(JSON.parse(row.raw))===checksum(raw))) return {source:'binary',raw};
     }
     return {source:'original',raw:row.raw as string};
   });

@@ -67,3 +67,18 @@ it('eşitleme kapalıyken çalışmaz ve açıkken grup sınırında durur',asyn
   expect(await syncBatch(scope,2)).toBe(2);
   expect(mocks.sync).toHaveBeenCalledTimes(2);
 });
+
+it('özetle saklanan belgeyi yalnızca doğrulanmış paketten açar',async()=>{
+  const {dualContent}=await import('@/lib/udf/dual-connection.server');
+  const {createHash}=await import('node:crypto');
+  const raw=JSON.stringify(body.content);
+  const marker={udfSha256:createHash('sha256').update(raw).digest('hex')};
+  const scope={owner:'owner',bureau:'bureau'};
+  vi.stubEnv('LEXLIEU_UDF_READ','0');
+  mocks.read.mockResolvedValue({source:'binary',raw});
+  expect(await dualContent(scope,id,marker)).toEqual(body.content);
+  mocks.read.mockResolvedValue({source:'binary',raw:'{}'});
+  await expect(dualContent(scope,id,marker)).rejects.toThrow();
+  mocks.read.mockResolvedValue(null);
+  await expect(dualContent(scope,id,marker)).rejects.toThrow();
+});

@@ -17,3 +17,7 @@ Varsayılan akış mevcut Supabase kayıt işlevini kullanır. Bu dalda otomatik
 3. Geçmiş korumaları etkin kalmalı. Eski istemci yazmaları, çöp kutusu ve geri alma için değişiklik takibi ve kuyruk tüketimi ayrı doğrulanmalı. Son eşitleme ile etkinleştirme arasındaki farkı yeniden kontrol et.
 4. Yayın ve özellik açılışı ayrı onay gerektirir. Çift yazma ve doğrulamalı okuma açılmadan önce büyük belgelerde zaman aşımı ve iş yükünü ölç.
 5. Hata durumunda doğrulamalı okumayı, çift yazmayı ve eşitlemeyi durdur. Kuyruk ve yeni yazılar kontrol edilmeden eski yedeği geri yükleme. Kaynak kayıtları, tüm sürümleri ve geri dönüşten sonraki ilk kaydı doğrula. Kalıcı silme korumasını sürdür.
+
+## Birincil paketli kayıt
+
+Geçişten sonra public tabloları kimlik, sürüm, tarih, çöp durumu ve udfSha256 özetini saklar. İçerik ve görseller udf_local içindedir. Bu iki şemayı birlikte yedekleyin. Paketli kayıt için LEXLIEU_UDF_DUAL=1, bağlantı ve TLS ayarları kalıcı olarak gereklidir. READ anahtarı yalnız eski tam JSON satırlarını etkiler. Eski sürüme doğrudan dönmeyin. Önce güncel paketleri doğrulayarak JSON içeriklerini geri kurun. Eski yedeği doğrudan yüklemek son değişiklikleri kaybettirebilir.
