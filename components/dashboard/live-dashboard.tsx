@@ -140,18 +140,14 @@ function formatTimeLabel(isoString: string, source: CalendarSource): string {
   return date.toLocaleTimeString('tr-TR', { timeZone, hour: '2-digit', minute: '2-digit' });
 }
 
-function sourceLabel(source: CalendarSource): string {
-  if (source === 'task_deadline') return 'Görev';
-  if (source === 'timeline_event') return 'Takvim';
+function recordLabel({ source, eventKind }: Pick<MiniCalendarDayItem, 'source' | 'eventKind'>): string {
   if (source === 'holiday') return 'Resmî Tatil';
-  return 'Süre';
-}
-
-function eventLabel(kind: CalendarEventKind): string {
-  if (kind === 'hearing') return 'Duruşma';
-  if (kind === 'deadline') return 'Son Gün';
-  if (kind === 'service') return 'Tebligat';
-  if (kind === 'delivery') return 'Teslim';
+  if (source === 'task_deadline') return 'Görev';
+  if (source === 'limitation_acceptance') return 'Süre';
+  if (eventKind === 'hearing') return 'Duruşma';
+  if (eventKind === 'deadline') return 'Son Gün';
+  if (eventKind === 'service') return 'Tebligat';
+  if (eventKind === 'delivery') return 'Teslim';
   return 'Hatırlatma';
 }
 
@@ -175,7 +171,7 @@ export function LiveDashboard() {
     setIsReady(true);
   }, []);
 
-  const { data: liveAgenda, dataUpdatedAt: agendaUpdatedAt, isLoading: isAgendaLoading, isError: isAgendaError } = useQuery({
+  const { data: liveAgenda, dataUpdatedAt: agendaUpdatedAt, isLoading: isAgendaLoading, isError: isAgendaError, refetch: retryAgenda } = useQuery({
     queryKey: [scope, 'attention'],
     queryFn: fetchAgendaRecords,
     enabled: !localRecords,
@@ -283,7 +279,7 @@ export function LiveDashboard() {
 
   // Görünen günler zaten okunan aralıktaysa sunucuya ikinci kez sorulmaz.
   const covered = gridFrom >= agendaDay(-AGENDA_RANGE.back) && gridTo <= agendaDay(AGENDA_RANGE.ahead) && !isAgendaError;
-  const { data: miniCalendarData, isPending: isMiniCalendarLoading } = useQuery<MiniCalendarData, Error>({
+  const { data: miniCalendarData, isPending: isMiniCalendarLoading, isError: isMiniCalendarError, refetch: retryMiniCalendar } = useQuery<MiniCalendarData, Error>({
     queryKey: [scope, 'mini-calendar-markers', gridFrom, gridTo, ...(localRecords ? [localRecords.events] : covered ? [agendaUpdatedAt] : [])],
     enabled: Boolean(localRecords || !covered || liveAgenda),
     queryFn: async () => {
@@ -433,7 +429,7 @@ export function LiveDashboard() {
   }, [selectedMiniDayKey, todayKey]);
 
   const revealClass = isReady ? 'translate-y-0 opacity-100' : 'translate-y-1.5 opacity-0';
-  const summaryError = isAgendaError && !agendaRecords ? 'Özet verisi alınamadı. Sayfayı yenileyin.' : null;
+  const summaryError = isAgendaError && !agendaRecords ? 'Özet verisi alınamadı.' : null;
   const { settings: personal } = usePersonalization();
   const shows = (id: WidgetId) => !personal.hiddenWidgets.includes(id);
   const leftColumn = shows('priorities');
@@ -454,7 +450,7 @@ export function LiveDashboard() {
           Örnek verilerle geziyorsunuz. Değişiklikler kaydedilmez.
         </p>
       )}
-      {(leftColumn || rightColumn) && <section className={cn('grid gap-4', leftColumn && rightColumn && 'lg:grid-cols-[minmax(0,1fr)_320px]', 'motion-safe:transition-all motion-safe:duration-200', revealClass)}>
+      {(leftColumn || rightColumn) && <section className={cn('grid gap-4', 'motion-safe:transition-all motion-safe:duration-200', revealClass)}>
         {leftColumn && <div className="flex min-w-0 flex-col gap-4">
         {shows('priorities') && <Card className="rounded-[22px] border-slate-200 bg-white shadow-[0_10px_28px_-26px_rgba(15,23,42,0.5)]">
           <CardHeader>
@@ -465,7 +461,10 @@ export function LiveDashboard() {
           </CardHeader>
           <CardContent className="space-y-3">
             {summaryError ? (
-              <div className="rounded-xl border border-[var(--warning)] bg-[var(--surface)] px-4 py-3 text-sm text-[var(--text)]">{summaryError}</div>
+              <div className="rounded-xl border border-[var(--warning)] bg-[var(--surface)] px-4 py-3 text-sm text-[var(--text)]">
+                {summaryError}{' '}
+                <button type="button" onClick={() => void retryAgenda()} className="font-semibold underline underline-offset-4">Tekrar dene</button>
+              </div>
             ) : isAgendaLoading ? (
               <div className="space-y-3">
                 {Array.from({ length: 3 }).map((_, index) => (
@@ -494,15 +493,12 @@ export function LiveDashboard() {
                 ))}</div>
                 <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3">
                   {summary.activeCaseCount !== undefined && <Badge variant="blue">{summary.activeCaseCount} aktif dosya</Badge>}
-                  <Badge variant={summary.criticalDeadlineCount > 0 ? 'critical' : 'success'}>
-                    {summary.criticalDeadlineCount} yaklaşan kayıt
-                  </Badge>
                   {summary.missingContextCount > 0 && (
                     <Badge variant="orange">{summary.missingContextCount} dosyada not veya görev yok</Badge>
                   )}
                   <span className="text-xs text-slate-600">
                     Sonraki tarih:{' '}
-                    {summary.nextDeadline ? `${formatDateTR(summary.nextDeadline.date)} (${summary.nextDeadline.title})` : 'Planlı kritik tarih yok'}
+                    {summary.nextDeadline ? `${formatDateTR(summary.nextDeadline.date)} (${summary.nextDeadline.title})` : 'Planlı kayıt yok'}
                   </span>
                 </div>
               </>
@@ -538,7 +534,8 @@ export function LiveDashboard() {
             </div>
             <CardDescription>{format(monthAnchor, 'MMMM yyyy', { locale: tr })}</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-2">
+          <CardContent className="grid gap-x-8 gap-y-3 lg:grid-cols-[minmax(0,1fr)_minmax(260px,340px)]">
+            <div className="min-w-0 space-y-2">
             <div className="grid grid-cols-7 gap-1 text-center text-xs font-semibold uppercase tracking-wide text-slate-600">
               {WEEKDAY_LABELS.map((label) => (
                 <span key={label}>{label}</span>
@@ -561,7 +558,7 @@ export function LiveDashboard() {
                     aria-label={dayRecordsLabel(dayKey, miniCalendarData && (miniCalendarData.itemsByDay.get(dayKey) ?? []))}
                     aria-pressed={isSelected}
                     className={cn(
-                      'relative flex h-8 items-center justify-center rounded-lg text-xs transition-colors',
+                      'relative flex h-10 items-center justify-center rounded-lg text-xs transition-colors',
                       isCurrentMonth ? 'text-slate-700' : 'text-slate-600',
                       isSelected
                         ? 'border border-[var(--primary)] bg-[color-mix(in_srgb,var(--primary)_12%,var(--surface))] font-semibold text-[var(--text)]'
@@ -574,7 +571,7 @@ export function LiveDashboard() {
                     {hasAnyMarker ? (
                       <span className="absolute bottom-0.5 flex items-center gap-0.5" aria-hidden="true">
                         {dayMarker?.hearing ? <span className="h-1.5 w-1.5 rounded-full bg-blue-500" /> : null}
-                        {dayMarker?.task ? <span className="h-1.5 w-1.5 rounded-full bg-orange-500" /> : null}
+                        {dayMarker?.task ? <span className="h-1.5 w-1.5 rounded-full bg-violet-500" /> : null}
                         {dayMarker?.holiday ? <span className="h-1.5 w-1.5 rounded-full bg-amber-500" /> : null}
                         {dayMarker?.other ? <span className="h-1.5 w-1.5 rounded-full bg-slate-500" /> : null}
                       </span>
@@ -584,15 +581,15 @@ export function LiveDashboard() {
               })}
             </div>
             {isMiniCalendarLoading ? <div role="status" className="mt-2 h-10 rounded-lg bg-slate-100 motion-safe:animate-pulse">
-              <span className="sr-only">Takvim işaretleri yükleniyor…</span></div> :
-            <div className="space-y-1 pt-1 text-[11px] text-slate-500">
+              <span className="sr-only">Takvim işaretleri yükleniyor…</span></div> : isMiniCalendarError ? null :
+            <div className="flex flex-wrap gap-x-2 gap-y-1 pt-1 text-[11px] text-slate-500">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-1">
                   <span className="h-2 w-2 rounded-full bg-blue-500" />
                   Duruşma ({miniCalendarData?.dayCounts.hearing ?? 0})
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <span className="h-2 w-2 rounded-full bg-orange-500" />
+                  <span className="h-2 w-2 rounded-full bg-violet-500" />
                   Görev ({miniCalendarData?.dayCounts.task ?? 0})
                 </span>
               </div>
@@ -607,11 +604,19 @@ export function LiveDashboard() {
                 </span>
               </div>
             </div>}
+            </div>
 
-            <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-3">
+            <div aria-live="polite" className="self-start rounded-xl border border-slate-200 bg-slate-50 px-3 py-3">
               <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Seçili Gün</p>
               <p className="mt-1 text-sm font-semibold text-slate-800">{formatDayLabel(selectedMiniDayKey)}</p>
-              {selectedMiniDayItems.length === 0 ? (
+              {isMiniCalendarError ? (
+                <p role="alert" className="mt-2 text-sm text-[var(--text)]">
+                  Takvim kayıtları alınamadı.{' '}
+                  <button type="button" onClick={() => void retryMiniCalendar()} className="font-semibold underline underline-offset-4">Tekrar dene</button>
+                </p>
+              ) : isMiniCalendarLoading ? (
+                <p className="mt-2 text-xs text-slate-500">Kayıtlar yükleniyor…</p>
+              ) : selectedMiniDayItems.length === 0 ? (
                 <p className="mt-2 text-xs text-slate-500">Bu gün için kayıt bulunmuyor.</p>
               ) : (
                 <ul className="mt-2 space-y-2">
@@ -619,12 +624,9 @@ export function LiveDashboard() {
                     <li key={`mini-day-item-${item.id}`} className="relative rounded-lg border border-slate-200 bg-white px-2.5 py-2">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-semibold text-slate-500">{formatTimeLabel(item.when, item.source)}</span>
-                        <div className="flex items-center gap-1">
-                          <Badge variant="outline">{sourceLabel(item.source)}</Badge>
-                          <Badge variant={item.eventKind === 'hearing' ? 'blue' : item.eventKind === 'deadline' ? 'critical' : 'muted'}>
-                            {eventLabel(item.eventKind)}
-                          </Badge>
-                        </div>
+                        <Badge variant={item.eventKind === 'hearing' ? 'blue' : item.eventKind === 'deadline' ? 'critical' : 'muted'}>
+                          {recordLabel(item)}
+                        </Badge>
                       </div>
                       <p className="mt-1 text-xs font-medium text-slate-800">
                         {item.source === 'holiday' ? item.title : (

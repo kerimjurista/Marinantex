@@ -153,7 +153,7 @@ export const DEFAULT_PERSONALIZATION: Personalization = {
   displayName: '',
   about: '',
   avatarColor: 'navy',
-  cover: 'gece',
+  cover: 'bogaz',
   startPage: '/dashboard',
   pinned: [],
   hidden: [],
