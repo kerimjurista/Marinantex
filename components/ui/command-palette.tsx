@@ -5,7 +5,10 @@ import { useCallback, useEffect, useRef, useState, type ElementType } from 'reac
 import { useGuest } from '@/components/guest/context';
 import { useRouter } from 'next/navigation';
 import type { Route } from 'next';
-import { ArrowRight, Search, Wallet, X } from 'lucide-react';
+import { ArrowRight, Briefcase, Search, Users, Wallet, X } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { useDebounced } from '@/lib/use-debounced';
+import { fetchDashboardCases } from '@/lib/queries';
 import { NAV_GROUPS, OFFICE_ONLY } from '@/components/layout/workspace-nav';
 import { isAracSihirbaziEnabled } from '@/lib/arac-sihirbazi/flag';
 import { ARAC_SIHIRBAZI_NAV_LABEL } from '@/lib/arac-sihirbazi/nav-item';
@@ -54,6 +57,40 @@ function groupItems(items: CommandItem[]): Record<string, CommandItem[]> {
   }, {});
 }
 
+/** Büronun dosya ve müvekkilleri; birinin aranamaması ötekinin sonucunu gizlemez. */
+async function findRecords(term: string): Promise<{ items: CommandItem[]; failed: boolean }> {
+  const [cases, clients] = await Promise.allSettled([
+    fetchDashboardCases({ query: term, pageSize: 6, itemsOnly: true }),
+    fetch('/api/dashboard/clients?query=' + encodeURIComponent(term), { cache: 'no-store' }).then(async (response) => {
+      if (!response.ok) throw new Error();
+      return ((await response.json()) as { clients?: Array<{ id: string; fullName: string | null; email: string | null; fileNo: string | null }> }).clients ?? [];
+    }),
+  ]);
+  return {
+    failed: cases.status === 'rejected' || clients.status === 'rejected',
+    items: [
+      ...(cases.status === 'fulfilled' ? cases.value.items : []).map((file) => ({
+        id: 'dosya-' + file.id,
+        label: file.title,
+        description: [file.caseCode, file.fileNo, file.clientName].filter(Boolean).join(' · '),
+        href: '/dashboard/cases/' + file.id,
+        icon: Briefcase,
+        group: 'Dosyalar',
+        keywords: [],
+      })),
+      ...(clients.status === 'fulfilled' ? clients.value.slice(0, 6) : []).map((client) => ({
+        id: 'muvekkil-' + client.id,
+        label: client.fullName ?? client.email ?? 'Adsız müvekkil',
+        description: [client.fileNo, client.email].filter(Boolean).join(' · '),
+        href: '/dashboard/clients/' + client.id,
+        icon: Users,
+        group: 'Müvekkiller',
+        keywords: [],
+      })),
+    ],
+  };
+}
+
 export function CommandPalette() {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -62,6 +99,13 @@ export function CommandPalette() {
   const inputRef = useRef<HTMLInputElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
+  const term = useDebounced(query.trim(), 250);
+  const records = useQuery({
+    queryKey: ['palette-records', term],
+    enabled: open && !guest && term.length >= 2,
+    staleTime: 30_000,
+    queryFn: () => findRecords(term),
+  });
   // PDF araçlarının listesi yalnızca palet açılınca yüklenir; her sayfanın paketi büyümesin.
   const [findTools, setFindTools] = useState<((query: string) => CommandItem[]) | null>(null);
   useEffect(() => {
@@ -147,7 +191,10 @@ export function CommandPalette() {
             keywords: [],
             group: 'Dosya sonuçları',
           }))
-      : [];
+      : query.trim().length >= 2
+        ? (records.data?.items ?? [])
+        : [];
+  const searching = !guest && query.trim().length >= 2 && (records.isFetching || term !== query.trim());
   const filtered = [...matches, ...filterItems(query).filter((item) => !guest || !OFFICE_ONLY.includes(item.href)), ...(query.trim() && findTools ? findTools(query) : [])];
   const grouped = groupItems(filtered);
   // Oklar ekrandaki sırayı izler; sonuçlar gruplanarak gösterilir.
@@ -196,7 +243,7 @@ export function CommandPalette() {
       >
         <div className="flex items-center gap-3 border-b border-[var(--main-border,var(--border))] px-4 py-3">
           <Search className="h-4 w-4 flex-shrink-0 text-[var(--main-muted,var(--secondary))]" />
-          <input aria-label="Sayfa veya özellik ara"
+          <input aria-label="Sayfa, dosya veya müvekkil ara"
             role="combobox"
             aria-expanded={ordered.length > 0}
             aria-controls="palet-sonuclar"
@@ -208,7 +255,7 @@ export function CommandPalette() {
               setQuery(event.target.value);
               setActive(0);
             }}
-            placeholder="Sayfa veya özellik ara..."
+            placeholder="Sayfa, dosya veya müvekkil ara..."
             className="flex-1 bg-transparent text-sm text-[var(--main-text,var(--text))] placeholder:text-[var(--main-muted,var(--secondary))] outline-none"
           />
           {query ? (
@@ -231,8 +278,10 @@ export function CommandPalette() {
         </div>
 
         <div id="palet-sonuclar" role="listbox" aria-label="Sonuçlar" className="max-h-[62vh] overflow-y-auto py-2">
+          {searching && <p role="status" className="px-4 py-2 text-sm text-[var(--secondary)]">Dosya ve müvekkiller aranıyor…</p>}
+          {!searching && records.data?.failed && <p role="status" className="px-4 py-2 text-sm text-[var(--secondary)]">Dosya veya müvekkillerin bir bölümü aranamadı.</p>}
           {filtered.length === 0 ? (
-            <p role="status" className="px-4 py-7 text-center text-sm text-[var(--secondary)]">Sonuç bulunamadı.</p>
+            !searching && <p role="status" className="px-4 py-7 text-center text-sm text-[var(--secondary)]">Sonuç bulunamadı.</p>
           ) : (
             Object.entries(grouped).map(([group, items]) => (
               <div key={group} role="group" aria-label={group}>
@@ -288,6 +337,8 @@ export function CommandPalette() {
 }
 
 export function CommandPaletteTrigger({ className }: { className?: string }) {
+  const [mac, setMac] = useState(false);
+  useEffect(() => setMac(/Mac|iPhone|iPad/.test(navigator.platform)), []);
   return (
     <button
       type="button"
@@ -301,8 +352,9 @@ export function CommandPaletteTrigger({ className }: { className?: string }) {
         );
       }}
       aria-haspopup="dialog"
+      aria-label="Ara"
       className={cn(
-        'inline-flex min-h-[38px] items-center gap-2 rounded-[var(--radius-sm)] border border-[var(--main-border,var(--border))]',
+        'inline-flex min-h-[38px] max-md:min-h-11 max-md:min-w-11 justify-center items-center gap-2 rounded-[var(--radius-sm)] border border-[var(--main-border,var(--border))]',
         'bg-[color-mix(in_srgb,var(--main-surface-3,var(--surface)),transparent_4%)] px-3 py-2 text-sm text-[var(--main-muted,var(--secondary))] shadow-[var(--shadow-elev-0)] transition-colors',
         'hover:bg-[color-mix(in_srgb,var(--main-surface-2,var(--surface)),var(--primary)_8%)] hover:text-[var(--main-text,var(--text))]',
         className,
@@ -311,7 +363,7 @@ export function CommandPaletteTrigger({ className }: { className?: string }) {
       <Search className="h-3.5 w-3.5" />
       <span className="hidden md:inline">Ara...</span>
       <kbd className="hidden rounded border border-[var(--main-border,var(--border))] px-1.5 py-0.5 text-[10px] md:inline-flex">
-        Ctrl+K
+        {mac ? '⌘K' : 'Ctrl+K'}
       </kbd>
     </button>
   );

@@ -79,12 +79,10 @@ export function OfficeDashboard({ activeRole, initialTab, initialTeamThreadId }:
       </div>
 
       {/* İçerik alani */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
-        <div className="rounded-xl border border-slate-200 bg-white p-3">
-          {activeTab === 'notifications' ? <OfficeNotificationFeed /> : null}
-          {activeTab === 'team' ? <OfficeTeamPanel activeRole={activeRole} initialThreadId={initialTeamThreadId} /> : null}
-          {activeTab === 'feed' ? <OfficeFeedPanel activeRole={activeRole} /> : null}
-        </div>
+      <div>
+        {activeTab === 'notifications' ? <OfficeNotificationFeed /> : null}
+        {activeTab === 'team' ? <OfficeTeamPanel activeRole={activeRole} initialThreadId={initialTeamThreadId} /> : null}
+        {activeTab === 'feed' ? <OfficeFeedPanel activeRole={activeRole} /> : null}
       </div>
     </div>
   );

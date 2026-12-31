@@ -5,11 +5,13 @@ import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 import { WorkspaceDialog } from '@/components/ui/workspace-dialog';
 import { openPdfPreview } from '@/lib/arac-sihirbazi/pdfjs-loader';
 import { quietButton } from './action-menu';
+import { readText } from './viewable';
 
-/** PDF ve görselleri indirmeden, sayfadan ayrılmadan gösterir. */
+/** PDF, görsel ve düz metinleri indirmeden, sayfadan ayrılmadan gösterir. */
 export function DocumentViewer({ name, mimeType, url, close }: { name: string; mimeType: string; url: string; close: () => void }) {
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
   const [image, setImage] = useState('');
+  const [text, setText] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [page, setPage] = useState(1);
   useEffect(() => {
@@ -18,8 +20,10 @@ export function DocumentViewer({ name, mimeType, url, close }: { name: string; m
     async function load() {
       const response = await fetch(url, { cache: 'no-store', signal: controller.signal });
       if (!response.ok) throw new Error();
-      const file = new File([await response.arrayBuffer()], name, { type: mimeType });
+      const bytes = await response.arrayBuffer();
       if (controller.signal.aborted) return;
+      if (mimeType.startsWith('text/plain')) return setText(readText(bytes));
+      const file = new File([bytes], name, { type: mimeType });
       if (mimeType !== 'application/pdf') {
         const address = URL.createObjectURL(file);
         release = () => URL.revokeObjectURL(address);
@@ -58,6 +62,8 @@ export function DocumentViewer({ name, mimeType, url, close }: { name: string; m
         )}
         {failed ? (
           <p role="alert" className="py-8 text-center">Belge burada açılamadı. “İndir” ile bilgisayarınızda açabilirsiniz.</p>
+        ) : text !== null ? (
+          <pre className="whitespace-pre-wrap break-words rounded-lg border border-[var(--border)] p-4 font-sans">{text || 'Bu belge boş.'}</pre>
         ) : image ? (
           // eslint-disable-next-line @next/next/no-img-element -- Yalnız bu sekmedeki geçici adres; görsel sunucusundan geçmez.
           <img src={image} alt={name} className="mx-auto h-auto max-w-full rounded-lg" onError={() => setFailed(true)} />

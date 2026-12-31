@@ -9,7 +9,7 @@ import { AssistantCommandWheel } from '@/components/assistant/assistant-command-
 import { useGuest } from '@/components/guest/context';
 import { useAssistantShortcut } from '@/hooks/use-assistant-shortcut';
 import {
-  BUBBLE_SIZES, clampBubble, loadPosition, loadSettings, loadWide, savePosition, saveSettings, saveWide, snapBubble,
+  BUBBLE_SIZES, clampBubble, keepCorner, loadPosition, loadSettings, loadWide, savePosition, saveSettings, saveWide, snapBubble,
   type AssistantSettings,
 } from '@/lib/assistant/bubble';
 import { leavePage } from '@/lib/navigation-guard';
@@ -46,9 +46,12 @@ export function AssistantShell() {
 
   // Pencere küçülünce veya boyut değişince ahtapot köşesinde ve ekranda kalır.
   useEffect(() => {
+    let last = screenSize();
     const settle = () => {
       const current = useAssistantStore.getState().position;
-      if (current) setPosition(snapBubble(current, size, screenSize()));
+      const next = screenSize();
+      if (current) setPosition(keepCorner(current, last, size, next));
+      last = next;
     };
     settle();
     window.addEventListener('resize', settle);
@@ -114,7 +117,7 @@ export function AssistantShell() {
         onDrop={() => {
           const next = snapBubble(useAssistantStore.getState().position ?? position, size, screenSize());
           setPosition(next);
-          savePosition(next);
+          savePosition(next, screenSize());
         }}
         onToggle={toggleOpen}
         onHold={setAnchor}

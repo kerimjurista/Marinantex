@@ -53,7 +53,7 @@ export function CaseRecordDialog({ caseId, kind, close }: { caseId: string; kind
   }
 
   return (
-    <DialogFrame title={task ? 'Görev ekle' : 'Duruşma ekle'} close={close} busy={busy}>
+    <DialogFrame title={task ? 'Görev ekle' : 'Duruşma ekle'} close={close} busy={busy} keepInput>
       <form
         noValidate
         className="space-y-3 text-sm"

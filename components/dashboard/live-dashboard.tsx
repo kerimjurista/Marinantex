@@ -1,5 +1,6 @@
 'use client';
 
+import { BetaNotice } from '@/components/beta-notice';
 import { GreetingCard } from '@/components/personalization/greeting-card';
 import { usePersonalization } from '@/components/personalization/provider';
 import type { WidgetId } from '@/lib/personalization/settings';
@@ -16,11 +17,11 @@ import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { fetchDashboardCases, type DashboardCaseItem } from '@/lib/queries';
 import { formatDateTR } from '@/lib/date';
-import { attentionItems, fetchAgendaRecords, type AgendaRecord } from '@/lib/dashboard/attention';
-import { holidaysBetween } from '@/lib/deadlines/holidays';
+import { AGENDA_RANGE, agendaDay, attentionItems, fetchAgendaRecords, recordHref, type AgendaRecord } from '@/lib/dashboard/attention';
+import { hasHolidays, holidaysBetween } from '@/lib/deadlines/holidays';
 import { cn } from '@/lib/utils';
 
-const WEEKDAY_LABELS = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cts', 'Paz'] as const;
+const WEEKDAY_LABELS = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'] as const;
 type RowTone = 'critical' | 'warning' | 'success' | 'neutral';
 type CalendarEventKind = 'hearing' | 'service' | 'delivery' | 'deadline' | 'reminder';
 type CalendarSource = 'task_deadline' | 'timeline_event' | 'limitation_acceptance' | 'holiday';
@@ -49,6 +50,7 @@ type MiniCalendarDayItem = {
   eventKind: CalendarEventKind;
   when: string;
   title: string;
+  caseId?: string | null;
   caseTitle: string | null;
 };
 
@@ -59,16 +61,8 @@ type CalendarApiResponse = {
     eventKind: CalendarEventKind;
     when: string;
     title: string;
+    caseId?: string | null;
     caseTitle?: string | null;
-  }>;
-  error?: string;
-};
-
-type HolidayApiResponse = {
-  items?: Array<{
-    id: string;
-    date: string;
-    name: string;
   }>;
   error?: string;
 };
@@ -181,22 +175,26 @@ export function LiveDashboard() {
     setIsReady(true);
   }, []);
 
-  const { data: liveAgenda, isLoading: isAgendaLoading, isError: isAgendaError } = useQuery({
+  const { data: liveAgenda, dataUpdatedAt: agendaUpdatedAt, isLoading: isAgendaLoading, isError: isAgendaError } = useQuery({
     queryKey: [scope, 'attention'],
     queryFn: fetchAgendaRecords,
     enabled: !localRecords,
   });
-  // Sayı, kartın açtığı listenin toplamıdır; ilk altı dosyadan hesaplanırsa eski dosyalar sayılmaz.
-  const { data: staleCases, isError: isStaleError } = useQuery({
-    queryKey: [scope, 'stale-cases', localRecords?.cases],
-    queryFn: () => (guest?.list ?? fetchDashboardCases)({ quickView: 'high_risk', page: 1, pageSize: 1 }),
-  });
-  const staleCaseCount = staleCases?.pagination.total;
   // Rozetler bütün açık ve devam eden dosyalardan hesaplanır.
-  const { data: activeFiles } = useQuery({
+  const { data: activeFiles, isError: isActiveError } = useQuery({
     queryKey: [scope, 'active-cases', localRecords?.cases],
     queryFn: () => (guest?.list ?? fetchDashboardCases)({ quickView: 'active', page: 1, pageSize: 100 }),
   });
+  const allActive = activeFiles && activeFiles.items.length === activeFiles.pagination.total;
+  // Yüzden çok etkin dosyada sayı, kartın açtığı listenin toplamından okunur.
+  const { data: staleCases, isError: isStaleError } = useQuery({
+    queryKey: [scope, 'stale-cases', localRecords?.cases],
+    enabled: isActiveError || Boolean(activeFiles && !allActive),
+    queryFn: () => (guest?.list ?? fetchDashboardCases)({ quickView: 'high_risk', page: 1, pageSize: 1 }),
+  });
+  const staleCaseCount = allActive
+    ? activeFiles.items.filter((item) => Date.parse(item.updatedAt) < Date.now() - 10 * 86400000).length
+    : staleCases?.pagination.total;
   const agendaRecords = localRecords?.events ?? liveAgenda;
   const overviewData = useMemo(() => {
     const { upcoming, lateCount } = attentionItems(agendaRecords ?? []);
@@ -217,7 +215,7 @@ export function LiveDashboard() {
 
     // Dosyaların tamamı tek yanıtta gelmediyse eksik sayı gösterilmez.
     const missingContextCount =
-      activeFiles && activeFiles.items.length === activeFiles.pagination.total
+      activeFiles && allActive
         ? activeFiles.items.filter((item) => !item.lastNoteAt && !item.lastTaskAt).length
         : 0;
     const nextDeadline = deadlines
@@ -244,12 +242,14 @@ export function LiveDashboard() {
           title: 'Yaklaşan duruşma ve görevler',
           detail: 'Bugün ve önümüzdeki üç gündeki kayıtlar.',
           value: criticalDeadlineCount,
+          href: '/dashboard/calendar?gorunum=liste',
           tone: criticalDeadlineCount > 0 ? ('critical' as const) : ('success' as const),
         },
         {
           title: '7 günlük takip',
           detail: 'Önümüzdeki yedi gündeki duruşma, görev ve süreler.',
           value: upcomingDeadlineCount,
+          href: '/dashboard/calendar?gorunum=liste',
           tone: upcomingDeadlineCount > 0 ? ('warning' as const) : ('success' as const),
         },
         {
@@ -261,7 +261,7 @@ export function LiveDashboard() {
         },
       ],
     };
-  }, [overviewData, activeFiles, staleCaseCount, isStaleError]);
+  }, [overviewData, activeFiles, allActive, staleCaseCount, isStaleError]);
 
   const monthGridDays = useMemo(() => {
     const monthStart = new Date(monthAnchor.getFullYear(), monthAnchor.getMonth(), 1);
@@ -281,36 +281,34 @@ export function LiveDashboard() {
   const gridFrom = dateKey(monthGridDays[0]);
   const gridTo = dateKey(monthGridDays[monthGridDays.length - 1]);
 
-  const { data: miniCalendarData, isLoading: isMiniCalendarLoading } = useQuery<MiniCalendarData, Error>({
-    queryKey: [scope, 'mini-calendar-markers', gridFrom, gridTo, ...(localRecords ? [localRecords.events] : [])],
+  // Görünen günler zaten okunan aralıktaysa sunucuya ikinci kez sorulmaz.
+  const covered = gridFrom >= agendaDay(-AGENDA_RANGE.back) && gridTo <= agendaDay(AGENDA_RANGE.ahead) && !isAgendaError;
+  const { data: miniCalendarData, isPending: isMiniCalendarLoading } = useQuery<MiniCalendarData, Error>({
+    queryKey: [scope, 'mini-calendar-markers', gridFrom, gridTo, ...(localRecords ? [localRecords.events] : covered ? [agendaUpdatedAt] : [])],
+    enabled: Boolean(localRecords || !covered || liveAgenda),
     queryFn: async () => {
-      let calendarPayload: CalendarApiResponse;
-      let holidayPayload: HolidayApiResponse;
-      if (localRecords) {
-        calendarPayload = { items: localRecords.events.filter(({when}) => {
+      let calendarItems: NonNullable<CalendarApiResponse['items']>;
+      const known = localRecords?.events ?? (covered ? liveAgenda : undefined);
+      if (known) {
+        calendarItems = (known as NonNullable<CalendarApiResponse['items']>).filter(({ when }) => {
           const day = dateKeyFromIso(when);
           return day && day >= gridFrom && day <= gridTo;
-        }) };
-        holidayPayload = { items: holidaysBetween(gridFrom, gridTo) };
+        });
       } else {
-        const [calendarResponse, holidayResponse] = await Promise.all([
-          fetch(`/api/dashboard/calendar?from=${encodeURIComponent(gridFrom)}&to=${encodeURIComponent(gridTo)}`, {
-            cache: 'no-store',
-          }),
-          fetch(`/api/dashboard/calendar/holidays?from=${encodeURIComponent(gridFrom)}&to=${encodeURIComponent(gridTo)}`, {
-            cache: 'no-store',
-          }),
-        ]);
-
-        calendarPayload = (await calendarResponse.json()) as CalendarApiResponse;
-        if (!calendarResponse.ok) {
-          throw new Error(calendarPayload.error ?? 'Takvim verisi alınamadı.');
+        const response = await fetch(`/api/dashboard/calendar?from=${encodeURIComponent(gridFrom)}&to=${encodeURIComponent(gridTo)}`, {
+          cache: 'no-store',
+        });
+        const payload = (await response.json()) as CalendarApiResponse;
+        if (!response.ok) {
+          throw new Error(payload.error ?? 'Takvim verisi alınamadı.');
         }
-
-        holidayPayload = holidayResponse.ok
-          ? ((await holidayResponse.json()) as HolidayApiResponse)
-          : ({ items: [] } as HolidayApiResponse);
-
+        calendarItems = payload.items ?? [];
+      }
+      // Tablosu hazır yıllar sunucuya sorulmaz.
+      let holidays: Array<{ id: string; date: string; name: string }> = holidaysBetween(gridFrom, gridTo);
+      if (!localRecords && ![gridFrom, gridTo].every((day) => hasHolidays(day))) {
+        const response = await fetch(`/api/dashboard/calendar/holidays?from=${gridFrom}&to=${gridTo}`, { cache: 'no-store' });
+        if (response.ok) holidays = ((await response.json()) as { items?: typeof holidays }).items ?? holidays;
       }
       const markersByDay = new Map<string, MiniCalendarDayMarkers>();
       const itemsByDay = new Map<string, MiniCalendarDayItem[]>();
@@ -337,7 +335,7 @@ export function LiveDashboard() {
         itemsByDay.set(dayKey, existing);
       };
 
-      (calendarPayload.items ?? []).forEach((item) => {
+      calendarItems.forEach((item) => {
         const dayKey = dateKeyFromIso(item.when);
         if (!dayKey) {
           return;
@@ -358,11 +356,12 @@ export function LiveDashboard() {
           eventKind: item.eventKind,
           when: item.when,
           title: item.title,
+          caseId: item.caseId ?? null,
           caseTitle: item.caseTitle ?? null,
         });
       });
 
-      (holidayPayload.items ?? []).forEach((item) => {
+      holidays.forEach((item) => {
         if (!item.date) {
           return;
         }
@@ -443,6 +442,7 @@ export function LiveDashboard() {
   return (
     <div className="space-y-6">
       {shows('greeting') && <GreetingCard today={todayCount} />}
+      <BetaNotice className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-sm text-[var(--text)]" />
       {!leftColumn && !rightColumn && (
         <p className="text-sm text-[var(--text)]">
           Genel bakıştaki bölümleri gizlediniz.{' '}
@@ -521,7 +521,7 @@ export function LiveDashboard() {
                 <button
                   type="button"
                   onClick={() => changeMonth(-1)}
-                  className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:border-slate-300"
+                  className="grid min-h-9 min-w-9 place-items-center rounded-lg border border-slate-200 text-slate-600 hover:border-slate-300 max-md:min-h-11 max-md:min-w-11"
                   aria-label="Önceki ay"
                 >
                   <ChevronLeft className="h-4 w-4" />
@@ -529,7 +529,7 @@ export function LiveDashboard() {
                 <button
                   type="button"
                   onClick={() => changeMonth(1)}
-                  className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:border-slate-300"
+                  className="grid min-h-9 min-w-9 place-items-center rounded-lg border border-slate-200 text-slate-600 hover:border-slate-300 max-md:min-h-11 max-md:min-w-11"
                   aria-label="Sonraki ay"
                 >
                   <ChevronRight className="h-4 w-4" />
@@ -616,7 +616,7 @@ export function LiveDashboard() {
               ) : (
                 <ul className="mt-2 space-y-2">
                   {selectedMiniDayItems.map((item) => (
-                    <li key={`mini-day-item-${item.id}`} className="rounded-lg border border-slate-200 bg-white px-2.5 py-2">
+                    <li key={`mini-day-item-${item.id}`} className="relative rounded-lg border border-slate-200 bg-white px-2.5 py-2">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-semibold text-slate-500">{formatTimeLabel(item.when, item.source)}</span>
                         <div className="flex items-center gap-1">
@@ -626,7 +626,11 @@ export function LiveDashboard() {
                           </Badge>
                         </div>
                       </div>
-                      <p className="mt-1 text-xs font-medium text-slate-800">{item.title}</p>
+                      <p className="mt-1 text-xs font-medium text-slate-800">
+                        {item.source === 'holiday' ? item.title : (
+                          <Link href={recordHref(item, Boolean(guest)) as Route} className="underline-offset-4 after:absolute after:inset-0 hover:underline">{item.title}</Link>
+                        )}
+                      </p>
                       {item.caseTitle ? <p className="mt-0.5 text-[11px] text-slate-500">{item.caseTitle}</p> : null}
                     </li>
                   ))}

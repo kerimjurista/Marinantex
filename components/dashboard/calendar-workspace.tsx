@@ -12,6 +12,7 @@ import { focusMoved, MoveGrip, MoveNoticeBar, useDragMove, type DropSpot, type M
 import { CalendarMoveDialog } from '@/components/dashboard/calendar-move-dialog';
 import { isHearing, isLegalDeadline, moveToDay, moveToHour } from '@/lib/dashboard/move-records';
 
+import { CALENDAR_VIEWS, readCalendarView } from '@/lib/dashboard/calendar-view';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Route } from 'next';
 import { useQuery } from '@tanstack/react-query';
@@ -127,7 +128,7 @@ const CALENDAR_SOURCE_LABEL: Record<CalendarSource, string> = {
   task_deadline: 'Görevler',
   timeline_event: 'Takvim Etkinliği',
   limitation_acceptance: 'Süre Kayıtları',
-  holiday: 'Resmi Tatiller',
+  holiday: 'Resmî Tatiller',
 };
 
 const EVENT_KIND_OPTIONS: Array<{ value: CalendarEventKind; label: string }> = [
@@ -273,7 +274,7 @@ function eventKindLabel(kind: CalendarEventKind) {
 function sourceLabel(source: CalendarSource) {
   if (source === 'task_deadline') return 'Görev';
   if (source === 'timeline_event') return 'Takvim Etkinliği';
-  if (source === 'holiday') return 'Resmi Tatil';
+  if (source === 'holiday') return 'Resmî Tatil';
   return 'Süre Onayı';
 }
 
@@ -332,7 +333,7 @@ function importanceBadgeLabel(tone: ImportanceTone) {
   if (tone === 'high') return 'Önem: Acil';
   if (tone === 'normal') return 'Önem: Normal';
   if (tone === 'low') return 'Önem: Düşük';
-  if (tone === 'holiday') return 'Resmi Tatil';
+  if (tone === 'holiday') return 'Resmî Tatil';
   return 'Önem: -';
 }
 
@@ -577,6 +578,26 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
   const [selectedDayKey, setSelectedDayKey] = useState(todayDateOnly());
   const [selectedCalendarItemId, setSelectedCalendarItemId] = useState('');
 
+  // Görünüm ve gün adreste durur; sayfa yenilenince veya geri dönülünce aynı yer açılır.
+  const viewRead = useRef(false);
+  useEffect(() => {
+    if (isCalendarOnly) return;
+    if (!viewRead.current) {
+      viewRead.current = true;
+      const saved = readCalendarView(window.location.search);
+      if (saved.view) setViewMode(saved.view);
+      if (saved.day) {
+        setViewAnchorDate(saved.day);
+        setSelectedDayKey(saved.day);
+      }
+      return;
+    }
+    const url = new URL(window.location.href);
+    url.searchParams.set('gorunum', CALENDAR_VIEWS[viewMode]);
+    url.searchParams.set('gun', viewAnchorDate);
+    window.history.replaceState(window.history.state, '', url);
+  }, [isCalendarOnly, viewMode, viewAnchorDate]);
+
   const weekStartDate = useMemo(() => startOfWeekMonday(parseDateOnly(viewAnchorDate)), [viewAnchorDate]);
   const weekEndDate = useMemo(() => addDaysLocal(weekStartDate, 6), [weekStartDate]);
   const monthAnchorDate = useMemo(() => parseDateOnly(viewAnchorDate), [viewAnchorDate]);
@@ -783,22 +804,23 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
     }
   }, [isCalendarOnly, viewMode]);
 
+  const linkedCaseRead = useRef(false);
   useEffect(() => {
-    if (newCaseId) {
-      return;
-    }
+    if (linkedCaseRead.current) return;
 
     if (cases.length > 0) {
       const params = new URLSearchParams(window.location.search);
       const linked = cases.find(c => c.id === params.get('caseId'));
-      setNewCaseId(linked?.id ?? cases[0].id);
+      linkedCaseRead.current = true;
+      // Dosya yalnız adreste istendiyse seçili gelir; yanlış dosyaya kayıt açılmaz.
+      if (linked) setNewCaseId(linked.id);
       if (linked && params.get('openHearing') === '1') {
         setAdding(true);
         setNewEventKind('hearing');
         requestAnimationFrame(() => document.getElementById('new-hearing-case')?.focus());
       }
     }
-  }, [cases, newCaseId]);
+  }, [cases]);
 
   const groupedItems = useMemo(() => {
     return visibleCalendarItems.reduce<Record<string, CalendarListItem[]>>((acc, item) => {
@@ -1548,7 +1570,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                   <p className="text-lg font-semibold text-white">{summary.total}</p>
                 </div>
                 <div className="rounded-lg border border-white/15 bg-white/10 px-3 py-2">
-                  <p className="text-blue-100">Resmi Tatil</p>
+                  <p className="text-blue-100">Resmî Tatil</p>
                   <p className="text-lg font-semibold text-white">{holidayItems.length}</p>
                 </div>
               </div>
@@ -1657,7 +1679,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
               <Badge variant="critical">Kritik</Badge>
               <Badge variant="blue">Normal</Badge>
               <Badge variant="success">Düşük</Badge>
-              <Badge variant="warning">Resmi Tatil</Badge>
+              <Badge variant="warning">Resmî Tatil</Badge>
             </div>
           </CardContent>
         </Card>
@@ -1714,7 +1736,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                 onChange={(event) => setNewCaseId(event.target.value)}
                 className={SELECT_CLASS_NAME}
               >
-                {cases.length === 0 ? <option value="">Dosya bulunamadı</option> : null}
+                <option value="">{cases.length === 0 ? 'Dosya bulunamadı' : 'Dosya seçin'}</option>
                 {cases.map((item) => (
                   <option key={item.id} value={item.id}>
                     {item.title}
@@ -2439,7 +2461,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                 </section>
 
                 <section className="rounded-2xl border border-amber-200 bg-amber-50 p-3">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-amber-800">Yaklaşan Resmi Tatiller</p>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-amber-800">Yaklaşan Resmî Tatiller</p>
                   <ul className="mt-2 space-y-2">
                     {upcomingHolidayItems.length === 0 ? (
                       <li className="text-xs text-amber-800/80">Seçili dönemde yaklaşan resmi tatil bulunmuyor.</li>
@@ -2508,7 +2530,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                                     Düzenle
                                   </Button>
                                 ) : (
-                                  <Badge variant="muted">Senkron Kayıt</Badge>
+                                  <Badge variant="muted">Resmî tatil</Badge>
                                 )
                               ) : null}
                               {googleUrl ? (
@@ -2518,7 +2540,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                                   rel="noreferrer"
                                   className="inline-flex min-h-[36px] items-center justify-center rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:border-slate-300"
                                 >
-                                  Google Takvime Ekle
+                                  Google Takvim’e ekle
                                 </a>
                               ) : null}
                             </div>
@@ -2604,15 +2626,16 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
             </div>
           ) : viewMode === 'month' ? (
             <div className="space-y-3">
-              <div className="grid grid-cols-7 gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                {weekdays.map((label) => (
-                  <div key={label} className="rounded-lg bg-slate-50 px-2 py-1 text-center">
-                    {label}
-                  </div>
-                ))}
-              </div>
+              {/* Gün adları günlerle birlikte kayar; dar ekranda sütunlar karışmaz. */}
               <div className="overflow-x-auto">
-                <div className="grid min-w-[980px] grid-cols-7 gap-2">
+                <div className="mb-2 grid min-w-[690px] grid-cols-7 md:min-w-0 gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  {weekdays.map((label) => (
+                    <div key={label} className="rounded-lg bg-slate-50 px-2 py-1 text-center">
+                      {label}
+                    </div>
+                  ))}
+                </div>
+                <div className="grid min-w-[690px] grid-cols-7 md:min-w-0 gap-2 [&>*]:min-w-0">
                   {monthGridDays.map((day) => {
                     const dayKey = toLocalDateKey(day);
                     const dayItems = weekItemsByDay.get(dayKey) ?? [];
@@ -2749,7 +2772,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                                   Düzenle
                                 </Button>
                               ) : (
-                                <Badge variant="muted">Senkron Kayıt</Badge>
+                                <Badge variant="muted">Resmî tatil</Badge>
                               )
                             ) : null}
                             {googleUrl && !guest ? (
@@ -2759,7 +2782,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                                 rel="noreferrer"
                                 className="inline-flex min-h-[36px] items-center justify-center rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:border-slate-300"
                               >
-                                Google Takvime Ekle
+                                Google Takvim’e ekle
                               </a>
                             ) : null}
                             <CalendarTransfer item={item}/>

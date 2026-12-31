@@ -52,6 +52,11 @@ export function calendarDates(when:string,allDay:boolean){
  const stamp=(v:Date)=>v.toISOString().replace(/-|:|\.\d{3}/g,'');
  return stamp(d)+'/'+stamp(new Date(d.getTime()+3600000));
 }
+const timeFormat = new Intl.DateTimeFormat('tr-TR', {timeZone,hour:'2-digit',minute:'2-digit'});
+export function formatTimeTR(value:Date|string){
+ const d=istanbulDate(value);
+ return Number.isFinite(d.getTime())?timeFormat.format(d):'—';
+}
 const dateTimeFormat = new Intl.DateTimeFormat('tr-TR', {timeZone,day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'});
 export function formatDateTimeTR(value:Date|string){
  const d=istanbulDate(value);

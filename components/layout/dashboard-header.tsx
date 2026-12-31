@@ -15,25 +15,18 @@ const ROUTE_MAP: Record<string, string> = {
   '/tools/udf': 'UDF Editörü',
   '/tools/sure-hesaplayici': 'Süre ve Tahsilat',
   '/dashboard/cases': 'Dosyalar',
-  '/dashboard/mail': 'E-posta',
-  '/mail': 'E-posta',
   '/dashboard/clients': 'Müvekkiller',
   '/dashboard/time-billing': 'Süre ve Tahsilat',
-  '/dashboard/lounge': 'Lounge',
   '/dashboard/pro': 'Pro',
   '/dashboard/profile': 'Profil',
   '/dashboard/settings': 'Ayarlar',
   '/dashboard/invites': 'Davetler',
   '/dashboard/trash': 'Çöp Kutusu',
-  '/dashboard/corpus': 'Kaynak havuzu',
   '/office': 'Ofisim',
   '/tools/hukuk-ai': 'Noblerai',
   '/tools/arac-sihirbazi': 'Araç Sihirbazı',
   // '/tools/senecea': 'Sohbet',
   '/tools/kaynak-ictihat-arama': 'Kaynak / İçtihat Arama',
-  '/tools/calculator/interest': 'Faiz Hesaplayıcı',
-  '/tools/calculator/smm': 'SMM Aracı',
-  '/tools/calculator/execution': 'İcra masrafı',
 };
 
 function useBreadcrumbs(): { label: string; href: string }[] {
@@ -56,6 +49,8 @@ function useBreadcrumbs(): { label: string; href: string }[] {
 
 export function DashboardHeader() {
   const guest = useGuest();
+  const pathname = usePathname();
+  const safePath = guest?.path ?? pathname ?? '';
   const breadcrumbs = useBreadcrumbs();
   const currentTitle = breadcrumbs.at(-1)?.label ?? 'Panel';
   // Dosya detayında sayfanın H1'i dosya adıdır; üst çubuk konumu gösterir.
@@ -63,6 +58,9 @@ export function DashboardHeader() {
   const caseFile = caseId
     ? guest?.files().find((f) => f.id === decodeURIComponent(caseId) || f.caseCode === decodeURIComponent(caseId))
     : undefined;
+
+  // Dosya ve müvekkil sayfasının H1'i kayıt adıdır; üst çubuk ikinci bir H1 vermez.
+  const Title = /^\/dashboard\/(cases|clients)\/[^/]+$/.test(safePath) ? 'p' : 'h1';
 
   return (
     <header
@@ -84,16 +82,17 @@ export function DashboardHeader() {
               <span aria-current="page">{caseFile.title}</span>
             </nav>
           ) : (
-            <h1 className="truncate text-xl font-semibold leading-tight tracking-[-0.01em] text-[var(--main-text,var(--text))]">
+            <Title className="truncate text-xl font-semibold leading-tight tracking-[-0.01em] text-[var(--main-text,var(--text))]">
               {currentTitle}
-            </h1>
+            </Title>
           )}
         </div>
 
         <div className="flex flex-shrink-0 items-center gap-2">
-          <div className="hidden sm:block">
-            <CommandPaletteTrigger />
-          </div>
+          <a href="/bilgi#beta" className="hidden rounded-full border border-[var(--border)] px-2.5 py-1 text-xs font-semibold sm:block" title="Beta sürümü hakkında">
+            Beta
+          </a>
+          <CommandPaletteTrigger />
           {guest && !guest.signedIn && (
             <a className="login-action" href="/login?switch=1">
               Giriş Yap
