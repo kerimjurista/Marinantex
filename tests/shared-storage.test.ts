@@ -35,7 +35,7 @@ beforeEach(()=>{
 
 it('yerel sihirbaz 100 MiB alır, yalnız PDF kaydı ve Noblerai aktarımı 5 MiB ile sınırlıdır',()=>{
   expect(LIMITS.maxFileBytes).toBe(100*MiB);
-  expect(MAX_USER).toBe(10*MiB);
+  expect(MAX_USER).toBe(100*MiB);
   expect(DAILY_QUESTIONS).toBe(10);
   expect(DAILY_EDITS).toBe(15);
   expect(questionLimit(200)).toBe(10);
@@ -55,13 +55,13 @@ it('eski büyük PDF kaydını okur, sınırı aşan yeni parçayı reddeder',as
 });
 
 it('eski belgeleri ve başkasının verisini değiştirmeden kişisel alanı birleştirir',async()=>{
-  rows.case_documents=[{uploaded_by:owner,metadata:{office},file_size:4*MiB,storage_path:'appwrite-v1/test'}];
+  rows.case_documents=[{uploaded_by:owner,metadata:{office},file_size:94*MiB,storage_path:'appwrite-v1/test'}];
   rows.hai_documents=[{...doc,content:'noblerai:aw1:123:5242880:ready'}];
   rows.hai_personal_documents=[{...doc,owner:'other',content:'noblerai:aw1:250:400:ready'}];
   marker.set(owner+'/'+'a'.repeat(64)+'-300.json',doc.created_at);
   const before=JSON.stringify(rows);
   const {documents}=await profileStorage(db,owner,office);
-  expect(documents).toMatchObject({used:9*MiB+423,remaining:MiB-423,attachments:5*MiB+123});
+  expect(documents).toMatchObject({used:99*MiB+423,remaining:MiB-423,attachments:5*MiB+123});
   expect((await reserveAssistant(db,owner,MiB)).error).toContain('Kişisel');
   expect(marker.size).toBe(1);
   expect(JSON.stringify(rows)).toBe(before);
@@ -78,11 +78,11 @@ it('bekleyen PDF’de yazılmış parçayı iki kez saymaz, süre bitince yalnı
 });
 
 it('eşzamanlı talepler ayrılan alanı görür, başka kullanıcıya kişisel borç yazmaz',async()=>{
-  const first=await claim(db,owner,6*MiB);
+  const first=await claim(db,owner,96*MiB);
   expect((await reserveAssistant(db,owner,5*MiB)).error).toContain('Kişisel');
   const second=await reserveAssistant(db,'other',5*MiB);
   expect(second.error).toBeNull();
-  expect(await claims(db,owner)).toEqual({personal:6*MiB,total:11*MiB});
+  expect(await claims(db,owner)).toEqual({personal:96*MiB,total:101*MiB});
   await first.release(); await second.release();
   expect(marker.size).toBe(0);
 });
