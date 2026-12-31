@@ -19,6 +19,8 @@ export const missingArticle = 'Bu madde bulunamadı, numara yanlış olabilir.';
 export const goneArticle = 'Yürürlükte değil.';
 export const oldText = 'Eski metin, yürürlükte değil';
 export const staleText = 'Bu metin güncelliğini yitirmiş olabilir.';
+/** Sorunun metni sistemde olmayan kısmı için yanıta yazılan cümle; ekranda resmî kaynak bağlantısıyla gösterilir. */
+export const noLaw = 'Bu kısım için sistemde madde metni yok.';
 /** Kopyadan sonra yürürlüğe giren iptal kararı: metin o tarihten sonra eskimiş olabilir. */
 export const outdated = (annulments: { date: string }[] | undefined, copy: string, today: string) => !!annulments?.some(({ date }) => date > copy && date <= today);
 /** Yalnız sunucunun yazdığı, yapay zekâsız madde yanıtının son satırı; yapay zekâ yanıtından silinir. */
@@ -38,6 +40,8 @@ const names: [no: string, tertip: number, ...forms: string[]][] = [
   ['6502', 5, 'TKHK', 'Tüketicinin Korunması Hakkında Kanun'],
   ['6698', 5, 'KVKK', 'Kişisel Verilerin Korunması Kanunu'],
   ['2577', 5, 'İYUK', 'İdari Yargılama Usulü Kanunu'],
+  ['6325', 5, 'HUAK', 'Hukuk Uyuşmazlıklarında Arabuluculuk Kanunu', 'Arabuluculuk Kanunu'],
+  ['7036', 5, 'İş Mahkemeleri Kanunu', 'İş Mahkemeleri K.'],
   ['5326', 5, 'Kabahatler Kanunu', 'Kabahatler K.'],
   ['4857', 5, 'İş Kanunu', 'İş K.'],
   ['2709', 5, 'Anayasa'],

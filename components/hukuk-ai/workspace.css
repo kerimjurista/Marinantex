@@ -1019,6 +1019,18 @@ body:has(.noblerai-dialog[open]) section[aria-label="Çerez tercihleri"] {displa
 .hai .hai-markdown ol {list-style:decimal;padding-inline-start:1.35em}
 .hai .hai-side.right nav {position:sticky;top:0;background:var(--surface);padding-block:8px;z-index:1}
 /* Başarısız yanıt: soru korunur, tekrar deneme düğmesi gösterilir */
+/* Karar isteyen soruda asıl adım aramadır; bağlantı düğme gibi öne çıkar. */
+.hai .hai-cases {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 0.5rem;
+  padding: 0 1rem;
+  border: 1px solid var(--primary);
+  border-radius: 0.5rem;
+  background: var(--wash);
+  font-weight: 600;
+}
 .hai-failed {
   margin-top: 8px;
   padding: 10px 12px;

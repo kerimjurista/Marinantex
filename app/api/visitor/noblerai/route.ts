@@ -1,10 +1,10 @@
 import {appealDeadline} from '@/lib/hukuk-ai/laws';
-import {articleAnswer,articleResponse,backupPrompt,lawContext} from '@/lib/mevzuat/articles.server';
+import {articleAnswer,articleResponse,backupPrompt,lawContext,settleNotes} from '@/lib/mevzuat/articles.server';
 import {branches,procedureNotes} from '@/lib/mevzuat/topics';
 import {finishAnswer} from '@/lib/hukuk-ai/finish';
 import {plainQuestion} from '@/lib/hukuk-ai/plain';
 import {sealAnswer,sealed} from '@/lib/hukuk-ai/seal.server';
-import {injection,refusal,localAnswer} from '@/lib/hukuk-ai/guard';
+import {freeAnswer,injection,refusal,localAnswer} from '@/lib/hukuk-ai/guard';
 import { admitsQuestion } from '@/lib/hukuk-ai/rate.server';
 
 import {challenge,meter} from '@/lib/hukuk-ai/meter.server';
@@ -121,7 +121,9 @@ async function handle(req:Request,f:string){
     if(injection(question+'\n'+doc+(explain??'')+JSON.stringify(prior)))return fail(refusal);
     // Yalnız madde metnini soran soru yapay zekâya gitmez ve deneme hakkından düşmez.
     const article = doc || explain ? null : await articleAnswer(question);
+    const guidance = doc || explain || article ? null : freeAnswer(question, mode);
     if (article) return reply(article.answer, ticket, article.sources);
+    if (guidance) return reply(guidance, ticket, []);
     const health = await db.from('hai_health').select('*').throwOnError();
     const n = await slot('take');
     if (typeof n !== 'number' || n < 0)
@@ -131,7 +133,7 @@ async function handle(req:Request,f:string){
     if(gate==='rate')return fail('Dakikalık veya günlük güvenlik sınırına ulaştınız. Daha sonra tekrar deneyin.',429);
     if(gate==='budget')return fail('Noblerai şu an yoğun, lütfen daha sonra deneyin.',503);
     const deadline=!doc && !explain && mode!==modes[3] && appealDeadline(question,history.at(-1));
-    const {law,sources}=explain?{law:[],sources:[]}:await lawContext(deadline?'Kabahatler Kanunu m. 27':question,doc,branch);
+    const {law,sources}=explain?{law:[],sources:[]}:await lawContext(deadline?'Kabahatler Kanunu m. 27':question,doc,branch,deadline?[]:history);
     const task = explain ? 'plain' : writingTask(question, mode, !!doc);
     const updates: Health[] = [];
     const identity = deadline || !doc && !explain && (mode===modes[0] ? localAnswer(question) || introduction(question) : null);
@@ -157,7 +159,7 @@ async function handle(req:Request,f:string){
         'reason' in result && ['daily','rate'].includes(result.reason || '') ? 'Hizmet kotası doldu.' :
         'Yanıt tamamlanamadı.')+' Deneme hakkınız korunuyor. Tekrar deneyin.',503);
     }
-    const answer = finishAnswer({ raw: result.answer, task, question, doc, branch, prior: history, explain });
+    const answer = await settleNotes(finishAnswer({ raw: result.answer, task, question, doc, branch, prior: history, explain }));
     if (!answer) return fail('Yanıt sadeleştirilemedi. Deneme hakkınız korunuyor. Tekrar deneyin.', 503);
     if ((await slot('done')) !== n + 1) return fail('Kota doğrulanamadı.', 503);
     reserved = false;
