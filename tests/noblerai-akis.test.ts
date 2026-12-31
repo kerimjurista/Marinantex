@@ -100,7 +100,7 @@ describe('aşama kareleri', () => {
   it('iki yol aynı üç aşamayı aynı sırayla bildirir, ham model çıktısını göndermez', () => {
     for (const path of ['app/api/visitor/noblerai/route.ts', 'app/api/hukuk-ai/workspace/route.ts']) {
       const source = readFileSync(path, 'utf8');
-      const at = ["'kaynak'", "await lawContext(", "'yazim'", 'generate(\n', "'denetim'", '= finishAnswer('].map((part) => source.lastIndexOf(part));
+      const at = ["'kaynak'", "await lawContext(", "'yazim'", 'generate(\n', "'denetim'", 'finishAnswer({ raw'].map((part) => source.lastIndexOf(part));
       expect(at).toEqual([...at].sort((a, b) => a - b));
       expect(Math.min(...at)).toBeGreaterThan(0);
       expect(source).toMatch(/\(\) => \{\},\n\s+(?:\(\) => \{\}|\(h\) => updates)/u);
