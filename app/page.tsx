@@ -1,6 +1,7 @@
 import NextLink from 'next/link';
 import {PrivacyLinks} from '@/components/privacy-controls';
 import Image from 'next/image';
+import Tour from '@/components/guest/tour';
 import './landing.css';
 const title = 'Lexlieu | Hukuk bürosu yönetimi';
 const description =
@@ -16,68 +17,20 @@ export const metadata = {
     url,
     type: 'website',
     locale: 'tr_TR',
-    images: [{ url: url + 'tour/paylasim.jpg', width: 1200, height: 630 }],
+    images: [{ url: url + 'tour/share.jpg', width: 1200, height: 630 }],
   },
-  twitter: { card: 'summary_large_image', title, description, images: [url + 'tour/paylasim.jpg'] },
+  twitter: { card: 'summary_large_image', title, description, images: [url + 'tour/share.jpg'] },
 };
 const links = [
-  ['ekranlar', 'Ekranlar'],
+  ['ozellikler', 'Ekranlar'],
+  ['akis', 'Nasıl kullanılır?'],
   ['araclar', 'Araçlar'],
-  ['veriler', 'Verileriniz'],
-  ['hakkinda', 'Hakkında'],
-];
-const screens = [
-  {
-    image: 'takvim',
-    size: [992, 560],
-    href: '/dashboard/calendar',
-    title: 'Takvim',
-    text: 'Duruşmalar, görevler ve resmî tatiller aynı haftalık görünümde durur. Günü değişen kaydı sürükleyip taşırsınız.',
-    alt: 'Haftalık takvimde ön inceleme duruşması, lisans uyuşmazlığı duruşması ve bir görev',
-  },
-  {
-    image: 'gorev',
-    size: [1072, 757],
-    href: '/dashboard/tasks',
-    title: 'Görevler',
-    text: 'Görevi dosyaya bağlar, sorumlusunu ve son tarihini yazarsınız. Gecikenleri tek düğmeyle ayırırsınız.',
-    alt: 'Dosyası, önceliği, sorumlusu ve son tarihiyle dört görevin listesi',
-  },
-  {
-    image: 'belge',
-    size: [1021, 800],
-    href: '/tools/udf',
-    title: 'UDF Editörü',
-    text: 'UDF ve Word belgelerini tarayıcıda açıp düzenlersiniz. Hazır dilekçelerden başlayabilir, belgeyi UDF veya PDF olarak indirebilirsiniz.',
-    alt: 'UDF Editörü’nde kurgusal bilgilerle doldurulmuş bir dava dilekçesi',
-  },
-];
-const tools = [
-  [
-    '/tools/sure-hesaplayici',
-    'Süre Hesaplayıcı',
-    'Tebliğ tarihini girin; cevap, istinaf, temyiz ve itiraz sürelerinin son gününü görün. Sonucu resmî metinden doğrulayın.',
-  ],
-  [
-    '/tools/arac-sihirbazi',
-    'Araç Sihirbazı',
-    'PDF birleştirir, böler, sıkıştırır. Word, Excel, UDF ve görselleri PDF’e çevirir.',
-  ],
-  [
-    '/tools/kaynak-ictihat-arama',
-    'Kaynak / İçtihat Arama',
-    'Yargıtay, Danıştay, Anayasa Mahkemesi ve Resmî Gazete sayfalarında Google üzerinden arama yapar.',
-  ],
-  [
-    '/tools/hukuk-ai',
-    'Noblerai (beta)',
-    'Hukuki soruları yanıtlayan yapay zekâ asistanı. Yanılabilir; yanıtı kaynağından kontrol edin.',
-  ],
+  ['proje', 'Hakkında'],
 ];
 function Explore() {
   return (
     <a className="discover" href="/dashboard">
-      Örnek dosyalarla dene
+      Örnek dosyalarla dene <span aria-hidden="true">↗</span>
     </a>
   );
 }
@@ -133,22 +86,21 @@ export default async function HomePage({ searchParams }: HomePageProps) {
           </CardContent>
         </Card>
       )}
-      <section className="mast">
+      <section className="mast" id="platform">
         <header>
           <Brand />
-          <nav aria-label="Sayfa bölümleri">
+          <nav>
             {links.map(([id, label]) => (
               <a key={id} href={'#' + id}>
                 {label}
               </a>
             ))}
           </nav>
-          <a className="sign-in" href="/login?switch=1">
-            Giriş yap
-          </a>
+          <a href="/login?switch=1">Giriş Yap</a>
+          <Explore />
           <details>
             <summary>Menü</summary>
-            <nav aria-label="Sayfa bölümleri">
+            <nav>
               {links.map(([id, label]) => (
                 <a key={id} href={'#' + id}>
                   {label}
@@ -158,30 +110,48 @@ export default async function HomePage({ searchParams }: HomePageProps) {
           </details>
         </header>
         <div className="opening">
-          <h1>Duruşma, görev ve evrak aynı dosyada.</h1>
+          <h1>
+            Hukuk büronuz için
+            <br />
+            tek bir <em>çalışma alanı.</em>
+          </h1>
+          <p>Dosyalar, müvekkiller, duruşmalar, görevler ve belgeler bir arada durur. Üye olmadan, kurgusal dosyalarla deneyebilirsiniz.</p>
           <div>
-            <p>
-              Lexlieu, hukuk bürosunun dosyalarını, müvekkillerini ve takvimini bir arada tutar. Üye olmadan, kurgusal
-              dosyalarla deneyebilirsiniz.
-            </p>
-            <div className="actions">
-              <Explore />
-              <a href="/signup?switch=1">Ücretsiz üye ol</a>
-            </div>
+            <Explore />
+            <a href="/login?switch=1">Giriş Yap →</a>
           </div>
         </div>
+        <svg className="tide" viewBox="0 0 1440 600" preserveAspectRatio="none" aria-hidden="true">
+          {Array.from({ length: 44 }, (_, i) => (
+            <path
+              key={i}
+              d={
+                'M-40 ' +
+                (80 + i * 8) +
+                ' C 290 ' +
+                (110 - i * 7) +
+                ' 262 ' +
+                (550 - i * 3) +
+                ' 690 404 S 1180 ' +
+                (i * 12 - 160) +
+                ' 1490 ' +
+                (30 + i * 9)
+              }
+            />
+          ))}
+        </svg>
         <NextLink className="hero-shot" href="/dashboard/cases/D-101" prefetch={false}>
           <picture>
-            <source media="(max-width: 600px)" srcSet="/tour/dosya-telefon.webp" width={390} height={620} />
+            <source media="(max-width: 600px)" srcSet="/tour/case-telefon.webp" width={390} height={620} />
             <source
-              srcSet="/tour/dosya.webp 1280w, /tour/dosya@2x.webp 2560w"
-              sizes="(max-width: 1390px) 92vw, 1280px"
+              srcSet="/tour/case.webp 1440w, /tour/case@2x.webp 2880w"
+              sizes="(max-width: 780px) 96vw, (max-width: 1530px) 86vw, 1290px"
             />
             <Image
-              src="/tour/dosya.webp"
-              alt="Örnek bir alacak dosyası: dosya bilgileri, sıradaki duruşma ve tarihe göre dizilmiş belgeler"
-              width={1280}
-              height={800}
+              src="/tour/case.webp"
+              alt="Lexlieu’da örnek bir alacak dosyası: dosya bilgileri, sıradaki duruşma ve tarihe göre dizilmiş belgeler"
+              width={1440}
+              height={900}
               loading="eager"
               fetchPriority="high"
               unoptimized
@@ -189,80 +159,130 @@ export default async function HomePage({ searchParams }: HomePageProps) {
           </picture>
         </NextLink>
       </section>
-      <section className="spread" id="ekranlar">
-        {screens.map(({ image, size: [width, height], href, title: name, text, alt }) => (
-          <article className={'screen ' + image} key={image}>
-            <div>
-              <h2>{name}</h2>
-              <p>{text}</p>
-              <a href={href}>{name} ekranını aç</a>
-            </div>
-            <picture>
-              <source
-                srcSet={`/tour/${image}.webp ${width}w, /tour/${image}@2x.webp ${width * 2}w`}
-                sizes="(max-width: 900px) 92vw, (max-width: 1390px) 62vw, 860px"
-              />
-              <Image src={`/tour/${image}.webp`} alt={alt} width={width} height={height} loading="lazy" unoptimized />
-            </picture>
-          </article>
-        ))}
+      <section className="spread reveal" id="ozellikler">
+        <small>01 / Ekranlar</small>
+        <h2>
+          Uygulamadan <em>ekranlar.</em>
+        </h2>
+        <Tour />
       </section>
-      <section className="spread split" id="araclar">
-        <h2>Diğer araçlar</h2>
-        <dl>
-          {tools.map(([href, name, text]) => (
-            <div key={href}>
-              <dt>
-                <a href={href}>{name}</a>
-              </dt>
-              <dd>{text}</dd>
-            </div>
-          ))}
+      <section className="ink" id="akis">
+        <div className="spread split reveal">
           <div>
-            <dt>Büro ekranları</dt>
-            <dd>Ofis, zaman ve tahsilat ekranları yetkili hesaplarda açılır. Ekip daveti için büro yetkisi gerekir.</dd>
+            <small>02 / Nasıl kullanılır?</small>
+            <h2>
+              Büroda
+              <br />
+              örnek bir gün.
+            </h2>
           </div>
-        </dl>
-      </section>
-      <section className="spread split" id="veriler">
-        <h2>Verileriniz nasıl korunur?</h2>
-        <div>
-          <p>
-            Misafir sohbeti sayfadan ayrıldığınızda temizlenir. Deneme sayacı ayrıca tutulur. Üye sohbetleri ve
-            çıkarılan belge metinleri hesabınızda saklanır. Saklama süreleri için{' '}
-            <a href="/bilgi#kvkk">kişisel veriler sayfasına</a> bakın.
-          </p>
-          <p>
-            Noblerai, soruyu ve ilgili bağlamı dış yapay zekâ hizmetine iletir. İçerik incelenebilir ve model
-            geliştirmek için saklanabilir. Gerçek müvekkil bilgisi veya büro sırrı paylaşmayın.
-          </p>
+          <div>
+            {[
+              [
+                '08.45',
+                'Günü planlayın',
+                'Takvimden günün duruşmalarına ve yaklaşan sürelere bakın. Kayıttan ilgili dosyaya geçin.',
+              ],
+              [
+                '13.30',
+                'Dosyada çalışın',
+                'Gelen evrakı dosyaya ekleyin, notunuzu yazın. Yapılacak iş için son tarihi belli bir görev açın.',
+              ],
+              [
+                '17.15',
+                'Yarına hazırlanın',
+                'Biten görevleri tamamlandı olarak işaretleyin. Geciken veya açık kalan işleri görev listesinden görün.',
+              ],
+            ].map(([time, name, detail]) => (
+              <article key={time}>
+                <time>{time}</time>
+                <div>
+                  <h3>{name}</h3>
+                  <p>{detail}</p>
+                </div>
+              </article>
+            ))}
+          </div>
         </div>
       </section>
-      <section className="spread split" id="hakkinda">
-        <h2>Lexlieu’yu kim yapıyor?</h2>
+      <section className="spread split reveal" id="araclar">
+        <div>
+          <small>03 / Araçlar</small>
+          <h2>
+            Dosyanın
+            <br />
+            yanındaki araçlar.
+          </h2>
+        </div>
+        <div>
+          <h3>Belge</h3>
+          <p>
+            <a href="/tools/udf">UDF Editörü</a> ile UDF ve Word belgelerini açar, düzenler, UDF veya PDF olarak
+            indirirsiniz. <NextLink href="/tools/arac-sihirbazi" prefetch={false}>Araç Sihirbazı</NextLink> PDF birleştirir, böler, sıkıştırır; Word,
+            Excel ve görselleri PDF’e çevirir.
+          </p>
+          <h3>Süre ve araştırma</h3>
+          <p>
+            <a href="/tools/sure-hesaplayici">Süre Hesaplayıcı</a> tebliğ tarihinden son günü bulur; sonucu resmî
+            metinden doğrulayın. <a href="/tools/kaynak-ictihat-arama">Kaynak / İçtihat Arama</a> yüksek mahkeme ve
+            mevzuat sitelerinde Google üzerinden arar. <a href="/tools/hukuk-ai">Noblerai</a> hukuki soruları
+            yanıtlayan yapay zekâ asistanıdır, beta sürümdedir ve yanılabilir.
+          </p>
+          <h3>Büro yönetimi</h3>
+          <p>Ofis, zaman ve tahsilat ekranları yetkili hesaplarda açılır. Ekip daveti için büro yetkisi gerekir.</p>
+        </div>
+      </section>
+      <section className="spread reveal">
+        <div><h2>Verileriniz nasıl korunur?</h2>
+        <p>Misafir sohbeti sayfadan ayrıldığınızda temizlenir. Deneme sayacı ayrıca tutulur. Üye sohbetleri ve çıkarılan belge metinleri hesabınızda saklanır. Saklama süreleri için <a href="/bilgi#kvkk">kişisel veriler sayfasına</a> bakın.</p>
+        <p>Noblerai, soruyu ve ilgili bağlamı dış yapay zekâ hizmetine iletir. İçerik incelenebilir ve model geliştirmek için saklanabilir. Gerçek müvekkil bilgisi veya büro sırrı paylaşmayın.</p>
+        <a href="/bilgi#kvkk">Veri işleme bilgileri →</a></div>
+      </section>
+      <section className="spread split reveal" id="proje">
+        <div>
+          <small>04 / Hakkında</small>
+          <h2>
+            Lexlieu’yu
+            <br />
+            kim <em>yapıyor?</em>
+          </h2>
+        </div>
         <div>
           <p>
-            Ben Kerim Can Güzel. İstanbul Medipol Üniversitesi Hukuk Fakültesi son sınıf öğrencisiyim ve hukuk
-            teknolojileri geliştiriyorum.
+            Takvimdeki tarih, dosyadaki belge ve ekip arkadaşına verilen görev farklı yerlerde durunca “Duruşmaya kadar
+            hangi işi kim bitirecek?” sorusunu yanıtlamak zorlaşıyor.
           </p>
           <p>
-            Takvimdeki tarih, dosyadaki belge ve ekip arkadaşına verilen görev farklı yerlerde durunca “Duruşmaya kadar
-            hangi işi kim bitirecek?” sorusunu yanıtlamak zorlaşıyor. Lexlieu’yu bu yüzden yapmaya başladım.
+            Lexlieu’yu bu soruyu tek yerden yanıtlamak için geliştiriyorum. Bir dosyanın müvekkili, belgeleri, süreleri
+            ve görevleri birbirine bağlı duruyor.
           </p>
-          <p className="contact">
-            {process.env.PUBLIC_LINKEDIN_URL && (
-              <a href={process.env.PUBLIC_LINKEDIN_URL} target="_blank" rel="noopener noreferrer">
-                LinkedIn
-              </a>
-            )}
-            {process.env.PUBLIC_GITHUB_URL && <a href={process.env.PUBLIC_GITHUB_URL}>GitHub</a>}
-          </p>
+          <address lang="tr">
+            <strong>Geliştiren Kerim Can Güzel</strong>
+            <br />
+            Hukuk son sınıf öğrencisi ve hukuk teknolojileri geliştiricisi
+            <br />
+            İstanbul Medipol Üniversitesi Hukuk Fakültesi
+            <br />
+            {process.env.PUBLIC_GITHUB_URL && <a href={process.env.PUBLIC_GITHUB_URL}>GitHub ↗</a>}
+          </address>
         </div>
       </section>
       <footer className="ink">
         <Brand />
-        <PrivacyLinks />
-        <p>© Lexlieu · Kerim Can Güzel · Hukuki danışmanlık sunmaz.</p>
+        <h2>Örnek dosyalarla deneyin.</h2>
+        <Explore />
+        <p>Üye olmanız gerekmez. Kayıtlar kurgusaldır, yaptığınız değişiklikler kaydedilmez.</p>
+        <div className="contact" id="iletisim">
+          <h3>İletişim</h3>
+          {process.env.PUBLIC_LINKEDIN_URL && <a href={process.env.PUBLIC_LINKEDIN_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Kerim Can Güzel · LinkedIn ↗
+          </a>}
+        </div>
+        <PrivacyLinks/>
+<p>© Lexlieu · Kerim Can Güzel · Hukuki danışmanlık sunmaz.</p>
       </footer>
     </main>
   );

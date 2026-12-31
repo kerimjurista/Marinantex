@@ -22,6 +22,11 @@ export function AuthCinematicShell({
 }: AuthCinematicShellProps) {
   return (
     <main className="auth-shell">
+      <svg className="tide" viewBox="0 0 1440 600" preserveAspectRatio="none" aria-hidden="true">
+        {Array.from({ length: 44 }, (_, i) => (
+          <path key={i} d={`M-40 ${80 + i * 8} C 290 ${110 - i * 7} 262 ${550 - i * 3} 690 404 S 1180 ${i * 12 - 160} 1490 ${30 + i * 9}`} />
+        ))}
+      </svg>
       <Link className="auth-word" href="/" aria-label="Lexlieu ana sayfa">
         <Logo alt="" width={48} height={48} priority />
         Lexlieu
