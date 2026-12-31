@@ -113,6 +113,8 @@ export async function middleware(request: NextRequest) {
   }
   // Günlük çöp kutusu temizliği; oturumu yoktur, yetkisini kendi denetler.
   if (pathname === '/api/cron/document-trash' && request.method === 'GET') return response;
+  // Ödeme hizmetinin dönüşü ve bildirimi oturum çerezi taşımaz; ikisi de sonucu hizmetten okur, gelen değere güvenmez.
+  if (/^\/api\/pro\/(callback|webhook)$/.test(pathname)) return response;
   if (!/^\/(api|auth|assets|mail-workspace|mail|_next)(\/|$)/.test(pathname) &&
       !knownPage(pathname.replace(/%20/g, ' '))) {
     const target = request.nextUrl.clone();
@@ -214,7 +216,7 @@ export async function middleware(request: NextRequest) {
       personalMember(user)
     )
       return localResponse('member');
-    if (/^\/api\/site(\/(photo|publish|check|approvals|posts(\/(publish|image))?|team(\/photo)?|newsletter|domain))?$/.test(pathname) && personalMember(user)) return localResponse('member');
+    if (/^\/api\/(pro(\/(checkout|form))?|site(\/(photo|publish|check|approvals|posts(\/(publish|image))?|team(\/photo)?|newsletter|domain))?)$/.test(pathname) && personalMember(user)) return localResponse('member');
     if (pathname.startsWith('/onboarding')) {
       return response;
     }

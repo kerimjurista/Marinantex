@@ -30,6 +30,8 @@ export const siteContentSchema = z.object({
   career: z.array(line(3000)).max(60).default([]),
   /** Abonelik sayfası açık. */
   newsletter: z.boolean().default(false),
+  /** Altta “Lexlieu ile hazırlandı” yazar. Pro üyenin sitesinde yoktur. */
+  made: z.boolean().default(true),
   posts: z.array(z.object({
     /** Ziyaretçi sayfasında yazının adresi. */
     id: line(90).min(1),

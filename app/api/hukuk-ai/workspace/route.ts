@@ -14,6 +14,7 @@ import {challenge,meter} from '@/lib/hukuk-ai/meter.server';
 import { historyState } from '@/lib/hukuk-ai/history.server';
 import { inTrash, restoreThread, trashThread } from '@/lib/hukuk-ai/trash.server';
 import { DAILY_QUESTIONS, questionLimit } from '@/lib/hukuk-ai/limits';
+import { isProOrFree } from '@/lib/pro.server';
 import { dailyQuota, reserveLimit, usedToday } from '@/lib/hukuk-ai/quota.server';
 import { createClient } from '@supabase/supabase-js';
 import { z } from 'zod';
@@ -170,10 +171,10 @@ export async function POST(req: Request) {
     });
     const scope = { owner, bureau };
     const limits = async () => {
-      const { data, error } = await db.from('hai_limits').select('daily,rpm').eq('id', 1).single();
+      const [{ data, error }, pro] = await Promise.all([db.from('hai_limits').select('daily,rpm').eq('id', 1).single(), isProOrFree(owner)]);
       if (error) throw error;
       return {
-        daily: questionLimit(data.daily ?? bounded(process.env.AI_DAILY_USER_LIMIT, DAILY_QUESTIONS, 1000)),
+        daily: questionLimit(data.daily ?? bounded(process.env.AI_DAILY_USER_LIMIT, DAILY_QUESTIONS, 1000), pro),
         rpm: data.rpm ?? bounded(process.env.AI_USER_REQUESTS_PER_MINUTE, 3, 60),
       };
     };

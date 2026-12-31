@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { TimeSectionTabs } from '@/components/tools/time-section-tabs';
 import { PersonalizationPanel } from '@/components/personalization/personalization-panel';
 import { BusinessCard } from '@/components/personalization/business-card';
+import { MemberPlan } from '@/components/personalization/member-plan';
 import { PlanCard } from '@/components/personalization/plan-card';
 import { ProfileSections } from '@/components/personalization/profile-sections';
 import { DAILY_QUESTIONS } from '@/lib/hukuk-ai/limits';
@@ -67,11 +68,7 @@ export function Personal({ route }: { route: string }) {
             label: g.signedIn ? 'Plan ve depolama' : 'Plan',
             content: (
               <div className="space-y-4">
-                <PlanCard title={g.signedIn ? 'Ücretsiz plan' : 'Misafir'}>
-                  {g.signedIn
-                    ? `Günde ${DAILY_QUESTIONS} Noblerai sorusu. Sohbetleriniz hesabınızda saklanır.`
-                    : `Ücretsiz üyelikle sohbetlerinizi saklayabilir ve günde ${DAILY_QUESTIONS} soru sorabilirsiniz.`}
-                </PlanCard>
+                {g.signedIn ? <MemberPlan /> : <PlanCard title="Misafir">Ücretsiz üyelikle sohbetlerinizi saklayabilir ve günde {DAILY_QUESTIONS} soru sorabilirsiniz.</PlanCard>}
                 {g.signedIn && <StoragePanel key={g.memberId} />}
               </div>
             ),

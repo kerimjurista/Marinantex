@@ -10,14 +10,18 @@ import { timeZone } from '@/lib/date';
 import { PaletteChoice } from './design-step';
 import { Findings } from './details-step';
 import { OwnDomain } from './own-domain';
+import { ProNote } from './pro-note';
 import { PublishPanel } from './publish-panel';
 import type { Version } from './use-draft';
 
 const card = 'space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5';
 const when = (at: string) => new Date(at).toLocaleString('tr-TR', { timeZone, day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
-export function ReviewStep({ draft, problems, findings, versions, published, owner, remote, site, act, change, refresh, fix }: {
+export function ReviewStep({ draft, pro, lost, problems, findings, versions, published, owner, remote, site, act, change, refresh, fix }: {
   draft: SiteDraft;
+  pro: boolean;
+  /** Taslakta olup ücretsiz sitede görünmeyecekler. */
+  lost: string[];
   problems: DraftProblem[];
   findings: DraftFinding[];
   versions: Version[];
@@ -66,10 +70,18 @@ export function ReviewStep({ draft, problems, findings, versions, published, own
 
   return (
     <div className="space-y-4">
-      <section className={card}>
-        <h2 className="text-lg font-semibold">Renk</h2>
-        <div className="-mx-4 -mb-4"><PaletteChoice draft={draft} change={change} /></div>
-      </section>
+      {pro ? (
+        <section className={card}>
+          <h2 className="text-lg font-semibold">Renk</h2>
+          <div className="-mx-4 -mb-4"><PaletteChoice draft={draft} change={change} /></div>
+        </section>
+      ) : lost.length > 0 && (
+        <ProNote>
+          <p className="font-semibold">Ücretsiz sitede görünmeyecekler</p>
+          <ul className="my-2 list-disc space-y-1 pl-5">{lost.map((item) => <li key={item}>{item[0].toLocaleUpperCase('tr') + item.slice(1)}</li>)}</ul>
+          <p>Hepsi saklanır. Pro üyelik açılınca kendiliğinden görünür.</p>
+        </ProNote>
+      )}
 
       <section className={card}>
         <h2 className="text-lg font-semibold">Eksikler</h2>
@@ -124,7 +136,7 @@ export function ReviewStep({ draft, problems, findings, versions, published, own
         )}
       </section>
 
-      {open && remote && owner && site && <OwnDomain owner={owner} online={site.online} fallback={site.address} changed={refresh} />}
+      {open && remote && owner && site && <OwnDomain owner={owner} online={site.online} fallback={site.address} pro={pro} changed={refresh} />}
 
       {back && (
         <ConfirmDialog title="Eski sürüme dönülsün mü?" action="Bu sürüme dön" destructive={false} cancel={() => setBack(null)} confirm={() => void restore(back)}>

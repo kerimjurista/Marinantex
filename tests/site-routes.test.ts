@@ -6,7 +6,7 @@ vi.mock('@/utils/supabase/admin', async () => { const { from } = await import('.
 vi.mock('@/utils/supabase/server', async () => { const { session } = await import('./site-db'); return { createClient: async () => session() }; });
 vi.mock('@/lib/security/rate-limit', () => ({ checkDistributedRateLimit: async () => ({ allowed: (await import('./site-db')).mock.allowed }) }));
 
-import { mock } from './site-db';
+import { mock, proFor } from './site-db';
 import * as check from '@/app/api/site/check/route';
 import * as approvals from '@/app/api/site/approvals/route';
 import * as site from '@/app/api/site/route';
@@ -277,22 +277,23 @@ it('kaydedilen metin süzgeçten geçer', async () => {
 });
 
 it('yazı yalnız yayınlanınca görünür; taslak değişikliği ve ileri tarih sızmaz', async () => {
+  mock.tables.pro_members = proFor(A);
   await putPost({}, 0);
-  expect((await findPosts({ owner: A, draft: { areas: [] } } as never, everything)).all).toEqual([]);
+  expect((await findPosts({ owner: A, pro: true, draft: { areas: [] } } as never, everything)).all).toEqual([]);
   expect((await publishPost(5)).status).toBe(409);
   expect((await (await publishPost(1)).json()).slug).toBe('kira-tespiti');
   await putPost({ title: 'Yeni başlık' }, 1, { body: words('Gizli taslak') });
-  expect(await livePost({ owner: A, draft: { areas: [] } } as never, 'kira-tespiti')).toMatchObject({ post: { title: 'Kira tespiti' }, body: words('Metin') });
+  expect(await livePost({ owner: A, pro: true, draft: { areas: [] } } as never, 'kira-tespiti')).toMatchObject({ post: { title: 'Kira tespiti' }, body: words('Metin') });
   expect(await livePost({ owner: B, draft: { areas: [] } } as never, 'kira-tespiti')).toBeNull();
-  expect((await findPosts({ owner: A, draft: { areas: [] } } as never, { ...everything, q: 'gizli' })).found).toEqual([]);
-  expect((await findPosts({ owner: A, draft: { areas: [] } } as never, { ...everything, q: 'METİN kira' })).found).toHaveLength(1);
-  expect((await findPosts({ owner: A, draft: { areas: [] } } as never, { ...everything, q: '%' })).found).toEqual([]);
+  expect((await findPosts({ owner: A, pro: true, draft: { areas: [] } } as never, { ...everything, q: 'gizli' })).found).toEqual([]);
+  expect((await findPosts({ owner: A, pro: true, draft: { areas: [] } } as never, { ...everything, q: 'METİN kira' })).found).toHaveLength(1);
+  expect((await findPosts({ owner: A, pro: true, draft: { areas: [] } } as never, { ...everything, q: '%' })).found).toEqual([]);
   // Başlık değişse de adres aynı kalır.
   expect((await (await publishPost(2)).json()).slug).toBe('kira-tespiti');
   await putPost({ date: '2099-01-01' }, 2);
   await publishPost(3);
-  expect(await livePost({ owner: A, draft: { areas: [] } } as never, 'kira-tespiti')).toBeNull();
-  expect((await findPosts({ owner: A, draft: { areas: [] } } as never, everything)).all).toEqual([]);
+  expect(await livePost({ owner: A, pro: true, draft: { areas: [] } } as never, 'kira-tespiti')).toBeNull();
+  expect((await findPosts({ owner: A, pro: true, draft: { areas: [] } } as never, everything)).all).toEqual([]);
 });
 
 it('eksik yazı yayınlanmaz; aynı başlıklı yazılara ayrı adres verilir; kaldırılan yazı kapanır', async () => {
@@ -304,19 +305,20 @@ it('eksik yazı yayınlanmaz; aynı başlıklı yazılara ayrı adres verilir; k
   await putPost({}, 0, { id: other });
   expect((await (await publishPost(1, other)).json()).slug).toBe('kira-tespiti-2');
   await closePost();
-  expect(await livePost({ owner: A, draft: { areas: [] } } as never, 'kira-tespiti')).toBeNull();
+  expect(await livePost({ owner: A, pro: true, draft: { areas: [] } } as never, 'kira-tespiti')).toBeNull();
   expect((await (await posts.GET(new Request(url('/posts')))).json()).posts).toHaveLength(2);
 });
 
 it('ziyaretçi yalnız yayındaki yazının görselini alır', async () => {
+  mock.tables.pro_members = proFor(A);
   const image = randomUUID(), draftOnly = randomUUID();
   mock.tables.lawyer_site_post_images = [image, draftOnly].map((id) => ({ id, owner: A, post: P, image: 'QUJD', created_at: '2020-01-01' }));
   await putPost({ cover: image }, 0);
-  expect(await livePostImage({ owner: A, draft: { areas: [] } } as never, image)).toBeNull();
+  expect(await livePostImage({ owner: A, pro: true, draft: { areas: [] } } as never, image)).toBeNull();
   await publishPost(1);
-  expect(await livePostImage({ owner: A, draft: { areas: [] } } as never, image)).toHaveLength(3);
+  expect(await livePostImage({ owner: A, pro: true, draft: { areas: [] } } as never, image)).toHaveLength(3);
   expect(await livePostImage({ owner: B }, image)).toBeNull();
-  expect(await livePostImage({ owner: A, draft: { areas: [] } } as never, draftOnly)).toBeNull();
+  expect(await livePostImage({ owner: A, pro: true, draft: { areas: [] } } as never, draftOnly)).toBeNull();
   // Bir günden eski ve hiç kullanılmayan görsel yayınlarken temizlenir.
   expect(mock.tables.lawyer_site_post_images.map(({ id }) => id)).toEqual([image]);
 });

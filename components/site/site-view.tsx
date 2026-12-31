@@ -143,7 +143,7 @@ export function SiteView({ content, design: key, palette = 0, prefix = '', postH
             {link('legal', t.legal)}
             {link('privacy', t.privacy)}
             {content.career.length > 0 && link('career', t.career)}
-            <span>{t.made}</span>
+            {content.made && <span>{t.made}</span>}
           </span>
         </footer>
       </div>

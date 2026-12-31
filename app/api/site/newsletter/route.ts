@@ -82,6 +82,7 @@ export async function POST(request: Request) {
     const address = saved.data?.address as string | null | undefined;
     const site = address ? await liveSite(address) : null;
     if (!address || !site) return reply({ error: 'E-bülten yalnız yayındaki bir siteden gönderilir.' }, 409);
+    if (!site.pro) return reply({ error: 'E-bülten göndermek Pro üyelikle açılır.', code: 'PRO' }, 403);
     if (lang === 'en' && !site.draft.en.on) return reply({ error: 'İngilizce sürüm yayında değil.' }, 409);
     const live = postsIn(await livePosts(site), lang, site.draft.areas);
     const posts = input.data.posts.flatMap((slug) => live.find((post) => post.id === slug) ?? []);

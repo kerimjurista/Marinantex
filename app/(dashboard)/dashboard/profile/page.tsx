@@ -9,11 +9,12 @@ import { ProfileSections } from '@/components/personalization/profile-sections';
 import { YearCard } from '@/components/personalization/year-card';
 import { usePersonalization } from '@/components/personalization/provider';
 import { StoragePanel } from '@/components/settings/storage-panel';
-import { DAILY_EDITS } from '@/lib/hukuk-ai/limits';
+import { editLimit } from '@/lib/hukuk-ai/limits';
 
 type Profile = {
   id: string;
   dailyLimit?: number | null;
+  pro?: boolean;
   fullName: string;
   username: string | null;
 };
@@ -86,12 +87,12 @@ export default function ProfilePage() {
   const plan = (
     <div className="space-y-4">
       {profile ? (
-        <PlanCard title={limit === null ? 'Özel erişim' : 'Ücretsiz plan'} invite={limit !== null}>
+        <PlanCard title={limit === null ? 'Özel erişim' : profile.pro ? 'Lexlieu Pro' : 'Ücretsiz plan'} invite={limit !== null || profile.pro} pro={profile.pro}>
           {limit === undefined
             ? 'Günlük soru hakkınız şu an alınamadı.'
             : limit === null
               ? 'Standart plan kotasından muafsınız. Günlük ve dakikalık güvenlik sınırları ile sağlayıcı kotaları geçerlidir.'
-              : `Günde ${limit} Noblerai sorusu ve UDF Editörü’nde ${DAILY_EDITS} düzeltme. Her gece 00.00’da yenilenir.`}
+              : `Günde ${limit} Noblerai sorusu ve UDF Editörü’nde ${editLimit(Boolean(profile.pro))} düzeltme. Her gece 00.00’da yenilenir.`}
         </PlanCard>
       ) : failed ? <p role="alert">Plan bilgisi alınamadı.</p> : <div role="status" aria-label="Plan bilgisi yükleniyor" className="h-24 animate-pulse rounded-2xl bg-[var(--border)]" />}
       {profile && <StoragePanel key={profile.id} />}

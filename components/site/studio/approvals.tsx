@@ -1,10 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { timeZone } from '@/lib/date';
 import { siteUrl, type Identity } from '@/lib/site/address';
+import { ProGift, ProTasks, type ProWork } from './pro-admin';
 
 type Item = { id: string; request: Identity | null; sentAt: string | null; approved: Identity | null; blocked: string | null; address: string | null; online: boolean };
 type Action = 'approve' | 'reject' | 'block' | 'unblock';
@@ -20,7 +21,7 @@ const Who = ({ identity }: { identity: Identity }) => (
   </dl>
 );
 
-function Card({ item, waiting, act }: { item: Item; waiting: boolean; act: (item: Item, action: Action, value?: string) => Promise<string | null> }) {
+function Card({ item, waiting, gift, act }: { item: Item; waiting: boolean; gift?: ReactNode; act: (item: Item, action: Action, value?: string) => Promise<string | null> }) {
   const [code, setCode] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -64,6 +65,7 @@ function Card({ item, waiting, act }: { item: Item; waiting: boolean; act: (item
       ) : (
         <>
           <p>{item.online && item.address ? <a className="break-all font-medium underline" href={siteUrl(item.address)} target="_blank" rel="noreferrer">{siteUrl(item.address).slice(8)}</a> : 'Yayında değil'}</p>
+          {gift}
           {reason('block', 'Siteyi kapat')}
         </>
       )}
@@ -75,6 +77,11 @@ function Card({ item, waiting, act }: { item: Item; waiting: boolean; act: (item
 export function SiteApprovals() {
   const [items, setItems] = useState<Item[] | null>(null);
   const [problem, setProblem] = useState('');
+  const [work, setWork] = useState<ProWork | null>(null);
+  const loadWork = useCallback(async () => {
+    const response = await fetch('/api/pro/admin', { cache: 'no-store' }).catch(() => null);
+    if (response?.ok) setWork((await response.json()) as ProWork);
+  }, []);
   const load = useCallback(async () => {
     try {
       const response = await fetch('/api/site/approvals', { cache: 'no-store' });
@@ -86,7 +93,7 @@ export function SiteApprovals() {
       setProblem('Liste alınamadı. Bağlantınızı kontrol edip sayfayı yenileyin.');
     }
   }, []);
-  useEffect(() => void load(), [load]);
+  useEffect(() => { void load(); void loadWork(); }, [load, loadWork]);
 
   async function act(item: Item, action: Action, value = ''): Promise<string | null> {
     try {
@@ -108,6 +115,7 @@ export function SiteApprovals() {
   const known = items.filter((item) => item.approved || item.blocked !== null);
   return (
     <div className="max-w-3xl space-y-8">
+      {work && <ProTasks work={work} reload={loadWork} />}
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">Onay bekleyenler ({waiting.length})</h2>
         <ol className="list-decimal space-y-1 pl-5 text-sm">
@@ -119,7 +127,7 @@ export function SiteApprovals() {
       </section>
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">Onaylı avukatlar ({known.length})</h2>
-        {known.length ? <ul className="space-y-3">{known.map((item) => <Card key={item.id + String(item.blocked)} item={item} waiting={false} act={act} />)}</ul> : <p className="text-sm text-[var(--secondary)]">Henüz onaylı avukat yok.</p>}
+        {known.length ? <ul className="space-y-3">{known.map((item) => <Card key={item.id + String(item.blocked)} item={item} waiting={false} act={act} gift={work && item.approved && <ProGift id={item.id} name={item.approved.name} until={work.gifts[item.id]} reload={loadWork} />} />)}</ul> : <p className="text-sm text-[var(--secondary)]">Henüz onaylı avukat yok.</p>}
       </section>
     </div>
   );

@@ -56,7 +56,7 @@ async function frame(site: LiveSite, { page, lang, item }: FoundPage) {
   // Yazılar okunamazsa site yazısız açılır, tümüyle kapanmaz.
   const all = await livePosts(site).catch(() => []);
   const posts = postsIn(all, lang, draft.areas);
-  const make = (code: typeof lang) => ({ ...liveContent(draft, code), newsletter: draft.newsletter && mailOpen() });
+  const make = (code: typeof lang) => ({ ...liveContent(draft, code), newsletter: draft.newsletter && mailOpen(), made: !site.pro });
   const content = make(lang);
   const other = lang === 'en' ? 'tr' : 'en';
   const has = !draft.en.on ? false
@@ -83,12 +83,15 @@ export async function GET(request: Request, context: Context) {
     const site = await liveSite(address);
     if (!site) return await missing(false);
     // Kendi adresi çalışan avukatın lexlieu.com adresi ona yönlenir. Kalıcı değildir: av.tr adresi kapanırsa site burada açılmayı sürdürür.
-    if (!address.includes('.') && site.url !== siteUrl(address))
+    // Pro bitmişse tersi olur: av.tr adresi ücretsiz siteye gider.
+    if (address.includes('.') ? !site.pro : site.url !== siteUrl(address))
       return new Response(null, { status: 307, headers: { Location: site.url + '/' + path.map(encodeURIComponent).join('/') + new URL(request.url).search, 'Cache-Control': code ? 'no-store' : CACHE } });
     const { draft } = site;
+    // Ekip Pro üyelikle görünür.
+    const office = site.pro && draft.kind === 'buro';
 
     if (path[0] === 'foto' && path.length === 2) {
-      const image = (await livePhoto(site, path[1])) ?? (await livePostImage(site, path[1])) ?? (draft.kind === 'buro' ? await livePersonPhoto(site, path[1]) : null);
+      const image = (await livePhoto(site, path[1])) ?? (await livePostImage(site, path[1])) ?? (office ? await livePersonPhoto(site, path[1]) : null);
       return image
         ? new Response(new Uint8Array(image), { headers: { ...SAFE, 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=300, s-maxage=60' } })
         : new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
@@ -96,7 +99,7 @@ export async function GET(request: Request, context: Context) {
     if (path[0] === 'robots.txt') return new Response(`User-agent: *\nAllow: /\nSitemap: ${site.url}/sitemap.xml\n`, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': CACHE } });
     if (path[0] === 'sitemap.xml') {
       const posts = (await livePosts(site)).filter((post) => draft.en.on || post.lang === 'tr');
-      const people = draft.kind === 'buro' ? (await livePeople(site.owner)).people : [];
+      const people = office ? (await livePeople(site.owner)).people : [];
       const langs = LANGS.filter((lang) => lang === 'tr' || draft.en.on);
       const pages = langs.flatMap((lang) => [
         sitePage('home', lang), ...(posts.some((post) => post.lang === lang) ? [sitePage('posts', lang)] : []), ...(liveContent(draft, lang).career.length ? [sitePage('career', lang)] : []),
@@ -110,7 +113,7 @@ export async function GET(request: Request, context: Context) {
     const { page, lang, item } = found;
     const { posts, content, look, meta, base, url } = await frame(site, found);
     const t = words(lang);
-    const team = async () => (draft.kind === 'buro' ? livePeople(site.owner) : { people: [], ownerCard: false });
+    const team = async () => (office ? livePeople(site.owner) : { people: [], ownerCard: false });
 
     if (page === 'home') {
       // Ekip okunamazsa da site açılır.

@@ -114,6 +114,19 @@ export const paragraphs = (text: string) => text.split(/\n+/).map((part) => part
 /** Liste ve imzada "Avukat" yerine "Av." yazılır. */
 export const shortTitle = (title: string) => (title === 'Avukat' ? 'Av.' : title);
 
+/** Ücretsiz üyelikte yayınlanan hâl: tek tasarım, tek sayfa, Türkçe. Taslak ve kayıtlı sürüm değişmez; Pro açılınca hepsi geri gelir. */
+export const FREE_DESIGN = DESIGNS[0];
+export const freeDraft = (draft: SiteDraft): SiteDraft => ({ ...draft, design: FREE_DESIGN.key, palette: 0, newsletter: false, career: '', en: { ...draft.en, on: false } });
+/** Taslakta olup ücretsiz sitede görünmeyecekler. */
+export function proOnly(draft: SiteDraft, { posts = 0, team = 0 }: { posts?: number; team?: number } = {}): string[] {
+  const { label, palettes } = DESIGNS.find(({ key }) => key === draft.design) ?? FREE_DESIGN;
+  return [
+    draft.design !== FREE_DESIGN.key ? `${label} tasarımı, yerine ${FREE_DESIGN.label} açılır` : draft.palette > 0 && palettes.length > 1 ? 'seçtiğiniz renk' : '',
+    posts ? 'yayınlarınız' : '', draft.kind === 'buro' && team ? 'ekibiniz' : '', draft.career.trim() && shows(draft, 'career') ? 'kariyer sayfası' : '',
+    draft.newsletter ? 'e-bülten aboneliği' : '', draft.en.on ? 'İngilizce sürüm' : '',
+  ].filter(Boolean);
+}
+
 /** Taslağı tasarımların okuduğu bilgiye çevirir. Gizlenen bilgi sayfanın kaynağına da yazılmaz. */
 export function draftContent(draft: SiteDraft, profilePhoto: string | null = null, photoPath = '/api/site/photo?id=', lang: Lang = 'tr'): SiteContent {
   const english = lang === 'en';

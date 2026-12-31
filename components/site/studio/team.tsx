@@ -6,6 +6,7 @@ import { usePersonalization } from '@/components/personalization/provider';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { cardName, checkCard, type TeamCard, type TeamInvite, type TeamRow } from '@/lib/site/team';
+import { ProNote } from './pro-note';
 import { SiteTabs } from './tabs';
 import { TeamCardForm } from './team-card';
 import { useTeam } from './use-team';
@@ -104,6 +105,7 @@ export function SiteTeam() {
     <div className="space-y-5">
       {!assistant && <SiteTabs />}
       {message && <p role={message.error ? 'alert' : 'status'} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 text-sm">{message.text}</p>}
+      {!data.pro && <ProNote><p>Ekibinizi şimdiden hazırlayabilirsiniz. Ziyaretçiler ekip sayfalarını Pro üyelik açılınca görür.</p></ProNote>}
       {data.invites.map(invite)}
       {assistant && !data.invites.length && <section className={box}><h2 className="text-lg font-semibold">Ekip</h2><p>Şu an bir davetiniz yok. Büronuzdaki avukat sizi sitesinin ekibine davet edince burada görürsünüz.</p></section>}
       {!assistant && (

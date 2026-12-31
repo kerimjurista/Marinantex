@@ -7,7 +7,7 @@ import { barLabel, findPage, LANGS, sitePage } from '@/lib/site/words';
 vi.mock('@/utils/supabase/admin', async () => { const { from } = await import('./site-db'); return { createAdminClient: () => ({ from }) }; });
 vi.mock('@/utils/supabase/server', async () => { const { session } = await import('./site-db'); return { createClient: async () => session() }; });
 vi.mock('@/lib/security/rate-limit', () => ({ checkDistributedRateLimit: async () => ({ allowed: (await import('./site-db')).mock.allowed }) }));
-import { mock, type Row } from './site-db';
+import { mock, proFor, type Row } from './site-db';
 import * as teamApi from '@/app/api/site/team/route';
 import * as newsApi from '@/app/api/site/newsletter/route';
 import * as visitor from '@/app/avukat-sitesi/[address]/[[...path]]/route';
@@ -47,6 +47,7 @@ beforeEach(() => {
   Object.assign(mock, {
     broken: {}, clock: 0, allowed: true, bureau: OFFICE,
     tables: {
+      pro_members: proFor(A),
       profiles: [A, B, C].map((id, at) => ({ id, full_name: ['Ada Er', 'Efe Kaya', 'Can Su'][at], role: at === 2 ? 'assistant' : 'lawyer', bureau_id: OFFICE })),
       lawyer_sites: [{ owner: A, address: 'adaer', online: true, published: version, draft: site, revision: 1 }],
       lawyer_site_versions: [{ id: version, owner: A, site }],

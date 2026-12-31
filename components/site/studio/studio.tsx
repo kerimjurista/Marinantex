@@ -6,7 +6,7 @@ import type { Route } from 'next';
 import { useSearchParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { checkDraft } from '@/lib/site/ad-check';
-import { draftContent, draftProblems, shows, type SiteDraft, type SiteField } from '@/lib/site/draft';
+import { draftContent, draftProblems, freeDraft, proOnly, shows, type SiteDraft, type SiteField } from '@/lib/site/draft';
 import { cn } from '@/lib/utils';
 import { DesignStep } from './design-step';
 import { DetailsStep } from './details-step';
@@ -70,6 +70,10 @@ export function SiteStudio() {
     () => draft && withTeam({ ...draftContent(draft, profilePhoto, undefined, lang), newsletter: draft.newsletter, posts: postsIn(posts, lang, draft.areas) }, team?.people ?? [], team?.ownerCard ?? false),
     [draft, profilePhoto, posts, lang, team],
   );
+  // Önizleme adımı, yayınlanınca gerçekten görünecek hâli gösterir; diğer adımlarda Pro tasarımlar serbestçe denenir.
+  const pro = Boolean(state?.site?.pro);
+  const free = useMemo(() => draft && !pro && { draft: freeDraft(draft), content: draftContent(freeDraft(draft), profilePhoto) }, [draft, pro, profilePhoto]);
+  const lost = useMemo(() => (draft && !pro ? proOnly(draft, { posts: posts.length, team: (team?.people.length ?? 0) + Number(Boolean(team?.ownerCard)) }) : []), [draft, pro, posts, team]);
   const problems = useMemo(() => (draft ? draftProblems(draft) : []), [draft]);
   const findings = useMemo(() => (draft ? checkDraft(draft) : []), [draft]);
 
@@ -91,12 +95,12 @@ export function SiteStudio() {
     if (state.fresh) change({});
     go(STEPS[at + 1].id);
   };
-  const preview = (className: string) => (
+  const preview = (className: string, visitor = false) => (
     <div className="min-w-0 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">Sitenizin görünümü</h2>
         <div className="flex flex-wrap gap-2">
-          {draft.en.on && (
+          {draft.en.on && !(visitor && free) && (
             <div role="group" aria-label="Görünümün dili" className="inline-flex rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1">
               {LANGS.map((code) => (
                 <button key={code} type="button" aria-pressed={lang === code} onClick={() => setLang(code)}
@@ -109,7 +113,8 @@ export function SiteStudio() {
           <DeviceToggle device={device} onChange={setDevice} />
         </div>
       </div>
-      <SitePreview content={content} design={draft.design} palette={draft.palette} device={device} className={className} />
+      {visitor && free ? <SitePreview content={free.content} design={free.draft.design} palette={free.draft.palette} device={device} className={className} />
+        : <SitePreview content={pro ? { ...content, made: false } : content} design={draft.design} palette={draft.palette} device={device} className={className} />}
     </div>
   );
   const nextButton = (className: string) => (
@@ -165,17 +170,17 @@ export function SiteStudio() {
       {step === 'bilgiler' && (
         <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 xl:grid-cols-2">
           <div className="min-w-0 space-y-4">
-          <DetailsStep draft={draft} source={state.source} problems={problems} findings={findings} change={change} owner={state.remote ? (account?.id ?? null) : null} profilePhoto={profilePhoto} />
+          <DetailsStep draft={draft} pro={pro} source={state.source} problems={problems} findings={findings} change={change} owner={state.remote ? (account?.id ?? null) : null} profilePhoto={profilePhoto} />
           {nextButton('justify-end')}
           </div>
           <div className="sticky top-24 hidden xl:block">{preview('h-[calc(100vh-13rem)] min-h-[24rem]')}</div>
         </div>
       )}
-      {step === 'tasarim' && <DesignStep draft={draft} content={content} change={change} />}
+      {step === 'tasarim' && <DesignStep draft={draft} content={content} change={change} pro={pro} />}
       {step === 'onizleme' && (
         <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
-          {preview('h-[75vh] min-h-[26rem] xl:h-[calc(100vh-13rem)]')}
-          <ReviewStep draft={draft} problems={problems} findings={findings} versions={state.versions} published={state.published} owner={account?.id ?? null} remote={state.remote} site={state.site} act={act} change={change} refresh={refresh} fix={fix} />
+          {preview('h-[75vh] min-h-[26rem] xl:h-[calc(100vh-13rem)]', true)}
+          <ReviewStep draft={draft} pro={pro} lost={lost} problems={problems} findings={findings} versions={state.versions} published={state.published} owner={account?.id ?? null} remote={state.remote} site={state.site} act={act} change={change} refresh={refresh} fix={fix} />
         </div>
       )}
 

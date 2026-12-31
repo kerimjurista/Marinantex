@@ -3,10 +3,17 @@ import { randomUUID } from 'node:crypto';
 export type Row = Record<string, any>;
 export const mock = ({ user: null as Row | null, role: 'lawyer' as string, tables: {} as Record<string, Row[]>, broken: {} as Record<string, string>, clock: 0, allowed: true, bureau: null as string | null });
 
+/** Süresi dolmayan Pro üyelik. */
+export const proFor = (...owners: string[]) => owners.map((owner) => ({ id: randomUUID(), owner, gift_until: '2099-01-01T00:00:00.000Z' }));
+
 const DEFAULTS: Record<string, Row> = {
   lawyer_sites: { revision: 1, published: null },
   lawyer_site_team: { position: 0, card: null, card_id: null, photo: null, image: null, declined_at: null, slug: null, shown: null, shown_id: null, shown_photo: null, shown_image: null },
   lawyer_site_subscribers: { confirmed_at: null, left_at: null },
+  pro_members: { plan: null, status: null, subscription: null, customer: null, paid_until: null, failed_order: null, cancelled_at: null, ended_at: null, gift_until: null },
+  pro_checkouts: { result: null, settled_at: null },
+  pro_payments: { invoiced_at: null },
+  pro_refunds: { done_at: null, asked_at: '2026-01-01T00:00:00.000Z' },
   lawyer_site_mailings: { round: 0, busy_until: null, finished_at: null },
   lawyer_site_deliveries: { state: 'bekliyor' },
   lawyer_site_posts: { revision: 1, slug: null, live: null, live_date: null, live_revision: null },
@@ -21,7 +28,7 @@ export function from(name: string) {
     if (action === 'upsert') {
       const row = table.find((item) => item.owner === value.owner);
       if (row) Object.assign(row, value);
-      else table.push({ ...value });
+      else table.push({ ...DEFAULTS[name], ...value });
       return { data: null, error: null };
     }
     if (action === 'insert') {
@@ -30,6 +37,8 @@ export function from(name: string) {
         return { data: value, error: null };
       }
       if (name === 'lawyer_site_team' && table.some((row) => row.owner === value.owner && row.member === value.member)) return { data: null, error: { code: '23505' } };
+      const unique = { pro_members: 'owner', pro_payments: 'order_ref', pro_refunds: 'subscription' }[name];
+      if (unique && table.some((row) => row[unique] === value[unique])) return { data: null, error: { code: '23505' } };
       const same = name === 'lawyer_sites' ? 'owner' : 'id';
       if (table.some((row) => value[same] && row[same] === value[same])) return { data: null, error: { code: '23505' } };
       const row: Row = { id: randomUUID(), created_at: new Date(2026, 0, 1, 0, 0, mock.clock++).toISOString(), ...DEFAULTS[name], ...value };

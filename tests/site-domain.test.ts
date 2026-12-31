@@ -17,7 +17,7 @@ vi.mock('@/utils/supabase/admin', async () => { const { from } = await import('.
 vi.mock('@/utils/supabase/server', async () => { const { session } = await import('./site-db'); return { createClient: async () => session() }; });
 vi.mock('@/lib/security/rate-limit', () => ({ checkDistributedRateLimit: async () => ({ allowed: (await import('./site-db')).mock.allowed }) }));
 
-import { mock } from './site-db';
+import { mock, proFor } from './site-db';
 import * as route from '@/app/api/site/domain/route';
 import * as visitor from '@/app/avukat-sitesi/[address]/[[...path]]/route';
 import { ownHost, type Identity } from '@/lib/site/address';
@@ -49,6 +49,7 @@ beforeEach(() => {
   const people = [[A, 'adaer'], [B, 'ada-er']] as const;
   const version = { [A]: randomUUID(), [B]: randomUUID() };
   mock.tables = {
+    pro_members: proFor(A, B),
     lawyer_sites: people.map(([owner, address]) => ({ owner, address, online: true, published: version[owner], draft: site, revision: 1 })),
     lawyer_site_versions: people.map(([owner]) => ({ id: version[owner], owner, site })),
     lawyer_site_checks: people.map(([owner]) => ({ owner, approved: who(), approved_at: 'x', blocked_at: null, request: null })),

@@ -1,3 +1,4 @@
+import { isProOrFree } from '@/lib/pro.server';
 import { randomUUID } from 'node:crypto';
 import { failure, otherAccount, profileOwner, reply, storageMissing } from '@/lib/personalization/access.server';
 import { PHOTO_ID, readDraft } from '@/lib/site/draft';
@@ -58,7 +59,7 @@ async function team(owner: Owner): Promise<TeamData> {
   };
   const visible = saved.filter((item) => item.shown && inside.has(item.member));
   return {
-    office: Boolean(owner.bureau) && manages, me: id, mail: owner.email ?? '',
+    office: Boolean(owner.bureau) && manages, pro: manages ? await isProOrFree(id) : true, me: id, mail: owner.email ?? '',
     rows: [
       ...saved.map(row),
       ...[...inside].filter(([member]) => !known.has(member)).map(([member, name]): TeamRow => ({ member, name: name || 'Adsız üye', self: member === id, inOffice: true, invited: false, declined: false, card: null, cardId: null, photo: null, shown: false, changed: false })),

@@ -78,4 +78,4 @@ export type TeamRow = {
 };
 /** Üyenin gördüğü davet. */
 export type TeamInvite = { site: string; office: string; card: TeamCard | null; photo: string | null; shown: boolean };
-export type TeamData = { office: boolean; me: string; mail: string; rows: TeamRow[]; people: Person[]; ownerCard: boolean; invites: TeamInvite[]; start: TeamCard };
+export type TeamData = { office: boolean; pro: boolean; me: string; mail: string; rows: TeamRow[]; people: Person[]; ownerCard: boolean; invites: TeamInvite[]; start: TeamCard };

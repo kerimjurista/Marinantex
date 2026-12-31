@@ -2,17 +2,18 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { ReactNode } from 'react';
 import { createAdminClient } from '@/utils/supabase/admin';
+import { isPro } from '@/lib/pro.server';
 import { siteUrl } from './address';
 import { barLine, fullName, type SiteContent } from './content';
 import { sitePage, type Lang } from './words';
 import { colors, designOf, FONTS, fontStack, PALETTES } from './designs';
-import { draftContent, PHOTO_ID, readDraft, type SiteDraft } from './draft';
+import { draftContent, freeDraft, PHOTO_ID, readDraft, type SiteDraft } from './draft';
 
 /** Siteler ziyaretçiye bu ortam değişkeniyle açılır; kapatılınca bütün siteler birden kapanır. */
 export const siteOpen = () => process.env.LAWYER_SITES_OPEN === 'true';
 
 /** `url`: sitenin asıl adresi. Çalışan bir av.tr adresi varsa odur, yoksa lexlieu.com altındaki adres. */
-export type LiveSite = { owner: string; draft: SiteDraft; address: string; url: string };
+export type LiveSite = { owner: string; draft: SiteDraft; address: string; url: string; /** Değilse taslak ücretsiz hâline indirilmiştir; yazı ve ekip de görünmez. */ pro: boolean };
 
 /** Avukatın kendi adresinin sahibi. Yalnız sahipliği gösterilmiş adres site açar. */
 async function domainOwner(name: string): Promise<string | null> {
@@ -37,14 +38,15 @@ export async function liveSite(place: string): Promise<LiveSite | null> {
   if (!site.data?.published || !site.data.address) return null;
   const owner = site.data.owner as string;
   const address = site.data.address as string;
-  const [check, version, domain] = await Promise.all([
+  const [check, version, domain, pro] = await Promise.all([
     db.from('lawyer_site_checks').select('approved_at, blocked_at').eq('owner', owner).maybeSingle(),
     db.from('lawyer_site_versions').select('site').eq('owner', owner).eq('id', site.data.published).maybeSingle(),
     liveDomain(owner),
+    isPro(owner),
   ]);
   if (check.error ?? version.error) throw check.error ?? version.error;
   const draft = readDraft(version.data?.site);
-  return draft && check.data?.approved_at && !check.data.blocked_at ? { owner, draft, address, url: domain ? `https://${domain}` : siteUrl(address) } : null;
+  return draft && check.data?.approved_at && !check.data.blocked_at ? { owner, draft: pro ? draft : freeDraft(draft), address, pro, url: pro && domain ? `https://${domain}` : siteUrl(address) } : null;
 }
 
 /** Yalnız yayındaki sürümün fotoğrafı; taslaktaki veya eski sürümdeki fotoğraf istenemez. */

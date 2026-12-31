@@ -7,6 +7,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import { siteUrl } from '@/lib/site/address';
 import type { DomainRecord, DomainState } from '@/lib/site/domain';
+import { ProNote } from './pro-note';
 
 const link = 'font-medium underline';
 
@@ -50,7 +51,7 @@ function RecordCard({ record, name, done }: { record: DomainRecord; name: string
 }
 
 /** Avukatın kendi av.tr adresini siteye bağlaması: adresi yaz, kayıtları gir, denetle. */
-export function OwnDomain({ owner, online, fallback, changed }: { owner: string; online: boolean; fallback: string | null; changed: () => void }) {
+export function OwnDomain({ owner, online, fallback, pro, changed }: { owner: string; online: boolean; fallback: string | null; pro: boolean; changed: () => void }) {
   const [state, setState] = useState<DomainState | null>(null);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
@@ -117,7 +118,8 @@ export function OwnDomain({ owner, online, fallback, changed }: { owner: string;
           {domain.live ? (
             <>
               <a className={`inline-flex items-center gap-1.5 break-all ${link}`} href={`https://${domain.name}`} target="_blank" rel="noreferrer">{domain.name}<ExternalLink size={15} aria-label="yeni sekmede açılır" className="shrink-0" /></a>
-              <p>Siteniz bu adreste {online ? 'açılıyor' : 'açılacak, şu an yayında değil'}.{spare && ` ${spare} adresini yazanlar da buraya yönlenir.`}</p>
+              {pro && <p>Siteniz bu adreste {online ? 'açılıyor' : 'açılacak, şu an yayında değil'}.{spare && ` ${spare} adresini yazanlar da buraya yönlenir.`}</p>}
+              {!pro && <ProNote><p>Bağlantınız duruyor ama kendi adresiniz Pro ile açılır. Şimdilik bu adresi yazanlar {spare || 'ücretsiz adresinize'} sayfasına yönlenir.</p></ProNote>}
               {!domain.www && <p>www.{domain.name} henüz bağlı değil. Kayıtlardaki CNAME satırını da girin.</p>}
               <details><summary className="cursor-pointer font-medium">Kayıtları göster</summary><div className="mt-3 space-y-3">{records}</div></details>
             </>
@@ -140,7 +142,7 @@ export function OwnDomain({ owner, online, fallback, changed }: { owner: string;
       ) : (
         <>
           <p>av.tr adresiniz varsa siteniz orada açılabilir. Adres sizin adınıza kayıtlı kalır.{spare && ` ${spare} da oraya yönlenir.`}</p>
-          {online ? (
+          {!pro ? <ProNote><p>Kendi adresinizi bağlamak için Pro üyelik gerekir.</p></ProNote> : online ? (
             <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); void run('POST', () => 'Adres eklendi. Şimdi kayıtları girin.', { name }); }}>
               <div className="min-w-0 flex-1 basis-56 space-y-1.5">
                 <label htmlFor="site-alan" className="font-medium">av.tr adresiniz</label>

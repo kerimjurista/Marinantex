@@ -37,6 +37,7 @@ export async function POST(request: Request) {
     const status = await siteStatus(owner);
     if (status.blocked !== null) return reply({ error: 'Siteniz yönetici tarafından kapatıldı.' }, 403);
     if (!status.approved || !status.online) return reply({ error: 'Önce sitenizi yayınlayın, sonra adresinizi bağlayın.' }, 409);
+    if (!status.pro) return reply({ error: 'Kendi av.tr adresinizi bağlamak Pro üyelikle açılır.', code: 'PRO' }, 403);
     const problem = domainProblem(name, status.approved);
     if (problem) return reply({ error: problem }, 400);
     const current = await domainRow(owner.id);

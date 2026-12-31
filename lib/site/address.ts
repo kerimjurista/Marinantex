@@ -91,6 +91,8 @@ export type SiteStatus = {
   blocked: string | null;
   choices: string[];
   admin: boolean;
+  /** Değilse ziyaretçi sitenin ücretsiz hâlini görür. */
+  pro: boolean;
 };
 
 /** Yalnız middleware'in yazdığı başlık: istek gerçekten bu avukatın adresine gelmiş. */

@@ -15,6 +15,7 @@ import {
 import { cn } from '@/lib/utils';
 
 type Props = {
+  pro: boolean;
   draft: SiteDraft;
   source: ProfileSource;
   problems: DraftProblem[];
@@ -41,7 +42,8 @@ export function Findings({ items }: { items: DraftFinding[] }) {
   );
 }
 
-export function DetailsStep({ draft, source, problems, findings, change, owner, profilePhoto }: Props) {
+export function DetailsStep({ draft, pro, source, problems, findings, change, owner, profilePhoto }: Props) {
+  const proHint = pro ? '' : ' Ziyaretçiler bunu Pro üyelikle görür.';
   const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
   const [file, setFile] = useState<File | null>(null);
   const [photoNote, setPhotoNote] = useState('');
@@ -258,7 +260,7 @@ export function DetailsStep({ draft, source, problems, findings, change, owner, 
         </div>
         <Textarea id="site-career" value={draft.career} maxLength={MAX_CAREER} rows={4} className="resize-y" aria-describedby="site-career-not"
           placeholder="Örnek: Stajyer avukat başvuruları için özgeçmişinizi e-postayla gönderebilirsiniz." onChange={(event) => change({ career: event.target.value })} />
-        <p id="site-career-not" className="text-sm text-[var(--secondary)]">İsteğe bağlı. Yazarsanız sitede ayrı bir Kariyer sayfası açılır, altında e-posta adresiniz durur.</p>
+        <p id="site-career-not" className="text-sm text-[var(--secondary)]">İsteğe bağlı. Yazarsanız sitede ayrı bir Kariyer sayfası açılır, altında e-posta adresiniz durur.{proHint}</p>
         {notes('career', 'site-career')}
       </section>
 
@@ -266,7 +268,7 @@ export function DetailsStep({ draft, source, problems, findings, change, owner, 
         <h2 className="text-lg font-semibold">E-bülten</h2>
         <label className="flex cursor-pointer items-start gap-3">
           <input type="checkbox" checked={draft.newsletter} onChange={(event) => change({ newsletter: event.target.checked })} className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--primary)]" />
-          <span><span className="block font-medium">Ziyaretçiler e-bültene abone olabilsin</span><span className="block text-sm text-[var(--secondary)]">Abonelik, kişinin e-postasına gelen bağlantıyı onaylamasıyla başlar. Bültenleri E-bülten bölümünden siz gönderirsiniz.</span></span>
+          <span><span className="block font-medium">Ziyaretçiler e-bültene abone olabilsin</span><span className="block text-sm text-[var(--secondary)]">Abonelik, kişinin e-postasına gelen bağlantıyı onaylamasıyla başlar. Bültenleri E-bülten bölümünden siz gönderirsiniz.{proHint}</span></span>
         </label>
       </section>
 
@@ -274,7 +276,7 @@ export function DetailsStep({ draft, source, problems, findings, change, owner, 
         <h2 id="site-en-baslik" className="text-lg font-semibold">İngilizce sürüm</h2>
         <label className="flex cursor-pointer items-start gap-3">
           <input id="site-en" type="checkbox" checked={draft.en.on} onChange={(event) => setEn({ on: event.target.checked })} className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--primary)]" />
-          <span><span className="block font-medium">Sitemin İngilizcesi de olsun</span><span className="block text-sm text-[var(--secondary)]">Metinleri siz yazarsınız. Boş bıraktığınız bölüm İngilizce sürümde görünmez.</span></span>
+          <span><span className="block font-medium">Sitemin İngilizcesi de olsun</span><span className="block text-sm text-[var(--secondary)]">Metinleri siz yazarsınız. Boş bıraktığınız bölüm İngilizce sürümde görünmez.{proHint}</span></span>
         </label>
         {draft.en.on && (
           <div className="space-y-4">
