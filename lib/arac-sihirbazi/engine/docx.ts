@@ -13,7 +13,7 @@ import {
   type TextStyle,
 } from './flow';
 import { flowToPdf, type DocumentOutput, type FlowDocument, type FlowImage } from './flow-document';
-import { matchFamily } from './font-families';
+import { matchDocumentFont } from './document-fonts';
 import { assertInputLimits } from './limits';
 import { letters, roman } from './numerals';
 import { mainPartPath, openOfficeZip, readEntryBytes, readEntryText, readPart, type Part } from './office-zip';
@@ -326,10 +326,10 @@ class DocxReader {
 
   private toStyle(props: RunProps): TextStyle {
     const name = props.font ?? 'Times New Roman';
-    const family = matchFamily(name, 'serif');
-    if (!/^(times new roman|arial|calibri|cambria|courier new|liberation|carlito|caladea|symbol|wingdings|times|helvetica)/i.test(name)) this.notes.add('fonts');
+    // Simge yazı tiplerinin harfleri karşılıkları olan işaretlere çevrilir.
+    const font = /^(symbol|wingdings)/i.test(name) ? { family: 'serif' as const } : matchDocumentFont(name, 'serif');
     return {
-      family,
+      ...font,
       bold: props.bold ?? false,
       italic: props.italic ?? false,
       size: Math.max(1, Math.min(400, props.size ?? 10)),

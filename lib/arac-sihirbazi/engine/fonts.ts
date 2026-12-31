@@ -1,6 +1,6 @@
 import fontkit from '@pdf-lib/fontkit';
 import type { PDFDocument, PDFFont } from 'pdf-lib';
-import { fontPath, type FontFace } from './font-families';
+import { fontPath, type FontFace } from './document-fonts';
 import { UNICODE_BOLD_FONT_PATH, UNICODE_FONT_PATH } from './font-paths';
 import { PdfEngineError } from './types';
 
@@ -85,7 +85,7 @@ export async function embedStampFont(doc: PDFDocument, bold: boolean): Promise<P
   return embedUnicodeFont(doc, bytes);
 }
 
-/** Aileye göre yazı tipi (font-families.ts). Bağlı harfler kapalıdır: genişlik harf harf hesaplanır, metin aynen kopyalanır. */
+/** Aileye göre yazı tipi (font-families.ts). Bağlı ve bağlama göre değişen harfler kapalıdır: genişlik harf harf hesaplanır, metin aynen kopyalanır. */
 export async function embedFace(doc: PDFDocument, face: FontFace): Promise<PDFFont> {
   const path = fontPath(face);
   let bytes: Uint8Array;
@@ -102,5 +102,5 @@ export async function embedFace(doc: PDFDocument, face: FontFace): Promise<PDFFo
     throw new PdfEngineError('RESOURCE_UNAVAILABLE');
   }
   doc.registerFontkit(exactFontkit);
-  return doc.embedFont(bytes, { subset: true, features: { liga: false, clig: false, dlig: false } });
+  return doc.embedFont(bytes, { subset: true, features: { liga: false, clig: false, dlig: false, calt: false } });
 }

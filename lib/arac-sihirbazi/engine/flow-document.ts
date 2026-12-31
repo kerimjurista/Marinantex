@@ -72,6 +72,7 @@ export async function flowToPdf(read: (fonts: FlowFonts) => Promise<FlowDocument
   }
   await renderFlow(sections, { doc, fonts, images, checkpoint, from: 30, to: 90 });
   if (fonts.missing) notes.add('missingGlyphs');
+  if (fonts.unavailable.size > 0) notes.add(`fonts:${[...fonts.unavailable].join('|')}`);
   const bytes = await savePdf(doc);
   await checkpoint(100);
   return { bytes, pageCount: doc.getPageCount(), notes: [...notes] };
