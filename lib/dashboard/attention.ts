@@ -3,6 +3,7 @@ import { todayKey } from '@/lib/date';
 export type AgendaRecord = {
   id: string;
   source: string;
+  eventKind?: string;
   title: string;
   when: string;
   caseId?: string | null;
@@ -34,7 +35,7 @@ export function recordHref(record: AgendaRecord, guest: boolean) {
   return record.caseId ? path + '?caseId=' + record.caseId + '&' + id : path;
 }
 
-/** Genel bakışın bir kez okuduğu aralık; küçük takvim bu aralıkta ikinci istek yapmaz. */
+/** Genel bakışın bir kez okuduğu aralık. */
 export const AGENDA_RANGE = { back: 365, ahead: 90 };
 export const agendaDay = (offset: number) => todayKey(new Date(Date.now() + offset * 86400000));
 
