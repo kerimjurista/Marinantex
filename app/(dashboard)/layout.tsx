@@ -1,6 +1,8 @@
 'use client';
 
 import { RecordContent } from '@/components/guest/workspace';
+import { WorkspaceLink } from '@/components/guest/context';
+import type { Route } from 'next';
 import { Suspense } from 'react';
 import { usePathname } from 'next/navigation';
 import { DashboardHeader } from '@/components/layout/dashboard-header';
@@ -8,6 +10,13 @@ import { DashboardSidebar } from '@/components/layout/dashboard-sidebar';
 
 import { CommandPalette } from '@/components/ui/command-palette';
 import { cn } from '@/lib/utils';
+
+const QUICK_PAGES = [
+  ['/dashboard', 'Özet'],
+  ['/dashboard/calendar', 'Takvim'],
+  ['/dashboard/tasks', 'Görevler'],
+  ['/tools/hukuk-ai', 'Noblerai'],
+] as const;
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -61,9 +70,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </>
         )}
       </div>
-      {!isImmersiveRoute&&<nav aria-label="Hızlı gezinme" className="quick-nav fixed inset-x-0 bottom-0 z-20 flex justify-around border-t bg-[var(--surface)] py-3 pr-24 text-xs md:hidden print:hidden">
-        <a href="/dashboard">Özet</a><a href="/dashboard/calendar">Takvim</a><a href="/dashboard/tasks">Görevler</a><a href="/tools/hukuk-ai">Noblerai</a>
-      </nav>}
+      {!isImmersiveRoute && (
+        <nav aria-label="Hızlı gezinme" className="quick-nav fixed inset-x-0 bottom-0 z-20 flex border-t bg-[var(--surface)] pb-[env(safe-area-inset-bottom)] pr-16 text-xs md:hidden print:hidden">
+          {QUICK_PAGES.map(([href, label]) => (
+            <WorkspaceLink key={href} href={href as Route} aria-current={safePathname === href ? 'page' : undefined}>{label}</WorkspaceLink>
+          ))}
+        </nav>
+      )}
     </div>
   );
 }

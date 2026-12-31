@@ -84,7 +84,7 @@ export async function middleware(request: NextRequest) {
   }
   // Günlük çöp kutusu temizliği; oturumu yoktur, yetkisini kendi denetler.
   if (pathname === '/api/cron/document-trash' && request.method === 'GET') return response;
-  if (!/^\/(api|auth|assets|mail-workspace|mail|_next)(\/|$)/.test(pathname) &&
+  if (!/^\/(api|auth|assets|mail-workspace|_next)(\/|$)/.test(pathname) &&
       !knownPage(pathname.replace(/%20/g, ' '))) {
     const target = request.nextUrl.clone();
     target.pathname = '/sayfa-bulunamadi';
@@ -135,12 +135,6 @@ export async function middleware(request: NextRequest) {
   });
 
   const { user, read } = await verifyAndRead(supabase.auth, (id) => supabase.from('profiles').select('role').eq('id', id).maybeSingle());
-
-  if (pathname === '/mail' || pathname.startsWith('/mail/')) {
-    const redirectUrl = request.nextUrl.clone();
-    redirectUrl.pathname = pathname.replace(/^\/mail/, '/dashboard/mail');
-    return withSecurityHeaders(NextResponse.redirect(redirectUrl));
-  }
 
   const isSwitchAccountFlow = request.nextUrl.searchParams.get('switch') === '1';
 

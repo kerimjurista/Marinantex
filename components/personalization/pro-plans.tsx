@@ -3,15 +3,12 @@
 import { useState } from 'react';
 import { Check } from 'lucide-react';
 import { WorkspaceLink } from '@/components/guest/context';
-import { Button } from '@/components/ui/button';
-import { WorkspaceDialog } from '@/components/ui/workspace-dialog';
 import { NO_BILLING, PRO_MONTHLY, PRO_ROWS, PRO_YEARLY } from '@/lib/pro';
 
 const lira = (value: number) => value.toLocaleString('tr-TR') + ' ₺';
 
 export function ProPlans() {
   const [yearly, setYearly] = useState(false);
-  const [asked, setAsked] = useState(false);
   return (
     <div className="space-y-6">
       <section aria-label="Lexlieu Pro" className="rounded-[22px] p-6 sm:p-10" style={{ background: 'linear-gradient(120deg,#0b1428 0%,#101c38 55%,#1d2f57 100%)', color: '#f7f3e8' }}>
@@ -38,11 +35,10 @@ export function ProPlans() {
               <span className="ml-2 text-sm">{yearly ? '/ yıl' : '/ ay'}</span>
               <span className="mt-1 block text-sm">{yearly ? 'KDV dahil. On aylık ücrete on iki ay.' : 'KDV dahil.'}</span>
             </p>
-            <button type="button" onClick={() => setAsked(true)}
-              className="mt-5 min-h-12 rounded-full px-8 text-base font-semibold hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
-              style={{ background: '#cba65c', color: '#101c38' }}>
-              Pro’yu satın al
-            </button>
+            <p className="mt-5 inline-block rounded-full border px-6 py-3 text-base font-semibold" style={{ borderColor: '#cba65c' }}>
+              Yakında satışta
+            </p>
+            <p className="mt-2 text-sm">{NO_BILLING}</p>
           </div>
         </div>
       </section>
@@ -69,16 +65,6 @@ export function ProPlans() {
         </p>
       </section>
       <WorkspaceLink href="/dashboard/profile" className="inline-block text-sm underline">Profile dön</WorkspaceLink>
-
-      {asked && (
-        <WorkspaceDialog label="Pro satın alma" close={() => setAsked(false)}>
-          <div className="w-[min(92vw,26rem)] space-y-5 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 text-center">
-            <h2 className="font-serif text-2xl">Lexlieu Pro</h2>
-            <p>{NO_BILLING}</p>
-            <Button onClick={() => setAsked(false)}>Tamam</Button>
-          </div>
-        </WorkspaceDialog>
-      )}
     </div>
   );
 }

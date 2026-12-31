@@ -17,6 +17,8 @@ function meaningfulTitle(title: string, sourceName: string) {
     !/^[-–—]/.test(own) &&
     // Taranmış belgeden bozuk okunan başlık: "n 56100 uyarınca yazılı ola^".
     !/[\^~¬|{}\uFFFD]|^\p{Ll}{1,2}\s+\d/u.test(own) &&
+    // "i’ ,ySayı: İ2.2.S.Q": boşluktan sonra harfe yapışık virgül, büyük harfe bitişik tek küçük harf, harf-rakam karışımı.
+    !/\s[,;]\p{L}|(?<!\p{L})[a-zçğıöşü]\p{Lu}\p{Ll}{2,}|\p{L}\d\.\d\.\p{L}/u.test(own) &&
     t !== fold(sourceName) &&
     !INSTITUTION_ONLY.test(t) &&
     /[a-z]{3,}/.test(t.replace(TITLE_FILLER, ''))

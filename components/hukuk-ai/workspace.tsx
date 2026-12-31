@@ -68,7 +68,7 @@ import {
 
 import { Permission, PdfEditor } from './dialogs';
 import { Admin } from './admin';
-import { requiresAIChallenge } from '@/lib/hukuk-ai/challenge';
+import { requiresAIChallenge, resumeChallengeAt } from '@/lib/hukuk-ai/challenge';
 import { todayKey } from '@/lib/date';
 import { calculatorUrl, deadlineFacts, deadlineHint, type DeadlineFacts } from '@/lib/deadlines/hint';
 import { BotCheck, needsCheck } from '@/components/auth/bot-check';
@@ -160,7 +160,7 @@ export function Workspace({
   }, []);
   const [backup, setBackup] = useState(false);
   const [pdfText, setPdfText] = useState<string | null>(null);
-  const [challenge, setChallenge] = useState(false);
+  const [challenge, setChallenge] = useState(() => needsCheck && Date.now() >= resumeChallengeAt);
   useEffect(() => {
     if (!needsCheck) return;
     void fetch('/api/noblerai/challenge',{cache:'no-store'}).then(r=>r.json()).then(data=>setChallenge(data.required===true)).catch(()=>setChallenge(requiresAIChallenge()));
@@ -1476,8 +1476,11 @@ export function Workspace({
               </button>)}
               <button type="button" onClick={()=>void send()}>Maskele ve gönder</button>
             </div>}
-            {challenge && !busy && (!exhausted || freeDraft) && <BotCheck action="noblerai" cycle={0} onToken={setProof} />}
-            {challenge && !proof && !busy && (!exhausted || freeDraft) && <small role="status">Soru göndermek için güvenlik kutusunu işaretleyin.</small>}
+            {/* Yeri baştan ayrılır; kutu sonradan gelince soru alanı ve sayfa kaymaz. */}
+            {needsCheck && challenge && !busy && (!exhausted || freeDraft) && <div className="flex min-h-[92px] flex-col justify-end gap-1 pb-1">
+              <BotCheck action="noblerai" cycle={0} onToken={setProof} />
+              <small role="status">{proof ? 'Güvenlik doğrulaması tamamlandı.' : 'Güvenlik doğrulaması bekleniyor. Kutu görünürse işaretleyin.'}</small>
+            </div>}
             <form
               onSubmit={(e) => {
                 e.preventDefault();

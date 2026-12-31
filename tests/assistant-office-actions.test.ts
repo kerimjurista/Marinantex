@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { planOfficeAction } from '@/lib/assistant/office-actions';
-import { clampBubble, loadPosition, loadSettings, saveSettings, snapBubble } from '@/lib/assistant/bubble';
+import { clampBubble, keepCorner, loadPosition, loadSettings, saveSettings, snapBubble } from '@/lib/assistant/bubble';
 import { guestSource, sample } from '@/components/guest/data';
 import { buildEndOfDaySignal, istanbulHour, summarizeDay } from '@/lib/assistant/proactive';
 
@@ -61,9 +61,16 @@ describe('misafir ve bürosuz üye', () => {
 describe('ahtapotun yeri ve ayarları', () => {
   const screen = { width: 1280, height: 850 };
   it('en yakın köşeye oturur ve ekrandan çıkmaz', () => {
-    expect(snapBubble({ x: 900, y: 700 }, 72, screen)).toEqual({ x: 1196, y: 730 });
+    expect(snapBubble({ x: 900, y: 700 }, 72, screen)).toEqual({ x: 1196, y: 766 });
     expect(snapBubble({ x: 100, y: 90 }, 72, screen)).toEqual({ x: 12, y: 12 });
     expect(clampBubble({ x: 5000, y: -40 }, 72, screen)).toEqual({ x: 1196, y: 12 });
+  });
+  it('pencere büyüyünce veya küçülünce aynı köşede kalır', () => {
+    const phone = { width: 600, height: 700 };
+    const right = clampBubble({ x: Infinity, y: Infinity }, 72, phone);
+    expect(keepCorner(right, phone, 72, screen)).toEqual({ x: 1196, y: 766 });
+    expect(keepCorner({ x: 1196, y: 766 }, screen, 72, phone)).toEqual(right);
+    expect(keepCorner({ x: 12, y: 12 }, phone, 72, screen)).toEqual({ x: 12, y: 12 });
   });
   it('bozuk kayıtta varsayılana döner, izin yoksa kaydetmez', () => {
     const store = new Map<string, string>();
@@ -78,8 +85,8 @@ describe('ahtapotun yeri ve ayarları', () => {
     expect(loadSettings()).toEqual({ size: 'large', motion: false, alerts: false });
     store.set('babylexit_assistant_settings_v1', '{"size":"dev"');
     store.set('babylexit_assistant_bubble_position_v2', 'bozuk');
-    expect(loadSettings().size).toBe('medium');
-    expect(loadPosition(72, screen)).toEqual({ x: 1196, y: 730 });
+    expect(loadSettings().size).toBe('small');
+    expect(loadPosition(72, screen)).toEqual({ x: 1196, y: 766 });
   });
 });
 

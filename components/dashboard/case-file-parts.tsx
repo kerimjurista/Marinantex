@@ -4,13 +4,17 @@ import { useState, type ReactNode } from 'react';
 import type { Route } from 'next';
 import { CalendarPlus, ChevronDown, Clock3, ListPlus, PenLine, Plus } from 'lucide-react';
 import { WorkspaceLink as Link } from '@/components/guest/context';
-import { formatDateTR, todayKey } from '@/lib/date';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { formatDateTR, formatTimeTR, todayKey } from '@/lib/date';
 import { CaseRecordDialog } from './case-record-dialog';
 import { ActionMenu, field, menuItem, muted, panel, quietButton } from './action-menu';
 
 export const CASE_STATUS = { open: 'Açık', in_progress: 'İlerliyor', closed: 'Kapalı', archived: 'Arşiv' };
 export type CaseStatus = keyof typeof CASE_STATUS;
 export type AgendaEntry = { id: string; title: string; when: string; source: string; description?: string | null; undated?: boolean; done?: boolean };
+/** Görevde saat çoğu zaman yazılmaz; duruşma ve etkinlikte saat her zaman gösterilir. */
+export const entryDate = (entry: Pick<AgendaEntry, 'when' | 'source'>) =>
+  entry.source === 'timeline_event' ? `${formatDateTR(entry.when)} · ${formatTimeTR(entry.when)}` : formatDateTR(entry.when);
 export const isActive = (status: string) => ['open', 'in_progress'].includes(status);
 
 /** Dosyanın adı, kimliği ve en sık işlemleri; örnek ve gerçek dosyada aynıdır. */
@@ -34,6 +38,7 @@ export function CaseHeader({ title, code, fileNo, status, clients, clientName, l
   notice?: ReactNode;
 }) {
   const [adding, setAdding] = useState<'event' | 'task' | null>(null);
+  const [closing, setClosing] = useState<CaseStatus | null>(null);
   const today = todayKey();
   const next = agenda
     .filter((entry) => !entry.undated && !entry.done && todayKey(entry.when) >= today)
@@ -51,7 +56,7 @@ export function CaseHeader({ title, code, fileNo, status, clients, clientName, l
       : clientName || 'Müvekkil atanmadı'],
     ['Avukat', lawyer],
     ['Etiket', tags.join(', ')],
-    ['Sıradaki', next && `${formatDateTR(next.when)} · ${next.title}`],
+    ['Sıradaki', next && `${entryDate(next)} · ${next.title}`],
   ];
   return (
     <header className={panel}>
@@ -60,7 +65,11 @@ export function CaseHeader({ title, code, fileNo, status, clients, clientName, l
         <h1 className="min-w-0 flex-[1_1_18rem] break-words font-serif text-2xl leading-tight sm:text-3xl">{title}</h1>
         <div className="flex flex-wrap items-center gap-2">
           {onStatus ? (
-            <select aria-label="Dosya durumu" value={status} disabled={busy} onChange={(event) => onStatus(event.target.value as CaseStatus)} className={`${field} font-medium`}>
+            <select aria-label="Dosya durumu" value={status} disabled={busy} onChange={(event) => {
+              const picked = event.target.value as CaseStatus;
+              if (isActive(picked) || !isActive(status)) onStatus(picked);
+              else setClosing(picked);
+            }} className={`${field} font-medium`}>
               {Object.entries(CASE_STATUS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           ) : (
@@ -87,6 +96,21 @@ export function CaseHeader({ title, code, fileNo, status, clients, clientName, l
       </dl>
       {notice}
       {adding && <CaseRecordDialog caseId={caseId} kind={adding} close={() => setAdding(null)} />}
+      {closing && onStatus && (
+        <ConfirmDialog
+          title={closing === 'archived' ? 'Dosya arşive alınsın mı?' : 'Dosya kapatılsın mı?'}
+          action={closing === 'archived' ? 'Arşive al' : 'Dosyayı kapat'}
+          destructive={false}
+          cancel={() => setClosing(null)}
+          confirm={() => {
+            setClosing(null);
+            onStatus(closing);
+          }}
+        >
+          <p className="break-words font-medium">{title}</p>
+          <p>Kapalı ve arşivdeki dosyalar etkin dosyalar arasında görünmez. Kayıtlar silinmez, dosyayı istediğiniz zaman yeniden açabilirsiniz.</p>
+        </ConfirmDialog>
+      )}
     </header>
   );
 }
@@ -122,7 +146,7 @@ export function CaseAgenda({ entries, caseId, query, active, state, footer }: { 
                 {list.map((entry) => (
                   <li key={entry.id} className="border-t border-[var(--border)] py-2.5 text-sm">
                     <Link href={(path + '?' + query + '&record=' + encodeURIComponent(entry.id)) as Route} className="flex flex-wrap items-baseline gap-x-3 hover:underline">
-                      <span className="w-24 shrink-0 tabular-nums">{entry.undated ? 'Tarihsiz' : formatDateTR(entry.when)}</span>
+                      <span className={`${task ? 'w-24' : 'w-36'} shrink-0 tabular-nums`}>{entry.undated ? 'Tarihsiz' : entryDate(entry)}</span>
                       <span className="min-w-0 flex-1 break-words font-medium">{entry.title}{entry.done ? ' · Tamamlandı' : ''}</span>
                     </Link>
                     {entry.description && <p className={`mt-1 break-words ${muted}`}>{entry.description}</p>}

@@ -13,9 +13,10 @@ interface TabsProps {
   items: TabItem[];
   animate?: boolean;
   initial?: string;
+  onChange?: (value: string) => void;
 }
 
-export function Tabs({ items, animate = true, initial }: TabsProps) {
+export function Tabs({ items, animate = true, initial, onChange }: TabsProps) {
   const [active, setActive] = useState(items.find((item) => item.value === initial)?.value ?? items[0]?.value ?? '');
 
   return (
@@ -31,7 +32,11 @@ export function Tabs({ items, animate = true, initial }: TabsProps) {
                 ? 'bg-[linear-gradient(135deg,color-mix(in_srgb,var(--primary),white_10%),var(--primary))] text-white shadow-[var(--shadow-elev-0)]'
                 : 'text-[var(--main-muted,var(--secondary))] hover:bg-[color-mix(in_srgb,var(--main-surface-3,var(--surface)),var(--primary)_10%)] hover:text-[var(--main-text,var(--text))]'
             )}
-            onClick={() => setActive(item.value)}
+            aria-pressed={active === item.value}
+            onClick={() => {
+              setActive(item.value);
+              onChange?.(item.value);
+            }}
           >
             {item.label}
           </button>

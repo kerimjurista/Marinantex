@@ -8,6 +8,17 @@ const mailWorkspaceProxyTarget =
 const normalizedMailWorkspaceProxyTarget = mailWorkspaceProxyTarget.replace(/\/$/, '');
 const nextDistDir = process.env.NEXT_DIST_DIR?.trim();
 
+// Dışarıdan yalnız Cloudflare güvenlik kutusunun betiği yüklenir. wasm: metin tanıma ve yazım denetimi.
+// Geliştirme sunucusu sayfayı yenilemek için eval kullanır; canlıda kapalıdır.
+const scriptSources = [
+  "'self'",
+  "'unsafe-inline'",
+  "'wasm-unsafe-eval'",
+  'blob:',
+  'https://challenges.cloudflare.com',
+  ...(process.env.NODE_ENV === 'development' ? ["'unsafe-eval'"] : []),
+].join(' ');
+
 const nextConfig: NextConfig = {
   typedRoutes: true,
   // Araç Sihirbazı bayrağı her derlemede sabit olarak gömülür. Tanımsızsa "false" olur; böylece
@@ -29,6 +40,10 @@ const nextConfig: NextConfig = {
       // Dilekçe Sihirbazı UDF Editörü'ne taşındı.
       { source: '/tools/dilekce-sihirbazi', destination: '/tools/udf?dilekce=1', permanent: false },
       ...['otp', 'documents', 'search'].map((slug) => ({ source: '/portal/' + slug, destination: '/portal', permanent: false })),
+      // Hesaplama formları tamamlanmadı; çalışan süre ve tahsilat aracı açılır.
+      ...['execution', 'interest', 'smm'].map((slug) => ({ source: '/tools/calculator/' + slug, destination: '/tools/sure-hesaplayici', permanent: false })),
+      // Dosya Analizi örnek değerlerle çalışıyordu; dosyanın kendi sayfası açılır.
+      { source: '/cases/:id/intelligence', destination: '/dashboard/cases/:id', permanent: false },
       { source: '/editor/:id', destination: '/tools/udf?eski=:id', permanent: false },
     ];
   },
@@ -42,7 +57,7 @@ const nextConfig: NextConfig = {
           { key: 'Permissions-Policy', value: 'camera=(), geolocation=(), payment=()' },
           {
             key: 'Content-Security-Policy',
-            value: "object-src 'none'; base-uri 'self'; frame-ancestors 'none'; worker-src 'self' blob:",
+            value: `script-src ${scriptSources}; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; worker-src 'self' blob:`,
           },
         ],
       },
@@ -62,12 +77,9 @@ const nextConfig: NextConfig = {
     ];
   },
   distDir: nextDistDir && nextDistDir.length > 0 ? nextDistDir : '.next',
-  // NOTE: Temporary for production rollout until strict type/lint cleanup is completed.
+  // Kod denetimi ayrı komutla çalışır (npm run lint:lexlieu); tür hatası olan sürüm derlenmez.
   eslint: {
     ignoreDuringBuilds: true,
-  },
-  typescript: {
-    ignoreBuildErrors: true,
   },
   outputFileTracingRoot: path.join(__dirname),
   async rewrites() {

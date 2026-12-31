@@ -1,5 +1,6 @@
+import { unstable_cache } from 'next/cache';
 import { z } from 'zod';
-import { buildDashboardNewsPayload } from '@/lib/news/live-stream';
+import { buildDashboardNewsPayload, getPreparedNewsSnapshot } from '@/lib/news/live-stream';
 import type { DashboardCaseLite } from '@/lib/news/types';
 import { createClient } from '@/utils/supabase/server';
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
@@ -10,6 +11,24 @@ const querySchema = z.object({
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
+
+const SNAPSHOT_MAX_AGE_MS = 60 * 60 * 1000;
+// Kaynak taraması birkaç saniye sürer. Sonuç sunucular arasında paylaşılır: 10 dakikayı geçince
+// eldeki akış hemen gösterilir, yenisi arka planda hazırlanır. İçinde kullanıcı verisi yoktur.
+const sharedSnapshot = unstable_cache(
+  async () => {
+    const snapshot = await getPreparedNewsSnapshot();
+    // Boş sonuç saklanmaz; kaynaklar açılınca haberler hemen görünür.
+    if (!snapshot.rawItems.length) throw new Error('empty news snapshot');
+    return snapshot;
+  },
+  ['dashboard-news-snapshot-v1'],
+  { revalidate: 600 },
+);
+async function loadSnapshot() {
+  const snapshot = await sharedSnapshot().catch(() => null);
+  return snapshot && Date.now() - Date.parse(snapshot.generatedAt) < SNAPSHOT_MAX_AGE_MS ? snapshot : null;
+}
 
 function normalizeCaseTags(value: unknown): string[] {
   if (!Array.isArray(value)) {
@@ -64,10 +83,14 @@ export async function GET(request: Request) {
       return Response.json({ error: 'Geçersiz sorgu parametresi.' }, { status: 400 });
     }
 
-    const activeCases = access ? await loadActiveCasesForCurrentUser(access.supabase) : [];
+    const [activeCases, snapshot] = await Promise.all([
+      access ? loadActiveCasesForCurrentUser(access.supabase) : [],
+      loadSnapshot(),
+    ]);
     const payload = await buildDashboardNewsPayload({
       activeCases,
       limit: parsed.data.limit,
+      snapshot,
     });
 
     if (!payload.items.length && !payload.sources.some(source => source.success)) {

@@ -34,11 +34,14 @@ export function recordHref(record: AgendaRecord, guest: boolean) {
   return record.caseId ? path + '?caseId=' + record.caseId + '&' + id : path;
 }
 
+/** Genel bakışın bir kez okuduğu aralık; küçük takvim bu aralıkta ikinci istek yapmaz. */
+export const AGENDA_RANGE = { back: 365, ahead: 90 };
+export const agendaDay = (offset: number) => todayKey(new Date(Date.now() + offset * 86400000));
+
 // Üye: takvim kayıtları (dosyalı görev, duruşma, süre) ile dosyasız kişisel görevler.
 export async function fetchAgendaRecords(): Promise<AgendaRecord[]> {
-  const day = (offset: number) => todayKey(new Date(Date.now() + offset * 86400000));
   const [calendar, tasks] = await Promise.all(
-    [`/api/dashboard/calendar?from=${day(-365)}&to=${day(90)}`, '/api/dashboard/tasks'].map(async (url) => {
+    [`/api/dashboard/calendar?from=${agendaDay(-AGENDA_RANGE.back)}&to=${agendaDay(AGENDA_RANGE.ahead)}`, '/api/dashboard/tasks'].map(async (url) => {
       const response = await fetch(url, { cache: 'no-store' });
       if (!response.ok) throw new Error('Kayıtlar alınamadı.');
       return ((await response.json()) as { items?: Array<Record<string, unknown>> }).items ?? [];
