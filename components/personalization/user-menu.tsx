@@ -2,8 +2,9 @@
 
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronsUpDown, LogIn, LogOut } from 'lucide-react';
+import { Bug, ChevronsUpDown, LogIn, LogOut } from 'lucide-react';
 import { logoutAndRedirectAction } from '@/app/(auth)/actions';
+import { OPEN_ISSUE_REPORT } from '@/components/issue-report';
 import { useGuest, WorkspaceLink } from '@/components/guest/context';
 import { accountNav } from '@/components/layout/workspace-nav';
 import { ThemeToggle } from '@/components/ui/theme-toggle';
@@ -156,12 +157,25 @@ export function UserMenu({ expanded, path, onNavigate }: {
                   Giriş yap
                 </a>
               ) : (
+                <>
+                <button
+                  type="button"
+                  className={row}
+                  onClick={() => {
+                    leave();
+                    window.dispatchEvent(new Event(OPEN_ISSUE_REPORT));
+                  }}
+                >
+                  <Bug size={17} aria-hidden className="shrink-0 text-[var(--secondary)]" />
+                  Hata bildir
+                </button>
                 <form action={logoutAndRedirectAction}>
                   <button type="submit" className={row}>
                     <LogOut size={17} aria-hidden className="shrink-0 text-[var(--secondary)]" />
                     Çıkış yap
                   </button>
                 </form>
+                </>
               )}
             </div>
           </div>,

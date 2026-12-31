@@ -71,6 +71,8 @@ export function BotCheck({
           appearance: visible ? 'always' : 'interaction-only',
           size: target.clientWidth > 0 && target.clientWidth < 300 ? 'compact' : 'flexible',
           language: 'tr',
+          // Kutu cihazın değil uygulamanın temasını izler.
+          theme: document.documentElement.dataset.theme === 'dark-mode' ? 'dark' : 'light',
           callback: (value: string) => {
             if (alive) {
               setFailed(false);

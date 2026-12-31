@@ -17,6 +17,18 @@ export default function Info() {
         <PrivacyLinks />
       </div>
       <Card className="mb-5 p-5 sm:p-8">
+        <h2 id="beta">Beta sürümü</h2>
+        <p>
+          Lexlieu şu anda sınırlı sayıda kullanıcıyla denenen bir beta sürümüdür. Hatalar, kesintiler ve
+          değişiklikler olabilir. Önemli kayıtlarınızın bir kopyasını ayrıca saklayın.
+        </p>
+        <p>
+          Hesap bilgileriniz, girdiğiniz kayıtlar ve hata bildirimleriniz hizmeti çalıştırmak, hataları gidermek
+          ve uygulamayı geliştirmek için işlenebilir. Bu işlem sırasında aşağıda sayılan hizmet sağlayıcılar
+          kullanılır. Bu bölüm bilgilendirme amaçlıdır, onay talebi değildir.
+        </p>
+      </Card>
+      <Card className="mb-5 p-5 sm:p-8">
         <h2 id="kvkk">Kişisel verilerin işlenmesi hakkında ön bilgilendirme</h2>
         <aside className="mb-6 rounded-xl border p-4 [&_dl]:my-3 [&_dt]:font-medium [&_ul]:mb-3">
           <strong>Veri sorumlusu</strong>

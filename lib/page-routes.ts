@@ -1,14 +1,13 @@
 // Unknown paths are rewritten to a missing route, never passed through to a protected page.
+// Tamamlanmamış sayfalar bilerek listede değildir, adresleri 404 verir: E-posta, Lounge, Kaynak havuzu ve
+// eski sosyal ağ (social, post, profile, messages). Dosyaları durur; tamamlanan sayfa buraya eklenince açılır.
 const pages = new Set([
   '/bilgi',
   '/dashboard',
   '/dashboard/calendar',
   '/dashboard/cases',
   '/dashboard/clients',
-  '/dashboard/corpus',
   '/dashboard/invites',
-  '/dashboard/lounge',
-  '/dashboard/mail',
   '/dashboard/news',
   '/dashboard/pro',
   '/dashboard/profile',
@@ -23,22 +22,14 @@ const pages = new Set([
   '/login/asistan',
   '/login/avukat',
   '/login/muvekkil',
-  '/lounge',
-  '/mail',
-  '/messages',
   '/office',
   '/onboarding',
   '/portal',
   '/portal/messages',
   '/portal/profile',
-  '/profile',
   '/reset-password',
   '/signup',
-  '/social',
   '/tools/arac-sihirbazi',
-  '/tools/calculator/execution',
-  '/tools/calculator/interest',
-  '/tools/calculator/smm',
   '/tools/dilekce-sihirbazi',
   '/tools/hukuk-ai',
   '/tools/kaynak-ictihat-arama',
@@ -49,8 +40,8 @@ const pages = new Set([
   '/visitor',
 ]);
 export function knownPage(path: string) {
-  return pages.has(path) || /^\/(dashboard\/(cases|clients)|portal\/cases|messages|profile|post|shared|tools\/arac-sihirbazi)\/[^/]+$/.test(path)
-    || /^\/cases\/[^/]+\/(finance|intelligence)$/.test(path);
+  return pages.has(path) || /^\/(dashboard\/(cases|clients)|portal\/cases|shared|tools\/arac-sihirbazi)\/[^/]+$/.test(path)
+    || /^\/cases\/[^/]+\/finance$/.test(path);
 }
 
 const localPages = new Set([

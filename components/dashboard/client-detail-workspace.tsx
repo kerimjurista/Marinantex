@@ -1,12 +1,13 @@
 ﻿'use client';
 
 import { displayPortalText } from '@/lib/portal/display-text';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { ClientEditDialog } from '@/components/dashboard/client-edit-dialog';
 import { MoveToTrash } from '@/components/dashboard/move-to-trash';
 import type { Route } from 'next';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 
@@ -25,6 +26,7 @@ type ClientDetail = {
   fileNo: string | null;
   publicRefCode: string | null;
   status: 'active' | 'invited' | 'inactive';
+  profileId: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -67,7 +69,9 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [isSending, setIsSending] = useState(false);
   const [trashMessage, setTrashMessage] = useState('');
+  const [editing, setEditing] = useState(false);
   const router = useRouter();
+  const queryClient = useQueryClient();
 
   const { data, isLoading, isError, error, refetch } = useQuery<
     { client: ClientDetail; linkedCases: LinkedCase[]; canDelete: boolean; emailAvailable: boolean },
@@ -121,6 +125,12 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
 
   const emailAvailable = data?.emailAvailable ?? false;
   const messages = useMemo(() => messagePayload?.messages ?? [], [messagePayload]);
+
+  // Dosya listesindeki "Mesaj" doğrudan mesaj alanını açar; alan veri gelince oluşur.
+  const loaded = Boolean(data);
+  useEffect(() => {
+    if (loaded && window.location.hash === '#mesaj') document.getElementById('message-body')?.focus();
+  }, [loaded]);
 
   const problems = useFieldErrors();
   async function sendMessage() {
@@ -191,12 +201,17 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
             <CardHeader>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <CardTitle>{data.client.fullName}</CardTitle>
-                {data.canDelete && (
-                  <MoveToTrash
-                    target={{ kind: 'client', id: clientId, name: data.client.fullName }}
-                    onDone={(message, moved) => (moved ? router.push('/dashboard/trash?tur=muvekkiller' as Route) : setTrashMessage(message))}
-                  />
-                )}
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" size="sm" variant="outline" onClick={() => { setTrashMessage(''); setEditing(true); }}>
+                    Bilgileri düzenle
+                  </Button>
+                  {data.canDelete && (
+                    <MoveToTrash
+                      target={{ kind: 'client', id: clientId, name: data.client.fullName }}
+                      onDone={(message, moved) => (moved ? router.push('/dashboard/trash?tur=muvekkiller' as Route) : setTrashMessage(message))}
+                    />
+                  )}
+                </div>
               </div>
               {trashMessage && <p role="status" className="text-sm font-medium text-slate-900">{trashMessage}</p>}
             </CardHeader>
@@ -229,8 +244,20 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
               </div>
             </CardContent>
           </Card>
+          {editing && (
+            <ClientEditDialog
+              client={data.client}
+              close={() => setEditing(false)}
+              onSaved={() => {
+                setEditing(false);
+                setTrashMessage('Müvekkil bilgileri kaydedildi.');
+                void refetch();
+                void queryClient.invalidateQueries({ queryKey: ['dashboard'], refetchType: 'none' });
+              }}
+            />
+          )}
 
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div id="mesaj" className="grid scroll-mt-24 gap-4 lg:grid-cols-2">
             <Card>
               <CardHeader>
                 <div className="flex items-center justify-between">

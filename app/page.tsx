@@ -22,15 +22,15 @@ export const metadata = {
   twitter: { card: 'summary_large_image', title, description, images: [url + 'tour/share.jpg'] },
 };
 const links = [
-  ['platform', 'Platform'],
-  ['ozellikler', 'Özellikler'],
-  ['akis', 'Nasıl Çalışır?'],
-  ['proje', 'Proje Hakkında'],
+  ['ozellikler', 'Ekranlar'],
+  ['akis', 'Nasıl kullanılır?'],
+  ['araclar', 'Araçlar'],
+  ['proje', 'Hakkında'],
 ];
 function Explore() {
   return (
     <a className="discover" href="/dashboard">
-      Uygulamayı Keşfet <span aria-hidden="true">↗</span>
+      Örnek dosyalarla dene <span aria-hidden="true">↗</span>
     </a>
   );
 }
@@ -111,11 +111,11 @@ export default async function HomePage({ searchParams }: HomePageProps) {
         </header>
         <div className="opening">
           <h1>
-            Hukuk büroları için
+            Hukuk büronuz için
             <br />
-            bütünleşik bir <em>çalışma alanı.</em>
+            tek bir <em>çalışma alanı.</em>
           </h1>
-          <p>Bir dosyayı açtığınızda müvekkili, yaklaşan duruşmayı ve ekibin üstlendiği işleri birlikte takip edin.</p>
+          <p>Dosyalar, müvekkiller, duruşmalar, görevler ve belgeler bir arada durur. Üye olmadan, kurgusal dosyalarla deneyebilirsiniz.</p>
           <div>
             <Explore />
             <a href="/login?switch=1">Giriş Yap →</a>
@@ -140,15 +140,16 @@ export default async function HomePage({ searchParams }: HomePageProps) {
             />
           ))}
         </svg>
-        <a className="hero-shot" href="/dashboard">
+        <NextLink className="hero-shot" href="/dashboard/cases/D-101" prefetch={false}>
           <picture>
+            <source media="(max-width: 600px)" srcSet="/tour/case-telefon.webp" width={390} height={620} />
             <source
-              srcSet={`/tour/home.webp 1440w, /tour/home@2x.webp 2880w`}
+              srcSet="/tour/case.webp 1440w, /tour/case@2x.webp 2880w"
               sizes="(max-width: 780px) 96vw, (max-width: 1530px) 86vw, 1290px"
             />
             <Image
-              src="/tour/home.webp"
-              alt="Lexlieu’nun önceki sürümünde dosyalar ve duruşma takvimi. Güncel çalışma alanını açın."
+              src="/tour/case.webp"
+              alt="Lexlieu’da örnek bir alacak dosyası: dosya bilgileri, sıradaki duruşma ve tarihe göre dizilmiş belgeler"
               width={1440}
               height={900}
               loading="eager"
@@ -156,23 +157,23 @@ export default async function HomePage({ searchParams }: HomePageProps) {
               unoptimized
             />
           </picture>
-        </a>
+        </NextLink>
       </section>
       <section className="spread reveal" id="ozellikler">
-        <small>01 / Platform turu</small>
+        <small>01 / Ekranlar</small>
         <h2>
-          Bir dosyanın <em>izinde.</em>
+          Uygulamadan <em>ekranlar.</em>
         </h2>
         <Tour />
       </section>
       <section className="ink" id="akis">
         <div className="spread split reveal">
           <div>
-            <small>02 / Örnek kullanım senaryosu</small>
+            <small>02 / Nasıl kullanılır?</small>
             <h2>
-              Hukuk bürosunda
+              Büroda
               <br />
-              bir iş günü.
+              örnek bir gün.
             </h2>
           </div>
           <div>
@@ -180,17 +181,17 @@ export default async function HomePage({ searchParams }: HomePageProps) {
               [
                 '08.45',
                 'Günü planlayın',
-                'Takvimde yaklaşan süreleri gözden geçirin. Duruşmadan önce hangi dosyaya dönmeniz gerektiğini belirleyin.',
+                'Takvimden günün duruşmalarına ve yaklaşan sürelere bakın. Kayıttan ilgili dosyaya geçin.',
               ],
               [
                 '13.30',
-                'Dosyaya dönün',
-                'Müvekkilin teslim tutanağını dosya notlarıyla karşılaştırın. Eksik kayıt için ekip arkadaşınıza görev atayın.',
+                'Dosyada çalışın',
+                'Gelen evrakı dosyaya ekleyin, notunuzu yazın. Yapılacak iş için son tarihi belli bir görev açın.',
               ],
               [
                 '17.15',
                 'Yarına hazırlanın',
-                'Tamamlanan görevleri kontrol edin. Açık kalan işleri ve güncellenecek belgeleri gözden geçirin.',
+                'Biten görevleri tamamlandı olarak işaretleyin. Geciken veya açık kalan işleri görev listesinden görün.',
               ],
             ].map(([time, name, detail]) => (
               <article key={time}>
@@ -204,26 +205,31 @@ export default async function HomePage({ searchParams }: HomePageProps) {
           </div>
         </div>
       </section>
-      <section className="spread split reveal">
+      <section className="spread split reveal" id="araclar">
         <div>
           <small>03 / Araçlar</small>
           <h2>
-            Büro ve
+            Dosyanın
             <br />
-            hukuki araştırma.
+            yanındaki araçlar.
           </h2>
         </div>
         <div>
+          <h3>Belge</h3>
+          <p>
+            <a href="/tools/udf">UDF Editörü</a> ile UDF ve Word belgelerini açar, düzenler, UDF veya PDF olarak
+            indirirsiniz. <NextLink href="/tools/arac-sihirbazi" prefetch={false}>Araç Sihirbazı</NextLink> PDF birleştirir, böler, sıkıştırır; Word,
+            Excel ve görselleri PDF’e çevirir.
+          </p>
+          <h3>Süre ve araştırma</h3>
+          <p>
+            <a href="/tools/sure-hesaplayici">Süre Hesaplayıcı</a> tebliğ tarihinden son günü bulur; sonucu resmî
+            metinden doğrulayın. <a href="/tools/kaynak-ictihat-arama">Kaynak / İçtihat Arama</a> yüksek mahkeme ve
+            mevzuat sitelerinde Google üzerinden arar. <a href="/tools/hukuk-ai">Noblerai</a> hukuki soruları
+            yanıtlayan yapay zekâ asistanıdır, beta sürümdedir ve yanılabilir.
+          </p>
           <h3>Büro yönetimi</h3>
-          <p>
-            Yetkili hesaplarda ofis, zaman ve tahsilat ekranları bulunur. Ekip davetleri için büro
-            yetkisi gerekir.
-          </p>
-          <h3>Geliştirme aşamasında</h3>
-          <p>
-            Noblerai, UDF Editörü ve Kaynak / İçtihat Arama üzerinde çalışıyorum. Bu özelliklerin kullanılabilirliği
-            hesap yetkilerine ve servis durumuna bağlıdır.
-          </p>
+          <p>Ofis, zaman ve tahsilat ekranları yetkili hesaplarda açılır. Ekip daveti için büro yetkisi gerekir.</p>
         </div>
       </section>
       <section className="spread reveal">
@@ -234,23 +240,21 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       </section>
       <section className="spread split reveal" id="proje">
         <div>
-          <small>04 / Kişisel LegalTech projesi</small>
+          <small>04 / Hakkında</small>
           <h2>
-            Lexlieu’nun
+            Lexlieu’yu
             <br />
-            arkasındaki <em>fikir.</em>
+            kim <em>yapıyor?</em>
           </h2>
         </div>
         <div>
-          <h3>Bir duruşma tarihi tek başına ne anlatır?</h3>
           <p>
-            Takvimdeki tarih, dosyadaki belge ve bir ekip arkadaşına iletilen görev farklı yerlerde tutulduğunda basit
-            bir soruyu yanıtlamak zorlaşır. Duruşmaya kadar hangi işin, kim tarafından tamamlanması gerekiyor?
+            Takvimdeki tarih, dosyadaki belge ve ekip arkadaşına verilen görev farklı yerlerde durunca “Duruşmaya kadar
+            hangi işi kim bitirecek?” sorusunu yanıtlamak zorlaşıyor.
           </p>
           <p>
-            Lexlieu’yu geliştirirken bu sorudan yola çıktım. Önce bir dosyanın müvekkil, belge ve sürelerle ilişkisini
-            çizdim. Ardından aynı kaydı takvimden ve görev listesinden takip edilebilecek şekilde tasarladım. Hukuk
-            eğitimimde öğrendiğim usul adımlarını arayüz kararlarına böyle dönüştürüyorum.
+            Lexlieu’yu bu soruyu tek yerden yanıtlamak için geliştiriyorum. Bir dosyanın müvekkili, belgeleri, süreleri
+            ve görevleri birbirine bağlı duruyor.
           </p>
           <address lang="tr">
             <strong>Geliştiren Kerim Can Güzel</strong>
@@ -265,11 +269,11 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       </section>
       <footer className="ink">
         <Brand />
-        <h2>İlk dosyayı açın.</h2>
+        <h2>Örnek dosyalarla deneyin.</h2>
         <Explore />
-        <p>Giriş yapmadan aynı çalışma alanını kurgusal kayıtlarla inceleyebilirsiniz.</p>
+        <p>Üye olmanız gerekmez. Kayıtlar kurgusaldır, yaptığınız değişiklikler kaydedilmez.</p>
         <div className="contact" id="iletisim">
-          <h3>Bana ulaşın</h3>
+          <h3>İletişim</h3>
           {process.env.PUBLIC_LINKEDIN_URL && <a href={process.env.PUBLIC_LINKEDIN_URL}
             target="_blank"
             rel="noopener noreferrer"

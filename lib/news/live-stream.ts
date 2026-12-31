@@ -1,5 +1,5 @@
 import 'server-only';
-import { publishable, publicationDate, outdatedPage, sourceDay } from './publication';
+import { publishable, publicationDate, outdatedPage, sourceDay, undatedArchive } from './publication';
 import { shorten, splitSentences } from './sentences';
 
 import { createHash } from 'node:crypto';
@@ -59,7 +59,7 @@ type StructuredNewsSummary = {
   uncertainties: string[];
 };
 
-type PreparedNewsSnapshot = {
+export type PreparedNewsSnapshot = {
   generatedAt: string;
   sourceHealth: NewsSourceHealth[];
   rawItems: RawFeedItem[];
@@ -2928,7 +2928,7 @@ async function buildPreparedNewsSnapshot(): Promise<PreparedNewsSnapshot> {
       enrichedRawItems = dedupedRawItems;
     }
   }
-  enrichedRawItems = withSourceDays(enrichedRawItems);
+  enrichedRawItems = withSourceDays(enrichedRawItems).filter((item) => !undatedArchive(item));
   const contentDedupedRawItems = dedupeByContentFingerprint(enrichedRawItems.filter(publishable).filter(suitable).filter(directArticle));
   const sortedContentDedupedRawItems = [...contentDedupedRawItems].sort(
     (a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt),
@@ -3093,7 +3093,7 @@ async function buildPreparedNewsSnapshot(): Promise<PreparedNewsSnapshot> {
   };
 }
 
-async function getPreparedNewsSnapshot(forceRefresh = false) {
+export async function getPreparedNewsSnapshot(forceRefresh = false) {
   const cached = forceRefresh ? null : getCachedPreparedNewsSnapshot();
   if (cached) {
     return cached;
@@ -3115,9 +3115,14 @@ async function getPreparedNewsSnapshot(forceRefresh = false) {
   return preparedNewsSnapshotPromise;
 }
 
-export async function buildDashboardNewsPayload(options: { activeCases: DashboardCaseLite[]; limit?: number }): Promise<DashboardNewsPayload> {
+export async function buildDashboardNewsPayload(options: {
+  activeCases: DashboardCaseLite[];
+  limit?: number;
+  /** Hazır akış; verilmezse kaynaklar bu istekte taranır. */
+  snapshot?: PreparedNewsSnapshot | null;
+}): Promise<DashboardNewsPayload> {
   const limit = Math.min(Math.max(options.limit ?? 80, 10), 200);
-  let snapshot = await getPreparedNewsSnapshot();
+  let snapshot = options.snapshot ?? await getPreparedNewsSnapshot();
 
   if (snapshot.rawItems.length === 0 && lastNonEmptyPreparedNewsSnapshot && Date.now()-Date.parse(lastNonEmptyPreparedNewsSnapshot.generatedAt)<3600000) {
     snapshot = lastNonEmptyPreparedNewsSnapshot;

@@ -19,6 +19,7 @@ import { formatDateTR, istanbulDate, relativeDayTR } from '@/lib/date';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { MoveToTrash, TrashLink } from '@/components/dashboard/move-to-trash';
 import { fetchDashboardCases, type DashboardCaseStats } from '@/lib/queries';
 import type { CaseStatus } from '@/types';
@@ -166,6 +167,7 @@ function CasesPageContent() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [selectedCaseIds, setSelectedCaseIds] = useState<string[]>([]);
+  const [statusChange, setStatusChange] = useState<{ ids: string[]; status: CaseStatus; title?: string } | null>(null);
   const [isApplyingAction, setIsApplyingAction] = useState(false);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [actionLink, setActionLink] = useState<{ href: string; label: string } | null>(null);
@@ -512,7 +514,8 @@ function CasesPageContent() {
 
   const openGeneralTaskModal = useCallback(() => {
     const requested = searchParams?.get('caseId');
-    const preferredCase = filteredCases.find(item => (!requested || item.id === requested) && ['open','in_progress'].includes(item.status));
+    // Dosya yalnız adreste istendiyse seçili gelir; yoksa kullanıcı seçer.
+    const preferredCase = requested ? filteredCases.find(item => item.id === requested && ['open','in_progress'].includes(item.status)) : undefined;
     const defaultAssigneeId = getPreferredTaskAssigneeId();
     resetTaskDraft({ assigneeId: defaultAssigneeId, mode: 'smart' });
     setTaskModal({
@@ -1047,14 +1050,13 @@ function CasesPageContent() {
             </div>
             <div className="flex flex-wrap gap-2">
               {!guest && <TrashLink tab="dosyalar" count={stats.trashed} className="h-11 rounded-xl" />}
-              <Button
-                type="button"
-                variant="outline"
-                onClick={openGeneralTaskModal}
-                className="h-11 rounded-xl border-blue-800 bg-blue-800 px-4 text-sm font-semibold text-white hover:bg-blue-900"
+              {/* Görevler sayfasındaki formun aynısı açılır. */}
+              <Link
+                href={'/dashboard/tasks?openTask=1' as Route}
+                className="inline-flex h-11 items-center rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 text-sm font-semibold text-[var(--text)] hover:bg-[color-mix(in_srgb,var(--surface),var(--primary)_10%)]"
               >
                 + Görev Ekle
-              </Button>
+              </Link>
               <Button
                 type="button"
                 onClick={() => {
@@ -1084,7 +1086,7 @@ function CasesPageContent() {
                     setNewCaseLawyerId(currentLawyer?.id ?? caseFormMeta?.lawyers[0]?.id ?? '');
                   }
                 }}
-                className="h-11 rounded-xl bg-gradient-to-r from-blue-600 to-slate-900 px-4 text-sm font-semibold text-white shadow-sm hover:from-blue-700 hover:to-slate-950"
+                className="h-11 rounded-xl px-4 text-sm font-semibold"
               >
                 + Gelişmiş Dosya Ekle
               </Button>
@@ -1159,7 +1161,7 @@ function CasesPageContent() {
                 variant="outline"
                 size="sm"
                 disabled={isApplyingAction}
-                onClick={() => applyStatusUpdate(selectedCaseIds, 'in_progress')}
+                onClick={() => setStatusChange({ ids: selectedCaseIds, status: 'in_progress' })}
               >
                 Toplu İlerlet
               </Button>
@@ -1168,7 +1170,7 @@ function CasesPageContent() {
                 variant="outline"
                 size="sm"
                 disabled={isApplyingAction}
-                onClick={() => applyStatusUpdate(selectedCaseIds, 'closed')}
+                onClick={() => setStatusChange({ ids: selectedCaseIds, status: 'closed' })}
               >
                 Toplu Kapat
               </Button>
@@ -1177,7 +1179,7 @@ function CasesPageContent() {
                 variant="outline"
                 size="sm"
                 disabled={isApplyingAction}
-                onClick={() => applyStatusUpdate(selectedCaseIds, 'open')}
+                onClick={() => setStatusChange({ ids: selectedCaseIds, status: 'open' })}
               >
                 Toplu Açık Yap
               </Button>
@@ -1309,7 +1311,7 @@ function CasesPageContent() {
                                 size="sm"
                                 variant="outline"
                                 disabled={isApplyingAction || isFetching}
-                                onClick={() => applyStatusUpdate([item.id], 'closed')}
+                                onClick={() => setStatusChange({ ids: [item.id], status: 'closed', title: item.title })}
                               >
                                 Kapat
                               </Button></>}
@@ -1339,9 +1341,12 @@ function CasesPageContent() {
                               >
                                 Not
                               </Button>
-                              {!guest&&<Link href={'/office' as Route} className="inline-flex h-9 items-center justify-center rounded-md border border-border bg-white px-3 text-xs font-medium text-slate-700 hover:bg-muted">
+                              {!guest && item.clients?.length ? <Link
+                                href={(item.clients.length === 1 ? `/dashboard/clients/${item.clients[0].id}#mesaj` : `/dashboard/cases/${item.id}?sekme=bilgiler`) as Route}
+                                title={item.clients.length === 1 ? `${item.clients[0].fullName} ile mesajlaşın` : 'Mesaj yazacağınız müvekkili dosyadan seçin'}
+                                className="inline-flex h-9 items-center justify-center rounded-md border border-border bg-white px-3 text-xs font-medium text-slate-700 hover:bg-muted">
                                 Mesaj
-                              </Link>}</>}
+                              </Link> : null}</>}
                               {!guest && data?.canDelete && !item.inTrash && <MoveToTrash
                                 target={{ kind: 'case', id: item.id, name: item.title, updatedAt: item.updatedAt }}
                                 disabled={isApplyingAction || isFetching}
@@ -1398,8 +1403,28 @@ function CasesPageContent() {
         </CardContent>
       </Card>
 
+      {statusChange ? (
+        <ConfirmDialog
+          title={
+            statusChange.title
+              ? 'Dosya kapatılsın mı?'
+              : `${statusChange.ids.length} dosyanın durumu “${getStatusLabel(statusChange.status)}” olsun mu?`
+          }
+          action={statusChange.title ? 'Dosyayı kapat' : 'Durumu değiştir'}
+          destructive={false}
+          cancel={() => setStatusChange(null)}
+          confirm={() => {
+            setStatusChange(null);
+            void applyStatusUpdate(statusChange.ids, statusChange.status);
+          }}
+        >
+          {statusChange.title ? <p className="break-words font-medium">{statusChange.title}</p> : null}
+          <p>Kayıtlar silinmez. Durumu daha sonra yeniden değiştirebilirsiniz.</p>
+        </ConfirmDialog>
+      ) : null}
+
       {noteModalCase ? (
-        <WorkspaceDialog label="Hızlı not" close={() => setNoteModalCase(null)} busy={isApplyingAction}>
+        <WorkspaceDialog label="Hızlı not" close={() => setNoteModalCase(null)} busy={isApplyingAction} keepInput>
           <div className="w-full max-w-lg rounded-xl border border-slate-200 bg-white p-4 shadow-xl">
             <h2 className="text-base font-semibold text-slate-900">Hızlı Not Ekle</h2>
             <p className="mt-1 text-sm text-slate-600">{noteModalCase.title}</p>
@@ -1462,7 +1487,7 @@ function CasesPageContent() {
       ) : null}
 
       {createCaseModalOpen ? (
-        <WorkspaceDialog label="Gelişmiş dosya ekle" close={() => setCreateCaseModalOpen(false)} busy={isApplyingAction}>
+        <WorkspaceDialog label="Gelişmiş dosya ekle" close={() => setCreateCaseModalOpen(false)} busy={isApplyingAction} keepInput>
           <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-xl border border-slate-200 bg-white p-4 shadow-xl">
             <h2 className="text-base font-semibold text-slate-900">Gelişmiş Dosya Ekle</h2>
             <p className="mt-1 text-sm text-slate-600">Başlık, durum, atama ve onay adımlarıyla yeni dosya oluşturun.</p>
@@ -1941,7 +1966,7 @@ function CasesPageContent() {
       ) : null}
 
       {taskModal ? (
-        <WorkspaceDialog label="Görev ekle" close={() => setTaskModal(null)} busy={isApplyingAction}>
+        <WorkspaceDialog label="Görev ekle" close={() => setTaskModal(null)} busy={isApplyingAction} keepInput>
           <div className="w-full max-w-4xl rounded-xl border border-slate-200 bg-white p-4 shadow-xl">
             <h2 className="text-base font-semibold text-slate-900">
               {taskModal.mode === 'bulk' ? 'Toplu Görev Aç' : taskModal.mode === 'general' ? 'Görev Ekle' : 'Dosya Görevi Oluştur'}

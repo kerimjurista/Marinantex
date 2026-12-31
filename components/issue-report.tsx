@@ -1,5 +1,5 @@
 'use client';
-import {useState} from 'react';
+import {useEffect,useState} from 'react';
 import {usePathname} from 'next/navigation';
 import {WorkspaceDialog} from '@/components/ui/workspace-dialog';
 import {useFieldErrors} from '@/components/ui/field-errors';
@@ -19,10 +19,17 @@ async function image(file:File){
 }
 // Bildirim oturum ister; oturumsuz açılan bu ekranlarda düğme hep reddedilirdi.
 const signedOut=['/login','/signup','/forgot-password'];
+/** Çalışma alanında yüzen düğme yoktur; pencereyi hesap menüsü bu olayla açar. */
+export const OPEN_ISSUE_REPORT='lexlieu-hata-bildir';
 export function IssueReport(){
  const path=usePathname()??'';
  const [show,set]=useState(false),[busy,wait]=useState(false),[message,say]=useState('');
- const problems=useFieldErrors();
+ const problems=useFieldErrors(),{check}=problems;
+ useEffect(()=>{
+  const open=()=>{say('');check({});set(true)};
+  window.addEventListener(OPEN_ISSUE_REPORT,open);
+  return()=>window.removeEventListener(OPEN_ISSUE_REPORT,open);
+ },[check]);
  if(signedOut.includes(path))return null;
  return <>
  <button type="button" className="issue-open fixed bottom-14 md:bottom-2 right-2 z-20 rounded-md border bg-white px-2 py-1 text-xs text-slate-800 shadow-sm print:hidden" onClick={()=>{say('');problems.check({});set(true)}}>Hata bildir</button>
