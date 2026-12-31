@@ -18,6 +18,14 @@ export function siteHost(host: string | null | undefined): string | null {
   return ADDRESS.test(label) && !label.startsWith('xn--') ? label : '-';
 }
 
+/** Avukatın kendi adresi (www dahil): `adaer.av.tr`; başka bir sunucu adı için null. */
+export function ownHost(host: string | null | undefined): { name: string; www: boolean } | null {
+  const full = (host ?? '').toLowerCase().replace(/:\d+$/, '').replace(/\.$/, '');
+  if (!full.endsWith('.av.tr')) return null;
+  const name = full.replace(/^www\.(?=[^.]+\.av\.tr$)/, '');
+  return { name: /^[a-z0-9][a-z0-9-]*[a-z0-9]\.av\.tr$/.test(name) ? name : '-', www: name !== full };
+}
+
 const LETTERS: Record<string, string> = { ı: 'i', ğ: 'g', ü: 'u', ş: 's', ö: 'o', ç: 'c', ß: 'ss', æ: 'ae', ø: 'o', ł: 'l', đ: 'd' };
 export const addressWords = (text: string): string[] =>
   text.toLocaleLowerCase('tr').replace(/[ığüşöçßæøłđ]/g, (letter) => LETTERS[letter]).normalize('NFD').replace(/\p{M}/gu, '').replace(/['’]/g, '').split(/[^a-z0-9]+/).filter(Boolean);
@@ -72,6 +80,8 @@ export type SiteStatus = {
   /** Siteler ziyaretçiye açıldı mı. Kapalıyken yalnız sürüm kaydedilir. */
   open: boolean;
   address: string | null;
+  /** Ziyaretçinin gördüğü tam adres: bağlıysa avukatın kendi adresi. */
+  url: string | null;
   online: boolean;
   pending: { identity: Identity; code: string } | null;
   /** Son isteğin reddedilme nedeni. */

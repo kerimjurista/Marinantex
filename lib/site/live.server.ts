@@ -11,23 +11,40 @@ import { draftContent, PHOTO_ID, readDraft, type SiteDraft } from './draft';
 /** Siteler ziyaretçiye bu ortam değişkeniyle açılır; kapatılınca bütün siteler birden kapanır. */
 export const siteOpen = () => process.env.LAWYER_SITES_OPEN === 'true';
 
-export type LiveSite = { owner: string; draft: SiteDraft };
+/** `url`: sitenin asıl adresi. Çalışan bir av.tr adresi varsa odur, yoksa lexlieu.com altındaki adres. */
+export type LiveSite = { owner: string; draft: SiteDraft; address: string; url: string };
 
-/** Yalnız yayında, onaylı ve kapatılmamış site döner. Kapalı olmasının nedeni ziyaretçiye söylenmez. */
-export async function liveSite(address: string): Promise<LiveSite | null> {
+/** Avukatın kendi adresinin sahibi. Yalnız sahipliği gösterilmiş adres site açar. */
+async function domainOwner(name: string): Promise<string | null> {
+  const { data, error } = await createAdminClient().from('lawyer_site_domains').select('owner, proved_at').eq('name', name);
+  if (error) throw error;
+  return (data as { owner: string | null; proved_at: string | null }[]).find((row) => row.owner && row.proved_at)?.owner ?? null;
+}
+/** Bağlı ve şu an çalışan av.tr adresi. Okunamazsa site lexlieu.com adresinde açılmayı sürdürür. */
+export async function liveDomain(owner: string): Promise<string | null> {
+  const { data, error } = await createAdminClient().from('lawyer_site_domains').select('name, live').eq('owner', owner).maybeSingle();
+  return !error && data?.live ? (data.name as string) : null;
+}
+
+/** `place`: lexlieu.com altındaki ad ya da avukatın kendi av.tr adresi. Yalnız yayında, onaylı ve kapatılmamış site döner. Kapalı olmasının nedeni ziyaretçiye söylenmez. */
+export async function liveSite(place: string): Promise<LiveSite | null> {
   if (!siteOpen()) return null;
   const db = createAdminClient();
-  const site = await db.from('lawyer_sites').select('owner, published').eq('address', address).eq('online', true).maybeSingle();
+  const found = place.includes('.') ? await domainOwner(place) : null;
+  if (place.includes('.') && !found) return null;
+  const site = await db.from('lawyer_sites').select('owner, address, published').eq(found ? 'owner' : 'address', found ?? place).eq('online', true).maybeSingle();
   if (site.error) throw site.error;
-  if (!site.data?.published) return null;
+  if (!site.data?.published || !site.data.address) return null;
   const owner = site.data.owner as string;
-  const [check, version] = await Promise.all([
+  const address = site.data.address as string;
+  const [check, version, domain] = await Promise.all([
     db.from('lawyer_site_checks').select('approved_at, blocked_at').eq('owner', owner).maybeSingle(),
     db.from('lawyer_site_versions').select('site').eq('owner', owner).eq('id', site.data.published).maybeSingle(),
+    liveDomain(owner),
   ]);
   if (check.error ?? version.error) throw check.error ?? version.error;
   const draft = readDraft(version.data?.site);
-  return draft && check.data?.approved_at && !check.data.blocked_at ? { owner, draft } : null;
+  return draft && check.data?.approved_at && !check.data.blocked_at ? { owner, draft, address, url: domain ? `https://${domain}` : siteUrl(address) } : null;
 }
 
 /** Yalnız yayındaki sürümün fotoğrafı; taslaktaki veya eski sürümdeki fotoğraf istenemez. */
@@ -80,8 +97,8 @@ export const siteStyle = (key: string, palette: number) => {
 
 export const liveContent = (draft: SiteDraft, lang: Lang = 'tr'): SiteContent => draftContent(draft, null, '/foto/', lang);
 /** Arama sonucunda yalnız kimlik görünür; anahtar sözcük, uzmanlık veya şehir sıralaması için söz eklenmez. */
-export const siteMeta = (address: string, content: SiteContent) => ({
+export const siteMeta = (url: string, content: SiteContent) => ({
   title: fullName(content),
   description: [fullName(content), barLine(content)].filter(Boolean).join(', '),
-  canonical: siteUrl(address) + sitePage('home', content.lang),
+  canonical: url + sitePage('home', content.lang),
 });

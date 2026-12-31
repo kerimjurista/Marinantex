@@ -9,13 +9,14 @@ import { readDraft, type DraftProblem, type SiteDraft } from '@/lib/site/draft';
 import { timeZone } from '@/lib/date';
 import { PaletteChoice } from './design-step';
 import { Findings } from './details-step';
+import { OwnDomain } from './own-domain';
 import { PublishPanel } from './publish-panel';
 import type { Version } from './use-draft';
 
 const card = 'space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5';
 const when = (at: string) => new Date(at).toLocaleString('tr-TR', { timeZone, day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
-export function ReviewStep({ draft, problems, findings, versions, published, owner, remote, site, act, change, fix }: {
+export function ReviewStep({ draft, problems, findings, versions, published, owner, remote, site, act, change, refresh, fix }: {
   draft: SiteDraft;
   problems: DraftProblem[];
   findings: DraftFinding[];
@@ -26,6 +27,8 @@ export function ReviewStep({ draft, problems, findings, versions, published, own
   site: SiteStatus | null;
   act: (kind: 'publish' | 'check' | 'close', address?: string) => Promise<string | null>;
   change: (patch: Partial<SiteDraft>) => void;
+  /** Yayın durumunu sunucudan yeniden okur. */
+  refresh: () => void;
   /** Bilgiler adımındaki alana götürür. */
   fix: (field: string) => void;
 }) {
@@ -120,6 +123,8 @@ export function ReviewStep({ draft, problems, findings, versions, published, own
           </ul>
         )}
       </section>
+
+      {open && remote && owner && site && <OwnDomain owner={owner} online={site.online} fallback={site.address} changed={refresh} />}
 
       {back && (
         <ConfirmDialog title="Eski sürüme dönülsün mü?" action="Bu sürüme dön" destructive={false} cancel={() => setBack(null)} confirm={() => void restore(back)}>

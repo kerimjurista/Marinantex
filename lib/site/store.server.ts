@@ -1,8 +1,8 @@
 import { otherAccount, profileOwner, reply } from '@/lib/personalization/access.server';
 import { readPersonalization } from '@/lib/personalization/settings';
-import { addressBases, addressChoices, type Identity, type SiteStatus } from './address';
+import { addressBases, addressChoices, siteUrl, type Identity, type SiteStatus } from './address';
 import { PHOTO_ID, type ProfileSource } from './draft';
-import { siteOpen } from './live.server';
+import { liveDomain, siteOpen } from './live.server';
 
 type Owner = Extract<Awaited<ReturnType<typeof profileOwner>>, { ok: true }>;
 
@@ -44,10 +44,11 @@ export const CHECK_COLUMNS = 'request, code, sent_at, note, approved, blocked_at
 
 /** Avukatın kendi ekranında gördüğü yayın durumu. */
 export async function siteStatus({ db, id }: Owner): Promise<SiteStatus> {
-  const [site, check, admin] = await Promise.all([
+  const [site, check, admin, domain] = await Promise.all([
     db.from('lawyer_sites').select('address, online').eq('owner', id).maybeSingle(),
     db.from('lawyer_site_checks').select(CHECK_COLUMNS).eq('owner', id).maybeSingle(),
     db.from('lawyer_site_admins').select('owner').eq('owner', id).maybeSingle(),
+    liveDomain(id),
   ]);
   const error = site.error ?? check.error ?? admin.error;
   if (error) throw error;
@@ -56,6 +57,7 @@ export async function siteStatus({ db, id }: Owner): Promise<SiteStatus> {
   return {
     open: siteOpen(),
     address,
+    url: address && (domain ? `https://${domain}` : siteUrl(address)),
     online: siteOpen() && Boolean(site.data?.online) && Boolean(row?.approved) && !row?.blocked_at,
     pending: row?.request ? { identity: row.request, code: row.code ?? '' } : null,
     note: row?.note ?? null,

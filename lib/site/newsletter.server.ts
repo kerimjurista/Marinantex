@@ -14,7 +14,7 @@ const table = () => createAdminClient().from('lawyer_site_subscribers');
 
 export type Asked = 'sent' | 'email' | 'consent' | 'often' | 'full' | 'down';
 /** Aboneliği başlatmaz, yalnız onay e-postası yollar. Adresin zaten abone olup olmadığı ekranda söylenmez. */
-export async function askSubscription({ owner, draft }: LiveSite, address: string, form: FormData, lang: Lang, ip: string): Promise<Asked> {
+export async function askSubscription({ owner, draft, url }: LiveSite, form: FormData, lang: Lang, ip: string): Promise<Asked> {
   // Gizli alanı yalnız otomatik doldurucular doldurur.
   if (String(form.get('web') ?? '')) return 'sent';
   const email = readEmail(form.get('eposta'));
@@ -46,7 +46,7 @@ export async function askSubscription({ owner, draft }: LiveSite, address: strin
   const saved = known ? await table().update(row).eq('id', known.id) : await table().insert({ owner, email, ...row });
   if (saved.error && saved.error.code !== '23505') throw saved.error;
   if (saved.error) return 'sent';
-  const result = await sendMails([confirmMail({ to: email, sender, address, lang, confirm })], { sender, key: `onay-${confirm}` });
+  const result = await sendMails([confirmMail({ to: email, sender, url, lang, confirm })], { sender, key: `onay-${confirm}` });
   return result === 'ok' ? 'sent' : 'down';
 }
 

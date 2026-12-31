@@ -51,7 +51,7 @@ const read = async (request: Request, { params }: Context) => {
 };
 
 /** Sayfaların ortak bilgisi: o dildeki içerik, görünüm ve öteki dildeki eş sayfa. */
-async function frame(address: string, site: LiveSite, { page, lang, item }: FoundPage) {
+async function frame(site: LiveSite, { page, lang, item }: FoundPage) {
   const { draft } = site;
   // Yazılar okunamazsa site yazısız açılır, tümüyle kapanmaz.
   const all = await livePosts(site).catch(() => []);
@@ -63,14 +63,14 @@ async function frame(address: string, site: LiveSite, { page, lang, item }: Foun
     : page === 'career' ? make(other).career.length > 0
     : page === 'posts' ? !item && all.some((post) => post.lang === other)
     : page !== 'confirm' && page !== 'leave';
-  const paths = has ? Object.fromEntries(LANGS.map((code) => [code, siteUrl(address) + sitePage(page, code, item)])) : {};
+  const paths = has ? Object.fromEntries(LANGS.map((code) => [code, site.url + sitePage(page, code, item)])) : {};
   const look: Look = {
     content, design: draft.design, palette: draft.palette, style: style(draft.design, draft.palette), hasPosts: posts.length > 0,
     alternate: draft.en.on ? (has ? sitePage(page, other, item) : sitePage('home', other)) : undefined,
   };
-  const meta = siteMeta(address, content);
+  const meta = siteMeta(site.url, content);
   const base = { design: draft.design, palette: draft.palette, lang, languages: paths };
-  return { posts, content, look, meta, base, url: siteUrl(address) + sitePage(page, lang, item) };
+  return { posts, content, look, meta, base, url: site.url + sitePage(page, lang, item) };
 }
 
 /** middleware.ts avukat adreslerini buraya yönlendirir. Oturum ve çerez okunmaz. */
@@ -82,6 +82,9 @@ export async function GET(request: Request, context: Context) {
     if (found?.page === 'leave') return await html({ title: stepTitle('leave', found.lang), lang: found.lang, body: <LeavePage step="leave" lang={found.lang} code={code.slice(0, 60)} style={style()} /> }, 200, true);
     const site = await liveSite(address);
     if (!site) return await missing(false);
+    // Kendi adresi çalışan avukatın lexlieu.com adresi ona yönlenir. Kalıcı değildir: av.tr adresi kapanırsa site burada açılmayı sürdürür.
+    if (!address.includes('.') && site.url !== siteUrl(address))
+      return new Response(null, { status: 307, headers: { Location: site.url + '/' + path.map(encodeURIComponent).join('/') + new URL(request.url).search, 'Cache-Control': code ? 'no-store' : CACHE } });
     const { draft } = site;
 
     if (path[0] === 'foto' && path.length === 2) {
@@ -90,7 +93,7 @@ export async function GET(request: Request, context: Context) {
         ? new Response(new Uint8Array(image), { headers: { ...SAFE, 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=300, s-maxage=60' } })
         : new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
     }
-    if (path[0] === 'robots.txt') return new Response(`User-agent: *\nAllow: /\nSitemap: ${siteUrl(address)}/sitemap.xml\n`, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': CACHE } });
+    if (path[0] === 'robots.txt') return new Response(`User-agent: *\nAllow: /\nSitemap: ${site.url}/sitemap.xml\n`, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': CACHE } });
     if (path[0] === 'sitemap.xml') {
       const posts = (await livePosts(site)).filter((post) => draft.en.on || post.lang === 'tr');
       const people = draft.kind === 'buro' ? (await livePeople(site.owner)).people : [];
@@ -99,13 +102,13 @@ export async function GET(request: Request, context: Context) {
         sitePage('home', lang), ...(posts.some((post) => post.lang === lang) ? [sitePage('posts', lang)] : []), ...(liveContent(draft, lang).career.length ? [sitePage('career', lang)] : []),
         ...people.map(({ slug }) => sitePage('team', lang, slug)),
       ]);
-      const urls = [...pages, ...posts.map(postPath)].map((page) => `<url><loc>${xml(siteUrl(address) + page)}</loc></url>`).join('');
+      const urls = [...pages, ...posts.map(postPath)].map((page) => `<url><loc>${xml(site.url + page)}</loc></url>`).join('');
       return new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls}</urlset>`, { headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': CACHE } });
     }
     if (!found || (found.lang === 'en' && !draft.en.on)) return await missing(true);
 
     const { page, lang, item } = found;
-    const { posts, content, look, meta, base, url } = await frame(address, site, found);
+    const { posts, content, look, meta, base, url } = await frame(site, found);
     const t = words(lang);
     const team = async () => (draft.kind === 'buro' ? livePeople(site.owner) : { people: [], ownerCard: false });
 
@@ -125,7 +128,7 @@ export async function GET(request: Request, context: Context) {
       const slug = item.replace(/\.pdf$/, '');
       const live = await livePost(site, slug, lang);
       if (!live) return await missing(true);
-      const link = siteUrl(address) + sitePage('posts', lang, slug);
+      const link = site.url + sitePage('posts', lang, slug);
       if (item.endsWith('.pdf')) {
         const { postPdf } = await import('@/lib/site/post-pdf.server');
         const file = await postPdf(live, await postImages(site, bodyImages(live.body)), `${meta.title}, ${link.slice(8)}`);
@@ -169,13 +172,13 @@ export async function POST(request: Request, context: Context) {
     if (!site) return await missing(false);
     const { draft } = site;
     if (!draft.newsletter || (lang === 'en' && !draft.en.on)) return await missing(true);
-    const { look, meta, base } = await frame(address, site, found);
+    const { look, meta, base } = await frame(site, found);
     const tell = (step: Step, status = 200) => html({ title: `${stepTitle(step, lang)} | ${meta.title}`, ...base, body: <NewsletterStep {...look} step={step} /> }, status, true);
     if (page === 'confirm') return (await confirmSubscription(site.owner, code)) ? await tell('done') : await tell('old', 404);
     if (page !== 'newsletter') return new Response(null, { status: 405 });
     const form = await request.formData().catch(() => null);
     if (!form) return new Response(null, { status: 400 });
-    const result = await askSubscription(site, address, form, lang, request.headers.get(SITE_IP) ?? '');
+    const result = await askSubscription(site, form, lang, request.headers.get(SITE_IP) ?? '');
     if (result === 'sent') return await tell('sent');
     const status: Record<FormError, number> = { email: 400, consent: 400, often: 429, full: 409, down: 503 };
     return await html({ title: `${words(lang).newsletter} | ${meta.title}`, ...base, body: <NewsletterPage {...look} open={mailOpen()} consent={consentText(senderName(draft), lang)} error={result} email={String(form.get('eposta') ?? '').slice(0, 120)} /> }, status[result], true);

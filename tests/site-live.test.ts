@@ -47,7 +47,7 @@ it('sunucu adı doğru ayrılır', () => {
 });
 it('eşleşme kuralları aynı alan adını yazar', () => {
   const source = readFileSync('middleware.ts', 'utf8') + readFileSync('next.config.ts', 'utf8');
-  expect(source.split(SITE_DOMAIN.replace('.', '\\\\.')).length - 1).toBe(2);
+  expect(source.split(SITE_DOMAIN.replace('.', '\\\\.') + '|av\\\\.tr').length - 1).toBe(2);
   expect(config.matcher).toHaveLength(2);
 });
 

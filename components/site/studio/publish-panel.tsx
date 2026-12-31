@@ -27,7 +27,7 @@ export function PublishPanel({ status, draft, ready, busy, publish, send, takeDo
   const [picked, setPicked] = useState<string | null>(null);
   const [closing, setClosing] = useState(false);
   const identity = identityOf(draft);
-  const { address, online, pending, approved, choices } = status;
+  const { address, url, online, pending, approved, choices } = status;
   const allowed = approved && sameIdentity(approved, identity);
   const waiting = pending && sameIdentity(pending.identity, identity);
   const options = address && !choices.includes(address) ? [address, ...choices] : choices;
@@ -36,10 +36,10 @@ export function PublishPanel({ status, draft, ready, busy, publish, send, takeDo
   return (
     <div className="space-y-4 text-sm">
       {status.admin && <p><Link className="font-semibold underline" href={'/dashboard/site/onaylar' as Route}>Site onayları</Link></p>}
-      {online && address && (
+      {online && url && (
         <div className="space-y-2 rounded-xl border border-[var(--primary)] p-4">
           <p className="font-semibold">Siteniz yayında</p>
-          <a className="inline-flex items-center gap-1.5 break-all font-medium underline" href={siteUrl(address)} target="_blank" rel="noreferrer">{siteUrl(address).slice(8)}<ExternalLink size={15} aria-label="yeni sekmede açılır" className="shrink-0" /></a>
+          <a className="inline-flex items-center gap-1.5 break-all font-medium underline" href={url} target="_blank" rel="noreferrer">{url.slice(8)}<ExternalLink size={15} aria-label="yeni sekmede açılır" className="shrink-0" /></a>
           <div><Button size="sm" variant="outline" disabled={busy} onClick={() => setClosing(true)}>Yayından kaldır</Button></div>
         </div>
       )}
@@ -48,7 +48,7 @@ export function PublishPanel({ status, draft, ready, busy, publish, send, takeDo
       ) : allowed ? (
         <div className="space-y-3">
           <div className="space-y-1.5">
-            <label htmlFor="site-adres" className="font-medium">Sitenizin adresi</label>
+            <label htmlFor="site-adres" className="font-medium">{url && address && url !== siteUrl(address) ? 'Yedek adresiniz' : 'Sitenizin adresi'}</label>
             <Select id="site-adres" value={chosen} disabled={busy} onChange={(event) => setPicked(event.target.value)}>
               {options.map((option) => <option key={option} value={option}>{siteUrl(option).slice(8)}</option>)}
             </Select>

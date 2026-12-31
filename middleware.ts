@@ -1,4 +1,4 @@
-import { SITE_HEADER, SITE_IP, siteFont, siteForm, siteHost, sitePath, siteQuery } from '@/lib/site/address';
+import { ownHost, SITE_HEADER, SITE_IP, siteFont, siteForm, siteHost, sitePath, siteQuery } from '@/lib/site/address';
 import { knownPage, localPage } from '@/lib/page-routes';
 import { verifyAndRead } from '@/lib/security/early-read';
 import { personalMember } from '@/lib/security/personal-member';
@@ -82,6 +82,9 @@ function lawyerSite(request: NextRequest, address: string): NextResponse {
 }
 
 export async function middleware(request: NextRequest) {
+  const own = ownHost(request.headers.get('host'));
+  if (own?.www && own.name !== '-') return NextResponse.redirect(`https://${own.name}${request.nextUrl.pathname}${request.nextUrl.search}`, 308);
+  if (own) return lawyerSite(request, own.name);
   const address = siteHost(request.headers.get('host'));
   if (address !== null) return lawyerSite(request, address);
   request.headers.delete(SITE_HEADER);
@@ -211,7 +214,7 @@ export async function middleware(request: NextRequest) {
       personalMember(user)
     )
       return localResponse('member');
-    if (/^\/api\/site(\/(photo|publish|check|approvals|posts(\/(publish|image))?|team(\/photo)?|newsletter))?$/.test(pathname) && personalMember(user)) return localResponse('member');
+    if (/^\/api\/site(\/(photo|publish|check|approvals|posts(\/(publish|image))?|team(\/photo)?|newsletter|domain))?$/.test(pathname) && personalMember(user)) return localResponse('member');
     if (pathname.startsWith('/onboarding')) {
       return response;
     }
@@ -266,7 +269,7 @@ export async function middleware(request: NextRequest) {
 export const config = {
   matcher: [
     '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
-    // Avukat adreslerinde dosyalar dahil her istek buradan geçer. Ad, lib/site/address.ts içindeki SITE_DOMAIN ile aynıdır.
-    { source: '/:path*', has: [{ type: 'host', value: '(?:.*\\.)?lexlieu\\.com' }] },
+    // Avukat adreslerinde dosyalar dahil her istek buradan geçer. Ad, lib/site/address.ts içindeki SITE_DOMAIN ile aynıdır; av.tr, avukatın kendi adresidir.
+    { source: '/:path*', has: [{ type: 'host', value: '(?:.*\\.)?(?:lexlieu\\.com|av\\.tr)' }] },
   ],
 };

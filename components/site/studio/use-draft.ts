@@ -183,11 +183,24 @@ export function useSiteDraft() {
     }
   }, [flush]);
 
+  /** Yalnız yayın durumunu yeniler; yazılmakta olan taslağa dokunmaz. */
+  const refresh = useCallback(async () => {
+    const target = live.current;
+    if (!target?.remote) return;
+    try {
+      const response = await fetch('/api/site?owner=' + target.owner, { cache: 'no-store' });
+      const fresh = (await response.json()) as Loaded;
+      if (response.ok && fresh.status && live.current === target) setState((current) => current && { ...current, site: fresh.status });
+    } catch {
+      // Eski durum ekranda kalır; sonraki açılışta düzelir.
+    }
+  }, []);
+
   const reload = useCallback(() => {
     pending.current = null;
     clearTimeout(timer.current);
     setAttempt((value) => value + 1);
   }, []);
 
-  return { status: blocked ? 'blocked' : status === 'error' || failed ? 'error' : state ? 'ready' : 'loading', account, state, saveState, change, flush, act, reload } as const;
+  return { status: blocked ? 'blocked' : status === 'error' || failed ? 'error' : state ? 'ready' : 'loading', account, state, saveState, change, flush, act, refresh, reload } as const;
 }

@@ -86,7 +86,7 @@ export async function POST(request: Request) {
     const live = postsIn(await livePosts(site), lang, site.draft.areas);
     const posts = input.data.posts.flatMap((slug) => live.find((post) => post.id === slug) ?? []);
     if (posts.length !== input.data.posts.length) return reply({ error: 'Seçtiğiniz bir yazı artık yayında değil. Seçimi yenileyin.' }, 409);
-    const content = mailingContent(liveContent(site.draft, lang), senderName(site.draft), address, intro, posts);
+    const content = mailingContent(liveContent(site.draft, lang), senderName(site.draft), site, intro, posts);
 
     if (body?.action === 'test') {
       if (!owner.email) return reply({ error: 'Hesabınızda e-posta adresi yok.' }, 409);

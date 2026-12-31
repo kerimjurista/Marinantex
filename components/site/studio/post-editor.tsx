@@ -13,7 +13,7 @@ import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { PostPage } from '@/components/site/posts-page';
 import { todayKey } from '@/lib/date';
-import { siteUrl, type SiteStatus } from '@/lib/site/address';
+import type { SiteStatus } from '@/lib/site/address';
 import { sitePage, type Lang } from '@/lib/site/words';
 import { longDate, POST_TYPES, type SiteContent } from '@/lib/site/content';
 import { colors, designOf, fontStack, PALETTES } from '@/lib/site/designs';
@@ -188,7 +188,7 @@ export function PostEditor({ owner, id, start, site, siteContent, authors, statu
   const design = designOf(site.design);
   const tones = colors(PALETTES[design.palettes[site.palette] ?? design.palettes[0]]);
   const style = { ...Object.fromEntries(Object.entries(tones).map(([name, value]) => [`--${name}`, value])), '--head': fontStack(design.head), '--body': fontStack(design.body), '--w': design.weight, '--z': 1 } as CSSProperties;
-  const open = live && live.date <= today && slug && siteStatus?.online && siteStatus.address;
+  const open = live && live.date <= today && slug && siteStatus?.online && siteStatus.url;
 
   return (
     <div className="space-y-4">
@@ -263,7 +263,7 @@ export function PostEditor({ owner, id, start, site, siteContent, authors, statu
           <section className={card}>
             <h2 className="text-lg font-semibold">Yayın</h2>
             <p className="text-sm">{label}</p>
-            {open && <a className="inline-flex items-center gap-1.5 break-all text-sm font-medium underline" href={`${siteUrl(siteStatus.address!)}${sitePage('posts', post.lang, slug)}`} target="_blank" rel="noreferrer">Yazıyı sitede aç<ExternalLink size={15} aria-label="yeni sekmede açılır" className="shrink-0" /></a>}
+            {open && <a className="inline-flex items-center gap-1.5 break-all text-sm font-medium underline" href={`${siteStatus.url}${sitePage('posts', post.lang, slug)}`} target="_blank" rel="noreferrer">Yazıyı sitede aç<ExternalLink size={15} aria-label="yeni sekmede açılır" className="shrink-0" /></a>}
             <div className="space-y-1.5">
               <label htmlFor="yazi-date" className="text-sm font-medium">Yayın tarihi</label>
               <Input id="yazi-date" type="date" min="2000-01-01" max="2099-12-31" value={post.date} aria-describedby="yazi-date-not" onChange={(event) => (!event.target.value || /^20\d{2}-/.test(event.target.value)) && set({ date: event.target.value })} />

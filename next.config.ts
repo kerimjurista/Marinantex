@@ -50,7 +50,7 @@ const nextConfig: NextConfig = {
       // Avukat siteleri betiksizdir; uygulamanın genel kuralı yerine en dar kural geçerlidir.
       {
         source: '/:path*',
-        has: [{ type: 'host' as const, value: '(?:.*\\.)?lexlieu\\.com' }],
+        has: [{ type: 'host' as const, value: '(?:.*\\.)?(?:lexlieu\\.com|av\\.tr)' }],
         headers: [
           { key: 'Referrer-Policy', value: 'no-referrer' },
           { key: 'Content-Security-Policy', value: SITE_POLICY },

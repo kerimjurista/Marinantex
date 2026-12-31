@@ -41,11 +41,11 @@ const page = (lang: Lang, inner: string) =>
   `<!DOCTYPE html><html lang="${lang}"><body style="margin:0;background:#f4f4f2"><div style="max-width:600px;margin:0 auto;padding:32px 24px;background:#ffffff;color:#1c1c1c;font:16px/1.6 Arial,Helvetica,sans-serif">${inner}</div></body></html>`;
 
 /** Yalnız onay bağlantısı taşır. Adresi başkası yazmış olabilir, bu yüzden tanıtım içermez. */
-export function confirmMail({ to, sender, address, lang, confirm }: { to: string; sender: string; address: string; lang: Lang; confirm: string }): Mail {
-  const link = `${siteUrl(address)}${sitePage('confirm', lang)}?k=${confirm}`;
+export function confirmMail({ to, sender, url, lang, confirm }: { to: string; sender: string; url: string; lang: Lang; confirm: string }): Mail {
+  const link = `${url}${sitePage('confirm', lang)}?k=${confirm}`;
   const [subject, first, action, last] = lang === 'en'
-    ? ['Confirm your newsletter subscription', `This email address was entered on ${siteUrl(address).slice(8)} for the newsletter of ${sender}. The subscription starts only if you confirm it.`, 'Confirm the subscription', 'If you did not ask for this, ignore this email. Nothing will be sent and the request is deleted after seven days.']
-    : ['E-bülten aboneliğinizi onaylayın', `Bu e-posta adresi, ${siteUrl(address).slice(8)} sitesinde ${sender} e-bültenine abonelik için yazıldı. Abonelik ancak siz onaylarsanız başlar.`, 'Aboneliği onayla', 'Bunu siz istemediyseniz e-postayı dikkate almayın. Size bülten gönderilmez, istek yedi gün sonra silinir.'];
+    ? ['Confirm your newsletter subscription', `This email address was entered on ${url.slice(8)} for the newsletter of ${sender}. The subscription starts only if you confirm it.`, 'Confirm the subscription', 'If you did not ask for this, ignore this email. Nothing will be sent and the request is deleted after seven days.']
+    : ['E-bülten aboneliğinizi onaylayın', `Bu e-posta adresi, ${url.slice(8)} sitesinde ${sender} e-bültenine abonelik için yazıldı. Abonelik ancak siz onaylarsanız başlar.`, 'Aboneliği onayla', 'Bunu siz istemediyseniz e-postayı dikkate almayın. Size bülten gönderilmez, istek yedi gün sonra silinir.'];
   return {
     to, subject,
     html: page(lang, `<p>${escape(first)}</p><p><a href="${link}" style="${LINK};font-weight:bold">${action}</a></p><p>${last}</p>`),
@@ -55,21 +55,22 @@ export function confirmMail({ to, sender, address, lang, confirm }: { to: string
 
 /** Gönderim anındaki içerik; sonradan değişen yazı veya site, yarım kalan gönderimi değiştirmez. */
 export const mailingContentSchema = z.object({
-  address: z.string(), sender: z.string(), from: z.string(), signature: z.array(z.string()), replyTo: z.string().nullable(), intro: z.string(),
+  /** `url`: okurun gördüğü adres. `address`: lexlieu.com altındaki ad; çıkış bağlantısı hep oradadır, av.tr adresi kapansa da çalışır. */
+  url: z.string(), address: z.string(), sender: z.string(), from: z.string(), signature: z.array(z.string()), replyTo: z.string().nullable(), intro: z.string(),
   posts: z.array(z.object({ type: z.string(), title: z.string(), summary: z.string(), date: z.string(), link: z.string() })),
 });
 export type MailingContent = z.infer<typeof mailingContentSchema>;
-export function mailingContent(site: SiteContent, sender: string, address: string, intro: string, posts: readonly SitePost[]): MailingContent {
+export function mailingContent(site: SiteContent, sender: string, { url, address }: { url: string; address: string }, intro: string, posts: readonly SitePost[]): MailingContent {
   return {
-    address, sender, from: fullName(site), intro,
+    url, address, sender, from: fullName(site), intro,
     signature: [fullName(site), ...(sender === fullName(site) ? [] : [sender]), barLine(site), site.address, site.phone, site.email].filter(Boolean),
     replyTo: mailHref(site.email) ? site.email : null,
-    posts: posts.map((post) => ({ type: typeLabel(post.type, site.lang), title: post.title, summary: post.summary, date: longDate(post.date, site.lang), link: siteUrl(address) + sitePage('posts', post.lang, post.id) })),
+    posts: posts.map((post) => ({ type: typeLabel(post.type, site.lang), title: post.title, summary: post.summary, date: longDate(post.date, site.lang), link: url + sitePage('posts', post.lang, post.id) })),
   };
 }
 export function newsletterMail(content: MailingContent, { to, subject, lang, token }: { to: string; subject: string; lang: Lang; token: string }): Mail {
-  const site = siteUrl(content.address);
-  const leave = `${site}${sitePage('leave', lang)}?k=${token}`;
+  const site = content.url;
+  const leave = `${siteUrl(content.address)}${sitePage('leave', lang)}?k=${token}`;
   const [why, action] = lang === 'en'
     ? [`You receive this email because you subscribed at ${site.slice(8)}.`, 'Leave the newsletter']
     : [`Bu bilgilendirme e-postasını ${site.slice(8)} adresinden abone olduğunuz için aldınız.`, 'Abonelikten çık'];
