@@ -1,3 +1,4 @@
+import { dualContent, dualEnabled, dualSave } from '@/lib/udf/dual-connection.server';
 import { z } from 'zod';
 import { markTrashed, TRASHED_AT } from '@/lib/udf/account-trash.server';
 import { MAX_DRAFT_BYTES, databaseFailure, readJsonBody, udfError, udfJson, udfStorageScope } from '@/lib/udf/account-storage.server';
@@ -64,10 +65,10 @@ export async function GET(request: Request) {
     const { data, error } = await db.from('udf_draft_versions').select('name, content').eq('draft', id).eq('id', version).maybeSingle();
     if (error) return databaseFailure(error, 'Sürüm açılamadı.');
     if (!data) return udfError('Sürüm bulunamadı.', 404);
-    return udfJson({ id, revision: draft.data.revision, name: data.name, content: data.content });
+    return udfJson({ id, revision: draft.data.revision, name: data.name, content: await dualContent(scope, id, data.content, version) });
   }
   const { name, revision, content, updated_at: updatedAt } = draft.data;
-  return udfJson({ id, name, revision, content, updatedAt });
+  return udfJson({ id, name, revision, content: await dualContent(scope, id, content), updatedAt });
 }
 
 export async function PUT(request: Request) {
@@ -78,17 +79,26 @@ export async function PUT(request: Request) {
   const parsed = saveSchema.safeParse(body);
   if (!parsed.success) return udfError('Geçersiz taslak.', 400);
   const { id, name, content, revision, keepPrevious } = parsed.data;
-  const { data, error } = await scope.db.rpc('udf_save_draft', {
-    p_id: id,
-    p_owner: scope.owner,
-    p_bureau: scope.bureau,
-    p_name: name,
-    p_content: content,
-    p_revision: revision,
-    p_keep: keepPrevious,
-  });
-  if (error) return databaseFailure(error, 'Taslak kaydedilemedi.');
-  const result = data as { state: 'saved' | 'conflict' | 'missing' | 'full'; revision?: number; updatedAt?: string };
+  let result: Awaited<ReturnType<typeof dualSave>>;
+  if (dualEnabled()) {
+    try {
+      result = await dualSave(scope, parsed.data);
+    } catch {
+      return udfError('Kayıt doğrulanamadı. Belgeyi kapatmadan yeniden deneyin.', 503, 'FAILED');
+    }
+  } else {
+    const { data, error } = await scope.db.rpc('udf_save_draft', {
+      p_id: id,
+      p_owner: scope.owner,
+      p_bureau: scope.bureau,
+      p_name: name,
+      p_content: content,
+      p_revision: revision,
+      p_keep: keepPrevious,
+    });
+    if (error) return databaseFailure(error, 'Taslak kaydedilemedi.');
+    result = data;
+  }
   if (result.state === 'saved') return udfJson({ revision: result.revision, updatedAt: result.updatedAt });
   if (result.state === 'full') return udfError('En çok 200 taslak saklanabilir. Eski taslakları silip çöp kutusunu boşaltın.', 409, 'FULL');
   if (result.state === 'conflict') {
