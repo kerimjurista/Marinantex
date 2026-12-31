@@ -1,7 +1,9 @@
+import { FOOTNOTE_HEADING, isFootnoteBlock } from '@/apps/web/lib/editor/udf/footnote-blocks';
 import path from 'node:path';
 import type { JSONContent } from '@tiptap/core';
 import { mapEditorJsonToDocModel } from '@/apps/web/lib/editor/udf/mapEditorToDocModel';
 import { longDate } from './content';
+import { typeLabel, words } from './words';
 import type { LivePost } from './posts.server';
 import type { Body } from './post-body';
 
@@ -40,14 +42,19 @@ export async function postPdf({ post, body }: LivePost, images: ReadonlyMap<stri
     pageMeta: { headerText: '', footerText: '', showPageNumbers: true, pageOrientation: 'portrait', pageMarginPreset: 'normal' },
     content: [
       { type: 'heading', attrs: { level: 1, marginBottom: '6px' }, content: [{ type: 'text', text: post.title.trim() }] },
-      line([post.type, longDate(post.date), post.area, post.author].filter(Boolean).join(', '), { marginBottom: '16px' }),
+      line([typeLabel(post.type, post.lang), longDate(post.date, post.lang), post.area, post.author].filter(Boolean).join(', '), { marginBottom: '16px' }),
       ...(post.event ? [line(post.event)] : []),
       ...(post.video ? [line(`Video: ${post.video}`)] : []),
       ...toDocument(body, images),
-      line('Bu yazı genel bilgi verir, hukuki görüş yerine geçmez.', { marginTop: '18px' }),
-      line(`Kaynak: ${source}`),
+      line(words(post.lang).noAdvice, { marginTop: '18px' }),
+      line(`${words(post.lang).source}: ${source}`),
     ],
   } as JSONContent);
+  if (post.lang === 'en')
+    for (const block of model.blocks) {
+      const first = block.kind === 'paragraph' && isFootnoteBlock(block) ? block.inlines[0] : null;
+      if (first?.kind === 'text' && first.text === FOOTNOTE_HEADING) first.text = 'NOTES';
+    }
   const fonts = path.join(process.cwd(), 'public/fonts');
   await loadPdfFonts(model, fonts);
   return new Uint8Array(await renderToBuffer(createUdfPdfDocument(model, post.title.trim(), fonts)));

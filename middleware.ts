@@ -1,4 +1,4 @@
-import { SITE_HEADER, siteFont, siteHost, sitePath } from '@/lib/site/address';
+import { SITE_HEADER, SITE_IP, siteFont, siteForm, siteHost, sitePath, siteQuery } from '@/lib/site/address';
 import { knownPage, localPage } from '@/lib/page-routes';
 import { verifyAndRead } from '@/lib/security/early-read';
 import { personalMember } from '@/lib/security/personal-member';
@@ -66,20 +66,26 @@ function withSecurityHeaders(response: NextResponse): NextResponse {
 function lawyerSite(request: NextRequest, address: string): NextResponse {
   const { pathname } = request.nextUrl;
   if (!address) return NextResponse.redirect('https://lexlieu.vercel.app/', 307);
-  if (request.method !== 'GET' && request.method !== 'HEAD') return new NextResponse(null, { status: 405 });
+  const form = request.method === 'POST' && siteForm(pathname);
+  if (request.method !== 'GET' && request.method !== 'HEAD' && !form) return new NextResponse(null, { status: 405 });
   if (siteFont(pathname)) return NextResponse.next();
   const target = request.nextUrl.clone();
   target.pathname = `/avukat-sitesi/${address}${sitePath(pathname) ? pathname.replace(/\/$/, '') : '/yok'}`;
-  // Yalnız yayın araması sorgu taşır.
-  if (pathname !== '/yayinlar') target.search = '';
+  if (!siteQuery(pathname)) target.search = '';
   // Ziyaretçinin gönderdiği çerez ve kimlik bilgisi siteye geçirilmez.
-  return NextResponse.rewrite(target, { request: { headers: new Headers({ [SITE_HEADER]: address, host: request.headers.get('host') ?? '' }) } });
+  const headers = new Headers({ [SITE_HEADER]: address, host: request.headers.get('host') ?? '' });
+  if (form) {
+    headers.set('content-type', request.headers.get('content-type') ?? '');
+    headers.set(SITE_IP, (request.headers.get('x-real-ip') ?? request.headers.get('x-forwarded-for')?.split(',')[0] ?? '').trim());
+  }
+  return NextResponse.rewrite(target, { request: { headers } });
 }
 
 export async function middleware(request: NextRequest) {
   const address = siteHost(request.headers.get('host'));
   if (address !== null) return lawyerSite(request, address);
   request.headers.delete(SITE_HEADER);
+  request.headers.delete(SITE_IP);
   request.headers.delete('x-lexlieu-local');
   request.headers.delete('x-lexlieu-member');
   let response = withSecurityHeaders(
@@ -205,7 +211,7 @@ export async function middleware(request: NextRequest) {
       personalMember(user)
     )
       return localResponse('member');
-    if (/^\/api\/site(\/(photo|publish|check|approvals|posts(\/(publish|image))?))?$/.test(pathname) && personalMember(user)) return localResponse('member');
+    if (/^\/api\/site(\/(photo|publish|check|approvals|posts(\/(publish|image))?|team(\/photo)?|newsletter))?$/.test(pathname) && personalMember(user)) return localResponse('member');
     if (pathname.startsWith('/onboarding')) {
       return response;
     }

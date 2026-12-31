@@ -69,6 +69,18 @@ it('çerez ve sahte başlık siteye geçmez; uygulama adresinden site açılmaz'
   const app = await middleware(new NextRequest('https://lexlieu.vercel.app/avukat-sitesi/adaer', { headers: { host: 'lexlieu.vercel.app', 'x-lexlieu-site': 'adaer' } }));
   expect(app.status).toBe(404);
 });
+it('form yalnız e-bülten sayfalarında kabul edilir, onay kodu ve ziyaretçi adresi siteye geçer', async () => {
+  const send = (path: string) => visit(path, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', 'x-real-ip': '203.0.113.9', cookie: 'a=1' } });
+  for (const path of ['/bulten', '/en/newsletter/leave?k=1', '/bulten/onay?k=1']) {
+    const response = await send(path);
+    expect(response.headers.get('x-middleware-rewrite')).toBe('https://adaer.lexlieu.com/avukat-sitesi/adaer' + path);
+    expect(response.headers.get('x-middleware-request-x-lexlieu-ip')).toBe('203.0.113.9');
+    expect(response.headers.get('x-middleware-override-headers')).not.toContain('cookie');
+  }
+  for (const path of ['/', '/gizlilik', '/en/publications', '/api/site/newsletter']) expect((await send(path)).status, path).toBe(405);
+  expect((await visit('/gizlilik?k=1')).headers.get('x-middleware-rewrite')).not.toContain('k=');
+  expect((await visit('/en/publications?q=kira')).headers.get('x-middleware-rewrite')).toContain('?q=kira');
+});
 it('yalnız site yolları ve yazı tipleri açıktır', () => {
   for (const path of ['/', '/yasal-uyari', '/sitemap.xml', '/foto/11111111-1111-4111-8111-111111111111']) expect(sitePath(path)).toBe(true);
   for (const path of ['/foto/1', '/yasal-uyari/x', '/fonts/site/x.txt']) expect(sitePath(path)).toBe(false);

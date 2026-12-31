@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { Colors, Design, Section } from '@/lib/site/designs';
-import { barLine, facts, initials, longDate, mailHref, newestFirst, phoneHref, type SiteContent, type SitePost } from '@/lib/site/content';
+import { sitePage, typeLabel, words } from '@/lib/site/words';
+import { barLine, facts, initials, linkedinHref, longDate, mailHref, newestFirst, phoneHref, type SiteContent, type SitePost } from '@/lib/site/content';
 import { Art, type SceneName } from './art';
 
 export type SiteProps = {
@@ -11,6 +12,8 @@ export type SiteProps = {
   prefix: string;
   postHref: (post: SitePost) => string;
   allPosts?: string;
+  /** Öteki dildeki sayfa. */
+  alternate?: string;
   covers: ReadonlyMap<string, SceneName>;
 };
 /** Ana sayfada gösterilen yazı sayısı; gerisi yayınlar sayfasındadır. */
@@ -24,25 +27,35 @@ export const IN_HERO: Partial<Record<string, readonly Section[]>> = {
 
 export const has = (content: SiteContent, section: Section) =>
   section === 'about' ? content.about.length > 0 || facts(content).length > 0 : content[section].length > 0;
-export const heading = (content: SiteContent, section: Section) =>
-  ({ about: content.kind === 'buro' ? 'Hakkımızda' : 'Hakkımda', areas: 'Faaliyet alanları', posts: 'Yayınlar', team: content.kind === 'buro' ? 'Ekibimiz' : 'Ekip' })[section];
+export const heading = (content: SiteContent, section: Section) => {
+  const t = words(content.lang);
+  const office = content.kind === 'buro';
+  return { about: office ? t.aboutOffice : t.about, areas: t.areas, posts: t.posts, team: office ? t.teamOffice : t.team }[section];
+};
+/** Sayfanın öteki dildeki eşine giden bağlantı; 42 tasarımın hepsinde sayfanın en üstünde durur. */
+export const LangLink = ({ content, href }: { content: Pick<SiteContent, 'lang'>; href?: string }) => {
+  const other = content.lang === 'en' ? 'tr' : 'en';
+  return href ? <nav className="ls-lang" aria-label={content.lang === 'en' ? 'Language' : 'Dil'}><a href={href} lang={other} hrefLang={other}>{other === 'en' ? 'English' : 'Türkçe'}</a></nav> : null;
+};
 
 export function menu({ content, design, prefix, allPosts }: Pick<SiteProps, 'content' | 'design' | 'prefix' | 'allPosts'>): { href: string; label: string }[] {
   const all: Section[] = ['about', 'areas', 'posts', 'team'];
   const shown = all.filter((section) => has(content, section) && (design.order.includes(section) || IN_HERO[design.key]?.includes(section)));
-  return [...shown.map((section) => ({ href: section === 'posts' && allPosts ? allPosts : `#${prefix}${section}`, label: heading(content, section) })), ...(contactRows(content).length ? [{ href: `#${prefix}contact`, label: 'İletişim' }] : [])];
+  return [...shown.map((section) => ({ href: section === 'posts' && allPosts ? allPosts : `#${prefix}${section}`, label: heading(content, section) })),
+    ...(content.career.length ? [{ href: prefix ? `#${prefix}top` : sitePage('career', content.lang), label: words(content.lang).career }] : []),
+    ...(contactRows(content).length ? [{ href: `#${prefix}contact`, label: words(content.lang).contact }] : [])];
 }
 
 export const Links = (props: SiteProps) => {
   const items = menu(props);
-  return items.length ? <nav className="ls-links" aria-label="Site menüsü">{items.map(({ href, label }) => <a key={href} href={href}>{label}</a>)}</nav> : null;
+  return items.length ? <nav className="ls-links" aria-label={words(props.content.lang).siteMenu}>{items.map(({ href, label }) => <a key={href} href={href}>{label}</a>)}</nav> : null;
 };
 
 export const Place = ({ content }: { content: SiteContent }) => {
   const rows = [barLine(content), content.city].filter(Boolean);
   return rows.length ? <p className="ls-place">{rows.map((row) => <span key={row}>{row}</span>)}</p> : null;
 };
-export const Go = ({ content, prefix }: SiteProps) => (contactRows(content).length ? <a className="ls-btn" href={`#${prefix}contact`}>İletişim bilgileri</a> : null);
+export const Go = ({ content, prefix }: SiteProps) => (contactRows(content).length ? <a className="ls-btn" href={`#${prefix}contact`}>{words(content.lang).contactGo}</a> : null);
 
 /** Fotoğraf yoksa baş harfler durur; siteye hiçbir zaman başka birinin yüzü konmaz. */
 export const Photo = ({ src, name, className = '', beside = false }: { src: string | null; name: string; className?: string; beside?: boolean }) =>
@@ -57,13 +70,16 @@ export const Facts = ({ content }: { content: SiteContent }) => {
 };
 
 export function contactRows(content: SiteContent, withPhone = true): [string, ReactNode][] {
-  const { phone, email, kep, address } = content;
+  const { phone, email, kep, address, linkedin } = content;
+  const t = words(content.lang);
+  const profile = linkedinHref(linkedin);
   const link = (href: string | null, text: string) => (href ? <a href={href}>{text}</a> : text);
   return ([
-    withPhone && phone && ['Telefon', link(phoneHref(phone), phone)],
-    email && ['E-posta', link(mailHref(email), email)],
+    withPhone && phone && [t.phone, link(phoneHref(phone), phone)],
+    email && [t.email, link(mailHref(email), email)],
     kep && ['KEP', kep],
-    address && ['Adres', address],
+    address && [t.address, address],
+    profile && ['LinkedIn', <a key="linkedin" href={profile} rel="nofollow noopener noreferrer">{profile.slice(12)}</a>],
   ] as ([string, ReactNode] | '')[]).filter((row): row is [string, ReactNode] => Boolean(row));
 }
 export const ContactRows = ({ content, withPhone }: { content: SiteContent; withPhone?: boolean }) => {
@@ -71,7 +87,7 @@ export const ContactRows = ({ content, withPhone }: { content: SiteContent; with
   return rows.length ? <dl className="ls-facts">{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl> : null;
 };
 
-export const Meta = ({ post }: { post: SitePost }) => <p className="ls-meta"><b>{post.type}</b> <time dateTime={post.date}>{longDate(post.date)}</time></p>;
+export const Meta = ({ post }: { post: SitePost }) => <p className="ls-meta"><b>{typeLabel(post.type, post.lang)}</b> <time dateTime={post.date}>{longDate(post.date, post.lang)}</time></p>;
 export const homePosts = (content: SiteContent) => newestFirst(content.posts).slice(0, HOME_POSTS);
 export const Cover = ({ post, colors, covers }: { post: SitePost } & Pick<SiteProps, 'colors' | 'covers'>) => (
   <span className="ls-cover">

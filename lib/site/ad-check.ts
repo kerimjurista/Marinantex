@@ -6,6 +6,8 @@ import { SITE_FIELDS, shows, type SiteDraft, type SiteField } from './draft';
  */
 type Rule = { kind: string; advice: string; patterns: RegExp[] };
 const word = (body: string) => new RegExp(`(?<![\\p{L}\\d])(?:${body})(?![\\p{L}\\d])`, 'gu');
+/** Türkçe küçültmede büyük I, ı olur. */
+const english = (body: string) => word(body.replace(/i/g, '[iı]'));
 const stem = (body: string) => new RegExp(`(?<![\\p{L}\\d])(?:${body})\\p{L}*`, 'gu');
 
 const RULES: Rule[] = [
@@ -78,6 +80,16 @@ const RULES: Rule[] = [
       word('(?:binlerce|yüzlerce|onlarca|sayısız) (?:başarılı )?(?:dava|dosya|müvekkil)\\p{L}*'),
     ],
   },
+  {
+    kind: 'İngilizce metinde övgü, uzmanlık veya sonuç iddiası',
+    advice: 'Yasak İngilizce metin için de geçerlidir. Bu sözü çıkarın.',
+    patterns: [
+      english('(?:the )?(?:best|leading|top|premier|foremost|most (?:experienced|successful|trusted|respected)) (?:\\p{L}+ ){0,2}(?:lawyers?|attorneys?|law (?:firms?|offices?)|firms?|teams?)'),
+      english('(?:we are|i am|our) (?:\\p{L}+ )?(?:experts?|specialists?)|speciali[sz](?:ed|es|ing) in|expert (?:lawyers?|attorneys?)'),
+      english('award[- ]winning|success rate|guaranteed (?:results?|success)|free (?:initial )?consultation|call (?:us )?now|contact us (?:now|today)'),
+      english('(?:our|my) (?:happy |satisfied )?clients (?:include|say)|testimonials?'),
+    ],
+  },
 ];
 
 export type AdFinding = { found: string; kind: string; advice: string };
@@ -99,13 +111,15 @@ export function checkText(text: string): AdFinding[] {
   return spans.sort((a, b) => a.from - b.from).map(({ found, kind, advice }) => ({ found, kind, advice }));
 }
 
-export type DraftFinding = AdFinding & { field: SiteField | 'name' | 'office'; label: string };
+export type DraftFinding = AdFinding & { field: SiteField | 'name' | 'office' | 'en'; label: string };
 /** Yalnız sitede görünecek metinlere bakar. */
 export function checkDraft(draft: SiteDraft): DraftFinding[] {
   const texts: [DraftFinding['field'], string, string][] = [['name', 'Ad soyad', draft.name]];
   if (draft.kind === 'buro') texts.push(['office', 'Büro adı', draft.office]);
   for (const field of ['school', 'languages', 'city', 'about'] as const) if (shows(draft, field)) texts.push([field, SITE_FIELDS[field], draft[field]]);
   if (shows(draft, 'areas')) for (const { name, text } of draft.areas) texts.push(['areas', SITE_FIELDS.areas, `${name}\n${text}`]);
+  if (shows(draft, 'career')) texts.push(['career', SITE_FIELDS.career, draft.career]);
+  if (draft.en.on) texts.push(['en', 'İngilizce sürüm', [draft.en.about, draft.en.school, draft.en.languages, draft.en.career, ...draft.areas.flatMap((area) => [area.enName, area.enText])].join('\n')]);
   const seen = new Set<string>();
   return texts
     .flatMap(([field, label, text]) => checkText(text).map((finding) => ({ ...finding, field, label })))

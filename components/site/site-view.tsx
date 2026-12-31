@@ -1,20 +1,22 @@
 import type { CSSProperties } from 'react';
 import { fullName, phoneHref, titleScale, type SiteContent, type SitePost } from '@/lib/site/content';
+import { sitePage, words } from '@/lib/site/words';
 import { colors, designOf, fontStack, PALETTES, type Section } from '@/lib/site/designs';
-import { contactRows, ContactRows, Cover, Facts, has, heading, homePosts, menu, Meta, Photo, type SiteProps } from './parts';
+import { contactRows, ContactRows, Cover, Facts, has, heading, homePosts, LangLink, menu, Meta, Photo, type SiteProps } from './parts';
 import { coverScenes } from './art';
 import { HEROES } from './heroes';
 import './site-fonts.css';
 import './site.css';
 
 function Nav(props: SiteProps) {
+  const t = words(props.content.lang);
   const links = menu(props).map(({ href, label }) => <a key={href} href={href}>{label}</a>);
   return (
-    <div className={`ls-nav nav-${props.design.nav}`}>
-      <a className="ls-brand" href={`#${props.prefix}top`}><span>{fullName(props.content)}</span></a>
-      {links.length > 0 && <nav className="ls-links" aria-label="Site menüsü">{links}</nav>}
-      {links.length > 0 && <details><summary>Menü</summary><nav aria-label="Site menüsü">{links}</nav></details>}
-    </div>
+    <nav className={`ls-nav nav-${props.design.nav}`} aria-label={t.siteMenu}>
+      <a className="ls-brand" href={`#${props.prefix}top`}><span lang="tr">{fullName(props.content)}</span></a>
+      {links.length > 0 && <div className="ls-links">{links}</div>}
+      {links.length > 0 && <details><summary>{t.menu}</summary><div>{links}</div></details>}
+    </nav>
   );
 }
 
@@ -55,13 +57,13 @@ export function PostList({ posts, design, colors: tones, covers, postHref, headi
 const Posts = (props: SiteProps) => (
   <>
     <PostList {...props} posts={homePosts(props.content)} />
-    {props.allPosts && <p className="ls-all"><a href={props.allPosts}>Tüm yayınlar</a></p>}
+    {props.allPosts && <p className="ls-all"><a href={props.allPosts}>{words(props.content.lang).allPosts}</a></p>}
   </>
 );
 
-const Team = ({ content }: SiteProps) => (
+const Team = ({ content, prefix }: SiteProps) => (
   <ul className="ls-team">
-    {content.team.map(({ name, role, photo }, at) => <li key={at}><Photo src={photo} name={name} beside /><h3>{name}</h3>{role && <p>{role}</p>}</li>)}
+    {content.team.map(({ slug, name, role, photo }, at) => <li key={at}><Photo src={photo} name={name} beside /><h3>{slug ? <a href={prefix ? `#${prefix}team` : sitePage('team', content.lang, slug)}>{name}</a> : name}</h3>{role && <p>{role}</p>}</li>)}
   </ul>
 );
 const VIEWS = { about: About, areas: Areas, posts: Posts, team: Team } satisfies Record<Section, (props: SiteProps) => unknown>;
@@ -73,7 +75,7 @@ function Contact(props: SiteProps) {
   return (
     <section id={`${prefix}contact`} className={`ls-contact contact-${design.contact}`}>
       <div>
-        <h2>İletişim</h2>
+        <h2>{words(content.lang).contact}</h2>
         {content.phone && <p className="ls-phone">{href ? <a href={href}>{content.phone}</a> : content.phone}</p>}
       </div>
       <ContactRows content={content} withPhone={false} />
@@ -90,12 +92,14 @@ export type SiteViewProps = {
   palette?: number;
   prefix?: string;
   postHref?: (post: SitePost) => string;
+  /** Aynı sayfanın öteki dildeki adresi. */
+  alternate?: string;
   /** Bütün yayınların durduğu sayfa. */
   allPosts?: string;
 };
 
 /** Bir avukatın sitesi. Hem yayındaki sayfada hem önizlemede aynı bileşen çalışır; düzen, durduğu kutunun genişliğine göre değişir. */
-export function SiteView({ content, design: key, palette = 0, prefix = '', postHref, allPosts, live = false }: SiteViewProps) {
+export function SiteView({ content, design: key, palette = 0, prefix = '', postHref, allPosts, alternate, live = false }: SiteViewProps) {
   const design = designOf(key);
   const tones = colors(PALETTES[design.palettes[palette] ?? design.palettes[0]]);
   const props: SiteProps = { content, design, colors: tones, prefix, covers: coverScenes(content.posts), allPosts, postHref: postHref ?? (() => `#${prefix}posts`) };
@@ -106,9 +110,13 @@ export function SiteView({ content, design: key, palette = 0, prefix = '', postH
     ...Object.fromEntries(Object.entries(tones).map(([name, value]) => [`--${name}`, value])),
     '--head': fontStack(design.head), '--body': fontStack(design.body), '--w': design.weight, '--z': titleScale(fullName(content)),
   } as CSSProperties;
+  const t = words(content.lang);
+  // Önizlemede bağlantılar bir yere götürmez.
+  const link = (page: 'legal' | 'privacy' | 'career' | 'newsletter', label: string) => (live ? <a key={page} href={sitePage(page, content.lang)}>{label}</a> : <span key={page}>{label}</span>);
   const sections = design.order.filter((section) => has(content, section));
   return (
-    <div className="ls" lang="tr" style={style}>
+    <div className="ls" lang={content.lang} style={style}>
+      <LangLink content={content} href={alternate} />
       <div className={`ls-page d-${design.key}${titleScale(fullName(content)) < 0.85 ? ' long' : ''}`} id={`${prefix}top`}>
         {design.nav !== 'none' && <Nav {...props} />}
         <header className={`ls-hero h-${design.key}`}><Hero {...props} /></header>
@@ -122,12 +130,20 @@ export function SiteView({ content, design: key, palette = 0, prefix = '', postH
               </section>
             );
           })}
+          {content.newsletter && (
+            <section className="ls-newsletter">
+              <div><h2>{t.newsletter}</h2><p>{t.subscribeText}</p></div>
+              <a className="ls-btn" href={prefix ? `#${prefix}top` : sitePage('newsletter', content.lang)}>{t.subscribe}</a>
+            </section>
+          )}
           <Contact {...props} />
         </Main>
-        <footer className="ls-foot">Bu sitedeki bilgiler genel niteliktedir, hukuki görüş yerine geçmez.
+        <footer className="ls-foot">{t.general}
           <span className="ls-legal">
-            {(['Yasal uyarı', 'Gizlilik'] as const).map((label) => (live ? <a key={label} href={label === 'Gizlilik' ? '/gizlilik' : '/yasal-uyari'}>{label}</a> : <span key={label}>{label}</span>))}
-            <span>Lexlieu ile hazırlandı</span>
+            {link('legal', t.legal)}
+            {link('privacy', t.privacy)}
+            {content.career.length > 0 && link('career', t.career)}
+            <span>{t.made}</span>
           </span>
         </footer>
       </div>

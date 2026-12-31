@@ -9,7 +9,7 @@ import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import type { DraftFinding } from '@/lib/site/ad-check';
 import {
-  COMMON_AREAS, MAX_ABOUT, MAX_AREAS, SITE_FIELDS, SITE_TITLES, profileChanges, profileFieldLabel, shows,
+  AREAS_EN, COMMON_AREAS, MAX_ABOUT, MAX_AREAS, MAX_CAREER, SITE_FIELDS, SITE_TITLES, profileChanges, profileFieldLabel, shows,
   type DraftProblem, type ProfileSource, type SiteDraft, type SiteField,
 } from '@/lib/site/draft';
 import { cn } from '@/lib/utils';
@@ -68,7 +68,7 @@ export function DetailsStep({ draft, source, problems, findings, change, owner, 
       </>
     );
   };
-  type TextKey = 'name' | 'office' | Exclude<SiteField, 'photo' | 'about' | 'areas'>;
+  type TextKey = 'name' | 'office' | Exclude<SiteField, 'photo' | 'about' | 'areas' | 'career'>;
   function field(key: TextKey, options: { label?: string; max: number; placeholder?: string; type?: string; mode?: 'numeric' | 'tel' | 'email'; wide?: boolean; digits?: boolean }) {
     const id = 'site-' + key;
     const label = options.label ?? SITE_FIELDS[key as SiteField];
@@ -87,6 +87,7 @@ export function DetailsStep({ draft, source, problems, findings, change, owner, 
     );
   }
 
+  const setEn = (patch: Partial<SiteDraft['en']>) => change({ en: { ...draft.en, ...patch } });
   const setArea = (at: number, patch: Partial<SiteDraft['areas'][number]>) => change({ areas: draft.areas.map((area, index) => (index === at ? { ...area, ...patch } : area)) });
   const moveArea = (at: number, by: number) => {
     const next = [...draft.areas];
@@ -189,6 +190,7 @@ export function DetailsStep({ draft, source, problems, findings, change, owner, 
           {field('kep', { max: 120, mode: 'email' })}
           {field('city', { max: 60, placeholder: 'Örnek: Şişli, İstanbul' })}
           {field('address', { max: 240, wide: true })}
+          {field('linkedin', { max: 200, wide: true, placeholder: 'İsteğe bağlı. Örnek: linkedin.com/in/adsoyad' })}
         </div>
       </section>
 
@@ -232,7 +234,7 @@ export function DetailsStep({ draft, source, problems, findings, change, owner, 
             <p className="text-sm text-[var(--secondary)]">Eklemek için dokunun:</p>
             <div className="flex flex-wrap gap-2">
               {COMMON_AREAS.filter((name) => !has(name)).map((name) => (
-                <button key={name} type="button" onClick={() => change({ areas: [...draft.areas, { name, text: '' }] })}
+                <button key={name} type="button" onClick={() => change({ areas: [...draft.areas, { name, text: '', enName: '', enText: '' }] })}
                   className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-[var(--border)] px-3 text-sm hover:border-[var(--primary)]">
                   <Plus size={14} aria-hidden />{name}
                 </button>
@@ -240,7 +242,7 @@ export function DetailsStep({ draft, source, problems, findings, change, owner, 
               <button type="button" className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-dashed border-[var(--secondary)] px-3 text-sm font-medium"
                 onClick={() => {
                   const at = draft.areas.length;
-                  change({ areas: [...draft.areas, { name: '', text: '' }] });
+                  change({ areas: [...draft.areas, { name: '', text: '', enName: '', enText: '' }] });
                   requestAnimationFrame(() => document.getElementById(`site-alan-${at}`)?.focus());
                 }}>
                 <Plus size={14} aria-hidden />Başka alan
@@ -248,6 +250,72 @@ export function DetailsStep({ draft, source, problems, findings, change, owner, 
             </div>
           </div>
         ) : <p className="text-sm text-[var(--secondary)]">En çok {MAX_AREAS} alan eklenebilir.</p>}
+      </section>
+      <section className={card}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold"><label htmlFor="site-career">Kariyer</label></h2>
+          {visible('career')}
+        </div>
+        <Textarea id="site-career" value={draft.career} maxLength={MAX_CAREER} rows={4} className="resize-y" aria-describedby="site-career-not"
+          placeholder="Örnek: Stajyer avukat başvuruları için özgeçmişinizi e-postayla gönderebilirsiniz." onChange={(event) => change({ career: event.target.value })} />
+        <p id="site-career-not" className="text-sm text-[var(--secondary)]">İsteğe bağlı. Yazarsanız sitede ayrı bir Kariyer sayfası açılır, altında e-posta adresiniz durur.</p>
+        {notes('career', 'site-career')}
+      </section>
+
+      <section className={card}>
+        <h2 className="text-lg font-semibold">E-bülten</h2>
+        <label className="flex cursor-pointer items-start gap-3">
+          <input type="checkbox" checked={draft.newsletter} onChange={(event) => change({ newsletter: event.target.checked })} className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--primary)]" />
+          <span><span className="block font-medium">Ziyaretçiler e-bültene abone olabilsin</span><span className="block text-sm text-[var(--secondary)]">Abonelik, kişinin e-postasına gelen bağlantıyı onaylamasıyla başlar. Bültenleri E-bülten bölümünden siz gönderirsiniz.</span></span>
+        </label>
+      </section>
+
+      <section className={card} aria-labelledby="site-en-baslik">
+        <h2 id="site-en-baslik" className="text-lg font-semibold">İngilizce sürüm</h2>
+        <label className="flex cursor-pointer items-start gap-3">
+          <input id="site-en" type="checkbox" checked={draft.en.on} onChange={(event) => setEn({ on: event.target.checked })} className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--primary)]" />
+          <span><span className="block font-medium">Sitemin İngilizcesi de olsun</span><span className="block text-sm text-[var(--secondary)]">Metinleri siz yazarsınız. Boş bıraktığınız bölüm İngilizce sürümde görünmez.</span></span>
+        </label>
+        {draft.en.on && (
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <label htmlFor="site-en-about" className={labelClass}>{draft.kind === 'buro' ? 'Hakkımızda' : 'Hakkımda'}, İngilizce</label>
+              <Textarea id="site-en-about" lang="en" value={draft.en.about} maxLength={MAX_ABOUT} rows={5} className="resize-y" onChange={(event) => setEn({ about: event.target.value })} />
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              {([['school', 'Üniversite, İngilizce', 'Örnek: Ankara University'], ['languages', 'Yabancı dil, İngilizce', 'Örnek: English, German']] as const).map(([key, label, placeholder]) => (
+                <div key={key} className="space-y-1.5">
+                  <label htmlFor={`site-en-${key}`} className={labelClass}>{label}</label>
+                  <Input id={`site-en-${key}`} lang="en" value={draft.en[key]} maxLength={90} placeholder={placeholder} onChange={(event) => setEn({ [key]: event.target.value })} />
+                </div>
+              ))}
+            </div>
+            {draft.areas.length > 0 && (
+              <fieldset className="space-y-2">
+                <legend className={labelClass}>Faaliyet alanları, İngilizce</legend>
+                {draft.areas.some((area) => !area.enName.trim() && AREAS_EN[area.name.trim()]) && (
+                  <Button size="sm" variant="outline" onClick={() => change({ areas: draft.areas.map((area) => ({ ...area, enName: area.enName.trim() || AREAS_EN[area.name.trim()] || '' })) })}>Hazır karşılıkları yaz</Button>
+                )}
+                {draft.areas.map((area, at) => (
+                  <div key={at} className="space-y-2 rounded-xl border border-[var(--border)] p-3">
+                    <p className="text-sm text-[var(--secondary)]">{area.name || `${at + 1}. alan`}</p>
+                    <Input lang="en" aria-label={`${area.name || at + 1 + '. alan'}: İngilizce adı`} value={area.enName} maxLength={60} placeholder="İngilizce adı" onChange={(event) => setArea(at, { enName: event.target.value })} />
+                    <Input lang="en" aria-label={`${area.name || at + 1 + '. alan'}: İngilizce açıklaması`} value={area.enText} maxLength={220} placeholder="İngilizce kısa açıklama, isteğe bağlı" onChange={(event) => setArea(at, { enText: event.target.value })} />
+                  </div>
+                ))}
+              </fieldset>
+            )}
+            {draft.career.trim() && (
+              <div className="space-y-1.5">
+                <label htmlFor="site-en-career" className={labelClass}>Kariyer, İngilizce</label>
+                <Textarea id="site-en-career" lang="en" value={draft.en.career} maxLength={MAX_CAREER} rows={3} className="resize-y" onChange={(event) => setEn({ career: event.target.value })} />
+              </div>
+            )}
+            <p className="text-sm text-[var(--secondary)]">Unvan, baro adı ve menüler kendiliğinden İngilizce yazılır. İngilizce yazılarınızı Yayınlar bölümünde dilini seçerek eklersiniz.</p>
+          </div>
+        )}
+        {problems.filter((item) => item.field === 'en').map((item) => <p key={item.text} className="text-sm text-[var(--error)]">{item.text}</p>)}
+        <Findings items={findings.filter((item) => item.field === 'en')} />
       </section>
       {file && <PhotoDialog file={file} kind="site" close={() => setFile(null)} upload={upload} />}
     </div>

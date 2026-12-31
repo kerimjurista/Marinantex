@@ -14,6 +14,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { PostPage } from '@/components/site/posts-page';
 import { todayKey } from '@/lib/date';
 import { siteUrl, type SiteStatus } from '@/lib/site/address';
+import { sitePage, type Lang } from '@/lib/site/words';
 import { longDate, POST_TYPES, type SiteContent } from '@/lib/site/content';
 import { colors, designOf, fontStack, PALETTES } from '@/lib/site/designs';
 import { COMMON_AREAS, type SiteDraft } from '@/lib/site/draft';
@@ -30,14 +31,16 @@ import './post-editor.css';
 const card = 'space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5';
 const SAVE_TEXT = { idle: '', saving: 'Kaydediliyor…', saved: 'Taslak kaydedildi.', error: '', stale: '' } as const;
 
-export function PostEditor({ owner, id, start, site, siteContent, status: siteStatus, created, leave }: {
+export function PostEditor({ owner, id, start, site, siteContent, authors, status: siteStatus, created, leave }: {
   owner: string;
   /** Boşsa yeni yazıdır. */
   id: string | null;
   /** Belgeden al penceresi açık gelsin. */
   start?: 'belge';
   site: SiteDraft;
-  siteContent: SiteContent;
+  siteContent: Record<Lang, SiteContent>;
+  /** Sitedeki ekip; yazar alanında öneri olarak çıkar. */
+  authors: string[];
   status: SiteStatus | null;
   created: (id: string) => void;
   leave: () => void;
@@ -218,7 +221,7 @@ export function PostEditor({ owner, id, start, site, siteContent, status: siteSt
             <div className="space-y-3">
               <DeviceToggle device={device} onChange={setDevice} />
               <PreviewFrame device={device} page={id ?? 'yeni'} label="Yazının görünümü" className="h-[78vh] min-h-[28rem]">
-                <PostPage content={siteContent} design={site.design} palette={site.palette} style={style} slug={slug} post={post} body={calm} imageSrc={postImage} prefix="yazi-" />
+                <PostPage content={siteContent[post.lang]} design={site.design} palette={site.palette} style={style} slug={slug} post={post} body={calm} imageSrc={postImage} prefix="yazi-" />
               </PreviewFrame>
             </div>
           )}
@@ -260,7 +263,7 @@ export function PostEditor({ owner, id, start, site, siteContent, status: siteSt
           <section className={card}>
             <h2 className="text-lg font-semibold">Yayın</h2>
             <p className="text-sm">{label}</p>
-            {open && <a className="inline-flex items-center gap-1.5 break-all text-sm font-medium underline" href={`${siteUrl(siteStatus.address!)}/yayinlar/${slug}`} target="_blank" rel="noreferrer">Yazıyı sitede aç<ExternalLink size={15} aria-label="yeni sekmede açılır" className="shrink-0" /></a>}
+            {open && <a className="inline-flex items-center gap-1.5 break-all text-sm font-medium underline" href={`${siteUrl(siteStatus.address!)}${sitePage('posts', post.lang, slug)}`} target="_blank" rel="noreferrer">Yazıyı sitede aç<ExternalLink size={15} aria-label="yeni sekmede açılır" className="shrink-0" /></a>}
             <div className="space-y-1.5">
               <label htmlFor="yazi-date" className="text-sm font-medium">Yayın tarihi</label>
               <Input id="yazi-date" type="date" min="2000-01-01" max="2099-12-31" value={post.date} aria-describedby="yazi-date-not" onChange={(event) => (!event.target.value || /^20\d{2}-/.test(event.target.value)) && set({ date: event.target.value })} />
@@ -290,6 +293,13 @@ export function PostEditor({ owner, id, start, site, siteContent, status: siteSt
 
           <section className={card}>
             <h2 className="text-lg font-semibold">Yazı bilgileri</h2>
+            {(site.en.on || post.lang === 'en') && (
+              <div className="space-y-1.5">
+                <label htmlFor="yazi-lang" className="text-sm font-medium">Dil</label>
+                <Select id="yazi-lang" value={post.lang} onChange={(event) => set({ lang: event.target.value as PostDraft['lang'] })}><option value="tr">Türkçe</option><option value="en">İngilizce</option></Select>
+                <p className="text-sm text-[var(--secondary)]">{post.lang === 'en' ? (site.en.on ? 'Bu yazı sitenizin yalnız İngilizce sürümünde görünür.' : 'İngilizce sürüm kapalı, bu yazı hiçbir yerde görünmez.') : 'Bu yazı sitenizin yalnız Türkçe sürümünde görünür.'}</p>
+              </div>
+            )}
             <div className="space-y-1.5">
               <label htmlFor="yazi-type" className="text-sm font-medium">Tür</label>
               <Select id="yazi-type" value={post.type} onChange={(event) => set({ type: event.target.value as PostDraft['type'] })}>{POST_TYPES.map((type) => <option key={type}>{type}</option>)}</Select>
@@ -313,7 +323,8 @@ export function PostEditor({ owner, id, start, site, siteContent, status: siteSt
             </div>
             <div className="space-y-1.5">
               <label htmlFor="yazi-author" className="text-sm font-medium">Yazar</label>
-              <Input id="yazi-author" value={post.author} maxLength={90} onChange={(event) => set({ author: event.target.value })} />
+              <Input id="yazi-author" list="yazi-ekip" value={post.author} maxLength={90} onChange={(event) => set({ author: event.target.value })} />
+              <datalist id="yazi-ekip">{authors.map((name) => <option key={name} value={name} />)}</datalist>
             </div>
             <div className="space-y-2">
               <p className="text-sm font-medium">Kapak</p>

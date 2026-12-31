@@ -3,7 +3,8 @@ import { todayKey } from '@/lib/date';
 import { checkText, type AdFinding } from './ad-check';
 import { addressWords } from './address';
 import { longDate, POST_TYPES, type SitePost } from './content';
-import { PHOTO_ID } from './draft';
+import { AREAS_EN, PHOTO_ID, type SiteDraft } from './draft';
+import { LANGS, type Lang } from './words';
 import { bodyText, isEmptyBody, safeLink, type Body } from './post-body';
 
 export const MAX_POSTS = 200;
@@ -14,6 +15,8 @@ const text = (max: number) => z.string().max(max).transform(clean).default('');
 export const realDate = (value: string) => /^20\d{2}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
 
 export const postDraftSchema = z.object({
+  /** Yazının dili; yazı yalnız o dildeki sayfalarda görünür. */
+  lang: z.enum(LANGS).default('tr'),
   type: z.enum(POST_TYPES).default('Makale'),
   title: text(180),
   summary: text(400),
@@ -71,9 +74,15 @@ export function postSlug(title: string, taken: ReadonlySet<string>): string {
 export const searchText = (post: PostDraft, body: Body) => addressWords([post.title, post.summary, post.area, post.author, post.event, bodyText(body)].join(' ')).join(' ').slice(0, 1_000_000);
 
 export const toSitePost = (id: string, post: PostDraft, imagePath: string): SitePost => ({
-  id, type: post.type, title: post.title.trim(), summary: post.summary.trim(), area: post.area.trim(), author: post.author.trim(), date: post.date,
+  id, lang: post.lang, type: post.type, title: post.title.trim(), summary: post.summary.trim(), area: post.area.trim(), author: post.author.trim(), date: post.date,
   cover: post.cover ? imagePath + post.cover : null,
 });
+
+/** Alanın öteki dildeki adı; karşılığı yoksa boş kalır, Türkçe ad İngilizce sayfaya düşmez. */
+export const areaIn = (area: string, lang: Lang, areas: SiteDraft['areas']) =>
+  lang === 'tr' ? area : (areas.find(({ name }) => name.trim() === area.trim())?.enName.trim() || AREAS_EN[area.trim()] || '');
+export const postsIn = (posts: readonly SitePost[], lang: Lang, areas: SiteDraft['areas']): SitePost[] =>
+  posts.filter((post) => post.lang === lang).map((post) => ({ ...post, area: areaIn(post.area, lang, areas) }));
 
 export type PostState = { kind: 'taslak' | 'ileri' | 'yayinda'; label: string };
 export function postState({ live, changed }: Pick<PostRow, 'live' | 'changed'>, today = todayKey()): PostState {

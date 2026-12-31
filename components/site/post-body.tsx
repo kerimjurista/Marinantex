@@ -1,13 +1,15 @@
 import type { CSSProperties, ReactNode } from 'react';
 import type { JSONContent } from '@tiptap/core';
+import { words, type Lang } from '@/lib/site/words';
 import type { Body } from '@/lib/site/post-body';
 
-type Props = { body: Body; imageSrc: (id: string) => string; prefix: string };
+type Props = { body: Body; imageSrc: (id: string) => string; prefix: string; lang?: Lang };
 
 const TAGS: Record<string, 'strong' | 'em' | 'u' | 's' | 'sub' | 'sup'> = { bold: 'strong', italic: 'em', underline: 'u', strike: 's', subscript: 'sub', superscript: 'sup' };
 
 /** Yazının gövdesi. Süzgeçten geçmiş belgeden React öğeleri üretir; metin hiçbir yerde HTML olarak yorumlanmaz. */
-export function PostBody({ body, imageSrc, prefix }: Props) {
+export function PostBody({ body, imageSrc, prefix, lang = 'tr' }: Props) {
+  const t = words(lang);
   const notes: string[] = [];
   let level = 1;
 
@@ -16,7 +18,7 @@ export function PostBody({ body, imageSrc, prefix }: Props) {
       if (node.type === 'hardBreak') return <br key={at} />;
       if (node.type === 'footnote') {
         const number = notes.push(String(node.attrs?.content));
-        return <sup key={at} id={`${prefix}yer-${number}`}><a href={`#${prefix}not-${number}`} aria-label={`${number}. dipnot`}>{number}</a></sup>;
+        return <sup key={at} id={`${prefix}yer-${number}`}><a href={`#${prefix}not-${number}`} aria-label={`${number}. ${t.note}`}>{number}</a></sup>;
       }
       return (node.marks ?? []).reduceRight<ReactNode>((inner, mark, index) => {
         const Tag = TAGS[mark.type];
@@ -56,7 +58,7 @@ export function PostBody({ body, imageSrc, prefix }: Props) {
           const widths = (content?.[0]?.content ?? []).flatMap((cell) => (cell.attrs?.colwidth as number[] | null) ?? [0]);
           const total = widths.reduce((sum, width) => sum + width, 0);
           return (
-            <div key={at} className="wide" role="region" aria-label="Tablo" tabIndex={0}>
+            <div key={at} className="wide" role="region" aria-label={t.table} tabIndex={0}>
               <table className={attrs.plain ? 'plain' : undefined}>
                 {widths.every(Boolean) && <colgroup>{widths.map((width, column) => <col key={column} style={{ width: `${Math.round((width / total) * 1000) / 10}%` }} />)}</colgroup>}
                 <tbody>
@@ -84,9 +86,9 @@ export function PostBody({ body, imageSrc, prefix }: Props) {
     <div className="ls-body">
       {content}
       {notes.length > 0 && (
-        <section className="notes" aria-label="Dipnotlar">
-          <h2>Dipnotlar</h2>
-          <ol>{notes.map((note, at) => <li key={at} id={`${prefix}not-${at + 1}`}>{note} <a href={`#${prefix}yer-${at + 1}`} aria-label={`${at + 1}. dipnotun metindeki yerine dön`}>↑</a></li>)}</ol>
+        <section className="notes" aria-label={t.notes}>
+          <h2>{t.notes}</h2>
+          <ol>{notes.map((note, at) => <li key={at} id={`${prefix}not-${at + 1}`}>{note} <a href={`#${prefix}yer-${at + 1}`} aria-label={`${at + 1}. ${t.toText}`}>↑</a></li>)}</ol>
         </section>
       )}
     </div>

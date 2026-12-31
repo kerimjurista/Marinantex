@@ -11,7 +11,9 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { formatDateTR } from '@/lib/date';
 import { draftContent } from '@/lib/site/draft';
 import { MAX_POSTS, postState, type PostRow } from '@/lib/site/post';
+import { cardName } from '@/lib/site/team';
 import { SiteTabs } from './tabs';
+import { useTeam } from './use-team';
 import { useSiteDraft } from './use-draft';
 import { postImage, useSitePosts } from './use-post';
 
@@ -24,6 +26,8 @@ export function SitePosts() {
   const { status, account, state } = useSiteDraft();
   const owner = state?.remote ? (account?.id ?? null) : null;
   const wanted = useSearchParams()?.get('yazi') ?? null;
+  const { data: team } = useTeam(owner);
+  const authors = useMemo(() => [...new Set((team?.people ?? []).map(({ card }) => cardName(card)))], [team]);
   const { rows, setRows, status: listStatus, load } = useSitePosts(owner);
   /** Bu sekmede açılan yeni yazı; ilk kayıtta adrese kimliği yazılır, yazma ekranı yeniden kurulmaz. */
   const created = useRef<string | null>(null);
@@ -31,7 +35,7 @@ export function SitePosts() {
   const [start, setStart] = useState<'belge' | undefined>();
   const [removing, setRemoving] = useState<PostRow | null>(null);
   const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
-  const siteContent = useMemo(() => state && draftContent(state.draft), [state]);
+  const siteContent = useMemo(() => state && { tr: draftContent(state.draft), en: draftContent(state.draft, null, undefined, 'en') }, [state]);
 
   // Tarayıcının geri düğmesiyle listeye dönülünce de liste yenilenir, o yazı yeniden açılırsa kayıtlı hâli gelir.
   useEffect(() => {
@@ -86,7 +90,7 @@ export function SitePosts() {
 
   if (wanted) {
     const fresh = wanted === NEW || wanted === created.current;
-    return <PostEditor key={fresh ? `${NEW}-${round}` : wanted} owner={owner} id={fresh ? null : wanted} start={fresh ? start : undefined} site={state.draft} siteContent={siteContent} status={state.site} created={(id) => { created.current = id; go(id, true); }} leave={leave} />;
+    return <PostEditor key={fresh ? `${NEW}-${round}` : wanted} owner={owner} id={fresh ? null : wanted} start={fresh ? start : undefined} site={state.draft} siteContent={siteContent} authors={authors} status={state.site} created={(id) => { created.current = id; go(id, true); }} leave={leave} />;
   }
   if (!rows) return loading();
   const full = rows.length >= MAX_POSTS;
@@ -117,7 +121,7 @@ export function SitePosts() {
                 )}
                 <div className="min-w-0 flex-1 basis-60">
                   <button type="button" className="text-left font-semibold underline-offset-4 [overflow-wrap:anywhere] hover:underline" onClick={() => go(row.id)}>{title}</button>
-                  <p className="text-sm text-[var(--secondary)]">{[row.draft.type, row.draft.area, row.draft.author, `son değişiklik ${formatDateTR(row.updatedAt)}`].filter(Boolean).join(', ')}</p>
+                  <p className="text-sm text-[var(--secondary)]">{[row.draft.lang === 'en' && 'İngilizce', row.draft.type, row.draft.area, row.draft.author, `son değişiklik ${formatDateTR(row.updatedAt)}`].filter(Boolean).join(', ')}</p>
                   <p className="text-sm font-medium">{postState(row).label}</p>
                 </div>
                 <div className="flex gap-1">

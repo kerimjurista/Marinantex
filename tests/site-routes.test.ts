@@ -2,67 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { MAX_VERSIONS, profileDraft, type SiteDraft } from '@/lib/site/draft';
 
-type Row = Record<string, any>;
-const mock = vi.hoisted(() => ({ user: null as Row | null, role: 'lawyer' as string, tables: {} as Record<string, Row[]>, broken: {} as Record<string, string>, clock: 0, allowed: true }));
+vi.mock('@/utils/supabase/admin', async () => { const { from } = await import('./site-db'); return { createAdminClient: () => ({ from }) }; });
+vi.mock('@/utils/supabase/server', async () => { const { session } = await import('./site-db'); return { createClient: async () => session() }; });
+vi.mock('@/lib/security/rate-limit', () => ({ checkDistributedRateLimit: async () => ({ allowed: (await import('./site-db')).mock.allowed }) }));
 
-const DEFAULTS: Record<string, Row> = {
-  lawyer_sites: { revision: 1, published: null },
-  lawyer_site_posts: { revision: 1, slug: null, live: null, live_date: null, live_revision: null },
-};
-/** Tabloları bellekte tutan küçük taklit: yalnız bu uçların kullandığı sorgular. */
-function from(name: string) {
-  const tests: ((row: Row) => boolean)[] = [];
-  let action = 'select', value: Row = {}, columns = '';
-  const run = (): { data: any; error: any } => {
-    if (mock.broken[name]) return { data: null, error: { code: mock.broken[name] } };
-    const table = (mock.tables[name] ??= []);
-    if (action === 'upsert') {
-      const row = table.find((item) => item.owner === value.owner);
-      if (row) Object.assign(row, value);
-      else table.push({ ...value });
-      return { data: null, error: null };
-    }
-    if (action === 'insert') {
-      const same = name === 'lawyer_sites' ? 'owner' : 'id';
-      if (table.some((row) => value[same] && row[same] === value[same])) return { data: null, error: { code: '23505' } };
-      const row: Row = { id: randomUUID(), created_at: new Date(2026, 0, 1, 0, 0, mock.clock++).toISOString(), ...DEFAULTS[name], ...value };
-      table.push(row);
-      return { data: [row], error: null };
-    }
-    const hit = table.filter((row) => tests.every((test) => test(row)));
-    if (action === 'update') hit.forEach((row) => Object.assign(row, value));
-    if (action === 'delete') mock.tables[name] = table.filter((row) => !hit.includes(row));
-    const json = columns.match(/^photo:(\w+)->>photo$/);
-    return { data: json ? hit.map((row) => ({ photo: row[json[1]]?.photo })) : hit.map((row) => ({ ...row })), error: null };
-  };
-  const one = async () => { const { data, error } = run(); return { data: data?.[0] ?? null, error }; };
-  const query: any = {
-    select: (text = '') => ((columns = text), query),
-    insert: (row: Row) => ((action = 'insert'), (value = structuredClone(row)), query),
-    upsert: (row: Row) => ((action = 'upsert'), (value = structuredClone(row)), query),
-    update: (row: Row) => ((action = 'update'), (value = structuredClone(row)), query),
-    delete: () => ((action = 'delete'), query),
-    eq: (key: string, wanted: unknown) => (tests.push((row) => row[key] === wanted), query),
-    in: (key: string, wanted: unknown[]) => (tests.push((row) => wanted.includes(row[key])), query),
-    lte: (key: string, wanted: string) => (tests.push((row) => row[key] !== null && row[key] <= wanted), query),
-    ilike: (key: string, wanted: string) => (tests.push((row) => String(row[key]).includes(wanted.replace(/%/g, ''))), query),
-    order: (key: string) => ({ then: (ok: any, no: any) => Promise.resolve(run()).then((r) => ({ ...r, data: r.data?.sort((a: Row, b: Row) => (a[key] < b[key] ? 1 : -1)) })).then(ok, no) }),
-    maybeSingle: one,
-    single: one,
-    then: (ok: any, no: any) => Promise.resolve(run()).then(ok, no),
-  };
-  return query;
-}
-vi.mock('@/utils/supabase/admin', () => ({ createAdminClient: () => ({ from }) }));
-vi.mock('@/utils/supabase/server', () => ({
-  createClient: async () => ({
-    auth: { getUser: async () => ({ data: { user: mock.user }, error: null }) },
-    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { full_name: 'Ada Er', role: mock.role, bureau_id: null }, error: null }) }) }) }),
-  }),
-}));
-
-vi.mock('@/lib/security/rate-limit', () => ({ checkDistributedRateLimit: async () => ({ allowed: mock.allowed }) }));
-
+import { mock } from './site-db';
 import * as check from '@/app/api/site/check/route';
 import * as approvals from '@/app/api/site/approvals/route';
 import * as site from '@/app/api/site/route';
@@ -334,21 +278,21 @@ it('kaydedilen metin süzgeçten geçer', async () => {
 
 it('yazı yalnız yayınlanınca görünür; taslak değişikliği ve ileri tarih sızmaz', async () => {
   await putPost({}, 0);
-  expect((await findPosts({ owner: A }, everything)).all).toEqual([]);
+  expect((await findPosts({ owner: A, draft: { areas: [] } } as never, everything)).all).toEqual([]);
   expect((await publishPost(5)).status).toBe(409);
   expect((await (await publishPost(1)).json()).slug).toBe('kira-tespiti');
   await putPost({ title: 'Yeni başlık' }, 1, { body: words('Gizli taslak') });
-  expect(await livePost({ owner: A }, 'kira-tespiti')).toMatchObject({ post: { title: 'Kira tespiti' }, body: words('Metin') });
-  expect(await livePost({ owner: B }, 'kira-tespiti')).toBeNull();
-  expect((await findPosts({ owner: A }, { ...everything, q: 'gizli' })).found).toEqual([]);
-  expect((await findPosts({ owner: A }, { ...everything, q: 'METİN kira' })).found).toHaveLength(1);
-  expect((await findPosts({ owner: A }, { ...everything, q: '%' })).found).toEqual([]);
+  expect(await livePost({ owner: A, draft: { areas: [] } } as never, 'kira-tespiti')).toMatchObject({ post: { title: 'Kira tespiti' }, body: words('Metin') });
+  expect(await livePost({ owner: B, draft: { areas: [] } } as never, 'kira-tespiti')).toBeNull();
+  expect((await findPosts({ owner: A, draft: { areas: [] } } as never, { ...everything, q: 'gizli' })).found).toEqual([]);
+  expect((await findPosts({ owner: A, draft: { areas: [] } } as never, { ...everything, q: 'METİN kira' })).found).toHaveLength(1);
+  expect((await findPosts({ owner: A, draft: { areas: [] } } as never, { ...everything, q: '%' })).found).toEqual([]);
   // Başlık değişse de adres aynı kalır.
   expect((await (await publishPost(2)).json()).slug).toBe('kira-tespiti');
   await putPost({ date: '2099-01-01' }, 2);
   await publishPost(3);
-  expect(await livePost({ owner: A }, 'kira-tespiti')).toBeNull();
-  expect((await findPosts({ owner: A }, everything)).all).toEqual([]);
+  expect(await livePost({ owner: A, draft: { areas: [] } } as never, 'kira-tespiti')).toBeNull();
+  expect((await findPosts({ owner: A, draft: { areas: [] } } as never, everything)).all).toEqual([]);
 });
 
 it('eksik yazı yayınlanmaz; aynı başlıklı yazılara ayrı adres verilir; kaldırılan yazı kapanır', async () => {
@@ -360,7 +304,7 @@ it('eksik yazı yayınlanmaz; aynı başlıklı yazılara ayrı adres verilir; k
   await putPost({}, 0, { id: other });
   expect((await (await publishPost(1, other)).json()).slug).toBe('kira-tespiti-2');
   await closePost();
-  expect(await livePost({ owner: A }, 'kira-tespiti')).toBeNull();
+  expect(await livePost({ owner: A, draft: { areas: [] } } as never, 'kira-tespiti')).toBeNull();
   expect((await (await posts.GET(new Request(url('/posts')))).json()).posts).toHaveLength(2);
 });
 
@@ -368,11 +312,11 @@ it('ziyaretçi yalnız yayındaki yazının görselini alır', async () => {
   const image = randomUUID(), draftOnly = randomUUID();
   mock.tables.lawyer_site_post_images = [image, draftOnly].map((id) => ({ id, owner: A, post: P, image: 'QUJD', created_at: '2020-01-01' }));
   await putPost({ cover: image }, 0);
-  expect(await livePostImage({ owner: A }, image)).toBeNull();
+  expect(await livePostImage({ owner: A, draft: { areas: [] } } as never, image)).toBeNull();
   await publishPost(1);
-  expect(await livePostImage({ owner: A }, image)).toHaveLength(3);
+  expect(await livePostImage({ owner: A, draft: { areas: [] } } as never, image)).toHaveLength(3);
   expect(await livePostImage({ owner: B }, image)).toBeNull();
-  expect(await livePostImage({ owner: A }, draftOnly)).toBeNull();
+  expect(await livePostImage({ owner: A, draft: { areas: [] } } as never, draftOnly)).toBeNull();
   // Bir günden eski ve hiç kullanılmayan görsel yayınlarken temizlenir.
   expect(mock.tables.lawyer_site_post_images.map(({ id }) => id)).toEqual([image]);
 });

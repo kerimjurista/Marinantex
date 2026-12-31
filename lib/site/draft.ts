@@ -1,14 +1,17 @@
 import { z } from 'zod';
 import type { BusinessCard, Personalization } from '@/lib/personalization/settings';
-import { mailHref, phoneHref, siteContentSchema, type SiteContent } from './content';
+import { linkedinHref, mailHref, phoneHref, siteContentSchema, type SiteContent } from './content';
 import { DESIGNS } from './designs';
+import { titleLabel, type Lang } from './words';
 
 export const MAX_AREAS = 16;
 export const MAX_ABOUT = 6000;
+export const MAX_CAREER = 3000;
 export const MAX_VERSIONS = 10;
 
 // Görünmeyen denetim karakterleri atılır; paragraf ayırdığı için satır sonu kalır.
 const clean = (value: string) => value.replace(/\r\n?/g, '\n').replace(/[^\P{Cc}\n]/gu, '').trim();
+const long = (max: number) => z.string().max(max).transform(clean).default('');
 const text = (max: number) => z.string().max(max).transform((value) => clean(value).replace(/\n+/g, ' ')).default('');
 
 /** Arabuluculuk unvanı burada yoktur: Reklam Yasağı Yönetmeliği avukatlık ve akademik unvana izin verir. */
@@ -16,7 +19,7 @@ export const SITE_TITLES = ['Avukat', 'Av.', 'Dr. Av.', 'Doç. Dr.', 'Prof. Dr.'
 
 export const SITE_FIELDS = {
   photo: 'Fotoğraf', bar: 'Baro', registry: 'Baro sicil no', start: 'Mesleğe başlama yılı', school: 'Üniversite', languages: 'Yabancı dil',
-  city: 'İlçe ve il', address: 'Açık adres', phone: 'Telefon', email: 'E-posta', kep: 'KEP', about: 'Hakkımda', areas: 'Faaliyet alanları',
+  city: 'İlçe ve il', address: 'Açık adres', phone: 'Telefon', email: 'E-posta', kep: 'KEP', linkedin: 'LinkedIn', about: 'Hakkımda', areas: 'Faaliyet alanları', career: 'Kariyer',
 } as const;
 export type SiteField = keyof typeof SITE_FIELDS;
 const FIELD_KEYS = Object.keys(SITE_FIELDS) as [SiteField, ...SiteField[]];
@@ -38,12 +41,19 @@ export const siteDraftSchema = z.object({
   phone: text(30),
   email: text(120),
   kep: text(120),
-  about: z.string().max(MAX_ABOUT).transform(clean).default(''),
-  areas: z.array(z.object({ name: text(60), text: text(220) })).max(MAX_AREAS).default([]),
+  linkedin: text(200),
+  about: long(MAX_ABOUT),
+  career: long(MAX_CAREER),
+  /** `enName` boşsa alan İngilizce sürümde görünmez. */
+  areas: z.array(z.object({ name: text(60), text: text(220), enName: text(60), enText: text(220) })).max(MAX_AREAS).default([]),
   /** `profil`: profil fotoğrafı neyse o. Sürüm kaydedilirken o günkü fotoğrafın kopyası alınır. */
   photo: z.union([z.literal('profil'), z.string().regex(PHOTO_ID)]).nullable().default(null),
   /** Yazılı olduğu hâlde sitede gösterilmeyen bilgiler. */
   hidden: z.array(z.enum(FIELD_KEYS)).max(FIELD_KEYS.length).default([]),
+  /** Sitede e-bülten aboneliği açık. */
+  newsletter: z.boolean().default(false),
+  /** İngilizce sürüm. Metinleri avukat yazar, boş bırakılan bölüm o sürümde yer almaz. */
+  en: z.object({ on: z.boolean().default(false), about: long(MAX_ABOUT), school: text(90), languages: text(90), career: long(MAX_CAREER) }).prefault({}),
   design: z.string().refine((key) => DESIGNS.some((design) => design.key === key)).catch(DESIGNS[0].key),
   palette: z.number().int().min(0).max(2).catch(0),
 });
@@ -100,26 +110,36 @@ export const profileFieldLabel = (key: string) => (key === 'name' ? 'Ad soyad' :
 
 export const shows = (draft: Pick<SiteDraft, 'hidden'>, field: SiteField) => !draft.hidden.includes(field);
 
+export const paragraphs = (text: string) => text.split(/\n+/).map((part) => part.trim()).filter(Boolean).slice(0, 80);
+/** Liste ve imzada "Avukat" yerine "Av." yazılır. */
+export const shortTitle = (title: string) => (title === 'Avukat' ? 'Av.' : title);
+
 /** Taslağı tasarımların okuduğu bilgiye çevirir. Gizlenen bilgi sayfanın kaynağına da yazılmaz. */
-export function draftContent(draft: SiteDraft, profilePhoto: string | null = null, photoPath = '/api/site/photo?id='): SiteContent {
-  const pick = (field: Exclude<SiteField, 'photo' | 'about' | 'areas'>) => (shows(draft, field) ? draft[field].trim() : '');
+export function draftContent(draft: SiteDraft, profilePhoto: string | null = null, photoPath = '/api/site/photo?id=', lang: Lang = 'tr'): SiteContent {
+  const english = lang === 'en';
+  const pick = (field: Exclude<SiteField, 'photo' | 'about' | 'areas' | 'career'>) => (shows(draft, field) ? draft[field].trim() : '');
   const photo = !shows(draft, 'photo') || !draft.photo ? null : draft.photo === 'profil' ? profilePhoto : photoPath + draft.photo;
   const name = draft.name.trim() || 'Adınız Soyadınız';
   const office = draft.kind === 'buro';
   return siteContentSchema.parse({
     kind: draft.kind,
     name: office ? draft.office.trim() || 'Büronuzun adı' : name,
-    title: draft.title,
-    bar: pick('bar'), registry: pick('registry'), start: pick('start'), school: pick('school'), languages: pick('languages'),
+    lang,
+    title: titleLabel(draft.title, lang),
+    bar: pick('bar'), registry: pick('registry'), start: pick('start'), 
+    school: pick('school') && (english ? draft.en.school.trim() : pick('school')), languages: pick('languages') && (english ? draft.en.languages.trim() : pick('languages')),
     city: pick('city'), address: pick('address'), phone: pick('phone'), email: pick('email'), kep: pick('kep'),
+    linkedin: pick('linkedin'),
     photo,
-    about: shows(draft, 'about') ? draft.about.split(/\n+/).map((part) => part.trim()).filter(Boolean).slice(0, 80) : [],
-    areas: shows(draft, 'areas') ? draft.areas.map((area) => ({ name: area.name.trim(), text: area.text.trim() })).filter((area) => area.name) : [],
-    team: office ? [{ name: `${draft.title === 'Avukat' ? 'Av.' : draft.title} ${name}`, role: '', photo }] : [],
+    about: shows(draft, 'about') ? paragraphs(english ? draft.en.about : draft.about) : [],
+    career: shows(draft, 'career') ? paragraphs(english ? draft.en.career : draft.career) : [],
+    newsletter: draft.newsletter,
+    areas: shows(draft, 'areas') ? draft.areas.map((area) => (english ? { name: area.enName.trim(), text: area.enText.trim() } : { name: area.name.trim(), text: area.text.trim() })).filter((area) => area.name) : [],
+    team: office ? [{ name: `${english ? titleLabel(draft.title, lang) : shortTitle(draft.title)} ${name}`, role: '', photo }] : [],
   });
 }
 
-export type DraftProblem = { field: SiteField | 'name' | 'office'; text: string };
+export type DraftProblem = { field: SiteField | 'name' | 'office' | 'en'; text: string };
 /** Sürüm kaydedilmeden düzeltilmesi gerekenler. */
 export function draftProblems(draft: SiteDraft, now = new Date()): DraftProblem[] {
   const list: DraftProblem[] = [];
@@ -133,11 +153,19 @@ export function draftProblems(draft: SiteDraft, now = new Date()): DraftProblem[
   if (draft.phone.trim() && !phoneHref(draft.phone.trim())) add('phone', 'Telefon numarasını eksiksiz yazın.');
   if (draft.email.trim() && !mailHref(draft.email.trim())) add('email', 'E-posta adresini kontrol edin.');
   if (draft.kep.trim() && !mailHref(draft.kep.trim())) add('kep', 'KEP adresini kontrol edin.');
+  if (draft.linkedin.trim() && !linkedinHref(draft.linkedin)) add('linkedin', 'LinkedIn adresini linkedin.com/in/… biçiminde yazın.');
+  if (draft.en.on && !draft.en.about.trim() && !draft.areas.some((area) => area.enName.trim())) add('en', 'İngilizce sürüm için hakkımda yazısını veya en az bir faaliyet alanını İngilizce yazın.');
   const reach = (['phone', 'email', 'address'] as const).some((field) => draft[field].trim() && shows(draft, field));
   if (!reach) add('phone', 'Ziyaretçinin size ulaşması için telefon, e-posta veya adresten en az biri görünmeli.');
   return list;
 }
 
+/** Hazır alanların İngilizce karşılıkları; avukat değiştirebilir. */
+export const AREAS_EN: Record<string, string> = {
+  'Aile hukuku': 'Family law', 'İş hukuku': 'Labour law', 'Kira hukuku': 'Tenancy law', 'Miras hukuku': 'Inheritance law', 'Ceza hukuku': 'Criminal law', 'İcra ve iflas hukuku': 'Enforcement and bankruptcy law',
+  'Ticaret hukuku': 'Commercial law', 'Gayrimenkul hukuku': 'Real estate law', 'Tüketici hukuku': 'Consumer law', 'İdare hukuku': 'Administrative law', 'Vergi hukuku': 'Tax law', 'Sigorta hukuku': 'Insurance law',
+  'Sağlık hukuku': 'Health law', 'Bilişim hukuku': 'Information technology law', 'Kişisel verilerin korunması': 'Personal data protection', 'Fikri mülkiyet hukuku': 'Intellectual property law', 'Yabancılar hukuku': 'Law on foreigners', 'Sözleşmeler hukuku': 'Contract law',
+};
 export const COMMON_AREAS = [
   'Aile hukuku', 'İş hukuku', 'Kira hukuku', 'Miras hukuku', 'Ceza hukuku', 'İcra ve iflas hukuku', 'Ticaret hukuku', 'Gayrimenkul hukuku',
   'Tüketici hukuku', 'İdare hukuku', 'Vergi hukuku', 'Sigorta hukuku', 'Sağlık hukuku', 'Bilişim hukuku', 'Kişisel verilerin korunması',

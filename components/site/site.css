@@ -42,6 +42,10 @@
 .ls .ls-links a { display: inline-flex; align-items: center; min-height: 44px; }
 .ls .ls-legal { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 6px; }
 .ls .ls-legal a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.ls .ls-lang { padding: 0 var(--x, clamp(20px, 5cqw, 84px)); text-align: right; font-size: 15px; background: var(--bg); color: var(--fg); }
+.ls .ls-lang a { display: inline-flex; align-items: center; min-height: 40px; text-decoration: underline; text-underline-offset: .25em; }
+.ls .ls-newsletter { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px 40px; padding: clamp(32px, 4cqw, 56px) var(--x); border-top: 1px solid var(--ln); }
+.ls .ls-newsletter h2 { font-size: clamp(24px, 2.4cqw, 32px); margin-bottom: 6px; }
 .ls .ls-foot { padding: 26px var(--x); font-size: 14px; color: var(--mut); border-top: 1px solid var(--ln); }
 
 /* menü */
@@ -65,7 +69,7 @@
   .ls .ls-nav details[open] { flex-basis: 100%; }
   .ls .ls-nav summary { min-height: 44px; display: flex; align-items: center; justify-content: flex-end; cursor: pointer; font-weight: 600; list-style: none; }
   .ls .ls-nav summary::-webkit-details-marker { display: none; }
-  .ls .ls-nav details nav a { display: flex; align-items: center; min-height: 48px; border-top: 1px solid var(--ln); }
+  .ls .ls-nav details :is(nav, div) a { display: flex; align-items: center; min-height: 48px; border-top: 1px solid var(--ln); }
 }
 
 /* hakkımda */
@@ -502,6 +506,23 @@
 .ls .ls-body .notes h2 { font-size: 19px; margin: 0 0 10px; }
 .ls .ls-body .notes ol { list-style: decimal; }
 .ls .ls-body .notes li { scroll-margin-top: 20px; }
+.ls .ls-person { display: grid; grid-template-columns: minmax(0, 320px) minmax(0, 1fr); gap: 32px clamp(28px, 5cqw, 72px); align-items: start; }
+.ls .ls-person .ls-lead { color: var(--mut); margin-top: 8px; }
+.ls .ls-person .ls-title { margin-bottom: 0; }
+.ls .ls-person :is(.ls-prose, .ls-facts) { margin-top: 28px; }
+.ls .ls-person-posts { margin-top: 64px; }
+.ls .ls-person-posts > h2 { margin-bottom: 24px; }
+.ls .ls-form { display: grid; gap: 18px; max-width: 560px; }
+.ls .ls-form label { display: grid; gap: 6px; }
+.ls .ls-form input[type='email'] { width: 100%; height: 50px; padding: 0 12px; border: 1px solid var(--mut); border-radius: 0; background: var(--bg); color: var(--fg); font: 400 17px/1.4 var(--body); }
+.ls .ls-form .tick { grid-template-columns: 24px minmax(0, 1fr); gap: 12px; align-items: start; font-size: 15px; line-height: 1.5; }
+.ls .ls-form .tick input { width: 24px; height: 24px; margin: 0; accent-color: var(--ac); }
+.ls .ls-form .trap { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.ls .ls-form .wrong { padding: 12px 16px; border-left: 4px solid var(--ac); background: var(--soft); font-weight: 600; }
+.ls .ls-form a { text-decoration: underline; text-underline-offset: .2em; }
+.ls .ls-form button { justify-self: start; border: 0; cursor: pointer; font-family: var(--body); font-size: 17px; }
+.ls .ls-form :is(input, button):focus-visible { outline: 3px solid var(--ac); outline-offset: 2px; }
+.ls h1 ~ .ls-form { margin-top: 24px; }
 .ls .ls-others { max-width: 760px; margin: 56px auto 0; }
 .ls .ls-others h2 { font-size: 26px; margin-bottom: 12px; }
 .ls .ls-others li { padding: 14px 0; border-top: 1px solid var(--ln); }
@@ -519,6 +540,8 @@
   .ls .posts-rows li > p:last-child:not(.ls-meta) { grid-column: 1; }
   .ls .posts-lead li, .ls .posts-lead li:first-child, .ls .posts-lead li:nth-child(n + 5):nth-last-child(-n + 2) { grid-column: 1 / -1; display: block; }
   .ls .about-facts .ls-prose { order: 0; }
+  .ls .ls-person { grid-template-columns: minmax(0, 1fr); }
+  .ls .ls-person > .ls-photo { max-width: 260px; }
   .ls .ls-team { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 16px; }
   .ls .ls-team h3 { font-size: 18px; margin-top: 10px; }
   .ls .ls-team p { font-size: 15px; }

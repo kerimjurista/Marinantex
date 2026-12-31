@@ -3,8 +3,9 @@ import { todayKey } from '@/lib/date';
 import type { SitePost } from './content';
 import { PHOTO_ID } from './draft';
 import type { LiveSite } from './live.server';
+import type { Lang } from './words';
 import { cleanBody, bodyImages, type Body } from './post-body';
-import { matches, readPost, searchWords, toSitePost, type PostDraft, type PostQuery } from './post';
+import { areaIn, matches, postsIn, readPost, searchWords, toSitePost, type PostDraft, type PostQuery } from './post';
 
 type LiveRow = { slug: string; live: unknown };
 const toLive = (rows: LiveRow[]): SitePost[] =>
@@ -22,20 +23,22 @@ export async function livePosts({ owner }: Pick<LiveSite, 'owner'>, words: strin
   if (error) throw error;
   return toLive(data as LiveRow[]);
 }
-export async function findPosts(site: Pick<LiveSite, 'owner'>, query: PostQuery): Promise<{ all: SitePost[]; found: SitePost[] }> {
+export async function findPosts(site: LiveSite, query: PostQuery, lang: Lang = 'tr'): Promise<{ all: SitePost[]; found: SitePost[] }> {
   const words = searchWords(query.q);
-  const [all, hits] = await Promise.all([livePosts(site), words.length ? livePosts(site, words) : null]);
+  const read = async (some?: string[]) => postsIn(await livePosts(site, some), lang, site.draft.areas);
+  const [all, hits] = await Promise.all([read(), words.length ? read(words) : null]);
   // Yalnız noktalama işareti yazılmışsa sonuç da olmaz.
   const base = query.q && !words.length ? [] : (hits ?? all);
   return { all, found: base.filter((post) => matches(post, query)) };
 }
 
 export type LivePost = { post: PostDraft; body: Body };
-export async function livePost({ owner }: Pick<LiveSite, 'owner'>, slug: string): Promise<LivePost | null> {
+export async function livePost({ owner, draft }: LiveSite, slug: string, lang: Lang = 'tr'): Promise<LivePost | null> {
   const { data, error } = await createAdminClient().from('lawyer_site_posts').select('live, live_body').eq('owner', owner).eq('slug', slug).lte('live_date', todayKey()).maybeSingle();
   if (error) throw error;
   const post = readPost(data?.live);
-  return post && data ? { post, body: cleanBody(data.live_body) } : null;
+  // Yazı yalnız kendi dilindeki adresten açılır; aynı metin iki adreste durmaz.
+  return post && data && post.lang === lang ? { post: { ...post, area: areaIn(post.area, lang, draft.areas) }, body: cleanBody(data.live_body) } : null;
 }
 
 const bytes = (image: unknown) => new Uint8Array(Buffer.from(String(image), 'base64'));

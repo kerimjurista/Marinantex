@@ -1,6 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
+import type { Route } from 'next';
 import { useSearchParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { checkDraft } from '@/lib/site/ad-check';
@@ -10,9 +12,12 @@ import { DesignStep } from './design-step';
 import { DetailsStep } from './details-step';
 import { DeviceToggle, SitePreview, type Device } from './preview';
 import { ReviewStep } from './review-step';
-import { shownPosts } from '@/lib/site/post';
+import { postsIn, shownPosts } from '@/lib/site/post';
+import { withTeam } from '@/lib/site/team';
+import { LANGS, type Lang } from '@/lib/site/words';
 import { SiteTabs } from './tabs';
 import { useSiteDraft } from './use-draft';
+import { useTeam } from './use-team';
 import { postImage, useSitePosts } from './use-post';
 
 const STEPS = [
@@ -29,6 +34,7 @@ export function SiteStudio() {
   const wanted = useSearchParams()?.get('adim');
   const step: Step = STEPS.find(({ id }) => id === wanted)?.id ?? 'bilgiler';
   const [device, setDevice] = useState<Device>('pc');
+  const [wantedLang, setLang] = useState<Lang>('tr');
   const top = useRef<HTMLParagraphElement>(null);
   const focus = useRef<string | null>(null);
 
@@ -58,12 +64,17 @@ export function SiteStudio() {
   const { rows, load: loadPosts } = useSitePosts(state?.remote ? (account?.id ?? null) : null);
   useEffect(() => void loadPosts(), [loadPosts]);
   const posts = useMemo(() => shownPosts(rows ?? [], postImage('')), [rows]);
-  const content = useMemo(() => draft && { ...draftContent(draft, profilePhoto), posts }, [draft, profilePhoto, posts]);
+  const { data: team } = useTeam(state?.remote && draft?.kind === 'buro' ? (account?.id ?? null) : null);
+  const lang = draft?.en.on ? wantedLang : 'tr';
+  const content = useMemo(
+    () => draft && withTeam({ ...draftContent(draft, profilePhoto, undefined, lang), newsletter: draft.newsletter, posts: postsIn(posts, lang, draft.areas) }, team?.people ?? [], team?.ownerCard ?? false),
+    [draft, profilePhoto, posts, lang, team],
+  );
   const problems = useMemo(() => (draft ? draftProblems(draft) : []), [draft]);
   const findings = useMemo(() => (draft ? checkDraft(draft) : []), [draft]);
 
   if (status === 'blocked')
-    return <p className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">Web sitesini avukat kendi hesabından hazırlar. Asistan hesabında bu ekran açılmaz.</p>;
+    return <p className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">Web sitesini avukat kendi hesabından hazırlar. Asistan hesabında bu ekran açılmaz. Büronuzun sitesindeki kendi kartınızı <Link className="font-semibold underline" href={'/dashboard/site/ekip' as Route}>Ekip bölümünden</Link> yazabilirsiniz.</p>;
   if (status === 'error')
     return (
       <section className="space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
@@ -84,7 +95,19 @@ export function SiteStudio() {
     <div className="min-w-0 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">Sitenizin görünümü</h2>
-        <DeviceToggle device={device} onChange={setDevice} />
+        <div className="flex flex-wrap gap-2">
+          {draft.en.on && (
+            <div role="group" aria-label="Görünümün dili" className="inline-flex rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1">
+              {LANGS.map((code) => (
+                <button key={code} type="button" aria-pressed={lang === code} onClick={() => setLang(code)}
+                  className={cn('min-h-10 rounded-lg px-3 text-sm font-medium', lang === code ? 'bg-[var(--primary)] text-[var(--on-primary,#fff)]' : 'text-[var(--text)]')}>
+                  {code === 'tr' ? 'Türkçe' : 'İngilizce'}
+                </button>
+              ))}
+            </div>
+          )}
+          <DeviceToggle device={device} onChange={setDevice} />
+        </div>
       </div>
       <SitePreview content={content} design={draft.design} palette={draft.palette} device={device} className={className} />
     </div>
@@ -95,7 +118,7 @@ export function SiteStudio() {
     </div>
   );
   const fix = (field: string) => {
-    if (field in { photo: 1, about: 1, areas: 1 } && !shows(draft, field as SiteField)) change({ hidden: draft.hidden.filter((item) => item !== field) });
+    if (field in { photo: 1, about: 1, areas: 1, career: 1 } && !shows(draft, field as SiteField)) change({ hidden: draft.hidden.filter((item) => item !== field) });
     go('bilgiler', field);
   };
 

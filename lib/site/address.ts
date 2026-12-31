@@ -1,4 +1,5 @@
 import { plainName, type SiteDraft } from './draft';
+import { findPage, type FoundPage } from './words';
 
 /** Avukat siteleri uygulamadan ayrı bir alan adında durur. middleware.ts içindeki eşleşme de bu adı yazar. */
 export const SITE_DOMAIN = 'lexlieu.com';
@@ -85,5 +86,12 @@ export type SiteStatus = {
 /** Yalnız middleware'in yazdığı başlık: istek gerçekten bu avukatın adresine gelmiş. */
 export const SITE_HEADER = 'x-lexlieu-site';
 /** Ziyaretçinin açabildiği yollar. Uygulamanın kalan hiçbir sayfası ve hizmeti avukat adresinde yoktur. */
-export const sitePath = (path: string) => /^\/(yasal-uyari|gizlilik|robots\.txt|sitemap\.xml|foto\/[0-9a-f-]{36}|yayinlar(\/[a-z0-9-]{1,90}(\.pdf)?)?)?$/.test(path);
+export const sitePath = (path: string) => /^\/(robots\.txt|sitemap\.xml|foto\/[0-9a-f-]{36})$/.test(path) || findPage(path) !== null;
+const FORMS: readonly FoundPage['page'][] = ['newsletter', 'confirm', 'leave'];
+/** Form gönderilebilen tek yer e-bülten sayfalarıdır. */
+export const siteForm = (path: string) => FORMS.includes(findPage(path)?.page as FoundPage['page']);
+/** Sorgusu siteye geçirilen sayfalar: yayın araması ve e-postadaki onay ile çıkış bağlantısı. */
+export const siteQuery = (path: string) => { const found = findPage(path); return found !== null && ((found.page === 'posts' && !found.item) || found.page === 'confirm' || found.page === 'leave'); };
+/** Ziyaretçinin IP adresi; yalnız abonelik isteğinin sayısını sınırlamak için geçirilir, saklanmaz. */
+export const SITE_IP = 'x-lexlieu-ip';
 export const siteFont = (path: string) => /^\/fonts\/(site|lexlieu)\/[\w.-]+\.woff2$/.test(path);
