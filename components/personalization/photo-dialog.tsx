@@ -7,7 +7,8 @@ import { cn } from '@/lib/utils';
 import { IMAGE_SIZES, MAX_AVATAR_BYTES, cropRect, type Crop, type ImageKind } from '@/lib/personalization/avatar-image';
 
 /** Kırpma alanının genişliği; dar ekranda diyaloğa sığar. */
-const VIEW = { photo: 256, cover: 280 } as const;
+const VIEW = { photo: 256, cover: 280, site: 224 } as const;
+const LABELS = { photo: 'Profil fotoğrafını ayarla', cover: 'Kapak fotoğrafını ayarla', site: 'Site fotoğrafını ayarla' } as const;
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 /** Fotoğraf cihazda kırpılıp küçültülür; özgün dosya ve konum bilgisi sunucuya gitmez. */
@@ -96,7 +97,7 @@ export function PhotoDialog({ file, kind, close, upload }: {
   }
 
   return (
-    <WorkspaceDialog label={kind === 'photo' ? 'Profil fotoğrafını ayarla' : 'Kapak fotoğrafını ayarla'} close={close} busy={busy}>
+    <WorkspaceDialog label={LABELS[kind]} close={close} busy={busy}>
       <div className="w-[min(92vw,24rem)] space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
         <h2 className="text-lg font-semibold">Fotoğrafı ayarla</h2>
         {image && rect && (

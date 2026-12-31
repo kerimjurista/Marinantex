@@ -1,6 +1,8 @@
 export const IMAGE_SIZES = {
   photo: { width: 320, height: 320 },
   cover: { width: 1600, height: 400 },
+  /** Web sitem ekranındaki büyük fotoğraf; profil fotoğrafı sitede tam boy açılınca bulanık kalır. */
+  site: { width: 800, height: 1000 },
 } as const;
 export type ImageKind = keyof typeof IMAGE_SIZES;
 export const MAX_AVATAR_BYTES = 200_000;

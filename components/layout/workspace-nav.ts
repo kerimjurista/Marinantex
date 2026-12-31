@@ -16,6 +16,7 @@ import {
   Gem,
   Trash2,
   MessagesSquare,
+  Globe,
 } from 'lucide-react';
 import { ALWAYS_VISIBLE, type Personalization } from '@/lib/personalization/settings';
 import { aracSihirbaziNavItems } from '@/lib/arac-sihirbazi/nav-item';
@@ -37,6 +38,7 @@ export const NAV_GROUPS = [
       { href: '/office?tab=notifications', label: 'Ofisim', icon: Building2 },
       { href: '/dashboard/news', label: 'Haberler', icon: Newspaper },
       { href: SOCIAL_HREF, label: 'LexWoow', icon: MessagesSquare },
+      { href: '/dashboard/site', label: 'Web sitem', icon: Globe },
       { href: '/tools/hukuk-ai', label: 'Noblerai', icon: PenTool },
       ...aracSihirbaziNavItems,
       { href: '/tools/udf', label: 'UDF Editörü', icon: FileType },

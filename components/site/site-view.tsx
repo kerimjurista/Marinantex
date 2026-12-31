@@ -88,6 +88,8 @@ export function SiteView({ content, design: key, palette = 0, prefix = '', postH
   const tones = colors(PALETTES[design.palettes[palette] ?? design.palettes[0]]);
   const props: SiteProps = { content, design, colors: tones, prefix, covers: coverScenes(content.posts), postHref: postHref ?? (() => `#${prefix}posts`) };
   const Hero = HEROES[design.key];
+  // Önizleme zaten sayfanın ana bölümünün içinde durur.
+  const Main = prefix ? 'div' : 'main';
   const style = {
     ...Object.fromEntries(Object.entries(tones).map(([name, value]) => [`--${name}`, value])),
     '--head': fontStack(design.head), '--body': fontStack(design.body), '--w': design.weight, '--z': titleScale(fullName(content)),
@@ -98,7 +100,7 @@ export function SiteView({ content, design: key, palette = 0, prefix = '', postH
       <div className={`ls-page d-${design.key}${titleScale(fullName(content)) < 0.85 ? ' long' : ''}`} id={`${prefix}top`}>
         {design.nav !== 'none' && <Nav {...props} />}
         <header className={`ls-hero h-${design.key}`}><Hero {...props} /></header>
-        <main>
+        <Main className="ls-main">
           {sections.map((section, at) => {
             const View = VIEWS[section];
             return (
@@ -109,7 +111,7 @@ export function SiteView({ content, design: key, palette = 0, prefix = '', postH
             );
           })}
           <Contact {...props} />
-        </main>
+        </Main>
         <footer className="ls-foot">Bu sitedeki bilgiler genel niteliktedir, hukuki görüş yerine geçmez.</footer>
       </div>
     </div>

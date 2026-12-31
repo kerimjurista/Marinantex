@@ -187,6 +187,7 @@ export async function middleware(request: NextRequest) {
       personalMember(user)
     )
       return localResponse('member');
+    if (/^\/api\/site(\/(photo|publish))?$/.test(pathname) && personalMember(user)) return localResponse('member');
     if (pathname.startsWith('/onboarding')) {
       return response;
     }

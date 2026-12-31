@@ -200,7 +200,7 @@
 .ls .h-satir .ls-links { margin: 18px 0 40px; color: var(--ac); }
 .ls .h-satir .ls-links a { text-decoration: underline; text-underline-offset: .25em; }
 .ls .h-satir .body { margin-top: 32px; display: grid; gap: 1em; }
-.ls .d-satir > main { max-width: 820px; }
+.ls .d-satir > .ls-main { max-width: 820px; }
 .ls .d-satir .s-areas { background: none; }
 .ls .d-satir .areas-rows h3 { font-size: 20px; }
 .ls .d-satir .ls-phone { font-size: 26px; white-space: nowrap; }

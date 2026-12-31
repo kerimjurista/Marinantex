@@ -22,7 +22,7 @@ export const siteContentSchema = z.object({
   email: line(120).default(''),
   kep: line(120).default(''),
   photo: ownImage.nullable().default(null),
-  about: z.array(line(1200)).max(8).default([]),
+  about: z.array(line(6000)).max(80).default([]),
   areas: z.array(z.object({ name: line(60).min(1), text: line(220).default('') })).max(16).default([]),
   posts: z.array(z.object({
     id: line(60).min(1),
