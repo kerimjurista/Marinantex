@@ -83,8 +83,9 @@ export default function Info() {
           eşitleme için tarayıcının yerel depolamasında tutulur. Aynı ağdaki farklı tarayıcılar üç hakkı
           paylaşmaz. Ağ adresinden türetilen kod yalnızca kötüye kullanımı önlemek için saatte 60
           misafir soru isteği sınırında kullanılır. Soru,
-          sohbet bağlamı ve seçilen belge metni Google Gemini’ye iletilebilir. Yedek kullanımına izin
-          verdiğinizde ana hizmet yanıt veremezse yalnızca son anonim metin sorusu etkinleştirilmiş Cloudflare Workers AI hizmetine gönderilebilir. Yedeğe belge ve sohbet geçmişi
+          sohbet bağlamı ve seçilen belge metni Google’ın Gemini modeline iletilebilir. Gemini yanıt veremezse aynı içerik,
+          aynı koşullarla Google’ın Gemma modeline iletilir. Yedek kullanımına izin
+          verdiğinizde Google hizmetleri yanıt veremezse yalnızca son anonim metin sorusu etkinleştirilmiş Cloudflare Workers AI hizmetine gönderilebilir. Cloudflare’e belge ve sohbet geçmişi
           gönderilmez. Ücretsiz hizmette içerik ürün geliştirmede kullanılabilir ve insanlar tarafından
           incelenebilir. Kişisel, gizli veya müvekkile ait bilgi girmeyin. Yeni sohbet açmak üyelerin önceki
           kayıtlarını silmez. Sohbeti geçmiş menüsünden çöp kutusuna taşıyıp oradan kalıcı silebilir, diğer kayıtlar için aşağıdaki başvuru bölümüne bakabilirsiniz.

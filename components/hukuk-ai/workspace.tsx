@@ -7,7 +7,7 @@ import {ConfirmDialog} from '@/components/ui/confirm-dialog';
 import {threadTitle} from '@/lib/hukuk-ai/guard';
 import {LawSource} from './law-panel';
 import {historyLabels} from '@/lib/hukuk-ai/local-tools';
-import {sanitizeCitations} from '@/lib/hukuk-ai/guard';
+import {freeAnswer,guidanceOnly,sanitizeCitations} from '@/lib/hukuk-ai/guard';
 import {exportText} from '@/lib/hukuk-ai/export';
 import {ReadAnswer} from './local-tools';
 import { takeDocument, type DocumentTransfer } from '@/lib/udf/document-transfer';
@@ -22,9 +22,12 @@ import {DocumentPicker,type ChosenDocument,type PendingDocument} from './documen
 import {ExportChoice,MaskReview} from './mask-review';
 import {useDraftActions} from './draft-actions';
 import {caseSearchUrl,needsCases} from '@/lib/hukuk-ai/review';
-import {Review,AnswerCard,RealValues} from './answer';
+import {FailedTurn} from './failed-turn';
+import {Review,RealValues} from './answer';
+import {RevealingAnswer,stillMotion} from './revealing-answer';
+import {stageText} from '@/lib/hukuk-ai/stage';
 import { takeNobleraiFile } from '@/lib/arac-sihirbazi/noblerai-handoff';
-import { useEffect, useId, useRef, useState, useMemo, useCallback, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, useMemo, useCallback, type ReactNode } from 'react';
 import {
   Plus,
   PanelLeft,
@@ -66,7 +69,7 @@ import {
   type Thread,
 } from '@/lib/hukuk-ai/context';
 
-import { Permission, PdfEditor } from './dialogs';
+import { Permission, PdfEditor, backupChoice } from './dialogs';
 import { Admin } from './admin';
 import { requiresAIChallenge, resumeChallengeAt } from '@/lib/hukuk-ai/challenge';
 import { todayKey } from '@/lib/date';
@@ -221,7 +224,14 @@ export function Workspace({
     input = useRef<HTMLTextAreaElement>(null),
     picker = useRef<HTMLInputElement>(null),
     feed = useRef<HTMLDivElement>(null),
-    follow = useRef(true);
+    // Geçmiş sohbet açıldığında bir kez en alta inilir; yeni soruda sorunun başı üstte durur.
+    follow = useRef(true),
+    moved = useRef(false);
+  const [stage, setStage] = useState('');
+  const [asked, setAsked] = useState('');
+  const [arrived, setArrived] = useState('');
+  const [revealing, setRevealing] = useState('');
+  const [spoken, setSpoken] = useState('');
   const current = threads.find((t) => t.id === thread),
     review = turns.find((t) => t.id === selected) || turns.at(-1);
   const [hideSuggestions, setHideSuggestions] = useState(false);
@@ -369,7 +379,7 @@ export function Workspace({
   const exhausted = quota.startsWith('0 /');
   const source = file ? file.origin : origins[docId];
   // Yalnız madde metnini soran soru hak kullanmaz; hak bittiğinde de gönderilebilir.
-  const lawOnly = (text: string) => !file && !docId && onlyArticles(sanitize(text)).length > 0;
+  const lawOnly = (text: string) => !file && !docId && (onlyArticles(sanitize(text)).length > 0 || freeAnswer(sanitize(text), mode) !== null);
   const freeDraft = lawOnly(draft);
   const unavailable=exhausted || (!!visitor && (quota==='—'||quotaError));
 
@@ -454,9 +464,40 @@ export function Workspace({
       el.style.height = Math.min(el.scrollHeight, 140) + 'px';
     }
   }, [draft]);
+  const watchEnd = useCallback(() => {
+    const el = feed.current;
+    if (el) setAway(el.scrollHeight - el.scrollTop - el.clientHeight >= 55);
+  }, []);
   useEffect(() => {
-    if (follow.current && feed.current) feed.current.scrollTop = turns.length ? feed.current.scrollHeight : 0;
+    if (!follow.current || !feed.current) return;
+    feed.current.scrollTop = turns.length ? feed.current.scrollHeight : 0;
+    if (turns.length) follow.current = false;
   }, [turns]);
+  const showTop = useCallback((selector: string) => {
+    const el = feed.current, target = el?.querySelector('.hai-asked' + selector);
+    if (el && target) el.scrollTop += target.getBoundingClientRect().top - el.getBoundingClientRect().top - 8;
+  }, []);
+  useLayoutEffect(() => {
+    if (asked) showTop('');
+  }, [asked, showTop]);
+  // Alçak ekranda veya uzun soruda "Kısa cevap" görünmeyecekse, kullanıcı kaydırmadıysa yanıtın başı üste alınır.
+  useLayoutEffect(() => {
+    const el = feed.current, article = el?.querySelector<HTMLElement>('.hai-asked');
+    const by = article?.querySelector('.hai-by'), first = article?.querySelector('.hai-reveal .hai-h, .hai-reveal .hai-markdown');
+    if (!arrived || moved.current || !el || !article || !by || !first) return;
+    if (first.getBoundingClientRect().top - el.getBoundingClientRect().top + 90 < el.clientHeight) return;
+    article.style.minHeight = by.getBoundingClientRect().top - article.getBoundingClientRect().top + el.clientHeight + 'px';
+    showTop(' .hai-by');
+  }, [arrived, showTop]);
+  useEffect(() => {
+    if (!spoken) return;
+    const timer = setTimeout(() => setSpoken(''), 5000);
+    return () => clearTimeout(timer);
+  }, [spoken]);
+  function finishReveal(t: Turn) {
+    setRevealing('');
+    setSpoken(exportText(t.answer));
+  }
   function clear() {
     setFile(undefined);
     setDocId('');
@@ -470,6 +511,8 @@ export function Workspace({
     setMode(prefs.mode);
     setBranch('Otomatik');
     follow.current = true;
+    setAsked('');
+    setRevealing('');
     setAway(false);
     if (window.innerWidth < 1320) setPanel('');
   }
@@ -711,9 +754,14 @@ export function Workspace({
     if (read) setFacts((old) => ({ ...old, [id]: read }));
     let final = false;
     let partial = '';
+    let until: number | undefined;
     const patch = (values: Partial<Turn>) =>
       setTurns((old) => old.map((a) => (a.id === id ? { ...a, ...values } : a)));
-    follow.current = true;
+    follow.current = false;
+    moved.current = false;
+    setAsked(id);
+    setRevealing('');
+    setStage('');
     setAway(false);
     setBusy(true);
     setNote('');
@@ -751,7 +799,11 @@ export function Workspace({
       if(r.ok)setChallenge(false);
       if(visitor && r.status===429)void refresh().catch(error);
       if (!r.ok || !r.body || !r.headers.get('content-type')?.includes('text/event-stream'))
-        throw Error((await r.json().catch(() => null))?.error || 'Oturumunuzu kontrol edin.');
+      {
+        const refused = await r.json().catch(() => null);
+        if (refused?.retryAfter > 0) until = Date.now() + refused.retryAfter * 1000;
+        throw Error(refused?.error || 'Oturumunuzu kontrol edin.');
+      }
       const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
       let rest = '';
       for (;;) {
@@ -763,14 +815,18 @@ export function Workspace({
           if (!frame.startsWith('data: ')) continue;
           const d = JSON.parse(frame.slice(6));
           if (d.error) throw Error(d.error);
+          if (d.stage) setStage(stageText(d.stage));
           if (d.token) {
             partial += d.token;
             patch({ answer: partial });
+            setArrived(id);
+            if (stillMotion()) setSpoken(exportText(partial));
+            else setRevealing(id);
           }
           if (d.thread) {
             final = true;
             setThread(d.thread);
-            patch({ state: d.state, sources: d.sources, seal: d.seal });
+            patch({ state: d.state, sources: d.sources, seal: d.seal, backup: d.backup });
             if (file && !visitor && !explain && d.attachmentFailed) {
               setNote('Yanıt kaydedildi ancak PDF ve metni kaydedilemedi. Belgeyi tekrar ekleyebilirsiniz.');
               setFile(undefined);
@@ -804,12 +860,14 @@ export function Workspace({
       }
       if (!final) throw Error('Yanıt akışı yarıda kesildi.');
     } catch (e) {
+      setRevealing('');
       if (partial) patch({ state: 'unsaved' });
       else {
-        patch({state:'failed'});
+        // Neden yalnız sorunun altında yazar; aşağıda ikinci bir uyarı çıkmaz.
+        patch({ state: 'failed', until, failure: ctrl.signal.aborted ? 'Yanıt durduruldu.' : e instanceof TypeError ? 'Bağlantı kurulamadı. İnternetinizi kontrol edip tekrar deneyin.' : e instanceof Error ? e.message : undefined });
       }
-      if (ctrl.signal.aborted) setNote('Yanıt durduruldu.');
-      else error(e);
+      if (partial && ctrl.signal.aborted) setNote('Yanıt durduruldu.');
+      else if (partial) error(e);
     } finally {
       active.current = null;
       setBusy(false);
@@ -853,11 +911,11 @@ export function Workspace({
       <li>{visitor?'Yedek tercihleri bu tarayıcıda saklanır.':'Yedek tercihi hesabınızda saklanır.'}</li>
     </ul>
     <h3 className="font-semibold">Dış hizmette inceleme</h3>
-    <ul className="list-disc pl-5"><li>Soru, sohbet bağlamı ve seçilen belgenin onayladığınız metni veya kesitleri dış yapay zekâ hizmetine iletilir.</li>
+    <ul className="list-disc pl-5"><li>Soru, sohbet bağlamı ve seçilen belgenin onayladığınız metni veya kesitleri Google’ın yapay zekâ hizmetine (Gemini, yanıt vermezse Gemma) iletilir.</li>
       <li><strong>İçerik incelenebilir ve model geliştirmek için saklanabilir.</strong> Bunu kapatan bir hesap seçeneği yoktur. Yalnız anonim içerik paylaşın.</li></ul>
     <h3 className="font-semibold">Yedek model</h3>
     <label className="flex gap-2"><input type="checkbox" checked={nextBackup} onChange={e=>setNextBackup(e.target.checked)}/>
-    Ana hizmet yanıt vermezse son anonim metin sorumu yedek modele gönder. Belge ve geçmiş gönderilmez.</label>
+    {backupChoice}</label>
     <a href="/bilgi#kvkk" target="_blank" rel="noreferrer" className="underline">Veri işleme bilgileri</a>
     {choiceError&&<p role="alert">{choiceError}</p>}
     <div className="flex gap-4"><button disabled={savingChoice} onClick={()=>setPrivacy(false)}>Geri dön</button>
@@ -1187,9 +1245,12 @@ export function Workspace({
             ref={feed}
             onScroll={(e) => {
               const el = e.currentTarget;
-              follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 55;
-              setAway(!follow.current && turns.length > 0);
+              setAway(el.scrollHeight - el.scrollTop - el.clientHeight >= 55 && turns.length > 0);
             }}
+            onWheel={() => { moved.current = true; }}
+            onTouchMove={() => { moved.current = true; }}
+            onKeyDown={() => { moved.current = true; }}
+            onPointerDown={() => { moved.current = true; }}
           >
             {!turns.length ? (
               hideSuggestions ? (
@@ -1235,7 +1296,7 @@ export function Workspace({
               )
             ) : (
               turns.map((t) => (
-                <article key={t.id}>
+                <article key={t.id} className={t.id === asked ? 'hai-asked' : undefined}>
                   <div className="hai-question">{t.question}</div>
                   <div className="hai-tools end">
                     <Icon name="Soruyu kopyala" run={() => copy(t.question)}>
@@ -1255,17 +1316,16 @@ export function Workspace({
                     </Icon>
                   </div>
                   <div className="hai-by" role={t.state === 'pending' ? 'status' : undefined}>
-                    {t.state === 'pending' ? <WritingPen /> : <PenLine aria-hidden="true" />}
-                    Noblerai{t.state === 'pending' && !t.answer ? ' yanıt hazırlıyor…' : ''}
+                    {t.state === 'pending' || t.id === revealing ? <WritingPen /> : <PenLine aria-hidden="true" />}
+                    Noblerai{t.state === 'pending' && !t.answer ? ' · ' + (stage || 'Yanıt hazırlanıyor…') : ''}
                   </div>
-                  {t.answer && <><RealValues.Provider value={revealed.has(t.id) ? vault : null}><AnswerCard text={t.answer} /></RealValues.Provider>
-                    <TagNote text={t.answer} vault={vault} shown={revealed.has(t.id)} />
-                    {t.state!=='pending'&&needsCases(t)&&<a className="underline" href={caseSearchUrl(t.question,t.answer)}>Kaynak / İçtihat Arama →</a>}
+                  {t.answer && <><RealValues.Provider value={revealed.has(t.id) ? vault : null}><RevealingAnswer text={t.answer} running={t.id === revealing} onStep={watchEnd} onDone={() => finishReveal(t)} /></RealValues.Provider>
+                    {t.id !== revealing && <TagNote text={t.answer} vault={vault} shown={revealed.has(t.id)} />}
+                    {t.state!=='pending'&&t.id!==revealing&&needsCases(t)&&<a className={guidanceOnly(t.answer)?'hai-cases':'underline'} href={caseSearchUrl(t.question,t.answer)}>Kaynak / İçtihat Arama →</a>}
                   </>}
-                  {t.state==='failed' && <div role="status" className="hai-failed">
-                    <p>Yanıt alınamadı. Sorunuz korunuyor; düzenleyebilir veya tekrar deneyebilirsiniz.</p>
-                    {(!isPlain(t.question) || sourceOf(t)) && <button type="button" disabled={locked} onClick={() => send(t.question, t.mode, true, sourceOf(t))}>Tekrar dene</button>}
-                  </div>}
+                  {t.backup && t.answer && t.state !== 'pending' && t.id !== revealing && <p className="hai-backup">Yedek modelle yanıtlandı</p>}
+                  {t.state==='failed' && <FailedTurn message={t.failure} until={t.until} disabled={locked}
+                    retry={!isPlain(t.question) || sourceOf(t) ? () => void send(t.question, t.mode, true, sourceOf(t)) : undefined} />}
                   {['partial', 'unsaved'].includes(t.state) && (
                     <p>
                       {t.state === 'partial'
@@ -1273,9 +1333,9 @@ export function Workspace({
                         : 'Yanıt tamamlanmadan kesildi. Görünen metni kopyalayabilirsiniz.'}
                     </p>
                   )}
-                  {t.state !== 'pending' && (
+                  {t.state !== 'pending' && t.id !== revealing && (
                     <div className="hai-tools">
-                      {t.answer && (
+                      {t.answer && !guidanceOnly(t.answer) && (
                         <Icon name="Yanıtı kopyala" run={() => copy(revealed.has(t.id) ? restoreText(t.answer, vault) : t.answer)}>
                           <Copy />
                         </Icon>
@@ -1283,7 +1343,7 @@ export function Workspace({
                       {(!isPlain(t.question) || sourceOf(t)) && <Icon disabled={locked} name={t.state==='failed'?'Tekrar dene':'Yeniden oluştur'} run={() => send(t.question, t.mode, true, sourceOf(t))}>
                         <RotateCcw />
                       </Icon>}
-                      {t.answer && <RealValues.Provider value={revealed.has(t.id) ? vault : null}><ReadAnswer answer={t.answer}/></RealValues.Provider>}
+                      {t.answer && !guidanceOnly(t.answer) && <RealValues.Provider value={revealed.has(t.id) ? vault : null}><ReadAnswer answer={t.answer}/></RealValues.Provider>}
                       {t.answer && restoreReport(t.answer, vault).restorable && (
                         <button
                           type="button"
@@ -1297,17 +1357,17 @@ export function Workspace({
                           Gerçek bilgileri yerleştir
                         </button>
                       )}
-                      {t.answer && (
+                      {t.answer && !guidanceOnly(t.answer) && (
                         <>
                           <button type="button" disabled={!!drafts.busy} onClick={() => withChoice([t], (real) => void drafts.edit(t, origins[t.id], real === null ? undefined : { vault, real }))}>UDF Editörü’nde düzenle ↗</button>
                           <button type="button" disabled={!!drafts.busy} onClick={() => withChoice([t], (real) => drafts.save(t, origins[t.id], real === null ? undefined : { vault, real }))}>Dosyaya kaydet</button>
                         </>
                       )}
-                      {canExplain(t) && (!visitor || t.seal) && (
+                      {canExplain(t) && !guidanceOnly(t.answer) && (!visitor || t.seal) && (
                         <button type="button" disabled={locked || unavailable || joined} onClick={() => void send(plainQuestion, modes[0], true, t)}>{plainLabel}</button>
                       )}
                       <MoreActions plain={!t.answer}>
-                        {t.answer && <button type="button" disabled={!!drafts.busy} onClick={() => withChoice([t], (real) => void drafts.petition(t, origins[t.id], real === null ? undefined : { vault, real }))}>Dilekçe olarak hazırla ↗</button>}
+                        {t.answer && !guidanceOnly(t.answer) && <button type="button" disabled={!!drafts.busy} onClick={() => withChoice([t], (real) => void drafts.petition(t, origins[t.id], real === null ? undefined : { vault, real }))}>Dilekçe olarak hazırla ↗</button>}
                         {t.answer && /\d+\s*(gün|ay|hafta)|süre/i.test(t.answer) && <a target="_blank" rel="noopener noreferrer" href={calculatorUrl(deadlineHint([deadlineFacts(t.question), facts[t.id]], todayKey()))}>Görev ve takvim tarihi seç ↗</a>}
                         {!visitor && t.state === 'done' && (
                           <>
@@ -1350,6 +1410,7 @@ export function Workspace({
               ))
             )}
           </div>
+          <p className="sr-only" role="status">{spoken}</p>
           {away && turns.length > 0 && (
             <button
               className="hai-down"

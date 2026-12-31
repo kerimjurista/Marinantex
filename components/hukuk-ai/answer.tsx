@@ -6,7 +6,7 @@ import { legalSources } from '@/lib/legal-sources';
 import { createContext, memo, useContext, useMemo, useState, type MouseEvent } from 'react';
 import type { Vault } from '@/lib/hukuk-ai/pseudonyms';
 import type { Source } from '@/lib/hukuk-ai/context';
-import { columns, hasProposal, readTable, type Row } from '@/lib/hukuk-ai/contract';
+import { columns, hasProposal, type Row } from '@/lib/hukuk-ai/contract';
 import { restoreHtml, restoreText } from '@/lib/hukuk-ai/restore';
 const { mevzuat, yargitay, danistay, anayasa, emsal, gazete, rekabet, kvkk } = legalSources;
 const verify = [
@@ -25,7 +25,8 @@ export function Notice({ missing = false }: { missing?: boolean }) {
 const cited = (text: string) => text.includes(unverified) || /(?:\bm\.|\bmd\.|madde)\s*\d|\d+\.\s*madde|yargıtay|danıştay|dairesi/iu.test(text);
 /** Verildiğinde yalnız ekrandaki görünüm değişir; yanıt metni etiketli kalır. */
 export const RealValues = createContext<Vault | null>(null);
-export const Answer = memo(function Answer({ text, bare = false, labels = false }: { text: string; bare?: boolean; labels?: boolean }) {
+/** limit: kademeli açılırken gösterilecek birim sayısı; verilmezse metnin tamamı gösterilir. */
+export const Answer = memo(function Answer({ text, bare = false, labels = false, limit, blocks = false }: { text: string; bare?: boolean; labels?: boolean; limit?: number; blocks?: boolean }) {
   const { body, found } = useMemo(() => stripNotices(sanitizeCitations(text)), [text]);
   const vault = useContext(RealValues);
   const [law, setLaw] = useState<LawTarget | null>(null);
@@ -41,7 +42,8 @@ export const Answer = memo(function Answer({ text, bare = false, labels = false 
     // Nesne sabit kalır; yoksa panel açılınca metin yeniden yazılır ve odak, açan düğmeye dönemez.
     return { __html: vault ? restoreHtml(rendered, vault) : rendered };
   }, [body, labels, vault]);
-  return <>{!bare && (found || cited(body)) && <Notice missing={found && !body} />}{body && <div className="hai-markdown" onClick={openLaw} dangerouslySetInnerHTML={html} />}{law && <LawPanel target={law} close={() => setLaw(null)} />}</>;
+  const visible = useMemo(() => (limit === undefined ? html : { __html: clip(html.__html, limit, blocks) }), [html, limit, blocks]);
+  return <>{!bare && (found || cited(body)) && <Notice missing={found && !body} />}{body && <div className="hai-markdown" onClick={openLaw} dangerouslySetInnerHTML={visible} />}{law && <LawPanel target={law} close={() => setLaw(null)} />}</>;
 });
 /** Listelerde madde satırı: metni varsa paneli açar, yoksa resmî adrese gider. */
 function LawRow({ label, url, law }: { label: string; url: string; law: Cite }) {
@@ -83,8 +85,9 @@ export function Sources({ items }: { items: Source[] }) {
   );
 }
 
-import { answerSections, detectedDates, readReview, structuredReview } from '@/lib/hukuk-ai/review';
-const [shortName,basisName,riskName,nextName]=answerSections;
+import { answerSections, detectedDates, structuredReview } from '@/lib/hukuk-ai/review';
+import { clip, inBlocks, pieces, pieceSizes, rowSize } from '@/lib/hukuk-ai/reveal';
+const [,basisName,,nextName]=answerSections;
 // Panel sohbetteki cümleleri tekrarlamaz: kaynak listesi, doğrulama bağlantıları, belgeler ve tarihler.
 export function Review({text,items,documents}:{text:string;items:Source[];documents:string[]}){
  const [tab,setTab]=useState<string>(basisName);
@@ -146,26 +149,27 @@ function ContractTable({ rows }: { rows: Row[] }) {
   );
 }
 
-export function AnswerCard({text}:{text:string}){
- const table=useMemo(()=>readTable(text),[text]);
- if(table)return <div className="space-y-3">
-   <Notice/>
-   {table.before&&<Answer bare text={table.before}/>}
-   <ContractTable rows={table.rows}/>
-   {table.after&&<Answer bare text={table.after}/>}
- </div>;
- return <SectionCard text={text}/>;
-}
-function SectionCard({text}:{text:string}){
- const [analysis,dates,risks,missing,law,decisions]=readReview(text);
- const [summary,...detail]=analysis.split(/\n\s*\n/);
- if(!structuredReview(text))return <Answer text={text}/>;
- const notes=stripNotices(text).found||cited(sanitizeCitations(text));
+/** shown: kademeli açılırken gösterilecek toplam birim; verilmezse yanıtın tamamı gösterilir. */
+export function AnswerCard({text,shown}:{text:string;shown?:number}){
+ const list=useMemo(()=>pieces(text),[text]);
+ const sizes=useMemo(()=>shown===undefined?null:pieceSizes(text),[text,shown===undefined]); // eslint-disable-line react-hooks/exhaustive-deps
+ const starts=sizes?.map((_,i)=>sizes.slice(0,i).reduce((sum,n)=>sum+n,0));
+ const left=(i:number)=>starts&&shown!==undefined?shown-starts[i]:undefined;
+ const hidden=(i:number)=>(left(i)??1)<=0;
+ const table=list.some(piece=>piece.rows);
+ if(!table&&!structuredReview(text))return <Answer text={text} limit={shown} blocks={shown!==undefined&&inBlocks(text)}/>;
+ const notes=table||stripNotices(text).found||cited(sanitizeCitations(text));
  return <div className="space-y-3">
-   {notes&&<Notice missing={!summary.trim()}/>}
-   {summary.trim()&&<section><h2 className="hai-h">{shortName}</h2><Answer bare text={summary}/>{detail.length>0&&<Answer bare text={detail.join('\n\n')}/>}</section>}
-   {(law||decisions)&&<section><h2 className="hai-h">{basisName}</h2><Answer bare labels text={[law,decisions].filter(Boolean).join('\n')}/></section>}
-   <section><h2 className="hai-h">{riskName}</h2><Answer bare text={risks||'Bu yanıtta belirtilmedi.'}/></section>
-   <section><h2 className="hai-h">{nextName}</h2><Answer bare text={[missing&&'Eksik bilgileri tamamlayın.\n'+missing,dates&&'Tarihleri kontrol edin.\n'+dates].filter(Boolean).join('\n\n')||'Atıfları resmî kaynaklardan kontrol edin.'}/></section>
+   {notes&&<Notice missing={!table&&list[0].title!==answerSections[0]}/>}
+   {list.map((piece,i)=>{
+     if(hidden(i)||(!table&&!piece.title))return null;
+     if(piece.rows){
+       let rest=left(i)??Infinity;
+       return <ContractTable key={i} rows={piece.rows.filter(row=>{const open=rest>0;rest-=rowSize(row);return open;})}/>;
+     }
+     if(table)return <Answer key={i} bare text={piece.text} limit={left(i)}/>;
+     const next=list[i+1];
+     return <section key={i}><h2 className="hai-h">{piece.title}</h2><Answer bare labels={piece.labels} text={piece.text} limit={left(i)}/>{next&&!next.title&&!hidden(i+1)&&<Answer bare text={next.text} limit={left(i+1)}/>}</section>;
+   })}
  </div>;
 }

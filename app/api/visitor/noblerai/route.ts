@@ -1,10 +1,11 @@
 import {appealDeadline} from '@/lib/hukuk-ai/laws';
-import {articleAnswer,articleResponse,backupPrompt,lawContext} from '@/lib/mevzuat/articles.server';
+import {articleAnswer,articleResponse,backupPrompt,lawContext,settleNotes} from '@/lib/mevzuat/articles.server';
 import {branches,procedureNotes} from '@/lib/mevzuat/topics';
 import {finishAnswer} from '@/lib/hukuk-ai/finish';
 import {plainQuestion} from '@/lib/hukuk-ai/plain';
 import {sealAnswer,sealed} from '@/lib/hukuk-ai/seal.server';
-import {injection,refusal,localAnswer} from '@/lib/hukuk-ai/guard';
+import {freeAnswer,injection,refusal,localAnswer} from '@/lib/hukuk-ai/guard';
+import {staged,type Stage} from '@/lib/hukuk-ai/stage';
 import { admitsQuestion } from '@/lib/hukuk-ai/rate.server';
 
 import {challenge,meter} from '@/lib/hukuk-ai/meter.server';
@@ -25,7 +26,8 @@ import {
   writingTask,
   type Source,
 } from '@/lib/hukuk-ai/context';
-import { generate, withRetries } from '@/lib/hukuk-ai/providers';
+import { generate, usedBackup, withRetries, type Health } from '@/lib/hukuk-ai/providers';
+import { saveHealth } from '@/lib/hukuk-ai/health.server';
 import { z } from 'zod';
 
 export const maxDuration = 60;
@@ -66,17 +68,17 @@ export async function POST(req: Request) {
     .trim();
   if (!isIP(address) || !serverEnv.SUPABASE_SERVICE_KEY) return fail('Kota doğrulanamadı.', 503);
   const {fingerprint:f,cookie}=guestId(req,serverEnv.SUPABASE_SERVICE_KEY);
-  const result=await handle(req,f);
+  const result=await staged(req.signal,(stage,signal)=>handle(req,f,stage,signal));
   if(cookie)result.headers.append('Set-Cookie',cookie);
   return result;
 }
-function reply(token: string, thread: string, sources: Source[]) {
-  const frames = [{ token }, { thread, state: 'done', sources, seal: sealAnswer(token) }];
+function reply(token: string, thread: string, sources: Source[], backup = false) {
+  const frames = [{ token }, { thread, state: 'done', sources, seal: sealAnswer(token), backup }];
   return new Response(frames.map((v) => 'data: ' + JSON.stringify(v) + '\n\n').join(''), {
     headers: { ...headers, 'Content-Type': 'text/event-stream; charset=utf-8' },
   });
 }
-async function handle(req:Request,f:string){
+async function handle(req:Request,f:string,stage:(name:Stage)=>void,signal:AbortSignal){
   const db = createClient(serverEnv.NEXT_PUBLIC_SUPABASE_URL!, serverEnv.SUPABASE_SERVICE_KEY!, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
@@ -120,7 +122,9 @@ async function handle(req:Request,f:string){
     if(injection(question+'\n'+doc+(explain??'')+JSON.stringify(prior)))return fail(refusal);
     // Yalnız madde metnini soran soru yapay zekâya gitmez ve deneme hakkından düşmez.
     const article = doc || explain ? null : await articleAnswer(question);
+    const guidance = doc || explain || article ? null : freeAnswer(question, mode);
     if (article) return reply(article.answer, ticket, article.sources);
+    if (guidance) return reply(guidance, ticket, []);
     const health = await db.from('hai_health').select('*').throwOnError();
     const n = await slot('take');
     if (typeof n !== 'number' || n < 0)
@@ -129,10 +133,13 @@ async function handle(req:Request,f:string){
     const gate=await meter(db,req,f);
     if(gate==='rate')return fail('Dakikalık veya günlük güvenlik sınırına ulaştınız. Daha sonra tekrar deneyin.',429);
     if(gate==='budget')return fail('Noblerai şu an yoğun, lütfen daha sonra deneyin.',503);
+    stage('kaynak');
     const deadline=!doc && !explain && mode!==modes[3] && appealDeadline(question,history.at(-1));
-    const {law,sources}=explain?{law:[],sources:[]}:await lawContext(deadline?'Kabahatler Kanunu m. 27':question,doc,branch);
+    const {law,sources}=explain?{law:[],sources:[]}:await lawContext(deadline?'Kabahatler Kanunu m. 27':question,doc,branch,deadline?[]:history);
     const task = explain ? 'plain' : writingTask(question, mode, !!doc);
+    const updates: Health[] = [];
     const identity = deadline || !doc && !explain && (mode===modes[0] ? localAnswer(question) || introduction(question) : null);
+    if (!identity) stage('yazim');
     const result = identity
       ? { state: 'done', answer: identity }
       : await withRetries((retrySignal) => generate(
@@ -141,11 +148,13 @@ async function handle(req:Request,f:string){
           health.data || [],
           retrySignal,
           () => {},
-          () => {},
+          (item) => updates.push(item),
           task,
           history.at(-1)?.answer.split(/\s+/).length || 0,
           parsed.data.backup && !doc && !explain ? backupPrompt(question, law) : null,
-        ), req.signal);
+        ), signal);
+    await saveHealth(db, updates);
+    if ('fallback_reason' in result && result.fallback_reason) console.warn('[noblerai] yedek kullanıldı', { provider: result.provider, reason: result.fallback_reason });
     if (result.state !== 'done' || !result.answer) {
       // Yalnız teknik ayrıntı yazılır; soru ve yanıt metni loglanmaz.
       if ('provider' in result) console.warn('[noblerai] yanıt alınamadı', { provider: result.provider, reason: result.reason, fallbacks: result.fallbacks, mode });
@@ -153,11 +162,12 @@ async function handle(req:Request,f:string){
         'reason' in result && ['daily','rate'].includes(result.reason || '') ? 'Hizmet kotası doldu.' :
         'Yanıt tamamlanamadı.')+' Deneme hakkınız korunuyor. Tekrar deneyin.',503);
     }
-    const answer = finishAnswer({ raw: result.answer, task, question, doc, branch, prior: history, explain });
+    if (!identity) stage('denetim');
+    const answer = await settleNotes(finishAnswer({ raw: result.answer, task, question, doc, branch, prior: history, explain }));
     if (!answer) return fail('Yanıt sadeleştirilemedi. Deneme hakkınız korunuyor. Tekrar deneyin.', 503);
     if ((await slot('done')) !== n + 1) return fail('Kota doğrulanamadı.', 503);
     reserved = false;
-    return reply(answer, ticket, sources);
+    return reply(answer, ticket, sources, 'provider' in result && usedBackup(result.provider));
   } catch {
     return fail('İstek tamamlanamadı. Lütfen tekrar deneyin.', 503);
   } finally {

@@ -1,5 +1,5 @@
 import { legalSources } from '@/lib/legal-sources';
-import { articleLabel, cites, goneArticle, lawUrl, missingArticle, type Cite } from '@/lib/mevzuat/cite';
+import { articleLabel, cites, goneArticle, lawUrl, missingArticle, noLaw, type Cite } from '@/lib/mevzuat/cite';
 import Markdown from 'markdown-it';
 import { unverified } from './guard';
 const md = new Markdown({ html: false, linkify: false, breaks: true });
@@ -84,6 +84,7 @@ md.renderer.rules.text = (tokens, index, _options, env: Env) => {
         courtSeen = courtUrl(label);
         return link(courtSeen, label);
       })
+      .replaceAll(noLaw, () => noLaw + ' ' + link(legalSources.mevzuat.url, legalSources.mevzuat.name + ' ↗'))
       .replaceAll(unverified, () => badge(env, 'karar', courtSeen || legalSources.yargitay.url));
   }
 };

@@ -138,7 +138,7 @@ describe('M2 yargı kolu', () => {
   it('seçim madde eşleşmesine ve modele gider', () => {
     expect(topicArticles('İstinaf süresi nedir?', '', 'Ceza')).toEqual(['5271:273']);
     expect(topicArticles('İstinaf süresi nedir?', '', 'Hukuk')).toEqual(['6100:345']);
-    expect(topicArticles('İstinaf süresi nedir?', '', 'İdare')).toEqual([]);
+    expect(topicArticles('İstinaf süresi nedir?', '', 'İdare')).toEqual(['2577:45']);
     expect(procedureNotes('İstinaf süresi nedir?', '', 'Ceza').join()).toContain('Üyenin seçtiği yargı kolu: Ceza');
   });
   it('çelişki yanıtın başında yazılır, usul sorudan alınır', () => {
