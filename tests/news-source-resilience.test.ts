@@ -56,3 +56,11 @@ it('shows the new badge for one day only',()=>{
  expect(isRecentPublication('2026-12-21T13:00:00Z',now,1)).toBe(true);
  expect(isRecentPublication('2026-12-21T11:00:00Z',now,1)).toBe(false);
 });
+
+it('keeps empty or mostly unresolved scans out of the shared cache', async () => {
+  const { isShareable } = await import('@/lib/news/live-stream');
+  const rawItems = [{}, {}] as unknown as Parameters<typeof isShareable>[0]['rawItems'];
+  expect(isShareable({ rawItems: [], unresolved: 0 })).toBe(false);
+  expect(isShareable({ rawItems, unresolved: 3 })).toBe(false);
+  expect(isShareable({ rawItems, unresolved: 2 })).toBe(true);
+});

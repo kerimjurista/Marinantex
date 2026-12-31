@@ -4,7 +4,7 @@ import { matchesKeyword } from '@/lib/news/topics';
 import { useGuest } from '@/components/guest/context';
 import { choice, optionalStorage } from '@/lib/browser-preferences';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import type { Route } from 'next';
@@ -451,6 +451,17 @@ export default function DashboardNewsPage() {
     }, REFRESH_INTERVAL_MS);
     return () => clearInterval(timer);
   }, [loadNews]);
+
+  // Yeni açılan sunucunun ilk taraması eksik kalabilir; boş akış kısa süre sonra kendiliğinden yeniden denenir.
+  const emptyRetries = useRef(0);
+  useEffect(() => {
+    if (!lastSyncedAt || items.length > 0 || isLoading || isRefreshing || emptyRetries.current >= 3) return;
+    const timer = setTimeout(() => {
+      emptyRetries.current += 1;
+      loadNews(true).catch(() => undefined);
+    }, 17_000);
+    return () => clearTimeout(timer);
+  }, [isLoading, isRefreshing, items.length, lastSyncedAt, loadNews]);
 
   useEffect(() => {
     if (!actionMessage) {
