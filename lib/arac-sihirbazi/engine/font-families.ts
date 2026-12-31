@@ -31,8 +31,6 @@ export function fontPath({ family, bold, italic }: FontFace): string {
   return `${FILES[family]}-${bold ? (italic ? 'BoldItalic' : 'Bold') : italic ? 'Italic' : 'Regular'}.ttf`;
 }
 
-export const fontKey = ({ family, bold, italic }: FontFace) => (family === 'symbol' ? family : `${family}${bold ? '-b' : ''}${italic ? '-i' : ''}`);
-
 /** hhea tablosu, em'e göre. gap yalnızca satır aralığına eklenir. */
 export const FONT_METRICS: Record<FaceFamily, { ascent: number; descent: number; gap: number }> = {
   symbol: { ascent: 0.75, descent: 0.2, gap: 0 },

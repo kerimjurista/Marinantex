@@ -3,7 +3,8 @@ import { isEmptyDocument, type FlowDocument } from './flow-document';
 import { buildZip, escapeXml, stripInvalidXml } from './office-zip';
 import { PdfEngineError } from './types';
 import { UDF_PAGE } from './udf';
-import { FAMILY_NAMES, portableImages } from './write-docx';
+import { FAMILY_NAMES } from './document-fonts';
+import { portableImages } from './write-docx';
 
 // Ortak belge → UYAP Doküman Editörü dosyası (.udf). Kurallar UDF editörünün yazıcısıyla aynıdır: metin
 // tek alanda durur, her paragraf satır sonuyla biter, konumlar üst bilgi–gövde–alt bilgi sırasıyla ilerler.
@@ -22,7 +23,7 @@ const javaColor = (color: string) => (0xff000000 | Number.parseInt(color.slice(1
 
 function styleAttrs(style: TextStyle): string {
   return [
-    `family="${FAMILY_NAMES[style.family]}"`,
+    `family="${escapeXml(style.missing ?? FAMILY_NAMES[style.family])}"`,
     `size="${Math.max(1, Math.round(style.size))}"`,
     style.bold ? 'bold="true"' : '',
     style.italic ? 'italic="true"' : '',
@@ -209,7 +210,7 @@ function splitPageNumber(blocks: readonly Block[]): { blocks: Block[]; attrs: st
     // Numaranın önünde yalnızca kısa bir etiket varsa ("Sayfa ") numarayla birlikte yazılır.
     const lead = textOf(block.inlines.slice(0, at));
     const label = lead.length <= 12 && !lead.includes('\t') ? lead : '';
-    attrs = `pageNumber-spec="BSP32_40" pageNumber-color="${javaColor(field.style.color)}" pageNumber-fontFace="${FAMILY_NAMES[field.style.family]}" pageNumber-fontSize="${Math.max(6, Math.round(field.style.size))}" pageNumber-foreStr="${escapeXml(label)}" pageNumber-pageStartNumStr=""${separator ? ` pageNumber-seperator="${escapeXml(separator)}"` : ''}`;
+    attrs = `pageNumber-spec="BSP32_40" pageNumber-color="${javaColor(field.style.color)}" pageNumber-fontFace="${escapeXml(field.style.missing ?? FAMILY_NAMES[field.style.family])}" pageNumber-fontSize="${Math.max(6, Math.round(field.style.size))}" pageNumber-foreStr="${escapeXml(label)}" pageNumber-pageStartNumStr=""${separator ? ` pageNumber-seperator="${escapeXml(separator)}"` : ''}`;
     const others = [...(label ? [] : block.inlines.slice(0, at)), ...block.inlines.slice(pages > at ? pages + 1 : at + 1)].filter((inline) => inline.kind !== 'tab');
     return textOf(others).trim() ? [{ ...block, inlines: others }] : [];
   });
