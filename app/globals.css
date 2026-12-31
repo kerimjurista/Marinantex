@@ -2084,8 +2084,8 @@ html[data-theme=dark-mode] .lex-workspace :is(.text-slate-900,.text-slate-800,.t
 .lex-workspace .app-main-content .font-serif{font-family:var(--font-serif),serif;font-weight:500;letter-spacing:-.025em}
 .lex-workspace{font-variant-numeric:lining-nums}
 .priority-grid{display:flex;flex-wrap:wrap;gap:10px}
-.priority-grid>div{flex:1 1 160px;flex-direction:column-reverse;border:0;background:#edf5f3}
-.priority-grid>div span{font:500 32px/1 var(--font-serif);background:none;border:0;padding:0}
+.priority-grid>div{flex:1 1 160px;flex-direction:column-reverse;justify-content:flex-end;border:0;background:#edf5f3}
+.priority-grid>div span{font:500 32px/1 var(--font-serif);background:none;border:0;padding:0;min-width:0}
 .attention-list{display:flex;flex-direction:column;flex-grow:1}
 .attention-list li{display:grid}
 .attention-list:has(li:nth-child(4)) li{flex-grow:1}

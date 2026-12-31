@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { Ratelimit } from '@upstash/ratelimit';
 import { Redis } from '@upstash/redis';
-import { checkSimpleRateLimit } from '@/lib/source-search/simple-rate-limit';
+import { checkSharedFallback } from '@/lib/security/rate-limit';
 
 const DEFAULT_LIMIT = 40;
 const DEFAULT_WINDOW_MS = 60_000;
@@ -87,13 +87,13 @@ export async function enforceRagRouteRateLimit(options: RagRateLimitOptions): Pr
       }
       return { limited: false };
     } catch (error) {
-      console.warn('[RAG rate-limit] Distributed limiter unavailable; using in-memory fallback.', {
+      console.warn('[RAG rate-limit] Distributed limiter unavailable; using shared fallback.', {
         error: error instanceof Error ? error.message : 'unknown_error',
       });
     }
   }
 
-  const rate = checkSimpleRateLimit(key, limit, windowMs);
+  const rate = await checkSharedFallback({ key, limit, windowMs }, 'marinantex:rag:route');
 
   if (!rate.allowed) {
     return asRateLimitedResponse({
