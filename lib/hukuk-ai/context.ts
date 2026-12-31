@@ -29,7 +29,11 @@ export type Turn = {
   answer: string;
   mode: string;
   state: string;
-  provider?: string;
+  /** Yanıtı ana model değil, yedek model verdi. */
+  backup?: boolean;
+  /** Yanıt alınamadıysa nedeni ve dakikalık sınırın biteceği an. */
+  failure?: string;
+  until?: number;
   feedback?: number;
   sources: Source[];
 };

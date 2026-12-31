@@ -99,18 +99,18 @@ it('all providers down', async () => {
   expect(api).toHaveBeenCalledTimes(2);
   expect(api.mock.calls.filter(([url]) => url.includes('googleapis.com'))).toHaveLength(1);
 });
-it('blocked or malformed requests never retry', async () => {
+it('blocked requests never retry', async () => {
   api
     .mockResolvedValueOnce(sse({ promptFeedback: { blockReason: 'SAFETY' } }))
-    .mockResolvedValueOnce(new Response('bad', { status: 400 }));
+    .mockResolvedValueOnce(new Response('blocked by safety policy', { status: 400 }));
   expect((await run()).reason).toBe('blocked');
   expect((await run()).reason).toBe('blocked');
   expect(api).toHaveBeenCalledTimes(2);
 });
 it('partial stream does not mix models', async () => {
-  api.mockResolvedValueOnce(sse({ candidates: [{ content: { parts: [{ text: 'Kısmi' }] } }] }));
-  expect((await run()).state).toBe('partial');
-  expect(api).toHaveBeenCalledTimes(1);
+  api.mockResolvedValueOnce(sse({ candidates: [{ content: { parts: [{ text: 'Kısmi' }] } }] })).mockResolvedValueOnce(fallback());
+  expect(await run()).toMatchObject({ state: 'done', provider: 'cloudflare', answer: 'İş hukuku' });
+  expect(token.mock.calls).toEqual([['İş hukuku']]);
 });
 it('skips absent or unverified credentials', async () => {
   vi.stubEnv('GEMINI_API_KEY', '');
@@ -229,7 +229,7 @@ it('retries a cut off document once and emits only the verified complete answer'
     );
   const r = await generate('belge', true, health, new AbortController().signal, token, record, 'expand');
   expect(r.state).toBe('done');
-  expect(api.mock.calls.map((c) => c[0].endsWith(':generateContent'))).toEqual([true, true]);
+  expect(api.mock.calls.map((c) => c[0].includes(':streamGenerateContent'))).toEqual([true, true]);
   expect(token.mock.calls).toEqual([['Sistem tamamlandı.']]);
 });
 it('never retries blocked documents or displays truncated text', async () => {

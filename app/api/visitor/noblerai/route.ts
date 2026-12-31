@@ -25,7 +25,8 @@ import {
   writingTask,
   type Source,
 } from '@/lib/hukuk-ai/context';
-import { generate, withRetries } from '@/lib/hukuk-ai/providers';
+import { generate, usedBackup, withRetries, type Health } from '@/lib/hukuk-ai/providers';
+import { saveHealth } from '@/lib/hukuk-ai/health.server';
 import { z } from 'zod';
 
 export const maxDuration = 60;
@@ -70,8 +71,8 @@ export async function POST(req: Request) {
   if(cookie)result.headers.append('Set-Cookie',cookie);
   return result;
 }
-function reply(token: string, thread: string, sources: Source[]) {
-  const frames = [{ token }, { thread, state: 'done', sources, seal: sealAnswer(token) }];
+function reply(token: string, thread: string, sources: Source[], backup = false) {
+  const frames = [{ token }, { thread, state: 'done', sources, seal: sealAnswer(token), backup }];
   return new Response(frames.map((v) => 'data: ' + JSON.stringify(v) + '\n\n').join(''), {
     headers: { ...headers, 'Content-Type': 'text/event-stream; charset=utf-8' },
   });
@@ -132,6 +133,7 @@ async function handle(req:Request,f:string){
     const deadline=!doc && !explain && mode!==modes[3] && appealDeadline(question,history.at(-1));
     const {law,sources}=explain?{law:[],sources:[]}:await lawContext(deadline?'Kabahatler Kanunu m. 27':question,doc,branch);
     const task = explain ? 'plain' : writingTask(question, mode, !!doc);
+    const updates: Health[] = [];
     const identity = deadline || !doc && !explain && (mode===modes[0] ? localAnswer(question) || introduction(question) : null);
     const result = identity
       ? { state: 'done', answer: identity }
@@ -141,11 +143,13 @@ async function handle(req:Request,f:string){
           health.data || [],
           retrySignal,
           () => {},
-          () => {},
+          (item) => updates.push(item),
           task,
           history.at(-1)?.answer.split(/\s+/).length || 0,
           parsed.data.backup && !doc && !explain ? backupPrompt(question, law) : null,
         ), req.signal);
+    await saveHealth(db, updates);
+    if ('fallback_reason' in result && result.fallback_reason) console.warn('[noblerai] yedek kullanıldı', { provider: result.provider, reason: result.fallback_reason });
     if (result.state !== 'done' || !result.answer) {
       // Yalnız teknik ayrıntı yazılır; soru ve yanıt metni loglanmaz.
       if ('provider' in result) console.warn('[noblerai] yanıt alınamadı', { provider: result.provider, reason: result.reason, fallbacks: result.fallbacks, mode });
@@ -157,7 +161,7 @@ async function handle(req:Request,f:string){
     if (!answer) return fail('Yanıt sadeleştirilemedi. Deneme hakkınız korunuyor. Tekrar deneyin.', 503);
     if ((await slot('done')) !== n + 1) return fail('Kota doğrulanamadı.', 503);
     reserved = false;
-    return reply(answer, ticket, sources);
+    return reply(answer, ticket, sources, 'provider' in result && usedBackup(result.provider));
   } catch {
     return fail('İstek tamamlanamadı. Lütfen tekrar deneyin.', 503);
   } finally {

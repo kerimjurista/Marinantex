@@ -23,6 +23,7 @@ import {ExportChoice,MaskReview} from './mask-review';
 import {useDraftActions} from './draft-actions';
 import {caseSearchUrl,needsCases} from '@/lib/hukuk-ai/review';
 import {Review,AnswerCard,RealValues} from './answer';
+import {FailedTurn} from './failed-turn';
 import { takeNobleraiFile } from '@/lib/arac-sihirbazi/noblerai-handoff';
 import { useEffect, useId, useRef, useState, useMemo, useCallback, type ReactNode } from 'react';
 import {
@@ -66,7 +67,7 @@ import {
   type Thread,
 } from '@/lib/hukuk-ai/context';
 
-import { Permission, PdfEditor } from './dialogs';
+import { Permission, PdfEditor, backupChoice } from './dialogs';
 import { Admin } from './admin';
 import { requiresAIChallenge, resumeChallengeAt } from '@/lib/hukuk-ai/challenge';
 import { todayKey } from '@/lib/date';
@@ -711,6 +712,7 @@ export function Workspace({
     if (read) setFacts((old) => ({ ...old, [id]: read }));
     let final = false;
     let partial = '';
+    let until: number | undefined;
     const patch = (values: Partial<Turn>) =>
       setTurns((old) => old.map((a) => (a.id === id ? { ...a, ...values } : a)));
     follow.current = true;
@@ -751,7 +753,11 @@ export function Workspace({
       if(r.ok)setChallenge(false);
       if(visitor && r.status===429)void refresh().catch(error);
       if (!r.ok || !r.body || !r.headers.get('content-type')?.includes('text/event-stream'))
-        throw Error((await r.json().catch(() => null))?.error || 'Oturumunuzu kontrol edin.');
+      {
+        const refused = await r.json().catch(() => null);
+        if (refused?.retryAfter > 0) until = Date.now() + refused.retryAfter * 1000;
+        throw Error(refused?.error || 'Oturumunuzu kontrol edin.');
+      }
       const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
       let rest = '';
       for (;;) {
@@ -770,7 +776,7 @@ export function Workspace({
           if (d.thread) {
             final = true;
             setThread(d.thread);
-            patch({ state: d.state, sources: d.sources, seal: d.seal });
+            patch({ state: d.state, sources: d.sources, seal: d.seal, backup: d.backup });
             if (file && !visitor && !explain && d.attachmentFailed) {
               setNote('Yanıt kaydedildi ancak PDF ve metni kaydedilemedi. Belgeyi tekrar ekleyebilirsiniz.');
               setFile(undefined);
@@ -806,10 +812,11 @@ export function Workspace({
     } catch (e) {
       if (partial) patch({ state: 'unsaved' });
       else {
-        patch({state:'failed'});
+        // Neden yalnız sorunun altında yazar; aşağıda ikinci bir uyarı çıkmaz.
+        patch({ state: 'failed', until, failure: ctrl.signal.aborted ? 'Yanıt durduruldu.' : e instanceof TypeError ? 'Bağlantı kurulamadı. İnternetinizi kontrol edip tekrar deneyin.' : e instanceof Error ? e.message : undefined });
       }
-      if (ctrl.signal.aborted) setNote('Yanıt durduruldu.');
-      else error(e);
+      if (partial && ctrl.signal.aborted) setNote('Yanıt durduruldu.');
+      else if (partial) error(e);
     } finally {
       active.current = null;
       setBusy(false);
@@ -853,11 +860,11 @@ export function Workspace({
       <li>{visitor?'Yedek tercihleri bu tarayıcıda saklanır.':'Yedek tercihi hesabınızda saklanır.'}</li>
     </ul>
     <h3 className="font-semibold">Dış hizmette inceleme</h3>
-    <ul className="list-disc pl-5"><li>Soru, sohbet bağlamı ve seçilen belgenin onayladığınız metni veya kesitleri dış yapay zekâ hizmetine iletilir.</li>
+    <ul className="list-disc pl-5"><li>Soru, sohbet bağlamı ve seçilen belgenin onayladığınız metni veya kesitleri Google’ın yapay zekâ hizmetine (Gemini, yanıt vermezse Gemma) iletilir.</li>
       <li><strong>İçerik incelenebilir ve model geliştirmek için saklanabilir.</strong> Bunu kapatan bir hesap seçeneği yoktur. Yalnız anonim içerik paylaşın.</li></ul>
     <h3 className="font-semibold">Yedek model</h3>
     <label className="flex gap-2"><input type="checkbox" checked={nextBackup} onChange={e=>setNextBackup(e.target.checked)}/>
-    Ana hizmet yanıt vermezse son anonim metin sorumu yedek modele gönder. Belge ve geçmiş gönderilmez.</label>
+    {backupChoice}</label>
     <a href="/bilgi#kvkk" target="_blank" rel="noreferrer" className="underline">Veri işleme bilgileri</a>
     {choiceError&&<p role="alert">{choiceError}</p>}
     <div className="flex gap-4"><button disabled={savingChoice} onClick={()=>setPrivacy(false)}>Geri dön</button>
@@ -1262,10 +1269,9 @@ export function Workspace({
                     <TagNote text={t.answer} vault={vault} shown={revealed.has(t.id)} />
                     {t.state!=='pending'&&needsCases(t)&&<a className="underline" href={caseSearchUrl(t.question,t.answer)}>Kaynak / İçtihat Arama →</a>}
                   </>}
-                  {t.state==='failed' && <div role="status" className="hai-failed">
-                    <p>Yanıt alınamadı. Sorunuz korunuyor; düzenleyebilir veya tekrar deneyebilirsiniz.</p>
-                    {(!isPlain(t.question) || sourceOf(t)) && <button type="button" disabled={locked} onClick={() => send(t.question, t.mode, true, sourceOf(t))}>Tekrar dene</button>}
-                  </div>}
+                  {t.backup && t.answer && t.state !== 'pending' && <p className="hai-backup">Yedek modelle yanıtlandı</p>}
+                  {t.state==='failed' && <FailedTurn message={t.failure} until={t.until} disabled={locked}
+                    retry={!isPlain(t.question) || sourceOf(t) ? () => void send(t.question, t.mode, true, sourceOf(t)) : undefined} />}
                   {['partial', 'unsaved'].includes(t.state) && (
                     <p>
                       {t.state === 'partial'

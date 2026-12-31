@@ -20,3 +20,11 @@ export async function usedToday(db: SupabaseClient, owner: string): Promise<{ qu
 
 /** `hai_reserve` günün bütün işlemlerini birlikte sayar; öteki türün kullanımı sınıra eklenince iki hak ayrı kalır. */
 export const reserveLimit = (own: number | null, usedByOther: number) => (own === null ? null : own + usedByOther);
+
+/** Dakikalık sınır dolduğunda yeni isteğin kaç saniye sonra kabul edileceği. */
+export async function secondsToWait(db: SupabaseClient, owner: string, limit: number, now = Date.now()): Promise<number> {
+  const { data } = await db.from('hai_usage').select('started').eq('owner', owner)
+    .gt('started', new Date(now - 60000).toISOString()).order('started', { ascending: false }).limit(limit);
+  const oldest = data && data.length >= limit ? Date.parse(data[limit - 1].started) : NaN;
+  return Number.isNaN(oldest) ? 60 : Math.min(60, Math.max(1, Math.ceil((oldest + 60000 - now) / 1000)));
+}

@@ -31,7 +31,7 @@ Web testleri için `npm run test:web`, üretim derlemesi için `node_modules/.bi
 
 Yazı tipleri [yerel dosyalardan](public/fonts/lexlieu) yüklenir. [Giriş ekranında](components/auth/login-role-switcher.tsx) şifre, mevcut hesap için e-posta bağlantısı ve misafir erişimi bulunur. Google oturumu açılamadığında bu yöntemler görünür kalır. E-posta teslimi posta hizmetine bağlıdır.
 
-[Noblerai Worker](workers/noblerai/index.mjs) Cloudflare Workers AI üzerindeki @cf/openai/gpt-oss-120b modelini kullanır. [Yapılandırma](workers/noblerai/wrangler.jsonc) AI bağlamasını tanımlar. Anahtar Cloudflare’da LEXLIEU_KEY ve Vercel Production ortamında NOBLERAI_WORKER_KEY adıyla gizli olarak saklanır. AI_FREE_VERIFIED değeri gemini,cloudflare olarak ayarlanır. Cloudflare hesap anahtarı gerekmez. Worker erişimi için sunucu anahtarını istemciye veya kaynak dosyalara yazmayın.
+[Noblerai Worker](workers/noblerai/index.mjs) Cloudflare Workers AI üzerindeki @cf/google/gemma-4-26b-a4b-it (sohbet) ve @cf/openai/gpt-oss-120b (UDF Editörü düzeltmesi) modellerini kullanır. [Yapılandırma](workers/noblerai/wrangler.jsonc) AI bağlamasını tanımlar. Anahtar Cloudflare’da LEXLIEU_KEY ve Vercel Production ortamında NOBLERAI_WORKER_KEY adıyla gizli olarak saklanır. AI_FREE_VERIFIED değeri gemini,cloudflare olarak ayarlanır. Cloudflare hesap anahtarı gerekmez. Worker erişimi için sunucu anahtarını istemciye veya kaynak dosyalara yazmayın.
 
 [Worker testleri](workers/noblerai/worker.test.mjs) için `node --test workers/noblerai/worker.test.mjs` çalıştırılır. [Gerçek bağlantı kontrolü](scripts/verify-cloudflare.ts) doğrulanmış sunucu ortamında `node --import tsx scripts/verify-cloudflare.ts` ile çalışır. Tek bir deneme sorusu gönderilir ve kayıtlı sohbetler okunmaz.
 

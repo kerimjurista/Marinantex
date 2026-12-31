@@ -1,5 +1,7 @@
 // This Worker accepts only server-authenticated requests with one user message: a chat question or a passage from the UDF editor.
-const model = '@cf/openai/gpt-oss-120b';
+const editModel = '@cf/openai/gpt-oss-120b';
+const chatModel = '@cf/google/gemma-4-26b-a4b-it';
+const models = [editModel, chatModel];
 function reply(data, status = 200) {
   return Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
 }
@@ -20,8 +22,9 @@ export default {
       return reply({ error: 'invalid' }, 400);
     const data = await request.json().catch(() => null);
     const messages = data?.messages;
+    const model = models.find((id) => id === data?.model);
     if (
-      data?.model !== model ||
+      !model ||
       !Array.isArray(messages) ||
       messages.length !== 2 ||
       messages[0]?.role !== 'system' ||
@@ -36,6 +39,8 @@ export default {
         messages: messages.map(({ role, content }) => ({ role, content })),
         stream: false,
         max_tokens: Math.min(8000, Number.isInteger(data.max_tokens) ? data.max_tokens : 2000),
+        // Düşünme metni yanıta karışmasın ve ücretsiz hakkı tüketmesin.
+        ...(model === chatModel ? { chat_template_kwargs: { enable_thinking: false } } : {}),
         ...(data.temperature >= 0 && data.temperature <= 1 ? { temperature: data.temperature } : {}),
       });
       const choice = result?.choices?.[0];

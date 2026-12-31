@@ -13,13 +13,13 @@ import { personalAccess } from '@/lib/hukuk-ai/personal-access.server';
 import {challenge,meter} from '@/lib/hukuk-ai/meter.server';
 import { historyState } from '@/lib/hukuk-ai/history.server';
 import { inTrash, restoreThread, trashThread } from '@/lib/hukuk-ai/trash.server';
-import { DAILY_QUESTIONS, questionLimit } from '@/lib/hukuk-ai/limits';
-import { dailyQuota, reserveLimit, usedToday } from '@/lib/hukuk-ai/quota.server';
+import { DAILY_QUESTIONS, MINUTE_REQUESTS, questionLimit, waitMessage } from '@/lib/hukuk-ai/limits';
+import { dailyQuota, reserveLimit, secondsToWait, usedToday } from '@/lib/hukuk-ai/quota.server';
 import { createClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
 import { serverEnv } from '@/lib/config/env.server';
-import { generate, withRetries, providers, bounded, type Health } from '@/lib/hukuk-ai/providers';
+import { generate, withRetries, providers, bounded, quotaReset, usedBackup, type Health } from '@/lib/hukuk-ai/providers';
 import {
   introduction,
   writingTask,
@@ -89,7 +89,7 @@ const schema = z.discriminatedUnion('action', [
   }),
   z.object({
     action: z.literal('admin'),
-    provider: z.enum(['gemini', 'cloudflare', 'groq']).optional(),
+    provider: z.enum(['gemini', 'gemma', 'cloudflare']).optional(),
     enabled: z.boolean().optional(),
     daily: z.number().int().min(1).max(1000).optional(),
     rpm: z.number().int().min(1).max(60).optional(),
@@ -174,7 +174,7 @@ export async function POST(req: Request) {
       if (error) throw error;
       return {
         daily: questionLimit(data.daily ?? bounded(process.env.AI_DAILY_USER_LIMIT, DAILY_QUESTIONS, 1000)),
-        rpm: data.rpm ?? bounded(process.env.AI_USER_REQUESTS_PER_MINUTE, 3, 60),
+        rpm: data.rpm ?? bounded(process.env.AI_USER_REQUESTS_PER_MINUTE, MINUTE_REQUESTS, 60),
       };
     };
     if (body.action === 'admin') {
@@ -191,20 +191,24 @@ export async function POST(req: Request) {
         db.from('hai_health').select('*').throwOnError(),
         db
           .from('hai_usage')
-          .select('state,provider,tokens_in,tokens_out,first_ms,elapsed_ms,fallbacks')
+          .select('*')
           .eq('day', day())
           .limit(1000)
           .throwOnError(),
         limits(),
       ]);
-      const rows = usage.data ?? [];
+      const rows = (usage.data ?? []).map(({ state, provider, tokens_in, tokens_out, first_ms, elapsed_ms, fallbacks, fallback_reason }) =>
+        ({ state, provider, tokens_in, tokens_out, first_ms, elapsed_ms, fallbacks, fallback_reason }));
       return json({
         config,
         stats: rows,
         health: providers().map((p) => ({
           ...health.data?.find((h) => h.provider === p.id),
+          provider: p.id,
+          listed: !!health.data?.some((h) => h.provider === p.id),
           ready: p.ready,
           model: p.model,
+          reset: quotaReset(p.id),
         })),
       });
     }
@@ -315,7 +319,7 @@ export async function POST(req: Request) {
       const [turns, docs, originals] = await Promise.all([
         db
           .from(personal ? 'hai_personal_turns' : 'hai_turns')
-          .select('id,question,answer,mode,state,feedback,sources')
+          .select('id,question,answer,mode,state,feedback,sources,provider')
           .match(match)
           .order('created_at')
           .throwOnError(),
@@ -329,7 +333,7 @@ export async function POST(req: Request) {
           .select('id,content').match(match).eq('name','Belge.pdf').like('content','noblerai:aw1:%').throwOnError(),
       ]);
       const pdfIds = new Map(originals.data.map(row => [row.id,reference(row.content)]));
-      return json({ turns: turns.data, docs: docs.data.map(row => ({...row, pdf: !!pdfIds.get(row.id)?.ready, removable: !!pdfIds.get(row.id)})) });
+      return json({ turns: turns.data.map(({ provider, ...turn }) => ({ ...turn, backup: usedBackup(provider) })), docs: docs.data.map(row => ({...row, pdf: !!pdfIds.get(row.id)?.ready, removable: !!pdfIds.get(row.id)})) });
     }
     const question = sanitize(body.question);
     let doc = sanitize(body.document?.content || '');
@@ -407,15 +411,17 @@ export async function POST(req: Request) {
     });
     if (error || slot !== 'ok') await hold?.release();
     if (error) throw error;
+    if (slot === 'rate') {
+      const retryAfter = await secondsToWait(db, owner, config.rpm);
+      return json({ error: waitMessage(retryAfter), retryAfter }, 429);
+    }
     if (slot !== 'ok')
       return fail(
         slot === 'daily'
           ? 'Günlük soru hakkınız doldu.'
           : slot === 'busy'
             ? 'Devam eden bir yanıtınız var.'
-            : slot === 'duplicate'
-              ? 'Bu istek daha önce işlendi.'
-              : 'Dakikalık sınıra ulaştınız. Biraz bekleyin.',
+            : 'Bu istek daha önce işlendi.',
         429,
       );
     const abort = new AbortController();
@@ -513,6 +519,9 @@ export async function POST(req: Request) {
             ),
           ]);
           if (finish.error) throw finish.error;
+          // Sütun henüz eklenmemişse yanıt etkilenmez; hata yalnız bu ayrıntının yazılmamasıdır.
+          if ('fallback_reason' in result && result.fallback_reason)
+            await db.from('hai_usage').update({ fallback_reason: result.fallback_reason }).match({ id: body.request, owner });
           if(!body.thread && result.state==='done'){
             await db.from(personal?'hai_personal_threads':'hai_threads')
               .update({title:threadTitle(question,result.answer,body.mode)}).match({...scope,id:thread});
@@ -528,7 +537,7 @@ export async function POST(req: Request) {
                       ? 'Hizmetin istek sınırına ulaşıldı. Lütfen daha sonra tekrar deneyin. Günlük hakkınız korunuyor.'
                       : 'Şu anda yanıt alınamadı. Sorunuzu tekrar gönderebilirsiniz. Günlük hakkınız korunuyor.',
             });
-          else send({ thread, state: result.state, sources, attachmentFailed: !!body.document && !payload.document });
+          else send({ thread, state: result.state, sources, backup: 'provider' in result && usedBackup(result.provider), attachmentFailed: !!body.document && !payload.document });
         } catch {
           await db
             .from('hai_usage')
