@@ -3,7 +3,7 @@ import type { SceneName } from './art';
 import { Photo } from './parts';
 
 /** Gerçekçi görselle kurulan tasarımlar. İlk 10 görsel bizim ürettiğimiz bilgisayar görüntüsüdür; `themis` ve sonrası Unsplash fotoğrafıdır (kaynak: docs/site-foto-kaynak.md). */
-export const PICTURES = ['library', 'colonnade', 'marble', 'arcade', 'desk', 'facade', 'courtyard', 'room', 'paper', 'stairs', 'themis', 'doors', 'corridor', 'antique', 'loft', 'lounge', 'towers', 'galata', 'boardroom', 'shelves', 'signing', 'glass', 'skyline', 'atrium', 'rotunda', 'glassroom', 'meeting', 'steps', 'cube', 'brick', 'plan', 'busts', 'ink', 'curve', 'bulbs'] as const;
+export const PICTURES = ['library', 'colonnade', 'marble', 'arcade', 'desk', 'facade', 'courtyard', 'room', 'paper', 'stairs', 'themis', 'doors', 'corridor', 'antique', 'loft', 'lounge', 'towers', 'galata', 'boardroom', 'shelves', 'signing', 'glass', 'skyline', 'atrium', 'rotunda', 'glassroom', 'meeting', 'steps', 'cube', 'brick', 'plan', 'busts', 'ink', 'curve', 'bulbs', 'drawers', 'archive', 'pages', 'spines', 'tome', 'studio', 'bridge', 'karakoy', 'promenade', 'clock', 'bay', 'boats', 'mardin', 'stone', 'olive', 'branch'] as const;
 export type Picture = (typeof PICTURES)[number];
 type Look = { about: Picture | null; contact: Picture | null };
 const LOOKS: Record<string, Look> = {
@@ -31,6 +31,14 @@ const LOOKS: Record<string, Look> = {
   manset: { about: null, contact: null },
   sahaf: { about: 'ink', contact: null },
   dergi: { about: 'bulbs', contact: null },
+  arsiv: { about: 'archive', contact: null },
+  derkenar: { about: null, contact: null },
+  cilt: { about: 'tome', contact: null },
+  ekran: { about: null, contact: null },
+  bogaz: { about: 'karakoy', contact: null },
+  kordon: { about: 'boats', contact: null },
+  kale: { about: 'stone', contact: null },
+  zeytinlik: { about: 'branch', contact: null },
 };
 export const premium = (key: string): Look | null => (Object.hasOwn(LOOKS, key) ? LOOKS[key] : null);
 
