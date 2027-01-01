@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { SiteView } from '@/components/site/site-view';
-import { coverScenes } from '@/components/site/art';
+import { coverPictures } from '@/components/site/covers';
 import { initials, longDate, mailHref, phoneHref, siteContentSchema, titleScale, type SiteContent } from '@/lib/site/content';
 import { colors, contrast, DESIGNS, designOf, FONTS, GROUPS, mix, PALETTES } from '@/lib/site/designs';
 import { SAMPLE_LAWYER, SAMPLE_OFFICE } from '@/lib/site/samples';
@@ -117,8 +117,8 @@ describe('içerik', () => {
   });
   it('yeni yazı eklenince eski kapaklar değişmez, komşu kapaklar aynı olmaz', () => {
     const posts = Array.from({ length: 20 }, (_, at) => ({ id: `y${at}`, date: `2026-01-${String(at + 1).padStart(2, '0')}` }));
-    const before = coverScenes(posts.slice(0, 19));
-    const after = coverScenes(posts);
+    const before = coverPictures(posts.slice(0, 19));
+    const after = coverPictures(posts);
     for (const [id, scene] of before) expect(after.get(id)).toBe(scene);
     const order = posts.map(({ id }) => after.get(id));
     for (let at = 1; at < order.length; at++) expect(order[at]).not.toBe(order[at - 1]);

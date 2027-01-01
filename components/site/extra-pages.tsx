@@ -2,9 +2,9 @@ import { cardName, personAbout, type Person } from '@/lib/site/team';
 import { facts, linkedinHref, mailHref, type SitePost } from '@/lib/site/content';
 import { designOf } from '@/lib/site/designs';
 import { homePart, sitePage, words, type Lang } from '@/lib/site/words';
-import { coverScenes } from './art';
+import { coverPictures } from './covers';
 import { Photo } from './parts';
-import { postPath, Shell, tonesOf, type Look } from './posts-page';
+import { postPath, Shell, type Look } from './posts-page';
 import { PostList } from './site-view';
 
 /** Ekipteki bir kişinin sayfası. Bilgileri kişinin kendisi yazıp onaylamıştır. */
@@ -38,7 +38,7 @@ export function PersonPage({ person, posts, ...look }: Look & { person: Person; 
       {posts.length > 0 && (
         <section className="ls-person-posts">
           <h2>{t.personPosts}</h2>
-          <PostList posts={posts} design={designOf(look.design)} colors={tonesOf(look.design, look.palette)} covers={coverScenes(posts)} postHref={postPath} even />
+          <PostList posts={posts} design={designOf(look.design)} covers={coverPictures(posts)} postHref={postPath} even />
         </section>
       )}
     </Shell>

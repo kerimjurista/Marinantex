@@ -1,10 +1,10 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { barLine, fullName, longDate, POST_TYPES, type SiteContent, type SitePost } from '@/lib/site/content';
 import { homePart, sitePage, typeLabel, words } from '@/lib/site/words';
-import { colors, designOf, PALETTES } from '@/lib/site/designs';
+import { designOf } from '@/lib/site/designs';
 import { PAGE_SIZE, queryString, videoHost, videoLink, type PostDraft, type PostQuery } from '@/lib/site/post';
 import type { Body } from '@/lib/site/post-body';
-import { coverScenes } from './art';
+import { coverPictures } from './covers';
 import { contactRows, LangLink } from './parts';
 import { PostBody } from './post-body';
 import { premium } from './premium';
@@ -49,10 +49,6 @@ export function Shell({ content, design: key, style, alternate, hasPosts = true,
   );
 }
 
-export const tonesOf = (key: string, palette: number) => {
-  const design = designOf(key);
-  return colors(PALETTES[design.palettes[palette] ?? design.palettes[0]]);
-};
 const unique = (values: string[]) => [...new Set(values.filter(Boolean))];
 
 /** Bütün yayınlar. Arama ve süzme sunucuda yapılır, sayfada betik yoktur. */
@@ -88,7 +84,7 @@ export function PostsPage({ all, found, query, ...look }: Look & { all: SitePost
       )}
       {filtered && <p className="ls-count">{found.length ? (lang === 'en' ? `${found.length} ${found.length === 1 ? 'publication' : 'publications'} found.` : `${found.length} yazı bulundu.`) : t.none} <a href={home}>{t.showAll}</a></p>}
       {!all.length && <p>{t.empty}</p>}
-      {shown.length > 0 && <PostList posts={shown} design={designOf(look.design)} colors={tonesOf(look.design, look.palette)} covers={coverScenes(all)} postHref={postPath} heading="h2" even />}
+      {shown.length > 0 && <PostList posts={shown} design={designOf(look.design)} covers={coverPictures(all)} postHref={postPath} heading="h2" even />}
       {pages > 1 && (
         <nav className="ls-pages" aria-label={t.postPages}>
           {page > 1 && link(page - 1, t.newer)}

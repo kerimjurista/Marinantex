@@ -1,21 +1,19 @@
 import type { ReactNode } from 'react';
-import type { Colors, Design, Section } from '@/lib/site/designs';
+import type { Design, Section } from '@/lib/site/designs';
 import { sitePage, typeLabel, words } from '@/lib/site/words';
 import { barLine, facts, initials, linkedinHref, longDate, mailHref, newestFirst, phoneHref, type SiteContent, type SitePost } from '@/lib/site/content';
-import { Art, type SceneName } from './art';
-import { coverPicture, Pic } from './premium';
+import { Pic, type Picture } from './premium';
 
 export type SiteProps = {
   content: SiteContent;
   design: Design;
-  colors: Colors;
   /** Aynı sayfada birden çok site gösterilirse bağlantı hedefleri karışmasın diye her birine ayrı ön ek verilir. */
   prefix: string;
   postHref: (post: SitePost) => string;
   allPosts?: string;
   /** Öteki dildeki sayfa. */
   alternate?: string;
-  covers: ReadonlyMap<string, SceneName>;
+  covers: ReadonlyMap<string, Picture>;
 };
 /** Ana sayfada gösterilen yazı sayısı; gerisi yayınlar sayfasındadır. */
 export const HOME_POSTS = 6;
@@ -90,10 +88,10 @@ export const ContactRows = ({ content, withPhone }: { content: SiteContent; with
 
 export const Meta = ({ post }: { post: SitePost }) => <p className="ls-meta"><b>{typeLabel(post.type, post.lang)}</b> <time dateTime={post.date}>{longDate(post.date, post.lang)}</time></p>;
 export const homePosts = (content: SiteContent) => newestFirst(content.posts).slice(0, HOME_POSTS);
-export const Cover = ({ post, colors, covers, real = false }: { post: SitePost; /** Çizim yerine gerçekçi görsel. */ real?: boolean } & Pick<SiteProps, 'colors' | 'covers'>) => (
+export const Cover = ({ post, covers }: { post: SitePost } & Pick<SiteProps, 'covers'>) => (
   <span className="ls-cover">
     {/* eslint-disable-next-line @next/next/no-img-element -- kapak zaten küçültülmüş olarak kendi alanımızdan gelir */}
-    {post.cover ? <img src={post.cover} alt="" loading="lazy" decoding="async" /> : real ? <Pic name={coverPicture(post, covers)} sizes="(max-width: 760px) 60vw, 33vw" /> : <Art scene={covers.get(post.id) ?? 'desk'} colors={colors} />}
+    {post.cover ? <img src={post.cover} alt="" loading="lazy" decoding="async" /> : <Pic name={covers.get(post.id) ?? 'desk'} sizes="(max-width: 760px) 60vw, 33vw" />}
     {post.type === 'Video' && <svg className="ls-play" viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="38" fill="#fff" /><path d="M32 24v32l26-16z" fill="#14161a" /></svg>}
   </span>
 );

@@ -1,9 +1,8 @@
-import { fullName, type SiteContent, type SitePost } from '@/lib/site/content';
-import type { SceneName } from './art';
+import { fullName, type SiteContent } from '@/lib/site/content';
 import { Photo } from './parts';
 
 /** Gerçekçi görselle kurulan tasarımlar. İlk 10 görsel bizim ürettiğimiz bilgisayar görüntüsüdür; `themis` ve sonrası Unsplash fotoğrafıdır (kaynak: docs/site-foto-kaynak.md). */
-export const PICTURES = ['library', 'colonnade', 'marble', 'arcade', 'desk', 'facade', 'courtyard', 'room', 'paper', 'stairs', 'themis', 'doors', 'corridor', 'antique', 'loft', 'lounge', 'towers', 'galata', 'boardroom', 'shelves', 'signing', 'glass', 'skyline', 'atrium', 'rotunda', 'glassroom', 'meeting', 'steps', 'cube', 'brick', 'plan', 'busts', 'ink', 'curve', 'bulbs', 'drawers', 'archive', 'pages', 'spines', 'tome', 'studio', 'bridge', 'karakoy', 'promenade', 'clock', 'bay', 'boats', 'mardin', 'stone', 'olive', 'branch'] as const;
+export const PICTURES = ['library', 'colonnade', 'marble', 'arcade', 'desk', 'facade', 'courtyard', 'room', 'paper', 'stairs', 'themis', 'doors', 'corridor', 'antique', 'loft', 'lounge', 'towers', 'galata', 'boardroom', 'shelves', 'signing', 'glass', 'skyline', 'atrium', 'rotunda', 'glassroom', 'meeting', 'steps', 'cube', 'brick', 'plan', 'busts', 'ink', 'curve', 'bulbs', 'drawers', 'archive', 'pages', 'spines', 'tome', 'studio', 'bridge', 'karakoy', 'promenade', 'clock', 'bay', 'boats', 'mardin', 'stone', 'olive', 'branch', 'yayla', 'pokut', 'ship', 'port', 'balat', 'konak', 'red', 'redwin', 'row', 'front', 'armchair', 'tufted', 'files', 'cabinet', 'coast', 'relief', 'tile', 'harem', 'lamp', 'brass'] as const;
 export type Picture = (typeof PICTURES)[number];
 type Look = { about: Picture | null; contact: Picture | null };
 const LOOKS: Record<string, Look> = {
@@ -39,19 +38,26 @@ const LOOKS: Record<string, Look> = {
   kordon: { about: 'boats', contact: null },
   kale: { about: 'stone', contact: null },
   zeytinlik: { about: 'branch', contact: null },
+  yayla: { about: 'yayla', contact: null },
+  liman: { about: 'port', contact: null },
+  cumba: { about: 'konak', contact: null },
+  afis: { about: 'redwin', contact: null },
+  capraz: { about: 'front', contact: null },
+  portre: { about: 'tufted', contact: null },
+  dosya: { about: 'cabinet', contact: null },
+  harita: { about: 'relief', contact: null },
+  cini: { about: 'harem', contact: null },
+  fener: { about: 'brass', contact: null },
 };
 export const premium = (key: string): Look | null => (Object.hasOwn(LOOKS, key) ? LOOKS[key] : null);
 
 const src = (name: Picture, width: 800 | 1600) => `/site-foto/${name}-${width}.webp`;
 /** Görsel süstür, ekran okuyucuya gizlidir. `first`: sayfanın ilk görünen resmi, beklemeden yüklenir. */
-export const Pic = ({ name, first = false, sizes = '(max-width: 760px) 60vw, 50vw', className = '' }: { name: Picture; first?: boolean; sizes?: string; className?: string }) => (
+export const Pic = ({ name, first = false, sizes = first ? '(max-width: 760px) 60vw, 100vw' : '(max-width: 760px) 60vw, 50vw', className = '' }: { name: Picture; first?: boolean; sizes?: string; className?: string }) => (
   // eslint-disable-next-line @next/next/no-img-element -- küçültülmüş sabit dosya; avukat sitesinde betik yoktur
-  <img className={`ls-pic ${className}`} src={src(name, 800)} srcSet={`${src(name, 800)} 800w, ${src(name, 1600)} 1600w`} sizes={first ? '(max-width: 760px) 60vw, 100vw' : sizes} width={1600} height={1000} alt="" decoding="async" {...(first ? { fetchPriority: 'high' as const } : { loading: 'lazy' as const })} />
+  <img className={`ls-pic ${className}`} src={src(name, 800)} srcSet={`${src(name, 800)} 800w, ${src(name, 1600)} 1600w`} sizes={sizes} width={1600} height={1000} alt="" decoding="async" {...(first ? { fetchPriority: 'high' as const } : { loading: 'lazy' as const })} />
 );
 
 /** Avukatın fotoğrafı varsa o, yoksa tasarımın görseli. */
-export const Portrait = ({ content, name, first }: { content: SiteContent; name: Picture; first?: boolean }) =>
-  content.photo && content.kind === 'avukat' ? <Photo src={content.photo} name={fullName(content)} /> : <Pic name={name} first={first} />;
-
-const COVER: Partial<Record<SceneName, Picture>> = { desk: 'desk', houses: 'arcade', library: 'library', olive: 'stairs', courtyard: 'room', city: 'facade', garden: 'paper', harbour: 'colonnade' };
-export const coverPicture = (post: Pick<SitePost, 'id'>, covers: ReadonlyMap<string, SceneName>): Picture => COVER[covers.get(post.id) ?? 'desk'] ?? 'desk';
+export const Portrait = ({ content, name, first, sizes }: { content: SiteContent; name: Picture; first?: boolean; sizes?: string }) =>
+  content.photo && content.kind === 'avukat' ? <Photo src={content.photo} name={fullName(content)} /> : <Pic name={name} first={first} sizes={sizes} />;
