@@ -30,7 +30,7 @@ const links = [
 const founders: { name: string; bio: string; facts: [string, string[]][]; links: [string, string | undefined][] }[] = [
   {
     name: 'Kerim Can Güzel',
-    bio: 'Lexlieu’nun yazılımını geliştiriyor. Ernst Hirsch araştırma ekibinde yapay zekânın telif ve patent hukukuna etkisini araştırdı.',
+    bio: 'Akademik çalışmalarının yanı sıra çeşitli hukuk bürolarında ve kamu kurumlarında staj yaptı. Lexlieu’nun yazılımını geliştiriyor.',
     facts: [
       ['Eğitim', ['İstanbul Medipol Üniversitesi Hukuk Fakültesi, son sınıf', 'Passau Üniversitesi, Almanya (Erasmus)']],
       ['Diller', ['İngilizce C1, Fransızca B1, İspanyolca A2']],
