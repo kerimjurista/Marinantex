@@ -327,7 +327,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
           </a>}
         </div>
         <PrivacyLinks/>
-<p>© Lexlieu · Kerim Can Güzel · Hukuki danışmanlık sunmaz.</p>
+<p>© Lexlieu · Kerim Can Güzel, Zümra Vefa · Hukuki danışmanlık sunmaz.</p>
       </footer>
     </main>
   );
