@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { failure, reply } from '@/lib/personalization/access.server';
 import { checkDistributedRateLimit } from '@/lib/security/rate-limit';
+import { tellResult } from '@/lib/site/check-mail.server';
 import { siteAdmin } from '@/lib/site/admin.server';
 
 export const dynamic = 'force-dynamic';
@@ -50,6 +51,14 @@ export async function POST(request: Request) {
     const input = parsed.data;
     const table = () => owner.db.from('lawyer_site_checks');
     const now = new Date().toISOString();
+    // İşlem kaydedildikten sonra çalışır; adres okunamazsa işlem başarısız sayılmaz.
+    const mailOf = async () => {
+      try {
+        return (await owner.db.auth.admin.getUserById(input.id)).data.user?.email;
+      } catch {
+        return null;
+      }
+    };
     if (input.action === 'reviewed') {
       const { error } = await owner.db.from('lawyer_site_reports').update({ closed_at: now, closed_by: owner.id }).eq('id', input.id).is('closed_at', null);
       return error ? failure(error, 'Kaydedilemedi.') : reply({ ok: true });
@@ -64,7 +73,9 @@ export async function POST(request: Request) {
       if (row.data.code !== input.code) return reply({ error: 'Kod eşleşmiyor. Avukat bilgilerini değiştirdiyse listeyi yenileyin.' }, 409);
       const done = await table().update({ approved: row.data.request, approved_at: now, approved_by: owner.id, request: null, code: null, note: null }).eq('owner', input.id).eq('code', input.code).select('owner');
       if (done.error) return failure(done.error, 'Onaylanamadı.');
-      return done.data.length ? reply({ ok: true }) : reply({ error: 'Bu istek az önce değişti. Listeyi yenileyin.' }, 409);
+      if (!done.data.length) return reply({ error: 'Bu istek az önce değişti. Listeyi yenileyin.' }, 409);
+      await tellResult('approve', input.id, await mailOf(), now);
+      return reply({ ok: true });
     }
     const change =
       input.action === 'reject' ? { request: null, code: null, note: input.note }
@@ -80,6 +91,7 @@ export async function POST(request: Request) {
       const closed = await owner.db.from('lawyer_sites').update({ online: false }).eq('owner', input.id);
       if (closed.error) return failure(closed.error, 'Site kapatıldı ama kaydı güncellenemedi.');
     }
+    if (input.action !== 'unblock') await tellResult(input.action, input.id, await mailOf(), now, input.note);
     return reply({ ok: true });
   } catch {
     return reply({ error: 'İşlem yapılamadı.' }, 503);

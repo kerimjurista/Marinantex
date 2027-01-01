@@ -98,7 +98,7 @@ export type SiteStatus = {
 /** Yalnız middleware'in yazdığı başlık: istek gerçekten bu avukatın adresine gelmiş. */
 export const SITE_HEADER = 'x-lexlieu-site';
 /** Ziyaretçinin açabildiği yollar. Uygulamanın kalan hiçbir sayfası ve hizmeti avukat adresinde yoktur. */
-export const sitePath = (path: string) => /^\/(robots\.txt|sitemap\.xml|foto\/[0-9a-f-]{36})$/.test(path) || findPage(path) !== null;
+export const sitePath = (path: string) => /^\/(robots\.txt|sitemap\.xml|paylas(-en)?\.png|foto\/[0-9a-f-]{36})$/.test(path) || findPage(path) !== null;
 const FORMS: readonly FoundPage['page'][] = ['newsletter', 'confirm', 'leave', 'report'];
 /** Form gönderilebilen yerler e-bülten sayfaları ile içerik bildirimidir. */
 export const siteForm = (path: string) => FORMS.includes(findPage(path)?.page as FoundPage['page']);

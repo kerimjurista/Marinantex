@@ -59,13 +59,19 @@ export async function POST(request: Request) {
         photo = copy.data.id as string;
       }
     }
-    const version = await db.from('lawyer_site_versions').insert({ owner: id, site: { ...draft, photo } }).select('id, created_at').single();
+    const version = await db.from('lawyer_site_versions').insert({ owner: id, site: { ...draft, photo, ...(draft.photo === 'profil' && { fromProfile: true }) } }).select('id, created_at').single();
     if (version.error) return failure(version.error, 'Sürüm kaydedilemedi.');
     const done = await db.from('lawyer_sites').update({ published: version.data.id, ...place }).eq('owner', id);
     if (done.error) {
       await db.from('lawyer_site_versions').delete().eq('owner', id).eq('id', version.data.id);
       if (done.error.code === '23505') return reply({ error: 'Bu adres az önce alındı. Listeden başka bir adres seçin.', code: 'ADDRESS' }, 409);
       return failure(done.error, 'Sürüm kaydedilemedi.');
+    }
+    const left = current.data.address as string | null;
+    if (place.address && left && left !== place.address) {
+      const old = db.from('lawyer_site_old_addresses');
+      const kept = await old.upsert({ address: left, owner: id }, { onConflict: 'address' });
+      if (kept.error) console.error('site_old_address_failed', kept.error.code);
     }
     const all = await db.from('lawyer_site_versions').select('id, created_at').eq('owner', id).order('created_at', { ascending: false });
     const rows = (all.data ?? [version.data]) as { id: string; created_at: string }[];

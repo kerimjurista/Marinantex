@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { checkDraft, checkText } from '@/lib/site/ad-check';
-import { draftContent, draftProblems, plainName, profileChanges, profileDraft, readDraft, siteDraftSchema, type ProfileSource } from '@/lib/site/draft';
+import { draftContent, draftProblems, plainName, profileChanges, profileDraft, readDraft, siteDraftSchema, type ProfileSource, liveCopy, unpublished } from '@/lib/site/draft';
 import { SAMPLE_LAWYER, SAMPLE_OFFICE } from '@/lib/site/samples';
 import { DEFAULT_PERSONALIZATION } from '@/lib/personalization/settings';
 
@@ -59,6 +59,22 @@ describe('taslaktan site', () => {
   });
 });
 
+describe('yayınlanmamış değişiklik', () => {
+  const live = (site: object, fromProfile = false) => liveCopy({ ...full, ...site, fromProfile })!;
+  it('yalnız ziyaretçinin göreceği fark sayılır', () => {
+    expect(unpublished(full, live({}))).toBe(false);
+    expect(unpublished({ ...full, phone: full.phone + ' ' }, live({}))).toBe(false);
+    for (const patch of [{ phone: '0312 999 99 99' }, { palette: 1 }, { hidden: ['phone' as const] }, { newsletter: true }]) expect(unpublished({ ...full, ...patch }, live({}))).toBe(true);
+  });
+  it('profil fotoğrafının yayındaki kopyası değişiklik sayılmaz, başka fotoğraf sayılır', () => {
+    const copy = '11111111-1111-4111-8111-111111111111';
+    expect(unpublished({ ...full, photo: 'profil' }, live({ photo: copy }, true))).toBe(false);
+    expect(unpublished({ ...full, photo: 'profil' }, live({ photo: copy }))).toBe(true);
+    expect(unpublished({ ...full, photo: copy }, live({ photo: copy }, true))).toBe(false);
+    expect(unpublished({ ...full, photo: copy, hidden: ['photo'] }, live({ photo: null, hidden: ['photo'] }))).toBe(false);
+  });
+});
+
 describe('reklam yasağı kontrolü', () => {
   it.each([
     ['Boşanma davalarında uzmanım.', 'Uzmanlık iddiası'],
@@ -75,13 +91,20 @@ describe('reklam yasağı kontrolü', () => {
     ['Referanslarımız', 'Müvekkil bilgisi veya referans'],
     ['Müvekkillerimiz arasında bankalar vardır.', 'Müvekkil bilgisi veya referans'],
     ['1.000+ dava', 'Ödül veya dava sayısı'],
+    ['20 yıllık tecrübemizle hizmetinizdeyiz', 'Övgü veya karşılaştırma'],
+    ['Müvekkillerimize hızlı ve etkin çözüm sunuyoruz', 'Övgü veya karşılaştırma'],
+    ['Haklarınızı en etkin şekilde savunuyoruz', 'Övgü veya karşılaştırma'],
+    ['Kazanılan dava sayımız 500', 'Sonuç vaadi'],
+    ['WhatsApp hattımızdan yazın', 'İş çağrısı'],
+    ['Pek çok şirkete danışmanlık verdik', 'Müvekkil bilgisi veya referans'],
+    ["Google'da ilk sırada", 'Arama sıralaması iddiası'],
     ['Yüzlerce dosya takip ettik.', 'Ödül veya dava sayısı'],
   ])('%s', (text, kind) => expect(checkText(text).map((item) => item.kind)).toContain(kind));
 
   it.each([
     'Uzman görüşü alınan dosyalarda bilirkişi raporuna itiraz edilir.', 'Banka garanti mektubunun nakde çevrilmesi', 'Kira indirimi ve ceza indirimi talepleri',
     'Kazanılmış hak ve kazanç kaybı', 'Müvekkilime her aşamada yazılı bilgi veririm.', 'En geç bir ay içinde dava açılır.', 'İş davaları ve işçi alacakları',
-    'Deneyim süresi içinde fesih', 'Avukatlık mesleğine 2012 yılında başladım.', 'Liderlik eden sendika', 'Randevu tarihi ve saati', 'Ücret alacağı', 'Emsal karar', 'Ödül avcılığı değil',
+    'Deneyim süresi içinde fesih', 'Şirketlere danışmanlık veriyorum.', 'Davayı kazanan taraf yargılama giderini alır.', '10 yıllık kira sözleşmesi', 'Google kullanıcı verisini sakladı.', 'Uyuşmazlığın çözümü için başvuru süresi', 'Haciz sırası ilk sıradadır', 'Avukatlık mesleğine 2012 yılında başladım.', 'Liderlik eden sendika', 'Randevu tarihi ve saati', 'Ücret alacağı', 'Emsal karar', 'Ödül avcılığı değil',
   ])('sıradan hukuk dilini işaretlemez: %s', (text) => expect(checkText(text)).toEqual([]));
 
   it('örnek siteler temizdir, gizlenen metne bakılmaz, aynı söz bir kez yazılır', () => {

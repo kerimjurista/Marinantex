@@ -80,7 +80,10 @@ export async function siteStatus({ db, id, email }: Owner): Promise<SiteStatus> 
 export async function freeAddresses({ db, id }: Pick<Owner, 'db' | 'id'>, identity: Identity): Promise<string[]> {
   const bases = addressBases(identity);
   const wanted = bases.flatMap((base) => [base, ...Array.from({ length: 9 }, (_, n) => `${base}-${identity.registry}${n ? `-${n + 1}` : ''}`)]);
-  const { data, error } = await db.from('lawyer_sites').select('owner, address').in('address', wanted);
-  if (error) throw error;
-  return addressChoices(identity, new Set((data as { owner: string; address: string }[]).filter((row) => row.owner !== id).map((row) => row.address)));
+  const [now, old] = await Promise.all([
+    db.from('lawyer_sites').select('owner, address').in('address', wanted),
+    db.from('lawyer_site_old_addresses').select('owner, address').in('address', wanted),
+  ]);
+  if (now.error ?? old.error) throw now.error ?? old.error;
+  return addressChoices(identity, new Set(([...now.data!, ...old.data!] as { owner: string; address: string }[]).filter((row) => row.owner !== id).map((row) => row.address)));
 }

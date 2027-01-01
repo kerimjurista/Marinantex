@@ -1,5 +1,5 @@
 import { failure, reply, storageMissing } from '@/lib/personalization/access.server';
-import { PHOTO_ID, readDraft, siteDraftSchema } from '@/lib/site/draft';
+import { liveCopy, PHOTO_ID, readDraft, siteDraftSchema } from '@/lib/site/draft';
 import { profileSource, siteOwner, siteStatus } from '@/lib/site/store.server';
 
 export const dynamic = 'force-dynamic';
@@ -17,12 +17,15 @@ export async function GET(request: Request) {
     if (storageMissing(site.error)) return reply({ storage: false, source, draft: null, revision: 0, published: null, versions: [], status: null });
     // Boş taslak dönerse kayıtlı taslağın üzerine yazılabilir.
     if (site.error || versions.error || !status) return reply({ error: 'Siteniz alınamadı.' }, 503);
+    // Taslakla karşılaştırılır: yayınlanmamış değişiklik varsa ekran söyler. Okunamazsa yalnız o uyarı çıkmaz.
+    const live = site.data?.published ? await owner.db.from('lawyer_site_versions').select('site').eq('owner', owner.id).eq('id', site.data.published).maybeSingle() : null;
     return reply({
       storage: true,
       source,
       draft: readDraft(site.data?.draft),
       revision: site.data?.revision ?? 0,
       published: site.data?.published ?? null,
+      live: liveCopy(live?.data?.site),
       status,
       versions: versions.data.map((row) => ({ id: row.id as string, at: row.created_at as string })),
     });

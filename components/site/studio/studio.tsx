@@ -6,7 +6,7 @@ import type { Route } from 'next';
 import { useSearchParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { checkDraft } from '@/lib/site/ad-check';
-import { draftContent, draftProblems, freeDraft, proOnly, shows, type SiteDraft, type SiteField } from '@/lib/site/draft';
+import { draftContent, draftProblems, freeDraft, proOnly, shows, unpublished, type SiteDraft, type SiteField } from '@/lib/site/draft';
 import { cn } from '@/lib/utils';
 import { DesignStep } from './design-step';
 import { DetailsStep } from './details-step';
@@ -75,6 +75,7 @@ export function SiteStudio() {
   const free = useMemo(() => draft && !pro && { draft: freeDraft(draft), content: draftContent(freeDraft(draft), profilePhoto) }, [draft, pro, profilePhoto]);
   const lost = useMemo(() => (draft && !pro ? proOnly(draft, { posts: posts.length, team: (team?.people.length ?? 0) + Number(Boolean(team?.ownerCard)) }) : []), [draft, pro, posts, team]);
   const problems = useMemo(() => (draft ? draftProblems(draft) : []), [draft]);
+  const waiting = useMemo(() => Boolean(state?.site?.online && state.live && unpublished(state.draft, state.live)), [state]);
   const findings = useMemo(() => (draft ? checkDraft(draft) : []), [draft]);
 
   if (status === 'blocked')
@@ -148,6 +149,12 @@ export function SiteStudio() {
         </ol>
       </nav>
 
+      {waiting && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--primary)] bg-[var(--surface)] p-4 text-sm">
+          <p><strong className="font-semibold">Yayınlanmamış değişikliğiniz var.</strong> Ziyaretçiler sitenizin önceki hâlini görüyor.</p>
+          {step !== 'onizleme' && <Button size="sm" onClick={() => go('onizleme')}>Önizle ve yayınla</Button>}
+        </div>
+      )}
       {saveState === 'error' && (
         <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--error)] bg-[var(--surface)] p-4 text-sm">
           <p>Son değişiklik kaydedilemedi. Bağlantınızı kontrol edin.</p>

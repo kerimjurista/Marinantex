@@ -49,6 +49,16 @@ export async function liveSite(place: string): Promise<LiveSite | null> {
   return draft && check.data?.approved_at && !check.data.blocked_at ? { owner, draft: pro ? draft : freeDraft(draft), address, pro, url: pro && domain ? `https://${domain}` : siteUrl(address) } : null;
 }
 
+/** Avukatın bıraktığı eski adres, sitesi yayındaysa bugünkü adresine gider. */
+export async function movedSite(address: string): Promise<LiveSite | null> {
+  if (!siteOpen() || address.includes('.')) return null;
+  const db = createAdminClient();
+  const old = await db.from('lawyer_site_old_addresses').select('owner').eq('address', address).maybeSingle();
+  if (old.error || !old.data) return null;
+  const site = await db.from('lawyer_sites').select('address').eq('owner', old.data.owner).maybeSingle();
+  return site.data?.address && site.data.address !== address ? liveSite(site.data.address as string) : null;
+}
+
 /** Yalnız yayındaki sürümün fotoğrafı; taslaktaki veya eski sürümdeki fotoğraf istenemez. */
 export async function livePhoto({ owner, draft }: LiveSite, id: string): Promise<Uint8Array | null> {
   if (!PHOTO_ID.test(id) || draft.photo !== id || draft.hidden.includes('photo')) return null;
@@ -73,9 +83,9 @@ function styles(used: readonly string[]): string {
 
 const escape = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 
-export type SiteDocument = { title: string; description?: string; canonical?: string; design?: string; palette?: number; index?: boolean; article?: boolean; lang?: Lang; /** Sayfanın iki dildeki tam adresi. */ languages?: Partial<Record<Lang, string>>; body: ReactNode };
+export type SiteDocument = { title: string; description?: string; canonical?: string; design?: string; palette?: number; index?: boolean; article?: boolean; /** Paylaşılan bağlantıda görünen resmin tam adresi. */ share?: string; lang?: Lang; /** Sayfanın iki dildeki tam adresi. */ languages?: Partial<Record<Lang, string>>; body: ReactNode };
 /** Betiksiz, kendi başına duran sayfa. Uygulamanın düzeni, çerez kutusu ve kodu bu sayfaya hiç girmez. */
-export async function siteDocument({ title, description, canonical, design: key = '', palette = 0, index = false, article = false, lang = 'tr', languages = {}, body }: SiteDocument): Promise<string> {
+export async function siteDocument({ title, description, canonical, design: key = '', palette = 0, index = false, article = false, share, lang = 'tr', languages = {}, body }: SiteDocument): Promise<string> {
   const { renderToStaticMarkup } = await import('react-dom/server');
   const design = designOf(key);
   const tones = colors(PALETTES[design.palettes[palette] ?? design.palettes[0]]);
@@ -83,6 +93,8 @@ export async function siteDocument({ title, description, canonical, design: key 
   return `<!DOCTYPE html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escape(title)}</title>` +
     (description ? `<meta name="description" content="${escape(description)}"><meta property="og:description" content="${escape(description)}">` : '') +
     `<meta property="og:title" content="${escape(title)}"><meta property="og:type" content="${article ? 'article' : 'website'}"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="${tones.bg}">` +
+    (share ? `<meta property="og:image" content="${escape(share)}"><meta name="twitter:card" content="summary_large_image">` : '') +
+    (canonical ? `<meta property="og:url" content="${escape(canonical)}">` : '') +
     (index ? '' : '<meta name="robots" content="noindex">') +
     (canonical ? `<link rel="canonical" href="${escape(canonical)}">` : '') +
     (languages.tr && languages.en ? Object.entries(languages).map(([code, link]) => `<link rel="alternate" hreflang="${code}" href="${escape(link)}">`).join('') : '') +
@@ -103,4 +115,5 @@ export const siteMeta = (url: string, content: SiteContent) => ({
   title: fullName(content),
   description: [fullName(content), barLine(content)].filter(Boolean).join(', '),
   canonical: url + sitePage('home', content.lang),
+  share: `${url}/paylas${content.lang === 'en' ? '-en' : ''}.png`,
 });

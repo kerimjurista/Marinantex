@@ -3,6 +3,7 @@ import { failure, reply } from '@/lib/personalization/access.server';
 import { checkDistributedRateLimit } from '@/lib/security/rate-limit';
 import { identityOf, sameIdentity } from '@/lib/site/address';
 import { draftProblems, readDraft } from '@/lib/site/draft';
+import { tellRequest } from '@/lib/site/check-mail.server';
 import { openFor, siteOwner, siteStatus } from '@/lib/site/store.server';
 
 export const dynamic = 'force-dynamic';
@@ -28,11 +29,14 @@ export async function POST(request: Request) {
     if ((status.pending && sameIdentity(status.pending.identity, identity)) || (!status.pending && status.approved && sameIdentity(status.approved, identity))) return reply({ status });
     const rate = await checkDistributedRateLimit({ key: 'site-check:' + id, limit: 5, windowMs: 3_600_000 });
     if (!rate.allowed) return reply({ error: 'Çok sık gönderdiniz. Bir saat sonra yeniden deneyin.' }, 429);
+    const sentAt = new Date().toISOString();
     const { error } = await db.from('lawyer_site_checks').upsert(
-      { owner: id, request: identity, code: String(randomInt(100_000, 1_000_000)), sent_at: new Date().toISOString(), note: null },
+      { owner: id, request: identity, code: String(randomInt(100_000, 1_000_000)), sent_at: sentAt, note: null },
       { onConflict: 'owner' },
     );
-    return error ? failure(error, 'Onaya gönderilemedi.') : reply({ status: await siteStatus(owner) });
+    if (error) return failure(error, 'Onaya gönderilemedi.');
+    await tellRequest(id, sentAt);
+    return reply({ status: await siteStatus(owner) });
   } catch {
     return reply({ error: 'Onaya gönderilemedi.' }, 503);
   }

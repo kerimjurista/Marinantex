@@ -52,7 +52,7 @@ export function PublishPanel({ status, draft, ready, busy, publish, send, takeDo
             <Select id="site-adres" value={chosen} disabled={busy} onChange={(event) => setPicked(event.target.value)}>
               {options.map((option) => <option key={option} value={option}>{siteUrl(option).slice(8)}</option>)}
             </Select>
-            {online && chosen !== address && <p>Yayınlayınca eski adresiniz açılmaz olur.</p>}
+            {online && chosen !== address && <p>Yayınlayınca eski adresiniz yenisine yönlenir.</p>}
           </div>
           <Button disabled={busy || !ready || !chosen} className="disabled:opacity-50" onClick={() => publish(chosen)}>{busy ? 'Bekleyin…' : online ? 'Değişiklikleri yayınla' : 'Yayınla'}</Button>
         </div>

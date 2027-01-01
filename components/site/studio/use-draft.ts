@@ -3,10 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePersonalization } from '@/components/personalization/provider';
 import type { SiteStatus } from '@/lib/site/address';
-import { profileDraft, readDraft, type ProfileSource, type SiteDraft } from '@/lib/site/draft';
+import { profileDraft, readDraft, type LiveCopy, type ProfileSource, type SiteDraft } from '@/lib/site/draft';
 
 export type Version = { id: string; at: string };
-type Loaded = { storage: boolean; source: ProfileSource; draft: unknown; revision: number; published: string | null; versions: Version[]; status: SiteStatus | null };
+type Loaded = { storage: boolean; source: ProfileSource; draft: unknown; revision: number; published: string | null; live: LiveCopy | null; versions: Version[]; status: SiteStatus | null };
 type State = {
   draft: SiteDraft;
   source: ProfileSource;
@@ -17,6 +17,8 @@ type State = {
   /** Üye olmadan önce bu tarayıcıda başlanan taslak. */
   earlier: SiteDraft | null;
   published: string | null;
+  /** Ziyaretçinin gördüğü sürüm. */
+  live: LiveCopy | null;
   versions: Version[];
   /** Hesapta saklama yoksa boştur. */
   site: SiteStatus | null;
@@ -64,7 +66,7 @@ export function useSiteDraft() {
         const saved = readLocal('guest');
         live.current = { owner: null, remote: false };
         latest.current = saved ?? profileDraft(source);
-        setState({ draft: latest.current, source, remote: false, fresh: !saved, earlier: null, published: null, versions: [], site: null });
+        setState({ draft: latest.current, source, remote: false, fresh: !saved, earlier: null, published: null, live: null, versions: [], site: null });
         return;
       }
       const response = await fetch('/api/site?owner=' + owner, { cache: 'no-store' });
@@ -77,7 +79,7 @@ export function useSiteDraft() {
       latest.current = saved ?? profileDraft(body.source);
       setState({
         draft: latest.current, source: body.source, remote: body.storage, fresh: !saved,
-        earlier: saved ? null : readLocal('guest'), published: body.published, versions: body.versions, site: body.status,
+        earlier: saved ? null : readLocal('guest'), published: body.published, live: body.live ?? null, versions: body.versions, site: body.status,
       });
       setSaveState('idle');
     }
@@ -162,6 +164,7 @@ export function useSiteDraft() {
     const target = live.current;
     if (!target?.remote) return 'Bunun için hesabınızla giriş yapın.';
     if (kind !== 'close' && !(await flush())) return 'Taslak kaydedilemedi. Bağlantınızı kontrol edip yeniden deneyin.';
+    const sent = latest.current;
     try {
       const response = await fetch(`/api/site/${kind === 'check' ? 'check' : 'publish'}?owner=${target.owner}`, {
         method: kind === 'close' ? 'DELETE' : 'POST',
@@ -176,7 +179,7 @@ export function useSiteDraft() {
         if (fresh.status) setState((current) => current && { ...current, site: fresh.status });
       }
       if (!response.ok) return body.error ?? failure;
-      setState((current) => current && { ...current, published: body.published ?? current.published, versions: body.versions ?? current.versions, site: body.status ?? current.site });
+      setState((current) => current && { ...current, published: body.published ?? current.published, live: kind === 'publish' && sent ? { site: sent, fromProfile: sent.photo === 'profil' } : current.live, versions: body.versions ?? current.versions, site: body.status ?? current.site });
       return null;
     } catch {
       return `${failure} Bağlantınızı kontrol edip yeniden deneyin.`;

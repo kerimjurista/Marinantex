@@ -26,7 +26,8 @@ export function from(name: string) {
     if (mock.broken[name]) return { data: null, error: { code: mock.broken[name] } };
     const table = (mock.tables[name] ??= []);
     if (action === 'upsert') {
-      const row = table.find((item) => item.owner === value.owner);
+      const key = name === 'lawyer_site_old_addresses' ? 'address' : 'owner';
+      const row = table.find((item) => item[key] === value[key]);
       if (row) Object.assign(row, value);
       else table.push({ ...DEFAULTS[name], ...value });
       return { data: null, error: null };
@@ -62,6 +63,7 @@ export function from(name: string) {
     in: (key: string, wanted: unknown[]) => (tests.push((row) => wanted.includes(row[key])), query),
     is: (key: string, wanted: null) => (tests.push((row) => (row[key] ?? null) === wanted), query),
     lt: (key: string, wanted: string) => (tests.push((row) => row[key] != null && row[key] < wanted), query),
+    not: (key: string) => (tests.push((row) => row[key] != null), query),
     limit: () => query,
     lte: (key: string, wanted: string) => (tests.push((row) => row[key] !== null && row[key] <= wanted), query),
     ilike: (key: string, wanted: string) => (tests.push((row) => String(row[key]).includes(wanted.replace(/%/g, ''))), query),

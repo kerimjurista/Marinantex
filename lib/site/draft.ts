@@ -72,6 +72,21 @@ export function readDraft(value: unknown): SiteDraft | null {
   return siteDraftSchema.parse(kept);
 }
 
+/** Yayındaki sürüm. `fromProfile`: fotoğrafı profilden kopyalanmış. */
+export type LiveCopy = { site: SiteDraft; fromProfile: boolean };
+export function liveCopy(value: unknown): LiveCopy | null {
+  const site = readDraft(value);
+  return site && { site, fromProfile: (value as { fromProfile?: unknown }).fromProfile === true };
+}
+/** Taslakta ziyaretçinin henüz görmediği bir değişiklik var mı. */
+export function unpublished(draft: SiteDraft, { site, fromProfile }: LiveCopy): boolean {
+  const plain = (value: SiteDraft) => {
+    const { photo, hidden, ...rest } = siteDraftSchema.parse(value);
+    return JSON.stringify([rest, [...hidden].sort(), hidden.includes('photo') ? null : photo]);
+  };
+  return plain(draft) !== plain(site) && !(fromProfile && draft.photo === 'profil' && plain({ ...draft, photo: site.photo }) === plain(site));
+}
+
 export type ProfileSource = {
   name: string;
   email: string | null;

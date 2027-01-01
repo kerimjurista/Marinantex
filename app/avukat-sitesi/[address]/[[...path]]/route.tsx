@@ -6,7 +6,7 @@ import { ReportPage } from '@/components/site/report-page';
 import { SiteView } from '@/components/site/site-view';
 import { SITE_HEADER, SITE_IP, siteUrl } from '@/lib/site/address';
 import { SITE_POLICY } from '@/lib/site/policy';
-import { liveContent, livePhoto, liveSite, siteDocument, siteMeta, siteStyle, type LiveSite, type SiteDocument } from '@/lib/site/live.server';
+import { liveContent, livePhoto, liveSite, movedSite, siteDocument, siteMeta, siteStyle, type LiveSite, type SiteDocument } from '@/lib/site/live.server';
 import { mailOpen } from '@/lib/site/mail.server';
 import { consentText } from '@/lib/site/newsletter';
 import { askSubscription, confirmSubscription, leaveNewsletter, senderName } from '@/lib/site/newsletter.server';
@@ -72,7 +72,7 @@ async function frame(site: LiveSite, { page, lang, item }: FoundPage) {
     alternate: draft.en.on ? (has ? sitePage(page, other, item) : sitePage('home', other)) : undefined,
   };
   const meta = siteMeta(site.url, content);
-  const base = { design: draft.design, palette: draft.palette, lang, languages: paths };
+  const base = { design: draft.design, palette: draft.palette, lang, languages: paths, share: meta.share };
   return { posts, content, look, meta, base, url: site.url + sitePage(page, lang, item) };
 }
 
@@ -83,9 +83,9 @@ export async function GET(request: Request, context: Context) {
     if (!own) return new Response(null, { status: 404 });
     // Çıkış bağlantısı, site kapanmış olsa da çalışır.
     if (found?.page === 'leave') return await html({ title: stepTitle('leave', found.lang), lang: found.lang, body: <LeavePage step="leave" lang={found.lang} code={code.slice(0, 60)} style={style()} /> }, 200, true);
-    const site = await liveSite(address);
+    const site = (await liveSite(address)) ?? (await movedSite(address));
     if (!site) return await missing(false);
-    // Kendi adresi çalışan avukatın lexlieu.com adresi ona yönlenir. Kalıcı değildir: av.tr adresi kapanırsa site burada açılmayı sürdürür.
+    // Değiştirilen eski adres yenisine gider. Kendi adresi çalışan avukatın lexlieu.com adresi de ona yönlenir. Kalıcı değildir: av.tr adresi kapanırsa site burada açılmayı sürdürür.
     // Pro bitmişse tersi olur: av.tr adresi ücretsiz siteye gider.
     if (address.includes('.') ? !site.pro : site.url !== siteUrl(address))
       return new Response(null, { status: 307, headers: { Location: site.url + '/' + path.map(encodeURIComponent).join('/') + new URL(request.url).search, 'Cache-Control': code ? 'no-store' : CACHE } });
@@ -98,6 +98,12 @@ export async function GET(request: Request, context: Context) {
       return image
         ? new Response(new Uint8Array(image), { headers: { ...SAFE, 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=300, s-maxage=60' } })
         : new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
+    }
+    if (/^paylas(-en)?\.png$/.test(path[0] ?? '') && path.length === 1) {
+      const lang = path[0] === 'paylas-en.png' ? 'en' : 'tr';
+      if (lang === 'en' && !draft.en.on) return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
+      const { shareImage } = await import('@/lib/site/share-image.server');
+      return new Response(await shareImage(liveContent(draft, lang), draft.design, draft.palette), { headers: { ...SAFE, 'Content-Type': 'image/png', 'Cache-Control': CACHE } });
     }
     if (path[0] === 'robots.txt') return new Response(`User-agent: *\nAllow: /\nSitemap: ${site.url}/sitemap.xml\n`, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': CACHE } });
     if (path[0] === 'sitemap.xml') {
@@ -143,7 +149,7 @@ export async function GET(request: Request, context: Context) {
       const others = posts.filter((post) => post.id !== slug);
       const near = [...others.filter((post) => post.area && post.area === live.post.area), ...others.filter((post) => !post.area || post.area !== live.post.area)].slice(0, 3);
       return await html({
-        title: `${live.post.title} | ${meta.title}`, description: live.post.summary || excerpt(live.body), canonical: link, ...base, index: true, article: true,
+        title: `${live.post.title} | ${meta.title}`, description: live.post.summary || excerpt(live.body), canonical: link, ...base, ...(live.post.cover && { share: site.url + live.post.cover }), index: true, article: true,
         body: <PostPage {...look} slug={slug} {...live} others={near} imageSrc={(id) => `/foto/${id}`} />,
       });
     }
