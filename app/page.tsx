@@ -27,10 +27,14 @@ const links = [
   ['araclar', 'Araçlar'],
   ['proje', 'Hakkında'],
 ];
-const founders: { name: string; bio: string; links: [string, string | undefined][] }[] = [
+const founders: { name: string; bio: string; facts: [string, string[]][]; links: [string, string | undefined][] }[] = [
   {
     name: 'Kerim Can Güzel',
-    bio: 'İstanbul Medipol Üniversitesi Hukuk Fakültesi son sınıf öğrencisi. Erasmus döneminde Almanya’da Passau Üniversitesi’nde okudu. Ernst Hirsch araştırma ekibinde yapay zekânın telif ve patent hukukuna etkisini araştırdı. Lexlieu’nun yazılımını geliştiriyor. İngilizce (C1), Fransızca (B1) ve İspanyolca (A2) biliyor.',
+    bio: 'Lexlieu’nun yazılımını geliştiriyor. Ernst Hirsch araştırma ekibinde yapay zekânın telif ve patent hukukuna etkisini araştırdı.',
+    facts: [
+      ['Eğitim', ['İstanbul Medipol Üniversitesi Hukuk Fakültesi, son sınıf', 'Passau Üniversitesi, Almanya (Erasmus)']],
+      ['Diller', ['İngilizce C1, Fransızca B1, İspanyolca A2']],
+    ],
     links: [
       ['LinkedIn', process.env.PUBLIC_LINKEDIN_URL],
       ['GitHub', process.env.PUBLIC_GITHUB_URL],
@@ -38,7 +42,11 @@ const founders: { name: string; bio: string; links: [string, string | undefined]
   },
   {
     name: 'Zümra Vefa',
-    bio: 'İstanbul Medipol Üniversitesi Hukuk Fakültesi mezunu. Şirketler hukuku, fikri mülkiyet ve marka hukuku alanlarında çalışıyor. İngilizce (B2) biliyor.',
+    bio: 'Şirketler hukuku, fikri mülkiyet ve marka hukuku alanlarında çalışıyor.',
+    facts: [
+      ['Eğitim', ['İstanbul Medipol Üniversitesi Hukuk Fakültesi, mezun']],
+      ['Diller', ['İngilizce B2']],
+    ],
     links: [['LinkedIn', 'https://www.linkedin.com/in/zumra-vefa/']],
   },
 ];
@@ -271,13 +279,26 @@ export default async function HomePage({ searchParams }: HomePageProps) {
             Lexlieu’yu bu soruyu tek yerden yanıtlamak için geliştiriyoruz. Bir dosyanın müvekkili, belgeleri, süreleri
             ve görevleri birbirine bağlı duruyor.
           </p>
-          <h3>Kurucular</h3>
-          <address className="founders" lang="tr">
-            {founders.map(({ name, bio, links: profiles }) => (
-              <div key={name}>
-                <strong>{name}</strong>
+        </div>
+        <div className="founders">
+          {founders.map(({ name, bio, facts, links: profiles }) => (
+            <div className="founder" key={name}>
+              <div>
                 <span>Kurucu ortak</span>
-                <p>{bio}</p>
+                <h3>{name}</h3>
+              </div>
+              <p>{bio}</p>
+              <dl>
+                {facts.map(([label, lines]) => (
+                  <div key={label}>
+                    <dt>{label}</dt>
+                    {lines.map((line) => (
+                      <dd key={line}>{line}</dd>
+                    ))}
+                  </div>
+                ))}
+              </dl>
+              <div className="profiles">
                 {profiles.map(
                   ([label, href]) =>
                     href && (
@@ -287,8 +308,8 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                     ),
                 )}
               </div>
-            ))}
-          </address>
+            </div>
+          ))}
         </div>
       </section>
       <footer className="ink">
