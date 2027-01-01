@@ -21,7 +21,6 @@ type ClientDetail = {
   fullName: string;
   email: string | null;
   phone: string | null;
-  tcIdentity: string | null;
   partyType: 'plaintiff' | 'defendant' | 'consultant' | null;
   fileNo: string | null;
   publicRefCode: string | null;
@@ -66,21 +65,21 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
   const [messageBody, setMessageBody] = useState('');
   const [messageCaseId, setMessageCaseId] = useState('');
   const [sendEmailAlso, setSendEmailAlso] = useState(true);
-  const [actionMessage, setActionMessage] = useState<string | null>(null);
+  const [actionMessage, setActionMessage] = useState<{ text: string; error?: boolean } | null>(null);
   const [isSending, setIsSending] = useState(false);
   const [trashMessage, setTrashMessage] = useState('');
   const [editing, setEditing] = useState(false);
   const router = useRouter();
   const queryClient = useQueryClient();
 
-  const { data, isLoading, isError, error, refetch } = useQuery<
+  const { data, isLoading, isError, error, isFetching, refetch } = useQuery<
     { client: ClientDetail; linkedCases: LinkedCase[]; canDelete: boolean; emailAvailable: boolean },
     Error
   >({
     queryKey: ['dashboard', 'client-detail', clientId],
     queryFn: async () => {
       const response = await fetch(`/api/dashboard/clients/${clientId}`, { cache: 'no-store' });
-      const payload = (await response.json()) as {
+      const payload = (await response.json().catch(() => ({}))) as {
         client?: ClientDetail;
         linkedCases?: LinkedCase[];
         canDelete?: boolean;
@@ -99,19 +98,19 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
         emailAvailable: payload.emailAvailable ?? false,
       };
     },
+    staleTime: 0,
   });
 
   const {
     data: messagePayload,
     isLoading: messageLoading,
     isError: messageIsError,
-    error: messageError,
     refetch: refetchMessages,
   } = useQuery<{ messages: ClientMessage[] }, Error>({
     queryKey: ['dashboard', 'client-detail', clientId, 'messages'],
     queryFn: async () => {
       const response = await fetch(`/api/dashboard/clients/${clientId}/messages`, { cache: 'no-store' });
-      const payload = (await response.json()) as { messages?: ClientMessage[]; error?: string };
+      const payload = (await response.json().catch(() => ({}))) as { messages?: ClientMessage[]; error?: string };
 
       if (!response.ok) {
         throw new Error(payload.error ?? 'Mesaj geçmişi alınamadı.');
@@ -121,6 +120,8 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
         messages: payload.messages ?? [],
       };
     },
+    // Müvekkilin portaldan yazdığı yanıt sayfa açılınca hemen görünür.
+    staleTime: 0,
   });
 
   const emailAvailable = data?.emailAvailable ?? false;
@@ -156,24 +157,27 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
       };
 
       if (!response.ok) {
-        setActionMessage(payload.error ?? 'Mesaj gönderilemedi.');
+        setActionMessage({ error: true, text: payload.error ?? 'Mesaj gönderilemedi.' });
         return;
       }
 
       const status = payload.message?.status ?? 'pending';
-      setActionMessage(
-        status === 'failed'
-          ? `Mesaj kaydı oluştu ancak teslim başarısız: ${payload.message?.emailError ?? '-'}`
-          : status === 'sent'
-            ? 'Mesaj gönderildi. Müvekkil portalda görür.'
-            : 'Mesaj beklemede.',
-      );
+      setActionMessage({
+        error: status === 'failed',
+        text: status === 'failed'
+          ? `Mesaj kaydedildi ama e-posta gönderilemedi: ${payload.message?.emailError ?? 'Nedeni bilinmiyor.'}`
+          : status !== 'sent'
+            ? 'Mesaj beklemeye alındı.'
+            : data?.client.profileId
+              ? 'Mesaj gönderildi. Müvekkil portalda görür.'
+              : 'Mesaj kaydedildi. Müvekkil portal hesabını açınca görür.',
+      });
 
       setMessageBody('');
       setMessageCaseId('');
       await refetchMessages();
     } catch {
-      setActionMessage('Mesaj gönderimi sırasında ağ hatası oluştu.');
+      setActionMessage({ error: true, text: 'Mesaj gönderilemedi. Bağlantınızı kontrol edip yeniden deneyin.' });
     } finally {
       setIsSending(false);
     }
@@ -183,7 +187,7 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-semibold text-slate-900">Müvekkil Bilgileri</h1>
-        <Link href={'/dashboard/clients' as Route} className="text-sm font-medium text-blue-700 hover:underline">
+        <Link href={'/dashboard/clients' as Route} className="py-2 text-sm font-medium text-blue-700 hover:underline">
           Listeye Dön
         </Link>
       </div>
@@ -193,8 +197,11 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
           <Skeleton className="h-20 w-full" />
           <Skeleton className="h-60 w-full" />
         </div>
-      ) : isError ? (
-        <p className="text-sm text-orange-600">{error instanceof Error ? error.message : 'Müvekkil detayı alınamadı.'}</p>
+      ) : isError && !data ? (
+        <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-red-700">
+          {error instanceof TypeError ? 'Müvekkil açılamadı. Bağlantınızı kontrol edip yeniden deneyin.' : error.message}
+          <Button type="button" variant="outline" disabled={isFetching} onClick={() => void refetch()}>Tekrar dene</Button>
+        </div>
       ) : data ? (
         <>
           <Card>
@@ -208,7 +215,11 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
                   {data.canDelete && (
                     <MoveToTrash
                       target={{ kind: 'client', id: clientId, name: data.client.fullName }}
-                      onDone={(message, moved) => (moved ? router.push('/dashboard/trash?tur=muvekkiller' as Route) : setTrashMessage(message))}
+                      onDone={(message, moved) => {
+                        if (!moved) return setTrashMessage(message);
+                        void queryClient.invalidateQueries({ queryKey: ['dashboard'], refetchType: 'none' });
+                        router.push('/dashboard/trash?tur=muvekkiller' as Route);
+                      }}
                     />
                   )}
                 </div>
@@ -239,7 +250,7 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
               <div>
                 <p className="text-xs text-slate-500">Durum</p>
                 <Badge variant={data.client.status === 'active' ? 'blue' : data.client.status === 'invited' ? 'orange' : 'muted'}>
-                  {data.client.status === 'active' ? 'Aktif' : data.client.status === 'invited' ? 'Davet edildi' : data.client.status === 'inactive' ? 'Pasif' : 'Diğer'}
+                  {data.client.status === 'active' ? 'Aktif' : data.client.status === 'invited' ? 'Davet bekliyor' : data.client.status === 'inactive' ? 'Pasif' : 'Diğer'}
                 </Badge>
               </div>
             </CardContent>
@@ -305,12 +316,12 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
               </CardHeader>
               <CardContent className="space-y-3">
                 <div>
-                  <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Dosya seçimi (isteğe bağlı)</label>
-                  <select aria-label="Bağlı dosya" className="w-full rounded-lg border bg-transparent p-2" value={messageCaseId} onChange={event=>setMessageCaseId(event.target.value)}><option value="">Dosya seçilmedi</option>{data.linkedCases.map(c=><option key={c.id} value={c.id}>{c.title}</option>)}</select>
+                  <label htmlFor="message-case" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Dosya seçimi (isteğe bağlı)</label>
+                  <select id="message-case" className="w-full rounded-lg border bg-transparent p-2" value={messageCaseId} onChange={event=>setMessageCaseId(event.target.value)}><option value="">Dosya seçilmedi</option>{data.linkedCases.map(c=><option key={c.id} value={c.id}>{c.title}</option>)}</select>
                 </div>
                 <div>
                   <label htmlFor="message-body" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Mesaj</label>
-                  <textarea id="message-body" {...problems.field('message')}
+                  <textarea id="message-body" maxLength={5000} {...problems.field('message')}
                     value={messageBody}
                     onChange={(event) => setMessageBody(event.target.value)}
                     className="min-h-[130px] w-full rounded-md border border-input px-3 py-2 text-sm"
@@ -318,12 +329,12 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
                   />
                   {problems.message('message')}
                 </div>
-                <p className="text-xs text-slate-600">Müvekkil mesajı portalın Mesajlar sayfasında görür ve oradan yanıtlar.</p>
+                <p className="text-xs text-slate-600">{data.client.profileId ? 'Müvekkil mesajı portalın Mesajlar sayfasında görür ve oradan yanıtlar.' : 'Müvekkilin henüz portal hesabı yok. Mesajı, davet bağlantısıyla hesabını açınca görür.'}</p>
                 {emailAvailable ? <label className="flex items-center gap-2 text-sm text-slate-700">
                   <input type="checkbox" checked={sendEmailAlso} onChange={(event) => setSendEmailAlso(event.target.checked)} />
                   E-posta olarak da gönder
                 </label> : null}
-                {actionMessage ? <p role="status" className="text-xs text-slate-600">{actionMessage}</p> : null}
+                {actionMessage ? <p role={actionMessage.error ? 'alert' : 'status'} className={'text-sm ' + (actionMessage.error ? 'text-red-700' : 'text-slate-700')}>{actionMessage.text}</p> : null}
                 <div className="flex justify-end">
                   <Button type="button" disabled={isSending} onClick={sendMessage}>
                     {isSending ? 'Gönderiliyor...' : 'Mesaj Gönder'}
@@ -348,8 +359,8 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
                   <Skeleton className="h-16 w-full" />
                   <Skeleton className="h-16 w-full" />
                 </div>
-              ) : messageIsError ? (
-                <p className="text-sm text-orange-600">{messageError instanceof Error ? messageError.message : 'Mesaj geçmişi alınamadı.'}</p>
+              ) : messageIsError && !messagePayload ? (
+                <p role="alert" className="text-sm text-red-700">Mesaj geçmişi açılamadı. “Yenile” ile yeniden deneyin.</p>
               ) : messages.length === 0 ? (
                 <p className="text-sm text-slate-500">Henüz mesaj yok.</p>
               ) : (
@@ -361,7 +372,7 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
                           <Badge variant="success">Müvekkil yazdı</Badge>
                         ) : (
                           <Badge variant={message.status === 'sent' ? 'blue' : message.status === 'failed' ? 'orange' : 'muted'}>
-                            {message.status === 'sent' ? 'gönderildi' : message.status === 'failed' ? 'başarısız' : 'beklemede'}
+                            {message.status === 'sent' ? 'Gönderildi' : message.status === 'failed' ? 'Başarısız' : 'Beklemede'}
                           </Badge>
                         )}
                         <span className="text-xs text-slate-500">{message.publicRefCode}</span>
@@ -370,7 +381,7 @@ export function ClientDetailWorkspace({ clientId }: { clientId: string }) {
                         </span>
                         {message.caseId ? (
                           <Link href={`/dashboard/cases/${message.caseId}` as Route} className="text-xs font-medium text-blue-700 hover:underline">
-                            dosyaya git
+                            Dosyaya git
                           </Link>
                         ) : null}
                       </div>

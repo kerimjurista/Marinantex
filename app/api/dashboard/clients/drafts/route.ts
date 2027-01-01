@@ -93,7 +93,7 @@ export async function GET(request: Request) {
       limit: url.searchParams.get('limit') ?? undefined,
     });
     if (!parsedQuery.success) {
-      return Response.json({ error: 'Geçersiz draft sorgusu.' }, { status: 400 });
+      return Response.json({ error: 'Taslaklar bu seçimle okunamadı.' }, { status: 400 });
     }
 
     const bureauId = await resolveBureauId(access.userId);
@@ -154,7 +154,7 @@ export async function GET(request: Request) {
     }
     const caseTitleById = new Map<string, string>();
     for (const item of caseResult.data ?? []) {
-      caseTitleById.set(item.id, item.title ?? 'Case');
+      caseTitleById.set(item.id, item.title ?? 'Dosya');
     }
 
     const mappedDrafts = draftRows.map((row) => mapDraft(row, ownerNameById, clientNameById, caseTitleById));
@@ -185,12 +185,12 @@ export async function PATCH(request: Request) {
 
     const parsed = updateSchema.safeParse(await request.json());
     if (!parsed.success) {
-      return Response.json({ error: 'Geçersiz draft güncelleme payload.' }, { status: 400 });
+      return Response.json({ error: 'Taslak durumu güncellenemedi.' }, { status: 400 });
     }
 
     if (parsed.data.status === 'approved' && access.role !== 'lawyer') {
       return Response.json(
-        { error: 'Müvekkil taslağını sadece avukat role sahip kullanıcı onaylayabilir.' },
+        { error: 'Müvekkil taslağını yalnız avukat onaylayabilir.' },
         { status: 403 },
       );
     }

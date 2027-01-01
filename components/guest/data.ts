@@ -278,6 +278,7 @@ export function guestSource(data: Sample, save: () => void | boolean) {
         });
         return json({
           clients,
+          activeCaseCount: files().filter((f) => f.clientIds.length && ['open', 'in_progress'].includes(f.status)).length,
           invites: [],
           directory: clients.filter((c) => searchText(c.fullName).includes(searchText(q.get('query') || ''))),
         });

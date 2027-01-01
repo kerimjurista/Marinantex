@@ -4,7 +4,8 @@ import { requireInternalOfficeUser } from '@/lib/office/team-access';
 import { logDashboardAudit } from '@/lib/dashboard/audit';
 import { createAdminClient } from '@/utils/supabase/admin';
 import { searchText } from '@/lib/dashboard/search-text';
-import { resolveAccessibleClientIds, resolveInternalUserBureauScope } from '@/lib/dashboard/client-access';
+import { bureauCaseFilter, resolveAccessibleClientIds, resolveInternalUserBureauScope } from '@/lib/dashboard/client-access';
+import { readAllRows, readCaseRows } from '@/lib/dashboard/read-all';
 
 const createClientInviteSchema = z.object({
   email: z.string().email(),
@@ -35,6 +36,8 @@ type InviteRecord = {
   invited_client_id?: string | null;
   token?: string | null;
 };
+
+type BureauCaseRow = { id: string; status: string; client_id: string | null; tags: string[] | null };
 
 type InviteInsertData = {
   id: string;
@@ -90,16 +93,23 @@ function filterInvitesByScope(
   });
 }
 
-async function listInvites(admin: ReturnType<typeof createAdminClient>) {
-  const queryWithClientLink = await admin
-    .from('user_invites')
-    .select('id, email, full_name, username, tc_identity, contact_name, phone, party_type, target_role, expires_at, accepted_at, created_at, invited_by, invited_client_id, token')
-    .eq('target_role', 'client')
-    .order('created_at', { ascending: false })
-    .limit(400);
-
-  if (!queryWithClientLink.error) {
-    return queryWithClientLink;
+async function listInvites(admin: ReturnType<typeof createAdminClient>, profileIds: string[], clientIds: string[]) {
+  const read = (column: 'invited_by' | 'invited_client_id', values: string[]) =>
+    readCaseRows(values, (ids, from, to) =>
+      admin
+        .from('user_invites')
+        .select('id, email, full_name, username, tc_identity, contact_name, phone, party_type, target_role, expires_at, accepted_at, created_at, invited_by, invited_client_id, token')
+        .eq('target_role', 'client')
+        .in(column, ids)
+        .order('id')
+        .range(from, to));
+  const own = await Promise.all([read('invited_by', profileIds), read('invited_client_id', clientIds)]);
+  if (own.every((result) => !result.error)) {
+    return {
+      data: [...new Map(own.flatMap((result) => result.rows).map((row) => [row.id, row])).values()]
+        .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))),
+      error: null,
+    };
   }
 
   const queryWithInviter = await admin
@@ -137,15 +147,35 @@ export async function GET(request: Request) {
     const url = new URL(request.url);
     const query = (url.searchParams.get('query') ?? '').trim();
 
-    const invitesResult = await listInvites(admin);
-    const rawInvites = (invitesResult.data ?? []) as InviteRecord[];
+    // Okuma büronun kendi kayıtlarıyla başlar; başka büroların kayıtları sınırı doldurup listeyi eksiltmez.
+    const bureauCases = await readAllRows((from, to) =>
+      admin.from('cases').select('id, status, client_id, tags').or(bureauCaseFilter(scope)).order('id').range(from, to));
+    const caseById = new Map((bureauCases.rows as BureauCaseRow[]).map((row) => [row.id, row]));
+    const links = await readCaseRows([...caseById.keys()], (ids, from, to) =>
+      admin.from('case_clients').select('case_id, client_id').in('case_id', ids).is('deleted_at', null).order('id').range(from, to));
+    if (bureauCases.error || (links.error && (links.error as { code?: string }).code !== '42P01')) {
+      return Response.json({ error: 'Müvekkil dosya ilişkileri alınamadı.' }, { status: 500 });
+    }
 
-    const clientsResult = await admin
-      .from('clients')
-      .select('id, full_name, email, file_no, status, public_ref_code, created_at, updated_at, profile_id, created_by')
-      .is('deleted_at', null)
-      .order('updated_at', { ascending: false })
-      .limit(400);
+    const readClients = (column: 'id' | 'created_by' | 'profile_id', values: string[]) =>
+      readCaseRows([...new Set(values)], (ids, from, to) =>
+        admin
+          .from('clients')
+          .select('id, full_name, email, file_no, status, public_ref_code, created_at, updated_at, profile_id, created_by')
+          .in(column, ids)
+          .is('deleted_at', null)
+          .order('id')
+          .range(from, to));
+    const clientReads = await Promise.all([
+      readClients('created_by', scope.bureauProfileIds),
+      readClients('id', links.rows.map((row) => String(row.client_id))),
+      readClients('profile_id', [...scope.bureauProfileIds, ...[...caseById.values()].flatMap((row) => row.client_id ?? [])]),
+    ]);
+    const clientsResult = {
+      data: [...new Map(clientReads.flatMap((result) => result.rows).map((row) => [row.id, row])).values()]
+        .sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at))),
+      error: (clientReads.find((result) => result.error)?.error ?? null) as { code?: string } | null,
+    };
 
     const clientsTableMissing = clientsResult.error?.code === '42P01';
 
@@ -204,6 +234,7 @@ export async function GET(request: Request) {
       });
 
       const normalizedQuery = searchText(query);
+      const rawInvites = ((await listInvites(admin, scope.bureauProfileIds, clientIds)).data ?? []) as InviteRecord[];
       const allowedClientIds = new Set(mappedClients.map((item) => item.id));
       const invites = filterInvitesByScope(rawInvites, {
         bureauProfileIds: scope.bureauProfileIds,
@@ -277,58 +308,35 @@ export async function GET(request: Request) {
       profile_id: string | null;
       created_by: string | null;
     }>;
-    const accessibleClientIds = await resolveAccessibleClientIds(admin, {
-      clientIds: clients.map((item) => item.id),
+    // Yetki kuralı tek yerdedir; kimlikler adrese yazıldığı için bölünerek sorulur.
+    const groups = Array.from({ length: Math.ceil(clients.length / 200) }, (_, index) => clients.slice(index * 200, (index + 1) * 200));
+    const allowedGroups = await Promise.all(groups.map((group) => resolveAccessibleClientIds(admin, {
+      clientIds: group.map((item) => item.id),
       bureauId: scope.bureauId,
       bureauProfileIds: scope.bureauProfileIds,
-    });
+    })));
+    const accessibleClientIds = new Set(allowedGroups.flatMap((group) => [...group]));
     const scopedClients = clients.filter((item) => accessibleClientIds.has(item.id));
-    const clientIds = scopedClients.map((item) => item.id);
+    const rawInvites = ((await listInvites(admin, scope.bureauProfileIds, scopedClients.map((item) => item.id))).data ?? []) as InviteRecord[];
     const invites = await withoutTrashedClients(admin, filterInvitesByScope(rawInvites, {
       bureauProfileIds: scope.bureauProfileIds,
       allowedClientIds: accessibleClientIds,
     }));
 
-    const caseClientsResult = clientIds.length
-      ? await admin
-          .from('case_clients')
-          .select('case_id, client_id')
-          .in('client_id', clientIds)
-          .is('deleted_at', null)
-      : { data: [], error: null };
-
-    if (caseClientsResult.error) {
-      return Response.json({ error: 'Müvekkil dosya ilişkileri alınamadı.' }, { status: 500 });
-    }
-
-    const caseIds = [...new Set((caseClientsResult.data ?? []).map((item) => item.case_id))];
-    const casesResult = caseIds.length
-      ? await admin
-          .from('cases')
-          .select('id, status')
-          .in('id', caseIds)
-          .eq('bureau_id', scope.bureauId)
-      : { data: [], error: null };
-
-    if (casesResult.error) {
-      return Response.json({ error: 'Müvekkil dosya istatistikleri alınamadı.' }, { status: 500 });
-    }
-
-    const caseStatusById = new Map((casesResult.data ?? []).map((item) => [item.id, item.status]));
     const countsByClientId = new Map<string, { total: number; open: number }>();
-
-    (caseClientsResult.data ?? []).forEach((item) => {
-      if (!caseStatusById.has(item.case_id)) {
-        return;
-      }
-      const current = countsByClientId.get(item.client_id) ?? { total: 0, open: 0 };
+    const activeCaseIds = new Set<string>();
+    for (const link of links.rows as Array<{ case_id: string; client_id: string }>) {
+      const row = caseById.get(link.case_id);
+      // Çöp kutusundaki dosya sayılmaz; "Dosyaları gör" listesinde de yoktur.
+      if (!row || row.tags?.includes('__lex_trash__') || !accessibleClientIds.has(link.client_id)) continue;
+      const current = countsByClientId.get(link.client_id) ?? { total: 0, open: 0 };
       current.total += 1;
-      const status = caseStatusById.get(item.case_id);
-      if (status === 'open' || status === 'in_progress') {
+      if (row.status === 'open' || row.status === 'in_progress') {
         current.open += 1;
+        activeCaseIds.add(row.id);
       }
-      countsByClientId.set(item.client_id, current);
-    });
+      countsByClientId.set(link.client_id, current);
+    }
 
     const mappedClients = scopedClients.map((item) => {
       const counts = countsByClientId.get(item.id) ?? { total: 0, open: 0 };
@@ -339,6 +347,7 @@ export async function GET(request: Request) {
         fileNo: item.file_no,
         publicRefCode: item.public_ref_code,
         status: item.status,
+        hasPortalAccount: Boolean(item.profile_id),
         createdAt: item.created_at,
         updatedAt: item.updated_at,
         caseCount: counts.total,
@@ -385,6 +394,8 @@ export async function GET(request: Request) {
     return Response.json({
       canDelete: access.role === 'lawyer',
       emailAvailable: Boolean(process.env.CLIENT_EMAIL_WEBHOOK_URL?.trim()),
+      // İki müvekkili olan dosya bir kez sayılır.
+      activeCaseCount: activeCaseIds.size,
       clients: filteredClients,
       invites: filteredInvites,
       directory: [
@@ -413,8 +424,8 @@ export async function GET(request: Request) {
       ],
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Müvekkil verileri işlenemedi.';
-    return Response.json({ error: message }, { status: 500 });
+    console.error('clients_list_failed', error);
+    return Response.json({ error: 'Müvekkil listesi alınamadı.' }, { status: 500 });
   }
 }
 
@@ -430,9 +441,9 @@ export async function POST(request: Request) {
       return Response.json({ error: 'Büro kapsamı doğrulanamadı.' }, { status: 403 });
     }
 
-    const parsed = createClientInviteSchema.safeParse(await request.json());
+    const parsed = createClientInviteSchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) {
-      return Response.json({ error: 'Geçersiz müvekkil davet verisi.' }, { status: 400 });
+      return Response.json({ error: 'Bilgileri kontrol edin. Ad en az 3 karakter, e-posta geçerli bir adres olmalı.' }, { status: 400 });
     }
 
     const payload = parsed.data;
@@ -475,7 +486,7 @@ export async function POST(request: Request) {
     if (!clientsTableMissing) {
       const existingClientsResult = await admin
         .from('clients')
-        .select('id, full_name, email, file_no, public_ref_code')
+        .select('id, full_name, email, file_no, public_ref_code, profile_id')
         .ilike('email', normalizedEmail)
         .is('deleted_at', null)
         .limit(20);
@@ -490,6 +501,7 @@ export async function POST(request: Request) {
         email: string | null;
         file_no: string | null;
         public_ref_code: string | null;
+        profile_id?: string | null;
       }>;
 
       if (existingClients.length > 0) {
@@ -502,6 +514,10 @@ export async function POST(request: Request) {
 
         if (!selectedClient) {
           return Response.json({ error: duplicateAccountOrInviteMessage }, { status: 409 });
+        }
+
+        if (selectedClient.profile_id) {
+          return Response.json({ error: 'Bu e-posta kayıtlı bir müvekkilinize ait ve portal hesabı zaten açık.' }, { status: 409 });
         }
 
         clientId = selectedClient.id;
@@ -716,8 +732,8 @@ export async function POST(request: Request) {
       inviteUrl,
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Müvekkil daveti oluşturulamadı.';
-    return Response.json({ error: message }, { status: 500 });
+    console.error('client_invite_failed', error);
+    return Response.json({ error: 'Müvekkil daveti oluşturulamadı.' }, { status: 500 });
   }
 }
 

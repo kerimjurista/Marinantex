@@ -78,7 +78,7 @@ export async function GET(
   const casesResult = scope
     ? await admin
         .from('cases')
-        .select('id, title, status, file_no, updated_at')
+        .select('id, title, status, file_no, updated_at, tags')
         .in('id', caseIds)
         .or(bureauCaseFilter(scope))
     : { data: [], error: null };
@@ -87,7 +87,7 @@ export async function GET(
     return Response.json({ error: 'Dosya bilgileri alınamadı.' }, { status: 500 });
   }
 
-  const caseById = new Map((casesResult.data ?? []).map((item) => [item.id, item]));
+  const caseById = new Map((casesResult.data ?? []).filter((item) => !item.tags?.includes('__lex_trash__')).map((item) => [item.id, item]));
 
   return Response.json({
     items: links
