@@ -102,8 +102,8 @@ const nextConfig: NextConfig = {
     ignoreDuringBuilds: true,
   },
   outputFileTracingRoot: path.join(__dirname),
-  // Avukat siteleri stil dosyalarını sunucuda okur.
-  outputFileTracingIncludes: { '/avukat-sitesi/[address]/[[...path]]': ['./components/site/*.css', './app/typefaces.css', './public/fonts/LiberationSerif-*.ttf', './public/fonts/LexlieuSymbols-*.ttf', './public/fonts/LiberationSans-Regular.ttf'] },
+  // Avukat siteleri stil ve yazı tipi dosyalarını sunucuda okur. Anahtar bir kalıptır: köşeli ayraçlı yol adı eşleşmez.
+  outputFileTracingIncludes: { '/avukat-sitesi/**': ['./components/site/*.css', './app/typefaces.css', './public/fonts/LiberationSerif-*.ttf', './public/fonts/LexlieuSymbols-*.ttf', './public/fonts/LiberationSans-Regular.ttf'] },
   async rewrites() {
     return [
       {
