@@ -1,3 +1,4 @@
+import { taskNeedsEvent } from '@/lib/dashboard/calendar-view';
 import type { PetitionDetails } from '@/lib/dashboard/petition-details';
 import type { SavedSummary } from '@/lib/dashboard/case-summary';
 import type { DocumentFacts } from '@/lib/dashboard/document-facts';
@@ -294,6 +295,8 @@ export function guestSource(data: Sample, save: () => void | boolean) {
       if (route === '/calendar') {
         const inScope = events().filter((e) => {
           if(e.undated)return false;
+          // Üye takvimindeki gibi biten görev yalnız "Tamamlandı" filtresinde görünür.
+          if (e.source === 'task_deadline' && e.status === 'done' && q.get('status') !== 'completed') return false;
           const day = todayKey(e.when);
           return (
             day >= (q.get('from') || '') &&
@@ -377,6 +380,8 @@ export function guestSource(data: Sample, save: () => void | boolean) {
         if(e.source==='task_deadline') e.undated=true;
         else data.events = data.events.filter((item) => item !== e);
       }
+      const file = e && data.cases.find((f) => f.id === e.caseId);
+      if (file) file.updatedAt = date();
       if (e) return changed();
     }
     if (method === 'POST' && ['/cases/tasks', '/cases/tasks/bulk', '/calendar'].includes(route)) {
@@ -390,7 +395,8 @@ export function guestSource(data: Sample, save: () => void | boolean) {
           priority: body.priority || 'normal',
           status: 'open',
         };
-        if (route === '/calendar') data.events.push({ ...entry, source: 'timeline_event' });
+        if (route === '/calendar' && (!body.createTask || taskNeedsEvent(body.eventKind))) 
+          data.events.push({ ...entry, source: 'timeline_event', ...(body.createTask && { assignedTo: undefined, taskType: undefined, deadlineType: undefined, riskLevel: undefined, confidentiality: undefined }) });
         if (route !== '/calendar' || body.createTask)
           data.events.push({ ...entry, id: uid(), source: 'task_deadline', eventKind: 'deadline' });
         const file = data.cases.find((f) => f.id === caseId);
