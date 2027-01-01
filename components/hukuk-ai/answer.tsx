@@ -90,7 +90,7 @@ export function Sources({ items }: { items: Source[] }) {
   );
 }
 
-import { answerSections, detectedDates, structuredReview } from '@/lib/hukuk-ai/review';
+import { answerSections, detectedDates, structuredReview, type Ask } from '@/lib/hukuk-ai/review';
 import { paperHtml } from '@/lib/hukuk-ai/paper';
 import { clip, inBlocks, pieces, pieceSizes, rowSize } from '@/lib/hukuk-ai/reveal';
 const [shortName,,basisName,,nextName]=answerSections;
@@ -155,6 +155,19 @@ function ContractTable({ rows }: { rows: Row[] }) {
   );
 }
 
+/** Verildiğinde eksik bilgi soruları düğme olur; tıklanan soru, soru kutusuna yazılır. */
+export const AskMissing = createContext<{ ask: (draft: string) => void; disabled: boolean } | null>(null);
+function Asks({ items }: { items: Ask[] }) {
+  const target = useContext(AskMissing), vault = useContext(RealValues);
+  const label = (ask: Ask) => (vault ? restoreText(ask.label, vault) : ask.label);
+  return <div className="hai-asks">
+    <p>Bu bilgiler yanıtı değiştirebilir:</p>
+    <ul>{items.map((ask) => <li key={ask.label}>{target
+      ? <button type="button" disabled={target.disabled} title="Soru kutusunda yanıtla" onClick={() => target.ask(ask.draft)}>{label(ask)}</button>
+      : label(ask)}</li>)}</ul>
+  </div>;
+}
+
 /** shown: kademeli açılırken gösterilecek toplam birim; verilmezse yanıtın tamamı gösterilir. */
 export function AnswerCard({text,shown}:{text:string;shown?:number}){
  const list=useMemo(()=>pieces(text),[text]);
@@ -175,7 +188,7 @@ export function AnswerCard({text,shown}:{text:string;shown?:number}){
        return <ContractTable key={i} rows={piece.rows.filter(row=>{const open=rest>0;rest-=rowSize(row);return open;})}/>;
      }
      if(table)return <Answer key={i} bare text={piece.text} limit={left(i)}/>;
-     return <section key={i} className={piece.title===shortName?'hai-short':undefined}><h2 className="hai-h">{piece.title}</h2><Answer bare labels={piece.labels} text={piece.text} limit={left(i)}/></section>;
+     return <section key={i} className={piece.title===shortName?'hai-short':undefined}><h2 className="hai-h">{piece.title}</h2>{!!piece.asks?.length&&<Asks items={piece.asks}/>}<Answer bare labels={piece.labels} text={piece.text} limit={left(i)}/></section>;
    })}
    {notes&&done&&<Notice missing={!table&&list[0]?.title!==shortName}/>}
  </div>;

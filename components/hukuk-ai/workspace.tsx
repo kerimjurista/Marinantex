@@ -25,7 +25,7 @@ import {ExportChoice,MaskReview} from './mask-review';
 import {useDraftActions} from './draft-actions';
 import {caseSearchUrl,needsCases} from '@/lib/hukuk-ai/review';
 import {FailedTurn} from './failed-turn';
-import {Review,RealValues} from './answer';
+import {AskMissing,Review,RealValues} from './answer';
 import {RevealingAnswer,stillMotion} from './revealing-answer';
 import {stageText} from '@/lib/hukuk-ai/stage';
 import { takeNobleraiFile } from '@/lib/arac-sihirbazi/noblerai-handoff';
@@ -643,6 +643,15 @@ export function Workspace({
   });
   // Onay penceresini açan düğme seçici penceresiyle birlikte kalkar; odak burada sıradaki adıma verilir.
   const dock = useRef<HTMLDivElement>(null);
+  /** Eksik bilgi sorusu kutuya yazılır, imleç yanıtın yerinde bekler. Kutudaki yazı silinmez. */
+  function answerMissing(text: string) {
+    setDraft((old) => (old.includes(text.trim()) ? old : old.trim() ? old.trimEnd() + '\n' + text : text));
+    setTimeout(() => {
+      const box = input.current;
+      box?.focus();
+      box?.setSelectionRange(box.value.length, box.value.length);
+    });
+  }
   function focusNext(selector: string) {
     setTimeout(() => dock.current?.querySelector<HTMLElement>(selector)?.focus(), 60);
   }
@@ -1281,7 +1290,7 @@ export function Workspace({
                     {t.state === 'pending' || t.id === revealing ? <WritingPen /> : <PenLine aria-hidden="true" />}
                     Noblerai{t.state === 'pending' && !t.answer ? ' · ' + (stage || 'Yanıt hazırlanıyor…') : ''}
                   </div>
-                  {t.answer && <><RealValues.Provider value={revealed.has(t.id) ? vault : null}><RevealingAnswer text={t.answer} running={t.id === revealing} onStep={watchEnd} onDone={() => finishReveal(t)} /></RealValues.Provider>
+                  {t.answer && <><RealValues.Provider value={revealed.has(t.id) ? vault : null}><AskMissing.Provider value={{ ask: answerMissing, disabled: locked || joined }}><RevealingAnswer text={t.answer} running={t.id === revealing} onStep={watchEnd} onDone={() => finishReveal(t)} /></AskMissing.Provider></RealValues.Provider>
                     {t.id !== revealing && <TagNote text={t.answer} vault={vault} shown={revealed.has(t.id)} />}
                     {t.state!=='pending'&&t.id!==revealing&&needsCases(t)&&<a className={guidanceOnly(t.answer)?'hai-cases':'underline'} href={caseSearchUrl(t.question,t.answer)}>Kaynak / İçtihat Arama →</a>}
                   </>}

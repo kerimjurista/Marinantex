@@ -39,7 +39,7 @@ describe('kısa cevap', () => {
   it('boş bölüm ve yapay ara başlık göstermez', () => {
     const list = pieces('### Hukuki değerlendirme\n' + long + '\n\n### Önemli tarihler\n- İki hafta\n\n### Eksik bilgiler\n- Tebliğ tarihi');
     expect(list.map((piece) => piece.title)).toEqual(['Kısa cevap', 'Ayrıntı', 'Sonraki adım']);
-    expect(list[2].text).toBe('- Tebliğ tarihi\n- İki hafta');
+    expect(list[2]).toMatchObject({ text: '- İki hafta', asks: [{ label: 'Tebliğ tarihi nedir?', draft: 'Tebliğ tarihi: ' }] });
     expect(words(list.slice(0, 2).map((piece) => piece.text).join(' '))).toEqual(words(long));
   });
 });

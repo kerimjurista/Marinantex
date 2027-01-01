@@ -2,7 +2,7 @@ import { cites } from '@/lib/mevzuat/cite';
 import type { Turn } from './context';
 import { writingTask } from './context';
 
-/** "Müvekkile anlat" düğmesinin gönderdiği sabit soru; geçmişte de bu metinden tanınır. "müvekkil" sözcüğünü maskeleme ve sunucu denetimi reddettiği için geçmez. */
+/** "Müvekkile anlat" düğmesinin gönderdiği sabit soru; geçmişte de bu metinden tanınır. */
 export const plainQuestion = 'Bu yanıtı hukuk terimi kullanmadan, kısa ve sade dille anlat.';
 export const plainLabel = 'Müvekkile anlat';
 export const plainCost = 'Müvekkile anlat · 1 soru hakkı kullanır';

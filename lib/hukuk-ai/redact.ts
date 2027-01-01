@@ -16,8 +16,9 @@ export function riskRanges(text: string): Risk[] {
     const lead = match[0].length - match[0].trimStart().length;
     let end = match.index + match[0].length;
     while (/[\p{L}\d]/u.test(text[end] || '')) end++;
-    found.push({ start: match.index + lead, end, kind: /m[üu]vekkil/u.test(match[0]) ? 'party' : 'value' });
+    found.push({ start: match.index + lead, end, kind: 'value' });
   }
+  for (const range of riskPatterns.identified(text)) found.push({ ...range, kind: 'value' });
   for (const match of text.matchAll(new RegExp(riskPatterns.labelled, 'giu'))) {
     // Etiket kalır, yalnız değeri işaretlenir.
     const start = match.index + match[0].length - 1;

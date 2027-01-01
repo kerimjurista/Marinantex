@@ -2,7 +2,7 @@ import { readTable, type Row } from './contract';
 import { branchWarning } from '@/lib/mevzuat/topics';
 import { sanitizeCitations, stripNotices, unverified } from './guard';
 import { renderAnswer } from './markdown';
-import { answerSections, readReview, structuredReview } from './review';
+import { answerSections, missingAsks, readReview, structuredReview, type Ask } from './review';
 
 // Yanıt tamamlanmış ve denetlenmiş olarak gelir; burada yalnız ekranda kademeli açılması hesaplanır.
 const tokens = /<(\/?)([a-z][a-z0-9]*)([^>]*)>|[^<\s]+/g;
@@ -58,7 +58,7 @@ export function clip(html: string, count: number, blocks = false): string {
   return part + open.reverse().map((name) => '</' + name + '>').join('');
 }
 
-export type Piece = { title?: string; text: string; labels?: boolean; rows?: Row[] };
+export type Piece = { title?: string; text: string; labels?: boolean; rows?: Row[]; asks?: Ask[] };
 /** Yanıtın ekrandaki parçaları, ekrandaki sırasıyla. */
 export function pieces(text: string): Piece[] {
   const table = readTable(text);
@@ -75,7 +75,9 @@ export function pieces(text: string): Piece[] {
   if (law || decisions) list.push({ title: basisName, labels: true, text: [law, decisions].filter(Boolean).join('\n') });
   // Boş bölüm gösterilmez.
   if (risks) list.push({ title: riskName, text: risks });
-  if (missing || dates) list.push({ title: nextName, text: [missing, dates].filter(Boolean).join('\n') });
+  const { asks, rest } = missingAsks(missing);
+  const next = [rest, dates].filter(Boolean).join('\n');
+  if (asks.length || next) list.push({ title: nextName, text: next, asks });
   return list;
 }
 /** Dilekçe sözcük sözcük değil, bölüm bölüm açılır. */

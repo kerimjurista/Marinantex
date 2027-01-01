@@ -18,7 +18,7 @@ export function answerText(answer: string): string {
   if (table) return [table.before && answerText(table.before), ...table.rows.map((row) => plain(rowText(row))), table.after && answerText(table.after)].filter(Boolean).join('\n\n');
   const body = stripNotices(sanitizeCitations(answer)).body;
   if (!structuredReview(body)) return plain(body);
-  return pieces(body).map((piece) => piece.title + '\n' + plain(piece.text).replace(/^[-*]\s+/gm, '• ')).join('\n\n');
+  return pieces(body).map((piece) => piece.title + '\n' + plain([...(piece.asks ?? []).map((ask) => '- ' + ask.label), piece.text].filter(Boolean).join('\n')).replace(/^[-*]\s+/gm, '• ')).join('\n\n');
 }
 
 // Çıktı sonundaki resmî kaynaklar "Etiket: URL" biçimindedir; PDF ve Word'de etiket bağlantıya dönüşür.

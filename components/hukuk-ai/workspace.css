@@ -1242,6 +1242,12 @@ html[data-theme='dark-mode'] .hai .hai-bottom form .hai-submit:not(:disabled) { 
 .hai .hai-short .hai-markdown > :last-child { margin-bottom: 0; }
 .hai .hai-feed article:has(.hai-contract) { max-width: min(1060px, 100%); }
 
+/* Eksik bilgi soruları: tıklanınca soru kutusuna yazılır. */
+.hai .hai-asks p { margin: 0 0 8px; color: var(--secondary); font-size: 13px; }
+.hai .hai-asks ul { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; padding: 0; list-style: none; }
+.hai .hai-asks button { min-height: 44px; padding: 8px 14px; border: 1px solid var(--primary); border-radius: 12px; background: var(--wash); text-align: left; font-size: 15px; }
+.hai .hai-asks button:hover:not(:disabled) { background: var(--surface); }
+
 /* Atıf uyarısı yanıtın sonunda tek satırdır. */
 .hai .hai-notice { margin-top: 12px; font-size: 13px; }
 .hai .hai-notice summary { padding-inline: 0; color: var(--primary); font-weight: 600; list-style: none; }
