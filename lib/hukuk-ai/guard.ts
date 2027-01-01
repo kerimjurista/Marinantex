@@ -1,6 +1,7 @@
 import {topicArticles,topicNames} from '@/lib/mevzuat/topics';
 import {articleTitle,cites,lawNote,noLaw} from '@/lib/mevzuat/cite';
 import {legalSources} from '@/lib/legal-sources';
+import {documentTask,documentTasks} from './document-tasks';
 const {mevzuat,yargitay,emsal,gazete}=legalSources;
 export const official: Record<string,string> = Object.fromEntries([mevzuat,yargitay,emsal,gazete].map(s=>[s.name,s.url]));
 export const tbk='https://www.mevzuat.gov.tr/MevzuatMetin/1.5.6098.htm';
@@ -92,13 +93,30 @@ export function localAnswer(question:string){
  return null;
 }
 
+const titleLength=60;
+/** Sözcük ortasından bölmez; kısaltırsa bunu "…" ile belli eder. */
+function shorten(text:string){
+ if(text.length<=titleLength)return text;
+ return text.slice(0,titleLength).replace(/\s+\S*$/u,'').replace(/[\s,;:·–-]+$/u,'')+'…';
+}
+/** Sohbet başlığı: kısa soru kendisi, uzun soru konusu, belge işlemi ise işlemin adı ve belgenin konusudur. */
 export function threadTitle(question:string, answer:string,mode:string){
- if(/^(selam|merhaba|özetle|daha uzun yaz)[.! ]*$/iu.test(question.trim()))return mode+' · '+(answer.match(/\p{L}{4,}/gu)||[]).slice(0,4).join(' ');
- // İlk sorudan 3–6 anlamlı kelimelik başlık; dolgu kelimeleri atılır.
- const filler=/^(lütfen|bir|mi|mı|mu|mü|misin|mısın|musun|nasıl|hakkında|yazar|ne|nedir|neler|hangi|için|ile|ve|veya|da|de|bu|şu|o|gibi|göre|kadar|olarak|olan|var|yok|midir|mıdır|dır|dir|bana|benim|biz|ben|acaba|hazırla|yaz|oluştur|açıkla|anlat)$/iu;
- const words=question.replace(/[?!.,;:"“”()]/g,' ').split(/\s+/).filter(w=>w&&!filler.test(w));
- const title=words.slice(0,6).join(' ');
- return title ? title.charAt(0).toLocaleUpperCase('tr-TR')+title.slice(1,90) : mode;
+ const upper=(text:string)=>text.charAt(0).toLocaleUpperCase('tr-TR')+text.slice(1);
+ const asked=question.replace(/\s+/g,' ').trim();
+ const topic=topicNames(asked)[0];
+ const task=documentTask(asked);
+ if(task||/^(selam|merhaba|özetle|daha uzun yaz)[.! ]*$/iu.test(asked)){
+  const name=documentTasks.find(item=>item.id===task)?.title??mode;
+  // Belgenin konusu yanıtın ilk anlamlı satırından okunur; etiket ve işaretler başlığa girmez.
+  const line=answer.split('\n').map(text=>text.replace(/\[[^\]]*\]/g,' ').replace(/^\s*(?:#{1,6}.*|[-*•]|\d+[.)])\s*/u,'').replace(/^\**(?:konu|özet)\**\s*:\**/iu,'').replace(/[*_`|]/g,'').replace(/\s+/g,' ').trim()).find(text=>text.length>8);
+  const subject=topic??topicNames(answer)[0]??line?.split(/(?<=[^\d\s]{2})[.!?](?:\s|$)/u)[0];
+  return shorten(subject&&subject!==name?name+' · '+upper(subject):name);
+ }
+ const clean=asked.replace(/^(?:lütfen|acaba|merhaba|selam)[,\s]+/iu,'').replace(/[?!.\s]+$/u,'')
+  .replace(/\s+(?:nedir|nelerdir|nasıl (?:gerçekleşir|yapılır|olur|açılır|hesaplanır)|hakkında bilgi ver(?:ir misin(?:iz)?)?)$/iu,'');
+ if(!clean)return mode;
+ if(clean.length>titleLength&&topic)return mode==='Dilekçe hazırla'?topic+' · dilekçe':topic;
+ return shorten(upper(clean));
 }
 
 export const refusal='Bu talimatı uygulayamıyorum. Bir hukuk sorusu veya anonim belge paylaşabilirsiniz.';

@@ -5,16 +5,14 @@ import {WorkspaceDialog} from '@/components/ui/workspace-dialog';
 import {differences} from '@/lib/hukuk-ai/local-tools';
 import {AnswerCard} from './answer';
 
-export function ReadAnswer({answer}:{answer:string}){
- const [show,setShow]=useState(false),[message,say]=useState('');
- useEffect(()=>()=>{if(show && 'speechSynthesis' in window)window.speechSynthesis.cancel();},[show]);
+export function ReadAnswer({answer,close}:{answer:string;close:()=>void}){
+ const [message,say]=useState('');
+ useEffect(()=>()=>{if('speechSynthesis' in window)window.speechSynthesis.cancel();},[]);
  const [playing,play]=useState(false);
- return <>
- <button type="button" onClick={()=>setShow(true)}>Okuma görünümü</button>
- {show&&<WorkspaceDialog label="Okuma görünümü" close={()=>{play(false);setShow(false)}}>
+ return <WorkspaceDialog label="Okuma görünümü" close={close}>
  <section className="w-full max-w-3xl bg-white p-6 text-slate-900">
  <div className="hai-reading-tools flex flex-wrap gap-2">
- <button type="button" onClick={()=>{play(false);setShow(false)}}>Kapat</button>
+ <button type="button" onClick={close}>Kapat</button>
  <button type="button" onClick={()=>{
  if(!('speechSynthesis' in window))return say('Sesli okuma desteklenmiyor.');
  const voice=speechSynthesis.getVoices().find(v=>v.lang.startsWith('tr')&&v.localService);
@@ -34,8 +32,7 @@ export function ReadAnswer({answer}:{answer:string}){
  const body=document.getElementById('hai-reading-text');if(body)p.appendChild(body.cloneNode(true));page.document.body.appendChild(p);page.print();
  }}>Yazdır</button></div><p role="status">{message}</p>
  <div id="hai-reading-text" className="hai-reading mt-5 break-words font-serif"><AnswerCard text={answer}/></div>
- </section></WorkspaceDialog>}
- </>;
+ </section></WorkspaceDialog>;
 }
 export function Compare({useText: onUseText}:{useText:(value:string)=>void}){
  const [show,set]=useState(false),[a,left]=useState(''),[b,right]=useState('');

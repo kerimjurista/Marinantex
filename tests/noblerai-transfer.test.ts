@@ -55,14 +55,14 @@ it('keeps the objection wording in the subject', () => {
 it('uses the chat section names and labelled links in exports', () => {
   expect(structuredReview(answer)).toBe(true);
   const text = exportText(answer);
-  expect(text.match(/^(?:Kısa cevap|Dayanak|Riskler|Sonraki adım)$/gm)).toEqual(['Kısa cevap', 'Dayanak', 'Riskler', 'Sonraki adım']);
+  expect(text.match(/^(?:Kısa cevap|Ayrıntı|Dayanak|Riskler|Sonraki adım)$/gm)).toEqual(['Kısa cevap', 'Ayrıntı', 'Dayanak', 'Riskler', 'Sonraki adım']);
   expect(text).not.toMatch(/Hukuki değerlendirme|Önemli tarihler|Eksik bilgiler$/m);
   expect(text).toContain('\nYargıtay: https://karararama.yargitay.gov.tr/');
   expect(text).not.toMatch(/^\s*https?:/m);
   expect(sourceLink('Yargıtay: https://karararama.yargitay.gov.tr/')?.label).toBe('Yargıtay');
   expect(sourceLink('Adres: https://example.com/')).toBeNull();
-  // Boş bölümler de başlığını korur.
-  expect(exportText('### Hukuki değerlendirme\nYanıt.').match(/^(?:Kısa cevap|Dayanak|Riskler|Sonraki adım)$/gm)).toHaveLength(4);
+  // Boş bölüm yazılmaz.
+  expect(exportText('### Hukuki değerlendirme\nYanıt.').match(/^(?:Kısa cevap|Ayrıntı|Dayanak|Riskler|Sonraki adım)$/gm)).toEqual(['Kısa cevap']);
 });
 it('lists dates and rulings without repeating sentences', () => {
   expect(detectedDates('On yıllık süre, 15 gündür. 12 Ocak 2026 ve 01.02.2026. Bir ayrım, bir gündem.')).toEqual(['On yıl', '15 gün', '12 Ocak 2026', '01.02.2026']);

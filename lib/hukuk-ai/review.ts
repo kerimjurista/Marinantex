@@ -22,7 +22,7 @@ export function formatReview(raw:string){
   }catch{return directions;}
 }
 // Yanıtın bütün görünümlerinde aynı bölüm adları aynı sırayla kullanılır.
-export const answerSections = ['Kısa cevap','Dayanak','Riskler','Sonraki adım'] as const;
+export const answerSections = ['Kısa cevap','Ayrıntı','Dayanak','Riskler','Sonraki adım'] as const;
 export function structuredReview(text:string){
  return text.split('\n').some(line=>/^#{2,4}\s/.test(line)&&sections.includes(line.replace(/^#{2,4}\s+/,'').trim()));
 }

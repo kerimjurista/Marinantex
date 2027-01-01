@@ -39,3 +39,13 @@ export function calendarFile(iso:string,id:string,title='',caseTitle=''){
 export function historyLabels(title:string):string[]{
  return title.toLocaleLowerCase('tr-TR').split(/\s+/u).filter(s=>/^[#+]\p{L}[\p{L}\d_-]{0,29}$/u.test(s));
 }
+const clock=new Intl.DateTimeFormat('tr-TR',{timeZone:'Europe/Istanbul',hour:'2-digit',minute:'2-digit'});
+const dayMonth=new Intl.DateTimeFormat('tr-TR',{timeZone:'Europe/Istanbul',day:'numeric',month:'short'});
+const withYear=new Intl.DateTimeFormat('tr-TR',{timeZone:'Europe/Istanbul',day:'numeric',month:'short',year:'numeric'});
+const isoDay=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Istanbul'});
+/** Geçmiş satırındaki tarih: bugün saat, dün "Dün", daha eskisi "27 Ara"; bir yıla yaklaşan kayıtta yıl da yazılır. */
+export function threadDate(iso:string,now=new Date()):string{
+ const date=new Date(iso);
+ const age=(Date.parse(isoDay.format(now))-Date.parse(isoDay.format(date)))/86400000;
+ return age<1?clock.format(date):age<2?'Dün':(age<330?dayMonth:withYear).format(date);
+}

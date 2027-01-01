@@ -4,7 +4,8 @@ import { writingTask } from './context';
 
 /** "Müvekkile anlat" düğmesinin gönderdiği sabit soru; geçmişte de bu metinden tanınır. "müvekkil" sözcüğünü maskeleme ve sunucu denetimi reddettiği için geçmez. */
 export const plainQuestion = 'Bu yanıtı hukuk terimi kullanmadan, kısa ve sade dille anlat.';
-export const plainLabel = 'Müvekkile anlat · 1 soru hakkı';
+export const plainLabel = 'Müvekkile anlat';
+export const plainCost = 'Müvekkile anlat · 1 soru hakkı kullanır';
 export const isPlain = (question: string) => question.trim() === plainQuestion;
 
 const petitions = ['petition', 'objection', 'response'];

@@ -1,6 +1,7 @@
 import { caution, official, sanitizeCitations, stripNotices, tbk, unverified } from './guard';
 import { readTable, rowText } from './contract';
-import { answerSections, readReview, structuredReview } from './review';
+import { pieces } from './reveal';
+import { structuredReview } from './review';
 
 export const plain = (text: string) =>
   text
@@ -10,23 +11,14 @@ export const plain = (text: string) =>
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 
-// Yanıtın tamamı, sohbetteki dört başlık ve aynı sırayla düz metin olarak.
+// Yanıtın tamamı, sohbetteki başlıklar ve aynı sırayla düz metin olarak. Boş bölüm yazılmaz.
 export function answerText(answer: string): string {
   // Sözleşme tablosu düz metinde satır satır, sütun adlarıyla yazılır; çizgili ham tablo kalmaz.
   const table = readTable(answer);
   if (table) return [table.before && answerText(table.before), ...table.rows.map((row) => plain(rowText(row))), table.after && answerText(table.after)].filter(Boolean).join('\n\n');
   const body = stripNotices(sanitizeCitations(answer)).body;
   if (!structuredReview(body)) return plain(body);
-  const [analysis, dates, risks, missing, law, rulings] = readReview(body);
-  const none = 'Bu yanıtta belirtilmedi.';
-  const parts = [
-    analysis || none,
-    [law, rulings].filter(Boolean).join('\n') || none,
-    risks || none,
-    [missing && 'Eksik bilgileri tamamlayın.\n' + missing, dates && 'Tarihleri kontrol edin.\n' + dates]
-      .filter(Boolean).join('\n') || 'Atıfları resmî kaynaklardan kontrol edin.',
-  ];
-  return answerSections.map((name, i) => name + '\n' + plain(parts[i]).replace(/^[-*]\s+/gm, '• ')).join('\n\n');
+  return pieces(body).map((piece) => piece.title + '\n' + plain(piece.text).replace(/^[-*]\s+/gm, '• ')).join('\n\n');
 }
 
 // Çıktı sonundaki resmî kaynaklar "Etiket: URL" biçimindedir; PDF ve Word'de etiket bağlantıya dönüşür.

@@ -1,5 +1,6 @@
 import { readTable, type Row } from './contract';
-import { sanitizeCitations, stripNotices } from './guard';
+import { branchWarning } from '@/lib/mevzuat/topics';
+import { sanitizeCitations, stripNotices, unverified } from './guard';
 import { renderAnswer } from './markdown';
 import { answerSections, readReview, structuredReview } from './review';
 
@@ -63,22 +64,50 @@ export function pieces(text: string): Piece[] {
   const table = readTable(text);
   if (table) return [{ text: table.before }, { text: '', rows: table.rows }, { text: table.after }].filter((piece) => piece.text || piece.rows);
   if (!structuredReview(text)) return [{ text }];
-  const [shortName, basisName, riskName, nextName] = answerSections;
+  const [shortName, detailName, basisName, riskName, nextName] = answerSections;
   const [analysis, dates, risks, missing, law, decisions] = readReview(text);
-  const [summary, ...detail] = analysis.split(/\n\s*\n/);
   const list: Piece[] = [];
-  if (summary.trim()) {
+  if (analysis.trim()) {
+    const [summary, detail] = splitShort(analysis);
     list.push({ title: shortName, text: summary });
-    if (detail.length) list.push({ text: detail.join('\n\n') });
+    if (detail) list.push({ title: detailName, text: detail });
   }
   if (law || decisions) list.push({ title: basisName, labels: true, text: [law, decisions].filter(Boolean).join('\n') });
-  list.push({ title: riskName, text: risks || 'Bu yanıtta belirtilmedi.' });
-  list.push({ title: nextName, text: [missing && 'Eksik bilgileri tamamlayın.\n' + missing, dates && 'Tarihleri kontrol edin.\n' + dates].filter(Boolean).join('\n\n') || 'Atıfları resmî kaynaklardan kontrol edin.' });
+  // Boş bölüm gösterilmez.
+  if (risks) list.push({ title: riskName, text: risks });
+  if (missing || dates) list.push({ title: nextName, text: [missing, dates].filter(Boolean).join('\n') });
   return list;
 }
 /** Dilekçe sözcük sözcük değil, bölüm bölüm açılır. */
 export const inBlocks = (text: string) => !structuredReview(text) && /SONUÇ VE TALEP|NETİCE-?İ TALEP/u.test(text);
 export const pieceHtml = (piece: Piece) => renderAnswer(stripNotices(sanitizeCitations(piece.text)).body, piece.labels);
+/** Kısa cevap en çok üç cümledir; uzun cümlelerde daha az. Kalanı "Ayrıntı" başlığına iner, hiçbir söz atılmaz. */
+export function splitShort(text: string): [string, string] {
+  const blocks = text.trim().split(/\n\s*\n/);
+  // Yargı kolu uyarısı cevabın kendisi değildir; cevabın önünde durur.
+  const lead = blocks.length > 1 && blocks[0].startsWith(branchWarning) ? blocks.shift() + '\n\n' : '';
+  const [first, ...rest] = blocks;
+  const list = /^\s*(?:[-*•]|\d+[.)])\s/.test(first);
+  const parts = list ? first.split(/\n(?=\s*(?:[-*•]|\d+[.)])\s)/) : sentences(first);
+  let take = 1;
+  while (take < Math.min(3, parts.length) && parts.slice(0, take + 1).join(' ').length <= 450) take++;
+  const glue = list ? '\n' : ' ';
+  let short = parts.slice(0, take).join(glue).trim();
+  // Uyarı işareti satırın sonundadır; cümleler ayrılınca iki parçada da kalır.
+  if (take < parts.length && first.includes(unverified) && !short.includes(unverified)) short += ' ' + unverified;
+  return [lead + short, [parts.slice(take).join(glue).trim(), ...rest].filter(Boolean).join('\n\n')];
+}
+// Nokta; madde, daire ve sıra numarasında, kısaltmada veya kalın yazının içinde cümleyi bitirmez.
+const shortened = /(?:^|[\s(])(?:\d+|\p{L}|m|md|vb|vd|vs|bkz|örn|no|dr|av|prof|doç|yy|mad|fık|r\.g|t\.c)\.$/iu;
+function sentences(text: string): string[] {
+  const list: string[] = [];
+  for (const part of text.split(/(?<=[.!?][)”"’*]*)\s+(?=[*“"(]*[\p{Lu}\d])/u)) {
+    const last = list.at(-1);
+    if (last !== undefined && (shortened.test(last) || (last.match(/\*\*/g)?.length ?? 0) % 2)) list[list.length - 1] = last + ' ' + part;
+    else list.push(part);
+  }
+  return list;
+}
 const size = (text: string) => text.match(/\S+/g)?.length ?? 0;
 export const rowSize = (row: Row) => Math.max(1, size(row.join(' ')));
 export const pieceSizes = (text: string): number[] =>

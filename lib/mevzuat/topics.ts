@@ -277,11 +277,12 @@ export function procedureNotes(question: string, doc = '', selected: Branch = 'O
   if (selected !== 'Otomatik') notes.push('Üyenin seçtiği yargı kolu: ' + selected + '.' + (own.length && !own.some((item) => kin(item, selected)) ? ' Soru ' + own[0] + ' yargısına ilişkin görünüyor; sorunun usulünü esas al.' : ''));
   return notes;
 }
+export const branchWarning = 'Seçtiğiniz yargı kolu';
 /** Seçim sorunun diliyle çelişiyorsa yanıtın başına yazılan cümle. */
 export function branchConflict(question: string, doc: string, selected: Branch): string | null {
   const { own } = usedBranches(question, doc, selected);
   if (selected === 'Otomatik' || !own.length || own.some((item) => kin(item, selected))) return null;
-  return 'Seçtiğiniz yargı kolu “' + selected + '”, ancak soru “' + own[0] + '” usulüne ilişkin görünüyor. Yanıt sorudaki usule göre hazırlandı.';
+  return branchWarning + ' “' + selected + '”, ancak soru “' + own[0] + '” usulüne ilişkin görünüyor. Yanıt sorudaki usule göre hazırlandı.';
 }
 /** Çelişki cümlesini başa, takip türü uyarısını kısa cevabın sonuna ekler; model yazmışsa yinelenmez. */
 export function withProcedure(answer: string, question: string, doc: string, selected: Branch): string {
