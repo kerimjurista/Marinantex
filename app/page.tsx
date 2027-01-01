@@ -27,6 +27,20 @@ const links = [
   ['araclar', 'Araçlar'],
   ['proje', 'Hakkında'],
 ];
+const founders: { name: string; bio?: string; links: [string, string | undefined][] }[] = [
+  {
+    name: 'Kerim Can Güzel',
+    bio: 'İstanbul Medipol Üniversitesi Hukuk Fakültesi son sınıf öğrencisi. Hukuk teknolojileri alanında çalışıyor ve Lexlieu’nun yazılımını geliştiriyor.',
+    links: [
+      ['LinkedIn', process.env.PUBLIC_LINKEDIN_URL],
+      ['GitHub', process.env.PUBLIC_GITHUB_URL],
+    ],
+  },
+  {
+    name: 'Zümra Vefa',
+    links: [['LinkedIn', 'https://www.linkedin.com/in/zumra-vefa/']],
+  },
+];
 function Explore() {
   return (
     <a className="discover" href="/dashboard">
@@ -253,17 +267,25 @@ export default async function HomePage({ searchParams }: HomePageProps) {
             hangi işi kim bitirecek?” sorusunu yanıtlamak zorlaşıyor.
           </p>
           <p>
-            Lexlieu’yu bu soruyu tek yerden yanıtlamak için geliştiriyorum. Bir dosyanın müvekkili, belgeleri, süreleri
+            Lexlieu’yu bu soruyu tek yerden yanıtlamak için geliştiriyoruz. Bir dosyanın müvekkili, belgeleri, süreleri
             ve görevleri birbirine bağlı duruyor.
           </p>
-          <address lang="tr">
-            <strong>Geliştiren Kerim Can Güzel</strong>
-            <br />
-            Hukuk son sınıf öğrencisi ve hukuk teknolojileri geliştiricisi
-            <br />
-            İstanbul Medipol Üniversitesi Hukuk Fakültesi
-            <br />
-            {process.env.PUBLIC_GITHUB_URL && <a href={process.env.PUBLIC_GITHUB_URL}>GitHub ↗</a>}
+          <h3>Kurucular</h3>
+          <address className="founders" lang="tr">
+            {founders.map(({ name, bio, links: profiles }) => (
+              <div key={name}>
+                <strong>{name}</strong>
+                {bio && <p>{bio}</p>}
+                {profiles.map(
+                  ([label, href]) =>
+                    href && (
+                      <a key={label} href={href} target="_blank" rel="noopener noreferrer" aria-label={`${name}, ${label}`}>
+                        {label} ↗
+                      </a>
+                    ),
+                )}
+              </div>
+            ))}
           </address>
         </div>
       </section>

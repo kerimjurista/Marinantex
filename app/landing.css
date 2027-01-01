@@ -232,6 +232,22 @@
   padding-top: 22px;
   font-style: normal;
 }
+.landing .founders > div + div {
+  border-top: 1px solid #10363824;
+  margin-top: 22px;
+  padding-top: 22px;
+}
+.landing .founders strong {
+  display: block;
+}
+.landing .founders p {
+  margin: 6px 0 8px;
+}
+.landing .founders a {
+  display: inline-block;
+  margin-right: 18px;
+  padding: 4px 0;
+}
 .landing footer {
   text-align: center;
   padding: 78px 5%;
