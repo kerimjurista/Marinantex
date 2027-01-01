@@ -853,7 +853,7 @@ export default function DashboardNewsPage() {
                   onClick={() => setCategoryFilter(chip.id)}
                   className={`rounded-full border px-3 py-1 text-xs transition ${
                     isActive
-                      ? 'border-[var(--primary)] bg-[color-mix(in_srgb,var(--primary),transparent_88%)] text-[var(--primary)]'
+                      ? 'border-[var(--primary)] bg-[color-mix(in_srgb,var(--primary),transparent_88%)] text-[color-mix(in_srgb,var(--primary),var(--text)_30%)]'
                       : 'border-[var(--border)] text-[var(--secondary)] hover:text-[var(--text)]'
                   }`}
                 >
@@ -867,7 +867,7 @@ export default function DashboardNewsPage() {
               onClick={() => setOnlySaved((prev) => !prev)}
               className={`rounded-full border px-3 py-1 text-xs transition ${
                 onlySaved
-                  ? 'border-[var(--primary)] bg-[color-mix(in_srgb,var(--primary),transparent_88%)] text-[var(--primary)]'
+                  ? 'border-[var(--primary)] bg-[color-mix(in_srgb,var(--primary),transparent_88%)] text-[color-mix(in_srgb,var(--primary),var(--text)_30%)]'
                   : 'border-[var(--border)] text-[var(--secondary)] hover:text-[var(--text)]'
               }`}
             >
