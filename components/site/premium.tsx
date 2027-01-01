@@ -2,8 +2,8 @@ import { fullName, type SiteContent, type SitePost } from '@/lib/site/content';
 import type { SceneName } from './art';
 import { Photo } from './parts';
 
-/** Gerçekçi görselle kurulan tasarımlar. Görseller bizim ürettiğimiz bilgisayar görüntüleridir; kişi, marka ve gerçek bir yer göstermez. */
-export const PICTURES = ['library', 'colonnade', 'marble', 'arcade', 'desk', 'facade', 'courtyard', 'room', 'paper', 'stairs'] as const;
+/** Gerçekçi görselle kurulan tasarımlar. İlk 10 görsel bizim ürettiğimiz bilgisayar görüntüsüdür; `themis` ve sonrası Unsplash fotoğrafıdır (kaynak: docs/site-foto-kaynak.md). */
+export const PICTURES = ['library', 'colonnade', 'marble', 'arcade', 'desk', 'facade', 'courtyard', 'room', 'paper', 'stairs', 'themis', 'doors', 'corridor', 'antique', 'loft', 'lounge', 'towers', 'galata', 'boardroom', 'shelves', 'signing'] as const;
 export type Picture = (typeof PICTURES)[number];
 type Look = { about: Picture | null; contact: Picture | null };
 const LOOKS: Record<string, Look> = {
@@ -15,6 +15,14 @@ const LOOKS: Record<string, Look> = {
   avlu: { about: 'arcade', contact: null },
   paraf: { about: null, contact: null },
   kursun: { about: 'room', contact: null },
+  satir: { about: null, contact: null },
+  pencere: { about: 'lounge', contact: null },
+  cizgi: { about: 'stairs', contact: null },
+  kart: { about: 'signing', contact: null },
+  liste: { about: null, contact: null },
+  kenar: { about: 'shelves', contact: null },
+  kule: { about: 'boardroom', contact: null },
+  meydan: { about: 'arcade', contact: null },
 };
 export const premium = (key: string): Look | null => (Object.hasOwn(LOOKS, key) ? LOOKS[key] : null);
 
