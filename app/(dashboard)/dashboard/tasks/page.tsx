@@ -1,6 +1,5 @@
 'use client';
 import { TrashLink } from '@/components/dashboard/move-to-trash';
-import {OfficeRecord} from '@/components/dashboard/office-file';
 import { WorkspaceDialog } from '@/components/ui/workspace-dialog';
 import { useFieldErrors } from '@/components/ui/field-errors';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -13,7 +12,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { useGuest, WorkspaceLink as Link } from '@/components/guest/context';
 import type { Route } from 'next';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -138,13 +137,9 @@ async function fetchDashboardTasks(
   request: (url: string, init?: RequestInit) => Promise<Response>,
 ): Promise<{ items: TaskListItem[] }> {
   const response = await request('/api/dashboard/tasks', { cache: 'no-store' });
-  const payload = (await response.json()) as { items?: TaskListItem[]; error?: string };
-  if (!response.ok) {
-    throw new Error(payload.error ?? 'Görevler alınamadı.');
-  }
-  return {
-    items: payload.items ?? [],
-  };
+  const payload = (await response.json().catch(() => null)) as { items?: TaskListItem[] } | null;
+  if (!response.ok || !payload?.items) throw new Error('Görevler alınamadı.');
+  return { items: payload.items };
 }
 
 function DashboardTasksPageContent() {
@@ -154,19 +149,24 @@ function DashboardTasksPageContent() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const safePathname = pathname ?? '/dashboard/tasks';
+  const queryClient = useQueryClient();
+  // Genel bakış ve dosya sayfasındaki bir göreve tıklanınca yalnız o görev açılır.
+  const recordId = searchParams?.get('record') ?? null;
   const handledQuickTaskSearchRef = useRef<string | null>(null);
 
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | TaskListItem['status']>('all');
   const [priorityFilter, setPriorityFilter] = useState<'all' | TaskListItem['priority']>('all');
-  const [overdueOnly, setOverdueOnly] = useState(false);
+  const [overdueOnly, setOverdueOnly] = useState(searchParams?.get('durum') === 'geciken');
   const [entryMode, setEntryMode] = useState<TaskEntryMode>('quick');
   const [modalOpen, setModalOpen] = useState(false);
   const [change, setChange] = useState<{task: TaskListItem; remove: boolean; title:string; dueAt:string; priority:TaskListItem['priority']} | null>(null);
   const [changeError,setChangeError] = useState('');
   const [updating, setUpdating] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // Görev ekleme penceresinin hatası ve bilgi notu; sonuçlar taşıma bildirimiyle aynı yerde çıkar.
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [formHint, setFormHint] = useState('');
 
   const [taskCaseId, setTaskCaseId] = useState('');
   const [taskTitle, setTaskTitle] = useState('');
@@ -199,12 +199,19 @@ function DashboardTasksPageContent() {
     data: tasksData,
     isLoading: isTasksLoading,
     isError: isTasksError,
-    error: tasksError,
-    refetch: refetchTasks,
+    isFetching: isTasksFetching,
+    refetch,
   } = useQuery<{ items: TaskListItem[] }, Error>({
     queryKey: ['dashboard', 'tasks'],
     queryFn: () => fetchDashboardTasks(request),
+    // Takvimde veya dosyada eklenen görev, sayfa açılınca hemen görünür.
+    staleTime: 0,
   });
+  /** Listeyi yeniler; aynı görevi gösteren öteki sayfalar da açılınca yeniden okur. */
+  function refetchTasks() {
+    void queryClient.invalidateQueries({ predicate: (query) => query.queryKey[0] !== 'assistant', refetchType: 'none' });
+    return refetch();
+  }
 
   const { data: fetchedMembers } = useQuery<TeamMemberItem[], Error>({
     queryKey: ['dashboard', 'tasks', 'team-members'],
@@ -220,16 +227,16 @@ function DashboardTasksPageContent() {
   });
   const teamMembers = useMemo(() => fetchedMembers ?? [], [fetchedMembers]);
 
-  const { data: casesData } = useQuery<Awaited<ReturnType<typeof fetchDashboardCases>>, Error>({
+  const { data: casesData, isError: isCasesError } = useQuery<Awaited<ReturnType<typeof fetchDashboardCases>>, Error>({
     queryKey: ['dashboard', 'tasks', 'cases'],
-    queryFn: () =>
-      (guest?.list ?? fetchDashboardCases)({
-        page: 1,
-        pageSize: 100,
-        quickView: 'all',
-        statusFilter: 'all',
-        sortBy: 'updated_desc',
-      }),
+    queryFn: async () => {
+      // Sunucu bir sayfada en çok 100 dosya verir; seçim kutusunda hepsi bulunur.
+      const read = (page: number) =>
+        (guest?.list ?? fetchDashboardCases)({ page, pageSize: 100, quickView: 'all', statusFilter: 'all', sortBy: 'updated_desc' });
+      const first = await read(1);
+      const rest = await Promise.all(Array.from({ length: Math.max(0, first.pagination.totalPages - 1) }, (_, index) => read(index + 2)));
+      return { ...first, items: [first, ...rest].flatMap((result) => result.items) };
+    },
     staleTime: 1000 * 60 * 2,
   });
 
@@ -253,6 +260,7 @@ function DashboardTasksPageContent() {
   const filteredTasks = useMemo(
     () =>
       sortedTasks.filter((task) => {
+        if (recordId) return task.id === recordId;
         if (statusFilter !== 'all' && task.status !== statusFilter) {
           return false;
         }
@@ -273,14 +281,14 @@ function DashboardTasksPageContent() {
           task.caseCode ?? '',
           task.caseFileNo ?? '',
           task.assignedName ?? '',
-          task.taskType,
-          task.deadlineType,
+          TASK_TYPE_OPTIONS.find((option) => option.value === task.taskType)?.label ?? '',
+          TASK_DEADLINE_TYPE_OPTIONS.find((option) => option.value === task.deadlineType)?.label ?? '',
         ]
           .join(' '));
 
         return haystack.includes(searchText(query.trim()));
       }),
-    [overdueOnly, priorityFilter, query, statusFilter, sortedTasks],
+    [overdueOnly, priorityFilter, query, recordId, statusFilter, sortedTasks],
   );
 
   const stats = useMemo(
@@ -333,6 +341,7 @@ function DashboardTasksPageContent() {
   const openCreateModal = useCallback((mode: TaskEntryMode = 'smart') => {
     resetTaskDraft({ assigneeId: getPreferredTaskAssigneeId(), mode });
     setStatusMessage(null);
+    setFormHint('');
     setModalOpen(true);
   }, [getPreferredTaskAssigneeId, resetTaskDraft]);
 
@@ -353,7 +362,7 @@ function DashboardTasksPageContent() {
     openCreateModal('quick');
     if(params.get('from')==='noblerai'){
       setTaskTitle('Noblerai · Süreyi resmî kaynaktan kontrol et');
-      setStatusMessage('Başlangıç gününü ve süreyi doğrulayın. Takvim için dosya ve tarih seçin.');
+      setFormHint('Başlangıç gününü ve süreyi doğrulayın. Takvim için dosya ve tarih seçin.');
     }
     if (params.get('caseId')) setTaskCaseId(params.get('caseId')!);
 
@@ -484,7 +493,7 @@ function DashboardTasksPageContent() {
             : { id: task.id, status: move.status }),
         });
         if (!response.ok) {
-          setMoveNotice({ error: true, undo: retry, text: response.status === 403 ? 'Bu dosyadaki görevi güncelleme yetkiniz yok.' : `“${task.title}” taşınamadı. Tekrar deneyin.` });
+          setMoveNotice({ error: true, undo: retry, text: response.status === 403 ? 'Bu dosyadaki görevi güncelleme yetkiniz yok.' : `“${task.title}” durumu değiştirilemedi. Tekrar deneyin.` });
           return;
         }
       }
@@ -496,7 +505,7 @@ function DashboardTasksPageContent() {
         undo: undoing ? undefined : () => void moveTask({ ...task, status: move.status ?? task.status }, previous, true),
       });
     } catch {
-      setMoveNotice({ error: true, undo: retry, text: `“${task.title}” taşınırken bağlantı hatası oluştu. Sayfayı yenileyip durumunu kontrol edin.` });
+      setMoveNotice({ error: true, undo: retry, text: `“${task.title}” durumu değiştirilirken bağlantı hatası oluştu. Sayfayı yenileyip durumunu kontrol edin.` });
     } finally {
       setPlaced(null);
       setUpdating('');
@@ -577,16 +586,31 @@ function DashboardTasksPageContent() {
         warning=payload.warning;
       }
       setChange(null);
-      setMoveNotice(null);
-      setStatusMessage(warning || (remove?(guest?'Görev silindi.':'Görev çöp kutusuna taşındı.'):'Görev güncellendi.'));
+      // Bildirim, liste yenilendikten sonra çıkar; "silindi" derken satır hâlâ durmasın.
       await refetchTasks();
+      setMoveNotice({text:warning || (remove?(guest?'Görev silindi.':'Görev çöp kutusuna taşındı.'):'Görev güncellendi.')});
+      if(remove && recordId)router.replace('/dashboard/tasks' as Route);
     }catch{setChangeError('Görev değiştirilemedi. Tekrar deneyin.');}
     finally{setUpdating('');}
   }
 
-  async function submitTask() {
+  async function submitTask(unfinishedDate: boolean) {
     setStatusMessage(null);
-    if (problems.check({ newTitle: taskTitle.trim().length < 3 && 'Görev başlığı en az 3 karakter olmalı.' })) return;
+    if (problems.check({
+      newTitle: taskTitle.trim().length < 3 && 'Görev başlığı en az 3 karakter olmalı.',
+      newDue: unfinishedDate && 'Tarih ve saati eksiksiz girin.',
+    })) return;
+    const references = taskReferenceInput.split('\n').map((line) => line.trim()).filter(Boolean);
+    const short = [['Mahkeme', taskCourt], ['Dosya no', taskCourtFileNo], ['Karşı taraf', taskOpponent]].find(([, value]) => value.trim().length === 1);
+    const detailError =
+      (short && `${short[0]} en az 2 karakter olmalı.`) ||
+      (references.length > 50 && 'En çok 50 referans yazabilirsiniz.') ||
+      (references.some((line) => line.length < 2 || line.length > 240) && 'Her referans satırı 2 ile 240 karakter arasında olmalı.') ||
+      (selectedTaskDocumentIds.length > 25 && 'Bir göreve en çok 25 belge ekleyebilirsiniz.');
+    if (taskCaseId && detailError) {
+      setStatusMessage(detailError);
+      return;
+    }
 
     if (isSubmitting) return;
     setIsSubmitting(true);
@@ -612,10 +636,7 @@ function DashboardTasksPageContent() {
             court: taskCourt.trim() || undefined,
             fileNo: taskCourtFileNo.trim() || undefined,
             opponent: taskOpponent.trim() || undefined,
-            references: taskReferenceInput
-              .split('\n')
-              .map((line) => line.trim())
-              .filter(Boolean),
+            references,
             selectedDocumentIds: selectedTaskDocumentIds,
             attachmentNotes: taskAttachmentNotes.trim() || undefined,
             aiContext:
@@ -642,10 +663,11 @@ function DashboardTasksPageContent() {
       setStatusFilter('all');
       setOverdueOnly(false);
       setPriorityFilter('all');
-      setStatusMessage('Görev oluşturuldu.');
       setModalOpen(false);
       resetTaskDraft({ assigneeId: getPreferredTaskAssigneeId(), mode: 'quick' });
       await refetchTasks();
+      setMoveNotice({ text: 'Görev oluşturuldu.' });
+      if (recordId) router.replace('/dashboard/tasks' as Route);
     } catch {
       setStatusMessage('Görev oluşturulurken hata oluştu.');
     } finally {
@@ -682,7 +704,7 @@ function DashboardTasksPageContent() {
           }} />
       )}
       {deadlineMove && (
-        <ConfirmDialog title="Süreli görevi taşı" action="Durumu değiştir" destructive={false} cancel={() => setDeadlineMove(null)}
+        <ConfirmDialog title="Süreli görevin durumunu değiştir" action="Durumu değiştir" destructive={false} cancel={() => setDeadlineMove(null)}
           confirm={() => { setDeadlineMove(null); void moveTask(deadlineMove.task, deadlineMove.move); }}>
           <p className="font-medium">{deadlineMove.task.title}</p>
           <p>
@@ -716,6 +738,12 @@ function DashboardTasksPageContent() {
         </CardHeader>
 
         <CardContent className="space-y-4">
+          {recordId ? (
+            <p className="flex flex-wrap items-center gap-x-3 text-sm text-slate-700">
+              Yalnız seçtiğiniz görev gösteriliyor.
+              <Link href={'/dashboard/tasks' as Route} className="inline-block py-2 font-semibold underline underline-offset-4">Tüm görevleri göster</Link>
+            </p>
+          ) : <>
           <nav aria-label="Görev durumları" className="flex flex-wrap gap-2">
             {(['all','open','in_progress','done'] as const).map((value,i)=>{
               const count=[stats.total,stats.open,stats.inProgress,stats.done][i];
@@ -755,6 +783,7 @@ function DashboardTasksPageContent() {
               type="button"
               size="sm"
               variant={overdueOnly ? 'destructive' : 'outline'}
+              aria-pressed={overdueOnly}
               onClick={() => {setStatusFilter('all');setOverdueOnly((prev) => !prev)}}
             >
               {overdueOnly ? 'Geciken Filtresi Açık' : 'Sadece Geciken'}
@@ -774,14 +803,13 @@ function DashboardTasksPageContent() {
               </Button>
             ) : null}
           </div>
-          {filteredTasks.length > 0 ? (
+          </>}
+          {filteredTasks.length > 0 && !recordId ? (
             <p className="text-xs text-slate-500">
               Görevi fareyle sürükleyip sırasını veya durumunu değiştirin. Klavye veya dokunmatik ekranda görevin “Taşı” tutamağını kullanın.
               {order.length > 0 && !guest ? ' Verdiğiniz sıra yalnız bu tarayıcıda saklanır.' : ''}
             </p>
           ) : null}
-
-          {statusMessage ? <p role="status" className="text-xs text-slate-600">{statusMessage}</p> : null}
 
           {isTasksLoading ? (
             <div className="space-y-2">
@@ -789,11 +817,19 @@ function DashboardTasksPageContent() {
               <Skeleton className="h-12 w-full" />
               <Skeleton className="h-12 w-full" />
             </div>
-          ) : isTasksError ? (
-            <p className="text-sm text-orange-600">
-              {tasksError instanceof Error ? tasksError.message : 'Görev listesi alınamadı.'}
-            </p>
+          ) : isTasksError && !tasksData ? (
+            <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-red-700">
+              Görevler açılamadı. Bağlantınızı kontrol edip yeniden deneyin.
+              <Button type="button" variant="outline" disabled={isTasksFetching} onClick={() => void refetch()}>Tekrar dene</Button>
+            </div>
           ) : (
+            <>
+            {isTasksError && (
+              <p role="alert" className="text-sm text-red-700">
+                Liste yenilenemedi; son okunan hâli görünüyor.{' '}
+                <button type="button" className="py-2 font-semibold underline" onClick={() => void refetch()}>Tekrar dene</button>
+              </p>
+            )}
             <div className="overflow-x-auto rounded-md border border-border">
               <table className="card-table min-w-full text-sm">
                 <thead className="bg-slate-50 text-left">
@@ -811,7 +847,12 @@ function DashboardTasksPageContent() {
                   {filteredTasks.length === 0 ? (
                     <tr>
                       <td colSpan={8} className="px-4 py-8 text-center text-sm text-slate-500">
-                        Filtreye uygun görev bulunamadı. <button type="button" className="underline" onClick={()=>openCreateModal('quick')}>Görev ekle</button>
+                        {recordId ? 'Görev bulunamadı. Silinmiş olabilir veya erişim izniniz yoktur.' : tasks.length === 0 ? (
+                          <>Henüz görev yok. <button type="button" className="inline-block py-2 underline" onClick={()=>openCreateModal('quick')}>Görev ekle</button></>
+                        ) : (
+                          <>Bu aramaya veya filtreye uyan görev yok. <button type="button" className="inline-block py-2 underline"
+                            onClick={()=>{setStatusFilter('all');setPriorityFilter('all');setOverdueOnly(false);setQuery('')}}>Filtreleri temizle</button></>
+                        )}
                       </td>
                     </tr>
                   ) : (
@@ -848,58 +889,14 @@ function DashboardTasksPageContent() {
                           </td>
                           <td className="card-auto px-4 py-3">
                             <label className="inline-flex items-center whitespace-nowrap text-xs font-medium">
-                            {!guest && (
                               <input
                                 type="checkbox"
                                 className="mr-2 h-4 w-4 align-middle accent-[#1a4447]"
                                 aria-label={task.title + ' tamamlandı'}
                                 checked={task.status === 'done'}
                                 disabled={!!updating}
-                                onChange={async (event) => {
-                                  const done = event.target.checked;
-                                  setUpdating(task.id);
-                                  try {
-                                    // Dosya görevi takvim yolundan güncellenir; dosya erişimini sunucu denetler.
-                                    const res = await request(task.caseId ? '/api/dashboard/calendar' : '/api/dashboard/tasks', {
-                                      method: 'PATCH',
-                                      headers: { 'Content-Type': 'application/json' },
-                                      body: JSON.stringify(task.caseId
-                                        ? { itemId: task.id, caseId: task.caseId, source: 'task_deadline', status: done ? 'done' : 'open' }
-                                        : { id: task.id, done }),
-                                    });
-                                    if (res.status === 403) {
-                                      setStatusMessage('Bu dosyadaki görevi güncelleme yetkiniz yok.');
-                                      return;
-                                    }
-                                    if (!res.ok) throw Error();
-                                    setMoveNotice(null);
-                                    setStatusMessage(done ? 'Görev tamamlandı.' : 'Görev yeniden açıldı.');
-                                    await refetchTasks();
-                                  } catch {
-                                    setStatusMessage('Görev güncellenemedi.');
-                                  } finally {
-                                    setUpdating('');
-                                  }
-                                }}
+                                onChange={(event) => askMove(task, { status: event.target.checked ? 'done' : 'open' })}
                               />
-                            )}
-                            {guest && (
-                              <input
-                                type="checkbox"
-                                aria-label={task.title + ' tamamlandı'}
-                                className="mr-2 h-4 w-4 align-middle accent-[#1a4447]"
-                                checked={guest.data.events.find((e) => e.id === task.id)?.status === 'done'}
-                                onChange={(ev) => {
-                                  const item = guest.data.events.find((e) => e.id === task.id);
-                                  if (item) {
-                                    item.status = ev.target.checked ? 'done' : 'open';
-                                    guest.save();
-                                    setMoveNotice(null);
-                                    void refetchTasks();
-                                  }
-                                }}
-                              />
-                            )}
                             {task.status==='done'?'Tamamlandı':task.status==='in_progress'?'Devam ediyor · Tamamla':'Açık · Tamamla'}
                             </label>
                           </td>
@@ -935,11 +932,12 @@ function DashboardTasksPageContent() {
                 </tbody>
               </table>
             </div>
+            </>
           )}
         </CardContent>
       </Card>
 
-      {change && <WorkspaceDialog label={change.remove?'Görevi sil':'Görevi düzenle'} close={()=>setChange(null)} busy={!!updating}>
+      {change && <WorkspaceDialog label={change.remove?'Görevi sil':'Görevi düzenle'} close={()=>setChange(null)} busy={!!updating} keepInput={!change.remove}>
         <form noValidate className="w-full max-w-md rounded-xl bg-white p-5" onSubmit={e=>{
           e.preventDefault();
           // Yarım girilmiş tarih boş değer verir; son tarih silinmiş sayılmasın.
@@ -974,7 +972,9 @@ function DashboardTasksPageContent() {
             aria-label="Görev ekle"
             onSubmit={(e) => {
               e.preventDefault();
-              void submitTask();
+              // Yarım girilmiş tarih boş değer verir; görev fark edilmeden tarihsiz kaydedilmesin.
+              const due = e.currentTarget.elements.namedItem('newDueAt');
+              void submitTask(due instanceof HTMLInputElement && due.validity.badInput);
             }}
             className="flex max-h-[90dvh] w-full max-w-xl flex-col rounded-2xl bg-white p-5 shadow-xl"
           >
@@ -998,12 +998,13 @@ function DashboardTasksPageContent() {
                 Son tarih (isteğe bağlı)
                 <span className="relative mt-1 flex rounded-lg border px-3 py-2 focus-within:ring-2">
                   {taskDueAt ? formatDateTR(taskDueAt)+' · '+taskDueAt.slice(11,16) : 'Gün.Ay.Yıl · Saat'}
-                  <input type="datetime-local" lang="tr" aria-label="Son tarih ve saat (İstanbul)"
+                  <input type="datetime-local" lang="tr" name="newDueAt" {...problems.field('newDue')} aria-label="Son tarih ve saat (İstanbul)"
                     className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
                     onClick={e=>e.currentTarget.showPicker?.()}
                     value={taskDueAt} onChange={e=>setTaskDueAt(e.target.value)}/>
                 </span>
               </label>
+              {problems.message('newDue')}
               <div>
                 <label htmlFor="task-file" className="block text-sm font-medium text-slate-700">
                   Dosya (isteğe bağlı)
@@ -1031,10 +1032,11 @@ function DashboardTasksPageContent() {
                   <option value="">Kişisel görev</option>
                   {caseOptions.map((item) => (
                     <option key={item.id} value={item.id}>
-                      {item.title}
+                      {item.title}{item.fileNo ? ' · ' + item.fileNo : ''}
                     </option>
                   ))}
                 </select>
+                {isCasesError && <p role="alert" className="mt-1 text-sm text-red-700">Dosyalar yüklenemedi. Pencereyi kapatıp sayfayı yenileyin.</p>}
               </div>
 
               <details className="rounded-lg border border-slate-200 p-3">
@@ -1116,7 +1118,7 @@ function DashboardTasksPageContent() {
                     </Button>
                     {entryMode === 'smart' && (
                       <Button type="button" disabled={isGeneratingTaskAssist} onClick={requestTaskAiAssist}>
-                        Öneri al
+                        {isGeneratingTaskAssist ? 'Hazırlanıyor…' : 'Öneri al'}
                       </Button>
                     )}
                   </div>
@@ -1176,7 +1178,7 @@ function DashboardTasksPageContent() {
                         <label htmlFor="task-court" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">
                           Mahkeme
                         </label>
-                        <Input id="task-court"
+                        <Input id="task-court" maxLength={180}
                           value={taskCourt}
                           onChange={(event) => setTaskCourt(event.target.value)}
                           placeholder="Örn. İstanbul 4. Asliye Hukuk"
@@ -1186,7 +1188,7 @@ function DashboardTasksPageContent() {
                         <label htmlFor="task-court-file-no" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">
                           Dosya No
                         </label>
-                        <Input id="task-court-file-no"
+                        <Input id="task-court-file-no" maxLength={120}
                           value={taskCourtFileNo}
                           onChange={(event) => setTaskCourtFileNo(event.target.value)}
                           placeholder="Örn. 2025/217 E."
@@ -1196,7 +1198,7 @@ function DashboardTasksPageContent() {
                         <label htmlFor="task-opponent" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">
                           Karşı Taraf
                         </label>
-                        <Input id="task-opponent"
+                        <Input id="task-opponent" maxLength={180}
                           value={taskOpponent}
                           onChange={(event) => setTaskOpponent(event.target.value)}
                           placeholder="Örn. ABC A.Ş."
@@ -1209,7 +1211,7 @@ function DashboardTasksPageContent() {
                         <label htmlFor="task-description" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">
                           Açıklama
                         </label>
-                        <textarea id="task-description"
+                        <textarea id="task-description" maxLength={4000}
                           value={taskDescription}
                           onChange={(event) => setTaskDescription(event.target.value)}
                           className="min-h-24 w-full rounded-md border border-input bg-white px-3 py-2 text-sm"
@@ -1233,7 +1235,7 @@ function DashboardTasksPageContent() {
                       <label htmlFor="task-attachment-notes" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">
                         Ek Açıklama / Belge Notu
                       </label>
-                      <textarea id="task-attachment-notes"
+                      <textarea id="task-attachment-notes" maxLength={1500}
                         value={taskAttachmentNotes}
                         onChange={(event) => setTaskAttachmentNotes(event.target.value)}
                         className="min-h-20 w-full rounded-md border border-input bg-white px-3 py-2 text-sm"
@@ -1312,6 +1314,7 @@ function DashboardTasksPageContent() {
                 ) : null}
               </details>
             </div>
+            {formHint && <p role="status" className="mt-2 text-sm text-slate-700">{formHint}</p>}
             {statusMessage && (
               <p role="alert" className="mt-2 text-sm text-red-700">
                 {statusMessage}
@@ -1343,7 +1346,7 @@ function DashboardTasksPageContent() {
 export default function DashboardTasksPage() {
   return (
     <Suspense fallback={<div className="p-4 text-sm text-slate-500">Görevler yükleniyor...</div>}>
-      <OfficeRecord task><DashboardTasksPageContent /></OfficeRecord>
+      <DashboardTasksPageContent />
     </Suspense>
   );
 }

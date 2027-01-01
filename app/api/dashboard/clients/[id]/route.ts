@@ -26,7 +26,7 @@ export async function GET(
 
   const clientResult = await admin
     .from('clients')
-    .select('id, full_name, email, phone, tc_identity, party_type, file_no, public_ref_code, status, profile_id, created_at, updated_at')
+    .select('id, full_name, email, phone, party_type, file_no, public_ref_code, status, profile_id, created_at, updated_at')
     .eq('id', clientId)
     .is('deleted_at', null)
     .maybeSingle();
@@ -69,7 +69,6 @@ export async function GET(
       fullName: clientResult.data.full_name,
       email: clientResult.data.email,
       phone: clientResult.data.phone,
-      tcIdentity: clientResult.data.tc_identity,
       partyType: clientResult.data.party_type,
       fileNo: clientResult.data.file_no,
       publicRefCode: clientResult.data.public_ref_code,

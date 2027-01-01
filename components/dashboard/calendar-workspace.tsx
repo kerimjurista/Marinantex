@@ -12,10 +12,10 @@ import { focusMoved, MoveGrip, MoveNoticeBar, useDragMove, type DropSpot, type M
 import { CalendarMoveDialog } from '@/components/dashboard/calendar-move-dialog';
 import { isHearing, isLegalDeadline, moveToDay, moveToHour } from '@/lib/dashboard/move-records';
 
-import { CALENDAR_VIEWS, readCalendarView } from '@/lib/dashboard/calendar-view';
+import { CALENDAR_VIEWS, readCalendarView, taskNeedsEvent } from '@/lib/dashboard/calendar-view';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Route } from 'next';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -395,6 +395,16 @@ function workflowStatusVariant(status: WorkflowStatus): 'outline' | 'blue' | 'su
   return 'outline';
 }
 
+// Düzenlenemeyen kaydın nedeni.
+function lockedLabel(item: CalendarListItem) {
+  return item.source === 'limitation_acceptance' ? 'Süre onayından gelir' : 'Görevden otomatik gelir';
+}
+
+// Tatil iş sayılmaz; sayılara girmez.
+const countRecords = (items: CalendarListItem[]) => items.filter((item) => item.source !== 'holiday').length;
+
+const LOAD_ERROR = 'Takvim açılamadı. Bağlantınızı kontrol edip tekrar deneyin.';
+
 // Gün görünümünde boş da olsa gösterilen saatler; kayıt bu saatlere bırakılabilir.
 const DAY_HOURS = Array.from({ length: 12 }, (_, index) => index + 8);
 
@@ -477,7 +487,7 @@ function confidentialityLabel(value: Confidentiality | null) {
 import {calendarFile} from '@/lib/hukuk-ai/local-tools';
 function CalendarTransfer({item}:{item:CalendarListItem}){
  if(item.source==='holiday')return null;
- return <a className="underline" download="Lexlieu.ics" href={'data:text/calendar;charset=utf-8,'+encodeURIComponent(calendarFile(item.when,item.id,item.title,item.caseTitle))}>Takvim dosyası (.ics)</a>
+ return <a className="inline-flex min-h-[36px] items-center justify-center rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:border-slate-300" download="Lexlieu.ics" href={'data:text/calendar;charset=utf-8,'+encodeURIComponent(calendarFile(item.when,item.id,item.title,item.caseTitle))}>Takvim dosyası (.ics)</a>
 }
 function buildGoogleCalendarUrl(item: CalendarListItem) {
   const startDate = new Date(item.when);
@@ -549,6 +559,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
   const [newConfidentiality, setNewConfidentiality] = useState<Confidentiality>('team');
   const [adding,setAdding]=useState(false);
   const [formMessage, setFormMessage] = useState<string | null>(null);
+  const [formFailed, setFormFailed] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [editingItem, setEditingItem] = useState<CalendarListItem | null>(null);
@@ -647,6 +658,8 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
 
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery<CalendarResponse, Error>({
     enabled: !rangeProblem,
+    // Duruşma ve süre eski hâliyle görünmesin: görünüm değişince de sunucudan okunur.
+    staleTime: 0,
     queryKey: [
       'dashboard',
       'calendar',
@@ -701,19 +714,20 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
         request(`/api/dashboard/calendar?${search.toString()}`, {
           cache: 'no-store',
         }),
-        request(`/api/dashboard/calendar/holidays?from=${encodeURIComponent(effectiveFrom)}&to=${encodeURIComponent(effectiveTo)}`, {
+        // Tatil listesi gelmese de duruşma ve süreler görünür.
+        Promise.resolve(request(`/api/dashboard/calendar/holidays?from=${encodeURIComponent(effectiveFrom)}&to=${encodeURIComponent(effectiveTo)}`, {
           cache: 'no-store',
-        }),
-      ]);
+        })).catch(() => null),
+      ]).catch(() => { throw new Error(LOAD_ERROR); });
 
-      const payload = (await calendarResponse.json()) as CalendarResponse & { error?: string };
-      if (!calendarResponse.ok) {
-        throw new Error(payload.error ?? 'Takvim verisi alınamadı.');
+      const payload = (await calendarResponse.json().catch(() => null)) as (CalendarResponse & { error?: string }) | null;
+      if (!calendarResponse.ok || !payload) {
+        throw new Error(payload?.error ?? LOAD_ERROR);
       }
 
       let holidayItems: CalendarListItem[] = [];
-      if (holidaysResponse.ok) {
-        const holidaysPayload = (await holidaysResponse.json()) as CalendarHolidayApiResponse;
+      const holidaysPayload = holidaysResponse?.ok ? ((await holidaysResponse.json().catch(() => null)) as CalendarHolidayApiResponse | null) : null;
+      if (holidaysPayload) {
         holidayItems = (holidaysPayload.items ?? []).map((holiday) => {
           const when = `${holiday.date}T09:00:00+03:00`;
           const whenIso = new Date(when).toISOString();
@@ -750,16 +764,17 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
       const mergedItems = [...payload.items, ...holidayItems].sort((left, right) => left.when.localeCompare(right.when));
       return {
         ...payload,
-        summary: {
-          total: mergedItems.length,
-          overdue: mergedItems.filter((item) => item.temporalStatus === 'overdue').length,
-          today: mergedItems.filter((item) => item.temporalStatus === 'today').length,
-          upcoming: mergedItems.filter((item) => item.temporalStatus === 'upcoming').length,
-        },
         items: mergedItems,
       };
     },
   });
+
+  // Genel bakış, Görevler ve dosya sayfası da takvimdeki değişikliği eski hâliyle göstermesin.
+  const queryClient = useQueryClient();
+  function refresh() {
+    void queryClient.invalidateQueries({ predicate: (query) => query.queryKey[0] !== 'assistant', refetchType: 'none' });
+    return refetch();
+  }
 
   // Taşınan kayıt, sunucu yanıtı beklenmeden yeni yerinde görünür.
   const [placed, setPlaced] = useState<{ id: string; when: string } | null>(null);
@@ -1004,6 +1019,19 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
     return rangeProblem ? 'Tarih aralığı eksik veya ters' : `${formatDateTR(fromDate)} - ${formatDateTR(toDate)}`;
   }, [rangeProblem, dayAnchorDate, fromDate, monthStartDate, toDate, viewMode, weekEndDate, weekStartDate]);
 
+  const activeFilters = [searchText, selectedCaseId, filterWorkflowStatus, filterEventType, filterAssigneeId, filterTaskType, filterDeadlineType, filterRiskLevel, filterConfidentiality].filter(Boolean).length;
+  function clearFilters() {
+    setSearchText('');
+    setSelectedCaseId('');
+    setFilterWorkflowStatus('');
+    setFilterEventType('');
+    setFilterAssigneeId('');
+    setFilterTaskType('');
+    setFilterDeadlineType('');
+    setFilterRiskLevel('');
+    setFilterConfidentiality('');
+  }
+
   function startEditing(item: CalendarListItem) {
     setEditingItem(item);
     requestAnimationFrame(()=>document.querySelector('.agenda-edit')?.scrollIntoView({block:'center'}));
@@ -1042,7 +1070,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
         setMoveNotice({ error: true, undo: retry, text: `“${item.title}” taşınamadı. ${payload.error ?? 'Tekrar deneyin.'}` });
         return;
       }
-      await refetch();
+      await refresh();
       const conflictText = formatConflictWarningText(payload.conflictWarning);
       setMoveNotice({
         text: `“${item.title}” ${undoing ? 'eski tarihine alındı' : 'taşındı'}: ${formatDateTimeTR(when)}.${conflictText ? ' ' + conflictText : ''}`,
@@ -1140,8 +1168,11 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
 
       const conflictText = formatConflictWarningText(payload.conflictWarning);
       setMoveNotice(null);
-      setFormMessage(conflictText ? `Takvim kaydı güncellendi. ${conflictText}` : 'Takvim kaydı güncellendi.');
-      await refetch();
+      setFormFailed(false);
+      const hidden = editingItem.source === 'task_deadline' && editTaskStatus === 'done' && filterWorkflowStatus !== 'completed';
+      if (hidden) setFormMessage('Görev tamamlandı ve takvimden kalktı. Görmek için filtrelerde durumu “Tamamlandı” seçin.');
+      else setFormMessage(conflictText ? `Takvim kaydı güncellendi. ${conflictText}` : 'Takvim kaydı güncellendi.');
+      await refresh();
       cancelEditing();
     } catch {
       setEditMessage('Takvim kaydı güncellenirken ağ hatası oluştu.');
@@ -1181,8 +1212,9 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
       }
 
       setMoveNotice(null);
+      setFormFailed(false);
       setFormMessage(editingItem.source === 'task_deadline' ? 'Görev takvimden kaldırıldı.' : guest ? 'Takvim kaydı silindi.' : 'Takvim kaydı çöp kutusuna taşındı.');
-      await refetch();
+      await refresh();
       cancelEditing();
     } catch {
       setEditMessage('Kayıt silme sırasında ağ hatası oluştu.');
@@ -1202,6 +1234,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
     ) return;
 
     setIsSubmitting(true);
+    setFormFailed(true);
     setFormMessage(null);
 
     try {
@@ -1224,13 +1257,21 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
         }),
       });
 
-      const payload = (await response.json()) as { error?: string; conflictWarning?: CalendarConflictWarning | null };
+      const payload = (await response.json()) as { error?: string; eventSaved?: boolean; conflictWarning?: CalendarConflictWarning | null };
       if (!response.ok) {
         setFormMessage(payload.error ?? 'Takvim kaydı oluşturulamadı.');
+        // Etkinlik yazıldı; form dolu kalırsa ikinci kez eklenir.
+        if (payload.eventSaved) {
+          setNewTitle('');
+          setNewDescription('');
+          await refresh();
+        }
         return;
       }
 
-      const successText = createTask ? 'Takvim kaydı ve bağlı görev eklendi.' : 'Takvim kaydı eklendi.';
+      const savedText = !createTask ? 'Takvim kaydı eklendi' : taskNeedsEvent(newEventKind) ? 'Etkinlik ve görev eklendi' : 'Görev takvime eklendi';
+      const successText = `${savedText}: ${formatDateTimeTR(scheduledAtIso ?? '')}.`;
+      setFormFailed(false);
       const conflictText = formatConflictWarningText(payload.conflictWarning);
       setFormMessage(conflictText ? `${successText} ${conflictText}` : successText);
       setNewTitle('');
@@ -1238,7 +1279,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
       setNewEventKind('hearing');
       setNewScheduledAt(toDateTimeLocal(new Date(Date.now() + 60 * 60 * 1000).toISOString()));
       setCreateTask(false);
-      await refetch();
+      await refresh();
     } catch {
       setFormMessage('Takvim kaydı sırasında ağ hatası oluştu.');
     } finally {
@@ -1297,6 +1338,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
               <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1">
                 <button
                   type="button"
+                  aria-pressed={viewMode === 'day'}
                   onClick={() => setViewMode('day')}
                   className={
                     viewMode === 'day'
@@ -1308,6 +1350,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                 </button>
                 <button
                   type="button"
+                  aria-pressed={viewMode === 'week'}
                   onClick={() => setViewMode('week')}
                   className={
                     viewMode === 'week'
@@ -1319,6 +1362,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                 </button>
                 <button
                   type="button"
+                  aria-pressed={viewMode === 'month'}
                   onClick={() => setViewMode('month')}
                   className={
                     viewMode === 'month'
@@ -1330,6 +1374,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                 </button>
                 <button
                   type="button"
+                  aria-pressed={viewMode === 'list'}
                   onClick={() => setViewMode('list')}
                   className={
                     viewMode === 'list'
@@ -1342,7 +1387,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
               </div>
               <div className="flex flex-wrap items-center gap-2">
               {!guest && <TrashLink tab="takvim" />}
-              <button className="calendar-new" aria-expanded={adding} onClick={()=>{setAdding(!adding);if(!adding)requestAnimationFrame(()=>document.getElementById('new-hearing-case')?.focus())}}>{adding?'Formu kapat':'+ Etkinlik ekle'}</button>
+              <button className="calendar-new" aria-expanded={adding} onClick={()=>{setAdding(!adding);setFormMessage(null);if(!adding)requestAnimationFrame(()=>document.getElementById('new-hearing-case')?.focus())}}>{adding?'Formu kapat':'+ Etkinlik ekle'}</button>
               </div>
             </div>
           </CardHeader>
@@ -1390,7 +1435,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
               </div>
             ) : null}
 
-<details className="agenda-filters"><summary>Arama ve filtreler {[searchText,selectedCaseId,filterWorkflowStatus,filterEventType,filterAssigneeId,filterTaskType,filterDeadlineType,filterRiskLevel,filterConfidentiality].filter(Boolean).length || ''}</summary>
+<details className="agenda-filters"><summary>Arama ve filtreler {activeFilters || ''}</summary>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
               <div>
                 <label htmlFor="takvim-search-text" className="mb-1 block text-xs text-slate-500">Arama</label>
@@ -1448,7 +1493,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                   <option value="">Tüm sorumlular</option>
                   {assignees.map((item) => (
                     <option key={item.id} value={item.id}>
-                      {item.fullName ?? item.id} ({item.itemCount})
+                      {item.fullName ?? 'Adsız üye'} ({item.itemCount})
                     </option>
                   ))}
                 </select>
@@ -1516,17 +1561,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                 variant="outline"
                 size="sm"
                 className="rounded-lg"
-                onClick={() => {
-                  setSearchText('');
-                  setSelectedCaseId('');
-                  setFilterWorkflowStatus('');
-                  setFilterEventType('');
-                  setFilterAssigneeId('');
-                  setFilterTaskType('');
-                  setFilterDeadlineType('');
-                  setFilterRiskLevel('');
-                  setFilterConfidentiality('');
-                }}
+                onClick={clearFilters}
               >
                 Filtreleri Temizle
               </Button>
@@ -1581,6 +1616,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
               <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1">
                 <button
                   type="button"
+                  aria-pressed={viewMode === 'day'}
                   onClick={() => setViewMode('day')}
                   className={
                     viewMode === 'day'
@@ -1592,6 +1628,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                 </button>
                 <button
                   type="button"
+                  aria-pressed={viewMode === 'week'}
                   onClick={() => setViewMode('week')}
                   className={
                     viewMode === 'week'
@@ -1603,6 +1640,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                 </button>
                 <button
                   type="button"
+                  aria-pressed={viewMode === 'month'}
                   onClick={() => setViewMode('month')}
                   className={
                     viewMode === 'month'
@@ -1669,7 +1707,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                   <option value="">Tüm sorumlular</option>
                   {assignees.map((item) => (
                     <option key={item.id} value={item.id}>
-                      {item.fullName ?? item.id} ({item.itemCount})
+                      {item.fullName ?? 'Adsız üye'} ({item.itemCount})
                     </option>
                   ))}
                 </select>
@@ -1710,7 +1748,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                       }
                     >
                       <p className="text-xs text-slate-500">Sorumlu</p>
-                      <p className="mt-1 text-sm font-medium text-slate-900">{item.fullName ?? item.id}</p>
+                      <p className="mt-1 text-sm font-medium text-slate-900">{item.fullName ?? 'Adsız üye'}</p>
                       <p className="mt-2 text-lg font-semibold text-slate-900">{item.itemCount} kayıt</p>
                     </button>
                   );
@@ -1777,6 +1815,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
               <label htmlFor="takvim-new-title" className="mb-1 block text-xs text-slate-500">Başlık</label>
               <Input id="takvim-new-title" {...problems.field('newTitle')}
                 value={newTitle}
+                maxLength={200}
                 onChange={(event) => setNewTitle(event.target.value)}
                 placeholder="Örn. Duruşma hazırlığı"
                 className="h-11"
@@ -1789,6 +1828,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
             <label htmlFor="takvim-new-description" className="mb-1 block text-xs text-slate-500">Not</label>
             <Textarea id="takvim-new-description"
               value={newDescription}
+              maxLength={2000}
               onChange={(event) => setNewDescription(event.target.value)}
               placeholder="Opsiyonel açıklama"
               className="min-h-[96px]"
@@ -1805,6 +1845,9 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
             Görev oluştur ve otomatik hatırlatmaları etkinleştir
           </label>
 
+          {createTask && taskNeedsEvent(newEventKind) ? (
+            <p className="text-sm text-slate-600">Etkinlik ve görev ayrı kaydedilir. Tarih değişirse ikisini de taşıyın.</p>
+          ) : null}
           {createTask ? (
             <div className="grid gap-3 md:grid-cols-3">
               <div>
@@ -1823,7 +1866,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                   <option value="">Ben / Varsayılan</option>
                   {assignable.map((item) => (
                     <option key={item.id} value={item.id}>
-                      {item.fullName ?? item.id}
+                      {item.fullName ?? 'Adsız üye'}
                     </option>
                   ))}
                 </select>
@@ -1879,7 +1922,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
             </div>
           ) : null}
 
-          {formMessage ? <p role="status" className="text-xs text-slate-600">{formMessage}</p> : null}
+          {formMessage ? <p role={formFailed ? 'alert' : 'status'} className={formFailed ? 'field-error text-sm' : 'text-sm text-slate-700'}>{formMessage}</p> : null}
 
           <div className="flex justify-end">
             <Button type="button" onClick={createCalendarEvent} disabled={isSubmitting} className="rounded-xl px-6" size="sm">
@@ -1912,7 +1955,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
             <div className="grid gap-3 md:grid-cols-2">
               <div>
                 <label htmlFor="takvim-edit-title" className="mb-1 block text-xs text-slate-500">Başlık</label>
-                <Input id="takvim-edit-title" {...problems.field('editTitle')} value={editTitle} onChange={(event) => setEditTitle(event.target.value)} className="h-11" />
+                <Input id="takvim-edit-title" {...problems.field('editTitle')} value={editTitle} maxLength={200} onChange={(event) => setEditTitle(event.target.value)} className="h-11" />
                 {problems.message('editTitle')}
               </div>
               <div>
@@ -1924,7 +1967,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
 
             <div>
               <label htmlFor="takvim-edit-description" className="mb-1 block text-xs text-slate-500">Açıklama</label>
-              <Textarea id="takvim-edit-description" value={editDescription} onChange={(event) => setEditDescription(event.target.value)} className="min-h-[84px]" />
+              <Textarea id="takvim-edit-description" value={editDescription} maxLength={4000} onChange={(event) => setEditDescription(event.target.value)} className="min-h-[84px]" />
             </div>
 
             {editingItem.source === 'timeline_event' ? (
@@ -1980,7 +2023,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                     <option value="">Boş / Atanmamış</option>
                     {assignable.map((item) => (
                       <option key={item.id} value={item.id}>
-                        {item.fullName ?? item.id}
+                        {item.fullName ?? 'Adsız üye'}
                       </option>
                     ))}
                   </select>
@@ -2036,17 +2079,17 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
               </div>
             ) : null}
 
-            {editMessage ? <p role="status" className="text-xs text-slate-600">{editMessage}</p> : null}
+            {editMessage ? <p role="alert" className="field-error text-sm">{editMessage}</p> : null}
 
             <div className="flex flex-wrap justify-end gap-2">
               <Button type="button" variant="outline" onClick={cancelEditing} size="sm" className="rounded-lg">
                 İptal
               </Button>
-              <Button type="button" variant="outline" onClick={updateCalendarItem} disabled={isEditing} size="sm" className="rounded-lg">
+              <Button type="button" variant="outline" onClick={updateCalendarItem} disabled={isEditing || isRemoving} size="sm" className="rounded-lg">
                 {isEditing ? 'Kaydediliyor...' : 'Kaydı Güncelle'}
               </Button>
               {editingItem.canDelete ? (
-                <Button ref={removeButton} type="button" variant="destructive" aria-haspopup="dialog" onClick={() => setConfirmingRemoval(true)} disabled={isRemoving} size="sm" className="rounded-lg">
+                <Button ref={removeButton} type="button" variant="destructive" aria-haspopup="dialog" onClick={() => setConfirmingRemoval(true)} disabled={isEditing || isRemoving} size="sm" className="rounded-lg">
                   {isRemoving
                     ? 'İşleniyor...'
                     : editingItem.source === 'task_deadline'
@@ -2078,6 +2121,12 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
               Kaydı fareyle başka {viewMode === 'day' ? 'saate' : 'güne'} sürükleyin. Klavye veya dokunmatik ekranda kaydın “Taşı” tutamağını kullanın.
             </p>
           ) : null}
+          {!isCalendarOnly && activeFilters > 0 ? (
+            <div className="flex flex-wrap items-center gap-2 text-sm text-slate-700">
+              <span>{activeFilters} filtre açık; bazı kayıtlar gizli olabilir.</span>
+              <Button type="button" size="sm" variant="outline" className="rounded-lg" onClick={clearFilters}>Tümünü göster</Button>
+            </div>
+          ) : null}
         </CardHeader>
         <CardContent>
           {isLoading ? (
@@ -2087,7 +2136,10 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
               <Skeleton className="h-14 w-full" />
             </div>
           ) : isError ? (
-            <p className="text-sm text-orange-600">{error instanceof Error ? error.message : 'Takvim verisi alınamadı.'}</p>
+            <div role="alert" className="space-y-3">
+              <p className="text-sm text-orange-600">{error?.message ?? LOAD_ERROR}</p>
+              <Button type="button" size="sm" variant="outline" className="rounded-lg" disabled={isFetching} onClick={() => refetch()}>Tekrar dene</Button>
+            </div>
           ) : isCalendarOnly ? (
             <div className="grid gap-4 lg:grid-cols-[260px_320px]">
               <aside className="space-y-3">
@@ -2512,10 +2564,10 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                         return (
                           <li key={item.id} {...dragProps(item)} className={`relative rounded-lg border border-slate-200 px-3 py-2 ${importanceCardClass(importanceTone)}`}>
                             {grip(item)}
-                            <div className="flex flex-wrap items-center gap-2">
-                              <Badge variant={eventKindVariant(item.eventKind)}>{eventKindLabel(item.eventKind)}</Badge>
+                            <div className="flex flex-wrap items-center gap-2 pr-8">
+                              {item.source !== 'holiday' ? <Badge variant={eventKindVariant(item.eventKind)}>{eventKindLabel(item.eventKind)}</Badge> : null}
                               {item.source !== 'holiday' ? <Badge variant={workflowStatusVariant(item.workflowStatus)}>{workflowStatusLabel(item.workflowStatus)}</Badge> : null}
-                              {importanceTone === 'holiday' || showsImportance(importanceTone) ? <Badge variant={importanceBadgeVariant(importanceTone)}>{importanceBadgeLabel(importanceTone)}</Badge> : null}
+                              {showsImportance(importanceTone) ? <Badge variant={importanceBadgeVariant(importanceTone)}>{importanceBadgeLabel(importanceTone)}</Badge> : null}
                               <span className="text-xs text-slate-500">{item.source === 'holiday' ? 'Tüm gün' : formatTimeTR(item.when)}</span>
                             </div>
                             <p className="mt-1 text-sm font-medium text-slate-900">{item.title}</p>
@@ -2529,11 +2581,11 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                                   <Button type="button" size="sm" variant="outline" className="rounded-lg" onClick={() => startEditing(item)}>
                                     Düzenle
                                   </Button>
-                                ) : (
-                                  <Badge variant="muted">Resmî tatil</Badge>
-                                )
+                                ) : item.source !== 'holiday' ? (
+                                  <Badge variant="muted">{lockedLabel(item)}</Badge>
+                                ) : null
                               ) : null}
-                              {googleUrl ? (
+                              {googleUrl && !guest ? (
                                 <a
                                   href={googleUrl}
                                   target="_blank"
@@ -2563,7 +2615,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                       <section key={dayKey} {...dropProps(dayKey)} data-today={dayKey===todayKey()} className="overflow-hidden rounded-xl border border-slate-200 bg-white">
                         <header className="border-b border-slate-200 px-2 py-2">
                           <time dateTime={dayKey} className="block text-xs font-semibold uppercase">{formatWeekDayHeader(day)}</time>
-                          <span className="text-xs">{dayKey===todayKey()?'Bugün · ':''}{dayItems.length} kayıt</span>
+                          <span className="text-xs">{dayKey===todayKey()?'Bugün · ':''}{countRecords(dayItems)} kayıt</span>
                         </header>
                         <ul className="space-y-2 p-2">
                           {dayItems.length === 0 ? (
@@ -2579,8 +2631,8 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                                   {grip(item)}
                                   <details>
                                     <summary className="cursor-pointer list-none text-xs">
-                                      <span className="font-semibold">{item.source==='holiday'?'Tüm gün':formatTimeTR(item.when)}</span>
-                                      {guest&&item.caseId&&<span className="ml-1 text-[10px]">{item.caseId}</span>}
+                                      <span className="font-semibold">{item.source==='holiday'?'Tüm gün':`${formatTimeTR(item.when)} · ${eventKindLabel(item.eventKind)}`}</span>
+                                      {guest&&item.caseId&&<span className="ml-1 inline-block whitespace-nowrap pr-4 text-[10px]">{item.caseId}</span>}
                                       <span className="my-1 block font-medium">{item.title}</span>
                                       {item.caseId ? <span className="mb-1 block truncate text-[11px]" title={item.caseTitle}>{item.caseTitle}</span> : null}
                                       <span className="text-[11px] text-[var(--primary)]">Ayrıntılar ▾</span>
@@ -2597,7 +2649,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                                       <button
                                         type="button"
                                         onClick={() => startEditing(item)}
-                                        className="rounded border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-medium text-slate-600 hover:border-slate-300"
+                                        className="inline-flex min-h-[32px] items-center rounded border border-slate-200 bg-white px-2 text-xs font-medium text-slate-600 hover:border-slate-300"
                                       >
                                         Düzenle
                                       </button>
@@ -2607,7 +2659,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                                         href={googleUrl}
                                         target="_blank"
                                         rel="noreferrer"
-                                        className="rounded border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-medium text-slate-600 hover:border-slate-300"
+                                        className="inline-flex min-h-[32px] items-center rounded border border-slate-200 bg-white px-2 text-xs font-medium text-slate-600 hover:border-slate-300"
                                       >
                                         Google
                                       </a>
@@ -2664,7 +2716,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                             {day.toLocaleDateString('tr-TR', { day: '2-digit' })}
                             {dayKey === todayDateOnly() && ' · Bugün'}
                           </p>
-                          {dayItems.length > 0 ? <span className="text-[10px] text-slate-500">{dayItems.length} kayıt</span> : null}
+                          {countRecords(dayItems) > 0 ? <span className="text-[10px] text-slate-500">{countRecords(dayItems)} kayıt</span> : null}
                         </div>
                         <ul className="space-y-1">
                           {dayItems.slice(0, 3).map((item) => {
@@ -2690,7 +2742,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                                     onClick={() => startEditing(item)}
                                     className={`w-full rounded-md border border-slate-200 px-2 py-1 text-left hover:border-slate-300 ${colorClass}`}
                                   >
-                                    <p className="text-[10px] font-semibold text-slate-500">{item.source === 'holiday' ? 'Tüm gün' : formatTimeTR(item.when)}</p>
+                                    <p className="truncate pr-4 text-[10px] font-semibold text-slate-500">{item.source === 'holiday' ? 'Tüm gün' : `${formatTimeTR(item.when)} · ${eventKindLabel(item.eventKind)}`}</p>
                                     <p className="truncate text-[11px] font-medium text-slate-800">
                                       <span className={`mr-1 inline-block h-2 w-2 rounded-full ${chipClass}`} />
                                       {item.title}
@@ -2698,7 +2750,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                                   </button>
                                 ) : (
                                   <div className={`w-full rounded-md border border-slate-200 px-2 py-1 text-left ${colorClass}`}>
-                                    <p className="text-[10px] font-semibold text-slate-500">{item.source === 'holiday' ? 'Tüm gün' : formatTimeTR(item.when)}</p>
+                                    <p className="truncate pr-4 text-[10px] font-semibold text-slate-500">{item.source === 'holiday' ? 'Tüm gün' : `${formatTimeTR(item.when)} · ${eventKindLabel(item.eventKind)}`}</p>
                                     <p className="truncate text-[11px] font-medium text-slate-800">
                                       <span className={`mr-1 inline-block h-2 w-2 rounded-full ${chipClass}`} />
                                       {item.title}
@@ -2712,7 +2764,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                         {dayItems.length > 3 ? (
                           <button
                             type="button"
-                            className="mt-1 text-[10px] text-slate-600 underline"
+                            className="mt-1 min-h-[28px] text-xs text-slate-600 underline"
                             onClick={() => {
                               selectDay(dayKey, { anchor: true });
                               setViewMode('day');
@@ -2741,13 +2793,12 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                       return (
                         <li key={item.id} className={`relative space-y-2 px-3 py-3 ${importanceCardClass(importanceTone)}`}>
                           {grip(item)}
-                          <div className="flex flex-wrap items-center gap-2">
-                            <Badge variant={eventKindVariant(item.eventKind)}>{eventKindLabel(item.eventKind)}</Badge>
+                          <div className="flex flex-wrap items-center gap-2 pr-8">
+                            {item.source !== 'holiday' ? <Badge variant={eventKindVariant(item.eventKind)}>{eventKindLabel(item.eventKind)}</Badge> : null}
                             {item.source !== 'holiday' ? <Badge variant={workflowStatusVariant(item.workflowStatus)}>{workflowStatusLabel(item.workflowStatus)}</Badge> : null}
-                            {importanceTone === 'holiday' || showsImportance(importanceTone) ? <Badge variant={importanceBadgeVariant(importanceTone)}>{importanceBadgeLabel(importanceTone)}</Badge> : null}
+                            {showsImportance(importanceTone) ? <Badge variant={importanceBadgeVariant(importanceTone)}>{importanceBadgeLabel(importanceTone)}</Badge> : null}
                             <Badge variant="outline">{sourceLabel(item.source)}</Badge>
                             {item.syncKind === 'task_pre_reminder' ? <Badge variant="warning">Oto Hatırlatma</Badge> : null}
-                            {item.source === 'task_deadline' ? <Badge variant="success">Görevle bağlantılı</Badge> : null}
                             <span className="text-xs text-slate-500" suppressHydrationWarning>
                               {item.source==='holiday'?formatDateTR(item.when)+' · Tüm gün':formatDateTimeTR(item.when)}
                             </span>
@@ -2757,7 +2808,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                             {item.caseId ? <CalendarCaseLink item={item} /> : item.caseTitle}
                             {item.caseFileNo ? `Dosya No: ${item.caseFileNo}` : ''}
                           </div>
-                          {item.description ? <p className="text-sm text-slate-700">{displayPortalText(item.description)}</p> : null}
+                          {item.description && item.source !== 'holiday' ? <p className="text-sm text-slate-700">{displayPortalText(item.description)}</p> : null}
                           <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
                             {item.assigneeName ? <span>Sorumlu: {item.assigneeName}</span> : null}
                             {item.taskType ? <span>Tip: {taskTypeLabel(item.taskType)}</span> : null}
@@ -2771,9 +2822,9 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                                 <Button type="button" size="sm" variant="outline" className="rounded-lg" onClick={() => startEditing(item)}>
                                   Düzenle
                                 </Button>
-                              ) : (
-                                <Badge variant="muted">Resmî tatil</Badge>
-                              )
+                              ) : item.source !== 'holiday' ? (
+                                <Badge variant="muted">{lockedLabel(item)}</Badge>
+                              ) : null
                             ) : null}
                             {googleUrl && !guest ? (
                               <a

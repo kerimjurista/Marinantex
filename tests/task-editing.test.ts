@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { GET as getTasks, PATCH as patchTask } from '../app/api/dashboard/tasks/route';
-import { DELETE as removeCalendar, GET as getCalendar, PATCH as patchCalendar } from '../app/api/dashboard/calendar/route';
+import { DELETE as removeCalendar, GET as getCalendar, PATCH as patchCalendar, POST as postCalendar } from '../app/api/dashboard/calendar/route';
 import { guestSource, sample } from '../components/guest/data';
 import { dateTimeInputTR, dayRecordsLabel, istanbulDate } from '../lib/date';
 
@@ -17,6 +17,7 @@ function memoryDb(tables: Record<string, Row[]>) {
       const checks: Array<(row: Row) => boolean> = [];
       let change: Row | null = null;
       let added: Row[] | null = null;
+      let page: [number, number] = [0, Infinity];
       const run = () => {
         if (added) {
           rows.push(...added);
@@ -24,7 +25,7 @@ function memoryDb(tables: Record<string, Row[]>) {
         }
         const found = rows.filter((row) => checks.every((check) => check(row)));
         if (change) for (const row of found) Object.assign(row, JSON.parse(JSON.stringify(change)));
-        return found;
+        return found.slice(page[0], page[1] + 1);
       };
       const where = (check: (row: Row) => boolean) => {
         checks.push(check);
@@ -34,6 +35,7 @@ function memoryDb(tables: Record<string, Row[]>) {
         select: () => query,
         order: () => query,
         limit: () => query,
+        range: (start: number, end: number) => ((page = [start, end]), query),
         update: (value: Row) => ((change = value), query),
         insert: (value: Row | Row[]) => ((added = [value].flat().map((row) => ({ id: crypto.randomUUID(), ...row }))), query),
         eq: (key: string, value: unknown) => where((row) => row[key] === value),
@@ -224,6 +226,27 @@ it('shows the reminders of a task that is due after the visible range', async ()
   const shown = await december();
   expect(shown.items.map((item) => item.title)).toEqual(['Cevap (3 gün kaldı)']);
   expect(shown.assignees).toEqual([]);
+});
+
+it('reads every calendar record of a large office, not only the first thousand', async () => {
+  tables.case_timeline_events = Array.from({ length: 2300 }, (_, index) => ({
+    id: 'e' + index, case_id: myCase, event_type: 'reminder', title: 'Kayıt ' + index, metadata: { scheduledAt: '2026-12-10T09:00:00Z', eventKind: 'hearing' },
+  }));
+  expect((await december()).items).toHaveLength(2300);
+});
+
+it('does not show an approved legal deadline as finished', async () => {
+  tables.limitation_acceptances = [{ id: 'l1', case_id: myCase, estimated_date: '2026-12-20', accepted_at: '2026-12-01T10:15:00Z' }];
+  const [item] = (await december()).items;
+  expect(item).toMatchObject({ workflowStatus: 'planned', canEdit: false, description: 'Onay tarihi: 01.12.2026' });
+});
+
+it.each([['hearing', 1], ['service', 1], ['deadline', 0]])('keeps the chosen kind %s when a task is added with the record', async (eventKind, events) => {
+  const body = { caseId: myCase, title: 'İlk kayıt', scheduledAt: '2026-12-22T09:00:00.000Z', eventKind, createTask: true };
+  expect((await send(postCalendar, body)).status).toBe(200);
+  const own = (tables.case_timeline_events ?? []).filter((row) => !(row.metadata as Row).taskId && row.event_type === 'reminder');
+  expect(own.map((row) => (row.metadata as Row).eventKind)).toEqual(events ? [eventKind] : []);
+  expect(tables.office_tasks.filter((row) => row.title === 'İlk kayıt')).toHaveLength(1);
 });
 
 it('does not call a past record postponed unless someone chose that', async () => {

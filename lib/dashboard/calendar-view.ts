@@ -11,3 +11,6 @@ export function readCalendarView(search: string): { view?: CalendarView; day?: s
   const valid = /^\d{4}-\d{2}-\d{2}$/.test(day) && Number.isFinite(date.getTime()) && date.toISOString().startsWith(day);
   return { view, day: valid ? day : undefined };
 }
+
+/** Görevle birlikte açılırken ayrıca takvim etkinliği de yazılan türler; son gün ve hatırlatma görevin kendisidir. */
+export const taskNeedsEvent = (kind: string) => ['hearing', 'service', 'delivery'].includes(kind);

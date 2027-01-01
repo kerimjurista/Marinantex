@@ -39,7 +39,7 @@ async function attemptEmailDelivery(input: {
   if (!webhook) {
     return {
       ok: false,
-      reason: 'E-posta kanalı tanımlı değil (CLIENT_EMAIL_WEBHOOK_URL yok).',
+      reason: 'E-posta gönderimi şu anda kapalı.',
     } as const;
   }
 
@@ -197,9 +197,9 @@ export async function POST(
     return Response.json({ error: access.message }, { status: access.status });
   }
 
-  const parsed = createMessageSchema.safeParse(await request.json());
+  const parsed = createMessageSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
-    return Response.json({ error: 'Geçersiz mesaj verisi.' }, { status: 400 });
+    return Response.json({ error: 'Mesaj boş olamaz ve en çok 5000 karakter olabilir.' }, { status: 400 });
   }
 
   const payload = parsed.data;
