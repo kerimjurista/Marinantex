@@ -1,5 +1,6 @@
 import { markedTitle, TRASHED_TASK } from '@/lib/dashboard/task-trash';
 import { canAccessCase } from '@/lib/dashboard/access';
+import { readAllRows, readCaseRows } from '@/lib/dashboard/read-all';
 import { syncTaskReminderTimelineEvents } from '@/lib/dashboard/calendar-sync';
 import { z } from 'zod';
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
@@ -36,17 +37,18 @@ export async function GET() {
 
   let visibleCaseIds: string[] = [];
   {
-    const owned = admin.from('cases').select('id');
     // Older cases may have only a lawyer_id. Follow the same ownership rule as canAccessCase.
-    const caseScope =
-      access.role === 'lawyer'
-        ? await owned.eq('lawyer_id', access.userId)
-        : await owned.eq('bureau_id', access.bureauId);
+    const caseScope = await readAllRows((from, to) => {
+      const owned = admin.from('cases').select('id');
+      return (access.role === 'lawyer' ? owned.eq('lawyer_id', access.userId) : owned.eq('bureau_id', access.bureauId))
+        .order('id')
+        .range(from, to);
+    });
     if (caseScope.error) {
       return Response.json({ error: 'Dosya erişim alanı doğrulanamadı.' }, { status: 500 });
     }
 
-    visibleCaseIds = (caseScope.data ?? []).map((item) => item.id);
+    visibleCaseIds = caseScope.rows.map((item) => String(item.id));
   }
 
   let usedLegacySelect = false;
@@ -56,45 +58,47 @@ export async function GET() {
     'id, case_id, title, description, status, priority, assigned_to, due_at, created_at, updated_at';
 
   const queryExtended = async (options: { caseIds?: string[]; personalOnly?: boolean }) => {
-    const query = admin
-      .from('office_tasks')
-      .select(extendedSelect)
-      .not('title', 'like', TRASHED_TASK)
-      .order('created_at', { ascending: false })
-      .limit(300);
-    if (options.caseIds && options.caseIds.length > 0) {
-      query.in('case_id', options.caseIds);
-    }
-    if (options.personalOnly) {
-      if (access.role === 'assistant') query.is('case_id', null);
-      query.or(`assigned_to.eq.${access.userId},created_by.eq.${access.userId}`);
-    }
-    const result = await query;
-    if (result.error) {
-      return null;
-    }
-    return (result.data ?? []) as ExtendedTaskRow[];
+    const read = (caseIds: string[] | null, from: number, to: number) => {
+      const query = admin
+        .from('office_tasks')
+        .select(extendedSelect)
+        .not('title', 'like', TRASHED_TASK)
+        .order('created_at', { ascending: false })
+        .order('id')
+        .range(from, to);
+      if (caseIds) query.in('case_id', caseIds);
+      if (options.personalOnly) {
+        if (access.role === 'assistant') query.is('case_id', null);
+        query.or(`assigned_to.eq.${access.userId},created_by.eq.${access.userId}`);
+      }
+      return query;
+    };
+    const result = await (options.caseIds
+      ? readCaseRows(options.caseIds, read)
+      : readAllRows((from, to) => read(null, from, to)));
+    return result.error ? null : (result.rows as unknown as ExtendedTaskRow[]);
   };
 
   const queryLegacy = async (options: { caseIds?: string[]; personalOnly?: boolean }) => {
-    const query = admin
-      .from('office_tasks')
-      .select(legacySelect)
-      .not('title', 'like', TRASHED_TASK)
-      .order('created_at', { ascending: false })
-      .limit(300);
-    if (options.caseIds && options.caseIds.length > 0) {
-      query.in('case_id', options.caseIds);
-    }
-    if (options.personalOnly) {
-      if (access.role === 'assistant') query.is('case_id', null);
-      query.or(`assigned_to.eq.${access.userId},created_by.eq.${access.userId}`);
-    }
-    const result = await query;
-    if (result.error) {
-      return null;
-    }
-    return (result.data ?? []) as ExtendedTaskRow[];
+    const read = (caseIds: string[] | null, from: number, to: number) => {
+      const query = admin
+        .from('office_tasks')
+        .select(legacySelect)
+        .not('title', 'like', TRASHED_TASK)
+        .order('created_at', { ascending: false })
+        .order('id')
+        .range(from, to);
+      if (caseIds) query.in('case_id', caseIds);
+      if (options.personalOnly) {
+        if (access.role === 'assistant') query.is('case_id', null);
+        query.or(`assigned_to.eq.${access.userId},created_by.eq.${access.userId}`);
+      }
+      return query;
+    };
+    const result = await (options.caseIds
+      ? readCaseRows(options.caseIds, read)
+      : readAllRows((from, to) => read(null, from, to)));
+    return result.error ? null : (result.rows as unknown as ExtendedTaskRow[]);
   };
 
   const loadRows = async (options: { caseIds?: string[]; personalOnly?: boolean }) => {
@@ -135,9 +139,8 @@ export async function GET() {
   ];
 
   const [caseResult, assigneeResult] = await Promise.all([
-    caseIds.length
-      ? admin.from('cases').select('id, title, tags, case_code, file_no').in('id', caseIds)
-      : Promise.resolve({ data: [], error: null }),
+    readCaseRows(caseIds, (ids, from, to) =>
+      admin.from('cases').select('id, title, tags, case_code, file_no').in('id', ids).order('id').range(from, to)),
     assigneeIds.length
       ? admin.from('profiles').select('id, full_name').in('id', assigneeIds)
       : Promise.resolve({ data: [], error: null }),
@@ -151,12 +154,13 @@ export async function GET() {
     return Response.json({ error: 'Görev sorumlusu bilgileri alınamadı.' }, { status: 500 });
   }
 
-  const caseById = new Map((caseResult.data ?? []).map((item) => [item.id, item]));
+  const taskCases = caseResult.rows as Array<{ id: string; title: string; tags: string[] | null; case_code: string | null; file_no: string | null }>;
+  const caseById = new Map(taskCases.map((item) => [item.id, item]));
   const assigneeNameById = new Map((assigneeResult.data ?? []).map((item) => [item.id, item.full_name]));
 
   // Çöp kutusundaki dosyanın görevleri listelenmez; dosya geri yüklenince döner.
   const trashed = new Set(
-    (caseResult.data ?? []).filter((item) => item.tags?.includes('__lex_trash__')).map((item) => item.id),
+    taskCases.filter((item) => item.tags?.includes('__lex_trash__')).map((item) => item.id),
   );
 
   return Response.json({
@@ -264,7 +268,7 @@ export async function PATCH(request: Request) {
     .select('id, title, assigned_to, created_by')
     .maybeSingle();
   if (error || !data)
-    return Response.json({ error: 'Kişisel görev güncellenemedi.' }, { status: error ? 500 : 404 });
+    return Response.json({ error: error ? 'Kişisel görev güncellenemedi.' : 'Görev bulunamadı. Başkasının oluşturduğu görevi yalnız o kişi düzenleyebilir.' }, { status: error ? 500 : 404 });
   return Response.json({ id: data.id });
 }
 

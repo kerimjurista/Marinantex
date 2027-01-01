@@ -68,7 +68,7 @@ export function RecordContent({ children }: { children: ReactNode }) {
   const problems=useFieldErrors();
   if (!guest) return children;
   const route = guest.path.replace(/^\/dashboard\/|^\//, '');
-  if(['calendar','tasks'].includes(route)&&new URLSearchParams(location.search).has('record'))return <FocusedRecord route={route}/>;
+  if(route==='calendar'&&new URLSearchParams(location.search).has('record'))return <FocusedRecord route={route}/>;
   if (route==='tools/kaynak-ictihat-arama')return <LegalSearch/>;
   if (['office','time-billing','settings','invites','profile'].includes(route)) return <Personal key={route} route={route}/>;
   if (!route.startsWith('cases/') && !route.startsWith('clients/')) return children;
