@@ -82,6 +82,11 @@ export async function middleware(request: NextRequest) {
     response.headers.set('Cache-Control', 'private, no-store');
     return response;
   }
+  // Yapay zekâ uygulamalarının bağlayıcısı: yalnız herkese açık kanun metni verir, oturum okumaz.
+  if (pathname === '/api/mcp') {
+    response.headers.set('Cache-Control', 'private, no-store');
+    return response;
+  }
   // Günlük çöp kutusu temizliği; oturumu yoktur, yetkisini kendi denetler.
   if (pathname === '/api/cron/document-trash' && request.method === 'GET') return response;
   if (!/^\/(api|auth|assets|mail-workspace|_next)(\/|$)/.test(pathname) &&

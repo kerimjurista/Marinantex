@@ -11,6 +11,7 @@ import {freeAnswer,guidanceOnly,sanitizeCitations} from '@/lib/hukuk-ai/guard';
 import {exportText} from '@/lib/hukuk-ai/export';
 import {ReadAnswer} from './local-tools';
 import {Menu} from './menu';
+import {AiChoice,OwnAi} from './own-ai';
 import {CommandPaletteTrigger} from '@/components/ui/command-palette';
 import { takeDocument, type DocumentTransfer } from '@/lib/udf/document-transfer';
 import {anonymousName} from '@/lib/hukuk-ai/redact';
@@ -392,6 +393,9 @@ export function Workspace({
   const lowQuota = left !== null && left <= 5 ? left + ' hak kaldı' : '';
   // Telefonda sohbet okunurken kutu tek satırdır; yazmaya başlayınca bütün düğmeler gelir.
   const [writing, setWriting] = useState(false);
+  const [ownAi, setOwnAi] = useState(false);
+  // Yarım kalan soru veya belge varken kutu gizlenmez.
+  const showOwn = ownAi && blankChat && !compact && !draft && !file && !docId;
   const source = file ? file.origin : origins[docId];
   // Yalnız madde metnini soran soru hak kullanmaz; hak bittiğinde de gönderilebilir.
   const lawOnly = (text: string) => !file && !docId && (onlyArticles(sanitize(text)).length > 0 || freeAnswer(sanitize(text), mode) !== null);
@@ -1238,7 +1242,7 @@ export function Workspace({
             </small>
           </aside>
         )}
-        <div className="hai-center" data-empty={blankChat || undefined}>
+        <div className="hai-center" data-empty={blankChat || undefined} data-own={showOwn || undefined}>
           <div
             className="hai-feed"
             ref={feed}
@@ -1254,7 +1258,9 @@ export function Workspace({
             {blankChat ? (
               <div className="hai-intro">
                 <h2>Bugün neyi inceleyelim?</h2>
-                <p>Hukuki bir soru sorabilir, bir belgeyi inceleyebilir veya dilekçe taslağı hazırlayabilirsiniz.</p>
+                {!showOwn && <p>Hukuki bir soru sorabilir, bir belgeyi inceleyebilir veya dilekçe taslağı hazırlayabilirsiniz.</p>}
+                {!compact && !draft && !file && !docId && <AiChoice own={ownAi} choose={setOwnAi} />}
+                {showOwn && <OwnAi />}
               </div>
             ) : (
               turns.map((t) => (
@@ -1579,7 +1585,7 @@ export function Workspace({
               <span className="hai-note-short">Hukuki danışmanlık vermez, hata yapabilir. Atıfları resmî kaynaktan doğrulayın.</span>
             </div>
           </div>
-          {blankChat && (
+          {blankChat && !showOwn && (
             <div className="hai-start">
               {hideSuggestions ? (
                 <button type="button" className="hai-quiet" onClick={() => toggleSuggestions(false)}><Plus />Önerileri göster</button>

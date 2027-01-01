@@ -142,6 +142,13 @@ it('does not rewrite its own 404 handler', async()=>{
  const result=await get('/sayfa-bulunamadi');
  expect(result.headers.has('x-middleware-rewrite')).toBe(false);
 });
+it('opens only the connector address without a session',async()=>{
+ const post=(path:string)=>middleware(new NextRequest('https://fixture.invalid'+path,{method:'POST'}));
+ expect((await post('/api/mcp')).status).toBe(200);
+ for(const path of ['/api/mcp/x','/api/mcpx']) expect((await post(path)).status).toBe(401);
+ // Bulunamayan kayıt, uygulamaya bağlayıcının giriş istemediğini bildirir.
+ expect((await get('/.well-known/oauth-protected-resource')).status).toBe(404);
+});
 it('serves the manifest and read-only challenge status without opening private APIs',async()=>{
  expect((await get('/manifest.webmanifest')).status).toBe(200);
  const status=await get('/api/noblerai/challenge');
