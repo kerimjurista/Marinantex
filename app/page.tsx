@@ -27,10 +27,10 @@ const links = [
   ['araclar', 'Araçlar'],
   ['proje', 'Hakkında'],
 ];
-const founders: { name: string; bio?: string; links: [string, string | undefined][] }[] = [
+const founders: { name: string; bio: string; links: [string, string | undefined][] }[] = [
   {
     name: 'Kerim Can Güzel',
-    bio: 'İstanbul Medipol Üniversitesi Hukuk Fakültesi son sınıf öğrencisi. Hukuk teknolojileri alanında çalışıyor ve Lexlieu’nun yazılımını geliştiriyor.',
+    bio: 'İstanbul Medipol Üniversitesi Hukuk Fakültesi son sınıf öğrencisi. Erasmus döneminde Almanya’da Passau Üniversitesi’nde okudu. Ernst Hirsch araştırma ekibinde yapay zekânın telif ve patent hukukuna etkisini araştırdı. Lexlieu’nun yazılımını geliştiriyor. İngilizce (C1), Fransızca (B1) ve İspanyolca (A2) biliyor.',
     links: [
       ['LinkedIn', process.env.PUBLIC_LINKEDIN_URL],
       ['GitHub', process.env.PUBLIC_GITHUB_URL],
@@ -38,6 +38,7 @@ const founders: { name: string; bio?: string; links: [string, string | undefined
   },
   {
     name: 'Zümra Vefa',
+    bio: 'İstanbul Medipol Üniversitesi Hukuk Fakültesi mezunu. Şirketler hukuku, fikri mülkiyet ve marka hukuku alanlarında çalışıyor. İngilizce (B2) biliyor.',
     links: [['LinkedIn', 'https://www.linkedin.com/in/zumra-vefa/']],
   },
 ];
@@ -275,7 +276,8 @@ export default async function HomePage({ searchParams }: HomePageProps) {
             {founders.map(({ name, bio, links: profiles }) => (
               <div key={name}>
                 <strong>{name}</strong>
-                {bio && <p>{bio}</p>}
+                <span>Kurucu ortak</span>
+                <p>{bio}</p>
                 {profiles.map(
                   ([label, href]) =>
                     href && (
