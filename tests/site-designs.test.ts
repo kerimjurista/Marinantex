@@ -9,6 +9,7 @@ import { colors, contrast, DESIGNS, designOf, FONTS, GROUPS, mix, PALETTES } fro
 import { SAMPLE_LAWYER, SAMPLE_OFFICE } from '@/lib/site/samples';
 
 vi.mock('@/components/site/site.css', () => ({}));
+vi.mock('@/components/site/site-premium.css', () => ({}));
 vi.mock('@/components/site/site-fonts.css', () => ({}));
 
 const render = (content: SiteContent, design: string, palette = 0, prefix = '') => renderToStaticMarkup(createElement(SiteView, { content, design, palette, prefix }));
@@ -35,7 +36,7 @@ describe('tasarım listesi', () => {
     for (const [, file] of css.matchAll(/url\(([^)]+)\)/g)) expect(existsSync(`public${file}`), file).toBe(true);
   });
   it('kurallar sitenin dışına taşmaz', () => {
-    const css = readFileSync('components/site/site.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const css = (readFileSync('components/site/site.css', 'utf8') + readFileSync('components/site/site-premium.css', 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '');
     for (const [, selector] of css.matchAll(/([^{}]+)\{/g)) {
       const name = selector.trim();
       if (!name.startsWith('@')) for (const part of name.split(/,(?![^(]*\))/)) expect(part.trim()).toMatch(/^\.ls\b/);

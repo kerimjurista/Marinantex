@@ -31,6 +31,12 @@ const P = {
   kraft: { label: 'Kraft', bg: '#f4ead8', fg: '#2a2116', ac: '#2e6045', dk: '#2b3a2c' },
   sis: { label: 'Sis', bg: '#eef2f0', fg: '#18231f', ac: '#2c5f4d', dk: '#16302a' },
   pas: { label: 'Pas', bg: '#f7f8fa', fg: '#151d2b', ac: '#a03f13', dk: '#16294a' },
+  ladin: { label: 'Ladin', bg: '#fbfaf6', fg: '#19211e', ac: '#1f4d3d', dk: '#0f261f' },
+  deniz: { label: 'Derin mavi', bg: '#ffffff', fg: '#131b29', ac: '#1f3b6b', dk: '#0b1a31' },
+  visne: { label: 'Vişne', bg: '#fbf8f4', fg: '#24181a', ac: '#6f1f2e', dk: '#2e0e16' },
+  traverten: { label: 'Traverten', bg: '#f5f0e7', fg: '#262019', ac: '#6a4d28', dk: '#2a2219' },
+  kemik: { label: 'Kemik', bg: '#f8f7f4', fg: '#17181a', ac: '#3a4046', dk: '#16181b' },
+  adacayi: { label: 'Adaçayı', bg: '#f6f6f0', fg: '#1f251e', ac: '#47573a', dk: '#212a1e' },
 } satisfies Record<string, Palette>;
 export type PaletteKey = keyof typeof P;
 export const PALETTES: Record<PaletteKey, Palette> = P;
@@ -79,16 +85,16 @@ const SECTIONS: Record<string, Section> = { h: 'about', f: 'areas', y: 'posts', 
 /** Sıra kodu: h hakkımda, f faaliyet alanları, y yayınlar, e ekip. */
 const rows: Record<Design['group'], Row[]> = {
   Klasik: [
-    ['cinar', 'Çınar', 'avukat', 'Solda ad, sağda kitaplık ve lamba', 'line', 'hfye', 'two grid cards band', 'kaynak', 'manrope', 400, 'cam lacivert bordo'],
-    ['revak', 'Revak', 'avukat', 'Kemerli pencere içinde fotoğraf', 'center', 'hfye', 'big cols rows plain', 'cormorant', 'figtree', 500, 'tas zeytin bordo'],
-    ['sutun', 'Sütun', 'buro', 'Adliye sütunları arasında faaliyet alanları', 'line', 'hefy', 'two open lead band', 'marcellus', 'inter', 400, 'lacivert tas cam'],
-    ['kunye', 'Künye', 'avukat', 'Çerçeve içinde ad ve sicil', 'none', 'fhye', 'plain words table card', 'cinzel', 'kaynak', 500, 'bordo krem lacivert'],
-    ['mermer', 'Mermer', 'buro', 'Tam genişlikte ad, altında ince çizgili bilgiler', 'line', 'hfey', 'plain side rows huge', 'bodoni', 'inter', 500, 'antrasit cam bordo'],
-    ['avlu', 'Avlu', 'buro', 'Avlu çizimi üstünde ortalanmış ad', 'center', 'fhey', 'two boxes cards plain', 'playfair', 'figtree', 500, 'zeytin kiremit tas'],
-    ['paraf', 'Paraf', 'avukat', 'Antetli kâğıt üstünde kısa tanıtım yazısı', 'none', 'fye', 'plain side quotes card', 'newsreader', 'newsreader', 400, 'murekkep bordo cam'],
+    ['cinar', 'Çınar', 'avukat', 'Solda ad, sağda deri ciltli kitaplık', 'line', 'hfye', 'two grid cards band', 'kaynak', 'manrope', 400, 'ladin deniz visne'],
+    ['revak', 'Revak', 'avukat', 'Kemer içinde güneşli revak, üstünde büyük ad', 'center', 'hfye', 'big cols rows plain', 'cormorant', 'figtree', 500, 'traverten adacayi visne'],
+    ['sutun', 'Sütun', 'buro', 'Tam ekran sütunlu galeri, üstünde büro adı', 'line', 'hefy', 'two open lead band', 'marcellus', 'inter', 400, 'deniz traverten ladin'],
+    ['kunye', 'Künye', 'avukat', 'Koyu zeminde altın çerçeve ve baş harfler', 'none', 'fhye', 'plain words table card', 'cinzel', 'kaynak', 500, 'visne deniz ladin'],
+    ['mermer', 'Mermer', 'buro', 'Mermer üstünde çok büyük ad', 'line', 'hfey', 'plain side rows huge', 'bodoni', 'inter', 500, 'kemik ladin visne'],
+    ['avlu', 'Avlu', 'buro', 'Havuzlu avlu, üstüne binen ad kartı', 'center', 'fhey', 'two boxes cards plain', 'playfair', 'figtree', 500, 'adacayi traverten deniz'],
+    ['paraf', 'Paraf', 'avukat', 'Solda çalışma masası, sağda imzalı mektup', 'none', 'fye', 'plain side quotes card', 'newsreader', 'newsreader', 400, 'kemik visne deniz'],
   ],
   Yalın: [
-    ['kursun', 'Kurşun', 'avukat', 'Yalnızca çok büyük soyadı', 'line', 'hfye', 'big words table huge', 'archivo', 'archivo', 800, 'siyah kobalt kiremit'],
+    ['kursun', 'Kurşun', 'avukat', 'Çok büyük soyadı ve siyah beyaz yapı', 'line', 'hfye', 'big words table huge', 'archivo', 'archivo', 800, 'siyah deniz visne'],
     ['satir', 'Satır', 'avukat', 'Bütün bilgiler tek sütunda, satır satır', 'none', 'fye', 'plain rows rows plain', 'inter', 'inter', 500, 'antrasit siyah petrol'],
     ['pencere', 'Pencere', 'avukat', 'Üstte geniş boşluk, altta küçük fotoğraf', 'line', 'hfye', 'big table quotes plain', 'figtree', 'figtree', 400, 'petrol antrasit mor'],
     ['cizgi', 'Çizgi', 'buro', 'İnce çizgilerle ayrılmış üç sütun', 'boxed', 'feyh', 'two cols cards plain', 'caslon', 'manrope', 400, 'kiremit lacivert cam'],

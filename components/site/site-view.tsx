@@ -5,8 +5,10 @@ import { colors, designOf, fontStack, PALETTES, type Section } from '@/lib/site/
 import { contactRows, ContactRows, Cover, Facts, has, heading, homePosts, LangLink, menu, Meta, Photo, type SiteProps } from './parts';
 import { coverScenes } from './art';
 import { HEROES } from './heroes';
+import { Pic, Portrait, premium } from './premium';
 import './site-fonts.css';
 import './site.css';
+import './site-premium.css';
 
 function Nav(props: SiteProps) {
   const t = words(props.content.lang);
@@ -21,10 +23,12 @@ function Nav(props: SiteProps) {
 }
 
 function About({ content, design }: SiteProps) {
+  const picture = premium(design.key)?.about;
   return (
     <div className={`about-${design.about}`}>
       <div className="ls-prose">{content.about.map((text, at) => <p key={at}>{text}</p>)}</div>
       <Facts content={content} />
+      {picture && <div className="ls-aside"><Portrait content={content} name={picture} /></div>}
     </div>
   );
 }
@@ -45,7 +49,7 @@ export function PostList({ posts, design, colors: tones, covers, postHref, headi
     <ul className={`posts-${view}`}>
       {posts.map((post) => (
         <li key={post.id}>
-          {pictures && <Cover post={post} colors={tones} covers={covers} />}
+          {pictures && <Cover post={post} colors={tones} covers={covers} real={Boolean(premium(design.key))} />}
           <Meta post={post} />
           <Heading className="ls-h3"><a href={postHref(post)}>{post.title}</a></Heading>
           {post.summary && <p>{post.summary}</p>}
@@ -72,6 +76,7 @@ function Contact(props: SiteProps) {
   const { content, design, prefix } = props;
   if (!contactRows(content).length) return null;
   const href = phoneHref(content.phone);
+  const picture = premium(design.key)?.contact;
   return (
     <section id={`${prefix}contact`} className={`ls-contact contact-${design.contact}`}>
       <div>
@@ -79,6 +84,7 @@ function Contact(props: SiteProps) {
         {content.phone && <p className="ls-phone">{href ? <a href={href}>{content.phone}</a> : content.phone}</p>}
       </div>
       <ContactRows content={content} withPhone={false} />
+      {picture && <div className="ls-aside"><Pic name={picture} /></div>}
     </section>
   );
 }
@@ -108,7 +114,7 @@ export function SiteView({ content, design: key, palette = 0, prefix = '', postH
   const Main = prefix ? 'div' : 'main';
   const style = {
     ...Object.fromEntries(Object.entries(tones).map(([name, value]) => [`--${name}`, value])),
-    '--head': fontStack(design.head), '--body': fontStack(design.body), '--w': design.weight, '--z': titleScale(fullName(content)),
+    '--head': fontStack(design.head), '--body': fontStack(design.body), '--w': design.weight, '--z': titleScale(fullName(content)), '--l': Math.max(6, ...fullName(content).split(/\s+/).map((word) => word.length)),
   } as CSSProperties;
   const t = words(content.lang);
   // Önizlemede bağlantılar bir yere götürmez.
@@ -117,7 +123,7 @@ export function SiteView({ content, design: key, palette = 0, prefix = '', postH
   return (
     <div className="ls" lang={content.lang} style={style}>
       <LangLink content={content} href={alternate} />
-      <div className={`ls-page d-${design.key}${titleScale(fullName(content)) < 0.85 ? ' long' : ''}`} id={`${prefix}top`}>
+      <div className={`ls-page d-${design.key}${premium(design.key) ? ` pro p-${design.key}` : ''}${titleScale(fullName(content)) < 0.85 ? ' long' : ''}`} id={`${prefix}top`}>
         {design.nav !== 'none' && <Nav {...props} />}
         <header className={`ls-hero h-${design.key}`}><Hero {...props} /></header>
         <Main className="ls-main">

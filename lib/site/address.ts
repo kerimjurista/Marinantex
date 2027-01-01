@@ -106,4 +106,5 @@ export const siteForm = (path: string) => FORMS.includes(findPage(path)?.page as
 export const siteQuery = (path: string) => { const found = findPage(path); return found !== null && ((found.page === 'posts' && !found.item) || found.page === 'confirm' || found.page === 'leave'); };
 /** Ziyaretçinin IP adresi; yalnız abonelik ve bildirim isteklerinin sayısını sınırlamak için geçirilir, saklanmaz. */
 export const SITE_IP = 'x-lexlieu-ip';
-export const siteFont = (path: string) => /^\/fonts\/(site|lexlieu)\/[\w.-]+\.woff2$/.test(path);
+/** Tasarımların yazı tipi ve görsel dosyaları. */
+export const siteFont = (path: string) => /^\/(fonts\/(site|lexlieu)\/[\w.-]+\.woff2|site-foto\/[a-z]+-(800|1600)\.webp)$/.test(path);

@@ -81,7 +81,7 @@ const nextConfig: NextConfig = {
           { key: 'Content-Security-Policy', value: SITE_POLICY },
         ],
       },
-      ...['tour', 'brand', 'fonts', 'hukuk-ai', 'yazim'].map((prefix) => ({
+      ...['tour', 'brand', 'fonts', 'hukuk-ai', 'yazim', 'site-foto'].map((prefix) => ({
         source: '/' + prefix + '/:path*',
         headers: [
           {

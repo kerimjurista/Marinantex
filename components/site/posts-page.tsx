@@ -7,9 +7,11 @@ import type { Body } from '@/lib/site/post-body';
 import { coverScenes } from './art';
 import { contactRows, LangLink } from './parts';
 import { PostBody } from './post-body';
+import { premium } from './premium';
 import { PostList } from './site-view';
 import './site-fonts.css';
 import './site.css';
+import './site-premium.css';
 
 export type Look = {
   content: SiteContent; design: string; palette: number; style: CSSProperties;
@@ -31,7 +33,7 @@ export function Shell({ content, design: key, style, alternate, hasPosts = true,
   return (
     <div className="ls" lang={lang} style={style}>
       <LangLink content={content} href={alternate} />
-      <div className="ls-page" id={`${prefix}top`}>
+      <div className={`ls-page${premium(key) ? ` pro inner p-${key}` : ''}`} id={`${prefix}top`}>
         <header className={`ls-nav nav-${nav === 'none' ? 'line' : nav}`}>
           <a className="ls-brand" href={sitePage('home', lang)}><span lang="tr">{fullName(content)}</span></a>
           <nav className="ls-links" aria-label={t.siteMenu}>{links}</nav>

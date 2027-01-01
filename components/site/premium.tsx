@@ -1,0 +1,33 @@
+import { fullName, type SiteContent, type SitePost } from '@/lib/site/content';
+import type { SceneName } from './art';
+import { Photo } from './parts';
+
+/** Gerçekçi görselle kurulan tasarımlar. Görseller bizim ürettiğimiz bilgisayar görüntüleridir; kişi, marka ve gerçek bir yer göstermez. */
+export const PICTURES = ['library', 'colonnade', 'marble', 'arcade', 'desk', 'facade', 'courtyard', 'room', 'paper', 'stairs'] as const;
+export type Picture = (typeof PICTURES)[number];
+type Look = { about: Picture | null; contact: Picture | null };
+const LOOKS: Record<string, Look> = {
+  cinar: { about: 'desk', contact: null },
+  revak: { about: 'stairs', contact: 'desk' },
+  sutun: { about: 'room', contact: 'facade' },
+  kunye: { about: 'paper', contact: null },
+  mermer: { about: 'stairs', contact: null },
+  avlu: { about: 'arcade', contact: null },
+  paraf: { about: null, contact: null },
+  kursun: { about: 'room', contact: null },
+};
+export const premium = (key: string): Look | null => (Object.hasOwn(LOOKS, key) ? LOOKS[key] : null);
+
+const src = (name: Picture, width: 800 | 1600) => `/site-foto/${name}-${width}.webp`;
+/** Görsel süstür, ekran okuyucuya gizlidir. `first`: sayfanın ilk görünen resmi, beklemeden yüklenir. */
+export const Pic = ({ name, first = false, sizes = '(max-width: 760px) 60vw, 50vw', className = '' }: { name: Picture; first?: boolean; sizes?: string; className?: string }) => (
+  // eslint-disable-next-line @next/next/no-img-element -- küçültülmüş sabit dosya; avukat sitesinde betik yoktur
+  <img className={`ls-pic ${className}`} src={src(name, 800)} srcSet={`${src(name, 800)} 800w, ${src(name, 1600)} 1600w`} sizes={first ? '(max-width: 760px) 60vw, 100vw' : sizes} width={1600} height={1000} alt="" decoding="async" {...(first ? { fetchPriority: 'high' as const } : { loading: 'lazy' as const })} />
+);
+
+/** Avukatın fotoğrafı varsa o, yoksa tasarımın görseli. */
+export const Portrait = ({ content, name, first }: { content: SiteContent; name: Picture; first?: boolean }) =>
+  content.photo && content.kind === 'avukat' ? <Photo src={content.photo} name={fullName(content)} /> : <Pic name={name} first={first} />;
+
+const COVER: Partial<Record<SceneName, Picture>> = { desk: 'desk', houses: 'arcade', library: 'library', olive: 'stairs', courtyard: 'room', city: 'facade', garden: 'paper', harbour: 'colonnade' };
+export const coverPicture = (post: Pick<SitePost, 'id'>, covers: ReadonlyMap<string, SceneName>): Picture => COVER[covers.get(post.id) ?? 'desk'] ?? 'desk';

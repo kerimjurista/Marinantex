@@ -62,7 +62,7 @@ let sheets: { rules: string; faces: { family: string; css: string }[] } | null =
 /** Sayfaya yalnız kullanılan yazı tipleri yazılır. */
 function styles(used: readonly string[]): string {
   sheets ??= {
-    rules: read('site.css').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s*\n\s*/g, '\n'),
+    rules: (read('site.css') + read('site-premium.css')).replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s*\n\s*/g, '\n'),
     faces: [...(read('site-fonts.css') + readFileSync(path.join(process.cwd(), 'app/typefaces.css'), 'utf8')).matchAll(/@font-face\s*\{[^}]*\}/g)].map(([css]) => ({
       css: css.replace(/\s*\n\s*/g, ' '), family: /font-family:\s*['"]?([^;'"]+)/.exec(css)?.[1].trim() ?? '',
     })),

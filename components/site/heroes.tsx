@@ -1,25 +1,28 @@
 import type { JSX } from 'react';
-import { barLine, fullName, longDate, newestFirst } from '@/lib/site/content';
+import { barLine, fullName, initials, longDate, newestFirst } from '@/lib/site/content';
 import { typeLabel, words } from '@/lib/site/words';
 import { Art } from './art';
+import { Pic, Portrait } from './premium';
 import { ContactRows, Cover, Facts, Go, homePosts, Links, menu, Meta, Photo, Place, type SiteProps } from './parts';
 
 /** Her tasarımın girişi. Ad her zaman sayfanın tek birinci başlığıdır. */
 type Hero = (props: SiteProps) => JSX.Element;
 const Name = ({ content }: SiteProps) => <h1 lang="tr">{fullName(content)}</h1>;
+/** Unvan küçük, ad büyük yazılır; ikisi tek başlıktır. */
+const Title = ({ content: { kind, title, name } }: SiteProps) => <h1 lang="tr">{kind === 'avukat' && title && <><span className="ti">{title}</span> </>}<span className="na">{name}</span></h1>;
 const Lead = ({ content }: SiteProps) => (content.about[0] ? <p className="ls-lead">{content.about[0]}</p> : null);
 const areaNames = ({ content }: SiteProps) => content.areas.map(({ name }) => name);
 
 export const HEROES: Record<string, Hero> = {
-  cinar: (p) => <><div className="t"><Name {...p} /><Place content={p.content} /><Go {...p} /></div><Art scene="library" colors={p.colors} /></>,
-  revak: (p) => <><div className="arch">{p.content.photo ? <Photo src={p.content.photo} name={fullName(p.content)} /> : <Art scene="garden" colors={p.colors} />}</div><div className="t"><Name {...p} /><Place content={p.content} /><Go {...p} /></div></>,
-  sutun: (p) => <><div className="roof" aria-hidden="true" /><div className="beam"><Name {...p} /><Place content={p.content} /></div>{p.content.areas.length > 0 && <ul className="cols">{areaNames(p).slice(0, 5).map((name, at) => <li key={at}><span>{name}</span></li>)}</ul>}<div className="steps" aria-hidden="true" /></>,
-  kunye: (p) => <><div className="frame"><Name {...p} /><Place content={p.content} /></div><Links {...p} /></>,
-  mermer: (p) => <><Art scene="marble" colors={p.colors} /><Name {...p} /><div className="row"><Place content={p.content} /><Go {...p} /></div></>,
-  avlu: (p) => <><Art scene="courtyard" colors={p.colors} /><div className="t"><Name {...p} /><Place content={p.content} /><Go {...p} /></div></>,
-  paraf: (p) => <div className="paper"><div className="top"><Name {...p} /><ContactRows content={p.content} /></div><div className="letter" id={`${p.prefix}about`}>{p.content.about.map((text, at) => <p key={at}>{text}</p>)}<p className="sign" aria-hidden="true">{p.content.name}</p><Facts content={p.content} /></div><Links {...p} /></div>,
+  cinar: (p) => <><div className="t"><Title {...p} /><Place content={p.content} /><Go {...p} /></div><div className="shot"><Pic name="library" first /></div></>,
+  revak: (p) => <><div className="arch"><Pic name="arcade" first /></div><div className="t"><Title {...p} /><div className="low"><Place content={p.content} /><Go {...p} /></div></div></>,
+  sutun: (p) => <><Pic name="colonnade" first /><div className="t"><Title {...p} /><div className="low"><Place content={p.content} /><Go {...p} /></div></div></>,
+  kunye: (p) => <><Pic name="library" first /><div className="frame"><span className="seal" aria-hidden="true">{initials(p.content.name)}</span><Title {...p} /><Place content={p.content} /><Links {...p} /></div></>,
+  mermer: (p) => <><Pic name="marble" first /><Title {...p} /><div className="low"><Place content={p.content} /><Go {...p} /></div></>,
+  avlu: (p) => <><Pic name="courtyard" first /><div className="t"><Title {...p} /><Place content={p.content} /><Go {...p} /></div></>,
+  paraf: (p) => <><div className="shot"><Portrait content={p.content} name="desk" first /></div><div className="paper"><div className="top"><Title {...p} /><Links {...p} /></div><div className="letter" id={`${p.prefix}about`}>{p.content.about.map((text, at) => <p key={at}>{text}</p>)}{p.content.kind === 'avukat' && p.content.about.length > 0 && <p className="sign" aria-hidden="true">{p.content.name}</p>}<Facts content={p.content} /></div></div></>,
 
-  kursun: (p) => { const words = p.content.name.split(/\s+/); const big = p.content.kind === 'avukat' && words.length > 1 ? words[words.length - 1] : p.content.name; return <><h1 lang="tr" aria-label={fullName(p.content)}><span aria-hidden="true" className="big" style={{ '--n': Math.max(big.length, 4) } as object}>{big}</span></h1><div className="row"><p>{fullName(p.content)}</p><Place content={p.content} /><Go {...p} /></div></>; },
+  kursun: (p) => { const words = p.content.name.split(/\s+/); const big = p.content.kind === 'avukat' && words.length > 1 ? words[words.length - 1] : p.content.name; return <><h1 lang="tr" aria-label={fullName(p.content)}><span aria-hidden="true" className={big.length > 12 ? 'big wrap' : 'big'} style={{ '--n': Math.max(big.length, 4) } as object}>{big}</span></h1><div className="shot"><Pic name="facade" first /></div><div className="row">{big !== fullName(p.content) && <p>{fullName(p.content)}</p>}<Place content={p.content} /><Go {...p} /></div></>; },
   satir: (p) => <><Name {...p} /><Links {...p} /><div id={`${p.prefix}about`}><Facts content={p.content} /><div className="body">{p.content.about.map((text, at) => <p key={at}>{text}</p>)}</div></div></>,
   pencere: (p) => <><Name {...p} /><div className="low"><div><Place content={p.content} /><Go {...p} /></div>{p.content.photo ? <Photo src={p.content.photo} name={fullName(p.content)} /> : <span className="ls-photo"><Art scene="desk" colors={p.colors} /></span>}</div></>,
   cizgi: (p) => <><div><Name {...p} /></div><div><Lead {...p} /></div><div><Place content={p.content} /><Go {...p} /></div></>,
