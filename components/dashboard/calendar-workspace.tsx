@@ -2747,6 +2747,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                                       <span className={`mr-1 inline-block h-2 w-2 rounded-full ${chipClass}`} />
                                       {item.title}
                                     </p>
+                                    {item.caseId ? <p className="truncate text-[11px] text-slate-600" title={item.caseTitle}>{item.caseTitle}</p> : null}
                                   </button>
                                 ) : (
                                   <div className={`w-full rounded-md border border-slate-200 px-2 py-1 text-left ${colorClass}`}>
@@ -2755,6 +2756,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                                       <span className={`mr-1 inline-block h-2 w-2 rounded-full ${chipClass}`} />
                                       {item.title}
                                     </p>
+                                    {item.caseId ? <p className="truncate text-[11px] text-slate-600" title={item.caseTitle}>{item.caseTitle}</p> : null}
                                   </div>
                                 )}
                               </li>
