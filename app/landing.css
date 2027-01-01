@@ -193,8 +193,7 @@
   font-size: 14px;
 }
 .landing figcaption a,
-.landing .split p a,
-.landing address a {
+.landing .split p a {
   text-decoration: underline;
   text-underline-offset: 4px;
 }
@@ -224,13 +223,81 @@
   margin-bottom: 0;
   color: #dbebe8;
 }
-.landing #proje,
-.landing address {
+.landing #proje {
+  /* Yüzdeli satır aralığı bölümün altından taşıyor. */
+  row-gap: 0;
   border-top: 1px solid #10363842;
 }
-.landing address {
-  padding-top: 22px;
-  font-style: normal;
+.landing .founders {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: repeat(4, auto);
+  margin-top: clamp(40px, 5vw, 84px);
+}
+/* İki kişinin satırları aynı hizada başlar. */
+.landing .founder {
+  display: grid;
+  grid-row: span 4;
+  grid-template-rows: subgrid;
+  border-top: 1px solid var(--pine);
+  padding: 30px clamp(28px, 4vw, 68px) 0 0;
+}
+.landing .founder + .founder {
+  border-left: 1px solid #10363830;
+  padding: 30px 0 0 clamp(28px, 4vw, 68px);
+}
+.landing .founder > div > span {
+  color: #326f66;
+  font-weight: 700;
+  font-size: 15px;
+}
+.landing .founder h3 {
+  font-size: clamp(36px, 3.9vw, 64px);
+  letter-spacing: -0.045em;
+  margin: 10px 0 24px;
+}
+.landing .founder > p {
+  font-size: clamp(18px, 1.5vw, 23px);
+  line-height: 1.6;
+  max-width: 34em;
+  margin: 0 0 34px;
+  text-wrap: pretty;
+}
+.landing .founder dl > div {
+  display: grid;
+  grid-template-columns: 84px 1fr;
+  border-top: 1px solid #10363824;
+  padding: 14px 0;
+}
+.landing .founder dt {
+  color: #4a6b69;
+}
+.landing .founder dd {
+  grid-column: 2;
+  margin: 0;
+}
+.landing .founder dt + dd {
+  grid-row: 1;
+}
+.landing .founder dd + dd {
+  margin-top: 8px;
+}
+.landing .profiles {
+  display: flex;
+  gap: 26px;
+  padding-top: 14px;
+}
+.landing .profiles a {
+  padding: 10px 0;
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-color: #10363855;
+  text-underline-offset: 6px;
+}
+.landing .profiles a:hover {
+  color: #326f66;
+  text-decoration-color: currentColor;
 }
 .landing footer {
   text-align: center;
@@ -278,6 +345,18 @@
   }
   .landing .tour > div {
     margin-bottom: 24px;
+  }
+  .landing .founders {
+    display: block;
+  }
+  .landing .founder,
+  .landing .founder + .founder {
+    display: block;
+    border-left: 0;
+    padding: 24px 0 0;
+  }
+  .landing .founder + .founder {
+    margin-top: 52px;
   }
   .landing .tour button {
     padding: 12px 0;

@@ -27,6 +27,29 @@ const links = [
   ['araclar', 'Araçlar'],
   ['proje', 'Hakkında'],
 ];
+const founders: { name: string; bio: string; facts: [string, string[]][]; links: [string, string | undefined][] }[] = [
+  {
+    name: 'Kerim Can Güzel',
+    bio: 'Akademik çalışmalarının yanı sıra çeşitli hukuk bürolarında ve kamu kurumlarında staj yaptı. Lexlieu’nun yazılımını geliştiriyor.',
+    facts: [
+      ['Eğitim', ['İstanbul Medipol Üniversitesi Hukuk Fakültesi, son sınıf', 'Passau Üniversitesi, Almanya (Erasmus)']],
+      ['Diller', ['İngilizce C1, Fransızca B1, İspanyolca A2']],
+    ],
+    links: [
+      ['LinkedIn', process.env.PUBLIC_LINKEDIN_URL],
+      ['GitHub', process.env.PUBLIC_GITHUB_URL],
+    ],
+  },
+  {
+    name: 'Zümra Vefa',
+    bio: 'Şirketler hukuku, fikri mülkiyet ve marka hukuku alanlarında çalışıyor.',
+    facts: [
+      ['Eğitim', ['İstanbul Medipol Üniversitesi Hukuk Fakültesi, mezun']],
+      ['Diller', ['İngilizce B2']],
+    ],
+    links: [['LinkedIn', 'https://www.linkedin.com/in/zumra-vefa/']],
+  },
+];
 function Explore() {
   return (
     <a className="discover" href="/dashboard">
@@ -253,18 +276,40 @@ export default async function HomePage({ searchParams }: HomePageProps) {
             hangi işi kim bitirecek?” sorusunu yanıtlamak zorlaşıyor.
           </p>
           <p>
-            Lexlieu’yu bu soruyu tek yerden yanıtlamak için geliştiriyorum. Bir dosyanın müvekkili, belgeleri, süreleri
+            Lexlieu’yu bu soruyu tek yerden yanıtlamak için geliştiriyoruz. Bir dosyanın müvekkili, belgeleri, süreleri
             ve görevleri birbirine bağlı duruyor.
           </p>
-          <address lang="tr">
-            <strong>Geliştiren Kerim Can Güzel</strong>
-            <br />
-            Hukuk son sınıf öğrencisi ve hukuk teknolojileri geliştiricisi
-            <br />
-            İstanbul Medipol Üniversitesi Hukuk Fakültesi
-            <br />
-            {process.env.PUBLIC_GITHUB_URL && <a href={process.env.PUBLIC_GITHUB_URL}>GitHub ↗</a>}
-          </address>
+        </div>
+        <div className="founders">
+          {founders.map(({ name, bio, facts, links: profiles }) => (
+            <div className="founder" key={name}>
+              <div>
+                <span>Kurucu ortak</span>
+                <h3>{name}</h3>
+              </div>
+              <p>{bio}</p>
+              <dl>
+                {facts.map(([label, lines]) => (
+                  <div key={label}>
+                    <dt>{label}</dt>
+                    {lines.map((line) => (
+                      <dd key={line}>{line}</dd>
+                    ))}
+                  </div>
+                ))}
+              </dl>
+              <div className="profiles">
+                {profiles.map(
+                  ([label, href]) =>
+                    href && (
+                      <a key={label} href={href} target="_blank" rel="noopener noreferrer" aria-label={`${name}, ${label}`}>
+                        {label} ↗
+                      </a>
+                    ),
+                )}
+              </div>
+            </div>
+          ))}
         </div>
       </section>
       <footer className="ink">
