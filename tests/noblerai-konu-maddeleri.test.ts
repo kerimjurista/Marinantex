@@ -5,6 +5,7 @@ import { chamberOf, groundChamber, sanitizeCitations, unverified } from '@/lib/h
 import { context, modes, ownText, writingInstructions, writingTask } from '@/lib/hukuk-ai/context';
 import { lawContext, readArticle } from '@/lib/mevzuat/articles.server';
 import { commonTopics } from '@/lib/mevzuat/common-topics';
+import { dailyTopics } from '@/lib/mevzuat/daily-topics';
 
 /** Soru ve beklenen maddelerden en az biri; boşsa hiçbir madde verilmemelidir. */
 const questions: [string, string][] = [
@@ -180,7 +181,7 @@ describe('sık sorulan konularda kanun metni', () => {
     expect(labels.some((label) => law.includes(label)), law.join(', ')).toBe(true);
   });
   it('eşlenen her madde verimizde var ve yürürlükte', async () => {
-    for (const [topic, , articles] of commonTopics) for (const key of articles) expect((await readArticle(...(key.split(':') as [string, string])))?.state, topic + ' ' + key).toBe('var');
+    for (const [topic, , articles] of [...commonTopics, ...dailyTopics]) for (const key of articles) expect((await readArticle(...(key.split(':') as [string, string])))?.state, topic + ' ' + key).toBe('var');
   });
   it('kutuya yapıştırılan uzun metinde konu aranmaz', async () => {
     expect((await lawContext('Bu metni düzelt. ' + 'Kiracı depozitoyu geri istemektedir. '.repeat(60))).law).toEqual([]);

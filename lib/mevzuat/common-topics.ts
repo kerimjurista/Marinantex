@@ -3,7 +3,8 @@
  * Yalnız sorunun kendisinde aranır; belge metninde aranmaz, çünkü uzun belge onlarca konuya değinir.
  * Kelime aramasıyla madde bulma denendi ve bırakıldı: dört sorudan birinde ilgisiz madde getiriyordu.
  */
-type Common = [topic: string, yes: RegExp, articles: string[], not?: RegExp];
+import type { Common } from './daily-topics';
+
 const lease = '(?<!\\p{L})kira(?!z)|kiracı|kiralanan|kiraya veren|ev sahibi';
 const trade = /tacir|ticari|ticaret/u;
 const employment = /işçi|işveren|iş sözleşme|hizmet sözleşme|işyeri|işten/u;
@@ -58,7 +59,7 @@ export const commonTopics: Common[] = [
   // Medeni Kanun
   ['Gaiplik', /gaip/u, ['4721:32', '4721:33']],
   ['Ergin kılınma', /ergin kılın|kazai rüşt/u, ['4721:12']],
-  ['Nişanın bozulması', /(?<!\p{L})nişan(?!\s?taş)/u, ['4721:120', '4721:122']],
+  ['Nişanın bozulması', /(?<!\p{L})nişan(?!\s?taş)/u, ['4721:120', '4721:122'], /fotoğra|görüntü|video/u],
   ['Zina nedeniyle boşanma', /(?<!\p{L})zina/u, ['4721:161']],
   ['Terk nedeniyle boşanma', /terk.{0,30}boşan|boşan.{0,30}terk/u, ['4721:164']],
   ['Velayet', /velayet/u, ['4721:182', '4721:183', '4721:349'], /kaldırıl|evli değil|evlilik dışı/u],
@@ -93,6 +94,10 @@ export const commonTopics: Common[] = [
   ['İntifa hakkı', /intifa hakk/u, ['4721:794'], /haci?z|senedi/u],
   ['İpotek', /(?<!\p{L})ipotek\p{L}*.{0,40}(?:nedir|kurul|şart|terkin|kaldırıl)/u, ['4721:881']],
   ['Taşınmaza el atma ve zilyetliğin korunması', /(?:müdahalenin men|el atmanın önlen|zilyetliğin korun)/u, ['4721:683', '4721:981', '4721:984'], /kamulaştır/u],
+  ['Görüntüyü yayma korkutması', /(?:fotoğra[fğ]|görüntü|video|resim|mesaj)\p{L}*.{0,50}(?:yay|paylaş|göster)\p{L}*.{0,20}(?:tehdit|korkut|para iste|şantaj)/u, ['5237:107', '5237:106', '5237:134']],
+  ['Eşin borcu için haciz', /(?:eşim|kocam|karım|babam|oğlum|kardeşim|annem)\p{L}* borc\p{L}*.{0,40}haci?z/u, ['2004:96', '2004:97', '4721:224']],
+  ['Boşanmada yetkili mahkeme', /boşan\p{L}*.{0,30}(?:hangi (?:şehir|il|yer|mahkeme)|nere)/u, ['4721:168'], /nafaka/u],
+  ['Yasal mirasçılar ve payları', /miras\p{L}*.{0,30}(?:nasıl (?:paylaş|böl|dağıl)|kim(?:e|ler)|oran|pay\p{L}* (?:ne|kaç))|(?:öldü|vefat etti)\p{L}*.{0,40}miras|miras\p{L}*.{0,20}(?:eş|çocu[kğ]|kardeş)\p{L}*.{0,20}(?:ne kadar|kaç)/u, ['4721:495', '4721:496', '4721:499'], /borc|borç|redd|vasiyet|evlatlı/u],
   // Hukuk Muhakemeleri Kanunu
   ['Asliye ve sulh hukuk mahkemesinin görevi', /(?:görevli mahkeme|sulh hukuk.{0,40}görev|asliye hukuk.{0,40}görev|hangi mahkeme görevli)/u, ['6100:2', '6100:4'], /iş mahkeme|işçi|ceza|idare|tüketici|ticaret|ticari|görevsizlik/u],
   ['Genel yetkili mahkeme', /yetkili mahkeme|hangi yer mahkemesi/u, ['6100:6'], /ceza|suç|idare|taşınmaz|icra|boşanma/u],
@@ -135,7 +140,7 @@ export const commonTopics: Common[] = [
   ['İcranın geri bırakılması', /icranın geri bırakıl|tehir-?i icra/u, ['2004:36']],
   ['Menfi tespit ve istirdat', /menfi tesp|istirdat|borc\p{L}*.{0,10}ödedi\p{L}*.{0,40}(?:icra|takip)|borcum yok.{0,40}(?:icra|takip)|(?:icra|takip)\p{L}*.{0,40}borcum yok/u, ['2004:72'], /tüketici|sgk|idar/u],
   ['Haczedilemeyen mallar', /haczedilem|haciz yasa|haczi (?:caiz olma|mümkün olma)|haline münasip|meskeniyet|tek ev|(?<!\p{L})ev(?:im|i|in)?e? (?:haciz|haczedil)|hangi (?:eşya|mal)\p{L}* hacz/u, ['2004:82']],
-  ['Maaş haczi', /(?:maaş|ücret)\p{L}*.{0,25}(?:hacz|haciz)|hac(?:iz|zi)\p{L}*.{0,20}(?:maaş|ücret)/u, ['2004:83', '4857:35'], /emekli|sgk|dul|yetim/u],
+  ['Maaş haczi', /(?:maaş|ücret)\p{L}*.{0,25}(?:hacz|haciz)|hac(?:iz|zi)\p{L}*.{0,20}(?:maaş|ücret)/u, ['2004:83', '4857:35'], /emekli|sgk|(?<!\p{L})dul|yetim/u],
   ['Üçüncü kişiye haciz ihbarnamesi', /haciz ihbarname|89\/1/u, ['2004:89']],
   ['İstihkak iddiası', /istihkak|(?:üçüncü kişi|başkası|annem|babam|eşim)\p{L}*.{0,20}(?:eşya|mal|araç|araba)\p{L}*.{0,30}haci?z/u, ['2004:96', '2004:97', '2004:99'], /miras|ceza/u],
   ['Satış isteme süresi', /satış iste\p{L}*.{0,20}süre|haczin düş|haczin kalk/u, ['2004:106', '2004:110']],
@@ -147,7 +152,7 @@ export const commonTopics: Common[] = [
   ['Tasarrufun iptali', /tasarrufun iptal|tasarruf\p{L}* iptali dava|borçlu\p{L}*.{0,40}(?:mal|ev|araç|taşınmaz)\p{L}*.{0,40}(?:devret|devir|kaçır|üzerine geçir)|mal kaçır/u, ['2004:277', '2004:278', '2004:279', '2004:280', '2004:284'], /ölüme bağlı|idar|miras/u],
   ['Konkordato', /konkordato/u, ['2004:285', '2004:286', '2004:287', '2004:289', '2004:305']],
   ['Taahhüdü ihlal', /taahhüd\p{L}* (?:ihlal|boz|uyma)|ödeme (?:şart|taahhüd)\p{L}*.{0,15}ihlal/u, ['2004:340', '2004:347', '2004:354']],
-  ['Nafaka borcunu ödememe', /nafaka\p{L}*.{0,40}(?:hapis|ödeme(?:me|y)|suç|ceza)/u, ['2004:344', '2004:347']],
+  ['Nafaka borcunu ödememe', /nafaka\p{L}*.{0,40}(?:hapis|ödem(?:eme|eyen|iyor|edi|ez)|suç|ceza)/u, ['2004:344', '2004:347']],
   // Ceza hukuku
   ['Meşru savunma', /meşru (?:savunma|müdafaa)|zorunluluk hali|ıztırar|kendi(?:ni|sini) (?:koru|savun)/u, ['5237:25', '5237:27']],
   ['Haksız tahrik', /haksız tahrik/u, ['5237:29']],
@@ -170,10 +175,10 @@ export const commonTopics: Common[] = [
   ['Şantaj', /(?<!\p{L})şantaj/u, ['5237:107']],
   ['Kişiyi hürriyetinden yoksun kılma', /hürriyet\p{L}* yoksun|alıkoyma suç/u, ['5237:109']],
   ['Konut dokunulmazlığı', /konut dokunulmaz/u, ['5237:116']],
-  ['Hakaret', /hakaret/u, ['5237:125', '5237:129', '5237:131'], /işçi|işveren|boşanma/u],
+  ['Hakaret', /hakaret/u, ['5237:125', '5237:129', '5237:131'], /işçi|işveren|boşanma|patron|müdürüm|amirim|istifa/u],
   ['Özel hayatın gizliliği', /özel hayat\p{L}* (?:gizlilik|gizliliğ)/u, ['5237:134']],
   ['Kişisel veri suçları', /kişisel veri\p{L}*.{0,60}(?:suç|hapis|savcı|tck)/u, ['5237:135', '5237:136']],
-  ['Hırsızlık', /hırsızlık|(?<!\p{L})çaldı|çalınan|çalıntı/u, ['5237:141', '5237:142', '5237:145'], employment],
+  ['Hırsızlık', /hırsızlık|(?<!\p{L})çaldı|(?<!\p{L})çalın(?:an|dı|mış)|çalıntı/u, ['5237:141', '5237:142', '5237:145'], new RegExp(employment.source + '|şifre|parola|hesab|hesap|instagram|whatsapp|kişisel veri|kart', 'u')],
   ['Yağma', /(?<!\p{L})yağma|(?<!\p{L})gasp suç/u, ['5237:148', '5237:149', '5237:150']],
   ['Mala zarar verme', /mala zarar/u, ['5237:151', '5237:152']],
   ['Güveni kötüye kullanma', /güveni kötüye|emniyeti suistimal|(?:ortak|ortağ|müdür)\p{L}*.{0,40}zimmet/u, ['5237:155'], employment],
@@ -263,13 +268,13 @@ export const commonTopics: Common[] = [
   ['Haksız şart', /haksız şart/u, ['6502:5']],
   ['Ayıplı hizmet', /ayıplı hizmet/u, ['6502:13', '6502:15', '6502:16']],
   ['Ayıplı malda ispat', /ayıp\p{L}*.{0,40}ispat|ispat.{0,40}ayıp/u, ['6502:10'], trade],
-  ['Tüketicinin cayma hakkı', /cayma|internetten.{0,60}(?:geri ver|iade|vazgeç)/u, ['6502:48', '6502:47', '6502:18', '6502:24'], /cayma (?:parası|tazminat|akçe)|kira|iş sözleşme/u],
+  ['Tüketicinin cayma hakkı', /cayma|internetten.{0,60}(?:geri ver|iade|vazgeç)/u, ['6502:48', '6502:47', '6502:18', '6502:24'], /cayma (?:parası|tazminat|akçe|bedel)|abone|kira|iş sözleşme/u],
   ['Taksitle satış', /taksitle satış/u, ['6502:17', '6502:18', '6502:19']],
   ['Tüketici kredisi', /tüketici kredi/u, ['6502:22', '6502:24', '6502:30']],
   ['Konut finansmanında erken ödeme', /(?:konut kredi|konut finansman)\p{L}*.{0,40}erken/u, ['6502:37']],
   ['Ön ödemeli konut satışı', /ön ödemeli|maketten/u, ['6502:40', '6502:45']],
   ['Devre tatil', /devre ?(?:tatil|mülk)/u, ['6502:50']],
-  ['Abonelik', /abonelik|(?:spor salonu|kurs|internet|üyeli[kğ]).{0,20}(?:üyeli[kğ]|taahhüt|iptal)/u, ['6502:52']],
+  ['Abonelik', /aboneli[kğ]|(?:spor salonu|kurs|internet|üyeli[kğ]).{0,20}(?:üyeli[kğ]|taahhüt|iptal)/u, ['6502:52']],
   ['Garanti belgesi', /garanti (?:belge|süre)/u, ['6502:56', '6502:11']],
   // İdari yargı
   ['İdareye başvuru ve zımni ret', /zımni re[dt]|(?:idare|belediye|bakanlık|valilik|kaymakamlık|kurum)\p{L}*.{0,50}(?:cevap ver|cevap yok|cevap gelme|yanıt|sessiz|sükut)/u, ['2577:10', '2577:11']],

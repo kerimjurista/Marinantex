@@ -212,7 +212,10 @@ export async function lawContext(asked: string, doc = '', branch: Branch = 'Otom
   const topics = topicArticles(question, doc, branch);
   // Ödeme emrinde takip türünün maddeleri sınıra takılmasın diye önce gelir; belgenin andığı başka usul alınmaz.
   const orders = topics.filter((key) => key.startsWith('2004:'));
-  const wanted = [...new Set([...named(question).slice(0, most - Math.min(orders.length, 3)), ...orders, ...named(question), ...named(doc).filter((key) => !foreign.includes(key)), ...topics, ...mediation(question, doc).map(({ law }) => law)])].slice(0, most);
+  const found = [...new Set([...named(question).slice(0, most - Math.min(orders.length, 3)), ...orders, ...named(question), ...named(doc).filter((key) => !foreign.includes(key)), ...topics])];
+  // Dava şartı arabuluculuk maddesi, konu maddeleri çoğalınca sınırın dışında kalmasın.
+  const first = mediation(question, doc).map(({ law }) => law).filter((key) => !found.slice(0, most).includes(key));
+  const wanted = [...found.slice(0, most - first.length), ...first];
   const rows = (await Promise.all(wanted.map((key) => readArticle(...(key.split(':') as [string, string]))))).filter((row): row is Article => row?.state === 'var');
   let left = total;
   const law: Source[] = [];

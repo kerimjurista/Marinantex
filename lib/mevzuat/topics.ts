@@ -1,5 +1,6 @@
 import { noLaw } from './cite';
 import { commonTopics } from './common-topics';
+import { dailyTopics, type Common } from './daily-topics';
 import { bankruptOrder, billBankruptOrder, billOrder, openOrder, paymentOrders, plainOrder, pledgeOrder, rentOrder } from '../hukuk-ai/petition-guard';
 
 /**
@@ -236,10 +237,14 @@ export function topicArticles(question: string, doc = '', selected: Branch = 'Ot
   // Kanun yolu ve takip usulü sorusunda yalnız usulün maddesi gider; suçun veya sözleşmenin maddesi yer kaplamaz.
   const value = flat(question);
   // Kutuya yapıştırılan uzun metin de belge gibidir: onlarca konuya değinir, hangisinin sorulduğu anlaşılmaz.
-  if (value.length <= 1500 && !appeal.test(value) && !orders(question, doc).length && specialArticles(value, used) === null) found.push(...commonArticles(value));
+  if (value.length <= 1500 && !appeal.test(value) && !orders(question, doc).length && specialArticles(value, used) === null) {
+    found.push(...matching(commonTopics, value));
+    // Gündelik sözcükler yan ayrıntıda da geçer: yalnız kısa soruda ve hukuk terimleri hiçbir konu göstermediğinde aranır.
+    if (!found.length && value.length <= 600) found.push(...matching(dailyTopics, value));
+  }
   return [...new Set(found)];
 }
-const commonArticles = (value: string) => commonTopics.filter(([, yes, , not]) => yes.test(value) && !not?.test(value)).flatMap(([, , articles]) => articles);
+const matching = (list: Common[], value: string) => list.filter(([, yes, , not]) => yes.test(value) && !not?.test(value)).flatMap(([, , articles]) => articles);
 
 export type Mediation = { law: string; cite: string; note: string; except: string };
 const mediations: [law: string, cite: string, yes: RegExp, not: RegExp, rule: string, except: string][] = [
