@@ -80,6 +80,10 @@ it('timeout cancels first request before next', async () => {
       (_: unknown, o: { signal: AbortSignal }) =>
         new Promise((_, reject) => o.signal.addEventListener('abort', () => reject(Error()))),
     )
+    .mockImplementationOnce(
+      (_: unknown, o: { signal: AbortSignal }) =>
+        new Promise((_, reject) => o.signal.addEventListener('abort', () => reject(Error()))),
+    )
     .mockResolvedValueOnce(fallback());
   expect((await run()).provider).toBe('cloudflare');
   expect(api.mock.calls[0][1].signal.aborted).toBe(true);

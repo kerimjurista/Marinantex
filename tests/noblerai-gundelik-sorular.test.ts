@@ -562,6 +562,8 @@ describe('gündelik dille sorulan sorularda kanun metni', () => {
     const law = await given('Instagram şifremi çaldılar, hangi suç oluşur ve nereye başvururum?');
     expect(law).toEqual(expect.arrayContaining(['TCK m. 243', 'TCK m. 244', 'CMK m. 158']));
     expect(law.some((title) => /TCK m\. 14[1-5]$/u.test(title))).toBe(false);
+    // Bu suçlar şikâyete bağlı değildir; altı aylık şikâyet süresi yanıta taşınmaz.
+    expect(law).not.toContain('TCK m. 73');
   });
   it('hazır kira artışı yanıtı yalnız zam sorularında çıkar', () => {
     const ready = asked.map(([question]) => question).filter((question) => localAnswer(question));

@@ -138,7 +138,9 @@ const markdownReview =
 const BACKUP_TOTAL = 15000;
 /** Google'ın anlık yoğunluğu; birkaç saniyede geçer, hizmeti herkes için kapatmaz. */
 const busy = (reason?: string | null) => /^http_5\d\d$/.test(reason || '');
-/** Modellerin hepsi yoğunsa ana model bu aralıklarla yeniden denenir. */
+/** Takılan veya yarım gelen yanıt da çoğu zaman yalnız o isteğe özgüdür; yeni istek saniyeler içinde yanıtlanır. */
+const passing = (reason?: string | null) => busy(reason) || ['timeout', 'invalid'].includes(reason || '');
+/** Modellerin hiçbiri yanıt veremezse ana model bu aralıklarla yeniden denenir. */
 const BUSY_WAITS = [1500, 4000];
 /** Yazmaya başlayan model bu kadar süre yeni parça göndermezse kesilir. */
 const STALL = 6000;
@@ -203,6 +205,7 @@ export async function generate(
     else if (causes.length && causes.every((cause) => cause === 'daily')) out.reason = 'daily';
   }
   let retried = false;
+  let resent = false;
   const waits = [...BUSY_WAITS];
   const tried = new Set<string>();
   // Belge ve uzun taslaklar on beş saniyeye sığmaz; bunlarda yalnız işlevin süre sınırı geçerlidir.
@@ -229,7 +232,7 @@ export async function generate(
     signal.addEventListener('abort', stop, { once: true });
     const next = candidates.slice(index + 1).some((c) => c.id !== p.id);
     // With no remaining fallback, allow a slow first response instead of cutting off the only provider.
-    const wait = !next ? Math.max(p.wait, 15000) : p.wait === 4000 ? 5000 : p.wait;
+    const wait = !next ? Math.max(p.wait, !slow && tried.size > 1 && p.id === 'gemini' ? 10000 : 15000) : p.wait === 4000 ? 5000 : p.wait;
     const limit = !backup
       ? next ? (slow ? 30000 : 23000) : slow ? 48000 : 35000
       : slow
@@ -396,8 +399,14 @@ export async function generate(
           ? null
           : new Date(Date.now() + Math.min(cool, 90000000)).toISOString(),
       });
+      // Kısa soruda takılan istek, yavaş yedeğe geçmeden önce aynı modele bir kez daha gönderilir.
+      if (p.id === 'gemini' && next && !slow && !resent && out.reason === 'timeout') {
+        resent = true;
+        candidates.splice(index + 1, 0, { ...p, wait: p.wait * 2 });
+        continue;
+      }
       const again = candidates.find((c) => c.id === 'gemini');
-      if (!next && !passage && again && tried.size > 1 && busy(mainReason) && waits.length && Date.now() - start < 21000) {
+      if (!next && !passage && again && tried.size > 1 && passing(mainReason) && waits.length && Date.now() - start < 21000) {
         await new Promise((resolve) => setTimeout(resolve, waits.shift()));
         candidates.splice(index + 1, 0, again);
       }

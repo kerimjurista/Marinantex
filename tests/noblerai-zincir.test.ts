@@ -197,19 +197,51 @@ describe('süreler', () => {
     await vi.advanceTimersByTimeAsync(5900);
     expect(api).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(200);
-    expect(await answer).toMatchObject({ state: 'done', provider: 'gemma', answer: 'Yanıt', fallback_reason: 'timeout' });
+    expect(await answer).toMatchObject({ state: 'done', provider: 'gemini', answer: 'Yanıt' });
+    expect(called()).toEqual([flash, flash]);
   });
-  it('hiçbiri yanıt vermezse kısa soru on beş saniyede sonuçlanır', async () => {
+  it('takılan istek yedeğe geçmeden önce aynı modele bir kez daha gönderilir', async () => {
+    vi.useFakeTimers();
+    api.mockImplementationOnce(hang).mockResolvedValueOnce(google('Yanıt'));
+    const answer = ask(null);
+    await vi.advanceTimersByTimeAsync(5100);
+    expect(await answer).toMatchObject({ state: 'done', provider: 'gemini', answer: 'Yanıt' });
+    expect(called()).toEqual([flash, flash]);
+  });
+  it('yedek de yanıt veremezse ana modele dönülür', async () => {
+    vi.useFakeTimers();
+    const busy = () => new Response('{"error":{"code":503}}', { status: 503 });
+    const half = () => Response.json({ candidates: [{ content: { parts: [{ text: 'Yarım' }] } }] });
+    for (const first of [[hang, hang], [async () => half()]]) {
+      api.mockReset();
+      for (const step of first) api.mockImplementationOnce(step);
+      api.mockResolvedValueOnce(busy()).mockResolvedValueOnce(google('Yanıt'));
+      const answer = ask(null);
+      await vi.advanceTimersByTimeAsync(16000);
+      expect(await answer).toMatchObject({ state: 'done', provider: 'gemini', answer: 'Yanıt' });
+      expect(called()).toEqual([...first.map(() => flash), gemma, flash]);
+    }
+  });
+  it('hiçbiri yanıt vermezse kısa soru en geç otuz saniyede sonuçlanır', async () => {
     vi.useFakeTimers();
     api.mockImplementation(hang);
     let result: Result | undefined;
     const start = Date.now();
     let end = 0;
     void ask().then((value) => { result = value; end = Date.now(); });
-    await vi.advanceTimersByTimeAsync(20000);
+    await vi.advanceTimersByTimeAsync(40000);
     expect(result).toMatchObject({ state: 'failed', reason: 'timeout' });
-    expect(end - start).toBeLessThanOrEqual(15000);
-    expect(called()).toEqual([flash, gemma, workers]);
+    expect(end - start).toBeLessThanOrEqual(23000);
+    expect(called()).toEqual([flash, flash, gemma, workers]);
+    // Yedek izni yoksa ana model son bir kez denenir.
+    api.mockClear();
+    result = undefined;
+    const again = Date.now();
+    void ask(null).then((value) => { result = value; end = Date.now(); });
+    await vi.advanceTimersByTimeAsync(40000);
+    expect(result).toMatchObject({ state: 'failed', reason: 'timeout' });
+    expect(end - again).toBeLessThanOrEqual(30000);
+    expect(called()).toEqual([flash, flash, gemma, flash]);
   });
 });
 

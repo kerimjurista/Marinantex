@@ -43,7 +43,8 @@ export const dailyTopics: Common[] = [
   ['Taşınmazın işgali', /(?:arsa|tarla|arazi|ev|taşınmaz)\p{L}*.{0,40}(?:işgal|girip|ekin ek|ekip biç|gecekondu)|işgal(?:ci|ine|den)/u, ['4721:683', '4721:995', '5237:154'], /kiracı|hırsız|izinsiz gir/u],
   ['Çocuğun kaçırılması', /çocu[kğ]\p{L}*.{0,40}(?:kaçır|alıkoy|geri getirm|teslim etm)/u, ['5237:234', '4721:323', '4721:182'], /yurt ?dışı|okul/u],
   ['Savcılığın dosyayı kapatması', /savcı\p{L}*.{0,30}(?:kapat|dava açma|reddet)/u, ['5271:172', '5271:173']],
-  ['Suçun bildirileceği yer', /(?:hangi suç|suç duyuru|(?<!\p{L})savcılı|suç\p{L}* (?:oluş|mu)).{0,60}(?:nere|nasıl|başvur)|(?:nere|nasıl|polise).{0,30}(?:suç duyuru|şikayet ed)|savcılığa (?:şikayet|başvur)/u, ['5271:158', '5237:73'], /tüketici|icra|cimer|belediye|memur|takipsiz|kovuşturmaya/u],
+  // Şikâyet süresi (TCK 73) eklenmez: her suç şikâyete bağlı değildir, yanıt altı ayı hepsine yayıyor.
+  ['Suçun bildirileceği yer', /(?:hangi suç|suç duyuru|(?<!\p{L})savcılı|suç\p{L}* (?:oluş|mu)).{0,60}(?:nere|nasıl|başvur)|(?:nere|nasıl|polise).{0,30}(?:suç duyuru|şikayet ed)|savcılığa (?:şikayet|başvur)/u, ['5271:158'], /tüketici|icra|cimer|belediye|memur|takipsiz|kovuşturmaya/u],
   // Ceza yargılaması
   ['Gözaltında ve ifadede haklar', /gözaltı\p{L}*.{0,40}(?:hak|ne yap|avukat)|(?:avukat\p{L}*|müdafi\p{L}*).{0,30}ifade|ifade\p{L}*.{0,40}(?:avukat|çağır|çağrıl|vermek zorunda|susma)|susma hakk|(?:karakol|emniyet)\p{L}*.{0,20}çağ/u, ['5271:147', '5271:149', '5271:150'], /tazminat|ifade özgür/u],
   ['Tutuklunun çıkması', /tutuklan(?:dı|mış)\p{L}*.{0,40}(?:çık|serbest|ne yap|bırak)|tutuklu.{0,30}(?:çık|serbest|bırakıl)/u, ['5271:104', '5271:101', '5271:100'], /tazminat|kiracı/u],
