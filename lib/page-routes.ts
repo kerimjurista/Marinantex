@@ -1,6 +1,8 @@
 // Unknown paths are rewritten to a missing route, never passed through to a protected page.
 // Tamamlanmamış sayfalar bilerek listede değildir, adresleri 404 verir: E-posta, Lounge, Kaynak havuzu ve
-// eski sosyal ağ (social, post, profile, messages). Dosyaları durur; tamamlanan sayfa buraya eklenince açılır.
+// eski mesaj sayfası (messages). Dosyaları durur; tamamlanan sayfa buraya eklenince açılır.
+// LexWoow (social, post, profile) aşağıdaki değer true olunca menüsüyle birlikte açılır.
+export const SOCIAL_OPEN: boolean = false;
 const pages = new Set([
   '/bilgi',
   '/dashboard',
@@ -12,6 +14,12 @@ const pages = new Set([
   '/dashboard/pro',
   '/dashboard/profile',
   '/dashboard/settings',
+  '/dashboard/site',
+  '/dashboard/site/onaylar',
+  '/dashboard/site/yayinlar',
+  '/dashboard/site/ekip',
+  '/dashboard/site/bulten',
+  '/dashboard/site/mesajlar',
   '/dashboard/tasks',
   '/dashboard/time-billing',
   '/dashboard/trash',
@@ -40,7 +48,7 @@ const pages = new Set([
   '/visitor',
 ]);
 export function knownPage(path: string) {
-  return pages.has(path) || /^\/(dashboard\/(cases|clients)|portal\/cases|shared|tools\/arac-sihirbazi)\/[^/]+$/.test(path)
+  return pages.has(path) || (SOCIAL_OPEN && /^\/(social|(post|profile)\/[^/]+)$/.test(path)) || /^\/(dashboard\/(cases|clients)|portal\/cases|shared|tools\/arac-sihirbazi)\/[^/]+$/.test(path)
     || /^\/cases\/[^/]+\/finance$/.test(path);
 }
 
@@ -51,6 +59,12 @@ const localPages = new Set([
   '/dashboard/pro',
   '/dashboard/profile',
   '/dashboard/settings',
+  '/dashboard/site',
+  '/dashboard/site/onaylar',
+  '/dashboard/site/yayinlar',
+  '/dashboard/site/ekip',
+  '/dashboard/site/bulten',
+  '/dashboard/site/mesajlar',
   '/dashboard/invites',
   '/tools/hukuk-ai',
   '/tools/dilekce-sihirbazi',

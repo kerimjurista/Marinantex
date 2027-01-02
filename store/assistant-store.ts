@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import type { OfficeActionKind } from '@/lib/assistant/office-actions';
 import { DEFAULT_SETTINGS, type AssistantSettings } from '@/lib/assistant/bubble';
 
-export type AssistantPanelTab = 'chat' | 'office';
+export type AssistantPanelTab = 'site' | 'chat' | 'office';
 
 interface AssistantStoreState {
   isOpen: boolean;
@@ -12,6 +12,8 @@ interface AssistantStoreState {
   settings: AssistantSettings;
   position: { x: number; y: number } | null;
   lastSignalId: string;
+  /** Başka bölümden sohbete taşınan soru; sohbet alınca boşaltır. */
+  question: string;
   setOpen: (open: boolean) => void;
   toggleOpen: () => void;
   setTab: (tab: AssistantPanelTab) => void;
@@ -20,6 +22,7 @@ interface AssistantStoreState {
   setSettings: (settings: AssistantSettings) => void;
   setPosition: (position: { x: number; y: number }) => void;
   setLastSignalId: (id: string) => void;
+  setQuestion: (question: string) => void;
 }
 
 export const useAssistantStore = create<AssistantStoreState>((set) => ({
@@ -30,6 +33,7 @@ export const useAssistantStore = create<AssistantStoreState>((set) => ({
   settings: DEFAULT_SETTINGS,
   position: null,
   lastSignalId: '',
+  question: '',
   setOpen: (isOpen) => set({ isOpen }),
   toggleOpen: () => set((state) => ({ isOpen: !state.isOpen })),
   setTab: (tab) => set({ tab }),
@@ -38,4 +42,5 @@ export const useAssistantStore = create<AssistantStoreState>((set) => ({
   setSettings: (settings) => set({ settings }),
   setPosition: (position) => set({ position }),
   setLastSignalId: (lastSignalId) => set({ lastSignalId }),
+  setQuestion: (question) => set({ question }),
 }));

@@ -62,15 +62,15 @@ export const NotificationDrawer = ({ isOpen, onClose, userId }: NotificationDraw
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
             transition={{ type: 'spring', damping: 30, stiffness: 300 }}
-            className="relative w-full sm:w-[480px] h-full bg-white shadow-2xl flex flex-col border-l border-slate-200"
+            className="relative w-full sm:w-[480px] h-full bg-[var(--surface)] shadow-2xl flex flex-col border-l border-[var(--border)]"
           >
             
             {/* Header (Sabit Başlık) */}
-            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-white/80 backdrop-blur-md sticky top-0 z-10">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--border)] bg-[var(--surface)] backdrop-blur-md sticky top-0 z-10">
               <div className="flex items-center gap-3">
-                <h2 className="text-xl font-bold text-slate-900">Bildirimler</h2>
+                <h2 className="text-xl font-bold text-[var(--text)]">Bildirimler</h2>
                 {unreadCount > 0 && (
-                  <span className="bg-red-500 text-white text-xs font-bold px-2 py-0.5 rounded-full shadow-sm">
+                  <span className="bg-[var(--error)] text-[var(--on-primary,#fff)] text-xs font-bold px-2 py-0.5 rounded-full shadow-sm">
                     {unreadCount}
                   </span>
                 )}
@@ -81,7 +81,7 @@ export const NotificationDrawer = ({ isOpen, onClose, userId }: NotificationDraw
                 {unreadCount > 0 && (
                   <button
                     onClick={() => markAllAsRead()}
-                    className="p-2 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-full transition-colors"
+                    className="p-2 text-[var(--secondary)] hover:text-[var(--primary)] hover:bg-[color-mix(in_srgb,var(--primary)_8%,var(--surface))] rounded-full transition-colors"
                     title="Tümünü okundu işaretle"
                   >
                     <CheckCheck size={20} />
@@ -91,7 +91,7 @@ export const NotificationDrawer = ({ isOpen, onClose, userId }: NotificationDraw
                 {/* Kapat Butonu */}
                 <button
                   onClick={onClose}
-                  className="p-2 text-slate-400 hover:text-slate-900 hover:bg-slate-100 rounded-full transition-colors"
+                  className="p-2 text-[var(--secondary)] hover:text-[var(--text)] hover:bg-[color-mix(in_srgb,var(--text)_4%,var(--surface))] rounded-full transition-colors"
                 >
                   <X size={24} />
                 </button>

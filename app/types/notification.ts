@@ -2,6 +2,7 @@ export type NotificationType = 'like' | 'comment' | 'reply' | 'follow' | 'system
 
 export interface NotificationActor {
   id?: string;
+  full_name?: string | null;
   username?: string | null;
   avatar_url?: string | null;
 }

@@ -12,8 +12,8 @@ const SmallClapIcon = ({ className }: { className?: string }) => (
   <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" className={className}>
     <defs>
       <linearGradient id="smallClapGradient" x1="0" y1="0" x2="24" y2="24" gradientUnits="userSpaceOnUse">
-        <stop stopColor="#F59E0B" /> {/* Amber */}
-        <stop offset="1" stopColor="#EA580C" /> {/* Orange */}
+        <stop stopColor="var(--primary)" /> {/* Amber */}
+        <stop offset="1" stopColor="var(--primary)" /> {/* Orange */}
       </linearGradient>
     </defs>
     <path 
@@ -56,50 +56,50 @@ export default function PersuasionModal({
   };
 
   const isA = targetSide === 'A';
-  const accentColor = isA ? "text-emerald-600" : "text-rose-600";
-  const borderRingColor = isA ? "ring-emerald-600/20 border-emerald-600" : "ring-rose-600/20 border-rose-600";
-  const buttonColor = isA ? "bg-emerald-600 hover:bg-emerald-700" : "bg-rose-600 hover:bg-rose-700";
+  const accentColor = isA ? "text-[var(--success)]" : "text-[var(--error)]";
+  const borderRingColor = isA ? "ring-[color-mix(in_srgb,var(--success)_35%,var(--surface))] border-[color-mix(in_srgb,var(--success)_35%,var(--surface))]" : "ring-[color-mix(in_srgb,var(--error)_35%,var(--surface))] border-[color-mix(in_srgb,var(--error)_35%,var(--surface))]";
+  const buttonColor = isA ? "bg-[var(--success)] hover:bg-[var(--success)]" : "bg-[var(--error)] hover:bg-[var(--error)]";
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !isSubmitting && !open && onClose()}>
-      <DialogContent className="sm:max-w-md bg-slate-50 border-slate-200 p-0 overflow-hidden">
+      <DialogContent className="lex-layer sm:max-w-md bg-[color-mix(in_srgb,var(--text)_4%,var(--surface))] border-[var(--border)] p-0 overflow-hidden">
         
         {/* HEADER */}
-        <DialogHeader className="p-6 pb-4 bg-white border-b border-slate-100">
+        <DialogHeader className="p-6 pb-4 bg-[var(--surface)] border-b border-[var(--border)]">
           <div className="flex items-center gap-3 mb-2">
-            <div className={cn("p-2.5 rounded-full bg-slate-100", accentColor)}>
+            <div className={cn("p-2.5 rounded-full bg-[color-mix(in_srgb,var(--text)_4%,var(--surface))]", accentColor)}>
                 <BrainCircuit className="w-6 h-6" />
             </div>
             <div>
-                <DialogTitle className="text-lg font-black text-slate-800">
+                <DialogTitle className="text-lg font-semibold text-[var(--text)]">
                     Fikir Değişikliği Onayı
                 </DialogTitle>
                 <div className="flex items-center gap-1.5 mt-1">
-                    <span className="text-xs text-slate-500 font-medium">Yeni Tercihin:</span>
-                    <span className={cn("text-xs font-bold px-2 py-0.5 rounded border bg-white uppercase", 
-                        isA ? "text-emerald-700 border-emerald-200 bg-emerald-50" : "text-rose-700 border-rose-200 bg-rose-50"
+                    <span className="text-xs text-[var(--secondary)] font-medium">Yeni Tercihin:</span>
+                    <span className={cn("text-xs font-bold px-2 py-0.5 rounded border bg-[var(--surface)]", 
+                        isA ? "text-[var(--success)] border-[color-mix(in_srgb,var(--success)_35%,var(--surface))] bg-[color-mix(in_srgb,var(--success)_8%,var(--surface))]" : "text-[var(--error)] border-[color-mix(in_srgb,var(--error)_35%,var(--surface))] bg-[color-mix(in_srgb,var(--error)_8%,var(--surface))]"
                     )}>
-                        {isA ? "KATILIYORUM (A)" : "KATILMIYORUM (B)"}
+                        {isA ? "Katılıyorum" : "Katılmıyorum"}
                     </span>
                 </div>
             </div>
           </div>
-          <DialogDescription className="text-slate-500 text-sm mt-2">
+          <DialogDescription className="text-[var(--secondary)] text-sm mt-2">
             Kararını değiştirmek üzeresin. Bu konuda seni ikna eden veya en çok etkileyen yorumu seçerek sahibine puan kazandırabilirsin.
           </DialogDescription>
         </DialogHeader>
 
         {/* LİSTE */}
-        <div className="p-4 space-y-3 max-h-[50vh] overflow-y-auto bg-slate-50/50">
+        <div className="p-4 space-y-3 max-h-[50vh] overflow-y-auto bg-[color-mix(in_srgb,var(--text)_4%,var(--surface))]">
            {candidates.map((item) => (
              <div 
                key={item.id}
                onClick={() => setSelectedId(item.id)}
                className={cn(
-                 "relative p-4 rounded-xl border-2 transition-all cursor-pointer group bg-white",
+                 "relative p-4 rounded-xl border-2 transition-all cursor-pointer group bg-[var(--surface)]",
                  selectedId === item.id 
-                    ? cn("shadow-md ring-2", borderRingColor)
-                    : "border-transparent hover:border-slate-300 shadow-sm"
+                    ? cn("shadow-sm ring-2", borderRingColor)
+                    : "border-transparent hover:border-[var(--border)] shadow-sm"
                )}
              >
                 <div className={cn(
@@ -110,31 +110,31 @@ export default function PersuasionModal({
                 </div>
 
                 <div className="flex gap-3">
-                   <Avatar className="w-10 h-10 border border-slate-100 shadow-sm">
+                   <Avatar className="w-10 h-10 border border-[var(--border)] shadow-sm">
                      <AvatarImage src={item.profiles?.avatar_url ?? undefined} />
-                     <AvatarFallback className="text-xs bg-slate-200 text-slate-500">
+                     <AvatarFallback className="text-xs bg-[color-mix(in_srgb,var(--text)_12%,var(--surface))] text-[var(--secondary)]">
                         {item.profiles?.full_name?.substring(0,2).toUpperCase()}
                      </AvatarFallback>
                    </Avatar>
                    
                    <div className="flex-1 pr-6">
                       <div className="flex items-center gap-2 mb-1">
-                          <span className="font-bold text-xs text-slate-800">{item.profiles?.full_name}</span>
+                          <span className="font-bold text-xs text-[var(--text)]">{item.profiles?.full_name}</span>
                           
                           {/* --- GÜNCELLENEN ALKIŞ ROZETİ --- */}
                           {item.persuasion_count > 0 && (
-                              <span className="flex items-center gap-1 ml-2 px-1.5 py-0.5 rounded-full bg-orange-50 border border-orange-100/50">
+                              <span className="flex items-center gap-1 ml-2 px-1.5 py-0.5 rounded-full bg-[color-mix(in_srgb,var(--primary)_8%,var(--surface))] border border-[color-mix(in_srgb,var(--primary)_35%,var(--surface))]">
                                 {/* Özel Mini SVG İkon */}
                                 <SmallClapIcon className="w-3 h-3" />
                                 
                                 {/* Gradient Renkli Sayı */}
-                                <span className="text-[10px] font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-600 to-orange-600 tabular-nums">
+                                <span className="text-[10px] font-semibold text-[var(--primary)] tabular-nums">
                                     {item.persuasion_count}
                                 </span>
                               </span>
                           )}
                       </div>
-                      <p className="text-xs text-slate-600 leading-relaxed line-clamp-3">
+                      <p className="text-xs text-[var(--secondary)] leading-relaxed line-clamp-3">
                           &quot;{item.content}&quot;
                       </p>
                    </div>
@@ -144,16 +144,16 @@ export default function PersuasionModal({
         </div>
 
         {/* FOOTER */}
-        <div className="p-4 bg-white border-t border-slate-100 flex justify-end gap-3">
-            <Button variant="ghost" onClick={onClose} disabled={isSubmitting} className="text-slate-500">
+        <div className="p-4 bg-[var(--surface)] border-t border-[var(--border)] flex justify-end gap-3">
+            <Button variant="ghost" onClick={onClose} disabled={isSubmitting} className="text-[var(--secondary)]">
                 Vazgeç
             </Button>
             <Button 
                 onClick={handleConfirm} 
                 disabled={!selectedId || isSubmitting}
                 className={cn(
-                    "font-bold transition-all text-white shadow-sm",
-                    selectedId ? buttonColor : "bg-slate-200 text-slate-400 cursor-not-allowed"
+                    "font-bold transition-all text-[var(--on-primary,#fff)] shadow-sm",
+                    selectedId ? buttonColor : "bg-[color-mix(in_srgb,var(--text)_12%,var(--surface))] text-[var(--secondary)] cursor-not-allowed"
                 )}
             >
                 {isSubmitting ? "Kaydediliyor..." : "Bu Yorum Beni İkna Etti"}

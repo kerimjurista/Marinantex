@@ -6,7 +6,6 @@ import { Loader2, X } from 'lucide-react';
 import { applyFixes, listTextBlocks, type TextBlock } from '@/apps/web/lib/editor/proofing';
 import { BotCheck } from '@/components/auth/bot-check';
 import { Button } from '@/components/ui/button';
-import { DAILY_EDITS } from '@/lib/hukuk-ai/limits';
 import { OBJECT, hideDetails, restoreDetails, revealsDetails } from '@/lib/udf/ai-edit';
 import { findQuote, parseReview, removal, reviewParts, type Finding, type Review } from '@/lib/udf/writing/review';
 import { ConsentText, failureText, giveConsent, hasConsent, requestEdit, useChallenge } from './ai-request';
@@ -190,7 +189,7 @@ export function ReviewSection({ editor, blocks, owner, guest, onShow, onDone }: 
         </>
       )}
       <p className="text-xs leading-5 text-[var(--secondary)]">
-        {left === null ? (guest ? 'Üye olmadan toplam üç Noblerai hakkınız var.' : `Günde ${DAILY_EDITS} düzeltme hakkınız var.`) : `Bugün kalan düzeltme hakkı: ${left}.`} Her inceleme birini kullanır. Metin yalnız düğmeye basarsanız gönderilir.
+        {left === null ? (guest ? 'Üye olmadan toplam üç Noblerai hakkınız var.' : 'Günlük düzeltme hakkınızı kullanır.') : `Bugün kalan düzeltme hakkı: ${left}.`} Her inceleme birini kullanır. Metin yalnız düğmeye basarsanız gönderilir.
       </p>
     </section>
   );

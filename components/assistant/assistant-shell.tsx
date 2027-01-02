@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Route } from 'next';
 import dynamic from 'next/dynamic';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { AssistantBubble } from '@/components/assistant/assistant-bubble';
 import { AssistantCommandWheel } from '@/components/assistant/assistant-command-wheel';
 import { useGuest } from '@/components/guest/context';
@@ -23,12 +23,18 @@ const screenSize = () => ({ width: window.innerWidth, height: window.innerHeight
 
 export function AssistantShell() {
   const router = useRouter();
+  const site = /^\/dashboard\/site(\/|$)/.test(usePathname() ?? '');
   // Uyarılar büro görevlerinden üretilir; misafirin ve bürosuz üyenin sunucuda görevi yoktur.
   const alerts = !useGuest();
   const {
     isOpen, tab, action, wide, settings, position,
     setOpen, toggleOpen, setTab, setAction, setWide, setSettings, setPosition, setLastSignalId,
   } = useAssistantStore();
+  // Ekrandan çıkınca yardım bölümü de kapanır, asistan her zamanki sohbetle açılır.
+  useEffect(() => {
+    if (site) setTab('site');
+    else if (useAssistantStore.getState().tab === 'site') setTab('chat');
+  }, [site, setTab]);
   const [anchor, setAnchor] = useState<DOMRect | null>(null);
   const [signal, setSignal] = useState<AssistantProactiveSignal | null>(null);
   const bubble = useRef<HTMLButtonElement>(null);
@@ -140,6 +146,7 @@ export function AssistantShell() {
       )}
 
       {panelSeen && <AssistantPanel
+        site={site}
         open={isOpen}
         tab={tab}
         action={action}

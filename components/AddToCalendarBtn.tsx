@@ -42,34 +42,21 @@ export default function AddToCalendarBtn({ eventTitle, eventDate, locationName }
     <button 
       onClick={handleAddToCalendar}
       className={cn(
-        "group mt-3 w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl transition-all border shadow-sm bg-white hover:shadow-md",
-        clicked ? "border-green-200 bg-green-50" : "border-slate-200 hover:border-amber-200"
+        "group w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl transition-all border shadow-sm bg-[var(--surface)] hover:shadow-sm",
+        clicked ? "border-[color-mix(in_srgb,var(--success)_35%,var(--surface))] bg-[color-mix(in_srgb,var(--success)_8%,var(--surface))]" : "border-[var(--border)] hover:border-[color-mix(in_srgb,var(--primary)_35%,var(--surface))]"
       )}
       title="Google Takvime Ekle"
     >
       {clicked ? (
         <>
-            <Check size={18} className="text-green-600" />
-            <span className="font-bold text-sm text-green-700">Takvime İşlendi</span>
+            <Check size={18} className="text-[var(--success)]" />
+            <span className="font-bold text-sm text-[var(--success)]">Takvim açıldı</span>
         </>
       ) : (
         <>
-            <CalendarPlus size={18} className="text-slate-400 group-hover:text-amber-500 transition-colors" />
+            <CalendarPlus size={18} className="text-[var(--secondary)] group-hover:text-[var(--primary)] transition-colors" />
             <div className="flex items-center gap-1.5 font-bold text-sm">
-                {/* GOOGLE LOGO RENKLERİ (Mavi-Kırmızı-Sarı-Yeşil) */}
-                <span className="flex items-center tracking-tight text-[15px]">
-                    <span className="text-[#4285F4]">G</span>
-                    <span className="text-[#EA4335]">o</span>
-                    <span className="text-[#FBBC05]">o</span>
-                    <span className="text-[#4285F4]">g</span>
-                    <span className="text-[#34A853]">l</span>
-                    <span className="text-[#EA4335]">e</span>
-                </span>
-                
-                {/* "Takvime Ekle" - TURUNCU */}
-                <span className="text-amber-600 group-hover:text-amber-700 transition-colors">
-                    Takvime Ekle
-                </span>
+                Google Takvim'e ekle
             </div>
         </>
       )}

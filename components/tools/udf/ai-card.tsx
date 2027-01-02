@@ -7,7 +7,6 @@ import { applyPassage, markPassage, releasePassage, textAround, type Passage } f
 import { compareWords } from '@/apps/web/lib/editor/review/compareDocuments';
 import { BotCheck } from '@/components/auth/bot-check';
 import { Button } from '@/components/ui/button';
-import { DAILY_EDITS } from '@/lib/hukuk-ai/limits';
 import {
   AI_ACTIONS,
   EDIT_ACTION_IDS,
@@ -306,7 +305,7 @@ export function AiCard({ editor, owner, start, guest, close, onDone }: {
         {left !== null && view.name === 'result' && <p className="text-xs text-[var(--secondary)]">Bugün kalan düzeltme hakkı: {left}</p>}
         {view.name !== 'working' && view.name !== 'result' && (
           <p className="text-xs text-[var(--secondary)]">
-            {guest ? 'Üye olmadan toplam üç Noblerai hakkınız var.' : `Günde ${DAILY_EDITS} düzeltme hakkınız var, Noblerai sorularınızdan düşmez.`} Her öneri birini kullanır.
+            {guest ? 'Üye olmadan toplam üç Noblerai hakkınız var.' : 'Günlük düzeltme hakkınızı kullanır, Noblerai sorularınızdan düşmez.'} Her öneri birini kullanır.
           </p>
         )}
       </div>

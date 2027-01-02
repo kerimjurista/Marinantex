@@ -9,7 +9,8 @@ import { guestId } from '@/lib/hukuk-ai/guest-id.server';
 import { challenge, meter } from '@/lib/hukuk-ai/meter.server';
 import { personalAccess } from '@/lib/hukuk-ai/personal-access.server';
 import { bounded, generate, withRetries, type Health } from '@/lib/hukuk-ai/providers';
-import { DAILY_EDITS, MINUTE_REQUESTS } from '@/lib/hukuk-ai/limits';
+import { editLimit, MINUTE_REQUESTS } from '@/lib/hukuk-ai/limits';
+import { isProOrFree } from '@/lib/pro.server';
 import { EDIT_USAGE, dailyQuota, reserveLimit, usedToday } from '@/lib/hukuk-ai/quota.server';
 import { admitsQuestion } from '@/lib/hukuk-ai/rate.server';
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
@@ -94,11 +95,12 @@ async function handle(req: Request, who: string, guest: boolean): Promise<Respon
   }
 
   async function reserveMember(): Promise<Reservation> {
-    const [{ data: limits }, used] = await Promise.all([
+    const [{ data: limits }, used, pro] = await Promise.all([
       db.from('hai_limits').select('rpm').eq('id', 1).single().throwOnError(),
       usedToday(db, who),
+      isProOrFree(who),
     ]);
-    const quota = dailyQuota(who, DAILY_EDITS);
+    const quota = dailyQuota(who, editLimit(pro));
     const id = randomUUID();
     const { data: slot } = await db
       .rpc('hai_reserve', {
@@ -112,7 +114,7 @@ async function handle(req: Request, who: string, guest: boolean): Promise<Respon
       return {
         error:
           slot === 'daily'
-            ? `Bugünkü ${DAILY_EDITS} düzeltme hakkınız doldu. Hakkınız gece 00.00’da yenilenir.`
+            ? `Bugünkü ${editLimit(pro)} düzeltme hakkınız doldu. Hakkınız gece 00.00’da yenilenir.`
             : slot === 'busy'
               ? 'Devam eden bir Noblerai isteğiniz var.'
               : 'Dakikalık sınıra ulaştınız. Biraz bekleyin.',

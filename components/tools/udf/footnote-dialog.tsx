@@ -6,8 +6,10 @@ import { MAX_FOOTNOTE_LENGTH, insertFootnote, updateFootnote } from '@/apps/web/
 import { Button } from '@/components/ui/button';
 import { DialogError, DialogFrame } from './dialog-frame';
 
+const UDF_NOTE = 'Numara metinde kalır, sırası kendiliğinden düzenlenir. Word dosyasında dipnot sayfanın altında durur. UDF ve PDF’te notlar belgenin sonunda, “DİPNOTLAR” başlığı altında yazılır, çünkü UDF’de sayfa altı dipnotu için bir yer görülmedi.';
+
 /** Yeni dipnot yazar; `pos` verilirse o dipnotu düzenler. */
-export function FootnoteDialog({ editor, pos, close }: { editor: Editor; pos: number | null; close: () => void }) {
+export function FootnoteDialog({ editor, pos, close, note = UDF_NOTE }: { editor: Editor; pos: number | null; close: () => void; note?: string }) {
   const [text, setText] = useState(() => (pos === null ? '' : String(editor.state.doc.nodeAt(pos)?.attrs.content ?? '')));
   const [error, setError] = useState('');
 
@@ -41,9 +43,7 @@ export function FootnoteDialog({ editor, pos, close }: { editor: Editor; pos: nu
             }}
           />
         </label>
-        <p className="text-sm text-[var(--secondary)]">
-          Numara metinde kalır, sırası kendiliğinden düzenlenir. Word dosyasında dipnot sayfanın altında durur. UDF ve PDF’te notlar belgenin sonunda, “DİPNOTLAR” başlığı altında yazılır, çünkü UDF’de sayfa altı dipnotu için bir yer görülmedi.
-        </p>
+        <p className="text-sm text-[var(--secondary)]">{note}</p>
         <DialogError>{error}</DialogError>
         <div className="flex flex-wrap justify-end gap-2">
           {pos !== null && (

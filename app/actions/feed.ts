@@ -1,8 +1,10 @@
 'use server'
 
 import { createClient } from '@/utils/supabase/server';
+import { searchSocialMembers, socialMembers } from '@/lib/social/members.server';
 import { redis } from '@/lib/redis'; 
 import { BabylexitRecommender } from '@/lib/recommender';
+import { PRIVATE_NAME } from '@/lib/social/members';
 import { differenceInHours, isPast, isToday, parseISO } from 'date-fns';
 
 // Spotlight Cache (Aynen korundu)
@@ -10,7 +12,7 @@ type FeedAuthor = { full_name: string; username: string; avatar_url: string; rep
 type RawPost = Partial<FeedAuthor> & {
     id: string; user_id: string; created_at: string; author_id?: string;
     author_name?: string; author_username?: string; author_avatar?: string; author_reputation?: number;
-    profiles?: FeedAuthor; my_reaction_data?: { reaction_type: string }[];
+    profiles?: FeedAuthor; my_reaction_data?: { reaction_type: string; user_id: string }[];
     comment_count: number; woow_count: number; doow_count: number; adil_count: number;
     my_reaction?: 'woow' | 'doow' | 'adil' | null; is_following?: boolean; is_event?: boolean; event_date?: string;
 };
@@ -42,8 +44,11 @@ async function getSpotlightUser() {
 }
 
 // [DÜZELTİLDİ] Oy durumunu (Persistence) garanti altına alan versiyon
-export async function fetchFeed(userId: string, searchQuery?: string) {
+export async function fetchFeed(searchQuery?: string) {
     const supabase = await createClient();
+    const { data: auth } = await supabase.auth.getUser();
+    if (!auth.user) return { posts: [], spotlight: null };
+    const userId = auth.user.id;
     
     // 1. Görüntüleyen kullanıcının profili
     const { data: viewerProfile } = await supabase
@@ -64,24 +69,20 @@ export async function fetchFeed(userId: string, searchQuery?: string) {
         // A. İçerik ve Konum Araması
         const { data: postsByContent } = await supabase
             .from('posts')
-            .select(`*, profiles!inner(full_name, username, avatar_url, reputation), my_reaction_data:post_reactions(reaction_type)`)
+            .select(`*, my_reaction_data:post_reactions(reaction_type, user_id)`)
             .or(`content.ilike.%${query}%, event_location->>name.ilike.%${query}%`) 
             .order('created_at', { ascending: false })
             .limit(30);
 
         // B. Kişi Araması
-        const { data: matchingProfiles } = await supabase
-            .from('profiles')
-            .select('id')
-            .or(`username.ilike.%${query}%, full_name.ilike.%${query}%`)
-            .limit(20);
+        const matchingProfiles = await searchSocialMembers(userId, query, 20);
 
         let postsByUser: RawPost[] = [];
-        if (matchingProfiles && matchingProfiles.length > 0) {
+        if (matchingProfiles.length > 0) {
             const profileIds = matchingProfiles.map(p => p.id);
             const { data } = await supabase
                 .from('posts')
-                .select(`*, profiles!inner(full_name, username, avatar_url, reputation), my_reaction_data:post_reactions(reaction_type)`)
+                .select(`*, my_reaction_data:post_reactions(reaction_type, user_id)`)
                 .in('user_id', profileIds)
                 .order('created_at', { ascending: false })
                 .limit(30);
@@ -97,12 +98,8 @@ export async function fetchFeed(userId: string, searchQuery?: string) {
                  const formatted = {
                     ...post,
                     type: 'post',
-                    author_id: post.user_id, 
-                    author_name: post.profiles?.full_name,
-                    author_username: post.profiles?.username, 
-                    author_avatar: post.profiles?.avatar_url,
-                    author_reputation: post.profiles?.reputation,
-                    my_reaction: post.my_reaction_data?.[0]?.reaction_type
+                    author_id: post.user_id,
+                    my_reaction: post.my_reaction_data?.find((mine: { user_id: string }) => mine.user_id === userId)?.reaction_type
                 };
                 uniquePostsMap.set(post.id, formatted);
             }
@@ -115,8 +112,7 @@ export async function fetchFeed(userId: string, searchQuery?: string) {
             .from('polls')
             .select(`
                 *,
-                options:poll_options(*),
-                profiles(full_name, username, avatar_url, reputation)
+                options:poll_options(*)
             `)
             .ilike('question', `%${query}%`)
             .order('created_at', { ascending: false })
@@ -132,19 +128,15 @@ export async function fetchFeed(userId: string, searchQuery?: string) {
         if (rpcError || !rpcData || rpcData.length === 0) {
             const { data: fallbackData } = await supabase
                 .from('posts')
-                .select(`*, profiles!inner(full_name, username, avatar_url, reputation), my_reaction_data:post_reactions(reaction_type)`)
+                .select(`*, my_reaction_data:post_reactions(reaction_type, user_id)`)
                 .order('created_at', { ascending: false })
                 .limit(50);
                 
             rawPosts = fallbackData?.map((post) => ({
                 ...post,
                 type: 'post', 
-                author_id: post.user_id, 
-                author_name: post.profiles?.full_name,
-                author_username: post.profiles?.username, 
-                author_avatar: post.profiles?.avatar_url,
-                author_reputation: post.profiles?.reputation,
-                my_reaction: post.my_reaction_data?.[0]?.reaction_type
+                author_id: post.user_id,
+                my_reaction: post.my_reaction_data?.find((mine: { user_id: string }) => mine.user_id === userId)?.reaction_type
             })) || [];
         } else {
             rawPosts = rpcData.map((post: RawPost) => ({ ...post, type: 'post' }));
@@ -156,8 +148,7 @@ export async function fetchFeed(userId: string, searchQuery?: string) {
             .from('polls')
             .select(`
                 *,
-                options:poll_options(*),
-                profiles(full_name, username, avatar_url, reputation)
+                options:poll_options(*)
             `)
             .eq('is_closed', false)
             .order('created_at', { ascending: false })
@@ -213,11 +204,7 @@ export async function fetchFeed(userId: string, searchQuery?: string) {
         }
 
         const authorIds = Array.from(new Set(rawPosts.map((p) => p.author_id || p.user_id))).filter(Boolean);
-        const { data: authorsData } = await supabase
-            .from('profiles')
-            .select('id, full_name, username, avatar_url, reputation, is_private')
-            .in('id', authorIds);
-        const authorMap = new Map(authorsData?.map((a) => [a.id, a]) || []);
+        const authorMap = await socialMembers(userId, authorIds);
 
         processedPosts = rawPosts.map((post) => {
             const authorId = post.author_id || post.user_id;
@@ -227,25 +214,21 @@ export async function fetchFeed(userId: string, searchQuery?: string) {
 
             let finalName = "İsimsiz Kullanıcı";
             let finalUsername = null;
-            let finalAvatar = null;
+            let finalAvatar: string | undefined;
             let finalReputation = 0;
             let isPrivate = false;
 
             if (isOwner && viewerProfile) {
                 finalName = viewerProfile.full_name || post.author_name || "Ben";
                 finalUsername = viewerProfile.username || post.author_username || post.username; 
-                finalAvatar = viewerProfile.avatar_url || post.author_avatar;
+                finalAvatar = authorProfile?.avatar_url ?? undefined;
                 finalReputation = viewerProfile.reputation ?? post.author_reputation ?? 0;
             } else if (authorProfile) {
-                isPrivate = authorProfile.is_private || false;
-                if (isPrivate && !searchQuery) {
-                    finalName = "Gizli Üye";
-                } else {
-                    finalName = authorProfile.full_name || finalName;
-                    finalUsername = authorProfile.username;
-                    finalAvatar = authorProfile.avatar_url;
-                    finalReputation = authorProfile.reputation || 0;
-                }
+                isPrivate = authorProfile.full_name === PRIVATE_NAME;
+                finalName = authorProfile.full_name;
+                finalUsername = authorProfile.username;
+                finalAvatar = authorProfile.avatar_url ?? undefined;
+                finalReputation = post.author_reputation || 0;
             } else {
                 finalName = post.author_name || post.full_name || finalName;
                 finalUsername = post.author_username || post.username;
@@ -301,13 +284,13 @@ export async function fetchFeed(userId: string, searchQuery?: string) {
     }
 
     // B. Anketleri İşle (Manual Map kullanarak)
+    const pollAuthors = await socialMembers(userId, rawPolls.map((poll) => poll.creator_id));
     const processedPolls = rawPolls.map((poll) => ({
         ...poll,
         type: 'poll' as const,
-        author_name: poll.profiles?.full_name,
-        author_username: poll.profiles?.username,
-        author_avatar: poll.profiles?.avatar_url,
-        author_reputation: poll.profiles?.reputation,
+        author_name: pollAuthors.get(poll.creator_id)?.full_name,
+        author_username: pollAuthors.get(poll.creator_id)?.username ?? undefined,
+        author_avatar: pollAuthors.get(poll.creator_id)?.avatar_url ?? undefined,
         
         // DÜZELTME: Map'ten çekiyoruz
         user_vote: userVotesMap.get(poll.id) || null,

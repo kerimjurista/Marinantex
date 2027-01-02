@@ -87,7 +87,7 @@ export default function EventLifecycle({ eventId, eventDate }: EventLifecyclePro
 
   if (loading) {
     return (
-      <button className="mt-3 w-full flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-400 animate-pulse">
+      <button className="w-full min-h-[44px] flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg text-sm font-semibold bg-[color-mix(in_srgb,var(--text)_4%,var(--surface))] text-[var(--secondary)] animate-pulse">
         <Loader2 size={14} className="animate-spin" />
       </button>
     );
@@ -97,7 +97,7 @@ export default function EventLifecycle({ eventId, eventDate }: EventLifecyclePro
   
   if (isEnded) {
       return (
-        <button disabled className="mt-3 w-full flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wide border border-slate-100 text-slate-400 bg-slate-50 cursor-not-allowed">
+        <button disabled className="w-full min-h-[44px] flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg text-sm font-semibold border border-[var(--border)] text-[var(--secondary)] bg-[color-mix(in_srgb,var(--text)_4%,var(--surface))] cursor-not-allowed">
             <Camera size={14} /> <span>Sona Erdi</span>
         </button>
       );
@@ -108,10 +108,10 @@ export default function EventLifecycle({ eventId, eventDate }: EventLifecyclePro
       <button 
         onClick={handleToggle}
         className={cn(
-          "mt-3 w-full flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wide transition-all shadow-sm",
+          "w-full min-h-[44px] flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg text-sm font-semibold transition-all shadow-sm",
           status === 'going'
-            ? "bg-green-100 text-green-700 border border-green-200"
-            : "bg-red-600 hover:bg-red-500 text-white animate-pulse shadow-red-200"
+            ? "bg-[color-mix(in_srgb,var(--success)_8%,var(--surface))] text-[var(--success)] border border-[color-mix(in_srgb,var(--success)_35%,var(--surface))]"
+            : "bg-[var(--error)] hover:bg-[var(--error)] text-[var(--on-primary,#fff)]"
         )}
       >
         {status === 'going' ? <><CheckCircle2 size={14} /> Buradasın</> : <><MapPin size={14} className="animate-bounce" /> Check-in</>}
@@ -126,12 +126,12 @@ export default function EventLifecycle({ eventId, eventDate }: EventLifecyclePro
         onMouseEnter={() => setHover(true)}
         onMouseLeave={() => setHover(false)}
         className={cn(
-        "mt-3 w-full flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wide transition-all shadow-sm",
+        "w-full min-h-[44px] flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg text-sm font-semibold transition-all shadow-sm",
         status === 'going'
             ? hover 
-                ? "bg-red-50 text-red-600 border border-red-200"
-                : "bg-green-100 text-green-700 border border-green-200"
-            : "bg-blue-600 text-white hover:bg-blue-500 shadow-blue-200"
+                ? "bg-[color-mix(in_srgb,var(--error)_8%,var(--surface))] text-[var(--error)] border border-[color-mix(in_srgb,var(--error)_35%,var(--surface))]"
+                : "bg-[color-mix(in_srgb,var(--success)_8%,var(--surface))] text-[var(--success)] border border-[color-mix(in_srgb,var(--success)_35%,var(--surface))]"
+            : "bg-[var(--primary)] text-[var(--on-primary,#fff)] hover:bg-[var(--primary)] "
         )}
     >
         {status === 'going' ? (

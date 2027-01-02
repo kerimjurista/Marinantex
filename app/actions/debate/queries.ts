@@ -2,15 +2,15 @@
 
 import { unstable_noStore as noStore } from 'next/cache';
 import { createClient } from '@/utils/supabase/server';
-import { singleProfile, type Comment, type Debate } from './types';
+import { socialMembers } from '@/lib/social/members.server';
+import { author, type Comment, type Debate } from './types';
 
 function mapDebateRecord(raw: Partial<Omit<Debate, 'created_by'>> & {
     id: string;
-    profiles?: Comment['profiles'] | Comment['profiles'][];
     vote_count_a?: number;
     vote_count_b?: number;
     is_daily_featured?: boolean;
-}, userVote: 'A' | 'B' | null, changeCount: number): Debate {
+}, createdBy: Debate['created_by'], userVote: 'A' | 'B' | null, changeCount: number): Debate {
   const votesA = Number(raw?.vote_count_a ?? 0);
   const votesB = Number(raw?.vote_count_b ?? 0);
   const title = raw?.title ?? raw?.topic ?? '';
@@ -24,7 +24,7 @@ function mapDebateRecord(raw: Partial<Omit<Debate, 'created_by'>> & {
     option_b: raw?.option_b ?? 'Katılmıyorum',
     ai_summary: raw?.ai_summary ?? null,
     created_at: raw?.created_at ?? new Date().toISOString(),
-    created_by: raw.profiles ? singleProfile(raw.profiles) ?? null : null,
+    created_by: createdBy,
     stats: {
       a: votesA,
       b: votesB,
@@ -62,13 +62,7 @@ export async function getDailyDebate(): Promise<Debate | null> {
       vote_count_a,
       vote_count_b,
       created_at,
-      created_by,
-      profiles:created_by (
-        id,
-        full_name,
-        username,
-        avatar_url
-      )
+      created_by
     `,
     )
     .eq('is_daily_featured', true)
@@ -94,13 +88,7 @@ export async function getDailyDebate(): Promise<Debate | null> {
         vote_count_a,
         vote_count_b,
         created_at,
-        created_by,
-        profiles:created_by (
-          id,
-          full_name,
-          username,
-          avatar_url
-        )
+        created_by
       `,
       )
       .eq('is_active', true)
@@ -133,7 +121,8 @@ export async function getDailyDebate(): Promise<Debate | null> {
     }
   }
 
-  return mapDebateRecord(rawDebate, userVote, changeCount);
+  const members = await socialMembers(user?.id ?? '', user ? [rawDebate.created_by] : []);
+  return mapDebateRecord(rawDebate, author(members, rawDebate.created_by), userVote, changeCount);
 }
 
 export async function getDebateFeed(page = 0, limit = 10, search?: string): Promise<Debate[]> {
@@ -156,6 +145,7 @@ export async function getDebateFeed(page = 0, limit = 10, search?: string): Prom
   });
 
   if (!rpcResult.error && Array.isArray(rpcResult.data) && rpcResult.data.length > 0) {
+    const members = await socialMembers(user?.id ?? '', user ? rpcResult.data.map((row) => row.created_by_data?.id) : []);
     return rpcResult.data.map((row) => ({
       id: row.id,
       title: row.title,
@@ -165,7 +155,7 @@ export async function getDebateFeed(page = 0, limit = 10, search?: string): Prom
       option_b: row.option_b ?? 'Katılmıyorum',
       ai_summary: row.ai_summary ?? null,
       created_at: row.created_at,
-      created_by: row.created_by_data ?? null,
+      created_by: members.get(row.created_by_data?.id) ?? row.created_by_data ?? null,
       stats: {
         a: Number(row.stats_a ?? 0),
         b: Number(row.stats_b ?? 0),
@@ -191,13 +181,7 @@ export async function getDebateFeed(page = 0, limit = 10, search?: string): Prom
       vote_count_a,
       vote_count_b,
       created_at,
-      created_by,
-      profiles:created_by (
-        id,
-        full_name,
-        username,
-        avatar_url
-      )
+      created_by
     `,
     )
     .eq('is_active', true)
@@ -226,9 +210,10 @@ export async function getDebateFeed(page = 0, limit = 10, search?: string): Prom
     }
   }
 
+  const members = await socialMembers(user?.id ?? '', user ? debates.map((row) => row.created_by) : []);
   return debates.map((row) => {
     const vote = voteMap.get(row.id);
-    return mapDebateRecord(row, vote?.choice ?? null, Number(vote?.change_count ?? 0));
+    return mapDebateRecord(row, author(members, row.created_by), vote?.choice ?? null, Number(vote?.change_count ?? 0));
   });
 }
 
@@ -249,13 +234,7 @@ export async function getDebateComments(debateId: string): Promise<Comment[]> {
       content,
       side,
       persuasion_count,
-      created_at,
-      profiles:user_id (
-        id,
-        full_name,
-        avatar_url,
-        job_title
-      )
+      created_at
     `,
     )
     .eq('debate_id', debateId)
@@ -264,7 +243,8 @@ export async function getDebateComments(debateId: string): Promise<Comment[]> {
 
   if (error || !data) return [];
 
-  const comments: Comment[] = data.map(row => ({ ...row, profiles: singleProfile(row.profiles) }));
+  const members = await socialMembers(user?.id ?? '', user ? data.map((row) => row.user_id) : []);
+  const comments: Comment[] = data.map((row) => ({ ...row, profiles: author(members, row.user_id) }));
   const voteStatusByComment = new Map<string, 1 | -1>();
 
   if (user?.id && comments.length > 0) {

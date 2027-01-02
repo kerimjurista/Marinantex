@@ -57,10 +57,12 @@ export async function GET() {
     const profileRecord = profile as Record<string, unknown>;
 
     let dailyLimit: number | null | undefined;
+    let pro = false;
     try {
-      const {createAdminClient} = await import('@/utils/supabase/admin');
-      const {data: limits, error} = await createAdminClient().from('hai_limits').select('daily').eq('id', 1).single();
-      if (!error && limits) dailyLimit = dailyQuota(user.id, questionLimit(limits.daily ?? bounded(process.env.AI_DAILY_USER_LIMIT, DAILY_QUESTIONS, 1000)));
+      const [{createAdminClient}, {isProOrFree}] = await Promise.all([import('@/utils/supabase/admin'), import('@/lib/pro.server')]);
+      const [{data: limits, error}, member] = await Promise.all([createAdminClient().from('hai_limits').select('daily').eq('id', 1).single(), isProOrFree(user.id)]);
+      pro = member;
+      if (!error && limits) dailyLimit = dailyQuota(user.id, questionLimit(limits.daily ?? bounded(process.env.AI_DAILY_USER_LIMIT, DAILY_QUESTIONS, 1000), pro));
     } catch {
       // Profile fields remain available when the quota service is unavailable.
     }
@@ -68,6 +70,7 @@ export async function GET() {
       profile: {
         id: profile.id,
         dailyLimit,
+        pro,
         fullName: profile.full_name,
         username: typeof profileRecord.username === 'string' ? profileRecord.username : null,
         role: profile.role,
