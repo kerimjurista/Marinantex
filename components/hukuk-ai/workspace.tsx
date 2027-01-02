@@ -33,7 +33,6 @@ import { useEffect, useLayoutEffect, useRef, useState, useMemo, useCallback, typ
 import {
   Plus,
   PanelLeft,
-  Scale,
   FilePenLine,
   FileSearch,
   Library,
@@ -46,7 +45,6 @@ import {
   Minimize2,
   ArrowDown,
   ArrowUp,
-  ChevronDown,
   Paperclip,
   FolderOpen,
   Square,
@@ -74,28 +72,26 @@ import {
 
 import { Permission, PdfEditor, backupChoice } from './dialogs';
 import { Admin } from './admin';
-import { requiresAIChallenge, resumeChallengeAt } from '@/lib/hukuk-ai/challenge';
 import { todayKey } from '@/lib/date';
 import { calculatorUrl, deadlineFacts, deadlineHint, type DeadlineFacts } from '@/lib/deadlines/hint';
 import { BotCheck, needsCheck } from '@/components/auth/bot-check';
-import { defaults, preferences, savePreferences } from '@/lib/hukuk-ai/preferences';
+import { defaults, preferences } from '@/lib/hukuk-ai/preferences';
 import type { HistoryState } from '@/lib/hukuk-ai/history.server';
 import { canExplain, isPlain, plainCost, plainLabel, plainQuestion } from '@/lib/hukuk-ai/plain';
 import { onlyArticles } from '@/lib/mevzuat/cite';
-import { branches, type Branch } from '@/lib/mevzuat/topics';
 import './workspace.css';
 const url = '/api/hukuk-ai/workspace';
 const guestChoiceKey = 'noblerai.consent.guest.v1';
-// İlk dördü ana karttır, kalanı "Diğer işlemler" altındadır.
+// İlk dördü ana karttır, kalanı altındaki sade satırdadır. Soru sormak için seçim gerekmez; soru kutusu hep açıktır.
+// Son alan seçilince soru kutusunda ne yazılacağını söyler; kutuya örnek metin doldurulmaz.
 const choices = [
-  [Scale, 0, 'Soru sor', 'Kavram ve koşullar', 'İş güvencesinden yararlanma şartları nelerdir?'],
-  [FilePenLine, 1, 'Dilekçe hazırla', 'Taslak ve talepler', 'Kurgusal bir kira uyuşmazlığı için dilekçe taslağı hazırla.'],
-  [FileSearch, 2, 'Sözleşme incele', 'Maddeler ve riskler', 'Sözleşmedeki riskli hükümleri incele.'],
-  [AlignLeft, 5, 'Belge özetle', 'Önemli noktalar', 'Bu belgenin ana noktalarını özetle.'],
-  [Library, 3, 'İçtihat araştır', 'Karar arama stratejisi', 'Kira tespitiyle ilgili içtihat araştırması için arama terimleri öner.'],
-  [BookOpen, 4, 'Mevzuat incele', 'Düzenleme ve kapsam', 'Kira sözleşmesinin feshi nasıl gerçekleşir?'],
-  [PenLine, 6, 'Hukuki metin düzenle', 'Dil ve anlatım', 'Bu dilekçeyi hukuki dil açısından düzenle.'],
-  [ShieldCheck, 7, 'Hukuki riskleri değerlendir', 'Risk ve önlemler', 'Hukuki riskleri önem sırasına göre değerlendir.'],
+  [FilePenLine, 1, 'Dilekçe hazırla', 'Olayı anlatın, taslağı çıksın', 'Olayı ve talebinizi kısaca anlatın…'],
+  [FileSearch, 2, 'Sözleşme incele', 'Riskli maddeleri ve önerileri görün', 'Sözleşmeyi ekleyin veya metnini yapıştırın…'],
+  [AlignLeft, 5, 'Belge özetle', 'Ana noktalar, tarihler, tutarlar', 'Belgeyi ekleyin veya metnini yapıştırın…'],
+  [BookOpen, 4, 'Mevzuat incele', 'Uygulanacak maddeyi metniyle okuyun', 'Konuyu veya maddeyi yazın. Örnek: TBK 347'],
+  [ShieldCheck, 7, 'Riskleri değerlendir', '', 'Olayı anlatın, riskleri sıralayalım…'],
+  [PenLine, 6, 'Metin düzenle', '', 'Düzeltilecek metni yapıştırın…'],
+  [Library, 3, 'İçtihat araştır', '', 'Konuyu yazın, arama terimlerini önerelim…'],
 ] as const;
 /** Kutudan kaldırılan sınırlar ataş düğmesinin açıklamasındadır. */
 const attachHint = 'Belge ekle · PDF seçimi 100 MB, kayıt 5 MB · En fazla 60 sayfa · DOCX, UDF, TXT, JPG, PNG · 10 MB';
@@ -171,10 +167,10 @@ export function Workspace({
   }, []);
   const [backup, setBackup] = useState(false);
   const [pdfText, setPdfText] = useState<string | null>(null);
-  const [challenge, setChallenge] = useState(() => needsCheck && Date.now() >= resumeChallengeAt);
+  const [challenge, setChallenge] = useState(false);
   useEffect(() => {
     if (!needsCheck) return;
-    void fetch('/api/noblerai/challenge',{cache:'no-store'}).then(r=>r.json()).then(data=>setChallenge(data.required===true)).catch(()=>setChallenge(requiresAIChallenge()));
+    void fetch('/api/noblerai/challenge',{cache:'no-store'}).then(r=>r.json()).then(data=>setChallenge(data.required===true)).catch(()=>setChallenge(false));
   }, []);
   const [proof, setProof] = useState('');
   const endpoint = visitor ? '/api/visitor/noblerai' : url;
@@ -188,7 +184,6 @@ export function Workspace({
     [archive, setArchive] = useState(false),
     [trash, setTrash] = useState<HistoryState['trash']>([]),
     [bin, setBin] = useState(false);
-  const [branch, setBranch] = useState<Branch>('Otomatik');
   // Sadeleştirilen yanıtın hangi yanıttan üretildiği; "Yeniden oluştur" aynı yanıtı kullanır.
   const [explained, setExplained] = useState<Record<string, string>>({});
   const [draft, setDraft] = useState(''),
@@ -300,16 +295,6 @@ export function Workspace({
     } finally {
       setSavingChoice(false);
     }
-  }
-  function toggleSuggestions(hidden: boolean) {
-    setHideSuggestions(hidden);
-    try {
-      savePreferences(owner, { ...preferences(owner), suggestions: !hidden });
-    } catch {
-      /* Keep the preference in memory. */
-    }
-    if (hidden) input.current?.focus();
-    else feed.current?.scrollTo(0, 0);
   }
   const [pendingChange,setPendingChange]=useState<{t:Thread;op:string}|null>(null);
   const [asking,setAsking]=useState<{t:Thread;op:string}|null>(null);
@@ -524,7 +509,6 @@ export function Workspace({
     setNote('');
     select('');
     setMode(prefs.mode);
-    setBranch('Otomatik');
     follow.current = true;
     setAsked('');
     setRevealing('');
@@ -812,7 +796,6 @@ export function Workspace({
           request: id,
           question,
           mode: work,
-          branch,
           anonymous: checked,
           backup,
           explain: explain && (visitor ? { answer: explain.answer, seal: explain.seal } : explain.id),
@@ -922,23 +905,17 @@ export function Workspace({
   const saveChat = (format: string) => withChoice(answered, (real) => void save(chatText(real), format));
   const title = current?.title || (turns.length ? threadTitle(turns[0].question, turns[0].answer, turns[0].mode) : '');
   const Brand = compact ? 'strong' : 'h1';
-  const card = ([Glyph, at, name, desc, example]: (typeof choices)[number]) => (
-    <button
-      key={name}
-      type="button"
-      disabled={unavailable}
-      aria-pressed={mode === modes[at]}
-      onClick={() => {
-        setMode(modes[at]);
-        // Kullanıcının yazdığı metin korunur; örnek yalnız boş alana yazılır.
-        setDraft((old) => (old.trim() ? old : example));
-        input.current?.focus();
-      }}
-    >
-      <Glyph />
+  const chosen = choices.find(([, at]) => mode === modes[at]);
+  const pick = (next: string) => {
+    setMode(next);
+    input.current?.focus();
+  };
+  const card = ([Glyph, at, name, desc]: (typeof choices)[number]) => (
+    <button key={name} type="button" disabled={unavailable} aria-pressed={mode === modes[at]} onClick={() => pick(mode === modes[at] ? modes[0] : modes[at])}>
+      <Glyph aria-hidden="true" />
       <span>
         {name}
-        <small>{desc}</small>
+        {desc && <small>{desc}</small>}
       </span>
     </button>
   );
@@ -1261,9 +1238,15 @@ export function Workspace({
             onPointerDown={() => { moved.current = true; }}
           >
             {blankChat ? (
-              <div className="hai-intro">
+              <div className="hai-hero">
                 <h2>Bugün neyi inceleyelim?</h2>
-                <p>Hukuki bir soru sorabilir, bir belgeyi inceleyebilir veya dilekçe taslağı hazırlayabilirsiniz.</p>
+                <p>Sorunuzu aşağıya yazın veya bir işlemle başlayın.</p>
+                {!hideSuggestions && (
+                  <>
+                    <div className="hai-acts">{choices.slice(0, 4).map(card)}</div>
+                    <div className="hai-more">{choices.slice(4).map(card)}</div>
+                  </>
+                )}
               </div>
             ) : (
               turns.map((t) => (
@@ -1395,8 +1378,7 @@ export function Workspace({
               <div className={'hai-upgrade' + (quotaError || exhausted || joined ? '' : ' is-info')}>
                 <span>
                   {quotaError?'Deneme hakkınız kontrol edilemedi.':quota==='—'?'Deneme hakkınız kontrol ediliyor…':exhausted?'Deneme hakkınız bitti. Devam etmek için ücretsiz üye olun.':quota.split(' /')[0]+' deneme hakkınız kaldı.'}
-                  {quotaError && <button onClick={()=>void refresh().catch(error)}>Tekrar dene</button>} Sohbet sayfadan
-                  ayrıldığınızda silinir.
+                  {quotaError && <button onClick={()=>void refresh().catch(error)}>Tekrar dene</button>} <span className="hai-wide">Sohbet sayfadan ayrıldığınızda silinir.</span>
                 </span>
                 {joined ? (
                   <>
@@ -1522,7 +1504,7 @@ export function Workspace({
                 aria-label="Hukuki soru"
                 aria-invalid={hits.length > 0 || undefined}
                 aria-describedby={hits.length > 0 ? 'noblerai-soru-uyari' : undefined}
-                placeholder={blankChat ? 'Sorunuzu yazın veya bir belge ekleyin…' : 'Sorunuzu yazın…'}
+                placeholder={chosen && !file && !docId ? chosen[4] : blankChat ? 'Hukuki sorunuzu yazın…' : 'Sorunuzu yazın…'}
                 onFocus={() => setWriting(true)}
                 onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={(e) => {
@@ -1555,14 +1537,12 @@ export function Workspace({
                   <FolderOpen aria-hidden="true" />
                   Dosyadan seç
                 </button>
-                <label className="hai-branch" data-auto={branch === 'Otomatik' || undefined} title="Yargı kolu">
-                  <Scale aria-hidden="true" />
-                  <span aria-hidden="true"><i>Yargı kolu: </i>{branch}</span>
-                  <select aria-label="Yargı kolu" value={branch} disabled={locked||joined} onChange={(e) => setBranch(e.target.value as Branch)}>
-                    {branches.map((name) => <option key={name}>{name}</option>)}
-                  </select>
-                </label>
-                {lowQuota && <small className="hai-left" title={visitor ? 'Kalan deneme hakkı' : 'Günlük kalan soru hakkı'}>{lowQuota}</small>}
+                {chosen && (
+                  <button type="button" className="hai-chosen" disabled={locked} title="İşlemi kaldır" onClick={() => pick(modes[0])}>
+                    {chosen[2]}<X aria-hidden="true" /><span className="sr-only">: işlemi kaldır</span>
+                  </button>
+                )}
+                {lowQuota && !visitor && <small className="hai-left" title="Günlük kalan soru hakkı">{lowQuota}</small>}
                 {busy ? (
                   <button type="button" className="hai-submit" title="Yanıtı durdur" aria-label="Yanıtı durdur" onClick={() => active.current?.abort()}>
                     <Square aria-hidden="true" />
@@ -1587,22 +1567,6 @@ export function Workspace({
               <span>Noblerai bir yapay zekâdır, hata yapabilir.</span>
             </div>
           </div>
-          {blankChat && (
-            <div className="hai-start">
-              {hideSuggestions ? (
-                <button type="button" className="hai-quiet" onClick={() => toggleSuggestions(false)}><Plus />Önerileri göster</button>
-              ) : (
-                <>
-                  <div className="hai-grid">{choices.slice(0, 4).map(card)}</div>
-                  <details open={choices.slice(4).some(([, at]) => mode === modes[at]) || undefined}>
-                    <summary>Diğer işlemler<ChevronDown aria-hidden="true" /></summary>
-                    <div className="hai-grid">{choices.slice(4).map(card)}</div>
-                    <button type="button" className="hai-quiet" onClick={() => toggleSuggestions(true)}><X />Önerileri gizle</button>
-                  </details>
-                </>
-              )}
-            </div>
-          )}
         </div>
         {panel && panel !== 'history' && (
           <aside className="hai-side right">
