@@ -153,11 +153,11 @@ export const shortTitle = (title: string) => (title === 'Avukat' ? 'Av.' : title
 export const FREE_DESIGN = DESIGNS[0];
 export const freeDraft = (draft: SiteDraft): SiteDraft => ({ ...draft, design: FREE_DESIGN.key, palette: 0, newsletter: false, career: '', jobs: [], extras: draft.extras.filter(({ kind }) => kind !== 'sayfa'), en: { ...draft.en, on: false } });
 /** Taslakta olup ücretsiz sitede görünmeyecekler. */
-export function proOnly(draft: SiteDraft, { posts = 0, team = 0 }: { posts?: number; team?: number } = {}): string[] {
+export function proOnly(draft: SiteDraft, { team = 0 }: { team?: number } = {}): string[] {
   const { label, palettes } = DESIGNS.find(({ key }) => key === draft.design) ?? FREE_DESIGN;
   return [
     draft.design !== FREE_DESIGN.key ? `${label} tasarımı, yerine ${FREE_DESIGN.label} açılır` : draft.palette > 0 && palettes.length > 1 ? 'seçtiğiniz renk' : '',
-    posts ? 'yayınlarınız' : '', draft.kind === 'buro' && team ? 'ekibiniz' : '', (draft.career.trim() || draft.jobs.some(({ title }) => title)) && shows(draft, 'career') ? 'kariyer sayfası' : '',
+    draft.kind === 'buro' && team ? 'ekibiniz' : '', (draft.career.trim() || draft.jobs.some(({ title }) => title)) && shows(draft, 'career') ? 'kariyer sayfası' : '',
     draft.extras.some(({ kind, on }) => kind === 'sayfa' && on) ? 'eklediğiniz sayfalar' : '',
     draft.newsletter ? 'e-bülten aboneliği' : '', draft.en.on ? 'İngilizce sürüm' : '',
   ].filter(Boolean);

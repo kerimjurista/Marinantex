@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { failure, otherAccount, profileOwner, reply } from '@/lib/personalization/access.server';
 import { checkAvatar, MAX_AVATAR_BYTES } from '@/lib/personalization/avatar-image';
+import { betaAllowed, betaRefusal } from '@/lib/site/beta.server';
 import { PHOTO_ID } from '@/lib/site/draft';
 
 export const dynamic = 'force-dynamic';
@@ -10,6 +11,7 @@ export async function GET(request: Request) {
   try {
     const owner = await profileOwner();
     if (!owner.ok) return new Response(null, { status: owner.status });
+    if (!(await betaAllowed(owner.id))) return new Response(null, { status: 403 });
     const id = new URL(request.url).searchParams.get('id') ?? '';
     if (!PHOTO_ID.test(id)) return new Response(null, { status: 400 });
     const find = async (column: 'photo' | 'shown_photo', image: 'image' | 'shown_image') => {
@@ -33,8 +35,8 @@ export async function PUT(request: Request) {
     const owner = await profileOwner();
     if (!owner.ok) return reply({ error: 'Oturum doğrulanamadı.' }, owner.status);
     if (owner.role === 'client') return reply({ error: 'Bu ekran büro üyeleri içindir.' }, 403);
-    const changed = otherAccount(request, owner.id);
-    if (changed) return changed;
+    const refuse = otherAccount(request, owner.id) ?? (await betaRefusal(owner.id));
+    if (refuse) return refuse;
     const site = new URL(request.url).searchParams.get('site') ?? '';
     if (!PHOTO_ID.test(site)) return reply({ error: 'Davet bulunamadı.' }, 400);
     if (Number(request.headers.get('content-length')) > MAX_AVATAR_BYTES) return reply({ error: 'Fotoğraf çok büyük.' }, 413);

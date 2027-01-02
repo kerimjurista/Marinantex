@@ -262,7 +262,7 @@ it('yönetici işlerini yalnız yönetici görür; hediye süre yalnız onaylı 
 
 it('Pro bitince site ücretsiz hâline döner, hiçbir şey silinmez, Pro açılınca geri gelir', async () => {
   const site = siteDraftSchema.parse({ kind: 'buro', name: 'Ada Er', office: 'Akasya Hukuk', bar: 'Ankara Barosu', registry: '1', phone: '0312 000 00 00', design: 'boslar', career: 'Başvuru metni', newsletter: true, en: { on: true, about: 'English' } });
-  expect(proOnly(site, { posts: 1, team: 1 }).length).toBeGreaterThanOrEqual(5);
+  expect(proOnly(site, { team: 1 })).toEqual(expect.arrayContaining(['ekibiniz', 'e-bülten aboneliği', 'İngilizce sürüm']));
   expect(proOnly(freeDraft(site))).toEqual([]);
   const version = randomUUID();
   const identity = { kind: 'buro', title: site.title, name: 'Ada Er', bar: 'Ankara Barosu', registry: '1', office: 'Akasya Hukuk' };
@@ -280,8 +280,10 @@ it('Pro bitince site ücretsiz hâline döner, hiçbir şey silinmez, Pro açıl
   mock.tables.pro_members[0].gift_until = '2020-01-01T00:00:00.000Z';
   const free = await (await open()).text();
   expect(free).toContain('Lexlieu ile hazırlandı');
-  for (const word of ['Kira yazısı', 'kariyer', 'Başvuru metni', '/bulten', 'hreflang']) expect(free, word).not.toContain(word);
-  for (const path of [['kariyer'], ['en'], ['bulten'], ['yayinlar', 'kira']]) expect((await open(path)).status, path.join('/')).toBe(404);
+  expect(free).toContain('Kira yazısı');
+  expect((await open(['yayinlar', 'kira'])).status).toBe(200);
+  for (const word of ['kariyer', 'Başvuru metni', '/bulten', 'hreflang']) expect(free, word).not.toContain(word);
+  for (const path of [['kariyer'], ['en'], ['bulten']]) expect((await open(path)).status, path.join('/')).toBe(404);
   expect(JSON.stringify([mock.tables.lawyer_sites, mock.tables.lawyer_site_posts])).toBe(kept);
   mock.tables.pro_members[0].gift_until = '2099-01-01T00:00:00.000Z';
   expect(await (await open()).text()).toBe(full);

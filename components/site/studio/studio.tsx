@@ -132,8 +132,8 @@ export function SiteStudio() {
   const target = step !== 'bilgiler' ? 'top' : !part ? null : part === 'sayfalar' ? editing && extraKey(editing.id) : ({ iletisim: 'contact', hakkimda: 'about', alanlar: 'areas', ekip: 'team', kimlik: 'top', fotograf: 'top', menu: 'top' } as Partial<Record<Part, string>>)[part];
   // Yayın adımı, yayınlanınca gerçekten görünecek hâli gösterir; diğer adımlarda Pro tasarımlar serbestçe denenir.
   const pro = Boolean(state?.site?.pro);
-  const free = useMemo(() => draft && !pro && { draft: freeDraft(draft), content: draftContent(freeDraft(draft), profilePhoto) }, [draft, pro, profilePhoto]);
-  const lost = useMemo(() => (draft && !pro ? proOnly(draft, { posts: posts.length, team: (team?.people.length ?? 0) + Number(Boolean(team?.ownerCard)) }) : []), [draft, pro, posts, team]);
+  const free = useMemo(() => draft && !pro && { draft: freeDraft(draft), content: { ...draftContent(freeDraft(draft), profilePhoto), posts: postsIn(posts, 'tr', draft.areas) } }, [draft, pro, profilePhoto, posts]);
+  const lost = useMemo(() => (draft && !pro ? proOnly(draft, { team: (team?.people.length ?? 0) + Number(Boolean(team?.ownerCard)) }) : []), [draft, pro, team]);
   const problems = useMemo(() => (draft ? draftProblems(draft) : []), [draft]);
   const waiting = useMemo(() => Boolean(state?.site?.online && state.live && unpublished(state.draft, state.live)), [state]);
 
@@ -292,7 +292,7 @@ export function SiteStudio() {
             {step === 'bilgiler' && part && (
               <div className="space-y-3">
                 <button type="button" onClick={() => go('bilgiler')} className="inline-flex min-h-10 items-center gap-2 rounded-lg px-1 text-sm font-semibold underline-offset-4 hover:underline"><ArrowLeft size={16} aria-hidden />Bütün bölümler</button>
-                {part === 'yayinlar' ? <PostsPart rows={rows} pro={pro} owner={state.remote ? (account?.id ?? null) : null} />
+                {part === 'yayinlar' ? <PostsPart rows={rows} owner={state.remote ? (account?.id ?? null) : null} />
                   : part === 'ekip' ? <TeamPart names={people} pro={pro} />
                   : <DetailsStep part={part} live={state.live} content={trContent ?? content} extra={extra} openExtra={(id) => { setExtra(id); if (id && part !== 'sayfalar') go('bilgiler', 'sayfalar'); }}
                       draft={draft} pro={pro} source={state.source} problems={problems} change={change} owner={state.remote ? (account?.id ?? null) : null} profilePhoto={profilePhoto} scenePlace={scenePlace(draft.design, content)} />}

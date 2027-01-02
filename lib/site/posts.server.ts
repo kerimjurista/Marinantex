@@ -15,8 +15,7 @@ const toLive = (rows: LiveRow[]): SitePost[] =>
   });
 
 /** Günü gelmiş yazılar, yeniden eskiye. İleri tarihli yazı günü gelince kendiliğinden listeye girer; ayrıca çalışan bir görev yoktur. */
-export async function livePosts({ owner, pro }: Pick<LiveSite, 'owner' | 'pro'>, words: string[] = []): Promise<SitePost[]> {
-  if (!pro) return [];
+export async function livePosts({ owner }: Pick<LiveSite, 'owner'>, words: string[] = []): Promise<SitePost[]> {
   let query = createAdminClient().from('lawyer_site_posts').select('slug, live').eq('owner', owner).lte('live_date', todayKey());
   // Sözcükler yalnız harf ve rakamdır; arama kalıbının özel işaretleri giremez.
   for (const word of words) query = query.ilike('live_text', `%${word}%`);
@@ -34,8 +33,7 @@ export async function findPosts(site: LiveSite, query: PostQuery, lang: Lang = '
 }
 
 export type LivePost = { post: PostDraft; body: Body };
-export async function livePost({ owner, draft, pro }: LiveSite, slug: string, lang: Lang = 'tr'): Promise<LivePost | null> {
-  if (!pro) return null;
+export async function livePost({ owner, draft }: LiveSite, slug: string, lang: Lang = 'tr'): Promise<LivePost | null> {
   const { data, error } = await createAdminClient().from('lawyer_site_posts').select('live, live_body').eq('owner', owner).eq('slug', slug).lte('live_date', todayKey()).maybeSingle();
   if (error) throw error;
   const post = readPost(data?.live);
@@ -45,8 +43,8 @@ export async function livePost({ owner, draft, pro }: LiveSite, slug: string, la
 
 const bytes = (image: unknown) => new Uint8Array(Buffer.from(String(image), 'base64'));
 /** Yalnız yayındaki ve günü gelmiş yazıda kullanılan görsel verilir; taslaktaki görsel istenemez. */
-export async function livePostImage({ owner, pro }: Pick<LiveSite, 'owner' | 'pro'>, id: string): Promise<Uint8Array | null> {
-  if (!pro || !PHOTO_ID.test(id)) return null;
+export async function livePostImage({ owner }: Pick<LiveSite, 'owner'>, id: string): Promise<Uint8Array | null> {
+  if (!PHOTO_ID.test(id)) return null;
   const db = createAdminClient();
   const image = await db.from('lawyer_site_post_images').select('post, image').eq('owner', owner).eq('id', id).maybeSingle();
   if (image.error) throw image.error;

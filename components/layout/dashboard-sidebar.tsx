@@ -210,7 +210,7 @@ export function DashboardSidebar() {
                           )}
                         />
 
-                        {isSidebarOpen ? <span className="relative z-[1] truncate text-sm">{item.label}{item.label==='Noblerai'&&<small className="ml-2 rounded border px-1">Beta</small>}</span> : null}
+                        {isSidebarOpen ? <span className="relative z-[1] truncate text-sm">{item.label}{(item.label==='Noblerai'||item.label==='Web sitem')&&<small className="ml-2 rounded border px-1">Beta</small>}</span> : null}
                         <LinkProgress />
                       </Link>
                     );

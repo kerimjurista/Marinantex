@@ -1,6 +1,7 @@
 import { isProOrFree } from '@/lib/pro.server';
 import { randomUUID } from 'node:crypto';
 import { failure, otherAccount, profileOwner, reply, storageMissing } from '@/lib/personalization/access.server';
+import { betaRefusal } from '@/lib/site/beta.server';
 import { PHOTO_ID, readDraft } from '@/lib/site/draft';
 import { postSlug } from '@/lib/site/post';
 import { profileSource } from '@/lib/site/store.server';
@@ -18,8 +19,8 @@ async function guard(request: Request): Promise<{ owner: Owner; refuse?: undefin
   const owner = await profileOwner();
   if (!owner.ok) return { refuse: reply({ error: 'Oturum doğrulanamadı.' }, owner.status) };
   if (owner.role === 'client') return { refuse: reply({ error: 'Bu ekran büro üyeleri içindir.' }, 403) };
-  const changed = otherAccount(request, owner.id);
-  return changed ? { refuse: changed } : { owner };
+  const refuse = otherAccount(request, owner.id) ?? (await betaRefusal(owner.id));
+  return refuse ? { refuse } : { owner };
 }
 type Mate = { id: string; full_name: string | null };
 async function mates({ db, bureau }: Owner): Promise<Mate[]> {

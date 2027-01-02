@@ -18,12 +18,11 @@ export const postCount = (rows: readonly PostRow[]) => {
 };
 
 /** Yazıların sitede görünüp görünmediğini, görünmüyorsa nedenini söyler. Yazma ekranı Yayınlar sekmesindedir. */
-export function PostsPart({ rows, pro, owner }: { rows: readonly PostRow[] | null; pro: boolean; owner: string | null }) {
+export function PostsPart({ rows, owner }: { rows: readonly PostRow[] | null; owner: string | null }) {
   const drafts = (rows ?? []).filter((row) => !row.live).length;
   return (
     <section className={card}>
       <PartHead title="Yayınlar" note="Makale, duyuru ve videolarınız. Yayınladığınız yazı sitenize kendiliğinden eklenir." />
-      {!pro && <ProNote><p>Ücretsiz sitede yayınlar görünmez. Yazdıklarınız saklanır, Pro üyelikle görünür.</p></ProNote>}
       {!owner ? <p className="text-sm">Yazılar hesapta saklanır. Yazmak için <a className="font-semibold underline" href="/signup?switch=1">ücretsiz üye olun</a>.</p>
         : !rows ? <p role="status" className={hint}>Yazılarınız yükleniyor…</p>
         : (

@@ -12,7 +12,6 @@ import { formatDateTR } from '@/lib/date';
 import { draftContent } from '@/lib/site/draft';
 import { MAX_POSTS, postState, type PostRow } from '@/lib/site/post';
 import { cardName } from '@/lib/site/team';
-import { ProNote } from './pro-note';
 import { SiteTabs } from './tabs';
 import { useTeam } from './use-team';
 import { useSiteDraft } from './use-draft';
@@ -105,7 +104,6 @@ export function SitePosts() {
           <Button disabled={full} onClick={() => begin()}><Plus size={17} aria-hidden />Yeni yazı</Button>
         </div>
       </div>
-      {state.site && !state.site.pro && <ProNote><p>Yazılarınızı şimdiden hazırlayabilirsiniz. Ziyaretçiler onları Pro üyelik açılınca görür.</p></ProNote>}
       {!state.site?.online && rows.some((row) => row.live) && <p className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 text-sm">Siteniz henüz yayında değil. Yayınladığınız yazılar site açılınca görünür. <Link className="font-semibold underline" href={'/dashboard/site?adim=onizleme' as Route}>Siteyi yayınla</Link></p>}
       {full && <p className="text-sm">En çok {MAX_POSTS} yazı saklanabilir. Yeni yazı için eski birini silin.</p>}
       {message && <p role={message.error ? 'alert' : 'status'} className="text-sm">{message.text}</p>}

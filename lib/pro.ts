@@ -12,7 +12,7 @@ export const lira = (value: number) => value.toLocaleString('tr-TR', { minimumFr
 export const PRO_ROWS = [
   { label: 'Web sitenizin tasarımı', free: 'Çınar tasarımı', pro: '42 tasarım ve bütün renkler' },
   { label: 'Web sitenizin adresi', free: 'ad.lexlieu.com', pro: 'Kendi av.tr adresiniz' },
-  { label: 'Makale, bülten, video ve etkinlikler', free: null, pro: 'Sitenizde yayınlanır' },
+  { label: 'Makale, bülten, video ve etkinlikler', free: 'Sitenizde yayınlanır', pro: 'Sitenizde yayınlanır' },
   { label: 'Ekip ve kariyer sayfaları', free: null, pro: 'Var' },
   { label: 'E-bülten', free: null, pro: 'Günde bir gönderim, 1.000 abone' },
   { label: 'Sitenin İngilizce sürümü', free: null, pro: 'Var' },

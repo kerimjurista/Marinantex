@@ -13,7 +13,7 @@ import { draftContent, freeDraft, PHOTO_ID, readDraft, type SiteDraft } from './
 export const siteOpen = () => process.env.LAWYER_SITES_OPEN === 'true';
 
 /** `url`: sitenin asıl adresi. Çalışan bir av.tr adresi varsa odur, yoksa lexlieu.com altındaki adres. */
-export type LiveSite = { owner: string; draft: SiteDraft; address: string; url: string; /** Değilse taslak ücretsiz hâline indirilmiştir; yazı ve ekip de görünmez. */ pro: boolean };
+export type LiveSite = { owner: string; draft: SiteDraft; address: string; url: string; /** Değilse taslak ücretsiz hâline indirilmiştir; ekip de görünmez. */ pro: boolean };
 
 /** Avukatın kendi adresinin sahibi. Yalnız sahipliği gösterilmiş adres site açar. */
 async function domainOwner(name: string): Promise<string | null> {

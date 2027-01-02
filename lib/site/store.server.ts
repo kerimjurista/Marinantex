@@ -1,6 +1,7 @@
 import { otherAccount, profileOwner, reply } from '@/lib/personalization/access.server';
 import { readPersonalization } from '@/lib/personalization/settings';
 import { isPro } from '@/lib/pro.server';
+import { betaRefusal } from './beta.server';
 import { addressBases, addressChoices, siteUrl, type Identity, type SiteStatus } from './address';
 import { PHOTO_ID, type ProfileSource } from './draft';
 import { liveDomain, siteOpen } from './live.server';
@@ -12,8 +13,8 @@ export async function siteOwner(request: Request): Promise<{ owner: Owner; refus
   const owner = await profileOwner();
   if (!owner.ok) return { refuse: reply({ error: 'Oturum doğrulanamadı.' }, owner.status) };
   if (owner.role === 'client' || owner.role === 'assistant') return { refuse: reply({ error: 'Web sitesini avukat hesabı hazırlar.' }, 403) };
-  const changed = otherAccount(request, owner.id);
-  return changed ? { refuse: changed } : { owner };
+  const refuse = otherAccount(request, owner.id) ?? (await betaRefusal(owner.id));
+  return refuse ? { refuse } : { owner };
 }
 
 export async function profileSource(owner: Owner): Promise<ProfileSource> {

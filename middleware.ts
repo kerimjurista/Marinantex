@@ -212,7 +212,7 @@ export async function middleware(request: NextRequest) {
       personalMember(user)
     )
       return localResponse('member');
-    if (/^\/api\/(pro(\/(checkout|form))?|site(\/(photo|publish|check|approvals|posts(\/(publish|image))?|team(\/photo)?|newsletter|messages|domain))?)$/.test(pathname) && personalMember(user)) return localResponse('member');
+    if (/^\/api\/(pro(\/(checkout|form))?|site(\/(giris|photo|publish|check|approvals|posts(\/(publish|image))?|team(\/photo)?|newsletter|messages|domain))?)$/.test(pathname) && personalMember(user)) return localResponse('member');
     if (pathname.startsWith('/onboarding')) {
       return response;
     }

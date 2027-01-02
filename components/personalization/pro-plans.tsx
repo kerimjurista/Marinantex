@@ -133,7 +133,7 @@ export function ProPlans() {
           ))}
         </ul>
         <p className="mt-2 text-xs text-[var(--secondary)]">
-          Pro biterse siteniz silinmez, ücretsiz hâliyle açık kalır. Yazılarınız saklanır.{!state?.open && ' Pro henüz satışta değil. Özellikler ve fiyat, satış başlayana kadar değişebilir.'}
+          Web sitesi bölümü beta aşamasında ve henüz herkese açık değil. Pro biterse siteniz silinmez, ücretsiz hâliyle açık kalır. Yazılarınız saklanır.{!state?.open && ' Pro henüz satışta değil. Özellikler ve fiyat, satış başlayana kadar değişebilir.'}
         </p>
       </section>
       <WorkspaceLink href="/dashboard/profile" className="inline-block text-sm underline">Profile dön</WorkspaceLink>

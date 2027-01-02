@@ -28,7 +28,7 @@ const FIELD_PART: Record<string, Part> = {
 export const partOf = (field: string): Part => (field.startsWith('x-') ? 'sayfalar' : (FIELD_PART[field] ?? 'kimlik'));
 
 /** Ziyaretçinin yalnız Pro üyelikle gördüğü bölümler. */
-export const PRO_PARTS: readonly Part[] = ['yayinlar', 'ekip', 'kariyer', 'bulten', 'ingilizce'];
+export const PRO_PARTS: readonly Part[] = ['ekip', 'kariyer', 'bulten', 'ingilizce'];
 
 /** Görünümde tıklanan yer hangi bölümde düzenlenir. */
 export const PLACE_PART: Record<string, Part> = { top: 'kimlik', about: 'hakkimda', areas: 'alanlar', posts: 'yayinlar', team: 'ekip', contact: 'iletisim' };
