@@ -112,7 +112,8 @@ it('blocked requests never retry', async () => {
   expect(api).toHaveBeenCalledTimes(2);
 });
 it('partial stream does not mix models', async () => {
-  api.mockResolvedValueOnce(sse({ candidates: [{ content: { parts: [{ text: 'Kısmi' }] } }] })).mockResolvedValueOnce(fallback());
+  const half = () => sse({ candidates: [{ content: { parts: [{ text: 'Kısmi' }] } }] });
+  api.mockResolvedValueOnce(half()).mockResolvedValueOnce(half()).mockResolvedValueOnce(fallback());
   expect(await run()).toMatchObject({ state: 'done', provider: 'cloudflare', answer: 'İş hukuku' });
   expect(token.mock.calls).toEqual([['İş hukuku']]);
 });

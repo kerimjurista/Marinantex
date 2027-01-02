@@ -399,8 +399,9 @@ export async function generate(
           ? null
           : new Date(Date.now() + Math.min(cool, 90000000)).toISOString(),
       });
-      // Kısa soruda takılan istek, yavaş yedeğe geçmeden önce aynı modele bir kez daha gönderilir.
-      if (p.id === 'gemini' && next && !slow && !resent && out.reason === 'timeout') {
+      // Kısa soruda takılan veya yarım gelen istek, yavaş yedeğe geçmeden önce aynı modele bir kez daha gönderilir.
+      // Uzun süre yazıp yetişemeyen yanıt yeniden istenmez: aynı süreyi yine doldurur.
+      if (p.id === 'gemini' && next && !slow && !resent && !busy(out.reason) && passing(out.reason) && Date.now() - start < 12000) {
         resent = true;
         candidates.splice(index + 1, 0, { ...p, wait: p.wait * 2 });
         continue;

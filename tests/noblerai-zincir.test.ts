@@ -8,6 +8,7 @@ import { FailedTurn } from '@/components/hukuk-ai/failed-turn';
 import { system } from '@/lib/hukuk-ai/context';
 import { MINUTE_REQUESTS, waitMessage } from '@/lib/hukuk-ai/limits';
 import { generate, nextPacificMidnight, providers, quotaReset, usedBackup, withoutThought, withRetries, type Health, type Result } from '@/lib/hukuk-ai/providers';
+import { saveHealth } from '@/lib/hukuk-ai/health.server';
 import { secondsToWait } from '@/lib/hukuk-ai/quota.server';
 
 const api = vi.fn();
@@ -212,7 +213,7 @@ describe('süreler', () => {
     vi.useFakeTimers();
     const busy = () => new Response('{"error":{"code":503}}', { status: 503 });
     const half = () => Response.json({ candidates: [{ content: { parts: [{ text: 'Yarım' }] } }] });
-    for (const first of [[hang, hang], [async () => half()]]) {
+    for (const first of [[hang, hang], [async () => half(), async () => half()]]) {
       api.mockReset();
       for (const step of first) api.mockImplementationOnce(step);
       api.mockResolvedValueOnce(busy()).mockResolvedValueOnce(google('Yanıt'));
@@ -221,6 +222,30 @@ describe('süreler', () => {
       expect(await answer).toMatchObject({ state: 'done', provider: 'gemini', answer: 'Yanıt' });
       expect(called()).toEqual([...first.map(() => flash), gemma, flash]);
     }
+  });
+  it('uzun yazıp yetişemeyen yanıt aynı modele yeniden gönderilmez', async () => {
+    vi.useFakeTimers();
+    api.mockImplementation(async (_: string, options: RequestInit) => new Response(new ReadableStream({
+      start(controller) {
+        const part = () => controller.enqueue(new TextEncoder().encode('data: ' + JSON.stringify({ candidates: [{ content: { parts: [{ text: 'a' }] } }] }) + '\n\n'));
+        part();
+        const timer = setInterval(part, 1000);
+        options.signal!.addEventListener('abort', () => { clearInterval(timer); controller.error(Error()); });
+      },
+    }), { headers: { 'content-type': 'text/event-stream' } }));
+    const start = Date.now();
+    let end = 0;
+    void ask(null).then(() => { end = Date.now(); });
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(called()).toEqual([flash, gemma]);
+    expect(end - start).toBeLessThanOrEqual(30000);
+  });
+  it('bir soruda aynı modelin yalnız son durumu yazılır', async () => {
+    const wrote: unknown[] = [];
+    const db = { from: () => ({ update: (row: object) => ({ eq: async (_: string, provider: string) => { wrote.push([provider, (row as Health).reason]); } }) }) };
+    const row = (provider: string, reason: string | null): Health => ({ provider, enabled: true, reason, cooldown: null });
+    await saveHealth(db as never, [row('gemini', 'timeout'), row('gemma', 'http_503'), row('gemini', null)]);
+    expect(wrote).toEqual([['gemini', null], ['gemma', 'http_503']]);
   });
   it('hiçbiri yanıt vermezse kısa soru en geç otuz saniyede sonuçlanır', async () => {
     vi.useFakeTimers();

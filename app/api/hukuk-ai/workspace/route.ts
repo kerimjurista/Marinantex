@@ -17,6 +17,7 @@ import { historyState } from '@/lib/hukuk-ai/history.server';
 import { inTrash, restoreThread, trashThread } from '@/lib/hukuk-ai/trash.server';
 import { DAILY_QUESTIONS, MINUTE_REQUESTS, questionLimit, waitMessage } from '@/lib/hukuk-ai/limits';
 import { isProOrFree } from '@/lib/pro.server';
+import { saveHealth } from '@/lib/hukuk-ai/health.server';
 import { dailyQuota, reserveLimit, secondsToWait, usedToday } from '@/lib/hukuk-ai/quota.server';
 import { createClient } from '@supabase/supabase-js';
 import { z } from 'zod';
@@ -521,12 +522,7 @@ export async function POST(req: Request) {
           }
           const [finish] = await Promise.all([
             db.rpc(personal ? 'hai_personal_finish' : 'hai_finish', { payload }),
-            ...updates.map(({ provider, cooldown, reason, remaining, last_ok }) =>
-              db
-                .from('hai_health')
-                .update({ cooldown, reason, remaining, last_ok, updated_at: new Date().toISOString() })
-                .eq('provider', provider),
-            ),
+            saveHealth(db, updates),
           ]);
           if (finish.error) throw finish.error;
           // Sütun henüz eklenmemişse yanıt etkilenmez; hata yalnız bu ayrıntının yazılmamasıdır.
