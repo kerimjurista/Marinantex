@@ -7,7 +7,6 @@ import type { DraftFinding } from '@/lib/site/ad-check';
 import type { SiteStatus } from '@/lib/site/address';
 import { readDraft, type DraftProblem, type SiteDraft } from '@/lib/site/draft';
 import { timeZone } from '@/lib/date';
-import { PaletteChoice } from './design-step';
 import { Findings } from './fields';
 import { OwnDomain } from './own-domain';
 import { ProNote } from './pro-note';
@@ -130,13 +129,6 @@ export function ReviewStep({ draft, pro, lost, problems, findings, versions, pub
           <a className="underline" href="https://www.mevzuat.gov.tr/mevzuatmetin/yonetmelik/7.5.8111.pdf" target="_blank" rel="noreferrer">Reklam Yasağı Yönetmeliği</a>
         </p>
       </section>
-
-      {pro && (
-        <section className={card}>
-          <h2 className="text-lg font-semibold">Renk</h2>
-          <div className="-mx-4 -mb-4"><PaletteChoice draft={draft} change={change} /></div>
-        </section>
-      )}
 
       {open && remote && owner && site && <OwnDomain owner={owner} online={site.online} fallback={site.address} pro={pro} changed={refresh} />}
 

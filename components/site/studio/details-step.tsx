@@ -73,7 +73,7 @@ export function DetailsStep({ part, live, content, extra, openExtra, draft, pro,
     const label = options.label ?? SITE_FIELDS[key as SiteField];
     const wrong = touched.has(key) && problems.some((item) => item.field === key);
     return (
-      <div className={cn('space-y-1.5', options.wide && 'sm:col-span-2')}>
+      <div className={cn('space-y-1.5', options.wide && 'sm:max-lg:col-span-2')}>
         <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-3">
           <label htmlFor={id} className={labelClass}>{label}{options.need && <span className="ml-1.5 font-normal text-[var(--secondary)]">gerekli</span>}</label>
           {key !== 'name' && key !== 'office' && visible(key, Boolean(draft[key].trim()))}
@@ -124,7 +124,7 @@ export function DetailsStep({ part, live, content, extra, openExtra, draft, pro,
         <>
       <fieldset className={card}>
         <legend className="float-left w-full pb-4 text-lg font-semibold">Site kimin adına?</legend>
-        <div className="clear-both grid gap-3 sm:grid-cols-2">
+        <div className="clear-both grid gap-3 sm:max-lg:grid-cols-2">
           {([['avukat', 'Kendi adıma', 'Girişte adınız ve unvanınız durur.'], ['buro', 'Büromun adına', 'Girişte büronun adı, ekipte siz görünürsünüz.']] as const).map(([kind, label, note]) => (
             <label key={kind} className={cn('flex cursor-pointer gap-3 rounded-xl border p-4', draft.kind === kind ? 'border-[var(--primary)] ring-1 ring-[var(--primary)]' : 'border-[var(--border)]')}>
               <input type="radio" name="site-turu" checked={draft.kind === kind} onChange={() => change({ kind })} className="mt-1 h-4 w-4 accent-[var(--primary)]" />
@@ -132,7 +132,7 @@ export function DetailsStep({ part, live, content, extra, openExtra, draft, pro,
             </label>
           ))}
         </div>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 sm:max-lg:grid-cols-2">
           {draft.kind === 'buro' && field('office', { label: 'Büro adı', max: 90, wide: true, need: true })}
           <div className="space-y-1.5">
             <div className="flex min-h-8 items-center"><label htmlFor="site-title" className={labelClass}>Unvan</label></div>
@@ -146,7 +146,7 @@ export function DetailsStep({ part, live, content, extra, openExtra, draft, pro,
 
       <section className={card} aria-labelledby="site-meslek-baslik">
         <h2 id="site-meslek-baslik" className="text-lg font-semibold">Mesleki bilgiler</h2>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 sm:max-lg:grid-cols-2">
           {field('bar', { max: 60, need: true, placeholder: 'Örnek: İstanbul Barosu' })}
           {field('registry', { max: 8, need: true, mode: 'numeric', digits: true })}
           {field('start', { label: 'Başlama yılı', max: 4, mode: 'numeric', digits: true, placeholder: 'Örnek: 2012' })}
@@ -218,7 +218,7 @@ export function DetailsStep({ part, live, content, extra, openExtra, draft, pro,
           <h2 id="site-iletisim-baslik" className="text-lg font-semibold">İletişim</h2>
           <p className={hint}>Telefon, e-posta veya adresten en az biri görünmeli. Boş bıraktığınız bilgi sitede yer almaz.</p>
         </div>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 sm:max-lg:grid-cols-2">
           {field('phone', { max: 30, type: 'tel', mode: 'tel' })}
           {field('email', { max: 120, mode: 'email' })}
           {field('kep', { max: 120, mode: 'email' })}
@@ -261,7 +261,7 @@ export function DetailsStep({ part, live, content, extra, openExtra, draft, pro,
         {draft.areas.length > 0 && (
           <ol className="space-y-3">
             {draft.areas.map((area, at) => (
-              <li key={at} className="grid gap-2 rounded-xl border border-[var(--border)] p-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+              <li key={at} className="grid gap-2 rounded-xl border border-[var(--border)] p-3 sm:max-lg:grid-cols-[minmax(0,1fr)_auto]">
                 <div className="space-y-2">
                   <Input id={`site-alan-${at}`} aria-label={`${at + 1}. alanın adı`} value={area.name} maxLength={60} placeholder="Alanın adı" onChange={(event) => setArea(at, { name: event.target.value })} />
                   <Input aria-label={`${area.name || at + 1 + '. alan'} açıklaması`} value={area.text} maxLength={220} placeholder="Kısa açıklama, isteğe bağlı" onChange={(event) => setArea(at, { text: event.target.value })} />
@@ -321,7 +321,7 @@ export function DetailsStep({ part, live, content, extra, openExtra, draft, pro,
               <label htmlFor="site-en-about" className={labelClass}>{draft.kind === 'buro' ? 'Hakkımızda' : 'Hakkımda'}, İngilizce</label>
               <Textarea id="site-en-about" lang="en" value={draft.en.about} maxLength={MAX_ABOUT} rows={5} className="resize-y" onChange={(event) => setEn({ about: event.target.value })} />
             </div>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-4 sm:max-lg:grid-cols-2">
               {([['school', 'Üniversite, İngilizce', 'Örnek: Ankara University'], ['languages', 'Yabancı dil, İngilizce', 'Örnek: English, German']] as const).map(([key, label, placeholder]) => (
                 <div key={key} className="space-y-1.5">
                   <label htmlFor={`site-en-${key}`} className={labelClass}>{label}</label>

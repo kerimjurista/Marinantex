@@ -53,7 +53,7 @@ export function CareerPart({ draft, proHint, problems, findings, change, toggle 
               <Input id={`site-is-${at}`} aria-label={`${at + 1}. pozisyonun adı`} value={job.title} maxLength={90} placeholder="Örnek: Stajyer avukat" className="font-medium" onChange={(event) => set(at, { title: event.target.value })} />
               <RowTools name={job.title || 'Pozisyon'} at={at} count={draft.jobs.length} move={(by) => change({ jobs: moved(draft.jobs, at, by) })} remove={() => change({ jobs: draft.jobs.filter((_, index) => index !== at) })} />
             </div>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-3 sm:max-lg:grid-cols-2">
               <label className="space-y-1.5"><span className={labelClass}>Çalışma şekli</span>
                 <Select value={job.type} onChange={(event) => set(at, { type: event.target.value as typeof job.type })}><option value="">Yazılmasın</option>{JOB_TYPES.map((type) => <option key={type}>{type}</option>)}</Select>
               </label>

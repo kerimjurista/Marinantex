@@ -61,11 +61,11 @@ export function ExtrasPart({ draft, pro, live, owner, problems, findings, change
         <PartHead title="Kendi sayfa ve bölümleriniz" note="Sitenize istediğiniz kadar içerik ekleyin. Eklediğiniz her şey menüde de görünür, yerini Menü ve sıra bölümünden değiştirirsiniz." />
         {!full && (
           <>
-            <div className="grid gap-2 sm:grid-cols-3">
+            <div className="grid gap-2 sm:max-lg:grid-cols-3">
               {(Object.keys(KINDS) as ExtraKind[]).map((kind) => {
                 const { add: label, note, icon: Icon } = KINDS[kind];
                 return (
-                  <button key={kind} type="button" onClick={() => add(kind)} className="flex min-h-11 items-start gap-3 rounded-xl border border-[var(--border)] p-3 text-left hover:border-[var(--primary)] sm:flex-col sm:gap-2">
+                  <button key={kind} type="button" onClick={() => add(kind)} className="flex min-h-11 items-start gap-3 rounded-xl border border-[var(--border)] p-3 text-left hover:border-[var(--primary)] sm:max-lg:flex-col sm:max-lg:gap-2">
                     <Icon size={18} aria-hidden className="mt-0.5 shrink-0" />
                     <span className="text-sm"><span className="block font-semibold">{label}</span><span className="block text-[var(--secondary)]">{note}{kind === 'sayfa' && !pro && ', Pro ile'}</span></span>
                   </button>
@@ -109,7 +109,7 @@ export function ExtrasPart({ draft, pro, live, owner, problems, findings, change
                 </div>
                 {shown && (
                   <div className="space-y-4 border-t border-[var(--border)] p-4">
-                    <div className={cn('grid gap-3', draft.en.on && 'sm:grid-cols-[minmax(0,1fr)_9rem]')}>
+                    <div className={cn('grid gap-3', draft.en.on && 'sm:max-lg:grid-cols-[minmax(0,1fr)_9rem]')}>
                       <div className="space-y-1.5">
                         <label htmlFor={'site-' + key} className={labelClass}>{kind === 'baglanti' ? 'Menüde yazacak ad' : 'Başlık'}</label>
                         <Input id={'site-' + key} value={title} maxLength={60} autoComplete="off" onChange={(event) => set(id, { title: event.target.value, ...(kind === 'sayfa' && { slug: slugFor(extra, event.target.value) }) })} />

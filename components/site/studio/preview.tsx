@@ -1,18 +1,20 @@
 'use client';
 
 import { memo, useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
-import { Monitor, Smartphone, X } from 'lucide-react';
+import { Monitor, Pencil, Smartphone, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useReturnFocus } from '@/components/ui/workspace-dialog';
 import { ContactPage } from '@/components/site/contact-page';
 import { CareerPage, OwnPage } from '@/components/site/extra-pages';
-import { PostsPage, type Look } from '@/components/site/posts-page';
+import { PostPage, PostsPage, postPath, type Look } from '@/components/site/posts-page';
 import { SiteView } from '@/components/site/site-view';
 import { hasCareer, newestFirst, partName, type SiteContent } from '@/lib/site/content';
 import { siteStyle } from '@/lib/site/designs';
-import { readQuery } from '@/lib/site/post';
+import { readQuery, type PostDraft } from '@/lib/site/post';
+import type { Body } from '@/lib/site/post-body';
 import { findPage, sitePage, words } from '@/lib/site/words';
 import { cn } from '@/lib/utils';
+import { postImage } from './use-post';
 
 export type Device = 'pc' | 'telefon';
 const WIDTH: Record<Device, number> = { pc: 1280, telefon: 390 };
@@ -30,8 +32,10 @@ export function DeviceToggle({ device, onChange, small = false }: { device: Devi
   );
 }
 
+/** Görünümde düzenlenebilen yer: çerçevesi, adı ve basılınca yapılacak iş. */
+export type Spot = { node: Element; label: string; go: () => void };
 /** İçindeki siteyi gerçek genişliğinde çizer, sonra bulunduğu yere sığacak kadar küçültür. Bağlantılar başka sayfaya götürmez. */
-export function PreviewFrame({ device, page: shown, label = 'Sitenizin görünümü', className, target, onGo, children }: {
+export function PreviewFrame({ device, page: shown, label = 'Sitenizin görünümü', className, target, onGo, spot, children }: {
   device: Device;
   /** Değişince görünüm başa döner. */
   page: string;
@@ -41,6 +45,8 @@ export function PreviewFrame({ device, page: shown, label = 'Sitenizin görünü
   target?: string | null;
   /** Sitenin başka sayfasına giden bağlantıya basıldı. */
   onGo?: (path: string) => void;
+  /** İmlecin altındaki düzenlenebilir yer. Aynı bölümler yandaki listede de olduğu için klavyeyle de düzenlenir. */
+  spot?: (at: Element) => Spot | null;
   children: ReactNode;
 }) {
   const pane = useRef<HTMLDivElement>(null);
@@ -59,6 +65,8 @@ export function PreviewFrame({ device, page: shown, label = 'Sitenizin görünü
   useEffect(() => {
     pane.current?.scrollTo(0, 0);
   }, [shown, device]);
+  const [hot, setHot] = useState<{ node: Element; label: string; top: number; left: number; width: number; height: number } | null>(null);
+  useEffect(() => setHot(null), [shown, device, size]);
   const drawn = size.room > 0;
   useEffect(() => {
     if (!target || !drawn) return;
@@ -76,7 +84,7 @@ export function PreviewFrame({ device, page: shown, label = 'Sitenizin görünü
   const scale = size.room ? Math.min(1, size.room / width) : 1;
   function follow(event: MouseEvent) {
     const link = (event.target as Element).closest('a');
-    if (!link) return;
+    if (!link) return spot?.(event.target as Element)?.go();
     event.preventDefault();
     const href = link.getAttribute('href') ?? '';
     link.closest('details')?.removeAttribute('open');
@@ -85,13 +93,27 @@ export function PreviewFrame({ device, page: shown, label = 'Sitenizin görünü
     const target = page.current?.querySelector('#' + CSS.escape(href.slice(1)));
     if (target) pane.current!.scrollBy({ top: target.getBoundingClientRect().top - pane.current!.getBoundingClientRect().top });
   }
+  function point(event: MouseEvent) {
+    const at = event.target as Element;
+    const found = at.closest('a') ? null : spot?.(at);
+    if (found?.node === hot?.node) return;
+    if (!found) return setHot(null);
+    const box = found.node.getBoundingClientRect();
+    const base = page.current!.getBoundingClientRect();
+    setHot({ node: found.node, label: found.label, top: box.top - base.top, left: box.left - base.left, width: box.width, height: box.height });
+  }
   return (
     <div ref={pane} role="region" aria-label={label} tabIndex={0}
       className={cn('overflow-y-auto overflow-x-hidden overscroll-contain rounded-xl border border-[var(--border)] bg-[color-mix(in_srgb,var(--text)_10%,var(--surface))]', className)}>
-      <div className="relative mx-auto overflow-hidden" style={{ width: width * scale, height: size.tall * scale || undefined, visibility: size.room ? 'visible' : 'hidden' }}>
+      <div onMouseOver={spot && point} onMouseLeave={spot && (() => setHot(null))} className={cn('relative mx-auto overflow-clip', hot && 'cursor-pointer')} style={{ width: width * scale, height: size.tall * scale || undefined, visibility: size.room ? 'visible' : 'hidden' }}>
         <div ref={page} onClickCapture={follow} onSubmitCapture={(event) => event.preventDefault()} className="absolute left-0 top-0 origin-top-left" style={{ width, transform: `scale(${scale})` }}>
           {children}
         </div>
+        {hot && (
+          <div aria-hidden className="pointer-events-none absolute z-50 border-2 border-[var(--primary)]" style={{ top: hot.top, left: hot.left, width: hot.width, height: hot.height }}>
+            <span className="sticky left-0 top-0 inline-flex items-center gap-1.5 rounded-br-lg bg-[var(--primary)] px-3 py-1.5 text-xs font-semibold text-[var(--on-primary,#fff)]"><Pencil size={13} />{hot.label}</span>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -109,30 +131,47 @@ export function previewPages(content: SiteContent): { path: string; label: strin
   ];
 }
 export const PREVIEW = 'gorunum-';
-type Site = { content: SiteContent; design: string; palette: number };
+type Site = { content: SiteContent; design: string; palette: number; /** Yayındaki yazının tamamını getirir; yoksa yazılar görünümde açılmaz. */ readPost?: (slug: string) => Promise<FullPost> };
+export type FullPost = { post: PostDraft; body: Body };
+
+function PostInside({ slug, read, imageSrc, ...look }: Look & { slug: string; read: (slug: string) => Promise<FullPost>; imageSrc: (id: string) => string }) {
+  const [found, setFound] = useState<FullPost | 'error' | null>(null);
+  useEffect(() => {
+    let gone = false;
+    setFound(null);
+    read(slug).then((post) => !gone && setFound(post), () => !gone && setFound('error'));
+    return () => { gone = true; };
+  }, [slug, read]);
+  if (!found || found === 'error') return <p role={found ? 'alert' : 'status'} className="bg-[var(--surface)] p-16 text-center text-2xl">{found ? 'Yazı açılamadı. Bağlantınızı kontrol edin.' : 'Yazı açılıyor…'}</p>;
+  return <PostPage {...look} slug={slug} {...found} others={newestFirst(look.content.posts).filter(({ id }) => id !== slug).slice(0, 3)} imageSrc={imageSrc} />;
+}
 /** `path` listede yoksa (silinmiş sayfa gibi) ana sayfa gösterilir. */
-export function SitePreview({ content, design, palette, device, className, path = '/', target, onGo }: Site & { device: Device; className?: string; path?: string; target?: string | null; onGo?: (path: string) => void }) {
-  const found = previewPages(content).some((item) => item.path === path) ? findPage(path) : null;
+export function SitePreview({ content, design, palette, readPost, device, className, path = '/', target, onGo, spot }: Site & { device: Device; className?: string; path?: string; target?: string | null; onGo?: (path: string) => void; spot?: (at: Element) => Spot | null }) {
+  const opens = (to: string) => previewPages(content).some((item) => item.path === to) || Boolean(readPost && content.posts.some((post) => postPath(post) === to));
+  const found = opens(path) ? findPage(path) : null;
   const look: Look = { content, design, palette, style: siteStyle(design, palette) as CSSProperties, hasPosts: content.posts.length > 0 };
   const own = content.extras.find(({ kind, slug }) => kind === 'sayfa' && slug === found?.item);
   const page = found?.page ?? 'home';
   const go = (href: string) => {
     const [to] = href.split('#');
-    if (onGo && previewPages(content).some((item) => item.path === to)) onGo(href);
+    if (onGo && opens(to)) onGo(href);
   };
   return (
-    <PreviewFrame device={device} page={design + path} target={page === 'home' ? target && PREVIEW + target : null} onGo={go} className={className}>
+    <PreviewFrame device={device} page={design + path} target={page === 'home' ? target && PREVIEW + target : null} onGo={go} spot={spot} className={className}>
       {page === 'career' ? <CareerPage {...look} inside />
         : page === 'page' && own ? <OwnPage {...look} page={own} inside />
         : page === 'contact' ? <ContactPage {...look} lawyer={content.name} inside />
+        : page === 'posts' && found?.item && readPost ? <PostInside {...look} slug={found.item} read={readPost} imageSrc={postImage} inside />
         : page === 'posts' ? <PostsPage {...look} all={newestFirst(content.posts)} found={newestFirst(content.posts)} query={readQuery(new URLSearchParams())} inside />
-        : <SiteView content={content} design={design} palette={palette} prefix={PREVIEW} allPosts={content.posts.length ? sitePage('posts', content.lang) : undefined} />}
+        : <SiteView content={content} design={design} palette={palette} prefix={PREVIEW} postHref={readPost && postPath} allPosts={content.posts.length ? sitePage('posts', content.lang) : undefined} />}
     </PreviewFrame>
   );
 }
 
 export function PageChoice({ content, path, onChange }: { content: SiteContent; path: string; onChange: (path: string) => void }) {
   const pages = previewPages(content);
+  const post = content.posts.find((item) => postPath(item) === path);
+  if (post) pages.push({ path, label: post.title });
   if (pages.length < 2) return null;
   return (
     <label className="inline-flex min-w-0 items-center gap-2 text-sm">

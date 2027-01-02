@@ -124,7 +124,7 @@ export function SitePosts() {
                 <div className="min-w-0 flex-1 basis-60">
                   <button type="button" className="text-left font-semibold underline-offset-4 [overflow-wrap:anywhere] hover:underline" onClick={() => go(row.id)}>{title}</button>
                   <p className="text-sm text-[var(--secondary)]">{[row.draft.lang === 'en' && 'İngilizce', row.draft.type, row.draft.area, row.draft.author, `son değişiklik ${formatDateTR(row.updatedAt)}`].filter(Boolean).join(', ')}</p>
-                  <p className="text-sm font-medium">{postState(row).label}</p>
+                  <p className="text-sm font-medium">{postState(row).label}{!row.live && ', sitede görünmüyor'}</p>
                 </div>
                 <div className="flex gap-1">
                   <Button size="sm" variant="outline" aria-label={`Düzenle: ${title}`} onClick={() => go(row.id)}><Pencil size={16} aria-hidden />Düzenle</Button>
