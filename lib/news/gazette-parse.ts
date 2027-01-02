@@ -157,12 +157,23 @@ const plainNumber = (value: string) => value
 const numbers = (text: string) => new Set((text.match(/\d+(?:[.,/]\d+)*/g) ?? []).map(plainNumber));
 const PERSON = /(?:başvurucu|davacı|davalı|sanık|müşteki|katılan|borçlu|alacaklı)(?:lar)?\s+(?:\p{Lu}\p{L}+\s+)+\p{Lu}\p{L}+/u;
 
+/** Belgede geçmeyen kısaltma taşıyan kısa başlık gösterilmez; resmî başlık kalır. */
+export function usableHeadline(headline: string, source: string | null): string | null {
+  const text = usableSummary(headline, source, [12, 120]);
+  if (!text || (source !== null && (text.match(/\p{Lu}{3,}/gu) ?? []).some((word) => !source.includes(word)))) return null;
+  return text.replace(/\.$/, '');
+}
+
 /**
  * Modelin yazdığı özet gösterilmeden önce elenir. Metni okunabilen belgede, metinde geçmeyen bir sayı
  * taşıyan özet atılır. Taranmış PDF'de bu karşılaştırma yapılamaz.
  */
 export function usableSummary(summary: string, source: string | null, [min, max] = [40, 700]): string | null {
-  const text = squash(summary.replace(/[*_#`]+/g, ''));
+  const text = squash(summary.replace(/[*_#`]+/g, ''))
+    // Model bazen kuruşu noktayla yazar: 2.190.00 → 2.190,00 ve yüzde 41.00 → yüzde 41,00.
+    .replace(/(\d\.\d{3})\.(\d\d)(?!\d)/g, '$1,$2').replace(/(yüzde \d+)\.(\d\d)(?!\d)/gi, '$1,$2');
+  // Türkçe harfsiz yazılmış metin ("Gec odemelerde") gösterilmez.
+  if (text.length > 30 && (text.match(/[çğıöşüÇĞİÖŞÜ]/g)?.length ?? 0) < text.length * 0.01) return null;
   if (text.length < min! || text.length > max!) return null;
   if (/\b\d{11}\b/.test(text) || PERSON.test(text)) return null;
   if (/yapay zek[âa] modeli|okunam[ıa]|belgeye erişe/i.test(text)) return null;

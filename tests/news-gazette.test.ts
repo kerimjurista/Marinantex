@@ -1,18 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const ai = vi.hoisted(() => ({ calls: 0, run: (_: string[]): unknown => ({ ozetler: [] }) }));
+const ai = vi.hoisted(() => ({ rejected: [] as string[], calls: 0, run: (_: string[]): unknown => ({ ozetler: [] }) }));
 vi.mock('next/cache', () => ({ unstable_cache: (run: () => unknown) => run }));
 vi.mock('@/lib/config/env.server', () => ({ serverEnv: { GOOGLE_GENERATIVE_AI_API_KEY: 'deneme' } }));
 vi.mock('@/lib/ai/model-provider', () => ({ LEGAL_MODEL_ID: 'm', resolveLegalModelWithFallback: async () => ({ model: {} }) }));
 vi.mock('ai', async (original) => ({
   ...(await original<typeof import('ai')>()),
   generateObject: async ({ messages }: { messages: Array<{ content: Array<{ type: string; text?: string }> }> }) => {
+    const checked = messages[0]!.content.flatMap((part) => (part.text?.includes('Denetlenecek özet:') ? [/^id: (\S+)/.exec(part.text)![1]!] : []));
+    if (checked.length) return { object: { sonuclar: checked.map((id) => ({ id, gerekce: '', uygun: !ai.rejected.includes(id) })) } };
     ai.calls += 1;
     return { object: await ai.run(messages[0]!.content.flatMap((part) => /^id: (\S+)/.exec(part.text ?? '')?.[1] ?? [])) };
   },
 }));
 import { gazetteDateAllowed, loadGazetteDay, loadGazetteExcerpts, loadGazetteSummaries } from '@/lib/news/gazette';
-import { decodeGazette, gazetteExcerpt, gazetteNumber, parseGazetteIssue, usableSummary } from '@/lib/news/gazette-parse';
+import { decodeGazette, gazetteExcerpt, gazetteNumber, parseGazetteIssue, usableHeadline, usableSummary } from '@/lib/news/gazette-parse';
 
 const DAY = '2027-01-02';
 const link = (file: string, title: string) => `<p><a href="${file}" style="x">––&nbsp;&nbsp; ${title}</a></p>`;
@@ -33,12 +35,36 @@ const bytes = (text: string) => Uint8Array.from([...text].map((letter) => MAP[le
 let site: Record<string, string | number> = {};
 beforeEach(() => {
   ai.calls = 0;
+  ai.rejected = [];
   ai.run = () => ({ ozetler: [] });
   site = { '20270102.htm': INDEX, '20270102-1.htm': ITEM, '20270102-3.pdf': 'pdf', '20270102-4.htm': '<p>Davacı Ali Veli ile davalı arasındaki dava</p>' };
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     const entry = site[String(url).split('/').at(-1)!] ?? 404;
     return typeof entry === 'number' ? new Response('', { status: entry }) : new Response(bytes(entry));
   }));
+});
+
+describe('kısa başlık', () => {
+  it('Türkçe harfsiz ve uydurma kısaltmalı başlığı atar', () => {
+    expect(usableHeadline('Gec odemelerde temerrut faizi yuzde 41 oldu', null)).toBeNull();
+    expect(usableHeadline('TOBAK seçim yönetmeliği değişti', 'TOBB seçim yönetmeliği')).toBeNull();
+    expect(usableHeadline('TOBB seçim yönetmeliği değişti.', 'TOBB seçim yönetmeliği')).toBe('TOBB seçim yönetmeliği değişti');
+  });
+  it('noktayla yazılan kuruşu düzeltir', () => {
+    expect(usableSummary('Asgari tutar 2.190.00 lira, faiz oranı yüzde 41.00 olarak belirlendi.', null)).toBe('Asgari tutar 2.190,00 lira, faiz oranı yüzde 41,00 olarak belirlendi.');
+  });
+  it('ikinci denetimden geçmeyen özet gösterilmez', async () => {
+    ai.run = () => ({ ozetler: [{ id: '20270102-3', baslik: 'Ücretsiz seyahat kaldırıldı', ozet: 'Ücretsiz seyahat hakkı yılbaşından başlayarak bütün hatlarda kaldırılmıştır.' }] });
+    const day = (await loadGazetteDay(DAY))!;
+    expect(Object.keys(await loadGazetteSummaries(day))).toEqual(['20270102-3']);
+    ai.rejected = ['20270102-3'];
+    expect(await loadGazetteSummaries(day)).toEqual({});
+  });
+  it('özelleştirme ilanı özetlenmez; alıcıların adı geçer', async () => {
+    site['20270102.htm'] = page(head('TEBLİĞ') + link('20270102-3.pdf', 'Özelleştirme İdaresi Başkanlığının Kararı'));
+    expect(await loadGazetteSummaries((await loadGazetteDay(DAY))!)).toEqual({});
+    expect(ai.calls).toBe(0);
+  });
 });
 
 describe('özetteki sayılar', () => {
@@ -140,9 +166,9 @@ describe('yükleme', () => {
     expect(Object.keys(await loadGazetteExcerpts((await loadGazetteDay(DAY))!))).toEqual(['20270102-1']);
   });
   it('atamayı modele göndermez, uydurma sayılı özeti ve bilinmeyen kimliği atar', async () => {
-    let sent: string[] = [];
+    const sent: string[][] = [];
     ai.run = (ids) => {
-      sent = ids;
+      sent.push([...ids].sort());
       return { ozetler: [
         { id: '20270102-1', baslik: 'Deneme ücreti değişti', ozet: 'Yönetmelik deneme ücretini 999 lira olarak yeniden belirliyor.' },
         { id: '20270102-3', baslik: 'Temerrüt faizi yüzde 41 oldu.', ozet: 'Geç ödemede uygulanacak temerrüt faizi yüzde 41 olarak belirlendi.' },
@@ -150,7 +176,8 @@ describe('yükleme', () => {
       ] };
     };
     const notes = await loadGazetteSummaries((await loadGazetteDay(DAY))!);
-    expect(sent.sort()).toEqual(['20270102-1', '20270102-3', '20270102-4']);
+    // Elenenler bir kez daha istenir; atama hiç gitmez.
+    expect(sent).toEqual([['20270102-1', '20270102-3', '20270102-4'], ['20270102-1', '20270102-4']]);
     expect(Object.keys(notes)).toEqual(['20270102-3']);
     expect(notes['20270102-3']!.headline).toBe('Temerrüt faizi yüzde 41 oldu');
   });
