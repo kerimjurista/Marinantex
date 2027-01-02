@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { checkText, type AdFinding } from './ad-check';
 import { linkedinHref, mailHref, type SiteContent } from './content';
 import { paragraphs, plainName, shortTitle, SITE_TITLES, type ProfileSource } from './draft';
 import { titleLabel, type Lang } from './words';
@@ -48,7 +47,6 @@ export function cardProblems(card: TeamCard, now = new Date()): CardProblem[] {
   if (card.linkedin.trim() && !linkedinHref(card.linkedin)) list.push({ field: 'linkedin', text: 'LinkedIn adresini linkedin.com/in/… biçiminde yazın.' });
   return list;
 }
-export const checkCard = (card: TeamCard): AdFinding[] => checkText([card.name, card.role, card.school, card.languages, card.about, card.enRole, card.enAbout].join('\n'));
 
 export const cardName = (card: Pick<TeamCard, 'title' | 'name'>, lang: Lang = 'tr') =>
   [lang === 'en' ? titleLabel(card.title, lang) : shortTitle(card.title), card.name.trim()].filter(Boolean).join(' ');

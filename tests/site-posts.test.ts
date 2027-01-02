@@ -141,13 +141,13 @@ describe('yazı bilgileri', () => {
     expect(shownPosts([row], '/g/', '2027-01-14')).toEqual([]);
     expect(shownPosts([row, { ...row, live: null }], '/g/', '2027-01-15')).toHaveLength(1);
   });
-  it('reklam ifadesini ve kişisel numarayı bulur, her on bir haneyi kimlik saymaz', () => {
+  it('kişisel numarayı bulur, her on bir haneyi kimlik saymaz', () => {
     const bad = cleanBody(doc(p(text('Kimlik 10000000146, sayı 12345678901, telefon 0532 111 22 33, a@b.com. En iyi avukat biziz.')), p({ type: 'footnote', attrs: { content: 'TR33 0006 1005 1978 6457 8413 26' } })));
     const kinds = checkPost(post, bad).map(({ kind }) => kind);
-    expect(kinds).toEqual(expect.arrayContaining(['T.C. kimlik numarası', 'Telefon numarası', 'E-posta adresi', 'IBAN', 'Övgü veya karşılaştırma']));
+    expect(kinds).toEqual(expect.arrayContaining(['T.C. kimlik numarası', 'Telefon numarası', 'E-posta adresi', 'IBAN']));
     expect(kinds.filter((kind) => kind === 'T.C. kimlik numarası')).toHaveLength(1);
     expect(checkPost(post, body)).toEqual([]);
-    expect(checkPost({ ...post, title: 'Davanızı kazandırıyoruz', summary: 'Ücretsiz danışma' }, body).map(({ label }) => label)).toEqual(['Başlık', 'Özet']);
+    expect(checkPost({ ...post, title: 'a@b.com', summary: '0532 111 22 33' }, body).map(({ label }) => label)).toEqual(['Başlık', 'Özet']);
   });
   it('arama Türkçe harfe takılmaz ve özel işaret taşımaz', () => {
     const stored = searchText(post, body);

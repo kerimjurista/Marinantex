@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { todayKey } from '@/lib/date';
-import { checkText, type AdFinding } from './ad-check';
 import { addressWords } from './address';
 import { longDate, POST_TYPES, type SitePost } from './content';
 import { AREAS_EN, PHOTO_ID, type SiteDraft } from './draft';
@@ -106,16 +105,16 @@ const PRIVATE: [kind: string, pattern: RegExp, real?: (found: string) => boolean
   ['E-posta adresi', /[^\s@<>()]+@[^\s@<>()]+\.[a-z]{2,}/gi],
   ['Dosya numarası', /(?<!\d)(?:19|20)\d{2}\/\d+ (?:esas|e\.)(?!\p{L})/giu],
 ];
-export type PostFinding = AdFinding & { label: string };
+export type PostFinding = { found: string; kind: string; label: string };
 /** Belgeden gelen yazıda müvekkilin bilgisi kalmış olabilir. Emsal kararın esas numarası da burada görünür, karar avukatındır. */
-function checkPrivate(value: string): AdFinding[] {
+function checkPrivate(value: string): Omit<PostFinding, 'label'>[] {
   return PRIVATE.flatMap(([kind, pattern, real]) =>
-    [...value.matchAll(pattern)].filter(([found]) => !real || real(found)).map(([found]) => ({ found: found.trim(), kind, advice: 'Müvekkilinizle veya bir başkasıyla ilgiliyse yayınlamadan önce çıkarın.' })));
+    [...value.matchAll(pattern)].filter(([found]) => !real || real(found)).map(([found]) => ({ found: found.trim(), kind })));
 }
 export function checkPost(post: PostDraft, body: Body): PostFinding[] {
   const parts: [string, string][] = [['Başlık', post.title], ['Özet', post.summary], ['Etkinlik bilgisi', post.event], ['Metin', bodyText(body)]];
   const seen = new Set<string>();
-  return parts.flatMap(([label, value]) => [...checkText(value), ...checkPrivate(value)].map((finding) => ({ ...finding, label })))
+  return parts.flatMap(([label, value]) => checkPrivate(value).map((finding) => ({ ...finding, label })))
     .filter(({ label, found }) => { const key = label + found.toLocaleLowerCase('tr'); return !seen.has(key) && Boolean(seen.add(key)); });
 }
 

@@ -5,12 +5,11 @@ import { ChevronDown, FileText, LayoutList, Link2, Plus } from 'lucide-react';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
-import type { DraftFinding } from '@/lib/site/ad-check';
 import type { DraftProblem, LiveCopy, SiteDraft } from '@/lib/site/draft';
 import { extraKey, extraSlug, MAX_EXTRA_TEXT, MAX_EXTRAS, newExtraId, type ExtraKind } from '@/lib/site/extras';
 import { sitePage } from '@/lib/site/words';
 import { cn } from '@/lib/utils';
-import { card, Findings, hint, labelClass, moved, PartHead, RichField, RowTools, Shown, WidePhoto } from './fields';
+import { card, hint, labelClass, moved, PartHead, RichField, RowTools, Shown, WidePhoto } from './fields';
 
 type Extra = SiteDraft['extras'][number];
 const KINDS: Record<ExtraKind, { name: string; note: string; add: string; icon: typeof FileText }> = {
@@ -27,8 +26,8 @@ const ready = (draft: SiteDraft): { kind: ExtraKind; title: string; text: string
   { kind: 'bolum', title: 'Ulaşım', text: '- Toplu taşıma: [durağı yazın]\n- Otopark: [bilgiyi yazın]' },
 ];
 
-export function ExtrasPart({ draft, pro, live, owner, problems, findings, change, open, setOpen }: {
-  draft: SiteDraft; pro: boolean; live: LiveCopy | null; owner: string | null; problems: DraftProblem[]; findings: DraftFinding[]; change: (patch: Partial<SiteDraft>) => void;
+export function ExtrasPart({ draft, pro, live, owner, problems, change, open, setOpen }: {
+  draft: SiteDraft; pro: boolean; live: LiveCopy | null; owner: string | null; problems: DraftProblem[]; change: (patch: Partial<SiteDraft>) => void;
   /** Açık duran parça; yandaki görünüm de onu gösterir. */
   open: string | null; setOpen: (id: string | null) => void;
 }) {
@@ -133,7 +132,6 @@ export function ExtrasPart({ draft, pro, live, owner, problems, findings, change
                       </>
                     )}
                     {problem && <p className="text-sm text-[var(--error)]">{problem.text}</p>}
-                    <Findings items={findings.filter(({ field }) => field === key)} />
                   </div>
                 )}
               </li>

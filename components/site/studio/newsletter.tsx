@@ -9,7 +9,6 @@ import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { formatDateTR, formatDateTimeTR } from '@/lib/date';
-import { checkText } from '@/lib/site/ad-check';
 import { MAX_MAIL_POSTS, MAX_SUBSCRIBERS, mailingProblem, type Mailing, type NewsletterData } from '@/lib/site/newsletter';
 import { shownPosts } from '@/lib/site/post';
 import type { Lang } from '@/lib/site/words';
@@ -51,7 +50,6 @@ export function SiteNewsletter() {
   }, [owner]);
 
   const posts = useMemo(() => shownPosts(rows ?? [], postImage('')).filter((post) => post.lang === lang), [rows, lang]);
-  const findings = useMemo(() => checkText(`${subject}\n${intro}`), [subject, intro]);
   if (status === 'blocked') return <p className={box}>E-bülteni avukat kendi hesabından gönderir. Asistan hesabında bu ekran açılmaz.</p>;
   if (status === 'error' || listStatus === 'error') return <section className={box}><p role="alert">E-bülten bilgileri alınamadı. Bağlantınızı kontrol edin.</p><Button variant="outline" size="sm" onClick={() => location.reload()}>Yeniden dene</Button></section>;
   if (state && (!owner || listStatus === 'off'))
@@ -155,7 +153,6 @@ export function SiteNewsletter() {
               </label>
             ))}
           </fieldset>
-          {findings.map((item, at) => <p key={at} className="rounded-lg border-l-4 border-[var(--warning,#b45309)] px-3 py-2 text-sm"><strong>“{item.found}”</strong> {item.kind.toLocaleLowerCase('tr')} sayılabilir. {item.advice}</p>)}
           <p className="text-sm text-[var(--secondary)]">Her bültenin altında adınız, baronuz, iletişim bilgileriniz ve abonelikten çıkma bağlantısı durur. Kimin açtığı veya tıkladığı izlenmez.</p>
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" disabled={busy || !data.ready || !data.open || Boolean(missing)} onClick={() => void test()}>Önce kendime gönder</Button>
@@ -199,7 +196,6 @@ export function SiteNewsletter() {
       {asking === 'send' && (
         <ConfirmDialog title={`${readers} aboneye gönderilsin mi?`} action="Gönder" destructive={false} cancel={() => setAsking(null)} confirm={() => { key.current ||= crypto.randomUUID(); void send(key.current, { action: 'send', id: key.current, mailing: input }); }}>
           <p>“{input.subject}” konulu bülten gönderilir. Gönderilen e-posta geri alınamaz.</p>
-          {findings.length > 0 && <p>Metinde reklam yasağına aykırı görünebilecek {findings.length} ifade var.</p>}
         </ConfirmDialog>
       )}
       {asking && asking !== 'send' && (

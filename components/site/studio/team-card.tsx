@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { SITE_TITLES } from '@/lib/site/draft';
-import { cardProblems, checkCard, type TeamCard } from '@/lib/site/team';
+import { cardProblems, type TeamCard } from '@/lib/site/team';
 
 /** Kişinin kendi kartı. Kaydetmek, bu bilgilerin sitede görünmesini onaylamaktır. */
 export function TeamCardForm({ id, start, photo, office, own, lawyer, save, done }: {
@@ -33,7 +33,6 @@ export function TeamCardForm({ id, start, photo, office, own, lawyer, save, done
   const url = blob?.url;
   useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
   const problems = useMemo(() => cardProblems(card), [card]);
-  const findings = useMemo(() => checkCard(card), [card]);
   const set = (patch: Partial<TeamCard>) => setCard((current) => ({ ...current, ...patch }));
   const shown = blob?.url ?? (card.photo ? photo : null);
 
@@ -112,11 +111,6 @@ export function TeamCardForm({ id, start, photo, office, own, lawyer, save, done
           </div>
         </div>
       </details>
-      {findings.length > 0 && (
-        <ul className="space-y-1.5 text-sm">
-          {findings.map((item, at) => <li key={at} className="rounded-lg border-l-4 border-[var(--warning,#b45309)] px-3 py-2"><strong>“{item.found}”</strong> {item.kind.toLocaleLowerCase('tr')} sayılabilir. {item.advice}</li>)}
-        </ul>
-      )}
       <p className="text-sm text-[var(--secondary)]">Boş bıraktığınız bilgi sitede görünmez.</p>
       <label className="flex cursor-pointer items-start gap-3 text-sm">
         <input type="checkbox" checked={agreed} onChange={(event) => { setAgreed(event.target.checked); setError(''); }} className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--primary)]" />

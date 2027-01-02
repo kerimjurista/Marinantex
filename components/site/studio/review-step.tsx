@@ -3,11 +3,10 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import type { DraftFinding } from '@/lib/site/ad-check';
 import type { SiteStatus } from '@/lib/site/address';
 import { readDraft, type DraftProblem, type SiteDraft } from '@/lib/site/draft';
 import { timeZone } from '@/lib/date';
-import { Findings } from './fields';
+import { AdNote } from './fields';
 import { OwnDomain } from './own-domain';
 import { ProNote } from './pro-note';
 import { PublishPanel } from './publish-panel';
@@ -16,13 +15,12 @@ import type { Version } from './use-draft';
 const card = 'space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5';
 const when = (at: string) => new Date(at).toLocaleString('tr-TR', { timeZone, day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
-export function ReviewStep({ draft, pro, lost, problems, findings, versions, published, owner, remote, site, act, change, refresh, fix }: {
+export function ReviewStep({ draft, pro, lost, problems, versions, published, owner, remote, site, act, change, refresh, fix }: {
   draft: SiteDraft;
   pro: boolean;
   /** Taslakta olup ücretsiz sitede görünmeyecekler. */
   lost: string[];
   problems: DraftProblem[];
-  findings: DraftFinding[];
   versions: Version[];
   published: string | null;
   owner: string | null;
@@ -38,11 +36,9 @@ export function ReviewStep({ draft, pro, lost, problems, findings, versions, pub
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
   const [back, setBack] = useState<Version | null>(null);
-  const [asking, setAsking] = useState<{ address?: string } | null>(null);
   const open = Boolean(site?.open);
 
   async function run(kind: 'publish' | 'check' | 'close', done: string, address?: string) {
-    setAsking(null);
     setBusy(true);
     setMessage(null);
     const error = await act(kind, address);
@@ -50,7 +46,6 @@ export function ReviewStep({ draft, pro, lost, problems, findings, versions, pub
     setMessage(error ? { text: error, error: true } : { text: done });
   }
   const store = (address?: string) => run('publish', open ? 'Siteniz yayınlandı. Değişiklik ziyaretçilere en geç bir dakika içinde görünür.' : 'Bu hâli kaydedildi. Taslağı değiştirseniz de kayıtlı sürüm aynı kalır.', address);
-  const ask = (address?: string) => (findings.length ? setAsking({ address }) : void store(address));
   async function restore(version: Version) {
     setBack(null);
     setBusy(true);
@@ -99,11 +94,12 @@ export function ReviewStep({ draft, pro, lost, problems, findings, versions, pub
         ) : (
           <>
             {open && site ? (
-              <PublishPanel status={site} draft={draft} ready={!problems.length} busy={busy} publish={ask}
+              <PublishPanel status={site} draft={draft} ready={!problems.length} busy={busy} publish={(address) => void store(address)}
                 send={() => void run('check', 'Bilgileriniz onaya gönderildi.')} takeDown={() => void run('close', 'Siteniz yayından kaldırıldı.')} />
             ) : (
-              <Button disabled={busy || problems.length > 0} className="disabled:opacity-50" onClick={() => ask()}>{busy ? 'Bekleyin…' : 'Bu hâlini kaydet'}</Button>
+              <Button disabled={busy || problems.length > 0} className="disabled:opacity-50" onClick={() => void store()}>{busy ? 'Bekleyin…' : 'Bu hâlini kaydet'}</Button>
             )}
+            <AdNote />
             {problems.length > 0 && <p className="text-sm">Önce yukarıdaki eksikleri tamamlayın.</p>}
           </>
         )}
@@ -120,26 +116,11 @@ export function ReviewStep({ draft, pro, lost, problems, findings, versions, pub
         )}
       </section>
 
-      <section className={card}>
-        <h2 className="text-lg font-semibold">Reklam yasağı kontrolü</h2>
-        {findings.length > 0 ? <Findings items={findings} /> : <p className="text-sm">Metinlerinizde bilinen bir ifadeye rastlanmadı.</p>}
-        {findings.length > 0 && <Button size="sm" variant="outline" onClick={() => fix(findings[0].field)}>Metni düzelt</Button>}
-        <p className="text-sm text-[var(--secondary)]">
-          Bu kontrol yalnız sık görülen ifadeleri arar. Uyarı çıkmaması sitenin uygun olduğunu garanti etmez, sorumluluk avukattadır.{' '}
-          <a className="underline" href="https://www.mevzuat.gov.tr/mevzuatmetin/yonetmelik/7.5.8111.pdf" target="_blank" rel="noreferrer">Reklam Yasağı Yönetmeliği</a>
-        </p>
-      </section>
-
       {open && remote && owner && site && <OwnDomain owner={owner} online={site.online} fallback={site.address} pro={pro} changed={refresh} />}
 
       {back && (
         <ConfirmDialog title="Eski sürüme dönülsün mü?" action="Bu sürüme dön" destructive={false} cancel={() => setBack(null)} confirm={() => void restore(back)}>
           <p>{when(back.at)} tarihli sürüm taslağınızın yerine geçer. Taslakta kaydetmediğiniz değişiklikler silinir.</p>
-        </ConfirmDialog>
-      )}
-      {asking && (
-        <ConfirmDialog title={`${findings.length} uyarı var`} action={open ? 'Yine de yayınla' : 'Yine de kaydet'} destructive={false} cancelLabel="Metne dön" cancel={() => { setAsking(null); fix(findings[0].field); }} confirm={() => void store(asking.address)}>
-          <p>Metninizde reklam yasağına aykırı görünebilecek ifadeler duruyor.</p>
         </ConfirmDialog>
       )}
     </div>

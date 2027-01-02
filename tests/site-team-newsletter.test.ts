@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { checkDraft } from '@/lib/site/ad-check';
 import { draftContent, draftProblems, siteDraftSchema } from '@/lib/site/draft';
 import { barLabel, findPage, LANGS, sitePage } from '@/lib/site/words';
 
@@ -83,13 +82,9 @@ it('İngilizce sürüme çevrilmemiş bölüm sızmaz', async () => {
   expect(await (await get('/')).text()).not.toContain('hreflang');
 });
 
-it('İngilizce metin de reklam yasağına göre denetlenir', () => {
-  for (const text of ['We are one of the best law firms.', 'A LEADING LAW OFFICE', 'I am an expert in tax law.', 'We are specialists.', 'High success rate', 'Free consultation']) {
-    site.en.about = text;
-    expect(checkDraft(site).filter((item) => item.field === 'en'), text).toHaveLength(1);
-  }
+it('İngilizce açıkken İngilizce metin boş bırakılamaz', () => {
   site.en.about = 'The office works on labour law and tenancy law.';
-  expect(checkDraft(site).filter((item) => item.field === 'en')).toEqual([]);
+  expect(draftProblems(site).some((item) => item.field === 'en')).toBe(false);
   expect(draftProblems({ ...site, en: { ...site.en, about: '' }, areas: [] }).some((item) => item.field === 'en')).toBe(true);
 });
 

@@ -6,7 +6,6 @@ import type { Route } from 'next';
 import { useSearchParams } from 'next/navigation';
 import { ArrowLeft, ArrowRight, Check, ChevronRight, ExternalLink, Eye, Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { checkDraft } from '@/lib/site/ad-check';
 import { draftContent, draftProblems, freeDraft, proOnly, shows, unpublished, type SiteDraft, type SiteField } from '@/lib/site/draft';
 import { cn } from '@/lib/utils';
 import { DesignStep } from './design-step';
@@ -137,7 +136,6 @@ export function SiteStudio() {
   const lost = useMemo(() => (draft && !pro ? proOnly(draft, { posts: posts.length, team: (team?.people.length ?? 0) + Number(Boolean(team?.ownerCard)) }) : []), [draft, pro, posts, team]);
   const problems = useMemo(() => (draft ? draftProblems(draft) : []), [draft]);
   const waiting = useMemo(() => Boolean(state?.site?.online && state.live && unpublished(state.draft, state.live)), [state]);
-  const findings = useMemo(() => (draft ? checkDraft(draft) : []), [draft]);
 
   if (status === 'blocked')
     return <p className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">Web sitesini avukat kendi hesabından hazırlar. Asistan hesabında bu ekran açılmaz. Büronuzun sitesindeki kendi kartınızı <Link className="font-semibold underline" href={'/dashboard/site/ekip' as Route}>Ekip bölümünden</Link> yazabilirsiniz.</p>;
@@ -297,11 +295,11 @@ export function SiteStudio() {
                 {part === 'yayinlar' ? <PostsPart rows={rows} pro={pro} owner={state.remote ? (account?.id ?? null) : null} />
                   : part === 'ekip' ? <TeamPart names={people} pro={pro} />
                   : <DetailsStep part={part} live={state.live} content={trContent ?? content} extra={extra} openExtra={(id) => { setExtra(id); if (id && part !== 'sayfalar') go('bilgiler', 'sayfalar'); }}
-                      draft={draft} pro={pro} source={state.source} problems={problems} findings={findings} change={change} owner={state.remote ? (account?.id ?? null) : null} profilePhoto={profilePhoto} scenePlace={scenePlace(draft.design, content)} />}
+                      draft={draft} pro={pro} source={state.source} problems={problems} change={change} owner={state.remote ? (account?.id ?? null) : null} profilePhoto={profilePhoto} scenePlace={scenePlace(draft.design, content)} />}
               </div>
             )}
             {step === 'tasarim' && <DesignStep draft={draft} content={content} change={change} pro={pro} />}
-            {visitor && <ReviewStep draft={draft} pro={pro} lost={lost} problems={problems} findings={findings} versions={state.versions} published={state.published} owner={account?.id ?? null} remote={state.remote} site={state.site} act={act} change={change} refresh={refresh} fix={fix} />}
+            {visitor && <ReviewStep draft={draft} pro={pro} lost={lost} problems={problems} versions={state.versions} published={state.published} owner={account?.id ?? null} remote={state.remote} site={state.site} act={act} change={change} refresh={refresh} fix={fix} />}
           </div>
           {/* İlerleme düğmeleri her adımda, liste ne kadar uzun olursa olsun görünür. */}
           <div className={cn('z-20 flex items-center justify-between gap-2 border-[var(--border)] bg-[var(--surface)] p-3 max-lg:mt-4 max-lg:rounded-2xl max-lg:border lg:border-t', !visitor && 'max-lg:sticky max-lg:bottom-[calc(4.25rem+env(safe-area-inset-bottom))] max-lg:shadow-lg')}>

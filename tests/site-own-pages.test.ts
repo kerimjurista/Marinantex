@@ -6,7 +6,6 @@ vi.mock('@/utils/supabase/server', async () => { const { session } = await impor
 vi.mock('@/lib/security/rate-limit', () => ({ checkDistributedRateLimit: async () => ({ allowed: true }) }));
 import { from, mock, proFor } from './site-db';
 import * as visitor from '@/app/avukat-sitesi/[address]/[[...path]]/route';
-import { checkDraft } from '@/lib/site/ad-check';
 import { sitePath } from '@/lib/site/address';
 import { draftContent, draftProblems, freeDraft, proOnly, readDraft, siteDraftSchema, unpublished } from '@/lib/site/draft';
 import { arrange, blocks, extraSlug, MAX_EXTRA_TEXT, webHref } from '@/lib/site/extras';
@@ -96,10 +95,6 @@ it('eksik ve doldurulmamış parça yayından önce söylenir, gizlenen parça e
   expect(problems(own('b', 'bolum', 'Saatler', { text: '- Pazartesi: [saatleri yazın]' }))).toEqual(['x-bbbbbbbb']);
   expect(problems(own('b', 'bolum', '', { on: false }))).toEqual([]);
   expect(problems(own('b', 'bolum', 'Saatler'), { careerMail: 'ik' })).toEqual(['careerMail']);
-});
-it('reklam yasağı kontrolü sayfa, ilan ve bölüm adlarına da bakar', () => {
-  const fields = checkDraft(draft({ extras: [own('a', 'sayfa', 'Biz', { text: 'En iyi avukat biziz.' })], jobs: [{ title: 'Avukat', text: 'Ödüllü büromuz' }], menu: { names: { team: 'Uzman kadro' } } })).map(({ field }) => field);
-  expect(fields).toEqual(expect.arrayContaining(['x-aaaaaaaa', 'career', 'menu']));
 });
 it('kullanılan sayfa fotoğrafı silinmez, kullanılmayan silinir; eski taslak okunur', async () => {
   await dropUnusedPhotos({ db: { from }, id: A } as never, []);

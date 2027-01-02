@@ -5,7 +5,7 @@ import { ArrowDown, ArrowUp } from 'lucide-react';
 import { usePersonalization } from '@/components/personalization/provider';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { cardName, checkCard, type TeamCard, type TeamInvite, type TeamRow } from '@/lib/site/team';
+import { cardName, type TeamCard, type TeamInvite, type TeamRow } from '@/lib/site/team';
 import { ProNote } from './pro-note';
 import { SiteTabs } from './tabs';
 import { TeamCardForm } from './team-card';
@@ -25,7 +25,6 @@ const stateOf = (row: TeamRow) =>
 /** Üyenin onayladığı bilgiler; site sahibi eklemeden önce aynen bunu görür. */
 function Card({ card, photo }: { card: TeamCard; photo: string | null }) {
   const lines = ([['Görev', card.role], ['Baro', [card.bar, card.registry].filter(Boolean).join(', ')], ['Başlangıç', card.start], ['Üniversite', card.school], ['Yabancı dil', card.languages], ['E-posta', card.email], ['LinkedIn', card.linkedin], ['İngilizce görev', card.enRole]] as const).filter(([, value]) => value);
-  const findings = checkCard(card);
   return (
     <div className="flex flex-wrap gap-4 text-sm">
       {photo && (
@@ -37,7 +36,6 @@ function Card({ card, photo }: { card: TeamCard; photo: string | null }) {
         <dl className="space-y-1">{lines.map(([label, value]) => <div key={label} className="flex flex-wrap gap-x-2"><dt className="text-[var(--secondary)]">{label}:</dt><dd>{value}</dd></div>)}</dl>
         {card.about && <p className="whitespace-pre-line">{card.about}</p>}
         {card.enAbout && <p lang="en" className="whitespace-pre-line">{card.enAbout}</p>}
-        {findings.map((item, at) => <p key={at} className="rounded-lg border-l-4 border-[var(--warning,#b45309)] px-3 py-2"><strong>“{item.found}”</strong> {item.kind.toLocaleLowerCase('tr')} sayılabilir. {item.advice}</p>)}
       </div>
     </div>
   );

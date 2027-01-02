@@ -5,25 +5,19 @@ import { ArrowDown, ArrowUp, Camera, Eye, EyeOff, Heading, List, Trash2 } from '
 import { PhotoDialog } from '@/components/personalization/photo-dialog';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import type { DraftFinding } from '@/lib/site/ad-check';
 import { cn } from '@/lib/utils';
 
 export const card = 'space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5';
 export const labelClass = 'text-sm font-medium';
 export const hint = 'text-sm text-[var(--secondary)]';
 
-export function Findings({ items }: { items: DraftFinding[] }) {
-  if (!items.length) return null;
-  return (
-    <ul className="space-y-1.5 text-sm">
-      {items.map((item, at) => (
-        <li key={at} className="rounded-lg border-l-4 border-[var(--warning,#b45309)] bg-[color-mix(in_srgb,var(--warning,#b45309)_10%,var(--surface))] px-3 py-2">
-          <strong>“{item.found}”</strong> {item.kind.toLocaleLowerCase('tr')} sayılabilir. {item.advice}
-        </li>
-      ))}
-    </ul>
-  );
-}
+/** Site ve yazı yayınlanırken bir kez hatırlatılır. Metni biz denetlemeyiz, karar avukatındır. */
+export const AdNote = () => (
+  <p className={hint}>
+    Metinlerinizin reklam yasağına uygunluğunu siz değerlendirirsiniz.{' '}
+    <a className="underline" href="https://www.mevzuat.gov.tr/mevzuatmetin/yonetmelik/7.5.8111.pdf" target="_blank" rel="noreferrer">Yönetmeliği aç</a>
+  </p>
+);
 
 /** Yazılı bilginin sitede görünüp görünmediğini gösterir ve değiştirir. */
 export function Shown({ on, name, onChange, off = 'Gizli', small = false }: { on: boolean; name: string; onChange: () => void; off?: string; /** Açıkken yalnız göz simgesi durur. */ small?: boolean }) {

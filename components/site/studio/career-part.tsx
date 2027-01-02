@@ -6,18 +6,17 @@ import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { todayKey } from '@/lib/date';
-import type { DraftFinding } from '@/lib/site/ad-check';
 import { MAX_CAREER, shows, type DraftProblem, type SiteDraft } from '@/lib/site/draft';
 import { JOB_TYPES, MAX_JOBS } from '@/lib/site/extras';
-import { card, Findings, hint, labelClass, moved, PartHead, RichField, RowTools, Shown } from './fields';
+import { card, hint, labelClass, moved, PartHead, RichField, RowTools, Shown } from './fields';
 
 const READY = [
   ['Yasal staj', 'Büromuzda yasal stajını yapmak isteyen stajyer avukatlar, kısa bir özgeçmişle e-posta gönderebilir.'],
   ['Genel başvuru', 'Büromuzda çalışmak isteyen avukatlar özgeçmişlerini e-postayla iletebilir. Başvurular gizli tutulur.'],
 ] as const;
 
-export function CareerPart({ draft, proHint, problems, findings, change, toggle }: {
-  draft: SiteDraft; proHint: string; problems: DraftProblem[]; findings: DraftFinding[]; change: (patch: Partial<SiteDraft>) => void; toggle: () => void;
+export function CareerPart({ draft, proHint, problems, change, toggle }: {
+  draft: SiteDraft; proHint: string; problems: DraftProblem[]; change: (patch: Partial<SiteDraft>) => void; toggle: () => void;
 }) {
   const set = (at: number, patch: Partial<SiteDraft['jobs'][number]>) => change({ jobs: draft.jobs.map((job, index) => (index === at ? { ...job, ...patch } : job)) });
   const filled = Boolean(draft.career.trim()) || draft.jobs.length > 0;
@@ -41,7 +40,6 @@ export function CareerPart({ draft, proHint, problems, findings, change, toggle 
           <Input id="site-careerMail" value={draft.careerMail} maxLength={120} inputMode="email" autoComplete="off" placeholder={draft.email || 'ornek@buronuz.av.tr'} aria-describedby="site-careerMail-not" onChange={(event) => change({ careerMail: event.target.value })} />
           <p id="site-careerMail-not" className={wrong ? 'text-sm text-[var(--error)]' : hint}>{wrong?.text ?? 'Boş bırakırsanız İletişim bölümündeki e-postanız yazılır.'}</p>
         </div>
-        <Findings items={findings.filter(({ field }) => field === 'career')} />
       </section>
 
       <section className={card}>

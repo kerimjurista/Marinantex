@@ -7,7 +7,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import type { DraftFinding } from '@/lib/site/ad-check';
 import type { SiteContent } from '@/lib/site/content';
 import {
   AREAS_EN, COMMON_AREAS, MAX_ABOUT, MAX_AREAS, MAX_CAREER, SITE_FIELDS, SITE_TITLES, profileChanges, profileFieldLabel, shows,
@@ -16,7 +15,7 @@ import {
 import { cn } from '@/lib/utils';
 import { CareerPart } from './career-part';
 import { ExtrasPart } from './extras-part';
-import { card, Check, Findings, hint, labelClass, moved, PartHead, RowTools, Shown } from './fields';
+import { card, Check, hint, labelClass, moved, PartHead, RowTools, Shown } from './fields';
 import { MenuPart } from './menu-part';
 import type { Part } from './sections';
 
@@ -33,7 +32,6 @@ type Props = {
   draft: SiteDraft;
   source: ProfileSource;
   problems: DraftProblem[];
-  findings: DraftFinding[];
   change: (patch: Partial<SiteDraft>) => void;
   /** Fotoğraf yalnız hesapta saklanır. */
   owner: string | null;
@@ -42,7 +40,7 @@ type Props = {
   scenePlace: 'hero' | 'about' | null;
 };
 
-export function DetailsStep({ part, live, content, extra, openExtra, draft, pro, source, problems, findings, change, owner, profilePhoto, scenePlace }: Props) {
+export function DetailsStep({ part, live, content, extra, openExtra, draft, pro, source, problems, change, owner, profilePhoto, scenePlace }: Props) {
   const proHint = pro ? '' : ' Ziyaretçiler bunu Pro üyelikle görür.';
   const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
   const [file, setFile] = useState<{ file: File; kind: 'site' | 'scene' } | null>(null);
@@ -63,7 +61,6 @@ export function DetailsStep({ part, live, content, extra, openExtra, draft, pro,
     return (
       <>
         {problem && <p id={id + '-hata'} className="text-sm text-[var(--error)]">{problem.text}</p>}
-        <Findings items={findings.filter((item) => item.field === field)} />
       </>
     );
   };
@@ -296,9 +293,9 @@ export function DetailsStep({ part, live, content, extra, openExtra, draft, pro,
       </section>
         </>
       )}
-      {part === 'kariyer' && <CareerPart draft={draft} proHint={proHint} problems={problems} findings={findings} change={change} toggle={() => toggle('career')} />}
-      {part === 'sayfalar' && <ExtrasPart draft={draft} pro={pro} live={live} owner={owner} problems={problems} findings={findings} change={change} open={extra} setOpen={openExtra} />}
-      {part === 'menu' && <MenuPart draft={draft} content={content} findings={findings} change={change} openExtra={openExtra} />}
+      {part === 'kariyer' && <CareerPart draft={draft} proHint={proHint} problems={problems} change={change} toggle={() => toggle('career')} />}
+      {part === 'sayfalar' && <ExtrasPart draft={draft} pro={pro} live={live} owner={owner} problems={problems} change={change} open={extra} setOpen={openExtra} />}
+      {part === 'menu' && <MenuPart draft={draft} content={content} change={change} openExtra={openExtra} />}
       {part === 'bulten' && (
         <>
       <section className={card}>
@@ -354,7 +351,6 @@ export function DetailsStep({ part, live, content, extra, openExtra, draft, pro,
           </div>
         )}
         {problems.filter((item) => item.field === 'en').map((item) => <p key={item.text} className="text-sm text-[var(--error)]">{item.text}</p>)}
-        <Findings items={findings.filter((item) => item.field === 'en')} />
       </section>
         </>
       )}

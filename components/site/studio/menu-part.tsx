@@ -3,17 +3,16 @@
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { menu } from '@/components/site/parts';
-import type { DraftFinding } from '@/lib/site/ad-check';
 import { partName, type SiteContent } from '@/lib/site/content';
 import { designOf } from '@/lib/site/designs';
 import type { SiteDraft } from '@/lib/site/draft';
 import { MENU_KEYS, type MenuKey } from '@/lib/site/extras';
-import { card, Findings, hint, moved, PartHead, RowTools, Shown } from './fields';
+import { card, hint, moved, PartHead, RowTools, Shown } from './fields';
 
 const isReady = (key: string): key is MenuKey => (MENU_KEYS as readonly string[]).includes(key);
 
-export function MenuPart({ draft, content, findings, change, openExtra }: {
-  draft: SiteDraft; content: SiteContent; findings: DraftFinding[]; change: (patch: Partial<SiteDraft>) => void; openExtra: (id: string) => void;
+export function MenuPart({ draft, content, change, openExtra }: {
+  draft: SiteDraft; content: SiteContent; change: (patch: Partial<SiteDraft>) => void; openExtra: (id: string) => void;
 }) {
   const items = menu({ content: { ...content, quiet: [] }, design: designOf(draft.design), prefix: '', allPosts: '/yayinlar' });
   const set = (patch: Partial<SiteDraft['menu']>) => change({ menu: { ...draft.menu, ...patch } });
@@ -39,7 +38,6 @@ export function MenuPart({ draft, content, findings, change, openExtra }: {
         ))}
       </ol>
       <p className={hint}>Burada yalnız dolu bölümler listelenir. Menüden çıkardığınız bölüm sitede kalır, eklediğiniz sayfa ise altta bağlantı olarak durur.</p>
-      <Findings items={findings.filter(({ field }) => field === 'menu')} />
     </section>
   );
 }

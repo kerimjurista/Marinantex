@@ -21,6 +21,7 @@ import { COMMON_AREAS, type SiteDraft } from '@/lib/site/draft';
 import { checkPost, postProblems, postState, type PostDraft } from '@/lib/site/post';
 import { bodyImages, cleanBody, EMPTY_BODY, excerpt, isEmptyBody, MAX_IMAGES, type Body } from '@/lib/site/post-body';
 import { ImportDialog } from './import-dialog';
+import { AdNote } from './fields';
 import { postExtensions } from './post-editor-kit';
 import { importDocument, toPicture } from './post-import';
 import { PostToolbar } from './post-toolbar';
@@ -57,7 +58,7 @@ export function PostEditor({ owner, id, start, site, siteContent, authors, statu
   const [taken, setTaken] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
-  const [asking, setAsking] = useState<'publish' | 'close' | null>(null);
+  const [asking, setAsking] = useState<'close' | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -271,25 +272,24 @@ export function PostEditor({ owner, id, start, site, siteContent, authors, statu
             </div>
             {problems.length > 0 && <ul className="list-disc space-y-1 pl-5 text-sm">{problems.map((item) => <li key={item.field}>{item.text}</li>)}</ul>}
             <div className="flex flex-wrap gap-2">
-              <Button disabled={busy || problems.length > 0 || saveState === 'stale' || (Boolean(live) && !changed)} className="disabled:opacity-50" onClick={() => (findings.length ? setAsking('publish') : void run('publish'))}>
+              <Button disabled={busy || problems.length > 0 || saveState === 'stale' || (Boolean(live) && !changed)} className="disabled:opacity-50" onClick={() => void run('publish')}>
                 {busy ? 'Bekleyin…' : live ? 'Değişiklikleri yayınla' : later ? 'O gün yayınla' : 'Yayınla'}
               </Button>
               {live && <Button variant="outline" disabled={busy} onClick={() => setAsking('close')}>Yayından kaldır</Button>}
             </div>
             {message && <p role={message.error ? 'alert' : 'status'} className={message.error ? 'text-sm text-[var(--error)]' : 'text-sm font-medium'}>{message.text}</p>}
+            <AdNote />
           </section>
 
-          <section className={card}>
-            <h2 className="text-lg font-semibold">Kontrol</h2>
-            {findings.length ? (
-              <ul className="max-h-96 space-y-1.5 overflow-y-auto text-sm" tabIndex={0} aria-label="Uyarılar">
-                {findings.map((item, at) => (
-                  <li key={at} className="rounded-lg border-l-4 border-[var(--warning,#b45309)] bg-[color-mix(in_srgb,var(--warning,#b45309)_10%,var(--surface))] px-3 py-2 [overflow-wrap:anywhere]"><strong>“{item.found}”</strong> {item.label}, {item.kind.toLocaleLowerCase('tr')}. {item.advice}</li>
-                ))}
+          {findings.length > 0 && (
+            <section className={card}>
+              <h2 className="text-lg font-semibold">Kişisel bilgi olabilir</h2>
+              <ul className="max-h-96 space-y-1.5 overflow-y-auto text-sm" tabIndex={0} aria-label="Kişisel bilgi olabilecekler">
+                {findings.map((item, at) => <li key={at} className="[overflow-wrap:anywhere]"><strong>{item.found}</strong>, {item.kind.toLocaleLowerCase('tr')} ({item.label.toLocaleLowerCase('tr')})</li>)}
               </ul>
-            ) : <p className="text-sm">Bilinen bir ifadeye veya kişisel numaraya rastlanmadı.</p>}
-            <p className="text-sm text-[var(--secondary)]">Reklam yasağı ve kişisel veri için sık görülenler aranır. Yazıda geçen kişi adlarını tanımaz. Uyarı çıkmaması yazının uygun olduğunu garanti etmez, sorumluluk avukattadır.</p>
-          </section>
+              <p className="text-sm text-[var(--secondary)]">Müvekkilinizle veya bir başkasıyla ilgiliyse yayınlamadan önce çıkarın.</p>
+            </section>
+          )}
 
           <section className={card}>
             <h2 className="text-lg font-semibold">Yazı bilgileri</h2>
@@ -345,11 +345,6 @@ export function PostEditor({ owner, id, start, site, siteContent, authors, statu
 
       {cover && <PhotoDialog file={cover} kind="post" close={() => setCover(null)} upload={async (blob) => set({ cover: await upload(blob, true) })} />}
       {importing && <ImportDialog owner={owner} replaces={!isEmptyBody(body)} close={() => setImporting(false)} take={take} />}
-      {asking === 'publish' && (
-        <ConfirmDialog title={`${findings.length} uyarı var`} action="Yine de yayınla" destructive={false} cancelLabel="Yazıya dön" cancel={() => setAsking(null)} confirm={() => void run('publish')}>
-          <p>Yazıda reklam yasağına aykırı görünebilecek ifadeler veya kişisel veri olabilecek bilgiler duruyor.</p>
-        </ConfirmDialog>
-      )}
       {asking === 'close' && (
         <ConfirmDialog title="Yazı yayından kaldırılsın mı?" action="Yayından kaldır" cancel={() => setAsking(null)} confirm={() => void run('close')}>
           <p>Yazı en geç bir dakika içinde ziyaretçilere kapanır. Taslağı sizde kalır.</p>
