@@ -6,6 +6,7 @@ import { serverEnv } from '@/lib/config/env.server';
 import { warning } from '@/lib/hukuk-ai/context';
 import { injection, refusal, sanitizeCitations } from '@/lib/hukuk-ai/guard';
 import { guestId } from '@/lib/hukuk-ai/guest-id.server';
+import { saveHealth } from '@/lib/hukuk-ai/health.server';
 import { challenge, meter } from '@/lib/hukuk-ai/meter.server';
 import { personalAccess } from '@/lib/hukuk-ai/personal-access.server';
 import { bounded, generate, withRetries, type Health } from '@/lib/hukuk-ai/providers';
@@ -88,8 +89,8 @@ async function handle(req: Request, who: string, guest: boolean): Promise<Respon
     const used = await slot('take');
     if (typeof used !== 'number' || used < 0) return { error: GUEST_LIMIT_MESSAGE };
     return {
-      finish: async (result) => {
-        await slot(result.state === 'done' ? 'done' : 'release');
+      finish: async (result, updates) => {
+        await Promise.all([slot(result.state === 'done' ? 'done' : 'release'), saveHealth(db, updates)]);
       },
     };
   }
@@ -128,9 +129,7 @@ async function handle(req: Request, who: string, guest: boolean): Promise<Respon
             .update({ state, provider, model, tokens_in, tokens_out, first_ms, fallbacks, reason: state === 'done' ? EDIT_USAGE : reason, elapsed_ms: Date.now() - start })
             .match({ id, owner: who, state: 'active' })
             .throwOnError(),
-          ...updates.map(({ provider: name, cooldown, reason: cause, remaining, last_ok }) =>
-            db.from('hai_health').update({ cooldown, reason: cause, remaining, last_ok, updated_at: new Date().toISOString() }).eq('provider', name),
-          ),
+          saveHealth(db, updates),
         ]);
       },
     };

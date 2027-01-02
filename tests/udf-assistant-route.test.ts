@@ -117,3 +117,15 @@ it('dosya özetini yalnız onaylı metinle hazırlar, düzeltme hakkından düş
   expect((await call({ action: 'caseSummary', text: 'x'.repeat(80001) })).status).toBe(400);
   expect(mock.generate).not.toHaveBeenCalled();
 });
+
+it.each([[undefined], ['anonymous']])('yeniden denenen düzeltmede hizmetin yalnız son durumu yazılır: %s', async (mode) => {
+  let turn = 0;
+  mock.generate.mockImplementation(async (...args: unknown[]) => {
+    const failed = turn++ === 0;
+    (args[5] as (row: object) => void)({ provider: 'cloudflare', enabled: true, reason: failed ? 'network' : null, cooldown: failed ? '2099-01-01T00:00:00Z' : null });
+    return failed ? { state: 'failed', answer: '', fallbacks: 0, reason: 'network' } : { state: 'done', answer: 'Kira bedeli ödenmedi.', fallbacks: 0 };
+  });
+  expect((await call(fix, mode)).status).toBe(200);
+  const health = mock.update.mock.calls.filter(([table]) => table === 'hai_health').map(([, row]) => row);
+  expect(health).toEqual([expect.objectContaining({ reason: null, cooldown: null })]);
+});
