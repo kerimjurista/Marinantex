@@ -45,7 +45,7 @@ const SERVER_STATE = { status: 'loading', account: null, settings: DEFAULT_PERSO
 const OWNER_KEY = 'lexlieu.personal.owner';
 const GUEST = 'guest';
 const cacheKey = (owner: string) => 'lexlieu.personal.v1.' + owner;
-const WORKSPACE = /^\/(dashboard|tools|office|cases|portal)(\/|$)/;
+const WORKSPACE = /^\/(social|post|profile|dashboard|tools|office|cases|portal)(\/|$)/;
 
 function readCache(owner: string): Personalization {
   try {

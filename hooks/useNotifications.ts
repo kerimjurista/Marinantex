@@ -2,9 +2,16 @@
 
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { createClient } from '@/utils/supabase/client'; 
+import { getMembers } from '@/app/actions/members';
 import { Notification } from '@/app/types/notification'; // Senin yeni oluşturduğun dosya
 
 const PAGE_SIZE = 10;
+
+/** Başka bürodaki üyenin profil satırı kapalıdır; adı ve fotoğrafı sunucudan gelir. */
+async function withActors(notes: Notification[]): Promise<Notification[]> {
+  const members = await getMembers(notes.flatMap((note) => note.actor_id ?? []));
+  return notes.map((note) => ({ ...note, actor: (note.actor_id && members[note.actor_id]) || null }));
+}
 
 export const useNotifications = (userId: string | undefined) => {
   const supabase = useMemo(() => createClient(), []);
@@ -45,11 +52,7 @@ export const useNotifications = (userId: string | undefined) => {
       const { data, error } = await supabase
         .from('notifications')
         .select(`
-          *,
-          actor:profiles!actor_id (
-            username,
-            avatar_url
-          )
+          *
         `)
         .eq('recipient_id', userId)
         .order('created_at', { ascending: false })
@@ -59,7 +62,7 @@ export const useNotifications = (userId: string | undefined) => {
 
       if (data) {
         // Gelen veriyi Notification tipine zorlayarak kullanıyoruz
-        const fetchedNotes = data as unknown as Notification[];
+        const fetchedNotes = await withActors(data as unknown as Notification[]);
 
         setNotifications(prev => isLoadMore ? [...prev, ...fetchedNotes] : fetchedNotes);
         
@@ -102,17 +105,13 @@ export const useNotifications = (userId: string | undefined) => {
           const { data, error } = await supabase
             .from('notifications')
             .select(`
-              *,
-              actor:profiles!actor_id (
-                username,
-                avatar_url
-              )
+              *
             `)
             .eq('id', newId)
             .single();
 
           if (!error && data) {
-            const newNotification = data as unknown as Notification;
+            const [newNotification] = await withActors([data as unknown as Notification]);
             
             // Listeye en başa ekle
             setNotifications((prev) => [newNotification, ...prev]);

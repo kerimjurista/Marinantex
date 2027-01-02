@@ -28,7 +28,7 @@ const shareSchema = z.object({
   newsId: z.string().min(3).max(180),
   title: z.string().min(1).max(500),
   source: z.string().min(1).max(200),
-  sourceUrl: z.string().url(),
+  sourceUrl: z.string().url().regex(/^https?:\/\//i),
   summary: z.string().min(1).max(5000),
   detailText: z.string().max(12000),
   publishedAt: z.string().min(4).max(80),
@@ -218,7 +218,7 @@ export async function POST(request: Request) {
     return Response.json({ error: access.message }, { status: access.status });
   }
 
-  const parsed = shareSchema.safeParse(await request.json());
+  const parsed = shareSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     return Response.json({ error: 'Geçersiz haber paylaşım verisi.' }, { status: 400 });
   }

@@ -1,6 +1,8 @@
 import 'server-only';
 import { publishable, publicationDate, outdatedPage, sourceDay, undatedArchive } from './publication';
 import { shorten, splitSentences } from './sentences';
+import { fetchPage } from './fetch-page';
+import { breachNotice, kvkkArticle } from './kvkk-page';
 
 import { createHash } from 'node:crypto';
 import { generateObject } from 'ai';
@@ -112,8 +114,8 @@ const DECODED_LINKS_LIMIT = 500;
 const GOOGLE_NEWS_DECODE_CONCURRENCY = 12;
 const SOURCE_DAYS = new Map<string, string | null>();
 const GOOGLE_NEWS_RECENCY_FILTER = 'when:14d';
-const NEWS_ENRICH_LIMIT = 8;
-const NEWS_ENRICH_CONCURRENCY = 8;
+const NEWS_ENRICH_LIMIT = 24;
+const NEWS_ENRICH_CONCURRENCY = 24;
 const NEWS_SUMMARY_BUDGET_PER_RUN = 90;
 const NEWS_SUMMARY_ENFORCE_CONCURRENCY = 5;
 const NEWS_SUMMARY_ENFORCE_MAX_ITEMS = 24;
@@ -128,12 +130,13 @@ const NEWS_SUMMARY_QUOTA_COOLDOWN_MS = Math.max(
 );
 const NEWS_SUMMARY_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 const NEWS_SUMMARY_CACHE_LIMIT = 600;
-const NEWS_ARTICLE_FETCH_TIMEOUT_MS = 1200;
+// Kurum siteleri yavaştır; sayfa okunamazsa haberin gerçek tarihi ve özeti bulunamaz.
+const NEWS_ARTICLE_FETCH_TIMEOUT_MS = 4000;
 const NEWS_SOURCE_FETCH_TIMEOUT_MS = 3200;
 const NEWS_SOURCE_ITEMS_PER_FEED = 6;
 
 const NEWS_CANDIDATE_POOL_LIMIT = 70;
-const NEWS_PIPELINE_BUDGET_MS = 9000;
+const NEWS_PIPELINE_BUDGET_MS = 13000;
 const NEWS_MIN_REMAINING_ENRICH_BUDGET_MS = 2200;
 const NEWS_STRICT_FRESH_AGE_HOURS = 24 * 3;
 const NEWS_SOFT_FRESH_AGE_HOURS = 24 * 10;
@@ -462,7 +465,7 @@ function rememberSourceDay(link: string, html: string) {
 async function readSourceDays(items: RawFeedItem[]) {
   await Promise.all(items.filter((item) => !SOURCE_DAYS.has(item.link) && !sourceDay(item.link)).map(async ({ link }) => {
     try {
-      const response = await fetchTextWithTimeout(link, NEWS_ARTICLE_FETCH_TIMEOUT_MS);
+      const response = await fetchPage(link, NEWS_ARTICLE_FETCH_TIMEOUT_MS);
       if (response.ok) rememberSourceDay(link, await response.text());
     } catch {
       // Sayfa açılmazsa tarih doğrulanmamış kalır, sonraki yenilemede yeniden denenir.
@@ -1979,7 +1982,7 @@ async function buildBestAvailableSummaryInput(item: RawFeedItem) {
   }
 
   try {
-    const response = await fetchTextWithTimeout(item.link || item.sourceUrl, NEWS_ARTICLE_FETCH_TIMEOUT_MS);
+    const response = await fetchPage(item.link || item.sourceUrl, NEWS_ARTICLE_FETCH_TIMEOUT_MS);
     if (!response.ok) {
       return baseText;
     }
@@ -2085,7 +2088,7 @@ async function enrichSingleRawItem(item: RawFeedItem, aiSummaryBudget: { remaini
   }
 
   try {
-    const response = await fetchTextWithTimeout(resolvedLink, NEWS_ARTICLE_FETCH_TIMEOUT_MS);
+    const response = await fetchPage(resolvedLink, NEWS_ARTICLE_FETCH_TIMEOUT_MS);
     if (!response.ok) {
       const fallbackHighlights = buildHighlights(item.title, currentSummary, currentDetailText);
       return {
@@ -2101,9 +2104,14 @@ async function enrichSingleRawItem(item: RawFeedItem, aiSummaryBudget: { remaini
 
     const html = await response.text();
     rememberSourceDay(resolvedLink, html);
+    const notice = item.sourceId === 'kvkk' ? breachNotice(html) : null;
+    if (notice) {
+      return { ...item, ...notice, link: resolvedLink, sourceUrl: resolvedLink, highlights: [], isWhitelistedSource: resolveTrustState(resolvedLink, resolvedLink) };
+    }
+    const content = kvkkArticle(html);
     const metaDescriptionRaw = extractMetaDescription(html);
-    const paragraphRaw = extractPrimaryParagraph(html);
-    const mainArticleTextRaw = extractMainArticleText(html);
+    const paragraphRaw = extractPrimaryParagraph(content);
+    const mainArticleTextRaw = extractMainArticleText(content);
     const pageDerivedSummary = buildPageDerivedSummary(html, item);
     const metaDescription = hasLowQualitySnippet(metaDescriptionRaw) ? '' : metaDescriptionRaw;
     const paragraph = hasLowQualitySnippet(paragraphRaw) ? '' : paragraphRaw;
@@ -2393,18 +2401,8 @@ async function enforceGeminiSummaryForAllItems(items: RawFeedItem[]): Promise<Ra
   return output;
 }
 
-async function fetchTextWithTimeout(url: string, timeoutMs: number) {
-  // The signal must cover response.text() as well as response headers.
-  return fetch(url, {
-    signal: AbortSignal.timeout(timeoutMs),
-    redirect: 'follow',
-    headers: { 'user-agent': 'Lexlieu-News/1.0' },
-    cache: 'no-store',
-  });
-}
-
 async function fetchFeed(endpoint:string) {
-  const attempt = () => fetchTextWithTimeout(endpoint, NEWS_SOURCE_FETCH_TIMEOUT_MS);
+  const attempt = () => fetchPage(endpoint, NEWS_SOURCE_FETCH_TIMEOUT_MS);
   try {
     const response = await attempt();
     if (response.status < 500) return response;
@@ -3079,13 +3077,14 @@ async function buildPreparedNewsSnapshot(): Promise<PreparedNewsSnapshot> {
     }
     return true;
   });
-  const safeRawItems = safeRankedItems.length > 0
-    ? safeRankedItems
-    : cleanedResilientFallbackItems.length > 0
-      ? cleanedResilientFallbackItems
-      : cleanedSortedFallback.length > 0
-        ? cleanedSortedFallback.slice(0, Math.min(NEWS_CANDIDATE_POOL_LIMIT, 20))
-        : emergencyNonEmptyFallback.slice(0, Math.min(NEWS_CANDIDATE_POOL_LIMIT, 20));
+  // Hepsi kurumların kendi sitesinden gelir. Bir haberin uzun metni okunabildi diye kısa duyurular listeden düşmez.
+  const officialItems = mergeCandidatePools(
+    [safeRankedItems, cleanedResilientFallbackItems, cleanedSortedFallback],
+    NEWS_CANDIDATE_POOL_LIMIT,
+  );
+  const safeRawItems = officialItems.length > 0
+    ? officialItems
+    : emergencyNonEmptyFallback.slice(0, Math.min(NEWS_CANDIDATE_POOL_LIMIT, 20));
   const aiSummarizedRawItems = NEWS_DISABLE_GEMINI_SUMMARY?safeRawItems:await withSoftTimeout(
     enforceGeminiSummaryForAllItems(safeRawItems),
     NEWS_SUMMARY_ENFORCE_TIMEOUT_MS + 600,
@@ -3140,7 +3139,7 @@ export async function buildDashboardNewsPayload(options: {
   }
 
   const freshItems = snapshot.rawItems.filter(item => itemAgeHours(item) <= NEWS_HARD_MAX_AGE_HOURS);
-  const displayRawItems = freshItems.filter((rawItem) => !isHardNoiseItem(rawItem));
+  const displayRawItems = freshItems.filter((rawItem) => !isHardNoiseItem(rawItem) && !undatedArchive(rawItem));
   const rawItemsForDisplay = displayRawItems.filter(suitable).filter(directArticle).filter(fromOwnSite);
 
   const liveItems = rawItemsForDisplay

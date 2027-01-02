@@ -4,10 +4,11 @@ import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } fr
 import { Button } from '@/components/ui/button';
 import { WorkspaceDialog } from '@/components/ui/workspace-dialog';
 import { cn } from '@/lib/utils';
-import { IMAGE_SIZES, MAX_AVATAR_BYTES, cropRect, type Crop, type ImageKind } from '@/lib/personalization/avatar-image';
+import { IMAGE_SIZES, maxImageBytes, cropRect, type Crop, type ImageKind } from '@/lib/personalization/avatar-image';
 
 /** Kırpma alanının genişliği; dar ekranda diyaloğa sığar. */
-const VIEW = { photo: 256, cover: 280 } as const;
+const VIEW = { photo: 256, cover: 280, site: 224, scene: 280, post: 280 } as const;
+const LABELS = { photo: 'Profil fotoğrafını ayarla', cover: 'Kapak fotoğrafını ayarla', site: 'Site fotoğrafını ayarla', scene: 'Giriş fotoğrafını ayarla', post: 'Kapak görselini ayarla' } as const;
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 /** Fotoğraf cihazda kırpılıp küçültülür; özgün dosya ve konum bilgisi sunucuya gitmez. */
@@ -25,7 +26,7 @@ async function toJpeg(image: HTMLImageElement, crop: Crop, kind: ImageKind): Pro
   context.drawImage(image, left, top, side, tall, 0, 0, width, height);
   for (const quality of [0.88, 0.7, 0.5, 0.35]) {
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
-    if (blob && blob.size <= MAX_AVATAR_BYTES) return blob;
+    if (blob && blob.size <= maxImageBytes(kind)) return blob;
   }
   throw new Error('Fotoğraf hazırlanamadı. Başka bir fotoğraf seçin.');
 }
@@ -96,7 +97,7 @@ export function PhotoDialog({ file, kind, close, upload }: {
   }
 
   return (
-    <WorkspaceDialog label={kind === 'photo' ? 'Profil fotoğrafını ayarla' : 'Kapak fotoğrafını ayarla'} close={close} busy={busy}>
+    <WorkspaceDialog label={LABELS[kind]} close={close} busy={busy}>
       <div className="w-[min(92vw,24rem)] space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
         <h2 className="text-lg font-semibold">Fotoğrafı ayarla</h2>
         {image && rect && (

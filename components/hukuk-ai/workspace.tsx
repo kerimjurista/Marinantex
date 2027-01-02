@@ -78,6 +78,7 @@ import { onlyArticles } from '@/lib/mevzuat/cite';
 import { fold } from '@/lib/hukuk-ai/names';
 import { quietMask } from '@/lib/hukuk-ai/quiet-mask';
 import { choices, Start } from './start';
+import { useAssistantStore } from '@/store/assistant-store';
 import './workspace.css';
 const url = '/api/hukuk-ai/workspace';
 const guestChoiceKey = 'noblerai.consent.guest.v1';
@@ -180,6 +181,13 @@ export function Workspace({
     [quota, setQuota] = useState('—');
   // Sorudaki kişisel bilgiler pencere açılmadan maskelenir; ne gizleneceği kutuda tek satırda görünür.
   const [kept, setKept] = useState<readonly string[]>([]);
+  // Asistanın başka bölümünde yazılan soru buraya taşınır; kullanıcı bakıp kendisi gönderir.
+  const handed = useAssistantStore((store) => store.question);
+  useEffect(() => {
+    if (!compact || !handed) return;
+    setDraft(handed);
+    useAssistantStore.getState().setQuestion('');
+  }, [compact, handed]);
   // file yalnız "Kontrol ettim, gönder" ile onaylanmış belgedir; onay bekleyen belge pending'dedir.
   const [removingPdf, setRemovingPdf] = useState(false);
   const [file, setFile] = useState<ChosenDocument>(),

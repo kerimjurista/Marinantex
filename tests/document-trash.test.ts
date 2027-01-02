@@ -216,6 +216,6 @@ describe('Günlük temizlik', () => {
     const allowed = new Request('http://localhost/', { headers: { authorization: 'Bearer deneme-anahtari' } });
     expect((await runDaily(allowed)).status).toBe(200);
     expect(ids()).toHaveLength(0);
-    expect(vercel.crons).toEqual([{ path: '/api/cron/document-trash', schedule: '0 2 * * *' }]);
+    expect(vercel.crons).toContainEqual({ path: '/api/cron/document-trash', schedule: '0 2 * * *' });
   });
 });

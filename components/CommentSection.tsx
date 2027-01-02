@@ -1,5 +1,6 @@
 "use client";
 
+import { getMembers } from '@/app/actions/members';
 import { useState, useEffect, useMemo } from "react";
 import { createClient } from "@/utils/supabase/client";
 import { Bird, Hourglass } from "lucide-react"; // Added Hourglass icon
@@ -44,7 +45,9 @@ export default function CommentSection({ postId, postOwnerId }: CommentSectionPr
         return;
       }
 
-      setFlatComments(data as FlatComment[]);
+      const rows = data as FlatComment[];
+      const members = await getMembers([...new Set(rows.map((row) => row.user_id))]);
+      setFlatComments(rows.map((row) => ({ ...row, author_avatar: members[row.user_id]?.avatar_url ?? row.author_avatar })));
     };
 
     init();
@@ -148,12 +151,12 @@ export default function CommentSection({ postId, postOwnerId }: CommentSectionPr
             onChange={(e) => setInput(e.target.value)}
             placeholder="Müzakereyi başlat..."
             disabled={submitting}
-            className="w-full bg-white border border-slate-200 rounded-2xl py-3 pl-5 pr-12 text-sm text-slate-700 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 shadow-sm"
+            className="w-full bg-[var(--surface)] border border-[var(--border)] rounded-2xl py-3 pl-5 pr-12 text-sm text-[var(--text)] focus:outline-none focus:border-[color-mix(in_srgb,var(--primary)_35%,var(--surface))] focus:ring-1 focus:ring-[color-mix(in_srgb,var(--primary)_35%,var(--surface))] shadow-sm"
           />
           <button 
             type="submit" 
             disabled={!input.trim() || submitting}
-            className="absolute right-2 p-2 text-white bg-slate-900 rounded-xl hover:bg-black disabled:opacity-50 transition-colors shadow-md"
+            className="absolute right-2 p-2 text-[var(--on-primary,#fff)] bg-[var(--primary)] rounded-xl hover:bg-[var(--primary)] disabled:opacity-50 transition-colors shadow-sm"
           >
             <Bird size={16} />
           </button>
@@ -174,13 +177,13 @@ export default function CommentSection({ postId, postOwnerId }: CommentSectionPr
 
         {/* PHASE 1: SMART EMPTY STATE LOGIC */}
         {commentTree.length === 0 && (
-           <div className="flex flex-col items-center justify-center py-8 text-slate-400">
+           <div className="flex flex-col items-center justify-center py-8 text-[var(--secondary)]">
              {currentUserId === postOwnerId ? (
                // Case A: Post Owner
                <>
-                 <Hourglass size={32} className="mb-2 opacity-30 text-amber-500" />
-                 <p className="text-sm font-medium text-slate-500">Bu senin gönderin.</p>
-                 <p className="text-xs text-slate-400 mt-1">Diğer kullanıcıların müzakere başlatmasını bekle.</p>
+                 <Hourglass size={32} className="mb-2 opacity-30 text-[var(--primary)]" />
+                 <p className="text-sm font-medium text-[var(--secondary)]">Bu senin gönderin.</p>
+                 <p className="text-xs text-[var(--secondary)] mt-1">Diğer kullanıcıların müzakere başlatmasını bekle.</p>
                </>
              ) : (
                // Case B: Visitor

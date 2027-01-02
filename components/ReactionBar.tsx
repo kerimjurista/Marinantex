@@ -13,15 +13,9 @@ const PegasusIcon = ({ className }: { className?: string }) => (
     <path d="M70 60 C70 60, 75 75, 80 85 L75 88 C65 80, 60 65, 60 60 Z" fill="currentColor" /> 
     <path d="M20 40 Q35 20 50 30 T80 40 L85 35 L75 25 L85 15 L70 20 Q60 10 50 20 Z" fill="currentColor" /> 
     {/* Restored: Gold Body */}
-    <path d="M50 30 Q60 10 80 10 L75 20 Z" fill="#FFD700" />
+    <path d="M50 30 Q60 10 80 10 L75 20 Z" fill="currentColor" />
     {/* Restored: Pink/Purple Gradient Wings */}
-    <path d="M35 35 Q15 15 5 25 Q20 35 35 40 Z" fill="url(#pegasusWingGradient)" opacity="0.9" /> 
-    <defs>
-      <linearGradient id="pegasusWingGradient" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0%" stopColor="#db2777" /> 
-        <stop offset="100%" stopColor="#9333ea" /> 
-      </linearGradient>
-    </defs>
+    <path d="M35 35 Q15 15 5 25 Q20 35 35 40 Z" fill="currentColor" opacity="0.9" /> 
   </svg>
 );
 
@@ -125,19 +119,19 @@ export default function ReactionBar({
 
   if (!counts) return null;
 
-  const inactiveBaseStyle = "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50 hover:ring-slate-300 hover:text-slate-900 shadow-sm";
+  const inactiveBaseStyle = "bg-[var(--surface)] text-[var(--text)] ring-1 ring-[var(--border)] hover:bg-[color-mix(in_srgb,var(--text)_4%,var(--surface))] hover:ring-[var(--border)] hover:text-[var(--text)] shadow-sm";
 
   return (
-    <div className="flex items-center gap-4 mt-3 w-full select-none font-medium">
+    <div className="flex items-center gap-2 sm:gap-4 mt-3 w-full select-none font-medium">
       
       {/* --- BUTTON 1: WOOW (RESTORED: Purple/Pink Gradient) --- */}
       <motion.button 
         onClick={() => handleReaction('woow')}
         className={`
-            relative group flex items-center gap-2 px-4 py-2 rounded-full transition-all duration-300
+            relative group flex items-center gap-2 px-3 sm:px-4 py-2 rounded-full transition-all duration-300
             ${myReaction === 'woow' 
-                ? 'bg-gradient-to-r from-purple-600 via-pink-500 to-red-500 text-white shadow-lg shadow-pink-500/30 ring-1 ring-white/20' 
-                : `${inactiveBaseStyle} hover:text-purple-600 hover:bg-purple-50`
+                ? ' bg-[var(--primary)] text-[var(--on-primary,#fff)] shadow-sm ring-1 ring-[var(--border)]' 
+                : `${inactiveBaseStyle} hover:text-[var(--primary)] hover:bg-[color-mix(in_srgb,var(--primary)_8%,var(--surface))]`
             }
             ${isOwner ? 'opacity-50 cursor-not-allowed grayscale' : ''}
         `}
@@ -153,7 +147,7 @@ export default function ReactionBar({
                 className="w-full h-full"
             >
                 {myReaction === 'woow' ? (
-                    <PegasusIcon className="w-full h-full text-white drop-shadow-md" />
+                    <PegasusIcon className="w-full h-full text-[var(--on-primary,#fff)] drop-shadow-sm" />
                 ) : (
                     <Star className="w-full h-full transition-colors" />
                 )}
@@ -185,7 +179,7 @@ export default function ReactionBar({
                             className="absolute w-1.5 h-1.5 rounded-full"
                             style={{ 
                                 // Restored: Pink/Purple particles
-                                backgroundColor: i % 2 === 0 ? '#e879f9' : '#c084fc',
+                                backgroundColor: 'var(--primary)',
                                 left: '50%', 
                                 top: '50%' 
                             }} 
@@ -203,8 +197,8 @@ export default function ReactionBar({
         className={`
             flex items-center gap-2 px-3.5 py-2 rounded-full transition-all duration-200
             ${myReaction === 'doow' 
-                ? 'bg-red-600 text-white shadow-md shadow-red-600/20 ring-1 ring-red-600' 
-                : `${inactiveBaseStyle} hover:text-red-700 hover:ring-red-200 hover:bg-red-50`
+                ? 'bg-[var(--error)] text-[var(--on-primary,#fff)] shadow-sm ring-1 ring-[color-mix(in_srgb,var(--error)_35%,var(--surface))]' 
+                : `${inactiveBaseStyle} hover:text-[var(--error)] hover:ring-[color-mix(in_srgb,var(--error)_35%,var(--surface))] hover:bg-[color-mix(in_srgb,var(--error)_8%,var(--surface))]`
             }
             ${isOwner ? 'opacity-50 cursor-not-allowed' : ''}
         `}
@@ -220,8 +214,8 @@ export default function ReactionBar({
         className={`
             flex items-center gap-2 px-3.5 py-2 rounded-full transition-all duration-200
             ${myReaction === 'adil' 
-                ? 'bg-slate-800 text-white shadow-md shadow-slate-800/30 ring-1 ring-slate-800' 
-                : `${inactiveBaseStyle} hover:text-slate-900 hover:ring-slate-400`
+                ? 'bg-[var(--primary)] text-[var(--on-primary,#fff)] shadow-sm ring-1 ring-[var(--border)]' 
+                : `${inactiveBaseStyle} hover:text-[var(--text)] hover:ring-[var(--border)]`
             }
             ${isOwner ? 'opacity-50 cursor-not-allowed' : ''}
         `}
@@ -230,15 +224,15 @@ export default function ReactionBar({
         <span className="font-bold">{displayAdil > 0 ? displayAdil : ''}</span>
       </motion.button>
 
-      <div className="h-6 w-px bg-slate-300 mx-1"></div>
+      <div className="hidden sm:block h-6 w-px bg-[color-mix(in_srgb,var(--text)_12%,var(--surface))] mx-1"></div>
 
       {/* --- BUTTON 4: MÜZAKERE (Preserved New Design) --- */}
       <button 
         onClick={onMuzakereClick}
-        className={`group flex items-center gap-2 px-4 py-2 rounded-full transition-all duration-200 ${inactiveBaseStyle} hover:ring-slate-400`}
+        className={`group flex items-center gap-2 px-3 sm:px-4 py-2 rounded-full transition-all duration-200 ${inactiveBaseStyle} hover:ring-[var(--border)]`}
       >
         <Feather className="w-4.5 h-4.5 group-hover:rotate-12 transition-transform duration-200" />
-        <span className="text-slate-800 font-extrabold">{(counts.comment_count || 0) > 0 ? counts.comment_count : ''}</span>
+        <span className="text-[var(--text)] font-semibold">{(counts.comment_count || 0) > 0 ? counts.comment_count : ''}</span>
       </button>
     </div>
   );

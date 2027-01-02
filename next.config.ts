@@ -1,5 +1,6 @@
 import type { NextConfig } from 'next';
 import path from 'path';
+import { SITE_POLICY } from './lib/site/policy';
 
 const mailWorkspaceProxyTarget =
   process.env.MAIL_WORKSPACE_PROXY_TARGET?.trim() ||
@@ -61,7 +62,26 @@ const nextConfig: NextConfig = {
           },
         ],
       },
-      ...['tour', 'brand', 'fonts', 'hukuk-ai', 'yazim'].map((prefix) => ({
+      // Kart formu ödeme hizmetinin betiğiyle açılır; izin yalnız bu sayfadadır.
+      {
+        source: '/api/pro/form',
+        headers: [
+          {
+            key: 'Content-Security-Policy',
+            value: `script-src ${scriptSources} https://*.iyzipay.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; worker-src 'self' blob:`,
+          },
+        ],
+      },
+      // Avukat siteleri betiksizdir; uygulamanın genel kuralı yerine en dar kural geçerlidir.
+      {
+        source: '/:path*',
+        has: [{ type: 'host' as const, value: '(?:.*\\.)?(?:lexlieu\\.com|av\\.tr)' }],
+        headers: [
+          { key: 'Referrer-Policy', value: 'no-referrer' },
+          { key: 'Content-Security-Policy', value: SITE_POLICY },
+        ],
+      },
+      ...['tour', 'brand', 'fonts', 'hukuk-ai', 'yazim', 'site-foto'].map((prefix) => ({
         source: '/' + prefix + '/:path*',
         headers: [
           {
@@ -82,6 +102,8 @@ const nextConfig: NextConfig = {
     ignoreDuringBuilds: true,
   },
   outputFileTracingRoot: path.join(__dirname),
+  // Avukat siteleri stil ve yazı tipi dosyalarını sunucuda okur. Anahtar bir kalıptır: köşeli ayraçlı yol adı eşleşmez.
+  outputFileTracingIncludes: { '/avukat-sitesi/**': ['./components/site/*.css', './app/typefaces.css', './public/fonts/LiberationSerif-*.ttf', './public/fonts/LexlieuSymbols-*.ttf', './public/fonts/LiberationSans-Regular.ttf'] },
   async rewrites() {
     return [
       {

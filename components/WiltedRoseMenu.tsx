@@ -65,7 +65,7 @@ export default function WiltedRoseMenu({
             e.stopPropagation(); // Tıklamanın karta yayılmasını engelle
             setIsOpen(!isOpen);
         }}
-        className="text-stone-400 hover:text-stone-600 transition-colors p-2 rounded-full hover:bg-stone-100"
+        className="text-[var(--secondary)] hover:text-[var(--secondary)] transition-colors p-2 rounded-full hover:bg-[color-mix(in_srgb,var(--text)_4%,var(--surface))]"
       >
         <MoreHorizontal size={20} />
       </button>
@@ -82,24 +82,24 @@ export default function WiltedRoseMenu({
           />
 
           {/* Menü Dropdown (Görsel Tasarım Korundu) */}
-          <div className="absolute right-0 mt-2 w-56 bg-white border border-stone-200 shadow-xl rounded-md z-50 overflow-hidden font-serif animate-in fade-in zoom-in-95 duration-100">
+          <div className="absolute right-0 mt-2 w-56 bg-[var(--surface)] border border-[var(--border)] shadow-sm rounded-md z-50 overflow-hidden font-serif animate-in fade-in zoom-in-95 duration-100">
             
             {/* Solgun Gül (Wilted Rose) Seçeneği */}
             <button
               onClick={() => performAction('not_interested')}
-              className="w-full text-left px-4 py-3 text-sm text-stone-700 hover:bg-stone-50 flex items-center gap-3 border-b border-stone-100 transition-colors group"
+              className="w-full text-left px-4 py-3 text-sm text-[var(--text)] hover:bg-[color-mix(in_srgb,var(--text)_4%,var(--surface))] flex items-center gap-3 border-b border-[var(--border)] transition-colors group"
             >
               {/* Gül İkonu: Hover olunca rengi solsun */}
-              <Flower2 size={18} className="text-rose-700 rotate-180 group-hover:text-rose-900 transition-colors" /> 
+              <Flower2 size={18} className="text-[var(--error)] rotate-180 group-hover:text-[var(--error)] transition-colors" /> 
               <div>
                 <span className="block font-medium">İlgimi Çekmiyor</span>
-                <span className="text-xs text-stone-400">Benzerlerini daha az göster</span>
+                <span className="text-xs text-[var(--secondary)]">Benzerlerini daha az göster</span>
               </div>
             </button>
 
             <button
               onClick={() => performAction('mute')}
-              className="w-full text-left px-4 py-2.5 text-sm text-stone-600 hover:bg-stone-50 flex items-center gap-3 transition-colors"
+              className="w-full text-left px-4 py-2.5 text-sm text-[var(--secondary)] hover:bg-[color-mix(in_srgb,var(--text)_4%,var(--surface))] flex items-center gap-3 transition-colors"
             >
               <EyeOff size={16} />
               <span>Sessize Al</span>
@@ -107,7 +107,7 @@ export default function WiltedRoseMenu({
 
             <button
               onClick={() => performAction('block')}
-              className="w-full text-left px-4 py-2.5 text-sm text-red-600 hover:bg-red-50 flex items-center gap-3 transition-colors"
+              className="w-full text-left px-4 py-2.5 text-sm text-[var(--error)] hover:bg-[color-mix(in_srgb,var(--error)_8%,var(--surface))] flex items-center gap-3 transition-colors"
             >
               <Ban size={16} />
               <span>Engelle</span>
@@ -115,7 +115,7 @@ export default function WiltedRoseMenu({
             
              <button
               onClick={() => setIsOpen(false)}
-              className="w-full text-left px-4 py-2.5 text-sm text-stone-400 hover:bg-stone-50 flex items-center gap-3 transition-colors"
+              className="w-full text-left px-4 py-2.5 text-sm text-[var(--secondary)] hover:bg-[color-mix(in_srgb,var(--text)_4%,var(--surface))] flex items-center gap-3 transition-colors"
             >
               <Flag size={16} />
               <span>Bildir</span>

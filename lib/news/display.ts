@@ -1,5 +1,5 @@
 import { splitSentences } from './sentences';
-const key = (s:string) => s.trim().toLocaleLowerCase('tr-TR').replace(/[.!?…]+$/u, '').replace(/\s+/gu,' ');
+const key = (s:string) => s.trim().toLocaleLowerCase('tr-TR').replace(/[–—]/gu, '-').replace(/[.!?…]+$/u, '').replace(/\s+/gu,' ');
 
 /** Kaynakta özet yoksa kullanılan metin; ekranda boş bir özet kutusu gösterilmez. */
 export const NO_SUMMARY = 'Ayrıntılar için kaynak metni açın.';
@@ -23,7 +23,9 @@ export function newsCopy(headline:string, text:string, source:string){
   while(parts.length>1 && key(parts[0])===key(source))parts.shift();
   const title = parts.join(' – ').trim() || source;
   const seen = new Set([key(title),key(headline),key(source),key('Kaynak kurum: '+source)]);
-  const sentences = splitSentences(text).filter(sentence=>{
+  // Başlıktaki "San. ve. Tic." gibi kısaltmalar cümle sayılmasın diye başlık, bölmeden önce çıkarılır.
+  const body = repeatsHeadline(text,title,source) ? '' : [headline,title].reduce((rest,own)=>rest.startsWith(own)?rest.slice(own.length).trim():rest, text.trim());
+  const sentences = splitSentences(body).filter(sentence=>{
     const id=key(sentence);
     if(!id || seen.has(id) || repeatsHeadline(sentence,title,source))return false;
     seen.add(id);

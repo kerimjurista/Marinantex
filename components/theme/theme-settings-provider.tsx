@@ -107,11 +107,6 @@ function readStoredSettings(): UiAppearanceSettings {
   }
 }
 
-function isSocialRoute(pathname: string | null | undefined) {
-  if (!pathname) return false;
-  return pathname === '/social' || pathname.startsWith('/social/');
-}
-
 /** Cihaz koyu temadaysa koyu, değilse seçili açık tema kullanılır. */
 export function effectiveTheme(settings: Pick<UiAppearanceSettings, 'theme' | 'followSystem'>, systemDark: boolean): ThemePresetName {
   if (!settings.followSystem) return settings.theme;
@@ -120,7 +115,6 @@ export function effectiveTheme(settings: Pick<UiAppearanceSettings, 'theme' | 'f
 }
 
 function resolveThemeForPath(pathname: string | null | undefined, settings: UiAppearanceSettings, systemDark: boolean): ThemePresetName {
-  if (isSocialRoute(pathname)) return 'reading-mode';
   return effectiveTheme(settings, systemDark);
 }
 

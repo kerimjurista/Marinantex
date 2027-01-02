@@ -1,3 +1,4 @@
+import { ownHost, SITE_HEADER, SITE_IP, siteFont, siteForm, siteHost, sitePath, siteQuery } from '@/lib/site/address';
 import { knownPage, localPage } from '@/lib/page-routes';
 import { verifyAndRead } from '@/lib/security/early-read';
 import { personalMember } from '@/lib/security/personal-member';
@@ -40,7 +41,10 @@ function isDashboardRoute(pathname: string): boolean {
     pathname.startsWith('/dashboard') ||
     pathname.startsWith('/tools') ||
     pathname.startsWith('/cases') ||
-    pathname.startsWith('/office')
+    pathname.startsWith('/office') ||
+    pathname === '/social' ||
+    pathname.startsWith('/post/') ||
+    pathname.startsWith('/profile/')
   );
 }
 
@@ -59,7 +63,33 @@ function withSecurityHeaders(response: NextResponse): NextResponse {
   return response;
 }
 
+/** Avukat sitelerinin sunucu adı: oturum okunmaz, izin verilen birkaç yol dışında her şey 404 döner. */
+function lawyerSite(request: NextRequest, address: string): NextResponse {
+  const { pathname } = request.nextUrl;
+  if (!address) return NextResponse.redirect('https://lexlieu.vercel.app/', 307);
+  const form = request.method === 'POST' && siteForm(pathname);
+  if (request.method !== 'GET' && request.method !== 'HEAD' && !form) return new NextResponse(null, { status: 405 });
+  if (siteFont(pathname)) return NextResponse.next();
+  const target = request.nextUrl.clone();
+  target.pathname = `/avukat-sitesi/${address}${sitePath(pathname) ? pathname.replace(/\/$/, '') : '/yok'}`;
+  if (!siteQuery(pathname)) target.search = '';
+  // Ziyaretçinin gönderdiği çerez ve kimlik bilgisi siteye geçirilmez.
+  const headers = new Headers({ [SITE_HEADER]: address, host: request.headers.get('host') ?? '' });
+  if (form) {
+    headers.set('content-type', request.headers.get('content-type') ?? '');
+    headers.set(SITE_IP, (request.headers.get('x-real-ip') ?? request.headers.get('x-forwarded-for')?.split(',')[0] ?? '').trim());
+  }
+  return NextResponse.rewrite(target, { request: { headers } });
+}
+
 export async function middleware(request: NextRequest) {
+  const own = ownHost(request.headers.get('host'));
+  if (own?.www && own.name !== '-') return NextResponse.redirect(`https://${own.name}${request.nextUrl.pathname}${request.nextUrl.search}`, 308);
+  if (own) return lawyerSite(request, own.name);
+  const address = siteHost(request.headers.get('host'));
+  if (address !== null) return lawyerSite(request, address);
+  request.headers.delete(SITE_HEADER);
+  request.headers.delete(SITE_IP);
   request.headers.delete('x-lexlieu-local');
   request.headers.delete('x-lexlieu-member');
   let response = withSecurityHeaders(
@@ -84,6 +114,8 @@ export async function middleware(request: NextRequest) {
   }
   // Günlük çöp kutusu temizliği; oturumu yoktur, yetkisini kendi denetler.
   if (pathname === '/api/cron/document-trash' && request.method === 'GET') return response;
+  // Ödeme hizmetinin dönüşü ve bildirimi oturum çerezi taşımaz; ikisi de sonucu hizmetten okur, gelen değere güvenmez.
+  if (/^\/api\/pro\/(callback|webhook)$/.test(pathname)) return response;
   if (!/^\/(api|auth|assets|mail-workspace|_next)(\/|$)/.test(pathname) &&
       !knownPage(pathname.replace(/%20/g, ' '))) {
     const target = request.nextUrl.clone();
@@ -180,6 +212,7 @@ export async function middleware(request: NextRequest) {
       personalMember(user)
     )
       return localResponse('member');
+    if (/^\/api\/(pro(\/(checkout|form))?|site(\/(giris|photo|publish|check|approvals|posts(\/(publish|image))?|team(\/photo)?|newsletter|messages|domain))?)$/.test(pathname) && personalMember(user)) return localResponse('member');
     if (pathname.startsWith('/onboarding')) {
       return response;
     }
@@ -232,5 +265,9 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)'],
+  matcher: [
+    '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+    // Avukat adreslerinde dosyalar dahil her istek buradan geçer. Ad, lib/site/address.ts içindeki SITE_DOMAIN ile aynıdır; av.tr, avukatın kendi adresidir.
+    { source: '/:path*', has: [{ type: 'host', value: '(?:.*\\.)?(?:lexlieu\\.com|av\\.tr)' }] },
+  ],
 };

@@ -9,7 +9,7 @@ it('Pro sayfası menüde ve bilinen sayfalar arasındadır', () => {
   expect(NAV_GROUPS.flatMap((group) => group.items.map((item) => item.href as string))).toContain('/dashboard/pro');
 });
 it('ücretsiz sütunu gerçek sınırları gösterir, yıllık ücret on aydır', () => {
-  expect([PRO_ROWS[0].free, PRO_ROWS[1].free]).toEqual([`Günde ${DAILY_QUESTIONS}`, `Günde ${DAILY_EDITS}`]);
+  expect([PRO_ROWS.at(-2)!.free, PRO_ROWS.at(-1)!.free]).toEqual([`Günde ${DAILY_QUESTIONS}`, `Günde ${DAILY_EDITS}`]);
   expect(PRO_YEARLY).toBe(PRO_MONTHLY * 10);
 });
 it('satın almak isteyene faturalandırmanın olmadığını söyler', () => {

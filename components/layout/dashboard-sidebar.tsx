@@ -108,7 +108,7 @@ export function DashboardSidebar() {
                 const Icon = item.icon;
                 const [itemPath] = item.href.split('?');
                 const isActive =
-                  safePathname === itemPath || NAV_PARENTS[safePathname] === itemPath || (itemPath !== '/dashboard' && safePathname.startsWith(itemPath + '/'));
+                  safePathname === itemPath || (itemPath === '/social' && /^\/(post|profile)\//.test(safePathname)) || NAV_PARENTS[safePathname] === itemPath || (itemPath !== '/dashboard' && safePathname.startsWith(itemPath + '/'));
                 return (
                   <Link
                     key={item.href}
@@ -123,7 +123,7 @@ export function DashboardSidebar() {
                   >
                     <Icon aria-hidden size={20} strokeWidth={1.7} />
                     {isSidebarOpen && <span className="truncate">{item.label}</span>}
-                    {isSidebarOpen && item.label === 'Noblerai' && <small>Beta</small>}
+                    {isSidebarOpen && (item.label === 'Noblerai' || item.label === 'Web sitem') && <small>Beta</small>}
                     <LinkProgress />
                   </Link>
                 );
