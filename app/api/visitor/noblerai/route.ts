@@ -134,9 +134,9 @@ async function handle(req:Request,f:string,stage:(name:Stage)=>void,signal:Abort
     if(gate==='rate')return fail('Dakikalık veya günlük güvenlik sınırına ulaştınız. Daha sonra tekrar deneyin.',429);
     if(gate==='budget')return fail('Noblerai şu an yoğun, lütfen daha sonra deneyin.',503);
     stage('kaynak');
-    const deadline=!doc && !explain && mode!==modes[3] && appealDeadline(question,history.at(-1));
-    const {law,sources}=explain?{law:[],sources:[]}:await lawContext(deadline?'Kabahatler Kanunu m. 27':question,doc,branch,deadline?[]:history);
     const task = explain ? 'plain' : writingTask(question, mode, !!doc);
+    const deadline=!doc && ['normal','legislation'].includes(task) && appealDeadline(question,history.at(-1));
+    const {law,sources}=explain||task==='editing'?{law:[],sources:[]}:await lawContext(deadline?'Kabahatler Kanunu m. 27':question,doc,branch,deadline?[]:history);
     const updates: Health[] = [];
     const identity = deadline || !doc && !explain && (mode===modes[0] ? localAnswer(question) || introduction(question) : null);
     if (!identity) stage('yazim');

@@ -59,13 +59,15 @@ const chambers:[RegExp,string][]=[
  [/(?<!\p{L})kira(?!z)|tahliye|iki haklı ihtar/u,'Yargıtay 3. Hukuk Dairesi'],
  [/miras/u,'Yargıtay 7. Hukuk Dairesi'],
 ];
+/** İş bölümü kararına göre konunun dairesi; konu tek daireye bağlı değilse tanımsız. */
+export const chamberOf=(question:string)=>chambers.find(([sign])=>sign.test(question.toLocaleLowerCase('tr-TR')))?.[1];
 /** Karar veya karar numarası isteyen soruya yapay zekâsız yönlendirme; soru hakkı kullanmaz. */
 export function rulingAnswer(question:string){
  const q=question.toLocaleLowerCase('tr-TR');
  const topics=topicNames(question).slice(0,2);
  const known=caseTopics.filter(topic=>q.includes(topic)).slice(0,2);
  const terms=[...new Set([...known,...topics.map(topic=>topic.toLocaleLowerCase('tr-TR'))])].slice(0,3);
- const chamber=/danıştay/u.test(q)?'Danıştay kararları için Danıştay Karar Arama':chambers.find(([sign])=>sign.test(q))?.[1];
+ const chamber=/danıştay/u.test(q)?'Danıştay kararları için Danıştay Karar Arama':chamberOf(question);
  const laws=topicArticles(question).slice(0,3).map(key=>articleTitle(...(key.split(':') as [string,string])));
  return [noRuling,'',
   '- **Arama terimleri:** '+(terms.length?terms.map(term=>'“'+term+'”').join(', '):'uyuşmazlığın konusu ve ilgili madde numarası')+'.',
