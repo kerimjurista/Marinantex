@@ -7,7 +7,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ prefetch: () => {} }) })
 vi.mock('next/link', () => ({ default: ({ href, children }: { href: string; children?: unknown }) => createElement('a', { href, 'data-hizli': true }, children as string) }));
 
 const { GuestContext, WorkspaceLink } = await import('@/components/guest/context');
-const { NAV_INK, sidebarNav } = await import('@/components/layout/workspace-nav');
+const { NAV_GROUPS, sidebarNav } = await import('@/components/layout/workspace-nav');
 
 const link = (href: string, path: string) =>
   renderToStaticMarkup(createElement(GuestContext.Provider, { value: { path, signedIn: false } as never }, createElement(WorkspaceLink, { href } as never)));
@@ -32,16 +32,27 @@ describe('yan menü', () => {
     expect(read('components/layout/dashboard-sidebar.tsx')).toContain('delete document.documentElement.dataset.menu');
   });
 
-  it('büronun sayfalarını araçlardan ayırır ve her satırın ikon rengi vardır', () => {
+  it('büronun sayfalarını, araçları ve ofisi ayırır; hiçbir sayfa menüden düşmez', () => {
     const groups = sidebarNav({ pinned: [], hidden: [] });
-    expect(groups.map((group) => group.label)).toEqual(['Büro', 'Araçlar']);
+    expect(groups.map((group) => group.label)).toEqual(['Büro', 'Araçlar', 'Ofis ve gündem']);
     expect(groups[1]!.items[0]!.label).toBe('Noblerai');
-    for (const { href } of groups.flatMap((group) => group.items)) expect(NAV_INK[href], href).toBeTruthy();
-    for (const ink of new Set(Object.values(NAV_INK))) if (ink !== 'yesil') expect(read('app/globals.css').split(`.side [data-ink=${ink}]{--ink:`).length, ink).toBe(3);
+    expect(groups.flatMap((group) => group.items.map(({ href }) => href)).sort()).toEqual(NAV_GROUPS[0].items.map(({ href }) => href).sort());
+  });
+
+  it('her sayfanın kendi çizilmiş ikonu vardır: tek dolu parça, aynı çizgi, ekran okuyucudan gizli', () => {
+    const items = NAV_GROUPS.flatMap((group) => [...group.items]);
+    expect(new Set(items.map(({ icon }) => icon)).size).toBe(items.length);
+    for (const { icon, label } of items) {
+      const svg = renderToStaticMarkup(createElement(icon as never));
+      expect(svg.split('class="mark"'), label).toHaveLength(2);
+      expect(svg, label).toContain('stroke-width="1.5"');
+      expect(svg, label).toContain('aria-hidden="true"');
+    }
+    expect(read('components/layout/workspace-nav.ts')).not.toContain('lucide-react');
   });
 
   it('bütün araçlar gizlenince başlığı da gizlenir', () => {
     const hidden = ['/tools/hukuk-ai', '/tools/arac-sihirbazi', '/tools/udf', '/tools/kaynak-ictihat-arama'];
-    expect(sidebarNav({ pinned: [], hidden }).map((group) => group.label)).toEqual(['Büro']);
+    expect(sidebarNav({ pinned: [], hidden }).map((group) => group.label)).toEqual(['Büro', 'Ofis ve gündem']);
   });
 });

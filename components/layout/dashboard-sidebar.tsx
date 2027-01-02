@@ -5,10 +5,11 @@ import { useGuest, WorkspaceLink as Link } from '@/components/guest/context';
 import { usePathname } from 'next/navigation';
 import { LinkProgress } from './link-progress';
 import type { Route } from 'next';
-import { Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { Menu } from 'lucide-react';
 import { UserMenu } from '@/components/personalization/user-menu';
 import { usePersonalization } from '@/components/personalization/provider';
-import { NAV_INK, NAV_PARENTS, sidebarNav } from './workspace-nav';
+import { FoldIcon, UnfoldIcon } from './side-icons';
+import { NAV_PARENTS, sidebarNav } from './workspace-nav';
 import { useUiStore } from '@/store/ui-store';
 import { Logo } from '@/components/brand/Logo';
 import { cn } from '@/lib/utils';
@@ -76,13 +77,13 @@ export function DashboardSidebar() {
       onKeyDown={drawerKeys}
       className={cn(
         // Genişlik geçişinde içerik sıkışmaz, kenardan kırpılır (clip, sticky davranışını bozmaz).
-        'relative !z-30 self-stretch shrink-0 border-r border-[var(--border)] md:overflow-x-clip motion-safe:transition-[width] duration-200',
+        'relative !z-30 self-stretch shrink-0 md:overflow-x-clip motion-safe:transition-[width] duration-200',
         isSidebarOpen
           ? 'max-md:!fixed max-md:inset-y-0 max-md:left-0 max-md:w-[min(85vw,300px)] max-md:shadow-2xl md:w-[var(--sidebar-width)]'
           : 'hidden md:block md:w-[var(--sidebar-collapsed-width)]',
       )}
     >
-      <div data-narrow={!isSidebarOpen || undefined} className={cn('side app-glass-sidebar sticky top-0 flex h-[100dvh] max-h-[100dvh] min-h-0 flex-col overflow-hidden', isSidebarOpen && 'md:w-[calc(var(--sidebar-width)-1px)]')}>
+      <div data-narrow={!isSidebarOpen || undefined} className={cn('side app-glass-sidebar sticky top-0 flex h-[100dvh] max-h-[100dvh] min-h-0 flex-col overflow-hidden', isSidebarOpen && 'md:w-[var(--sidebar-width)]')}>
         <div className="side-top">
           <Link href="/" aria-label="Lexlieu" className="side-brand">
             <Logo alt="" width={34} height={34} />
@@ -95,15 +96,15 @@ export function DashboardSidebar() {
             title={isSidebarOpen ? 'Kenar çubuğunu daralt' : 'Kenar çubuğunu genişlet'}
             onClick={() => (window.innerWidth < 768 ? closeDrawer() : toggleSidebar())}
           >
-            {isSidebarOpen ? <PanelLeftClose size={18} /> : <PanelLeftOpen size={18} />}
+            {isSidebarOpen ? <FoldIcon size={20} /> : <UnfoldIcon size={20} />}
           </button>
         </div>
 
         <nav ref={menu} aria-label="Ana menü">
-          {navGroups.map((group) => (
+          {navGroups.map((group, at) => (
             <section key={group.label} aria-label={group.label}>
-              {/* İlk grup büronun kendisidir; başlık yalnız ayrım gereken yerde durur. */}
-              {isSidebarOpen && group.label !== 'Büro' && <p>{group.label}</p>}
+              {/* Büro en üstteyse başlık istemez; üstünde sabitlenenler varsa adı yazılır. */}
+              {isSidebarOpen && (at > 0 || group.label !== 'Büro') && <p>{group.label}</p>}
               {group.items.map((item) => {
                 const Icon = item.icon;
                 const [itemPath] = item.href.split('?');
@@ -113,7 +114,6 @@ export function DashboardSidebar() {
                   <Link
                     key={item.href}
                     href={item.href as Route}
-                    data-ink={NAV_INK[item.href] ?? 'yesil'}
                     aria-current={isActive ? 'page' : undefined}
                     aria-label={item.label}
                     title={!isSidebarOpen ? item.label : undefined}
@@ -121,7 +121,7 @@ export function DashboardSidebar() {
                       if (window.innerWidth < 768) setSidebarOpen(false);
                     }}
                   >
-                    <Icon aria-hidden size={20} strokeWidth={1.7} />
+                    <Icon size={23} />
                     {isSidebarOpen && <span className="truncate">{item.label}</span>}
                     {isSidebarOpen && (item.label === 'Noblerai' || item.label === 'Web sitem') && <small>Beta</small>}
                     <LinkProgress />

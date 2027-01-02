@@ -36,7 +36,7 @@ function EagerLink({ onPointerEnter, onPointerLeave, ...props }: ComponentProps<
 
 const RECORDS = /^\/dashboard(?:\/(cases|tasks|calendar|clients))?(?:[?#]|$)/;
 /** Menü sayfaları; adresinde başka bilgi taşıyan bağlantılar sayfayı yine baştan açar. */
-const MENU = /^(?:\/dashboard\/(?:news|settings|profile|pro|invites)|\/office\?tab=notifications|\/tools\/(?:hukuk-ai|sure-hesaplayici|kaynak-ictihat-arama|udf|arac-sihirbazi))$/;
+const MENU = /^(?:\/dashboard\/(?:news|site|settings|profile|pro|invites)|\/office\?tab=notifications|\/tools\/(?:hukuk-ai|sure-hesaplayici|kaynak-ictihat-arama|udf|arac-sihirbazi))$/;
 export function WorkspaceLink(props: ComponentProps<typeof Link>) {
   const guest = useGuest();
   const href = String(props.href);

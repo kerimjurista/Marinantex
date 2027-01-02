@@ -35,7 +35,6 @@ import {
   PanelLeft,
   FileSearch,
   PenLine,
-  PenTool,
   Maximize2,
   Minimize2,
   ArrowDown,
@@ -77,6 +76,7 @@ import { canExplain, isPlain, plainCost, plainLabel, plainQuestion } from '@/lib
 import { onlyArticles } from '@/lib/mevzuat/cite';
 import { fold } from '@/lib/hukuk-ai/names';
 import { quietMask } from '@/lib/hukuk-ai/quiet-mask';
+import { NibIcon } from '@/components/layout/side-icons';
 import { choices, Start } from './start';
 import { useAssistantStore } from '@/store/assistant-store';
 import './workspace.css';
@@ -1083,7 +1083,7 @@ export function Workspace({
             <PanelLeft />
           </Icon>
         )}
-        <Brand className="hai-brand"><PenTool aria-hidden="true" /><span className={title ? 'hai-brand-name' : undefined}>Noblerai</span>{title && <span className="hai-topic" title={restoreText(title, vault)}>{restoreText(title, vault)}</span>}</Brand>
+        <Brand className="hai-brand"><NibIcon /><span className={title ? 'hai-brand-name' : undefined}>Noblerai</span>{title && <span className="hai-topic" title={restoreText(title, vault)}>{restoreText(title, vault)}</span>}</Brand>
         {compact ? <small className="hai-beta">Beta</small> : <a href="/bilgi#beta" className="hai-beta" title="Beta sürümü hakkında">Beta</a>}
         {!compact && <CommandPaletteTrigger className="hai-search" />}
         <Icon name="Yeni sohbet" disabled={locked} run={() => hasGuestWork?leave('new'):open()}>
