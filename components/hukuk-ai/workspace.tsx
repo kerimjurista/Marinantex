@@ -55,6 +55,7 @@ import {
   Settings2,
   Download,
   Search,
+  Tag,
 } from 'lucide-react';
 import {
   modes,
@@ -1097,9 +1098,10 @@ export function Workspace({
       <div className="hai-body">
         {panel && <button className="hai-shade" aria-label="Paneli kapat" onClick={() => setPanel('')} />}
         {panel === 'history' && (
-          <aside className="hai-side">
+          <aside className="hai-side hai-threads" aria-label="Sohbetler">
+            <div className="hai-threads-top">
             <div className="hai-row">
-              <b>Sohbetler</b>
+              <b>{bin ? 'Çöp Kutusu' : archive ? 'Arşiv' : 'Sohbetler'}</b>
               <Icon name="Geçmişi kapat" run={() => setPanel('')}>
                 <X />
               </Icon>
@@ -1108,7 +1110,7 @@ export function Workspace({
               <Plus />
               Yeni sohbet
             </button>
-            {!bin && <><label className="hai-row">
+            {!bin && <label className="hai-row">
               <Search />
               <input
                 type="search"
@@ -1117,27 +1119,9 @@ export function Workspace({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
-            </label>
-            <details>
-              <summary>Etiket ve dosya {tag} {caseCode}</summary>
-              <small>Adını değiştir ile #etiket ve +dosyakodu ekleyin. Yalnız anonim kod kullanın.</small>
-              <select aria-label="Etiket" value={tag} onChange={e=>setTag(e.target.value)}>
-                <option value="">Tüm etiketler</option>
-                {labels.filter(s=>s.startsWith('#')).map(s=><option key={s}>{s}</option>)}
-              </select>
-              <select aria-label="Dosya kodu" value={caseCode} onChange={e=>setCaseCode(e.target.value)}>
-                <option value="">Tüm dosya kodları</option>
-                {labels.filter(s=>s.startsWith('+')).map(s=><option key={s}>{s}</option>)}
-              </select>
-            </details>
-            <button onClick={() => setArchive(!archive)}>
-              <Archive />
-              {archive ? 'Tüm sohbetlere dön' : 'Arşiv'}
-            </button></>}
-            <button onClick={() => setBin(!bin)}>
-              {bin ? <ArrowLeft /> : <Trash2 />}
-              {bin ? 'Sohbetlere dön' : 'Çöp Kutusu' + (trash.length ? ` (${trash.length})` : '')}
-            </button>
+            </label>}
+            </div>
+            <div className="hai-threads-list">
             {bin && historyStatus === 'ready' && (
               <>
                 <p>{trash.length ? 'Sohbetler siz kalıcı silene kadar burada kalır.' : 'Çöp kutusu boş.'}</p>
@@ -1197,7 +1181,8 @@ export function Workspace({
                       <button disabled={locked} title={t.title} onClick={() => open(t.id)}>
                         <span>{t.title}</span>
                       </button>
-                      <time dateTime={t.updated_at} title={new Date(t.updated_at).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul',dateStyle:'long',timeStyle:'short'})}>{threadDate(t.updated_at)}</time>
+                      {/* “Dün” başlığının altında satır satır “Dün” yazmaz. */}
+                      {label !== 'Dün' && <time dateTime={t.updated_at} title={new Date(t.updated_at).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul',dateStyle:'long',timeStyle:'short'})}>{threadDate(t.updated_at)}</time>}
                       <div className="hai-thread-icons">
                         {threadActions(t).map(([name, op, Glyph]) => (
                           <Icon key={op} disabled={locked} name={name} run={() => change(t, op)}><Glyph /></Icon>
@@ -1213,9 +1198,34 @@ export function Workspace({
                 </div>
               ) : null;
             })}
+            </div>
+            <div className="hai-threads-foot">
+            {!bin && <>
+            <details>
+              <summary><Tag />Etiket ve dosya {tag} {caseCode}</summary>
+              <small>Adını değiştir ile #etiket ve +dosyakodu ekleyin. Yalnız anonim kod kullanın.</small>
+              <select aria-label="Etiket" value={tag} onChange={e=>setTag(e.target.value)}>
+                <option value="">Tüm etiketler</option>
+                {labels.filter(s=>s.startsWith('#')).map(s=><option key={s}>{s}</option>)}
+              </select>
+              <select aria-label="Dosya kodu" value={caseCode} onChange={e=>setCaseCode(e.target.value)}>
+                <option value="">Tüm dosya kodları</option>
+                {labels.filter(s=>s.startsWith('+')).map(s=><option key={s}>{s}</option>)}
+              </select>
+            </details>
+            <button onClick={() => setArchive(!archive)}>
+              <Archive />
+              {archive ? 'Tüm sohbetlere dön' : 'Arşiv'}
+            </button>
+            </>}
+            <button onClick={() => setBin(!bin)}>
+              {bin ? <ArrowLeft /> : <Trash2 />}
+              {bin ? 'Sohbetlere dön' : 'Çöp Kutusu' + (trash.length ? ` (${trash.length})` : '')}
+            </button>
             <small>
               {(visitor ? 'Kalan deneme hakkı ' : 'Bugün kalan ') + quota}
             </small>
+            </div>
           </aside>
         )}
         <div className="hai-center" data-empty={blankChat || undefined}>

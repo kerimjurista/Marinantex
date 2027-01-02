@@ -68,9 +68,37 @@ export function personalNav({ pinned, hidden }: Pick<Personalization, 'pinned' |
   return [{ label: 'Sabitlediklerim', items: first }, ...rest].filter((group) => group.items.length > 0);
 }
 
+/** Yan menüde araçlar büronun günlük sayfalarından ayrı durur. */
+const TOOLS: readonly string[] = ['/tools/hukuk-ai', '/tools/arac-sihirbazi', '/tools/udf', '/tools/kaynak-ictihat-arama'];
 /** Yan menünün satırları. Hesap sayfaları burada değil, alttaki hesap düğmesinde durur; sabitlenen hesap sayfası yine başa gelir. */
 export const sidebarNav = (settings: Pick<Personalization, 'pinned' | 'hidden'>, office = true) =>
-  personalNav(settings, office).filter((group) => group.label !== ACCOUNT_GROUP);
+  personalNav(settings, office)
+    .filter((group) => group.label !== ACCOUNT_GROUP)
+    .flatMap((group) =>
+      group.label !== NAV_GROUPS[0].label
+        ? [group]
+        : [
+            { label: 'Büro', items: group.items.filter((item) => !TOOLS.includes(item.href)) },
+            { label: 'Araçlar', items: group.items.filter((item) => TOOLS.includes(item.href)) },
+          ],
+    )
+    .filter((group) => group.items.length > 0);
+
+/** İkonun mürekkep rengi; aynı sayfa her yerde aynı renktedir. Renkler app/globals.css içindedir. */
+export const NAV_INK: Record<string, string> = {
+  '/dashboard': 'yesil',
+  '/dashboard/cases': 'kehribar',
+  '/dashboard/calendar': 'kiremit',
+  '/dashboard/tasks': 'zeytin',
+  '/dashboard/clients': 'lacivert',
+  '/tools/sure-hesaplayici': 'mor',
+  '/office?tab=notifications': 'petrol',
+  '/dashboard/news': 'kehribar',
+  '/tools/hukuk-ai': 'yesil',
+  '/tools/arac-sihirbazi': 'kiremit',
+  '/tools/udf': 'lacivert',
+  '/tools/kaynak-ictihat-arama': 'mor',
+};
 
 /** Hesap düğmesinin sayfaları; sabitlenmiş olanlar da burada kalır, Profil ve Ayarlar gizlenemez. */
 export const accountNav = ({ hidden }: Pick<Personalization, 'hidden'>, office = true): NavItem[] =>
