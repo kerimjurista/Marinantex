@@ -183,7 +183,7 @@ export function writingTask(q: string, mode: string, hasDocument: boolean) {
     return 'expand';
   if (/(?:kısa(?:ca)?|özet geç|tek (?:paragraf|cümle)|özetle ve kısalt|özlü)(?!\p{L})/u.test(text))
     return 'normal';
-  return /özet|ozet/u.test(text) || (hasDocument && mode === modes[5])
+  return /özet|ozet/u.test(text) || (mode === modes[5] && (hasDocument || text.length > 200))
     ? 'summary'
     : 'normal';
 }
