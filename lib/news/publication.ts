@@ -19,11 +19,15 @@ export function publicationDate(raw: string) {
 }
 
 // Yayın günü bulunamayan meclis tutanağı, önerge ve PDF arşiv belgesidir; güncel haber gibi gösterilmez.
+// Barolar Birliği her haberine tarih yazar: okunamadıysa haber yıllar öncesine ait olabilir.
+// Anayasa Mahkemesinin emsal karar sayfaları da haber değil, sürekli duran konu listeleridir.
 export function undatedArchive(item: { link: string; dateVerified?: boolean }) {
   if (item.dateVerified) return false;
   try {
     const url = new URL(item.link);
     return /\.(pdf|docx?|tiff?)$/i.test(url.pathname) ||
+      /(^|\.)barobirlik\.org\.tr$/i.test(url.hostname) ||
+      (/(^|\.)anayasa\.gov\.tr$/i.test(url.hostname) && /emsal-kararlar/i.test(url.pathname)) ||
       // Meclisin haber sayfası arşiv değildir; tarihi o an okunamamış olabilir.
       (/(^|\.)tbmm\.gov\.tr$/i.test(url.hostname) && !/^\/haber\//i.test(url.pathname));
   } catch {

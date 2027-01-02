@@ -37,7 +37,8 @@ export function workspacesOf(text: string): WorkspaceTag[] {
 }
 
 const COMMON = new Set(
-  'olan gibi hakkinda iliskin dair karar karari kararlari duyuru duyurusu kamuoyu kanun kanunu yonetmelik bildirimi turkiye genel sayili tarihli baskani baskanligi baskanligindan kurulu kurulundan uyeleri yapilan verilen edildi yayimlandi nedeniyle icin'.split(' '),
+  ('olan gibi hakkinda iliskin dair karar karari kararlari duyuru duyurusu kamuoyu kanun kanunu yonetmelik bildirimi turkiye genel sayili tarihli baskani baskanligi baskanligindan kurulu kurulundan uyeleri yapilan verilen edildi yayimlandi nedeniyle icin ' +
+    'sayin yeni yili mesaji ilgili hakkina bulunma yasanan toplandi olusturdu gerceklestirildi duzenlendi basladi baslangictan paneli toplantisi sonuclari tarihinde donemi').split(' '),
 );
 
 /** Başlığın ayırt edici sözcükleri; Türkçe harfler korunur. */
@@ -46,6 +47,8 @@ export function tagsOf(title: string, workspaces: WorkspaceTag[]): string[] {
   const seen = tags.map(fold);
   for (const word of title.toLocaleLowerCase('tr-TR').match(/\p{L}{4,}/gu) ?? []) {
     const key = fold(word);
+    // KVKK etiketi varken "veri" ve "ihlali" aynı şeyi söyler.
+    if (workspaces.includes('kvkk') && /^(veri|ihlal)/.test(key)) continue;
     if (COMMON.has(key) || seen.some((tag) => key.startsWith(tag))) continue;
     seen.push(key);
     tags.push(word);

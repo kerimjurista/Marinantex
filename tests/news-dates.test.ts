@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
-import { publicationLabel, sourceDay } from '../lib/news/publication';
+import { publicationLabel, sourceDay, undatedArchive } from '../lib/news/publication';
 import { shorten, splitSentences } from '../lib/news/sentences';
-import { newsCopy } from '../lib/news/display';
+import { newsCopy, NO_SUMMARY } from '../lib/news/display';
 
 const now = Date.parse('2026-12-22T09:00:00+03:00');
 it('yayın gününü yalnız kaynağın kendi sayfasından veya adresinden okur', () => {
@@ -36,4 +36,22 @@ it('uzun özeti cümle veya sözcük sonunda bitirir', () => {
   const first = 'Kurul, başvuruya ilişkin kararını bugün yayımladı ve ayrıntıları duyurdu.';
   expect(shorten(first + ' Uzun ' + 'uzun '.repeat(80) + 'son.')).toBe(first);
   expect(shorten('sözcük '.repeat(80))).toMatch(/sözcük…$/);
+});
+
+it('tarihi okunamayan eski haberi yeni gibi göstermez', () => {
+  const link = 'https://barobirlik.org.tr/Haberler/tbb-ermenek-te-yasanan-maden-fac-asi-36976';
+  expect(undatedArchive({ link })).toBe(true);
+  expect(undatedArchive({ link, dateVerified: true })).toBe(false);
+  expect(sourceDay(link, '<time id="topDate">2 Ocak 2027, Cumartesi</time><time datetime="2014-11-06">6 Kasım 2014</time>')).toBe('2014-11-06');
+  // Sürekli duran konu listesi haber değildir; mahkemenin duyurusu haberdir.
+  expect(undatedArchive({ link: 'https://anayasa.gov.tr/tr/bireysel-basvuru/temel-hak-ve-ozgurluklerin-ihlaline-dair-emsal-kararlar/secme/' })).toBe(true);
+  expect(undatedArchive({ link: 'https://www.anayasa.gov.tr/tr/duyurular/staj-basvuru-sonuclari' })).toBe(false);
+});
+
+it('başlığı yineleyen metni özet diye göstermez', () => {
+  const company = 'Kamuoyu Duyurusu (Veri İhlali Bildirimi) – Egemen Yazılım ve Otomasyon San. ve. Tic. Ltd. Şti.';
+  const source = 'Kişisel Verileri Koruma Kurumu (KVKK)';
+  expect(newsCopy(company, `${company} ${source}.`, source).summary).toBe(NO_SUMMARY);
+  expect(newsCopy(company, `${company} İhlalin 14 Aralık 2026 tarihinde başladığı bildirildi.`, source).summary).toBe('İhlalin 14 Aralık 2026 tarihinde başladığı bildirildi.');
+  expect(newsCopy('Staj Sonuçları (2027 – Kış Dönemi)', 'Staj Sonuçları (2027 - Kış Dönemi).', 'Anayasa Mahkemesi').summary).toBe(NO_SUMMARY);
 });

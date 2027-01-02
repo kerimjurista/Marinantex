@@ -34,9 +34,11 @@ export function suitable(item: Candidate) {
   )
     return false;
   if (
-    /kamulastirma|malik(?:ler)?(?:in)? (?:listesi|adi|ad soyad|isimleri)|tasinmaz maliki|tapu ilani|il[aâ]nen tebligat|icradan satilik|kimlik numarasi|\b\d{11}\b/.test(
+    /kamulastirma|malik(?:ler)?(?:in)? (?:listesi|adi|ad soyad|isimleri)|tasinmaz maliki|tapu ilani|il[aâ]nen tebligat|icradan satilik|\b\d{11}\b/.test(
       full,
-    )
+    ) ||
+    // KVKK duyurusu numaranın kendisini değil, sızan veri türünü yazar.
+    (/kimlik numarasi/.test(full) && !/^https:\/\/(www\.)?kvkk\.gov\.tr\//i.test(item.link))
   )
     return false;
   if (
@@ -105,6 +107,7 @@ export function maskNames(text: string) {
   );
 }
 export function distinctDetail(title: string, summary: string, detail: string, source = '') {
+  if (repeatsHeadline(detail, title, source)) return '';
   const seen = [title, summary].map(fold);
   return detail
     .split(/\n+/)
