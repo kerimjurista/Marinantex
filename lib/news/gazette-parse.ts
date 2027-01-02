@@ -173,7 +173,7 @@ export function usableSummary(summary: string, source: string | null, [min, max]
     // Model bazen kuruşu noktayla yazar: 2.190.00 → 2.190,00 ve yüzde 41.00 → yüzde 41,00.
     .replace(/(\d\.\d{3})\.(\d\d)(?!\d)/g, '$1,$2').replace(/(yüzde \d+)\.(\d\d)(?!\d)/gi, '$1,$2');
   // Türkçe harfsiz yazılmış metin ("Gec odemelerde") gösterilmez.
-  if (text.length > 30 && !/[çğıöşüÇĞİÖŞÜ]/.test(text)) return null;
+  if (text.length > 30 && (text.match(/[çğıöşüÇĞİÖŞÜ]/g)?.length ?? 0) < text.length * 0.01) return null;
   if (text.length < min! || text.length > max!) return null;
   if (/\b\d{11}\b/.test(text) || PERSON.test(text)) return null;
   if (/yapay zek[âa] modeli|okunam[ıa]|belgeye erişe/i.test(text)) return null;
