@@ -3,11 +3,14 @@ export const IMAGE_SIZES = {
   cover: { width: 1600, height: 400 },
   /** Web sitem ekranındaki büyük fotoğraf; profil fotoğrafı sitede tam boy açılınca bulanık kalır. */
   site: { width: 800, height: 1000 },
+  /** Sitenin girişindeki geniş fotoğraf. */
+  scene: { width: 1600, height: 1000 },
   /** Sitedeki yazının kapağı. */
   post: { width: 1200, height: 750 },
 } as const;
 export type ImageKind = keyof typeof IMAGE_SIZES;
 export const MAX_AVATAR_BYTES = 200_000;
+export const maxImageBytes = (kind: ImageKind) => (kind === 'scene' ? 400_000 : MAX_AVATAR_BYTES);
 
 /** JPEG'in piksel boyutu. Konum ve cihaz bilgisi taşıyabilen EXIF bölümü varsa ya da dosya JPEG değilse null döner. */
 export function plainJpegSize(bytes: Uint8Array): { width: number; height: number } | null {
@@ -33,7 +36,7 @@ export function plainJpegSize(bytes: Uint8Array): { width: number; height: numbe
 
 /** Yalnızca bizim ürettiğimiz türden küçük bir JPEG kabul edilir. */
 export function checkAvatar(bytes: Uint8Array, kind: ImageKind = 'photo'): boolean {
-  const size = bytes.length <= MAX_AVATAR_BYTES ? plainJpegSize(bytes) : null;
+  const size = bytes.length <= maxImageBytes(kind) ? plainJpegSize(bytes) : null;
   return size?.width === IMAGE_SIZES[kind].width && size.height === IMAGE_SIZES[kind].height;
 }
 

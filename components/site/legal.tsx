@@ -67,6 +67,18 @@ function Privacy({ content, lawyer }: Text) {
           <p>E-postalar yurt dışında sunucusu olan bir gönderim hizmetiyle iletilir. Bültenlerde açılma veya tıklama izlenmez.</p>
         </>
       )}
+      {content.form && (
+        <>
+          <h2>İletişim formu</h2>
+          <p>Formda yazdığınız ad, iletişim bilgisi ve mesaj {lawyer} tarafından, size dönmek için işlenir. Mesajı yalnız avukat okur. Kayıt, barındırma hizmeti veren Lexlieu’nün yurt dışındaki sunucularında tutulur ve en geç bir yıl sonra silinir. Açık rızanızı geri alıp silinmesini istediğinizde aşağıdaki iletişim bilgilerinden avukata başvurun.</p>
+        </>
+      )}
+      {(content.whatsapp || content.address) && (
+        <>
+          <h2>Dış bağlantılar</h2>
+          <p>{[content.whatsapp && 'WhatsApp', content.address && 'harita'].filter(Boolean).join(' ve ')} bağlantısına tıkladığınızda o hizmetin kendi gizlilik kuralları geçerli olur. Tıklamadığınız sürece bu hizmetlere bilginiz gitmez.</p>
+        </>
+      )}
       <h2>İçerik bildirimi</h2>
       <p>“İçeriği bildir” formundaki açıklamanız ve yazarsanız e-posta adresiniz Lexlieu’ye gider, yalnız bildirimi incelemek için kullanılır. İnceleme bittikten bir yıl sonra silinir.</p>
       <h2>Bize ulaşırsanız</h2>
@@ -90,6 +102,18 @@ function PrivacyEn({ content, lawyer }: Text) {
           <h2>Newsletter</h2>
           <p>If you subscribe, your email address and the times of your request and confirmation are kept only to send the newsletter and to prove your consent. The subscription starts when you confirm the link sent to your email. You can leave at any time with the link in every newsletter. A request that is not confirmed is deleted after seven days. When you leave, sending stops. The record of your consent is kept as proof for three more years and is then deleted.</p>
           <p>Emails are delivered by a sending service that has servers outside Türkiye. Opens and clicks are not tracked.</p>
+        </>
+      )}
+      {content.form && (
+        <>
+          <h2>Contact form</h2>
+          <p>{lawyer} processes the name, contact details and message that you write in the form in order to reply to you. Only the attorney reads the message. The record is kept on the servers of the hosting provider, Lexlieu, outside Türkiye and is deleted after one year at the latest. To withdraw your consent and have the record deleted, contact the attorney with the details below.</p>
+        </>
+      )}
+      {(content.whatsapp || content.address) && (
+        <>
+          <h2>External links</h2>
+          <p>When you click the {[content.whatsapp && 'WhatsApp', content.address && 'map'].filter(Boolean).join(' or ')} link, the privacy rules of that service apply. No information about you goes to these services unless you click.</p>
         </>
       )}
       <h2>Content reports</h2>

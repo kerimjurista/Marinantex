@@ -34,7 +34,7 @@
 .ls .ls-cover :is(svg, img) { display: block; width: 100%; height: 100%; object-fit: cover; }
 .ls .ls-cover .ls-play { position: absolute; inset: 0; margin: auto; width: clamp(44px, 24%, 92px); height: auto; }
 .ls .ls-facts div { display: grid; grid-template-columns: minmax(90px, 1fr) minmax(0, 1.7fr); gap: 16px; padding: 11px 0; border-bottom: 1px solid var(--ln); }
-.ls .ls-facts dt { color: var(--mut); }
+.ls .ls-facts dt { color: var(--mut); overflow-wrap: normal; }
 .ls .ls-facts dd { font-weight: 500; overflow-wrap: anywhere; }
 .ls .ls-prose { max-width: 66ch; }
 .ls .ls-prose p + p { margin-top: 1em; }
@@ -131,6 +131,10 @@
 /* iletişim */
 .ls .ls-contact { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 7cqw; align-items: start; }
 .ls .ls-phone { font-family: var(--head); font-weight: var(--w); font-size: clamp(28px, 3.6cqw, 52px); line-height: 1.2; margin-top: 12px; }
+.ls .ls-write { margin-top: 20px; }
+.ls .ls-write a { display: inline-flex; align-items: center; min-height: 48px; padding: 10px 24px; border: 1.5px solid currentColor; font-weight: 600; }
+.ls .ls-map { white-space: nowrap; text-decoration: underline; text-underline-offset: .2em; }
+.ls .ls-pic.own { object-position: 50% 50%; }
 .ls :is(.contact-band, .contact-huge) { background: var(--dk); color: var(--ondk); }
 .ls :is(.contact-band, .contact-huge) .ls-facts div { border-color: color-mix(in srgb, var(--ondk) 30%, transparent); }
 .ls :is(.contact-band, .contact-huge) .ls-facts dt { color: color-mix(in srgb, var(--ondk) 82%, var(--dk)); }
@@ -207,7 +211,7 @@
 .ls .ls-person-posts > h2 { margin-bottom: 24px; }
 .ls .ls-form { display: grid; gap: 18px; max-width: 560px; }
 .ls .ls-form label { display: grid; gap: 6px; }
-.ls .ls-form :is(input[type='email'], select, textarea) { width: 100%; height: 50px; padding: 0 12px; border: 1px solid var(--mut); border-radius: 0; background: var(--bg); color: var(--fg); font: 400 17px/1.4 var(--body); }
+.ls .ls-form :is(input:is([type='email'], [type='tel'], [type='text']), select, textarea) { width: 100%; height: 50px; padding: 0 12px; border: 1px solid var(--mut); border-radius: 0; background: var(--bg); color: var(--fg); font: 400 17px/1.4 var(--body); }
 .ls .ls-form label textarea[name] { height: auto; min-height: 150px; padding: 12px; resize: vertical; }
 .ls .ls-form small { font-size: 15px; }
 .ls .ls-form .tick { grid-template-columns: 24px minmax(0, 1fr); gap: 12px; align-items: start; font-size: 15px; line-height: 1.5; }

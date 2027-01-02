@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { Design, Section } from '@/lib/site/designs';
 import { sitePage, typeLabel, words } from '@/lib/site/words';
-import { barLine, facts, initials, linkedinHref, longDate, mailHref, newestFirst, phoneHref, type SiteContent, type SitePost } from '@/lib/site/content';
+import { barLine, facts, initials, linkedinHref, longDate, mailHref, mapHref, newestFirst, phoneHref, whatsappHref, type SiteContent, type SitePost } from '@/lib/site/content';
 import { Pic, type Picture } from './premium';
 
 export type SiteProps = {
@@ -69,15 +69,18 @@ export const Facts = ({ content }: { content: SiteContent }) => {
 };
 
 export function contactRows(content: SiteContent, withPhone = true): [string, ReactNode][] {
-  const { phone, email, kep, address, linkedin } = content;
+  const { phone, email, kep, address, linkedin, whatsapp } = content;
   const t = words(content.lang);
   const profile = linkedinHref(linkedin);
+  const chat = whatsappHref(whatsapp);
+  const map = mapHref(content);
   const link = (href: string | null, text: string) => (href ? <a href={href}>{text}</a> : text);
   return ([
     withPhone && phone && [t.phone, link(phoneHref(phone), phone)],
+    chat && ['WhatsApp', <a key="whatsapp" href={chat} rel="nofollow noopener noreferrer">{whatsapp}</a>],
     email && [t.email, link(mailHref(email), email)],
     kep && ['KEP', kep],
-    address && [t.address, address],
+    address && [t.address, <span key="address">{address}{map && <> <a className="ls-map" href={map} rel="nofollow noopener noreferrer">{t.map}</a></>}</span>],
     profile && ['LinkedIn', <a key="linkedin" href={profile} rel="nofollow noopener noreferrer">{profile.slice(12)}</a>],
   ] as ([string, ReactNode] | '')[]).filter((row): row is [string, ReactNode] => Boolean(row));
 }

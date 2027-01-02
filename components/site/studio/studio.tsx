@@ -4,13 +4,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import type { Route } from 'next';
 import { useSearchParams } from 'next/navigation';
+import { Maximize2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { checkDraft } from '@/lib/site/ad-check';
 import { draftContent, draftProblems, freeDraft, proOnly, shows, unpublished, type SiteDraft, type SiteField } from '@/lib/site/draft';
 import { cn } from '@/lib/utils';
 import { DesignStep } from './design-step';
+import { scenePlace } from '@/components/site/premium';
 import { DetailsStep } from './details-step';
-import { DeviceToggle, SitePreview, type Device } from './preview';
+import { DeviceToggle, FullPreview, SitePreview, type Device } from './preview';
 import { ReviewStep } from './review-step';
 import { postsIn, shownPosts } from '@/lib/site/post';
 import { withTeam } from '@/lib/site/team';
@@ -34,6 +36,7 @@ export function SiteStudio() {
   const wanted = useSearchParams()?.get('adim');
   const step: Step = STEPS.find(({ id }) => id === wanted)?.id ?? 'bilgiler';
   const [device, setDevice] = useState<Device>('pc');
+  const [full, setFull] = useState(false);
   const [wantedLang, setLang] = useState<Lang>('tr');
   const top = useRef<HTMLParagraphElement>(null);
   const focus = useRef<string | null>(null);
@@ -96,26 +99,29 @@ export function SiteStudio() {
     if (state.fresh) change({});
     go(STEPS[at + 1].id);
   };
+  const seen = (visitor: boolean) =>
+    visitor && free ? { content: free.content, design: free.draft.design, palette: free.draft.palette } : { content: pro ? { ...content, made: false } : content, design: draft.design, palette: draft.palette };
+  const langs = (visitor: boolean) => draft.en.on && !(visitor && free) && (
+    <div role="group" aria-label="Görünümün dili" className="inline-flex rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1">
+      {LANGS.map((code) => (
+        <button key={code} type="button" aria-pressed={lang === code} onClick={() => setLang(code)}
+          className={cn('min-h-10 rounded-lg px-3 text-sm font-medium', lang === code ? 'bg-[var(--primary)] text-[var(--on-primary,#fff)]' : 'text-[var(--text)]')}>
+          {code === 'tr' ? 'Türkçe' : 'İngilizce'}
+        </button>
+      ))}
+    </div>
+  );
   const preview = (className: string, visitor = false) => (
     <div className="min-w-0 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">Sitenizin görünümü</h2>
         <div className="flex flex-wrap gap-2">
-          {draft.en.on && !(visitor && free) && (
-            <div role="group" aria-label="Görünümün dili" className="inline-flex rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1">
-              {LANGS.map((code) => (
-                <button key={code} type="button" aria-pressed={lang === code} onClick={() => setLang(code)}
-                  className={cn('min-h-10 rounded-lg px-3 text-sm font-medium', lang === code ? 'bg-[var(--primary)] text-[var(--on-primary,#fff)]' : 'text-[var(--text)]')}>
-                  {code === 'tr' ? 'Türkçe' : 'İngilizce'}
-                </button>
-              ))}
-            </div>
-          )}
+          {langs(visitor)}
           <DeviceToggle device={device} onChange={setDevice} />
+          {visitor && <Button variant="outline" onClick={() => setFull(true)}><Maximize2 size={16} aria-hidden />Tam sayfa gör</Button>}
         </div>
       </div>
-      {visitor && free ? <SitePreview content={free.content} design={free.draft.design} palette={free.draft.palette} device={device} className={className} />
-        : <SitePreview content={pro ? { ...content, made: false } : content} design={draft.design} palette={draft.palette} device={device} className={className} />}
+      <SitePreview {...seen(visitor)} device={device} className={className} />
     </div>
   );
   const nextButton = (className: string) => (
@@ -177,7 +183,7 @@ export function SiteStudio() {
       {step === 'bilgiler' && (
         <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 xl:grid-cols-2">
           <div className="min-w-0 space-y-4">
-          <DetailsStep draft={draft} pro={pro} source={state.source} problems={problems} findings={findings} change={change} owner={state.remote ? (account?.id ?? null) : null} profilePhoto={profilePhoto} />
+          <DetailsStep draft={draft} pro={pro} source={state.source} problems={problems} findings={findings} change={change} owner={state.remote ? (account?.id ?? null) : null} profilePhoto={profilePhoto} scenePlace={scenePlace(draft.design, content)} />
           {nextButton('justify-end')}
           </div>
           <div className="sticky top-24 hidden xl:block">{preview('h-[calc(100vh-13rem)] min-h-[24rem]')}</div>
@@ -191,6 +197,7 @@ export function SiteStudio() {
         </div>
       )}
 
+      {full && <FullPreview {...seen(true)} tools={langs(true)} close={() => setFull(false)} />}
       {step === 'tasarim' && nextButton('justify-end md:pr-28')}
     </div>
   );

@@ -6,7 +6,7 @@ const TR = {
   menu: 'Menü', siteMenu: 'Site menüsü', home: 'Ana sayfa', about: 'Hakkımda', aboutOffice: 'Hakkımızda', areas: 'Faaliyet alanları', posts: 'Yayınlar', team: 'Ekip', teamOffice: 'Ekibimiz', contact: 'İletişim',
   contactGo: 'İletişim bilgileri', contents: 'İçindekiler', professional: 'Mesleki bilgiler', career: 'Kariyer', newsletter: 'E-bülten',
   bar: 'Baro', registry: 'Baro sicil no', registryShort: 'Sicil\u00a0No:', start: 'Mesleğe başlama', school: 'Üniversite', languages: 'Yabancı dil',
-  phone: 'Telefon', email: 'E-posta', address: 'Adres',
+  phone: 'Telefon', email: 'E-posta', address: 'Adres', map: 'Haritada aç', write: 'Mesaj yazın',
   allPosts: 'Tüm yayınlar', otherPosts: 'Diğer yayınlar', searchIn: 'Yazılarda ara', type: 'Tür', area: 'Alan', year: 'Yıl', all: 'Tümü', show: 'Göster', newer: 'Daha yeni', older: 'Daha eski', page: 'Sayfa', postPages: 'Yayın sayfaları',
   none: 'Aramanıza uyan yazı bulunamadı.', showAll: 'Tüm yayınları göster', empty: 'Henüz yayınlanmış bir yazı yok.',
   pdf: 'PDF olarak indir', openVideo: 'Videoyu aç', when: 'Zaman ve yer:', noAdvice: 'Bu yazı genel bilgi verir, hukuki görüş yerine geçmez.', source: 'Kaynak', notes: 'Dipnotlar', table: 'Tablo', toText: 'dipnotun metindeki yerine dön', note: 'dipnot',
@@ -17,7 +17,7 @@ const EN: typeof TR = {
   menu: 'Menu', siteMenu: 'Site menu', home: 'Home', about: 'About', aboutOffice: 'About us', areas: 'Practice areas', posts: 'Publications', team: 'Team', teamOffice: 'Our team', contact: 'Contact',
   contactGo: 'Contact details', contents: 'Contents', professional: 'Professional details', career: 'Careers', newsletter: 'Newsletter',
   bar: 'Bar', registry: 'Bar registration no', registryShort: 'Registration\u00a0No:', start: 'Practising since', school: 'University', languages: 'Languages',
-  phone: 'Phone', email: 'Email', address: 'Address',
+  phone: 'Phone', email: 'Email', address: 'Address', map: 'Open in maps', write: 'Write a message',
   allPosts: 'All publications', otherPosts: 'Other publications', searchIn: 'Search publications', type: 'Type', area: 'Practice area', year: 'Year', all: 'All', show: 'Show', newer: 'Newer', older: 'Older', page: 'Page', postPages: 'Publication pages',
   none: 'No publications match your search.', showAll: 'Show all publications', empty: 'Nothing has been published yet.',
   pdf: 'Download as PDF', openVideo: 'Open the video', when: 'Time and place:', noAdvice: 'This text gives general information and is not legal advice.', source: 'Source', notes: 'Notes', table: 'Table', toText: 'back to the text', note: 'note',
@@ -40,10 +40,10 @@ export function barLabel(bar: string, lang: Lang): string {
   return `${found[1].replace(/İ/g, 'I')}${found[2] ? ` No. ${found[2]}` : ''} Bar Association`;
 }
 
-type Page = 'home' | 'posts' | 'team' | 'legal' | 'privacy' | 'career' | 'newsletter' | 'confirm' | 'leave' | 'report';
+type Page = 'home' | 'posts' | 'team' | 'legal' | 'privacy' | 'career' | 'newsletter' | 'confirm' | 'leave' | 'report' | 'contact';
 const PATHS: Record<Page, [tr: string, en: string]> = {
   home: ['/', '/en'], posts: ['/yayinlar', '/en/publications'], team: ['/ekip', '/en/team'], legal: ['/yasal-uyari', '/en/legal-notice'], privacy: ['/gizlilik', '/en/privacy'], career: ['/kariyer', '/en/careers'],
-  newsletter: ['/bulten', '/en/newsletter'], confirm: ['/bulten/onay', '/en/newsletter/confirm'], leave: ['/bulten/cik', '/en/newsletter/leave'], report: ['/bildir', '/en/report'],
+  newsletter: ['/bulten', '/en/newsletter'], confirm: ['/bulten/onay', '/en/newsletter/confirm'], leave: ['/bulten/cik', '/en/newsletter/leave'], report: ['/bildir', '/en/report'], contact: ['/iletisim', '/en/contact'],
 };
 export const sitePage = (page: Page, lang: Lang, item = '') => PATHS[page][lang === 'en' ? 1 : 0] + (item && `/${item}`);
 /** Ana sayfadaki bir bölümün adresi: `/#contact`, `/en#contact`. */

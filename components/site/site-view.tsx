@@ -5,7 +5,7 @@ import { colors, designOf, fontStack, PALETTES, type Section } from '@/lib/site/
 import { contactRows, ContactRows, Cover, Facts, has, heading, homePosts, LangLink, menu, Meta, Photo, type SiteProps } from './parts';
 import { coverPictures } from './covers';
 import { HEROES } from './heroes';
-import { Pic, Portrait, premium } from './premium';
+import { Pic, Portrait, premium, scenePlace } from './premium';
 import './site-fonts.css';
 import './site.css';
 import './site-premium.css';
@@ -28,7 +28,7 @@ function About({ content, design }: SiteProps) {
     <div className={`about-${design.about}`}>
       <div className="ls-prose">{content.about.map((text, at) => <p key={at}>{text}</p>)}</div>
       <Facts content={content} />
-      {picture && <div className="ls-aside"><Portrait content={content} name={picture} /></div>}
+      {picture && <div className="ls-aside"><Portrait content={content} name={picture} own={scenePlace(design.key, content) === 'about' ? content.scene : null} /></div>}
     </div>
   );
 }
@@ -82,6 +82,7 @@ function Contact(props: SiteProps) {
       <div>
         <h2>{words(content.lang).contact}</h2>
         {content.phone && <p className="ls-phone">{href ? <a href={href}>{content.phone}</a> : content.phone}</p>}
+        {content.form && <p className="ls-write"><a href={prefix ? `#${prefix}contact` : sitePage('contact', content.lang)}>{words(content.lang).write}</a></p>}
       </div>
       <ContactRows content={content} withPhone={false} />
       {picture && <div className="ls-aside"><Pic name={picture} /></div>}

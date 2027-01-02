@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { BusinessCard, Personalization } from '@/lib/personalization/settings';
-import { linkedinHref, mailHref, phoneHref, siteContentSchema, type SiteContent } from './content';
+import { linkedinHref, mailHref, phoneHref, siteContentSchema, whatsappHref, type SiteContent } from './content';
 import { DESIGNS } from './designs';
 import { titleLabel, type Lang } from './words';
 
@@ -19,7 +19,7 @@ export const SITE_TITLES = ['Avukat', 'Av.', 'Dr. Av.', 'Doç. Dr.', 'Prof. Dr.'
 
 export const SITE_FIELDS = {
   photo: 'Fotoğraf', bar: 'Baro', registry: 'Baro sicil no', start: 'Mesleğe başlama yılı', school: 'Üniversite', languages: 'Yabancı dil',
-  city: 'İlçe ve il', address: 'Açık adres', phone: 'Telefon', email: 'E-posta', kep: 'KEP', linkedin: 'LinkedIn', about: 'Hakkımda', areas: 'Faaliyet alanları', career: 'Kariyer',
+  city: 'İlçe ve il', address: 'Açık adres', phone: 'Telefon', email: 'E-posta', kep: 'KEP', whatsapp: 'WhatsApp', linkedin: 'LinkedIn', about: 'Hakkımda', areas: 'Faaliyet alanları', career: 'Kariyer',
 } as const;
 export type SiteField = keyof typeof SITE_FIELDS;
 const FIELD_KEYS = Object.keys(SITE_FIELDS) as [SiteField, ...SiteField[]];
@@ -41,6 +41,7 @@ export const siteDraftSchema = z.object({
   phone: text(30),
   email: text(120),
   kep: text(120),
+  whatsapp: text(30),
   linkedin: text(200),
   about: long(MAX_ABOUT),
   career: long(MAX_CAREER),
@@ -48,8 +49,12 @@ export const siteDraftSchema = z.object({
   areas: z.array(z.object({ name: text(60), text: text(220), enName: text(60), enText: text(220) })).max(MAX_AREAS).default([]),
   /** `profil`: profil fotoğrafı neyse o. Sürüm kaydedilirken o günkü fotoğrafın kopyası alınır. */
   photo: z.union([z.literal('profil'), z.string().regex(PHOTO_ID)]).nullable().default(null),
+  /** Tasarımın giriş görselinin yerine geçen geniş fotoğraf. */
+  scene: z.string().regex(PHOTO_ID).nullable().default(null),
   /** Yazılı olduğu hâlde sitede gösterilmeyen bilgiler. */
   hidden: z.array(z.enum(FIELD_KEYS)).max(FIELD_KEYS.length).default([]),
+  /** Sitede iletişim formu açık. */
+  form: z.boolean().default(false),
   /** Sitede e-bülten aboneliği açık. */
   newsletter: z.boolean().default(false),
   /** İngilizce sürüm. Metinleri avukat yazar, boş bırakılan bölüm o sürümde yer almaz. */
@@ -156,9 +161,10 @@ export function draftContent(draft: SiteDraft, profilePhoto: string | null = nul
     title: titleLabel(draft.title, lang),
     bar: pick('bar'), registry: pick('registry'), start: pick('start'), 
     school: pick('school') && (english ? draft.en.school.trim() : pick('school')), languages: pick('languages') && (english ? draft.en.languages.trim() : pick('languages')),
-    city: pick('city'), address: pick('address'), phone: pick('phone'), email: pick('email'), kep: pick('kep'),
+    city: pick('city'), address: pick('address'), phone: pick('phone'), email: pick('email'), kep: pick('kep'), whatsapp: pick('whatsapp'), form: draft.form,
     linkedin: pick('linkedin'),
     photo,
+    scene: draft.scene && photoPath + draft.scene,
     about: shows(draft, 'about') ? paragraphs(english ? draft.en.about : draft.about) : [],
     career: shows(draft, 'career') ? paragraphs(english ? draft.en.career : draft.career) : [],
     newsletter: draft.newsletter,
@@ -181,6 +187,7 @@ export function draftProblems(draft: SiteDraft, now = new Date()): DraftProblem[
   if (draft.phone.trim() && !phoneHref(draft.phone.trim())) add('phone', 'Telefon numarasını eksiksiz yazın.');
   if (draft.email.trim() && !mailHref(draft.email.trim())) add('email', 'E-posta adresini kontrol edin.');
   if (draft.kep.trim() && !mailHref(draft.kep.trim())) add('kep', 'KEP adresini kontrol edin.');
+  if (draft.whatsapp.trim() && !whatsappHref(draft.whatsapp)) add('whatsapp', 'WhatsApp numarasını alan koduyla eksiksiz yazın. Örnek: 0532 000 00 00');
   if (draft.linkedin.trim() && !linkedinHref(draft.linkedin)) add('linkedin', 'LinkedIn adresini linkedin.com/in/… biçiminde yazın.');
   if (draft.en.on && !draft.en.about.trim() && !draft.areas.some((area) => area.enName.trim())) add('en', 'İngilizce sürüm için hakkımda yazısını veya en az bir faaliyet alanını İngilizce yazın.');
   const reach = (['phone', 'email', 'address'] as const).some((field) => draft[field].trim() && shows(draft, field));

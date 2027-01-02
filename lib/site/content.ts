@@ -23,7 +23,12 @@ export const siteContentSchema = z.object({
   phone: line(30).default(''),
   email: line(120).default(''),
   kep: line(120).default(''),
+  whatsapp: line(30).default(''),
+  /** Ziyaretçi sitedeki formla mesaj yazabilir. */
+  form: z.boolean().default(false),
   photo: ownImage.nullable().default(null),
+  /** Avukatın kendi geniş fotoğrafı; tasarımın giriş görselinin yerine geçer. */
+  scene: ownImage.nullable().default(null),
   about: z.array(line(6000)).max(80).default([]),
   areas: z.array(z.object({ name: line(60).min(1), text: line(220).default('') })).max(16).default([]),
   linkedin: line(200).default(''),
@@ -78,6 +83,19 @@ export const barLine = ({ bar, registry, lang = 'tr' }: Pick<SiteContent, 'bar' 
 export function phoneHref(phone: string): string | null {
   const digits = phone.replace(/(?!^\+)\D/g, '');
   return digits.replace('+', '').length >= 7 ? `tel:${digits}` : null;
+}
+/** WhatsApp'ın kendi bağlantısı. Başında ülke kodu olmayan numara Türkiye numarası sayılır. Hazır mesaj eklenmez. */
+export function whatsappHref(phone: string): string | null {
+  const digits = phone.replace(/\D/g, '').replace(/^00/, '');
+  const full = /^\s*(\+|00)/.test(phone) ? digits : /^0?[1-9]\d{9}$/.test(digits) ? '90' + digits.slice(-10) : /^90[1-9]\d{9}$/.test(digits) ? digits : '';
+  return /^[1-9]\d{7,14}$/.test(full) ? `https://wa.me/${full}` : null;
+}
+/** Adresi haritada arayan bağlantı; sayfaya harita gömülmez, bu yüzden ziyaretçi tıklamadan harita hizmetine hiçbir bilgi gitmez. */
+export function mapHref({ address, city }: Pick<SiteContent, 'address' | 'city'>): string | null {
+  if (!address) return null;
+  const low = address.toLocaleLowerCase('tr');
+  const rest = city.split(',').map((part) => part.trim()).filter((part) => part && !low.includes(part.toLocaleLowerCase('tr')));
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([address, ...rest].join(', '))}`;
 }
 /** Yalnız LinkedIn'in kendi adresi. Ziyaretçi, avukatın adını taşıyan bir bağlantıyla başka bir siteye götürülmez. */
 export function linkedinHref(value: string): string | null {

@@ -1,7 +1,9 @@
 'use client';
 
 import { memo, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
-import { Monitor, Smartphone } from 'lucide-react';
+import { Monitor, Smartphone, X } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { useReturnFocus } from '@/components/ui/workspace-dialog';
 import { SiteView } from '@/components/site/site-view';
 import type { SiteContent } from '@/lib/site/content';
 import { cn } from '@/lib/utils';
@@ -78,6 +80,37 @@ export function SitePreview({ content, design, palette, device, className }: { c
     <PreviewFrame device={device} page={design} className={className}>
       <SiteView content={content} design={design} palette={palette} prefix="gorunum-" />
     </PreviewFrame>
+  );
+}
+
+/** Site pencerenin tamamında, küçültülmeden açılır. Yayınlamadan önce ziyaretçinin göreceği hâl burada incelenir. */
+export function FullPreview({ close, tools, ...site }: { close: () => void; tools?: ReactNode; content: SiteContent; design: string; palette: number }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const [device, setDevice] = useState<Device>(() => (window.innerWidth < 768 ? 'telefon' : 'pc'));
+  useReturnFocus();
+  useEffect(() => {
+    const dialog = ref.current!;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    dialog.showModal();
+    return () => {
+      dialog.close();
+      document.body.style.overflow = overflow;
+    };
+  }, []);
+  return (
+    <dialog ref={ref} aria-label="Tam sayfa önizleme" onCancel={(event) => { event.preventDefault(); close(); }} style={{ margin: 0 }}
+      className="h-dvh max-h-none w-screen max-w-none border-0 bg-[var(--surface)] p-0 text-[var(--text)] open:flex open:flex-col">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] px-3 py-2">
+        <p className="text-sm font-semibold max-sm:sr-only">Yayınlayınca böyle görünecek</p>
+        <div className="flex flex-1 flex-wrap items-center justify-end gap-2">
+          {tools}
+          <DeviceToggle device={device} onChange={setDevice} />
+          <Button variant="outline" autoFocus onClick={close}><X size={16} aria-hidden />Kapat</Button>
+        </div>
+      </div>
+      <SitePreview {...site} device={device} className="min-h-0 flex-1 rounded-none border-0" />
+    </dialog>
   );
 }
 

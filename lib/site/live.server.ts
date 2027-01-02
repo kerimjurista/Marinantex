@@ -61,7 +61,7 @@ export async function movedSite(address: string): Promise<LiveSite | null> {
 
 /** Yalnız yayındaki sürümün fotoğrafı; taslaktaki veya eski sürümdeki fotoğraf istenemez. */
 export async function livePhoto({ owner, draft }: LiveSite, id: string): Promise<Uint8Array | null> {
-  if (!PHOTO_ID.test(id) || draft.photo !== id || draft.hidden.includes('photo')) return null;
+  if (!PHOTO_ID.test(id) || (draft.scene !== id && (draft.photo !== id || draft.hidden.includes('photo')))) return null;
   const { data, error } = await createAdminClient().from('lawyer_site_photos').select('image').eq('owner', owner).eq('id', id).maybeSingle();
   if (error) throw error;
   return data ? new Uint8Array(Buffer.from(data.image as string, 'base64')) : null;

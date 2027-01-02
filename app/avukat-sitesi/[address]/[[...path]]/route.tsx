@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
 import { CareerPage, LeavePage, NewsletterPage, NewsletterStep, PersonPage, stepTitle, type FormError, type Step } from '@/components/site/extra-pages';
+import { ContactPage, type ContactTyped } from '@/components/site/contact-page';
 import { LegalPage, MissingSite } from '@/components/site/legal';
 import { PostPage, postPath, PostsPage, type Look } from '@/components/site/posts-page';
 import { ReportPage } from '@/components/site/report-page';
@@ -13,6 +14,8 @@ import { askSubscription, confirmSubscription, leaveNewsletter, senderName } fro
 import { postsIn, queryString, readQuery } from '@/lib/site/post';
 import { bodyImages, excerpt } from '@/lib/site/post-body';
 import { findPosts, livePost, livePostImage, livePosts, postImages } from '@/lib/site/posts.server';
+import type { ContactError } from '@/lib/site/contact';
+import { sendContact } from '@/lib/site/contact.server';
 import { sendReport } from '@/lib/site/report.server';
 import type { ReportError } from '@/lib/site/report';
 import { cardName, withTeam } from '@/lib/site/team';
@@ -162,6 +165,7 @@ export async function GET(request: Request, context: Context) {
     }
     if (page === 'career') return content.career.length ? await html({ title: `${t.career} | ${meta.title}`, canonical: url, ...base, index: true, body: <CareerPage {...look} /> }) : await missing(true);
     if (page === 'newsletter') return draft.newsletter ? await html({ title: `${t.newsletter} | ${meta.title}`, canonical: url, ...base, body: <NewsletterPage {...look} open={mailOpen()} consent={consentText(senderName(draft), lang)} /> }) : await missing(true);
+    if (page === 'contact') return draft.form ? await html({ title: `${t.write} | ${meta.title}`, canonical: url, ...base, body: <ContactPage {...look} lawyer={`${draft.title} ${draft.name}`} /> }) : await missing(true);
     if (page === 'report') return await html({ title: `${t.report} | ${meta.title}`, ...base, body: <ReportPage {...look} /> });
     if (page === 'confirm') return await html({ title: stepTitle('ask', lang), ...base, body: <NewsletterStep {...look} step="ask" code={code.slice(0, 60)} /> }, 200, true);
     return await html({ title: `${page === 'privacy' ? t.privacy : t.legal} | ${meta.title}`, ...base, body: <LegalPage content={content} style={look.style} alternate={look.alternate} page={page === 'privacy' ? 'privacy' : 'legal'} lawyer={`${draft.title} ${draft.name}`} /> });
@@ -170,7 +174,7 @@ export async function GET(request: Request, context: Context) {
   }
 }
 
-/** Yalnız e-bülten formları ve içerik bildirimi. Oturum olmadığı için başka bir siteden gönderilen form da ziyaretçinin kendisinin yapabileceğinden fazlasını yapamaz. */
+/** Yalnız e-bülten formları, içerik bildirimi ve iletişim formu. Oturum olmadığı için başka bir siteden gönderilen form da ziyaretçinin kendisinin yapabileceğinden fazlasını yapamaz. */
 export async function POST(request: Request, context: Context) {
   try {
     const { address, own, found, code } = await read(request, context);
@@ -180,12 +184,22 @@ export async function POST(request: Request, context: Context) {
       const step: Step = (await leaveNewsletter(code)) ? 'left' : 'unknown';
       return await html({ title: stepTitle(step, lang), lang, body: <LeavePage step={step} lang={lang} style={style()} /> }, step === 'left' ? 200 : 404, true);
     }
-    if (Number(request.headers.get('content-length')) > (page === 'report' ? 20_000 : 4_000)) return new Response(null, { status: 413 });
+    if (Number(request.headers.get('content-length')) > (page === 'report' || page === 'contact' ? 20_000 : 4_000)) return new Response(null, { status: 413 });
     const site = await liveSite(address);
     if (!site) return await missing(false);
     const { draft } = site;
-    if ((page !== 'report' && !draft.newsletter) || (lang === 'en' && !draft.en.on)) return await missing(true);
+    const shut = page === 'contact' ? !draft.form : page !== 'report' && !draft.newsletter;
+    if (shut || (lang === 'en' && !draft.en.on)) return await missing(true);
     const { look, meta, base } = await frame(site, found);
+    if (page === 'contact') {
+      const form = await request.formData().catch(() => null);
+      if (!form) return new Response(null, { status: 400 });
+      const result = await sendContact(site, form, request.headers.get(SITE_IP) ?? '');
+      const text = (key: string, max: number) => String(form.get(key) ?? '').slice(0, max);
+      const error: ContactError | undefined = result === 'sent' ? undefined : result;
+      const typed: ContactTyped = { name: text('ad', 90), email: text('eposta', 120), phone: text('telefon', 30), message: text('mesaj', 2000) };
+      return await html({ title: `${words(lang).write} | ${meta.title}`, ...base, body: <ContactPage {...look} lawyer={`${draft.title} ${draft.name}`} sent={!error} error={error} typed={typed} /> }, error ? (error === 'often' ? 429 : 400) : 200, true);
+    }
     if (page === 'report') {
       const form = await request.formData().catch(() => null);
       if (!form) return new Response(null, { status: 400 });

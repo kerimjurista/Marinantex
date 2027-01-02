@@ -53,11 +53,21 @@ export const premium = (key: string): Look | null => (Object.hasOwn(LOOKS, key) 
 
 const src = (name: Picture, width: 800 | 1600) => `/site-foto/${name}-${width}.webp`;
 /** Görsel süstür, ekran okuyucuya gizlidir. `first`: sayfanın ilk görünen resmi, beklemeden yüklenir. */
-export const Pic = ({ name, first = false, sizes = first ? '(max-width: 760px) 60vw, 100vw' : '(max-width: 760px) 60vw, 50vw', className = '' }: { name: Picture; first?: boolean; sizes?: string; className?: string }) => (
+export const Pic = ({ name, own = null, first = false, sizes = first ? '(max-width: 760px) 60vw, 100vw' : '(max-width: 760px) 60vw, 50vw', className = '' }: { name: Picture; /** Avukatın kendi fotoğrafı; varsa tasarımın görseli yerine durur. */ own?: string | null; first?: boolean; sizes?: string; className?: string }) => (
   // eslint-disable-next-line @next/next/no-img-element -- küçültülmüş sabit dosya; avukat sitesinde betik yoktur
-  <img className={`ls-pic ${className}`} src={src(name, 800)} srcSet={`${src(name, 800)} 800w, ${src(name, 1600)} 1600w`} sizes={sizes} width={1600} height={1000} alt="" decoding="async" {...(first ? { fetchPriority: 'high' as const } : { loading: 'lazy' as const })} />
+  <img className={`ls-pic ${own ? 'own' : ''} ${className}`} {...(own ? { src: own } : { src: src(name, 800), srcSet: `${src(name, 800)} 800w, ${src(name, 1600)} 1600w`, sizes })} width={1600} height={1000} alt="" decoding="async" {...(first ? { fetchPriority: 'high' as const } : { loading: 'lazy' as const })} />
 );
 
 /** Avukatın fotoğrafı varsa o, yoksa tasarımın görseli. */
-export const Portrait = ({ content, name, first, sizes }: { content: SiteContent; name: Picture; first?: boolean; sizes?: string }) =>
-  content.photo && content.kind === 'avukat' ? <Photo src={content.photo} name={fullName(content)} /> : <Pic name={name} first={first} sizes={sizes} />;
+export const Portrait = ({ content, name, own, first, sizes }: { content: SiteContent; name: Picture; own?: string | null; first?: boolean; sizes?: string }) =>
+  content.photo && content.kind === 'avukat' ? <Photo src={content.photo} name={fullName(content)} /> : <Pic name={name} own={own} first={first} sizes={sizes} />;
+
+/** Girişinde avukatın portresi duran tasarımlar; portre varsa geniş fotoğrafa yer kalmaz. */
+const PORTRAIT_HERO = ['paraf', 'satir', 'sahaf', 'derkenar', 'capraz', 'portre'];
+/** Avukatın geniş fotoğrafının bu tasarımda durduğu yer; yoksa null. */
+export function scenePlace(key: string, { kind, photo, posts }: Pick<SiteContent, 'kind' | 'photo' | 'posts'>): 'hero' | 'about' | null {
+  const portrait = kind === 'avukat' && Boolean(photo);
+  if (key === 'kenar') return portrait ? null : 'about';
+  if (key === 'manset') return posts.length ? null : 'hero';
+  return PORTRAIT_HERO.includes(key) && portrait ? null : 'hero';
+}

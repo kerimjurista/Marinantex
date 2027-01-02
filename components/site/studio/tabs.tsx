@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/utils';
 
-const TABS = [['/dashboard/site', 'Site'], ['/dashboard/site/yayinlar', 'Yayınlar'], ['/dashboard/site/ekip', 'Ekip'], ['/dashboard/site/bulten', 'E-bülten']] as const;
+const TABS = [['/dashboard/site', 'Site'], ['/dashboard/site/mesajlar', 'Mesajlar'], ['/dashboard/site/yayinlar', 'Yayınlar'], ['/dashboard/site/ekip', 'Ekip'], ['/dashboard/site/bulten', 'E-bülten']] as const;
 
 export function SiteTabs() {
   const path = usePathname();

@@ -24,6 +24,8 @@ type Props = {
   /** Fotoğraf yalnız hesapta saklanır. */
   owner: string | null;
   profilePhoto: string | null;
+  /** Geniş fotoğrafın seçili tasarımdaki yeri; yoksa null. */
+  scenePlace: 'hero' | 'about' | null;
 };
 
 const card = 'space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5';
@@ -42,12 +44,14 @@ export function Findings({ items }: { items: DraftFinding[] }) {
   );
 }
 
-export function DetailsStep({ draft, pro, source, problems, findings, change, owner, profilePhoto }: Props) {
+export function DetailsStep({ draft, pro, source, problems, findings, change, owner, profilePhoto, scenePlace }: Props) {
   const proHint = pro ? '' : ' Ziyaretçiler bunu Pro üyelikle görür.';
   const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
-  const [file, setFile] = useState<File | null>(null);
+  const [file, setFile] = useState<{ file: File; kind: 'site' | 'scene' } | null>(null);
+  const [sceneNote, setSceneNote] = useState('');
   const [photoNote, setPhotoNote] = useState('');
   const picker = useRef<HTMLInputElement>(null);
+  const scenePicker = useRef<HTMLInputElement>(null);
   const changes = profileChanges(draft, source);
   const changed = Object.keys(changes);
 
@@ -97,17 +101,24 @@ export function DetailsStep({ draft, pro, source, problems, findings, change, ow
     change({ areas: next });
   };
   const has = (name: string) => draft.areas.some((area) => area.name.trim().toLocaleLowerCase('tr') === name.toLocaleLowerCase('tr'));
-  const choose = (event: ChangeEvent<HTMLInputElement>) => {
+  const choose = (kind: 'site' | 'scene') => (event: ChangeEvent<HTMLInputElement>) => {
     const chosen = event.target.files?.[0];
     event.target.value = '';
-    setPhotoNote('');
-    if (chosen && chosen.size > 25 * 1024 * 1024) setPhotoNote('Fotoğraf 25 MB’tan küçük olmalı.');
-    else if (chosen) setFile(chosen);
+    const note = kind === 'scene' ? setSceneNote : setPhotoNote;
+    note('');
+    if (chosen && chosen.size > 25 * 1024 * 1024) note('Fotoğraf 25 MB’tan küçük olmalı.');
+    else if (chosen) setFile({ file: chosen, kind });
   };
   async function upload(blob: Blob) {
-    const response = await fetch('/api/site/photo?owner=' + owner, { method: 'PUT', body: blob });
+    const kind = file!.kind;
+    const response = await fetch(`/api/site/photo?owner=${owner}${kind === 'scene' ? '&tur=giris' : ''}`, { method: 'PUT', body: blob });
     const body = (await response.json().catch(() => ({}))) as { id?: string; error?: string };
     if (!response.ok || !body.id) throw new Error(body.error ?? 'Fotoğraf kaydedilemedi. Tekrar deneyin.');
+    if (kind === 'scene') {
+      change({ scene: body.id });
+      setSceneNote('Giriş fotoğrafınız eklendi.');
+      return;
+    }
     change({ photo: body.id, hidden: draft.hidden.filter((item) => item !== 'photo') });
     setPhotoNote('Fotoğraf sitenize eklendi.');
   }
@@ -157,7 +168,7 @@ export function DetailsStep({ draft, pro, source, problems, findings, change, ow
             )}
             <div className="min-w-0 flex-1 basis-56 space-y-2">
               <div className="flex flex-wrap gap-2">
-                <input ref={picker} type="file" accept="image/*" hidden data-kind="site" onChange={choose} />
+                <input ref={picker} type="file" accept="image/*" hidden data-kind="site" onChange={choose('site')} />
                 <Button variant="outline" size="sm" onClick={() => picker.current?.click()}><Camera size={16} aria-hidden />{picture ? 'Başka fotoğraf yükle' : 'Fotoğraf yükle'}</Button>
                 {profilePhoto && draft.photo !== 'profil' && <Button variant="outline" size="sm" onClick={() => change({ photo: 'profil' })}>Profil fotoğrafımı kullan</Button>}
                 {picture && <Button variant="ghost" size="sm" onClick={() => change({ photo: null })}><Trash2 size={16} aria-hidden />Kaldır</Button>}
@@ -171,6 +182,27 @@ export function DetailsStep({ draft, pro, source, problems, findings, change, ow
           <p className="text-sm text-[var(--secondary)]">Fotoğraf eklemek için <a className="font-semibold underline" href="/signup?switch=1">ücretsiz üye olun</a>. Şimdilik yerine tasarımın çizimi veya baş harfleriniz gelir.</p>
         )}
         {photoNote && <p role="status" className="text-sm">{photoNote}</p>}
+        {owner && (
+          <div className="space-y-2 border-t border-[var(--border)] pt-4">
+            <h3 className="font-semibold">Giriş fotoğrafı</h3>
+            <div className="flex flex-wrap items-center gap-4">
+              {draft.scene && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={`/api/site/photo?id=${draft.scene}`} alt="Giriş fotoğrafınız" className="aspect-[16/10] w-40 rounded-lg border border-[var(--border)] object-cover" />
+              )}
+              <div className="min-w-0 flex-1 basis-56 space-y-2">
+                <div className="flex flex-wrap gap-2">
+                  <input ref={scenePicker} type="file" accept="image/*" hidden data-kind="scene" onChange={choose('scene')} />
+                  <Button variant="outline" size="sm" onClick={() => scenePicker.current?.click()}><Camera size={16} aria-hidden />{draft.scene ? 'Başka giriş fotoğrafı yükle' : 'Giriş fotoğrafı yükle'}</Button>
+                  {draft.scene && <Button variant="ghost" size="sm" onClick={() => change({ scene: null })}><Trash2 size={16} aria-hidden />Tasarımın görseline dön</Button>}
+                </div>
+                <p className="text-sm text-[var(--secondary)]">Büronuzun veya şehrinizin yatay bir fotoğrafı, tasarımın hazır görselinin yerine geçer. Kullanım hakkı sizde olan bir fotoğraf seçin.</p>
+                {draft.scene && scenePlace !== 'hero' && <p className="text-sm">{scenePlace === 'about' ? 'Seçtiğiniz tasarımda bu fotoğraf hakkımda bölümünde durur.' : 'Seçtiğiniz tasarımda bu fotoğrafa yer yok, başka bir tasarımda görünür.'}</p>}
+              </div>
+            </div>
+            {sceneNote && <p role="status" className="text-sm">{sceneNote}</p>}
+          </div>
+        )}
       </section>
 
       <section className={card} aria-labelledby="site-meslek-baslik">
@@ -192,8 +224,13 @@ export function DetailsStep({ draft, pro, source, problems, findings, change, ow
           {field('kep', { max: 120, mode: 'email' })}
           {field('city', { max: 60, placeholder: 'Örnek: Şişli, İstanbul' })}
           {field('address', { max: 240, wide: true })}
+          {field('whatsapp', { max: 30, type: 'tel', mode: 'tel', placeholder: 'İsteğe bağlı. Örnek: 0532 000 00 00' })}
           {field('linkedin', { max: 200, wide: true, placeholder: 'İsteğe bağlı. Örnek: linkedin.com/in/adsoyad' })}
         </div>
+        <label className="flex cursor-pointer items-start gap-3 border-t border-[var(--border)] pt-4">
+          <input id="site-form" type="checkbox" checked={draft.form} onChange={(event) => change({ form: event.target.checked })} className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--primary)]" />
+          <span><span className="block font-medium">Ziyaretçiler formla mesaj yazabilsin</span><span className="block text-sm text-[var(--secondary)]">Mesajlar bu hesaptaki Mesajlar bölümüne düşer, bildirim gelir. Ziyaretçiden kişisel veri aldığınız için gizlilik sayfasına gerekli bilgi kendiliğinden eklenir.</span></span>
+        </label>
       </section>
 
       <section className={card}>
@@ -319,7 +356,7 @@ export function DetailsStep({ draft, pro, source, problems, findings, change, ow
         {problems.filter((item) => item.field === 'en').map((item) => <p key={item.text} className="text-sm text-[var(--error)]">{item.text}</p>)}
         <Findings items={findings.filter((item) => item.field === 'en')} />
       </section>
-      {file && <PhotoDialog file={file} kind="site" close={() => setFile(null)} upload={upload} />}
+      {file && <PhotoDialog file={file.file} kind={file.kind} close={() => setFile(null)} upload={upload} />}
     </div>
   );
 }

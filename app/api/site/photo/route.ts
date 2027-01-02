@@ -1,5 +1,5 @@
 import { failure, reply } from '@/lib/personalization/access.server';
-import { checkAvatar, MAX_AVATAR_BYTES } from '@/lib/personalization/avatar-image';
+import { checkAvatar, maxImageBytes } from '@/lib/personalization/avatar-image';
 import { PHOTO_ID } from '@/lib/site/draft';
 import { dropUnusedPhotos, siteOwner } from '@/lib/site/store.server';
 
@@ -26,9 +26,10 @@ export async function PUT(request: Request) {
   try {
     const { owner, refuse } = await siteOwner(request);
     if (refuse) return refuse;
-    if (Number(request.headers.get('content-length')) > MAX_AVATAR_BYTES) return reply({ error: 'Fotoğraf çok büyük.' }, 413);
+    const kind = new URL(request.url).searchParams.get('tur') === 'giris' ? 'scene' : 'site';
+    if (Number(request.headers.get('content-length')) > maxImageBytes(kind)) return reply({ error: 'Fotoğraf çok büyük.' }, 413);
     const bytes = new Uint8Array(await request.arrayBuffer());
-    if (!checkAvatar(bytes, 'site')) return reply({ error: 'Bu fotoğraf kullanılamıyor. Başka bir fotoğraf seçin.' }, 400);
+    if (!checkAvatar(bytes, kind)) return reply({ error: 'Bu fotoğraf kullanılamıyor. Başka bir fotoğraf seçin.' }, 400);
     const { data, error } = await owner.db
       .from('lawyer_site_photos')
       .insert({ owner: owner.id, image: Buffer.from(bytes).toString('base64') })
