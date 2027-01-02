@@ -74,9 +74,8 @@ export function MaskReview({
   return (
     <Sheet title={title} close={close} wide>
       {intro}
-      <p className="hai-warn">Bu metin Google’a (Gemini, yanıt vermezse Gemma) gönderilir ve model geliştirmede kullanılabilir. Kalan kişisel bilgileri silin.</p>
       <p className="hai-summary">
-        <b role="status">{maskSummary(checked)}</b> Maskeleme bazı bilgileri kaçırabilir; göndermeden önce metni okuyun.
+        <b role="status">{maskSummary(checked)}</b> Metin Google’a gönderilir ve model geliştirmede kullanılabilir. Gözden kaçan kişisel bilgi varsa seçip maskeleyin.
       </p>
       {conflicts.map(({ tag, roles: [first, second] }) => (
         <div key={tag + first + second} className="hai-risks hai-ask" role="group" aria-label={'Aynı kişi mi? ' + valueOf(tag)}>
@@ -169,9 +168,9 @@ export function MaskReview({
               </li>
             ))}
           </ul>
+          <p className="hai-count">Karşılıklar yalnızca bu sekmenin belleğinde durur, sunucuya gitmez. Sayfa yenilenince silinir ve geri yerleştirilemez.</p>
         </details>
       )}
-      <p className="hai-count">Karşılıklar yalnızca bu sekmenin belleğinde durur, sunucuya gitmez. Sayfa yenilenince silinir ve geri yerleştirilemez.</p>
       <p>{note}</p>
       <footer>
         <button type="button" onClick={close}>Vazgeç</button>

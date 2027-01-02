@@ -24,7 +24,7 @@ import { serverEnv } from '@/lib/config/env.server';
 import { generate, withRetries, providers, bounded, quotaReset, usedBackup, type Health } from '@/lib/hukuk-ai/providers';
 import {
   introduction,
-  writingTask,
+  ownText, writingTask,
   context,
   plainContext,
   modes,
@@ -444,7 +444,8 @@ export async function POST(req: Request) {
         const updates: Health[] = [];
         try {
           send({stage:'kaynak' satisfies Stage});
-          const deadline=!doc && !explain && body.mode!==modes[3] && appealDeadline(question,history.data?.find(t=>t.state==='done'));
+          const task = explain ? 'plain' : writingTask(question, body.mode, !!doc);
+          const deadline=!doc && ['normal','legislation'].includes(task) && appealDeadline(question,history.data?.find(t=>t.state==='done'));
           const prior = [...(history.data ?? [])]
             .reverse()
             .filter((t) => !sensitive(t.question) && !injection(t.question+'\n'+t.answer))
@@ -456,8 +457,7 @@ export async function POST(req: Request) {
                 .filter((line: string) => !sensitive(line))
                 .join('\n'),
             }));
-          const found = explain ? { law: [], sources: [] } : await lawContext(deadline ? 'Kabahatler Kanunu m. 27' : question, doc, body.branch, deadline ? [] : prior.filter((t) => t.state === 'done'));
-          const task = explain ? 'plain' : writingTask(question, body.mode, !!doc);
+          const found = explain || ownText(task, question, doc) ? { law: [], sources: [] } : await lawContext(deadline ? 'Kabahatler Kanunu m. 27' : question, doc, body.branch, deadline ? [] : prior.filter((t) => t.state === 'done'));
           const identity = deadline || (!doc && !explain && body.mode === modes[0] ? (localAnswer(question) || introduction(question)) : null);
           const sources = found.sources.length ? found.sources :
             !identity && !explain && ['İçtihat araştır', 'Mevzuat incele', 'Hukuki soru sor'].includes(body.mode) && !doc

@@ -31,6 +31,31 @@ const spellings: [Kind, string][] = [
 ];
 const loose = spellings.map(([kind, spelling]) => [kind, new RegExp('\\[\\s*' + spelling + '\\s*[-–—_ ]\\s*(\\d{1,4})\\s*\\]', 'giu')] as const);
 
+const vowels = 'aıoueiöü';
+/** Model eki etikete göre yazar ("[KİRACI-1]’in"); sıfat düz sözcüğe dönünce hâl eki son sese uydurulur (kiracının). */
+function ending(role: string, suffix = ''): string {
+  const word = role.toLocaleLowerCase('tr-TR');
+  const kind = /^(?:n?[ıiuü]n|[yn]?[ae]|[yn]?[ıiuü]|[dt][ae]n?)$/u.exec(suffix)?.[0];
+  if (!kind) return suffix;
+  const last = [...word].filter((letter) => vowels.includes(letter)).at(-1)!;
+  const open = vowels.includes(word.at(-1)!);
+  const wide = 'aıou'.includes(last) ? 'a' : 'e';
+  const narrow = { a: 'ı', ı: 'ı', o: 'u', u: 'u', e: 'i', i: 'i', ö: 'ü', ü: 'ü' }[last]!;
+  // "ev sahibi" iyelik eki taşır: ev sahibine, ev sahibinde.
+  const link = word === 'ev sahibi' ? 'n' : 'y';
+  if (/^[dt]/u.test(kind)) return (link === 'n' ? 'n' : '') + (/[fstkçşhp]$/u.test(word) ? 't' : 'd') + wide + (kind.endsWith('n') ? 'n' : '');
+  if (/n$/u.test(kind)) return (open ? 'n' : '') + narrow + 'n';
+  return (open ? link : '') + (/[ae]$/u.test(kind) ? wide : narrow);
+}
+const party = /\[(KİRACI|KİRAYA VEREN|KİRALAYAN|EV SAHİBİ|İŞÇİ|İŞVEREN|DAVACI|DAVALI|ALACAKLI|BORÇLU|MÜVEKKİL|SATICI|ALICI|TÜKETİCİ|KARŞI TARAF)(?:-\d{1,2})?\](?:['’](\p{Ll}+))?/gu;
+/** Taslak olmayan yanıtta "[KİRACI]’ya" gibi boşluk bilgi taşımaz; düz sözcük olarak yazılır. Kullanıcının kendi yazdığı etiket kalır. */
+export const plainRoles = (answer: string, source: string) =>
+  answer.replace(party, (all: string, role: string, suffix: string | undefined, at: number) => {
+    if (source.includes('[' + role)) return all;
+    const word = role.toLocaleLowerCase('tr-TR') + ending(role, suffix);
+    return /(?:^|\n|[.!?:]\s+|[-*•]\s+)$/u.test(answer.slice(0, at)) ? word[0].toLocaleUpperCase('tr-TR') + word.slice(1) : word;
+  });
+
 const quote = (text: string) => text.replace(/[[\]]/g, '\\$&');
 /** Tarafın sıfatı belgeyle uyuşmuyor ve doğrusu kesin değilse eklenir. */
 export const roleMark = ' [taraf sıfatını kontrol edin]';

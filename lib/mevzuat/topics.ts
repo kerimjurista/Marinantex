@@ -1,4 +1,5 @@
 import { noLaw } from './cite';
+import { commonTopics } from './common-topics';
 import { bankruptOrder, billBankruptOrder, billOrder, openOrder, paymentOrders, plainOrder, pledgeOrder, rentOrder } from '../hukuk-ai/petition-guard';
 
 /**
@@ -232,8 +233,13 @@ export function topicArticles(question: string, doc = '', selected: Branch = 'Ot
       found.push(...articles);
     }
   }
+  // Kanun yolu ve takip usulü sorusunda yalnız usulün maddesi gider; suçun veya sözleşmenin maddesi yer kaplamaz.
+  const value = flat(question);
+  // Kutuya yapıştırılan uzun metin de belge gibidir: onlarca konuya değinir, hangisinin sorulduğu anlaşılmaz.
+  if (value.length <= 1500 && !appeal.test(value) && !orders(question, doc).length && specialArticles(value, used) === null) found.push(...commonArticles(value));
   return [...new Set(found)];
 }
+const commonArticles = (value: string) => commonTopics.filter(([, yes, , not]) => yes.test(value) && !not?.test(value)).flatMap(([, , articles]) => articles);
 
 export type Mediation = { law: string; cite: string; note: string; except: string };
 const mediations: [law: string, cite: string, yes: RegExp, not: RegExp, rule: string, except: string][] = [

@@ -747,9 +747,6 @@ html[data-reduce-motion='true'] .hai :is(.hai-nib, .hai-stroke) {
 .hai .hai-brand { flex: 1; overflow: hidden; }
 .hai .hai-bar > :not(.hai-brand) { flex: none; white-space: nowrap; }
 .hai .hai-bottom { flex: none; }
-@media (min-width: 768px) {
-  .lex-workspace:has(.hai:not(.hai-compact)) .app-glass-sidebar { padding-bottom: 36px; }
-}
 .hai .hai-bottom form .hai-row { justify-content: flex-start; }
 .hai .hai-bottom form small { margin-inline: auto 4px; }
 .hai .hai-consent button { min-height: 0; padding: 4px; font-size: inherit; }
@@ -1068,25 +1065,58 @@ html[data-keyboard] .hai .hai-document :is(.hai-tasks, small) { display: none; }
 .hai .hai-menu-items [role='group'] { padding-left: 16px; }
 @media (pointer: coarse) { .hai .hai-menu-items :is(button, a) { min-height: 44px; } }
 
-/* Sohbet geçmişi: tarih bölünmez, işlemler satırın üstüne gelince veya klavyeyle odaklanınca çıkar. */
-.hai .hai-thread { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; margin-bottom: 2px; padding: 2px 4px; border-radius: 10px; }
-.hai .hai-thread > button { grid-column: 1 / -1; justify-content: flex-start; width: 100%; padding: 4px; }
+/* Sohbetler paneli: üstte yeni sohbet ve arama, ortada yalnız liste kayar, arşiv ve çöp kutusu altta durur. */
+.hai .hai-threads { display: flex; flex-direction: column; width: 264px; padding: 0; overflow: hidden; background: color-mix(in srgb, var(--primary) 3%, var(--surface)); }
+.hai .hai-threads-top { padding: 12px 14px 10px 18px; }
+.hai .hai-threads-top b { font-size: 17px; font-weight: 600; }
+.hai .hai-threads-top .hai-row { margin-bottom: 8px; }
+.hai.hai .hai-threads .hai-main { justify-content: flex-start; gap: 10px; min-height: 42px; margin-bottom: 8px; padding-inline: 14px; border: 1px solid color-mix(in srgb, var(--primary) 45%, var(--line)); border-radius: 21px; background: var(--surface); color: var(--primary); font-size: 15px; font-weight: 600; }
+.hai.hai .hai-threads .hai-main:hover { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 7%, var(--surface)); color: var(--primary); }
+.hai .hai-threads label.hai-row { gap: 9px; margin: 0; padding-inline: 14px 4px; border-bottom: 1px solid var(--line); color: var(--secondary); }
+.hai .hai-threads label.hai-row:focus-within { border-color: var(--primary); color: var(--primary); }
+.hai .hai-threads label svg { flex: none; width: 16px; height: 16px; }
+.hai .hai-threads label input { flex: 1; min-height: 38px; padding: 6px 0; border: 0; border-radius: 0; outline: 0; background: none; color: var(--text); font-size: 15px; }
+.hai .hai-threads .hai-threads-list { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 2px 0 14px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.hai .hai-threads-list > :is(p, .hai-wait) { margin: 14px 18px; color: var(--secondary); }
+.hai .hai-threads-list > button { margin: 12px 14px; }
+.hai .hai-threads .hai-h { margin: 14px 18px 4px; color: var(--secondary); font-size: 13px; font-weight: 500; }
+/* Açık sohbet, uygulamanın yan menüsündeki gibi kenardan çıkan bir ayraçtır. */
+.hai .hai-thread { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; margin: 0 12px 0 0; padding: 7px 8px 7px 18px; border-radius: 0 18px 18px 0; }
+.hai .hai-thread > button { justify-content: flex-start; min-height: 24px; width: 100%; padding: 0; border-radius: 4px; font-size: 15px; }
+.hai .hai-thread > button::after { content: ''; position: absolute; inset: 0; }
 .hai .hai-thread > button:hover { background: none; }
-.hai .hai-thread > button span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.4; }
-.hai .hai-thread > p { grid-column: 1 / -1; }
-.hai .hai-thread:is(:hover, :focus-within) { background: var(--wash); }
-.hai .hai-thread time { padding-left: 4px; color: var(--secondary); font-size: 13px; white-space: nowrap; }
-.hai .hai-thread-icons { display: flex; opacity: 0; }
+.hai .hai-thread > button span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.45; }
+.hai .hai-thread > p { grid-column: 1 / -1; font-size: 15px; line-height: 1.45; }
+.hai .hai-thread > div:not([class*='hai-']) { grid-column: 1 / -1; margin-left: -8px; }
+.hai .hai-thread:is(:hover, :focus-within) { background: color-mix(in srgb, var(--primary) 7%, transparent); }
+.hai .hai-thread.is-active { background: color-mix(in srgb, var(--primary) 13%, var(--surface)); color: var(--text); box-shadow: inset 4px 0 var(--primary); }
+.hai .hai-thread.is-active > button { font-weight: 600; }
+.hai .hai-thread.is-active > time { color: var(--text); }
+.hai .hai-thread time { grid-area: 1 / 2; align-self: start; padding: 3px 4px 0 10px; color: var(--secondary); font-size: 13px; line-height: 1.4; white-space: nowrap; }
+.hai .hai-thread-icons { position: absolute; z-index: 1; inset: 3px 6px auto auto; display: flex; padding-left: 22px; border-radius: 0 14px 14px 0; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--primary) 10%, var(--surface)) 18px); opacity: 0; }
 .hai .hai-thread:is(:hover, :focus-within) .hai-thread-icons { opacity: 1; }
 .hai .hai-thread-icons button { min-height: 28px; padding: 4px 6px; }
 .hai .hai-thread :is(.hai-thread-icons, .hai-menu-open) svg { width: 15px; height: 15px; }
 .hai .hai-thread-menu { display: none; }
+.hai .hai-threads-foot { display: flex; flex-wrap: wrap; padding: 6px 10px 10px; border-top: 1px solid var(--line); }
+.hai .hai-threads-foot :is(button, summary) { justify-content: flex-start; gap: 8px; min-height: 36px; padding: 6px 8px; font-weight: 500; }
+.hai .hai-threads-foot svg { width: 17px; height: 17px; color: var(--secondary); }
+.hai .hai-threads-foot > button { flex: 1 1 auto; white-space: nowrap; }
+.hai .hai-threads-foot details { width: 100%; }
+.hai .hai-threads-foot summary { width: 100%; }
+.hai .hai-threads-foot details > :is(small, select) { display: block; width: calc(100% - 16px); margin: 0 8px 8px; }
+.hai .hai-threads-foot > small { display: block; width: 100%; opacity: 1; margin: 6px 8px 0; color: var(--secondary); font-size: 13px; }
+@container (max-width: 960px) { .hai .hai-threads { width: min(88%, 320px); } }
 @media (hover: none), (max-width: 767px) {
+  .hai .hai-thread { grid-template-columns: minmax(0, 1fr) auto auto; padding-block: 5px; padding-right: 0; }
+  .hai .hai-thread time { align-self: center; padding-top: 0; }
   .hai .hai-thread-icons { display: none; }
-  .hai .hai-thread-menu { display: block; grid-column: 2; grid-row: 1 / 3; }
+  .hai .hai-thread-menu { position: relative; z-index: 1; display: block; grid-area: 1 / 3; }
   .hai .hai-thread > :is(button, p) { grid-column: 1; }
-  .hai .hai-thread > button { min-height: 40px; }
+  .hai .hai-thread > button { min-height: 44px; }
   .hai .hai-thread-menu .hai-menu-open { min-width: 44px; min-height: 44px; }
+  .hai .hai-threads-foot :is(button, summary) { min-height: 44px; }
+  .hai .hai-threads-foot { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
 }
 .hai details[open] > summary svg:last-child { rotate: 180deg; }
 
@@ -1160,50 +1190,76 @@ html[data-theme='dark-mode'] .hai .hai-bottom form .hai-submit:not(:disabled) { 
 .hai.hai-compact .hai-bar { padding-left: 14px; }
 @container (max-width: 345px) { .hai .hai-bottom form:not([data-rest]) .hai-row { flex-wrap: wrap; } }
 
-/* Açılış: karşılama ve işlemler üstte, soru kutusu sohbetteki gibi hep altta durur. */
+/* Açılış: ortada başlık ve oval işlem düğmeleri; soru kutusu sohbetteki gibi hep altta durur. */
+.hai .hai-center[data-empty] { background: var(--surface); }
 .hai .hai-center[data-empty] .hai-feed { display: flex; flex-direction: column; }
-.hai .hai-hero { width: min(700px, 100%); margin: auto; padding: 28px 6px; }
-.hai .hai-hero h2 { margin: 0; font: 500 clamp(30px, 5cqw, 44px)/1.12 var(--font-serif), serif; letter-spacing: -0.035em; text-align: center; text-wrap: balance; }
-.hai .hai-hero > p { margin: 12px auto 32px; color: color-mix(in srgb, var(--text) 72%, var(--surface)); font-size: 17px; line-height: 1.5; text-align: center; text-wrap: balance; }
-.hai .hai-acts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.hai .hai-acts button { justify-content: flex-start; align-items: flex-start; gap: 16px; min-height: 92px; padding: 20px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); box-shadow: 0 1px 2px #0928300a; transition: border-color 0.18s, box-shadow 0.18s, translate 0.18s; }
-.hai .hai-acts svg { width: 24px; height: 24px; margin-top: 1px; color: var(--primary); stroke-width: 1.6; }
-.hai .hai-acts span { font-size: 17px; font-weight: 600; line-height: 1.35; letter-spacing: -0.01em; }
-.hai .hai-acts small { margin-top: 4px; color: color-mix(in srgb, var(--text) 72%, var(--surface)); font-size: 15px; font-weight: 400; line-height: 1.4; letter-spacing: 0; opacity: 1; }
-.hai .hai-acts button:hover:not(:disabled) { border-color: color-mix(in srgb, var(--primary) 55%, var(--line)); background: var(--surface); color: inherit; box-shadow: 0 10px 28px #09283014; translate: 0 -2px; }
-.hai .hai-acts button[aria-pressed='true'] { border-color: var(--primary); background: var(--wash); color: inherit; box-shadow: inset 0 0 0 1px var(--primary); }
-.hai .hai-more { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 8px; margin-top: 16px; }
-.hai .hai-more button { min-height: 44px; padding: 8px 14px; border-radius: 22px; color: color-mix(in srgb, var(--text) 82%, var(--surface)); font-size: 15px; font-weight: 500; }
-.hai .hai-more svg { color: var(--primary); stroke-width: 1.7; }
-.hai .hai-more button[aria-pressed='true'] { box-shadow: inset 0 0 0 1px var(--primary); }
-html[data-keyboard] .hai :is(.hai-acts, .hai-more, .hai-hero > p) { display: none; }
-
+.hai .hai-center[data-empty] .hai-bottom { max-width: min(1064px, 100%); padding-inline: 22px; }
+.hai .hai-hero { width: min(900px, 100%); margin: auto; padding: 24px 0; text-align: center; }
+.hai .hai-hero h2 { margin: 0; font: 500 clamp(28px, 4.6cqw, 46px)/1.1 var(--font-serif), serif; letter-spacing: -0.025em; text-wrap: balance; }
+.hai .hai-hero > p { margin: 10px 0 0; color: color-mix(in srgb, var(--text) 76%, var(--surface)); font-size: 17px; line-height: 1.5; text-wrap: balance; }
+.hai .hai-picks { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px 12px; margin: 34px 0 0; padding: 0; list-style: none; }
+.hai .hai-picks li { --ink: #17504a; }
+.hai .hai-picks li:nth-child(2) { --ink: #8a4f12; }
+.hai .hai-picks li:nth-child(3) { --ink: #2c4f74; }
+.hai .hai-picks li:nth-child(4) { --ink: #55611c; }
+.hai .hai-picks li:nth-child(5) { --ink: #8b3b2a; }
+.hai .hai-picks li:nth-child(6) { --ink: #553f80; }
+.hai .hai-picks li:nth-child(7) { --ink: #1d5a66; }
+.hai .hai-picks button { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 24px 8px 9px; border: 1px solid color-mix(in srgb, var(--ink) 16%, var(--border)); border-radius: 999px; background: var(--surface); box-shadow: 0 8px 20px -14px #09283055; color: var(--text); font-size: 17px; font-weight: 550; white-space: nowrap; transition: border-color 0.16s, background-color 0.16s, translate 0.16s; }
+.hai .hai-picks i { display: grid; place-items: center; flex: none; width: 42px; height: 42px; border-radius: 50%; background: color-mix(in srgb, var(--ink) 15%, var(--surface)); color: var(--ink); transition: background-color 0.16s, color 0.16s; }
+.hai .hai-picks svg { width: 21px; height: 21px; }
+.hai .hai-picks button:hover:not(:disabled) { border-color: var(--ink); background: color-mix(in srgb, var(--ink) 5%, var(--surface)); color: var(--text); translate: 0 -1px; }
+.hai .hai-picks button[aria-pressed='true'] { border-color: var(--ink); background: color-mix(in srgb, var(--ink) 11%, var(--surface)); box-shadow: inset 0 0 0 1px var(--ink); color: var(--text); }
+.hai .hai-picks button[aria-pressed='true'] i { background: var(--ink); color: var(--surface); }
+html[data-theme='dark-mode'] .hai .hai-picks li { --ink: #9fd6cd; }
+html[data-theme='dark-mode'] .hai .hai-picks li:nth-child(2) { --ink: #eebf86; }
+html[data-theme='dark-mode'] .hai .hai-picks li:nth-child(3) { --ink: #a9c8ec; }
+html[data-theme='dark-mode'] .hai .hai-picks li:nth-child(4) { --ink: #cbd58c; }
+html[data-theme='dark-mode'] .hai .hai-picks li:nth-child(5) { --ink: #f0ab9a; }
+html[data-theme='dark-mode'] .hai .hai-picks li:nth-child(6) { --ink: #cdb8f3; }
+html[data-theme='dark-mode'] .hai .hai-picks li:nth-child(7) { --ink: #97d3df; }
+html[data-keyboard] .hai .hai-picks { display: none; }
+/* Gizlenen bilgiler: pencere açılmaz, kutunun üstünde tek satır. */
+.hai .hai-veil { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; max-height: 84px; margin: 0 4px 8px; overflow: auto; font-size: 13px; }
+.hai .hai-veiled { display: inline-flex; align-items: center; gap: 2px; padding: 2px 8px; border-radius: 6px; background: color-mix(in srgb, var(--primary) 14%, var(--surface)); font-weight: 600; }
+.hai .hai-veiled button { min-width: 28px; min-height: 28px; margin-right: -6px; padding: 4px; }
+.hai .hai-veiled svg { width: 14px; height: 14px; }
+.hai .hai-kept { margin: 4px 0 0; color: color-mix(in srgb, var(--text) 74%, var(--surface)); font-size: 13px; text-align: right; }
 /* Soru kutusu: yardımcı düğmeler sessiz, seçilen işlem ve gönder düğmesi belirgindir. */
-.hai .hai-bottom form { padding: 14px 12px 10px 18px; border-radius: 22px; }
+.hai .hai-bottom form { padding: 16px 14px 12px 22px; border-radius: 28px; }
+.hai .hai-bottom .hai-upgrade { padding-inline: 20px; border-radius: 22px; }
+.hai .hai-bottom form .hai-submit.hai-submit:is(:disabled, :enabled) { border-radius: 50%; }
+.hai .hai-bottom form .hai-row > .hai-chosen.hai-chosen { border-radius: 999px; }
 .hai .hai-bottom form textarea { padding: 2px 0; font-size: 17px; line-height: 1.5; }
 .hai .hai-bottom form:not([data-rest]) .hai-row { margin-left: -8px; }
-.hai .hai-bottom form .hai-row > button[type='button']:not(.hai-submit, .hai-chosen) { min-height: 40px; padding: 8px 10px; border-color: transparent; background: none; color: color-mix(in srgb, var(--text) 80%, var(--surface)); font-size: 15px; }
+.hai .hai-bottom form .hai-row > button[type='button']:not(.hai-submit, .hai-chosen) { min-height: 40px; padding: 8px 12px; border-radius: 999px; border-color: transparent; background: none; color: color-mix(in srgb, var(--text) 80%, var(--surface)); font-size: 15px; }
 .hai .hai-bottom form .hai-row > button[type='button']:not(.hai-submit, .hai-chosen):hover:not(:disabled) { background: var(--wash); color: var(--primary); }
 .hai .hai-bottom form .hai-row > .hai-chosen.hai-chosen { flex: 0 1 auto; min-height: 36px; padding: 6px 8px 6px 14px; border-color: transparent; background: color-mix(in srgb, var(--primary) 13%, var(--surface)); color: var(--text); font-size: 15px; font-weight: 600; white-space: nowrap; }
 .hai .hai-chosen svg { width: 15px; height: 15px; }
 
 @container (max-width: 570px) {
-  .hai .hai-hero { padding: 20px 2px; }
-  .hai .hai-hero > p { margin: 8px auto 20px; font-size: 15px; }
-  .hai .hai-acts { gap: 8px; }
-  .hai .hai-acts button { flex-direction: column; gap: 10px; min-height: 0; padding: 14px; border-radius: 16px; }
-  .hai .hai-acts span { font-size: 15px; }
-  .hai .hai-acts small { font-size: 13px; }
-  .hai .hai-more { flex-wrap: nowrap; justify-content: space-between; gap: 0; margin-top: 6px; }
-  .hai .hai-more button { padding: 8px 6px; font-size: 13px; white-space: nowrap; }
-  .hai .hai-more svg { display: none; }
+  .hai .hai-hero { padding: 16px 0 12px; }
+  .hai .hai-hero > p { font-size: 15px; }
+  .hai .hai-picks { gap: 8px; margin-top: 20px; }
+  .hai .hai-picks i { width: 32px; height: 32px; }
+  .hai .hai-picks svg { width: 17px; height: 17px; }
+  .hai .hai-center[data-empty] .hai-bottom { padding-inline: 10px; }
+  .hai .hai-picks button { gap: 8px; min-height: 44px; padding: 5px 15px 5px 6px; font-size: 15px; }
+  .hai .hai-bottom form:not([data-rest]) { padding: 14px 10px 10px 18px; border-radius: 24px; }
+  .hai .hai-veiled button { min-width: 44px; min-height: 36px; }
   .hai .hai-wide { display: none; }
   .hai .hai-upgrade.is-info { flex-wrap: nowrap; align-items: center; justify-content: space-between; }
   .hai .hai-bottom form[data-rest] .hai-chosen { display: none; }
   .hai .hai-bottom form:has(.hai-chosen) .hai-from-case { width: 44px; padding: 8px; gap: 0; overflow: hidden; font-size: 0 !important; }
 }
 @media (max-width: 480px) and (max-height: 720px) {
-  .hai .hai-hero > p, .hai .hai-acts small { display: none; }
-  .hai .hai-hero h2 { margin-bottom: 16px; }
+  .hai .hai-hero { padding-block: 8px 6px; }
+  .hai .hai-hero > p { display: none; }
+  .hai .hai-picks { margin-top: 14px; }
 }
-@media (prefers-reduced-motion: reduce) { .hai .hai-acts button { transition: none; } .hai .hai-acts button:hover:not(:disabled) { translate: none; } }
+@media (min-width: 768px) and (max-height: 800px) {
+  .hai .hai-hero { padding-block: 10px; }
+  .hai .hai-picks { gap: 10px; margin-top: 22px; }
+  .hai .hai-picks button { min-height: 54px; }
+}
+@media (prefers-reduced-motion: reduce) { .hai .hai-picks :is(button, i) { transition: none; } }

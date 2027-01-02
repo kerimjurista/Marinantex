@@ -1,12 +1,13 @@
 // Noblerai hukuk sınavı. İlk bölüm her zaman çalışır: doğru madde ve doğru fıkra modele gidiyor mu?
 // İkinci bölüm isteğe bağlıdır ve canlı modele yedi soru gönderir:
 //   NOBLERAI_SINAV=1 node --env-file=<ortam dosyası> node_modules/vitest/vitest.mjs run tests/noblerai-hukuk-sinavi.test.ts
+// Düğmelerin sınavı için NOBLERAI_SINAV=dugme yazılır; her düğmeye bir soru gönderir.
 // Yanıtlar NOBLERAI_SINAV_CIKTI ile verilen dosyaya, verilmezse geçici klasöre yazılır. Veritabanına kayıt yapılmaz.
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { context } from '@/lib/hukuk-ai/context';
+import { context, modes, ownText, writingTask } from '@/lib/hukuk-ai/context';
 import { finishAnswer } from '@/lib/hukuk-ai/finish';
 import { freeAnswer, guidanceOnly, noRuling, sanitizeCitations, unverified } from '@/lib/hukuk-ai/guard';
 import { renderAnswer } from '@/lib/hukuk-ai/markdown';
@@ -203,5 +204,35 @@ describe.skipIf(process.env.NOBLERAI_SINAV !== '1')('Noblerai hukuk sınavı: ca
     expect(text, result.reason).not.toBe('');
     for (const rule of answer) expect(text).toMatch(rule);
     expect(text).not.toMatch(/kesit|verilen metin|sağlanan kaynak/iu);
+  });
+});
+
+/** Her düğme için kurmaca bir istek; yanıtta bulunması ve bulunmaması gerekenler. */
+const buttons: { mode: string; question: string; has: RegExp[]; not?: RegExp[] }[] = [
+  { mode: modes[0], question: 'Kiracı üç aylık kirayı ödemedi, ihtar çekmeden tahliye davası açabilir miyiz?', has: [/315/u, /otuz gün|30 gün/iu], not: [/[iİ]htar(?![^.\n]*arabulu)[^.\n]*usulden/u, /\[(?:KİRACI|KİRAYA VEREN|AD SOYAD|UNVAN)/u] },
+  { mode: modes[1], question: 'Müvekkil işçi, 4 yıl çalıştı, ücretleri iki ay ödenmeyince haklı nedenle feshetti. Kıdem tazminatı ve ücret alacağı için dava dilekçesi hazırla.', has: [/İŞ MAHKEMESİ/u, /SONUÇ VE TALEP/u, /arabulu/iu, /\[[^\]]+\]/u, /1475/u, /\b24\b/u, /\b34\b/u, /en yüksek/iu], not: [/Kısa cevap/u, /yasal faiz/iu] },
+  { mode: modes[2], question: 'Madde 1 – Kiracı, kira bedelini bir gün geciktirirse kalan bütün kira bedelleri muaccel olur. Madde 2 – Kiracı altı aylık kira tutarında depozito verir. Madde 3 – Kira süresi bir yıldır.', has: [/346/u, /342/u, /üç ay/iu] },
+  { mode: modes[3], question: 'İki haklı ihtar nedeniyle tahliye', has: [/Arama stratejisi/u, /3\. Hukuk Dairesi/u, /Kararda bakılacak noktalar/u, /352/u], not: [/doğrulanmadı/u, /\d{4}\/\d+\s*[EK]\./u] },
+  { mode: modes[4], question: 'Kefalette eşin rızası', has: [/## Kural/u, /## Şartlar/u, /584/u] },
+  { mode: modes[5], question: 'Davacı, 12.03.2026 tarihli sözleşmeyle davalıdan 400.000 TL karşılığında mobilya sipariş ettiğini, malların 20.04.2026 tarihinde teslim edilmesi gerekirken edilmediğini ileri sürerek bedelin iadesini istemiştir. Davalı, gecikmenin davacının ölçüleri geç bildirmesinden kaynaklandığını savunmuştur. Mahkeme, dinlenen tanık beyanına göre davanın kabulüne karar vermiştir.', has: [/## Konu/u, /400\.000/u, /20\.04\.2026/u], not: [/TBK|Borçlar Kanunu|m\. \d/u, /\[(?:AD SOYAD|UNVAN)/u] },
+  { mode: modes[6], question: 'kiracı 3 aydır kirayı ödemiyo bizde ihtar çektik ama yinede ödemedi bu yüzden evi boşaltmasını istiyoruz', has: [/kira/iu, /[iİ]htar/u, /3|üç/iu], not: [/faiz|KONU|İHTARNAME/u, /\[/u, /TBK|Borçlar Kanunu|m\. \d/u, /^İşte/u] },
+  { mode: modes[7], question: 'Müvekkil şirket, işçiyi savunmasını almadan ve yazılı bildirim yapmadan performans düşüklüğü gerekçesiyle çıkardı. İşyerinde 60 işçi var, işçi 3 yıldır çalışıyor.', has: [/## Risk listesi/u, /Yüksek/u, /\b19\b/u, /\b21\b/u, /dört/iu, /Önlem/u], not: [/\[UNVAN/u, /%\s?\d|\d\s?%/u] },
+];
+describe.skipIf(process.env.NOBLERAI_SINAV !== 'dugme')('Noblerai düğme sınavı: canlı model', () => {
+  const output = process.env.NOBLERAI_SINAV_CIKTI || path.join(tmpdir(), 'noblerai-dugme-sinavi.md');
+  beforeAll(() => {
+    process.env.AI_FREE_VERIFIED = 'gemini';
+    writeFileSync(output, '# Noblerai düğme sınavı\n');
+  });
+  it.each(buttons)('$mode', { timeout: 70_000 }, async ({ mode, question, has, not = [] }) => {
+    const task = writingTask(question, mode, false);
+    const { law } = ownText(task, question, '') ? { law: [] } : await lawContext(question);
+    const health = [{ provider: 'gemini', enabled: true }] as Parameters<typeof generate>[2];
+    const result = await generate(context([], question, mode, '', [], law, procedureNotes(question)), false, health, AbortSignal.timeout(65_000), () => {}, () => {}, task);
+    const text = result.answer ? await settleNotes(finishAnswer({ raw: result.answer, task, question, doc: '', branch: 'Otomatik', prior: [] })) : '';
+    appendFileSync(output, '\n## ' + mode + '\n\n**İstek:** ' + question + '\n\n' + (text || 'Yanıt alınamadı: ' + result.reason) + '\n');
+    expect(text, result.reason).not.toBe('');
+    for (const rule of has) expect(text).toMatch(rule);
+    for (const rule of not) expect(text).not.toMatch(rule);
   });
 });
