@@ -157,6 +157,17 @@ const plainNumber = (value: string) => value
 const numbers = (text: string) => new Set((text.match(/\d+(?:[.,/]\d+)*/g) ?? []).map(plainNumber));
 const PERSON = /(?:başvurucu|davacı|davalı|sanık|müşteki|katılan|borçlu|alacaklı)(?:lar)?\s+(?:\p{Lu}\p{L}+\s+)+\p{Lu}\p{L}+/u;
 
+const CHANGE_WORDS = new Set(['deği', 'günc', 'beli', 'yeni', 'düze', 'uzat', 'artt', 'artı', 'tesp', 'yayı', 'oldu', 'yapı', 'yıll', 'bazı']);
+const stems = (text: string) => (text.toLocaleLowerCase('tr').match(/\p{L}{4,}/gu) ?? []).map((word) => word.slice(0, 4));
+/**
+ * Kısa başlık yeni bir şey söyleyemez: her anlamlı sözcüğü denetlenmiş özette veya resmî başlıkta geçmelidir.
+ * Model, kararda yazmayan sonucu en çok başlığa ekliyor ("ücretsiz seyahatten muaf" gibi).
+ */
+export function headlineSupported(headline: string, summary: string, title: string): boolean {
+  const known = new Set(stems(`${title} ${summary}`));
+  return stems(headline).every((stem) => known.has(stem) || CHANGE_WORDS.has(stem));
+}
+
 /** Belgede geçmeyen kısaltma taşıyan kısa başlık gösterilmez; resmî başlık kalır. */
 export function usableHeadline(headline: string, source: string | null): string | null {
   const text = usableSummary(headline, source, [12, 120]);

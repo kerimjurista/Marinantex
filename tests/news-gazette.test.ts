@@ -14,7 +14,7 @@ vi.mock('ai', async (original) => ({
   },
 }));
 import { gazetteDateAllowed, loadGazetteDay, loadGazetteExcerpts, loadGazetteSummaries } from '@/lib/news/gazette';
-import { decodeGazette, gazetteExcerpt, gazetteNumber, parseGazetteIssue, usableHeadline, usableSummary } from '@/lib/news/gazette-parse';
+import { decodeGazette, gazetteExcerpt, gazetteNumber, headlineSupported, parseGazetteIssue, usableHeadline, usableSummary } from '@/lib/news/gazette-parse';
 
 const DAY = '2027-01-02';
 const link = (file: string, title: string) => `<p><a href="${file}" style="x">––&nbsp;&nbsp; ${title}</a></p>`;
@@ -49,6 +49,12 @@ describe('kısa başlık', () => {
     expect(usableHeadline('Gec odemelerde temerrut faizi yuzde 41 oldu', null)).toBeNull();
     expect(usableHeadline('TOBAK seçim yönetmeliği değişti', 'TOBB seçim yönetmeliği')).toBeNull();
     expect(usableHeadline('TOBB seçim yönetmeliği değişti.', 'TOBB seçim yönetmeliği')).toBe('TOBB seçim yönetmeliği değişti');
+  });
+  it('özette ve resmî başlıkta geçmeyen sonucu söyleyen başlığı kabul etmez', () => {
+    const title = 'Kamu Kurum ve Kuruluşlarının Ürettikleri Bazı Mal ve Hizmetlerden Ücretsiz veya İndirimli Olarak Faydalanacakların Tespitine İlişkin Karar';
+    const summary = '1 Ocak 2027 günü Marmaray ve İZBAN raylı sistem hattı seferlerinden yararlanacak olanlar 4736 sayılı Kanunun 1 inci maddesinden muaftır.';
+    expect(headlineSupported('Bazı raylı sistem hatları ücretsiz ve indirimli seyahatten muaf tutuldu', summary, title)).toBe(false);
+    expect(headlineSupported('Geç ödemelerde temerrüt faizi yüzde 41 oldu', 'Geç ödemeler için temerrüt faiz oranı yüzde 41,00 olarak belirlenmiştir.', 'Tebliğ')).toBe(true);
   });
   it('noktayla yazılan kuruşu düzeltir', () => {
     expect(usableSummary('Asgari tutar 2.190.00 lira, faiz oranı yüzde 41.00 olarak belirlendi.', null)).toBe('Asgari tutar 2.190,00 lira, faiz oranı yüzde 41,00 olarak belirlendi.');

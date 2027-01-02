@@ -5,7 +5,7 @@ import { LEGAL_MODEL_ID, resolveLegalModelWithFallback } from '@/lib/ai/model-pr
 import { serverEnv } from '@/lib/config/env.server';
 import { todayKey } from '@/lib/date';
 import { fetchPage } from '@/lib/news/fetch-page';
-import { decodeGazette, gazetteExcerpt, gazetteFolder, gazetteLines, gazetteNumber, isEmptyGazette, parseGazetteIssue, usableHeadline, usableSummary } from '@/lib/news/gazette-parse';
+import { decodeGazette, gazetteExcerpt, gazetteFolder, gazetteLines, gazetteNumber, headlineSupported, isEmptyGazette, parseGazetteIssue, usableHeadline, usableSummary } from '@/lib/news/gazette-parse';
 import { GAZETTE_WINDOW_DAYS, shiftDay } from '@/lib/news/gazette-types';
 import type { GazetteDay, GazetteIssue, GazetteItem, GazetteNote, GazetteNotes } from '@/lib/news/gazette-types';
 
@@ -256,7 +256,12 @@ export async function loadGazetteSummaries(day: GazetteDay, startUntil = Date.no
       .slice(0, issue.id.includes('M') ? AI_ITEMS_EXTRA : AI_ITEMS_MAIN);
     return Array.from({ length: Math.ceil(chosen.length / AI_BATCH) }, (_, index) => chosen.slice(index * AI_BATCH, (index + 1) * AI_BATCH));
   });
-  return Object.assign({}, ...(await inBatches(groups, 3, async (group) => (Date.now() > startUntil ? {} : groupSummaries(group))))) as GazetteNotes;
+  const notes: GazetteNotes = Object.assign({}, ...(await inBatches(groups, 3, async (group) => (Date.now() > startUntil ? {} : groupSummaries(group)))));
+  return Object.fromEntries(groups.flat().flatMap((item) => {
+    const note = notes[item.id];
+    if (!note) return [];
+    return [[item.id, note.headline && !headlineSupported(note.headline, note.text, item.title) ? { ...note, headline: undefined } : note]];
+  }));
 }
 
 /** Her sabah bir kez çalışır (vercel.json); gün içinde giren herkes hazır özeti görür. */
