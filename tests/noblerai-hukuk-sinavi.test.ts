@@ -106,6 +106,7 @@ describe('M3 iç ifadeler', () => {
 describe('M5 arabuluculuk ve talep denetimi', () => {
   it.each([
     ['Kira alacağı davası açacağım', '6325:18/b'],
+    ['İhtiyaç nedeniyle tahliye davası hangi sürede açılır, arabuluculuk gerekir mi?', '6325:18/b'],
     ['İşçilik alacağı davası nasıl açılır?', '7036:3'],
     ['Ticari alacak davası açmak istiyorum', '6102:5/a'],
     ['Ayıplı mal nedeniyle tüketici mahkemesinde dava', '6502:73/a'],
@@ -115,7 +116,7 @@ describe('M5 arabuluculuk ve talep denetimi', () => {
     expect(rule.note).toContain('dışındadır');
     expect(procedureNotes(question)).toContain(rule.note);
   });
-  it.each(['Sanık hakkında dava zamanaşımı', 'Tahliye emrine itiraz süresi', 'Kira davasında istinaf süresi', 'İdare mahkemesinde tam yargı davası', 'İlamsız icra yoluyla kiracının tahliyesi ne yapmalıyım?'])('%s → not yok', (question) => expect(mediation(question)).toEqual([]));
+  it.each(['Lojmanın tahliyesi için dava açılır mı?', 'Tutuklu sanığın tahliye talebi reddedildi, ne yapmalı?', 'Sanık hakkında dava zamanaşımı', 'Tahliye emrine itiraz süresi', 'Kira davasında istinaf süresi', 'İdare mahkemesinde tam yargı davası', 'İlamsız icra yoluyla kiracının tahliyesi ne yapmalıyım?'])('%s → not yok', (question) => expect(mediation(question)).toEqual([]));
   it('iş kazası tazminatında dava şartı olmadığı yazılır', () => expect(mediation('İş kazası tazminat davası açacağım')[0].note).toContain('dava şartı değildir'));
   const draft = '**ANKARA SULH HUKUK MAHKEMESİNE**\n\n**DAVACI:** [AD SOYAD]\n**DAVALI:** [AD SOYAD]\n\n**KONU:** Kiralananın tahliyesi ve kira alacağının tahsili istemidir.\n\n**AÇIKLAMALAR**\n1. Taraflar arasında kira sözleşmesi vardır.\n2. Kira ödenmemiştir.\n\n**HUKUKİ SEBEPLER:** TBK m. 315\n\n**DELİLLER**\n- Kira sözleşmesi\n\n**SONUÇ VE TALEP**\nKira alacağının davalıdan tahsiline karar verilmesini talep ederim.\n\n[TARİH]\n\n**EKLER**\n- Kira sözleşmesi';
   it('dava dilekçesine arabuluculuk paragrafı, delil ve ek eklenir', () => {

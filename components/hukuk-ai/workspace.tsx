@@ -88,7 +88,7 @@ const choices = [
   [FilePenLine, 1, 'Dilekçe hazırla', 'Olayı anlatın, taslağı çıksın', 'Olayı ve talebinizi kısaca anlatın…'],
   [FileSearch, 2, 'Sözleşme incele', 'Riskli maddeleri ve önerileri görün', 'Sözleşmeyi ekleyin veya metnini yapıştırın…'],
   [AlignLeft, 5, 'Belge özetle', 'Ana noktalar, tarihler, tutarlar', 'Belgeyi ekleyin veya metnini yapıştırın…'],
-  [BookOpen, 4, 'Mevzuat incele', 'Uygulanacak maddeyi metniyle okuyun', 'Konuyu veya maddeyi yazın. Örnek: TBK 347'],
+  [BookOpen, 4, 'Mevzuat incele', 'İlgili maddeyi metniyle okuyun', 'Konuyu veya maddeyi yazın. Örnek: TBK 347'],
   [ShieldCheck, 7, 'Riskleri değerlendir', '', 'Olayı anlatın, riskleri sıralayalım…'],
   [PenLine, 6, 'Metin düzenle', '', 'Düzeltilecek metni yapıştırın…'],
   [Library, 3, 'İçtihat araştır', '', 'Konuyu yazın, arama terimlerini önerelim…'],
