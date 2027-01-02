@@ -28,6 +28,7 @@ export async function GET(request: Request) {
     return Response.json({ error: 'threadId geçersiz.' }, { status: 400 });
   }
 
+  const limit = Math.min(1000, Math.max(100, Math.trunc(Number(url.searchParams.get('limit'))) || 0));
   const admin = createAdminClient();
   const isMember = await isThreadMember(admin, { threadId, userId: access.userId });
   if (!isMember) {
@@ -39,7 +40,7 @@ export async function GET(request: Request) {
     .select('id, thread_id, sender_id, body, metadata, is_deleted, edited_at, created_at')
     .eq('thread_id', threadId)
     .order('created_at', { ascending: false })
-    .limit(100);
+    .limit(limit);
 
   if (error) {
     return Response.json({ error: 'Mesajlar alınamadı.' }, { status: 500 });

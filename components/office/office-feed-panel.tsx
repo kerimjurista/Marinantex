@@ -1,10 +1,11 @@
 ﻿'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import type { Route } from 'next';
 import { useQuery } from '@tanstack/react-query';
-import { fetchDashboardCases } from '@/lib/queries';
+import { timeZone } from '@/lib/date';
+import { fetchAllDashboardCases } from '@/lib/queries';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -42,6 +43,8 @@ interface OfficeFeedPanelProps {
 
 type FeedFilter = 'all' | FeedPost['postType'];
 
+const when = (value: string) => new Date(value).toLocaleString('tr-TR', { timeZone, dateStyle: 'short', timeStyle: 'short' });
+
 function postTypeLabel(type: FeedPost['postType']) {
   if (type === 'announcement') return 'Duyuru';
   if (type === 'short_note') return 'Kısa Not';
@@ -63,13 +66,14 @@ function roleLabel(role: 'lawyer' | 'assistant') {
 function getInitials(fullName: string) {
   const parts = fullName.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return 'K';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0] ?? ''}${parts[1][0] ?? ''}`.toUpperCase();
+  if (parts.length === 1) return parts[0].slice(0, 2).toLocaleUpperCase('tr');
+  return `${parts[0][0] ?? ''}${parts[1][0] ?? ''}`.toLocaleUpperCase('tr');
 }
 
 export function OfficeFeedPanel({ activeRole }: OfficeFeedPanelProps) {
   const [items, setItems] = useState<FeedPost[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const problems = useFieldErrors();
@@ -85,7 +89,7 @@ export function OfficeFeedPanel({ activeRole }: OfficeFeedPanelProps) {
 
   const cases = useQuery({
     queryKey: ['office', 'feed', 'cases'],
-    queryFn: () => fetchDashboardCases({ page: 1, pageSize: 100, itemsOnly: true, sortBy: 'updated_desc' }),
+    queryFn: () => fetchAllDashboardCases({ sortBy: 'updated_desc' }),
     staleTime: 120000,
   });
 
@@ -101,23 +105,22 @@ export function OfficeFeedPanel({ activeRole }: OfficeFeedPanelProps) {
     return sortedItems.filter((item) => item.postType === filter);
   }, [sortedItems, filter]);
 
-  async function loadFeed() {
+  const loadFeed = useCallback(async () => {
     setIsLoading(true);
-    setStatusMessage(null);
 
     try {
       const response = await fetch('/api/office/feed/posts', { cache: 'no-store' });
-      const payload = (await response.json()) as { items?: FeedPost[]; error?: string };
+      const payload = (await response.json().catch(() => ({}))) as { items?: FeedPost[]; error?: string };
 
-      if (!response.ok) {
-        setStatusMessage(payload.error ?? 'Ana akış yüklenemedi.');
+      if (!response.ok || !payload.items) {
+        setLoadError(payload.error ?? 'Ana akış yüklenemedi.');
         return;
       }
+      setLoadError('');
 
       const nextItems = payload.items ?? [];
       setItems(nextItems);
 
-      // Yeni gelen postlarda yorum alanını varsayılan kapalı tut (istersen true yapabiliriz)
       setExpandedCommentsByPostId((prev) => {
         const next = { ...prev };
         for (const post of nextItems) {
@@ -128,22 +131,21 @@ export function OfficeFeedPanel({ activeRole }: OfficeFeedPanelProps) {
         return next;
       });
     } catch {
-      setStatusMessage('Ana akış yüklenirken ağ hatası oluştu.');
+      setLoadError('Ana akış yüklenemedi. Bağlantınızı kontrol edin.');
     } finally {
       setIsLoading(false);
     }
-  }
+  }, []);
 
   useEffect(() => {
-    loadFeed().catch(() => {
-      setStatusMessage('Ana akış yüklenirken ağ hatası oluştu.');
-    });
-  }, []);
+    void loadFeed();
+  }, [loadFeed]);
 
   async function submitPost(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (problems.check({ post: !postBody.trim() && 'Gönderi metnini yazın.' })) return;
+    if (isSubmitting) return;
+    if (problems.check({ dosya: postType === 'file_link' && !postCaseId && 'Paylaşılacak dosyayı seçin.', post: !postBody.trim() && 'Gönderi metnini yazın.' })) return;
 
     setIsSubmitting(true);
     setStatusMessage(null);
@@ -160,7 +162,7 @@ export function OfficeFeedPanel({ activeRole }: OfficeFeedPanelProps) {
         }),
       });
 
-      const payload = (await response.json()) as { error?: string };
+      const payload = (await response.json().catch(() => ({}))) as { error?: string };
       if (!response.ok) {
         problems.check({ post: payload.error ?? 'Gönderi paylaşılamadı.' });
         return;
@@ -169,6 +171,8 @@ export function OfficeFeedPanel({ activeRole }: OfficeFeedPanelProps) {
       setPostTitle('');
       setPostBody('');
       setPostCaseId('');
+      // Yeni gönderi, başka türe süzülmüş listede gizli kalmaz.
+      if (filter !== postType) setFilter('all');
       await loadFeed();
       setStatusMessage('Gönderi paylaşıldı.');
     } catch {
@@ -179,6 +183,7 @@ export function OfficeFeedPanel({ activeRole }: OfficeFeedPanelProps) {
   }
 
   async function submitComment(postId: string) {
+    if (isSubmitting) return;
     const draft = commentDraftByPostId[postId] ?? '';
     if (problems.check({ ['comment-' + postId]: !draft.trim() && 'Yorumunuzu yazın.' })) return;
 
@@ -195,7 +200,7 @@ export function OfficeFeedPanel({ activeRole }: OfficeFeedPanelProps) {
         }),
       });
 
-      const payload = (await response.json()) as { error?: string };
+      const payload = (await response.json().catch(() => ({}))) as { error?: string };
       if (!response.ok) {
         problems.check({ ['comment-' + postId]: payload.error ?? 'Yorum kaydedilemedi.' });
         return;
@@ -254,7 +259,7 @@ export function OfficeFeedPanel({ activeRole }: OfficeFeedPanelProps) {
               type="button"
               size="sm"
               variant="outline"
-              onClick={loadFeed}
+              onClick={() => void loadFeed()}
               disabled={isLoading || isSubmitting}
             >
               Yenile
@@ -262,7 +267,7 @@ export function OfficeFeedPanel({ activeRole }: OfficeFeedPanelProps) {
           </div>
         </div>
 
-        <form onSubmit={submitPost} className="space-y-3">
+        <form noValidate onSubmit={submitPost} className="space-y-3">
           <div className="grid gap-2 md:grid-cols-3">
             <select aria-label="Paylaşım türü"
               value={postType}
@@ -284,17 +289,24 @@ export function OfficeFeedPanel({ activeRole }: OfficeFeedPanelProps) {
               placeholder="Başlık (opsiyonel)"
             />
 
-            <select aria-label="Dosya (isteğe bağlı)"
+            <select aria-label="Dosya" {...problems.field('dosya')}
               value={postCaseId}
               onChange={(event) => setPostCaseId(event.target.value)}
               className="h-10 min-w-0 rounded-md border border-input bg-white px-3 text-sm"
             >
-              <option value="">Dosya (isteğe bağlı)</option>
-              {(cases.data?.items ?? []).map((item) => (
+              <option value="">{postType === 'file_link' ? 'Dosya seçin' : 'Dosya (isteğe bağlı)'}</option>
+              {(cases.data ?? []).map((item) => (
                 <option key={item.id} value={item.id}>{[item.caseCode, item.title].filter(Boolean).join(' · ')}</option>
               ))}
             </select>
           </div>
+
+          {problems.message('dosya')}
+          {cases.isError && (
+            <p role="alert" className="text-sm text-red-700">
+              Dosya listesi alınamadı. <button type="button" className="min-h-[44px] underline" onClick={() => void cases.refetch()}>Dosyaları yeniden yükle</button>
+            </p>
+          )}
 
           <Textarea aria-label="Ekip ile paylaşmak istediğiniz notu yazın" {...problems.field('post')}
             maxLength={4000}
@@ -311,11 +323,12 @@ export function OfficeFeedPanel({ activeRole }: OfficeFeedPanelProps) {
                 <button
                   key={item.key}
                   type="button"
+                  aria-pressed={filter === item.key}
                   onClick={() => setFilter(item.key)}
                   className={
                     filter === item.key
-                      ? 'rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-medium text-blue-700'
-                      : 'rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50'
+                      ? 'rounded-full border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-medium text-blue-700'
+                      : 'rounded-full border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50'
                   }
                 >
                   {item.label}
@@ -338,7 +351,13 @@ export function OfficeFeedPanel({ activeRole }: OfficeFeedPanelProps) {
 
       <div>
         <div className="space-y-3">
-          {isLoading && filteredItems.length === 0 ? (
+          {loadError && (
+            <p role="alert" className="text-sm text-red-700">
+              {items.length ? 'Ana akış yenilenemedi; son okunan hâli görünüyor.' : loadError}{' '}
+              <button type="button" className="min-h-[44px] underline" onClick={() => void loadFeed()}>Tekrar dene</button>
+            </p>
+          )}
+          {loadError && !items.length ? null : isLoading && filteredItems.length === 0 ? (
             <p className="text-sm text-slate-500">Ana akış yükleniyor...</p>
           ) : filteredItems.length === 0 ? (
             <div className="rounded-xl border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">
@@ -374,7 +393,7 @@ export function OfficeFeedPanel({ activeRole }: OfficeFeedPanelProps) {
                           </div>
 
                           <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-400">
-                            <span>{new Date(post.createdAt).toLocaleString('tr-TR')}</span>
+                            <span>{when(post.createdAt)}</span>
                             {post.updatedAt !== post.createdAt ? <span>• Düzenlendi</span> : null}
                           </div>
                         </div>
@@ -387,7 +406,7 @@ export function OfficeFeedPanel({ activeRole }: OfficeFeedPanelProps) {
                         <p className="text-sm font-semibold text-slate-900">{post.title}</p>
                       ) : null}
 
-                      <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-slate-700">{post.body}</p>
+                      <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-slate-700">{post.body}</p>
 
                       {post.caseId ? (
                         <div className="mt-3 inline-flex items-center rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs text-blue-700">
@@ -404,8 +423,9 @@ export function OfficeFeedPanel({ activeRole }: OfficeFeedPanelProps) {
                       <div className="flex items-center gap-2">
                         <button
                           type="button"
+                          aria-expanded={isCommentsExpanded}
                           onClick={() => toggleComments(post.id)}
-                          className="inline-flex items-center rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50"
+                          className="inline-flex items-center rounded-md border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50"
                         >
                           {isCommentsExpanded ? 'Yorumları Gizle' : 'Yorumları Göster'}
                         </button>
@@ -432,16 +452,16 @@ export function OfficeFeedPanel({ activeRole }: OfficeFeedPanelProps) {
                                 <div className="mb-1 flex items-center justify-between gap-2">
                                   <p className="font-medium text-slate-700">{comment.authorName}</p>
                                   <span className="text-[11px] text-slate-400">
-                                    {new Date(comment.createdAt).toLocaleString('tr-TR')}
+                                    {when(comment.createdAt)}
                                   </span>
                                 </div>
-                                <p className="whitespace-pre-wrap text-slate-700">{comment.body}</p>
+                                <p className="whitespace-pre-wrap break-words text-slate-700">{comment.body}</p>
                               </li>
                             ))}
                           </ul>
                         )}
 
-                        <div className="flex items-center gap-2 pt-1">
+                        <form noValidate onSubmit={(event) => { event.preventDefault(); void submitComment(post.id); }} className="flex items-center gap-2 pt-1">
                           <Input aria-label="Yorum yazın" {...problems.field('comment-' + post.id)}
                             maxLength={1500}
                             value={commentDraftByPostId[post.id] ?? ''}
@@ -455,14 +475,14 @@ export function OfficeFeedPanel({ activeRole }: OfficeFeedPanelProps) {
                             disabled={isSubmitting}
                           />
                           <Button
-                            type="button"
+                            type="submit"
                             size="sm"
+                            className="shrink-0"
                             disabled={isSubmitting}
-                            onClick={() => submitComment(post.id)}
                           >
                             Yorumla
                           </Button>
-                        </div>
+                        </form>
                         {problems.message('comment-' + post.id)}
                       </div>
                     ) : null}

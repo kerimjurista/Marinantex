@@ -93,7 +93,7 @@ export function Personal({ route }: { route: string }) {
         <Referrals owner={g.memberId||'guest'}/>
       ) : (
         <>
-          <p>{billing ? 'Kayıtlar yalnız bu tarayıcı sekmesinde durur; sekmeyi kapatınca silinir.' : 'Bu sekmeye özel notlar'}</p>
+          <p>{billing ? 'Kayıtlar yalnız bu tarayıcı sekmesinde durur; sekmeyi kapatınca silinir.' : 'Notlar yalnız bu tarayıcı sekmesinde durur; sekmeyi kapatınca silinir.'}</p>
           {billing && (
             <strong className="flex flex-wrap gap-x-4 gap-y-1 py-3">
               <span>{rows.reduce((n, r) => n + (r.kind==='Ücret'?r.minutes:0), 0)} dk</span>
@@ -119,7 +119,7 @@ export function Personal({ route }: { route: string }) {
                 minutes:billing&&kind==='Ücret'&&!!f.get('minutes')&&!(Number.isInteger(row.minutes)&&row.minutes>=1&&row.minutes<=1440)&&'Süreyi dakika olarak, 1 ile 1440 arasında girin.',
                 amount:billing&&(row.amount===null?'Tutarı 1.500,50 biçiminde girin.':!row.amount&&!(kind==='Ücret'&&row.minutes)&&(kind==='Ücret'?'Tutar veya süre girin.':'Tutarı girin.')),
               })){setMessage('');return;}
-              if(!save([{...row,amount:row.amount??0}, ...rows]))return;setKind("Ücret");if(billing)setMessage("Kayıt bu sekmeye eklendi.");
+              if(!save([{...row,amount:row.amount??0}, ...rows]))return;setKind("Ücret");setMessage(billing?"Kayıt bu sekmeye eklendi.":"Not kaydedildi.");
               e.currentTarget.reset();
             }}
           >
@@ -176,7 +176,7 @@ export function Personal({ route }: { route: string }) {
               title={billing ? 'Kayıt silinsin mi?' : 'Not silinsin mi?'}
               action="Sil"
               cancel={() => setRemoving(null)}
-              confirm={() => { if (save(rows.filter((_, j) => j !== removing)) && billing) setMessage('Kayıt silindi.'); setRemoving(null); }}
+              confirm={() => { if (save(rows.filter((_, j) => j !== removing))) setMessage(billing ? 'Kayıt silindi.' : 'Not silindi.'); setRemoving(null); }}
             >
               <p className="break-words">“{rows[removing].label}”{billing && ' · ' + currency.format(rows[removing].amount)}</p>
               <p>Bu işlem geri alınamaz.</p>
