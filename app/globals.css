@@ -2151,9 +2151,13 @@ body:has(.lex-workspace main .fixed.inset-0){overflow:hidden}
  font-feature-settings:"tnum" 1;
 }
 html[data-theme=light-mode] .lex-workspace{--bg:#f3f6f4;--primary:#195653;--border:#dce6e2;--secondary:#516661}
+html[data-theme=light-mode] .lex-layer{--bg:#f3f6f4;--primary:#195653;--border:#dce6e2;--secondary:#516661}
 html[data-theme=young-mode] .lex-workspace{--ink-accent:#324d83;--soft-accent:#e8efff}
+html[data-theme=young-mode] .lex-layer{--ink-accent:#324d83;--soft-accent:#e8efff}
 html[data-theme=reading-mode] .lex-workspace{--ink-accent:#645034;--soft-accent:#f7edd7}
+html[data-theme=reading-mode] .lex-layer{--ink-accent:#645034;--soft-accent:#f7edd7}
 html[data-theme=dark-mode] .lex-workspace{--ink-accent:#194943;--soft-accent:#183532}
+html[data-theme=dark-mode] .lex-layer{--ink-accent:#194943;--soft-accent:#183532}
 .lex-workspace .app-glass-sidebar {box-shadow:none}
 .lex-workspace aside nav section{margin-bottom:12px}
 .lex-workspace aside nav section>p{font-size:10.5px;letter-spacing:.13em;margin-bottom:7px;color:var(--secondary)}
@@ -2244,13 +2248,13 @@ html[data-accent='burgundy'] { --accent-day: #8a2f46; --accent-night: #f09bae; }
 html[data-accent='plum'] { --accent-day: #6a3f8c; --accent-night: #c9a5ea; }
 html[data-accent='slate'] { --accent-day: #475569; --accent-night: #b3c0d3; }
 html[data-accent]:not([data-accent='default'], [data-contrast-level='high']),
-html[data-accent]:not([data-accent='default'], [data-contrast-level='high']) .lex-workspace {
+html[data-accent]:not([data-accent='default'], [data-contrast-level='high']) :is(.lex-workspace, .lex-layer) {
   --primary: var(--accent-day);
   --ink-accent: var(--accent-day);
   --soft-accent: color-mix(in srgb, var(--primary) 12%, var(--surface));
 }
 html[data-theme='dark-mode'][data-accent]:not([data-accent='default'], [data-contrast-level='high']),
-html[data-theme='dark-mode'][data-accent]:not([data-accent='default'], [data-contrast-level='high']) .lex-workspace {
+html[data-theme='dark-mode'][data-accent]:not([data-accent='default'], [data-contrast-level='high']) :is(.lex-workspace, .lex-layer) {
   --primary: var(--accent-night);
 }
 

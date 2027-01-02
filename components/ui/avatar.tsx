@@ -14,10 +14,10 @@ Avatar.displayName = 'Avatar';
 
 type ImgProps = React.ImgHTMLAttributes<HTMLImageElement>;
 
-export const AvatarImage = React.forwardRef<HTMLImageElement, ImgProps>(({ className, alt = '', ...props }, ref) => (
+export const AvatarImage = React.forwardRef<HTMLImageElement, ImgProps>(({ className, alt = '', ...props }, ref) => props.src ? (
   // eslint-disable-next-line @next/next/no-img-element
   <img ref={ref} alt={alt} className={cn('aspect-square h-full w-full object-cover', className)} {...props} />
-));
+) : null);
 AvatarImage.displayName = 'AvatarImage';
 
 export const AvatarFallback = React.forwardRef<HTMLDivElement, DivProps>(({ className, ...props }, ref) => (

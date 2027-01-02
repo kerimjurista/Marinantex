@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { DialogError, DialogFrame } from './dialog-frame';
 
-export function LinkDialog({ editor, close }: { editor: Editor; close: () => void }) {
+export function LinkDialog({ editor, close, note = 'PDF ve Word’de tıklanır. UDF bağlantı taşımaz, orada yalnız görünen metin kalır.' }: { editor: Editor; close: () => void; note?: string }) {
   const current = String(editor.getAttributes('link').href ?? '');
   const needsText = editor.state.selection.empty && !current;
   const [address, setAddress] = useState(current);
@@ -41,7 +41,7 @@ export function LinkDialog({ editor, close }: { editor: Editor; close: () => voi
             <Input value={text} maxLength={300} onChange={(event) => setText(event.target.value)} />
           </label>
         )}
-        <p className="text-sm text-[var(--secondary)]">PDF ve Word’de tıklanır. UDF bağlantı taşımaz, orada yalnız görünen metin kalır.</p>
+        <p className="text-sm text-[var(--secondary)]">{note}</p>
         <DialogError>{error}</DialogError>
         <div className="flex justify-end gap-2">
           <Button type="button" variant="outline" onClick={close}>

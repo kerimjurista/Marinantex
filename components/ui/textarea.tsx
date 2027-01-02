@@ -1,7 +1,7 @@
 import { cn } from '@/lib/utils';
-import type { TextareaHTMLAttributes } from 'react';
+import type { ComponentPropsWithRef } from 'react';
 
-export function Textarea({ className, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+export function Textarea({ className, ...props }: ComponentPropsWithRef<'textarea'>) {
   return (
     <textarea
       className={cn(

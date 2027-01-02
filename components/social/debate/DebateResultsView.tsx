@@ -35,18 +35,18 @@ export default function DebateResultsView({
     return (
         <div className="space-y-8">
             {/* 1. İstatistik Barı */}
-            <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+            <div className="bg-[var(--surface)] p-5 rounded-2xl border border-[var(--border)] shadow-sm">
                 <div className="flex justify-between mb-2 text-sm font-bold">
-                    <span className="text-emerald-600">% {percentA} - A Seçeneği</span>
-                    <span className="text-rose-600">B Seçeneği - % {100 - percentA}</span>
+                    <span className="text-[var(--success)]">% {percentA} - A Seçeneği</span>
+                    <span className="text-[var(--error)]">B Seçeneği - % {100 - percentA}</span>
                 </div>
-                <div className="w-full h-4 bg-slate-100 rounded-full overflow-hidden flex relative shadow-inner">
-                    <div style={{ width: `${percentA}%` }} className="bg-emerald-500 h-full transition-all duration-700 relative">
-                        {isWinnerA && <div className="absolute inset-0 bg-white/20 animate-pulse"></div>}
+                <div className="w-full h-4 bg-[color-mix(in_srgb,var(--text)_4%,var(--surface))] rounded-full overflow-hidden flex relative shadow-inner">
+                    <div style={{ width: `${percentA}%` }} className="bg-[var(--success)] h-full transition-all duration-700 relative">
+                        {isWinnerA && <div className="absolute inset-0 bg-[var(--surface)] animate-pulse"></div>}
                     </div>
-                    <div style={{ width: `${100 - percentA}%` }} className="bg-rose-500 h-full transition-all duration-700"></div>
+                    <div style={{ width: `${100 - percentA}%` }} className="bg-[var(--error)] h-full transition-all duration-700"></div>
                 </div>
-                <p className="text-center text-xs text-slate-400 mt-2 font-medium">Toplam {debate.stats.total} oy kullanıldı</p>
+                <p className="text-center text-xs text-[var(--secondary)] mt-2 font-medium">Toplam {debate.stats.total} oy kullanıldı</p>
             </div>
 
             {/* 2. Yorumlar ve Tartışma Alanı */}
@@ -54,12 +54,12 @@ export default function DebateResultsView({
                 
                 {/* SOL Taraf (A) */}
                 <div className={`space-y-4 ${userVote === 'A' ? 'opacity-100' : 'opacity-60 blur-[1px] hover:blur-0 hover:opacity-100 transition-all'}`}>
-                    <div className="flex items-center justify-between border-b border-emerald-100 pb-2">
-                         <h3 className="font-bold text-emerald-800 flex items-center gap-2">
+                    <div className="flex items-center justify-between border-b border-[color-mix(in_srgb,var(--success)_35%,var(--surface))] pb-2">
+                         <h3 className="font-bold text-[var(--success)] flex items-center gap-2">
                             <CheckCircle2 size={18} /> A Tarafı Savunması
                          </h3>
                          {userVote !== 'A' && (
-                             <button onClick={() => handleVote('A')} className="text-xs bg-emerald-50 text-emerald-600 px-2 py-1 rounded border border-emerald-200 hover:bg-emerald-100 font-bold">
+                             <button onClick={() => handleVote('A')} className="text-xs bg-[color-mix(in_srgb,var(--success)_8%,var(--surface))] text-[var(--success)] px-2 py-1 rounded border border-[color-mix(in_srgb,var(--success)_35%,var(--surface))] hover:bg-[color-mix(in_srgb,var(--success)_8%,var(--surface))] font-bold">
                                  Bu tarafa geç
                              </button>
                          )}
@@ -67,14 +67,14 @@ export default function DebateResultsView({
                     
                     {/* Yorum Listesi */}
                     <div className="space-y-3 max-h-[400px] overflow-y-auto pr-2 custom-scrollbar">
-                        {commentsA.length === 0 && <p className="text-sm text-slate-400 italic">Henüz yorum yok. İlk sen ol!</p>}
+                        {commentsA.length === 0 && <p className="text-sm text-[var(--secondary)] italic">Henüz yorum yok. İlk sen ol!</p>}
                         {commentsA.map(c => (
-                            <div key={c.id} className="bg-emerald-50/50 p-3 rounded-xl border border-emerald-50 text-sm">
+                            <div key={c.id} className="bg-[color-mix(in_srgb,var(--success)_8%,var(--surface))] p-3 rounded-xl border border-[color-mix(in_srgb,var(--success)_35%,var(--surface))] text-sm">
                                 <div className="flex items-center gap-2 mb-1">
-                                    <span className="font-bold text-emerald-900 text-xs">{c.profiles?.full_name}</span>
-                                    <span className="text-[10px] text-slate-400">{formatDistanceToNow(new Date(c.created_at), { locale: tr })}</span>
+                                    <span className="font-bold text-[var(--success)] text-xs">{c.profiles?.full_name}</span>
+                                    <span className="text-[10px] text-[var(--secondary)]">{formatDistanceToNow(new Date(c.created_at), { locale: tr })}</span>
                                 </div>
-                                <p className="text-slate-700 leading-relaxed">{c.content}</p>
+                                <p className="text-[var(--text)] leading-relaxed">{c.content}</p>
                             </div>
                         ))}
                     </div>
@@ -92,7 +92,7 @@ export default function DebateResultsView({
                                     }
                                 }}
                                 placeholder="A tarafını savun..."
-                                className="flex-1 text-sm bg-white border border-slate-200 rounded-lg px-3 py-2 focus:ring-emerald-500 focus:border-emerald-500"
+                                className="flex-1 text-sm bg-[var(--surface)] border border-[var(--border)] rounded-lg px-3 py-2 focus:ring-[color-mix(in_srgb,var(--success)_35%,var(--surface))] focus:border-[color-mix(in_srgb,var(--success)_35%,var(--surface))]"
                             />
                             <button 
                                 onClick={() => {
@@ -101,7 +101,7 @@ export default function DebateResultsView({
                                         setLocalText("");
                                     }
                                 }}
-                                className="bg-emerald-600 text-white p-2 rounded-lg hover:bg-emerald-700"
+                                className="bg-[var(--success)] text-[var(--on-primary,#fff)] p-2 rounded-lg hover:bg-[var(--success)]"
                             >
                                 <Send size={16} />
                             </button>
@@ -111,26 +111,26 @@ export default function DebateResultsView({
 
                 {/* SAĞ Taraf (B) */}
                 <div className={`space-y-4 ${userVote === 'B' ? 'opacity-100' : 'opacity-60 blur-[1px] hover:blur-0 hover:opacity-100 transition-all'}`}>
-                    <div className="flex items-center justify-between border-b border-rose-100 pb-2">
-                         <h3 className="font-bold text-rose-800 flex items-center gap-2">
+                    <div className="flex items-center justify-between border-b border-[color-mix(in_srgb,var(--error)_35%,var(--surface))] pb-2">
+                         <h3 className="font-bold text-[var(--error)] flex items-center gap-2">
                             <XCircle size={18} /> B Tarafı Savunması
                          </h3>
                          {userVote !== 'B' && (
-                             <button onClick={() => handleVote('B')} className="text-xs bg-rose-50 text-rose-600 px-2 py-1 rounded border border-rose-200 hover:bg-rose-100 font-bold">
+                             <button onClick={() => handleVote('B')} className="text-xs bg-[color-mix(in_srgb,var(--error)_8%,var(--surface))] text-[var(--error)] px-2 py-1 rounded border border-[color-mix(in_srgb,var(--error)_35%,var(--surface))] hover:bg-[color-mix(in_srgb,var(--error)_8%,var(--surface))] font-bold">
                                  Bu tarafa geç
                              </button>
                          )}
                     </div>
 
                      <div className="space-y-3 max-h-[400px] overflow-y-auto pr-2 custom-scrollbar">
-                        {commentsB.length === 0 && <p className="text-sm text-slate-400 italic">Henüz yorum yok. İlk sen ol!</p>}
+                        {commentsB.length === 0 && <p className="text-sm text-[var(--secondary)] italic">Henüz yorum yok. İlk sen ol!</p>}
                         {commentsB.map(c => (
-                            <div key={c.id} className="bg-rose-50/50 p-3 rounded-xl border border-rose-50 text-sm">
+                            <div key={c.id} className="bg-[color-mix(in_srgb,var(--error)_8%,var(--surface))] p-3 rounded-xl border border-[color-mix(in_srgb,var(--error)_35%,var(--surface))] text-sm">
                                 <div className="flex items-center gap-2 mb-1">
-                                    <span className="font-bold text-rose-900 text-xs">{c.profiles?.full_name}</span>
-                                    <span className="text-[10px] text-slate-400">{formatDistanceToNow(new Date(c.created_at), { locale: tr })}</span>
+                                    <span className="font-bold text-[var(--error)] text-xs">{c.profiles?.full_name}</span>
+                                    <span className="text-[10px] text-[var(--secondary)]">{formatDistanceToNow(new Date(c.created_at), { locale: tr })}</span>
                                 </div>
-                                <p className="text-slate-700 leading-relaxed">{c.content}</p>
+                                <p className="text-[var(--text)] leading-relaxed">{c.content}</p>
                             </div>
                         ))}
                     </div>
@@ -147,7 +147,7 @@ export default function DebateResultsView({
                                     }
                                 }}
                                 placeholder="B tarafını savun..."
-                                className="flex-1 text-sm bg-white border border-slate-200 rounded-lg px-3 py-2 focus:ring-rose-500 focus:border-rose-500"
+                                className="flex-1 text-sm bg-[var(--surface)] border border-[var(--border)] rounded-lg px-3 py-2 focus:ring-[color-mix(in_srgb,var(--error)_35%,var(--surface))] focus:border-[color-mix(in_srgb,var(--error)_35%,var(--surface))]"
                             />
                             <button 
                                 onClick={() => {
@@ -156,7 +156,7 @@ export default function DebateResultsView({
                                         setLocalText("");
                                     }
                                 }}
-                                className="bg-rose-600 text-white p-2 rounded-lg hover:bg-rose-700"
+                                className="bg-[var(--error)] text-[var(--on-primary,#fff)] p-2 rounded-lg hover:bg-[var(--error)]"
                             >
                                 <Send size={16} />
                             </button>
@@ -167,9 +167,9 @@ export default function DebateResultsView({
             </div>
             
             {!userVote && (
-                <div className="text-center p-4 bg-slate-50 rounded-xl border border-dashed border-slate-300">
-                    <Lock className="mx-auto text-slate-400 mb-2" size={24} />
-                    <p className="text-slate-500 font-medium">Yorumları okumak ve yazmak için önce oy kullanmalısın.</p>
+                <div className="text-center p-4 bg-[color-mix(in_srgb,var(--text)_4%,var(--surface))] rounded-xl border border-dashed border-[var(--border)]">
+                    <Lock className="mx-auto text-[var(--secondary)] mb-2" size={24} />
+                    <p className="text-[var(--secondary)] font-medium">Yorumları okumak ve yazmak için önce oy kullanmalısın.</p>
                 </div>
             )}
         </div>

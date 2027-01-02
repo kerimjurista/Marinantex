@@ -31,8 +31,8 @@ export default function DebateVotingButtons({ stats, userVote, onVote, isPending
           "relative flex-1 h-12 rounded-xl overflow-hidden transition-all duration-300 group",
           // Temel stil (Border ve Renkler)
           hasVoted 
-            ? "border-emerald-600/20 bg-emerald-50" // Oy verildikten sonra zemin
-            : "border-2 border-emerald-100 bg-white hover:border-emerald-500 hover:bg-emerald-50" // Oy vermeden önce
+            ? "border-[color-mix(in_srgb,var(--success)_35%,var(--surface))] bg-[color-mix(in_srgb,var(--success)_8%,var(--surface))]" // Oy verildikten sonra zemin
+            : "border-2 border-[color-mix(in_srgb,var(--success)_35%,var(--surface))] bg-[var(--surface)] hover:border-[color-mix(in_srgb,var(--success)_35%,var(--surface))] hover:bg-[color-mix(in_srgb,var(--success)_8%,var(--surface))]" // Oy vermeden önce
         )}
       >
         {/* DOLULUK ÇUBUĞU (PROGRESS BAR) - Sadece oy verildiyse görünür */}
@@ -41,18 +41,18 @@ export default function DebateVotingButtons({ stats, userVote, onVote, isPending
             initial={{ width: 0 }}
             animate={{ width: `${percentA}%` }}
             transition={{ duration: 1, ease: "easeOut" }}
-            className="absolute top-0 left-0 h-full bg-emerald-500/20 border-r border-emerald-500/30"
+            className="absolute top-0 left-0 h-full bg-[var(--success)] border-r border-[color-mix(in_srgb,var(--success)_35%,var(--surface))]"
           />
         )}
 
         {/* METİN VE YÜZDE */}
         <div className="relative z-10 flex items-center justify-center w-full h-full gap-2">
             {isPending && userVote === 'A' ? (
-                <Loader2 className="w-5 h-5 animate-spin text-emerald-600" />
+                <Loader2 className="w-5 h-5 animate-spin text-[var(--success)]" />
             ) : (
                 <span className={cn(
                     "font-bold uppercase tracking-wide transition-all",
-                    hasVoted ? "text-emerald-800 text-sm" : "text-emerald-600 text-base"
+                    hasVoted ? "text-[var(--success)] text-sm" : "text-[var(--success)] text-base"
                 )}>
                     KATILIYORUM
                     {/* Yüzde, sadece oy verildikten sonra belirir */}
@@ -70,8 +70,8 @@ export default function DebateVotingButtons({ stats, userVote, onVote, isPending
         className={cn(
           "relative flex-1 h-12 rounded-xl overflow-hidden transition-all duration-300 group",
           hasVoted 
-            ? "border-rose-600/20 bg-rose-50" 
-            : "border-2 border-rose-100 bg-white hover:border-rose-500 hover:bg-rose-50"
+            ? "border-[color-mix(in_srgb,var(--error)_35%,var(--surface))] bg-[color-mix(in_srgb,var(--error)_8%,var(--surface))]" 
+            : "border-2 border-[color-mix(in_srgb,var(--error)_35%,var(--surface))] bg-[var(--surface)] hover:border-[color-mix(in_srgb,var(--error)_35%,var(--surface))] hover:bg-[color-mix(in_srgb,var(--error)_8%,var(--surface))]"
         )}
       >
         {/* DOLULUK ÇUBUĞU */}
@@ -80,18 +80,18 @@ export default function DebateVotingButtons({ stats, userVote, onVote, isPending
             initial={{ width: 0 }}
             animate={{ width: `${percentB}%` }}
             transition={{ duration: 1, ease: "easeOut" }}
-            className="absolute top-0 left-0 h-full bg-rose-500/20 border-r border-rose-500/30"
+            className="absolute top-0 left-0 h-full bg-[var(--error)] border-r border-[color-mix(in_srgb,var(--error)_35%,var(--surface))]"
           />
         )}
 
         {/* METİN */}
         <div className="relative z-10 flex items-center justify-center w-full h-full gap-2">
             {isPending && userVote === 'B' ? (
-                <Loader2 className="w-5 h-5 animate-spin text-rose-600" />
+                <Loader2 className="w-5 h-5 animate-spin text-[var(--error)]" />
             ) : (
                 <span className={cn(
                     "font-bold uppercase tracking-wide transition-all",
-                    hasVoted ? "text-rose-800 text-sm" : "text-rose-600 text-base"
+                    hasVoted ? "text-[var(--error)] text-sm" : "text-[var(--error)] text-base"
                 )}>
                     KATILMIYORUM
                     {hasVoted && <span className="ml-1 opacity-100">({percentB}%)</span>}

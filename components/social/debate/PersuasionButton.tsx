@@ -13,8 +13,8 @@ const LivingClapIcon = ({ isClicked, isAnimating }: { isClicked: boolean, isAnim
       <defs>
         {/* Modern Gradient Dolgu */}
         <linearGradient id="clapGradient" x1="0" y1="0" x2="24" y2="24" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#F59E0B" /> {/* Amber */}
-          <stop offset="1" stopColor="#EA580C" /> {/* Orange Red */}
+          <stop stopColor="var(--primary)" /> {/* Amber */}
+          <stop offset="1" stopColor="var(--primary)" /> {/* Orange Red */}
         </linearGradient>
       </defs>
 
@@ -41,9 +41,9 @@ const LivingClapIcon = ({ isClicked, isAnimating }: { isClicked: boolean, isAnim
       {/* KIVILCIMLAR (Sadece animasyon sırasında görünür) */}
       {isAnimating && (
         <g className="animate-sparks origin-center">
-            <path d="M12 4V2" stroke="#F59E0B" strokeWidth="2" strokeLinecap="round"/>
-            <path d="M18 6L19.5 4.5" stroke="#F59E0B" strokeWidth="2" strokeLinecap="round"/>
-            <path d="M6 6L4.5 4.5" stroke="#F59E0B" strokeWidth="2" strokeLinecap="round"/>
+            <path d="M12 4V2" stroke="var(--primary)" strokeWidth="2" strokeLinecap="round"/>
+            <path d="M18 6L19.5 4.5" stroke="var(--primary)" strokeWidth="2" strokeLinecap="round"/>
+            <path d="M6 6L4.5 4.5" stroke="var(--primary)" strokeWidth="2" strokeLinecap="round"/>
         </g>
       )}
     </svg>
@@ -103,15 +103,15 @@ export default function PersuasionButton({
         } else {
              // Custom Toast
              toast.custom((t) => (
-                <div className={`${t.visible ? 'animate-enter' : 'animate-leave'} max-w-md w-full bg-white shadow-lg rounded-lg pointer-events-auto flex ring-1 ring-black ring-opacity-5`}>
+                <div className={`${t.visible ? 'animate-enter' : 'animate-leave'} max-w-md w-full bg-[var(--surface)] shadow-sm rounded-lg pointer-events-auto flex ring-1 ring-[var(--border)] ring-opacity-5`}>
                   <div className="flex-1 w-0 p-4">
                     <div className="flex items-start">
                       <div className="flex-shrink-0 pt-0.5">
                         <span className="text-xl">👏</span>
                       </div>
                       <div className="ml-3 flex-1">
-                        <p className="text-sm font-medium text-gray-900">Alkışladın!</p>
-                        <p className="mt-1 text-sm text-gray-500">Bu yorumu destekledin.</p>
+                        <p className="text-sm font-medium text-[var(--text)]">Alkışladın!</p>
+                        <p className="mt-1 text-sm text-[var(--secondary)]">Bu yorumu destekledin.</p>
                       </div>
                     </div>
                   </div>
@@ -154,19 +154,19 @@ export default function PersuasionButton({
         disabled={isPending || hasClicked || !userSide}
         className={cn(
             "group relative flex items-center gap-2.5 px-3 py-1.5 rounded-full transition-all duration-300 border select-none",
-            "bg-white hover:bg-slate-50", // Base Style
+            "bg-[var(--surface)] hover:bg-[color-mix(in_srgb,var(--text)_4%,var(--surface))]", // Base Style
             
             // BORDER RENGİ
             hasClicked 
-                ? "border-orange-200 shadow-[0_0_10px_rgba(249,115,22,0.15)]" // Tıklanınca hafif turuncu glow
-                : "border-slate-200 hover:border-orange-200 shadow-sm hover:shadow-md",
+                ? "border-[color-mix(in_srgb,var(--primary)_35%,var(--surface))] " // Tıklanınca hafif turuncu glow
+                : "border-[var(--border)] hover:border-[color-mix(in_srgb,var(--primary)_35%,var(--surface))] shadow-sm hover:shadow-sm",
 
             // CURSOR
             (isPending || !userSide) && "opacity-70 cursor-not-allowed"
         )}
       >
         {isPending ? (
-            <Loader2 className="w-5 h-5 animate-spin text-slate-400" />
+            <Loader2 className="w-5 h-5 animate-spin text-[var(--secondary)]" />
         ) : (
             // ÖZEL LIVING ICON
             <LivingClapIcon isClicked={hasClicked} isAnimating={isAnimating} />
@@ -176,19 +176,19 @@ export default function PersuasionButton({
         <div className="flex flex-col items-start leading-none">
             <span className={cn(
                 "text-sm font-bold tabular-nums transition-colors",
-                hasClicked ? "text-transparent bg-clip-text bg-gradient-to-r from-amber-500 to-orange-600" : "text-slate-600 group-hover:text-slate-800"
+                hasClicked ? "text-[var(--primary)] " : "text-[var(--secondary)] group-hover:text-[var(--text)]"
             )}>
                 {count}
             </span>
             {/* Küçük Etiket */}
-            <span className="text-[9px] font-medium text-slate-400 uppercase tracking-wide">
+            <span className="text-[9px] font-medium text-[var(--secondary)]">
                 Alkış
             </span>
         </div>
 
         {/* Tıklandı Onayı (Checkmark) */}
         {hasClicked && !isAnimating && (
-             <div className="absolute -top-1 -right-1 w-3 h-3 bg-green-500 rounded-full border-2 border-white shadow-sm animate-in zoom-in duration-300"></div>
+             <div className="absolute -top-1 -right-1 w-3 h-3 bg-[var(--success)] rounded-full border-2 border-[var(--border)] shadow-sm animate-in zoom-in duration-300"></div>
         )}
       </button>
     </>

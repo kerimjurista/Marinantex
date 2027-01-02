@@ -78,7 +78,7 @@ export default function PollCard({ poll: initialPoll, currentUserId }: PollCardP
   };
 
   return (
-    <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm my-4 hover:shadow-md transition-shadow">
+    <div data-workspace-card="" className="p-5">
       
       {/* YENİ: MODAL BİLEŞENİ (Eğer state true ise render olur) */}
       {isModalOpen && (
@@ -91,20 +91,20 @@ export default function PollCard({ poll: initialPoll, currentUserId }: PollCardP
 
       {/* HEADER */}
       <div className="mb-4">
-        <h3 className="text-lg font-bold text-slate-900 leading-snug">
+        <h3>
           {poll.question}
         </h3>
         
-        <div className="flex items-center text-xs text-slate-500 mt-2 space-x-3 font-medium">
+        <div className="flex items-center text-xs text-[var(--secondary)] mt-2 space-x-3 font-medium">
           {/* OY SAYISI GÖSTERGESİ (TIKLANABİLİR YAPILDI) */}
           <button 
              onClick={() => !poll.is_anonymous && totalVotes > 0 && setIsModalOpen(true)}
              disabled={poll.is_anonymous || totalVotes === 0}
              className={cn(
-               "flex items-center gap-1 bg-blue-50 px-2 py-0.5 rounded-full transition-colors",
+               "flex items-center gap-1 bg-[color-mix(in_srgb,var(--primary)_8%,var(--surface))] px-2 py-0.5 rounded-full transition-colors",
                !poll.is_anonymous && totalVotes > 0 
-                  ? "text-blue-600 hover:bg-blue-100 cursor-pointer" 
-                  : "text-slate-500 cursor-default opacity-80"
+                  ? "text-[var(--primary)] hover:bg-[color-mix(in_srgb,var(--primary)_8%,var(--surface))] cursor-pointer" 
+                  : "text-[var(--secondary)] cursor-default opacity-80"
              )}
              title={poll.is_anonymous ? "Anonim anketlerde detaylar görüntülenemez" : "Oy verenleri gör"}
           >
@@ -112,7 +112,7 @@ export default function PollCard({ poll: initialPoll, currentUserId }: PollCardP
              {totalVotes} oy
           </button>
 
-          <span className="text-slate-300">•</span>
+          <span className="text-[var(--secondary)]">•</span>
           
           <span className="flex items-center gap-1">
             <Clock size={12} />
@@ -121,8 +121,8 @@ export default function PollCard({ poll: initialPoll, currentUserId }: PollCardP
 
           {poll.is_anonymous && (
              <>
-                <span className="text-slate-300">•</span>
-                <span className="bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded text-[10px]">
+                <span className="text-[var(--secondary)]">•</span>
+                <span className="bg-[color-mix(in_srgb,var(--text)_4%,var(--surface))] text-[var(--secondary)] px-1.5 py-0.5 rounded text-[10px]">
                   Anonim
                 </span>
              </>
@@ -148,8 +148,8 @@ export default function PollCard({ poll: initialPoll, currentUserId }: PollCardP
                   "relative w-full text-left min-h-[48px] rounded-xl text-sm overflow-hidden transition-all group",
                   // Kenarlık ve Hover Durumları
                   isSelected 
-                    ? "ring-2 ring-blue-500 border-transparent" 
-                    : "border border-slate-200 hover:border-blue-300 hover:bg-slate-50"
+                    ? "ring-2 ring-[color-mix(in_srgb,var(--primary)_35%,var(--surface))] border-transparent" 
+                    : "border border-[var(--border)] hover:border-[color-mix(in_srgb,var(--primary)_35%,var(--surface))] hover:bg-[color-mix(in_srgb,var(--text)_4%,var(--surface))]"
                 )}
               >
                 {/* İlerleme Çubuğu (Background) - Sadece sonuçlar açıkken görünür */}
@@ -157,7 +157,7 @@ export default function PollCard({ poll: initialPoll, currentUserId }: PollCardP
                   <div 
                     className={cn(
                       "absolute top-0 left-0 h-full transition-all duration-500 ease-out opacity-20",
-                      isSelected ? "bg-blue-500" : "bg-slate-400"
+                      isSelected ? "bg-[var(--primary)]" : "bg-[color-mix(in_srgb,var(--text)_12%,var(--surface))]"
                     )}
                     style={{ width: `${percentage}%` }}
                   />
@@ -167,11 +167,11 @@ export default function PollCard({ poll: initialPoll, currentUserId }: PollCardP
                 <div className="relative z-10 flex justify-between items-center px-4 py-3 h-full">
                   <div className="flex items-center gap-2">
                       {/* Seçili İkonu */}
-                      {isSelected && <CheckCircle2 size={16} className="text-blue-600 shrink-0 animate-in zoom-in" />}
+                      {isSelected && <CheckCircle2 size={16} className="text-[var(--primary)] shrink-0 animate-in zoom-in" />}
                       
                       <span className={cn(
                         "font-medium truncate pr-2",
-                        isSelected ? "text-blue-700" : "text-slate-700"
+                        isSelected ? "text-[var(--primary)]" : "text-[var(--text)]"
                       )}>
                         {option.option_text}
                       </span>
@@ -179,7 +179,7 @@ export default function PollCard({ poll: initialPoll, currentUserId }: PollCardP
                   
                   {/* Yüzde Göstergesi */}
                   {showResults && (
-                    <span className="text-sm font-bold text-slate-600 tabular-nums">
+                    <span className="text-sm font-bold text-[var(--secondary)] tabular-nums">
                       %{percentage}
                     </span>
                   )}
@@ -191,7 +191,7 @@ export default function PollCard({ poll: initialPoll, currentUserId }: PollCardP
       
       {/* Alt Bilgi (Opsiyonel) */}
       {!showResults && !isExpired && (
-        <p className="text-[11px] text-slate-400 mt-3 text-center">
+        <p className="text-[11px] text-[var(--secondary)] mt-3 text-center">
           Sonuçları görmek için oy kullanın
         </p>
       )}

@@ -13,7 +13,8 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { BadgeCheck, ShieldCheck, Zap, Ticket, Calendar, MapPin, ArrowRight } from 'lucide-react'; 
 import { motion, useAnimation } from 'framer-motion';
-import { fetchFeed } from '@/app/actions/feed'; 
+import { fetchFeed } from '@/app/actions/feed';
+import { getMembers } from '@/app/actions/members';
 import PollCard from './poll-card'; // YENİ: PollCard import edildi
 
 // --- OPTİMİZASYON 1: İkonu dışarı aldık ---
@@ -105,9 +106,9 @@ const PostItem = memo(({
 
   const renderBadge = () => {
     const rep = post.author_reputation || 0;
-    if (rep >= 5000) return <ShieldCheck size={16} className="text-pink-500 fill-pink-50 ml-1 inline-block align-text-bottom" />;
-    if (rep >= 1000) return <Zap size={16} className="text-amber-400 fill-amber-50 ml-1 inline-block align-text-bottom" />;
-    if (rep >= 100) return <BadgeCheck size={16} className="text-blue-500 fill-blue-50 ml-1 inline-block align-text-bottom" />;
+    if (rep >= 5000) return <ShieldCheck size={16} className="text-[var(--primary)] fill-[color-mix(in_srgb,var(--primary)_12%,var(--surface))] ml-1 inline-block align-text-bottom" />;
+    if (rep >= 1000) return <Zap size={16} className="text-[var(--primary)] fill-[color-mix(in_srgb,var(--primary)_12%,var(--surface))] ml-1 inline-block align-text-bottom" />;
+    if (rep >= 100) return <BadgeCheck size={16} className="text-[var(--primary)] fill-[color-mix(in_srgb,var(--primary)_12%,var(--surface))] ml-1 inline-block align-text-bottom" />;
     return null;
   };
 
@@ -139,20 +140,19 @@ const PostItem = memo(({
       ref={cardRef} 
       animate={controls} 
       layout="position" 
-      className={`bg-white rounded-2xl border shadow-sm overflow-hidden hover:shadow-md transition-shadow relative group ${
-        post.is_event ? 'border-blue-200 shadow-blue-50' : 'border-slate-200'
-      }`}
+      data-workspace-card=""
+      className="group relative overflow-hidden"
     >
       
       {/* HEADER */}
       <div className="p-4 flex items-center justify-between">
         <div className="flex items-center gap-3 cursor-pointer" onClick={goToFullView}>
             <div 
-              className="w-10 h-10 bg-slate-100 rounded-full flex items-center justify-center text-slate-500 font-bold overflow-hidden border border-slate-100 transition-transform hover:scale-105"
+              className="w-10 h-10 bg-[color-mix(in_srgb,var(--text)_4%,var(--surface))] rounded-full flex items-center justify-center text-[var(--secondary)] font-bold overflow-hidden border border-[var(--border)] transition-transform hover:scale-105"
               onClick={goToProfile}
             >
               {post.author_avatar ? (
-                <Image 
+                <Image unoptimized 
                   src={post.author_avatar} 
                   alt="" 
                   width={40} 
@@ -167,28 +167,28 @@ const PostItem = memo(({
 
             <div className="flex flex-col justify-center">
               <div className="flex items-center">
-                  <h3 
-                    className="font-semibold text-slate-900 hover:underline hover:text-amber-600 transition-colors mr-1"
+                  <p 
+                    className="font-semibold text-[var(--text)] hover:underline hover:text-[var(--primary)] transition-colors mr-1"
                     onClick={goToProfile}
                   >
                       {post.author_name}
-                  </h3>
+                  </p>
                   {renderBadge()}
               </div>
               
               {post.author_username && (
-                 <span className="text-sm text-slate-500 font-medium block -mt-0.5">
+                 <span className="text-sm text-[var(--secondary)] font-medium block -mt-0.5">
                    @{post.author_username}
                  </span>
               )}
 
-              <div className="flex items-center gap-2 text-xs text-slate-400 mt-0.5">
+              <div className="flex items-center gap-2 text-xs text-[var(--secondary)] mt-0.5">
                  <span>{formatDistanceToNow(new Date(post.created_at), { addSuffix: true, locale: tr })}</span>
               </div>
             </div>
         </div>
 
-        <div className="text-slate-400 hover:text-slate-600 transition-colors">
+        <div className="text-[var(--secondary)] hover:text-[var(--secondary)] transition-colors">
             <WiltedRoseMenu 
                 postId={post.id} 
                 authorId={post.user_id} 
@@ -201,18 +201,18 @@ const PostItem = memo(({
       <div className="px-4 pb-2">
         {post.is_event && (
            <div className="mb-2 flex flex-wrap items-center gap-2">
-              <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-blue-50 text-blue-600 border border-blue-100 shadow-sm">
+              <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-[color-mix(in_srgb,var(--primary)_8%,var(--surface))] text-[var(--primary)] border border-[color-mix(in_srgb,var(--primary)_35%,var(--surface))] shadow-sm">
                  <Ticket size={12} strokeWidth={2.5} />
                  Etkinlik
               </div>
               {post.event_date && (
-                <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-blue-50/50 border border-blue-100 text-blue-600 text-[11px] font-semibold">
+                <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[color-mix(in_srgb,var(--primary)_8%,var(--surface))] border border-[color-mix(in_srgb,var(--primary)_35%,var(--surface))] text-[var(--primary)] text-[11px] font-semibold">
                   <Calendar size={12} className="shrink-0" />
                   <span>{new Date(post.event_date).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' })}</span>
                 </div>
               )}
               {typeof post.event_location === 'object' && post.event_location && post.event_location.name && (
-                <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-orange-50/50 border border-orange-100 text-orange-600 text-[11px] font-semibold truncate max-w-[180px]">
+                <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[color-mix(in_srgb,var(--primary)_8%,var(--surface))] border border-[color-mix(in_srgb,var(--primary)_35%,var(--surface))] text-[var(--primary)] text-[11px] font-semibold truncate max-w-[180px]">
                   <MapPin size={12} className="shrink-0" />
                   <span className="truncate">{post.event_location.name}</span>
                 </div>
@@ -220,7 +220,7 @@ const PostItem = memo(({
            </div>
         )}
 
-        <p className="text-slate-700 whitespace-pre-wrap mb-3 leading-relaxed text-[15px]">
+        <p className="text-[var(--text)] whitespace-pre-wrap mb-3 leading-relaxed text-[15px]">
           {displayContent}
           {isTooLong && !isContentExpanded && (
             <button 
@@ -228,7 +228,7 @@ const PostItem = memo(({
                 e.stopPropagation();
                 setIsContentExpanded(true);
               }}
-              className="text-amber-600 font-medium hover:underline ml-1 inline-block"
+              className="text-[var(--primary)] font-medium hover:underline ml-1 inline-block"
             >
               Devamını gör
             </button>
@@ -237,10 +237,10 @@ const PostItem = memo(({
 
         {post.image_url && (
           <div 
-            className="relative w-full h-64 mb-3 rounded-xl overflow-hidden border border-slate-100 cursor-pointer shadow-sm"
+            className="relative w-full h-64 mb-3 rounded-xl overflow-hidden border border-[var(--border)] cursor-pointer shadow-sm"
             onClick={goToFullView}
           >
-            <Image 
+            <Image unoptimized 
               src={post.image_url} 
               alt="Post Görseli" 
               fill 
@@ -256,20 +256,18 @@ const PostItem = memo(({
                     e.stopPropagation();
                     goToFullView();
                 }}
-                className="mt-3 w-full group/btn relative overflow-hidden rounded-xl border border-slate-200 hover:border-blue-300 transition-all duration-300 shadow-sm hover:shadow-md"
+                className="mt-3 w-full group/btn relative overflow-hidden rounded-xl border border-[var(--border)] hover:border-[color-mix(in_srgb,var(--primary)_35%,var(--surface))] transition-all duration-300 shadow-sm hover:shadow-sm"
            >
-                <div className="absolute inset-0 bg-gradient-to-r from-blue-50/50 via-transparent to-orange-50/50 opacity-100 group-hover/btn:opacity-0 transition-opacity" />
-                <div className="absolute inset-0 bg-gradient-to-r from-slate-900 to-blue-900 opacity-0 group-hover/btn:opacity-100 transition-opacity" />
                 <div className="relative z-10 flex items-center justify-center gap-2 py-2.5 px-4">
-                    <Ticket size={16} className="text-orange-500 group-hover/btn:text-white transition-colors duration-300 rotate-0 group-hover/btn:-rotate-12" />
-                    <span className="text-sm font-bold text-slate-700 group-hover/btn:text-white transition-colors duration-300">Etkinlik Detayları & Katıl</span>
-                    <ArrowRight size={14} className="text-slate-400 group-hover/btn:text-orange-400 group-hover/btn:translate-x-1 transition-all duration-300" />
+                    <Ticket size={16} className="text-[var(--primary)]  transition-colors duration-300 rotate-0 group-hover/btn:-rotate-12" />
+                    <span className="text-sm font-bold text-[var(--text)]  transition-colors duration-300">Etkinliğin ayrıntıları</span>
+                    <ArrowRight size={14} className="text-[var(--secondary)]  group-hover/btn:translate-x-1 transition-all duration-300" />
                 </div>
            </button>
         )}
       </div>
 
-      <div className="px-4 pb-4 border-t border-slate-50 pt-2 bg-slate-50/50">
+      <div className="px-4 pb-4 border-t border-[var(--border)] pt-2 bg-[color-mix(in_srgb,var(--text)_4%,var(--surface))]">
         <ReactionBar 
           targetId={post.id}
           targetType="post"
@@ -287,7 +285,7 @@ const PostItem = memo(({
       </div>
 
       {isExpanded && (
-        <div className="border-t border-slate-100 bg-slate-50/30 px-4 py-4 animate-in slide-in-from-top-2">
+        <div className="border-t border-[var(--border)] bg-[color-mix(in_srgb,var(--text)_4%,var(--surface))] px-4 py-4 animate-in slide-in-from-top-2">
           <CommentSection postId={post.id} postOwnerId={post.user_id} />
         </div>
       )}
@@ -388,8 +386,8 @@ export default function PostList({ userId, filter = 'all', searchQuery }: { user
          if (userId === cUserId && currentUserProfile) {
              pageOwnerProfile = currentUserProfile;
          } else {
-             const { data } = await supabase.from('profiles').select('username, full_name, avatar_url, reputation').eq('id', userId).single();
-             pageOwnerProfile = data;
+             const member = (await getMembers([userId]))[userId];
+             pageOwnerProfile = member ? { ...member, reputation: 0 } : null;
          }
       }
 
@@ -407,7 +405,7 @@ export default function PostList({ userId, filter = 'all', searchQuery }: { user
              finalUsername = pageOwnerProfile.username ?? undefined;
              finalFullName = pageOwnerProfile.full_name;
              finalAvatar = pageOwnerProfile.avatar_url ?? undefined;
-             finalReputation = pageOwnerProfile.reputation;
+             finalReputation = pageOwnerProfile.reputation || finalReputation;
         } 
         else if (isMine && currentUserProfile) {
              if (!finalUsername) finalUsername = currentUserProfile.username ?? undefined;
@@ -473,7 +471,7 @@ export default function PostList({ userId, filter = 'all', searchQuery }: { user
          else {
             try {
                 // FetchFeed artık Mixed Array dönüyor
-                const { posts: smartPosts, spotlight: smartSpotlight } = await fetchFeed(cUserId, searchQuery);
+                const { posts: smartPosts, spotlight: smartSpotlight } = await fetchFeed(searchQuery);
                 const mapped = smartPosts.map(mapToFeedItem);
                 setPosts(mapped);
                 setSpotlight(smartSpotlight);
@@ -504,7 +502,7 @@ export default function PostList({ userId, filter = 'all', searchQuery }: { user
     return (
         <div className="space-y-4">
            {[1, 2, 3].map(i => (
-             <div key={i} className="bg-white p-6 rounded-2xl h-48 animate-pulse border border-slate-100 shadow-sm" />
+             <div key={i} className="bg-[var(--surface)] p-6 rounded-2xl h-48 animate-pulse border border-[var(--border)] shadow-sm" />
            ))}
         </div>
     );
@@ -512,13 +510,13 @@ export default function PostList({ userId, filter = 'all', searchQuery }: { user
   
   if (finalDisplayList.length === 0) {
     return (
-      <div className="p-12 text-center bg-white rounded-2xl border border-dashed border-slate-300">
-        <p className="text-slate-500 font-medium">
+      <div className="p-12 text-center bg-[var(--surface)] rounded-2xl border border-dashed border-[var(--border)]">
+        <p className="text-[var(--secondary)] font-medium">
           {searchQuery 
             ? `"${searchQuery}" için sonuç bulunamadı.` 
             : filter === 'events' ? 'Planlanmış etkinlik bulunamadı.' : 'Henüz paylaşım yok.'}
         </p>
-        {!searchQuery && <p className="text-sm text-slate-400 mt-1">Sessizliği bozan ilk kişi sen ol.</p>}
+        {!searchQuery && <p className="text-sm text-[var(--secondary)] mt-1">Sessizliği bozan ilk kişi sen ol.</p>}
       </div>
     );
   }
@@ -526,25 +524,25 @@ export default function PostList({ userId, filter = 'all', searchQuery }: { user
   return (
     <div className="space-y-6">
       {!userId && filter === 'all' && !searchQuery && spotlight && (
-        <div className="relative overflow-hidden rounded-xl p-0.5 bg-gradient-to-r from-amber-200 via-yellow-400 to-amber-600 shadow-lg shadow-amber-500/20 group animate-in fade-in slide-in-from-top-4">
-            <div className="absolute inset-0 bg-white opacity-0 group-hover:opacity-10 transition-opacity" />
-            <div className="bg-slate-900 rounded-[10px] p-4 flex items-center gap-4 relative">
-                <div className="absolute top-0 right-0 p-4 opacity-20 text-yellow-300 animate-pulse">
+        <div className="relative overflow-hidden rounded-xl p-0.5 shadow-sm group animate-in fade-in slide-in-from-top-4">
+            <div className="absolute inset-0 bg-[var(--surface)] opacity-0 group-hover:opacity-10 transition-opacity" />
+            <div className="bg-[var(--primary)] rounded-[10px] p-4 flex items-center gap-4 relative">
+                <div className="absolute top-0 right-0 p-4 opacity-20 text-[var(--primary)] animate-pulse">
                     <PegasusIcon className="w-24 h-24 rotate-12" />
                 </div>
-                <div className="bg-gradient-to-br from-amber-300 to-yellow-600 p-3 rounded-full text-slate-900 shrink-0 shadow-lg shadow-amber-500/40 z-10">
+                <div className="   p-3 rounded-full text-[var(--text)] shrink-0 shadow-sm z-10">
                     <PegasusIcon className="w-6 h-6" />
                 </div>
                 <div className="relative z-10">
-                    <h4 className="text-transparent bg-clip-text bg-gradient-to-r from-amber-200 to-yellow-400 font-black text-[11px] uppercase tracking-widest mb-1 flex items-center gap-2">
-                        GOLDEN TICKET <span className="w-1.5 h-1.5 rounded-full bg-yellow-400 animate-ping"/>
+                    <h4 className="text-[var(--primary)] font-semibold text-[11px]  mb-1 flex items-center gap-2">
+                        GOLDEN TICKET <span className="w-1.5 h-1.5 rounded-full bg-[var(--primary)] animate-ping"/>
                     </h4>
                     <div className="flex items-center gap-2">
-                       <div className="w-6 h-6 rounded-full bg-amber-500 flex items-center justify-center text-xs font-bold text-slate-900 overflow-hidden border border-yellow-300">
+                       <div className="w-6 h-6 rounded-full bg-[var(--primary)] flex items-center justify-center text-xs font-bold text-[var(--text)] overflow-hidden border border-[color-mix(in_srgb,var(--primary)_35%,var(--surface))]">
                           {spotlight.avatar_url ? <InlineImage unoptimized width={96} height={96} src={spotlight.avatar_url} className="w-full h-full object-cover" alt="spotlight"/> : spotlight.username?.[0]}
                        </div>
-                       <p className="text-slate-200 text-sm">
-                          <Link href={`/profile/${spotlight.id}`} className="font-bold hover:text-amber-400 transition-colors text-white">
+                       <p className="text-[var(--secondary)] text-sm">
+                          <Link href={`/profile/${spotlight.id}`} className="font-bold hover:text-[var(--primary)] transition-colors text-[var(--on-primary,#fff)]">
                               @{spotlight.username}
                           </Link> 15 dakikalığına vitrinde!
                        </p>

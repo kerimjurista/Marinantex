@@ -1,6 +1,7 @@
 import { TRASHED_TASK } from '@/lib/dashboard/task-trash';
 import type { OfficeNotification } from '@/lib/office/notifications';
 import { bureauCaseFilter, resolveInternalUserBureauScope } from '@/lib/dashboard/client-access';
+import { siteNotifications } from '@/lib/site/notifications.server';
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
 import { createAdminClient } from '@/utils/supabase/admin';
 
@@ -33,6 +34,8 @@ export async function GET() {
     .gte('created_at', since)
     .is('deleted_at', null)
     .or(`uploaded_by.is.null,uploaded_by.neq.${access.userId}`);
+  // Avukat sitesi tabloları henüz yoksa kalan bildirimler yine gelir.
+  const siteNews = siteNotifications(admin, access.userId, since).catch(() => []);
   const [messages, tasks, documents, clientMessages] = await Promise.all([
     threadIds.length
       ? admin
@@ -79,6 +82,7 @@ export async function GET() {
   }
 
   const items: OfficeNotification[] = [
+    ...(await siteNews),
     ...messages.data.map((row) => ({
       id: row.id,
       category: 'messages' as const,

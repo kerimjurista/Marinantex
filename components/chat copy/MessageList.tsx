@@ -31,7 +31,7 @@ export default function MessageList({ messages, currentUserId, onLoadMore }: Mes
         <div 
             ref={scrollRef} 
             onScroll={handleScroll}
-            className="flex-1 overflow-y-auto p-4 space-y-6 bg-slate-50" // Zemin rengi: Açık Gri
+            className="flex-1 overflow-y-auto p-4 space-y-6 bg-[color-mix(in_srgb,var(--text)_4%,var(--surface))]" // Zemin rengi: Açık Gri
         >
             {/* Yükleme payı */}
             <div className="h-4" /> 
@@ -51,8 +51,8 @@ export default function MessageList({ messages, currentUserId, onLoadMore }: Mes
                                 
                                 // RENKLER:
                                 isMe 
-                                    ? "bg-slate-900 text-white rounded-tr-none" // BEN: Lacivert
-                                    : "bg-white text-slate-800 rounded-tl-none border border-slate-200", // KARŞI: Beyaz
+                                    ? "bg-[var(--primary)] text-[var(--on-primary,#fff)] rounded-tr-none" // BEN: Lacivert
+                                    : "bg-[var(--surface)] text-[var(--text)] rounded-tl-none border border-[var(--border)]", // KARŞI: Beyaz
                                 
                                 // Optimistic (Geçici) Mesaj Opaklığı
                                 msg.isOptimistic && "opacity-70"
@@ -68,8 +68,8 @@ export default function MessageList({ messages, currentUserId, onLoadMore }: Mes
                                     {msg.media_url && (
                                         <div className="mb-2 mt-1">
                                             {msg.media_type?.startsWith('image') ? (
-                                                <div className="relative w-full h-48 sm:h-64 rounded-lg overflow-hidden border border-black/10">
-                                                    <Image 
+                                                <div className="relative w-full h-48 sm:h-64 rounded-lg overflow-hidden border border-[var(--border)]">
+                                                    <Image unoptimized 
                                                         src={msg.signedUrl || msg.media_url} 
                                                         alt="attachment" 
                                                         fill
@@ -81,7 +81,7 @@ export default function MessageList({ messages, currentUserId, onLoadMore }: Mes
                                                     href={msg.signedUrl || msg.media_url} 
                                                     target="_blank" 
                                                     rel="noopener noreferrer"
-                                                    className={`flex items-center gap-2 text-sm underline p-2 rounded ${isMe ? 'bg-white/10' : 'bg-slate-100'}`}
+                                                    className={`flex items-center gap-2 text-sm underline p-2 rounded ${isMe ? 'bg-[var(--surface)]' : 'bg-[color-mix(in_srgb,var(--text)_4%,var(--surface))]'}`}
                                                 >
                                                     📎 Dosyayı Görüntüle
                                                 </a>
@@ -96,10 +96,10 @@ export default function MessageList({ messages, currentUserId, onLoadMore }: Mes
 
                             {/* Mesaj Bilgisi (Saat ve Tikler) */}
                             <div className={cn(
-                                "text-[10px] mt-1 flex items-center justify-end gap-1 opacity-60",
-                                isMe ? "text-slate-300" : "text-slate-500"
+                                "text-[10px] mt-1 flex items-center justify-end gap-1",
+                                isMe ? "text-[var(--on-primary,#fff)] opacity-80" : "text-[var(--secondary)]"
                             )}>
-                                {msg.created_at ? new Date(msg.created_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : '...'}
+                                {msg.created_at ? new Date(msg.created_at).toLocaleTimeString('tr-TR', {hour: '2-digit', minute:'2-digit'}) : '...'}
                                 
                                 {isMe && !isDeleted && (
                                     <span>

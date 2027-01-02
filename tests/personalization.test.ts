@@ -19,7 +19,7 @@ import {
   AVATAR_COLORS, COVERS, DEFAULT_PERSONALIZATION, START_PAGES, callName, greeting, initials, readPersonalization,
 } from '@/lib/personalization/settings';
 import { startPage } from '@/lib/personalization/start-page.server';
-import { knownPage } from '@/lib/page-routes';
+import { knownPage, SOCIAL_OPEN } from '@/lib/page-routes';
 import { ACCENTS, THEME_PRESETS, WORKSPACE_LIGHT_PRIMARY } from '@/lib/theme/theme-presets';
 
 const ME = '11111111-1111-4111-8111-111111111111';
@@ -72,6 +72,12 @@ describe('tercihler', () => {
     expect(new Set(hrefs).size).toBe(hrefs.length);
     expect(hrefs.length).toBe(NAV_GROUPS.flatMap((group) => [...group.items]).length - 1);
     expect(personalNav(DEFAULT_PERSONALIZATION).map((group) => group.label)).toEqual(NAV_GROUPS.map((group) => group.label));
+  });
+  it('LexWoow kapalıyken menüde yoktur; açılınca yalnız büro hesabının menüsündedir', () => {
+    const hrefs = (office: boolean) => personalNav(DEFAULT_PERSONALIZATION, office).flatMap((group) => group.items.map((item) => item.href as string));
+    expect(hrefs(true).includes('/social')).toBe(SOCIAL_OPEN);
+    expect(hrefs(false)).not.toContain('/social');
+    expect(knownPage('/social')).toBe(SOCIAL_OPEN);
   });
   it('açılış sayfaları gerçekten vardır', () => {
     for (const page of START_PAGES) expect(knownPage(page.href), page.href).toBe(true);
@@ -159,25 +165,33 @@ describe('fotoğraf', () => {
     await GET_PHOTO(new Request('http://x/api/profile/avatar?kind=cover&user=' + OTHER));
     expect(images.filters).toEqual({ owner: ME, kind: 'cover' });
   });
-  it('başkasının fotoğrafını yalnızca aynı bürodaki çalışana verir', async () => {
+  it('avukat fotoğrafını bütün bürolara, asistanınkini yalnızca kendi bürosuna verir', async () => {
     const image = Buffer.from(jpeg()).toString('base64');
     const ask = (user: string) => GET_PHOTO(new Request('http://x/api/profile/avatar?user=' + user));
-    const world = (role: string | null) => {
-      const profiles = table({ data: role && { role } });
+    const world = (role: string | null, bureau_id = 'büro', is_private = false) => {
+      const profiles = table({ data: role && { id: OTHER, role, bureau_id, is_private } });
       mocked.from.mockImplementation((name: string) => (name === 'profiles' ? profiles.chain : table({ data: { image } }).chain));
-      return profiles.filters;
     };
-    const filters = world('assistant');
-    expect((await ask(OTHER)).status).toBe(200);
-    expect(filters).toEqual({ id: OTHER, bureau_id: 'büro' });
+    const status = async () => (await ask(OTHER)).status;
+    world('assistant');
+    expect(await status()).toBe(200);
+    world('assistant', 'başka');
+    expect(await status()).toBe(404);
+    // Büro dışına fotoğraf yalnız LexWoow açıkken verilir.
+    world('lawyer', 'başka');
+    expect(await status()).toBe(SOCIAL_OPEN ? 200 : 404);
+    world('lawyer');
+    expect(await status()).toBe(200);
+    world('lawyer', 'başka', true);
+    expect(await status()).toBe(404);
     world('client');
-    expect((await ask(OTHER)).status).toBe(404);
+    expect(await status()).toBe(404);
     world(null);
-    expect((await ask(OTHER)).status).toBe(404);
+    expect(await status()).toBe(404);
     expect((await ask('x')).status).toBe(400);
     world('lawyer');
     mocked.profile.mockResolvedValue({ data: { full_name: 'M', role: 'client', bureau_id: 'büro' }, error: null });
-    expect((await ask(OTHER)).status).toBe(404);
+    expect(await status()).toBe(404);
     expect((await ask(ME)).headers.get('content-type')).toBe('image/jpeg');
   });
 });
