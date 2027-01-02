@@ -2154,7 +2154,7 @@ html[data-theme=light-mode] .lex-workspace{--bg:#f3f6f4;--primary:#195653;--bord
 html[data-theme=young-mode] .lex-workspace{--ink-accent:#324d83;--soft-accent:#e8efff}
 html[data-theme=reading-mode] .lex-workspace{--ink-accent:#645034;--soft-accent:#f7edd7}
 html[data-theme=dark-mode] .lex-workspace{--ink-accent:#194943;--soft-accent:#183532}
-.lex-workspace .app-glass-sidebar {box-shadow:none}
+.lex-workspace .app-glass-sidebar {box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
 .lex-workspace aside nav section{margin-bottom:12px}
 .lex-workspace aside nav section>p{font-size:10.5px;letter-spacing:.13em;margin-bottom:7px;color:var(--secondary)}
 .lex-workspace aside nav a:not([aria-current]){color:var(--text);opacity:.86}
@@ -2301,5 +2301,8 @@ html[data-theme='dark-mode'][data-contrast-level='high'] .lex-workspace {
   --border: #8492b5;
 }
 html[data-contrast-level='high'] .lex-workspace aside nav a:not([aria-current]){opacity:1}
+/* Sayfa ilk boyanırken: telefonda menü kapalı, masaüstünde kayıtlı genişlikte görünür (app/layout.tsx). */
+@media(max-width:767px){html[data-menu] :is(#workspace-sidebar,.menu-shade){display:none}}
+@media(min-width:768px){html[data-menu=dar] #workspace-sidebar{width:var(--sidebar-collapsed-width);transition:none}html[data-menu=dar] #workspace-sidebar :is(nav p,a span.truncate){visibility:hidden}}
 /* Telefonda açık yan menünün altını asistan balonu örtmesin. */
 @media(max-width:767px){body:has([aria-controls=workspace-sidebar][aria-expanded=true]) .lex-bubble{visibility:hidden}}

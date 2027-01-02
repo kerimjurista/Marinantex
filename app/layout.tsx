@@ -15,6 +15,7 @@ export const metadata: Metadata = {
 
 const APPEARANCE_STORAGE_KEY = 'babylexit_ui_appearance_v1';
 const THEME_STORAGE_KEY = 'app_theme';
+const SIDEBAR_STORAGE_KEY = 'lexlieu.sidebar.v1';
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -37,6 +38,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <Script id="ui-appearance-boot" strategy="beforeInteractive">
           {`
             (function () {
+              // Yan menü ilk boyamada kayıtlı genişliğiyle görünür; işareti menü bağlanınca kaldırır.
+              var menu = 'acik';
+              try {
+                if (JSON.parse(localStorage.getItem('${SIDEBAR_STORAGE_KEY}')).state.sidebarCollapsed) menu = 'dar';
+              } catch (e) {}
+              document.documentElement.setAttribute('data-menu', menu);
               try {
                 var raw = localStorage.getItem('${APPEARANCE_STORAGE_KEY}');
                 var parsed = {};

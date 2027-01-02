@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, type KeyboardEvent } from 'react';
 import { useGuest, WorkspaceLink as Link } from '@/components/guest/context';
 import { usePathname } from 'next/navigation';
 import { LinkProgress } from './link-progress';
@@ -13,6 +13,9 @@ import { useUiStore } from '@/store/ui-store';
 import { Logo } from '@/components/brand/Logo';
 import { cn } from '@/lib/utils';
 
+/** Kayıtlı genişlik ilk boyamadan önce uygulanır; sunucuda çalışmaz. */
+const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect;
+
 export function DashboardSidebar() {
   const { isSidebarOpen, toggleSidebar, setSidebarOpen } = useUiStore();
   const pathname = usePathname();
@@ -20,15 +23,25 @@ export function DashboardSidebar() {
   const { settings } = usePersonalization();
   const navGroups = sidebarNav(settings, !guest);
   const safePathname = guest?.path ?? pathname ?? '';
-  useEffect(() => {
+  useBeforePaint(() => {
     const mobile = window.matchMedia('(max-width: 767px)');
     // Mobilde menü kapalı başlar; masaüstünde kayıtlı daraltma tercihi uygulanır.
-    const apply = () => setSidebarOpen(mobile.matches ? false : !useUiStore.getState().sidebarCollapsed);
+    const apply = () => {
+      setSidebarOpen(mobile.matches ? false : !useUiStore.getState().sidebarCollapsed);
+      // app/layout.tsx ilk boyama için koyar; bundan sonra genişliği bileşen belirler.
+      delete document.documentElement.dataset.menu;
+    };
     if (useUiStore.persist.hasHydrated()) apply();
     else void Promise.resolve(useUiStore.persist.rehydrate()).then(apply);
     mobile.addEventListener('change', apply);
     return () => mobile.removeEventListener('change', apply);
   }, [setSidebarOpen, safePathname]);
+
+  // Kısa ekranda açık sayfanın satırı menünün görünmeyen kısmında kalmasın.
+  const menu = useRef<HTMLElement>(null);
+  useEffect(() => {
+    menu.current?.querySelector('a[aria-current=page]')?.scrollIntoView({ block: 'nearest' });
+  }, [safePathname, isSidebarOpen]);
 
   // Telefonda menü bir pencere gibi davranır: odak içeri girer, içeride döner, kapanınca açan düğmeye gelir.
   const opener = useRef<HTMLButtonElement>(null);
@@ -58,7 +71,7 @@ export function DashboardSidebar() {
       aria-label="Menüyü aç" aria-expanded={isSidebarOpen} aria-controls="workspace-sidebar" onClick={openDrawer}>
       <Menu size={20}/>
     </button>
-    {isSidebarOpen && <button type="button" aria-label="Menüyü kapat" className="fixed inset-0 z-[29] bg-black/35 md:hidden" onClick={closeDrawer}/>}
+    {isSidebarOpen && <button type="button" aria-label="Menüyü kapat" className="menu-shade fixed inset-0 z-[29] bg-black/35 md:hidden" onClick={closeDrawer}/>}
     <aside id="workspace-sidebar" ref={drawer}
       onKeyDown={drawerKeys}
       className={cn(
@@ -127,7 +140,9 @@ export function DashboardSidebar() {
 
           {/* NAV */}
           <nav
-            className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-6 pr-1 pt-3 [scrollbar-gutter:stable]"
+            ref={menu}
+            aria-label="Ana menü"
+            className="relative min-h-0 flex-1 scroll-py-3 overflow-y-auto overscroll-contain pb-6 pt-3 [scrollbar-width:thin]"
           >
             {navGroups.map((group) => (
               <section
@@ -166,7 +181,7 @@ export function DashboardSidebar() {
                         className={cn(
                           'group relative flex items-center overflow-hidden border transition-all duration-200',
                           isSidebarOpen
-                            ? 'rounded-2xl px-[var(--sidebar-item-px)] py-[var(--sidebar-item-py)]'
+                            ? 'rounded-2xl px-[var(--sidebar-item-px)] py-[var(--sidebar-item-py)] max-md:min-h-11'
                             : 'mx-auto h-12 w-12 justify-center rounded-2xl',
                           isActive
                             ? [
@@ -210,7 +225,7 @@ export function DashboardSidebar() {
                           )}
                         />
 
-                        {isSidebarOpen ? <span className="relative z-[1] truncate text-sm">{item.label}{item.label==='Noblerai'&&<small className="ml-2 rounded border px-1">Beta</small>}</span> : null}
+                        {isSidebarOpen ? <span className="relative z-[1] truncate text-sm">{item.label}{item.label==='Noblerai'&&<small className="ml-2 rounded border px-1 leading-none">Beta</small>}</span> : null}
                         <LinkProgress />
                       </Link>
                     );

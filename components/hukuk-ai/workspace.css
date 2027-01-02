@@ -747,9 +747,6 @@ html[data-reduce-motion='true'] .hai :is(.hai-nib, .hai-stroke) {
 .hai .hai-brand { flex: 1; overflow: hidden; }
 .hai .hai-bar > :not(.hai-brand) { flex: none; white-space: nowrap; }
 .hai .hai-bottom { flex: none; }
-@media (min-width: 768px) {
-  .lex-workspace:has(.hai:not(.hai-compact)) .app-glass-sidebar { padding-bottom: 36px; }
-}
 .hai .hai-bottom form .hai-row { justify-content: flex-start; }
 .hai .hai-bottom form small { margin-inline: auto 4px; }
 .hai .hai-consent button { min-height: 0; padding: 4px; font-size: inherit; }
@@ -1160,41 +1157,35 @@ html[data-theme='dark-mode'] .hai .hai-bottom form .hai-submit:not(:disabled) { 
 .hai.hai-compact .hai-bar { padding-left: 14px; }
 @container (max-width: 345px) { .hai .hai-bottom form:not([data-rest]) .hai-row { flex-wrap: wrap; } }
 
-/* Açılış: solda fihrist, sağda örnek kâğıt; soru kutusu sohbetteki gibi hep altta durur. */
-.hai .hai-center[data-empty] { --desk: color-mix(in srgb, var(--primary) 6%, var(--surface)); background: var(--desk); }
+/* Açılış: ortada başlık ve oval işlem düğmeleri; soru kutusu sohbetteki gibi hep altta durur. */
+.hai .hai-center[data-empty] { background: var(--surface); }
 .hai .hai-center[data-empty] .hai-feed { display: flex; flex-direction: column; }
 .hai .hai-center[data-empty] .hai-bottom { max-width: min(1064px, 100%); padding-inline: 22px; }
-.hai .hai-hero { display: grid; grid-template: auto 1fr / minmax(0, 1fr); gap: 24px 64px; width: min(1020px, 100%); margin: auto; padding: 28px 0 20px; }
-.hai .hai-lead h2 { margin: 0; font: 500 clamp(28px, 4.4cqw, 46px)/1.1 var(--font-serif), serif; letter-spacing: -0.025em; text-wrap: balance; }
-.hai .hai-lead p { margin: 10px 0 0; color: color-mix(in srgb, var(--text) 74%, var(--surface)); font-size: 15px; line-height: 1.5; }
-.hai .hai-hero[data-plain] { text-align: center; }
-.hai .hai-index { align-self: start; margin: 0; padding: 0; list-style: none; border-top: 1px solid color-mix(in srgb, var(--text) 24%, var(--surface)); }
-.hai .hai-index li { border-bottom: 1px solid color-mix(in srgb, var(--text) 13%, var(--surface)); }
-.hai .hai-index button { position: relative; display: flex; align-items: baseline; justify-content: space-between; gap: 16px; width: 100%; min-height: 46px; padding: 9px 2px; border-radius: 0; background: none; color: var(--text); transition: padding-left 0.16s, color 0.16s; }
-.hai .hai-index button::before { content: ''; position: absolute; inset: 8px auto 8px 0; width: 3px; background: var(--primary); scale: 1 0; transition: scale 0.16s; }
-.hai .hai-index span { flex: none; font: 500 17px/1.5 var(--font-serif), serif; letter-spacing: -0.01em; }
-.hai .hai-index small { color: color-mix(in srgb, var(--text) 74%, var(--surface)); font-size: 13px; line-height: 1.4; text-align: right; opacity: 1; }
-.hai .hai-index button:is(:hover:not(:disabled), :focus-visible, [aria-pressed='true']) { padding-left: 16px; background: none; color: var(--primary); }
-.hai .hai-index button:is(:hover:not(:disabled), :focus-visible, [aria-pressed='true'])::before { scale: 1 1; }
-.hai .hai-index button[aria-pressed='true'] span { font-weight: 700; }
-.hai .hai-sample { display: none; margin: 0; }
-@container (min-width: 860px) {
-  .hai .hai-hero:not([data-plain]) { grid-template: auto 1fr / minmax(0, 1.15fr) minmax(0, 1fr); }
-  .hai .hai-sample { display: grid; grid-area: 1 / 2 / 3 / 3; grid-template-rows: 1fr auto; align-self: center; }
-}
-/* Kâğıt: sol kenarında çift çizgi, arkasında dosyanın öteki yaprağı. */
-.hai .hai-leaf { position: relative; height: 388px; padding: 30px 28px 20px 58px; background: var(--surface); box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary) 16%, var(--desk)), 8px 8px 0 color-mix(in srgb, var(--primary) 14%, var(--desk)), 0 24px 44px -20px #09283045; font: 400 15px/1.55 var(--font-serif), serif; color: var(--text); overflow: hidden; animation: hai-leaf 0.22s ease-out; }
-.hai .hai-leaf::before { content: ''; position: absolute; inset: 0 auto 0 38px; z-index: 1; width: 4px; border-inline: 1px solid color-mix(in srgb, var(--primary) 42%, var(--surface)); }
-.hai .hai-leaf::after { content: ''; position: absolute; inset: auto 0 0; height: 28px; background: linear-gradient(transparent, var(--surface)); }
-.hai .hai-leaf :is(p, h3, blockquote) { margin: 0 0 8px; }
-.hai .hai-leaf h3 { margin-top: 16px; font-size: 15px; font-weight: 700; }
-.hai .hai-leaf > h3:first-child { margin-top: 0; }
-.hai .hai-leaf blockquote { padding: 0; font-style: italic; }
-.hai .hai-leaf .hai-court { margin-bottom: 18px; font-weight: 700; text-align: center; }
-.hai .hai-leaf del { color: color-mix(in srgb, var(--text) 74%, var(--surface)); }
-.hai .hai-sample figcaption { margin-top: 20px; font-size: 13px; color: color-mix(in srgb, var(--text) 76%, var(--surface)); text-align: right; }
-@keyframes hai-leaf { from { opacity: 0; translate: 0 6px; } }
-html[data-keyboard] .hai .hai-index { display: none; }
+.hai .hai-hero { width: min(900px, 100%); margin: auto; padding: 24px 0; text-align: center; }
+.hai .hai-hero h2 { margin: 0; font: 500 clamp(28px, 4.6cqw, 46px)/1.1 var(--font-serif), serif; letter-spacing: -0.025em; text-wrap: balance; }
+.hai .hai-hero > p { margin: 10px 0 0; color: color-mix(in srgb, var(--text) 76%, var(--surface)); font-size: 17px; line-height: 1.5; text-wrap: balance; }
+.hai .hai-picks { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px 12px; margin: 34px 0 0; padding: 0; list-style: none; }
+.hai .hai-picks li { --ink: #17504a; }
+.hai .hai-picks li:nth-child(2) { --ink: #8a4f12; }
+.hai .hai-picks li:nth-child(3) { --ink: #2c4f74; }
+.hai .hai-picks li:nth-child(4) { --ink: #55611c; }
+.hai .hai-picks li:nth-child(5) { --ink: #8b3b2a; }
+.hai .hai-picks li:nth-child(6) { --ink: #553f80; }
+.hai .hai-picks li:nth-child(7) { --ink: #1d5a66; }
+.hai .hai-picks button { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 24px 8px 9px; border: 1px solid color-mix(in srgb, var(--ink) 16%, var(--border)); border-radius: 999px; background: var(--surface); box-shadow: 0 8px 20px -14px #09283055; color: var(--text); font-size: 17px; font-weight: 550; white-space: nowrap; transition: border-color 0.16s, background-color 0.16s, translate 0.16s; }
+.hai .hai-picks i { display: grid; place-items: center; flex: none; width: 42px; height: 42px; border-radius: 50%; background: color-mix(in srgb, var(--ink) 15%, var(--surface)); color: var(--ink); transition: background-color 0.16s, color 0.16s; }
+.hai .hai-picks svg { width: 21px; height: 21px; }
+.hai .hai-picks button:hover:not(:disabled) { border-color: var(--ink); background: color-mix(in srgb, var(--ink) 5%, var(--surface)); color: var(--text); translate: 0 -1px; }
+.hai .hai-picks button[aria-pressed='true'] { border-color: var(--ink); background: color-mix(in srgb, var(--ink) 11%, var(--surface)); box-shadow: inset 0 0 0 1px var(--ink); color: var(--text); }
+.hai .hai-picks button[aria-pressed='true'] i { background: var(--ink); color: var(--surface); }
+html[data-theme='dark-mode'] .hai .hai-picks li { --ink: #9fd6cd; }
+html[data-theme='dark-mode'] .hai .hai-picks li:nth-child(2) { --ink: #eebf86; }
+html[data-theme='dark-mode'] .hai .hai-picks li:nth-child(3) { --ink: #a9c8ec; }
+html[data-theme='dark-mode'] .hai .hai-picks li:nth-child(4) { --ink: #cbd58c; }
+html[data-theme='dark-mode'] .hai .hai-picks li:nth-child(5) { --ink: #f0ab9a; }
+html[data-theme='dark-mode'] .hai .hai-picks li:nth-child(6) { --ink: #cdb8f3; }
+html[data-theme='dark-mode'] .hai .hai-picks li:nth-child(7) { --ink: #97d3df; }
+html[data-keyboard] .hai .hai-picks { display: none; }
 /* Gizlenen bilgiler: pencere açılmaz, kutunun üstünde tek satır. */
 .hai .hai-veil { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; max-height: 84px; margin: 0 4px 8px; overflow: auto; font-size: 13px; }
 .hai .hai-veiled { display: inline-flex; align-items: center; gap: 2px; padding: 2px 8px; border-radius: 6px; background: color-mix(in srgb, var(--primary) 14%, var(--surface)); font-weight: 600; }
@@ -1202,21 +1193,26 @@ html[data-keyboard] .hai .hai-index { display: none; }
 .hai .hai-veiled svg { width: 14px; height: 14px; }
 .hai .hai-kept { margin: 4px 0 0; color: color-mix(in srgb, var(--text) 74%, var(--surface)); font-size: 13px; text-align: right; }
 /* Soru kutusu: yardımcı düğmeler sessiz, seçilen işlem ve gönder düğmesi belirgindir. */
-.hai .hai-bottom form { padding: 14px 12px 10px 18px; border-radius: 10px; }
-.hai .hai-bottom .hai-upgrade { border-radius: 8px; }
-.hai .hai-bottom form .hai-submit.hai-submit:is(:disabled, :enabled) { border-radius: 8px; }
-.hai .hai-bottom form .hai-row > .hai-chosen.hai-chosen { border-radius: 6px; }
+.hai .hai-bottom form { padding: 16px 14px 12px 22px; border-radius: 28px; }
+.hai .hai-bottom .hai-upgrade { padding-inline: 20px; border-radius: 22px; }
+.hai .hai-bottom form .hai-submit.hai-submit:is(:disabled, :enabled) { border-radius: 50%; }
+.hai .hai-bottom form .hai-row > .hai-chosen.hai-chosen { border-radius: 999px; }
 .hai .hai-bottom form textarea { padding: 2px 0; font-size: 17px; line-height: 1.5; }
 .hai .hai-bottom form:not([data-rest]) .hai-row { margin-left: -8px; }
-.hai .hai-bottom form .hai-row > button[type='button']:not(.hai-submit, .hai-chosen) { min-height: 40px; padding: 8px 10px; border-color: transparent; background: none; color: color-mix(in srgb, var(--text) 80%, var(--surface)); font-size: 15px; }
+.hai .hai-bottom form .hai-row > button[type='button']:not(.hai-submit, .hai-chosen) { min-height: 40px; padding: 8px 12px; border-radius: 999px; border-color: transparent; background: none; color: color-mix(in srgb, var(--text) 80%, var(--surface)); font-size: 15px; }
 .hai .hai-bottom form .hai-row > button[type='button']:not(.hai-submit, .hai-chosen):hover:not(:disabled) { background: var(--wash); color: var(--primary); }
 .hai .hai-bottom form .hai-row > .hai-chosen.hai-chosen { flex: 0 1 auto; min-height: 36px; padding: 6px 8px 6px 14px; border-color: transparent; background: color-mix(in srgb, var(--primary) 13%, var(--surface)); color: var(--text); font-size: 15px; font-weight: 600; white-space: nowrap; }
 .hai .hai-chosen svg { width: 15px; height: 15px; }
 
 @container (max-width: 570px) {
-  .hai .hai-hero { gap: 16px; padding: 18px 4px 12px; }
+  .hai .hai-hero { padding: 16px 0 12px; }
+  .hai .hai-hero > p { font-size: 15px; }
+  .hai .hai-picks { gap: 8px; margin-top: 20px; }
+  .hai .hai-picks i { width: 32px; height: 32px; }
+  .hai .hai-picks svg { width: 17px; height: 17px; }
   .hai .hai-center[data-empty] .hai-bottom { padding-inline: 10px; }
-  .hai .hai-index button { min-height: 44px; }
+  .hai .hai-picks button { gap: 8px; min-height: 44px; padding: 5px 15px 5px 6px; font-size: 15px; }
+  .hai .hai-bottom form:not([data-rest]) { padding: 14px 10px 10px 18px; border-radius: 24px; }
   .hai .hai-veiled button { min-width: 44px; min-height: 36px; }
   .hai .hai-wide { display: none; }
   .hai .hai-upgrade.is-info { flex-wrap: nowrap; align-items: center; justify-content: space-between; }
@@ -1224,14 +1220,13 @@ html[data-keyboard] .hai .hai-index { display: none; }
   .hai .hai-bottom form:has(.hai-chosen) .hai-from-case { width: 44px; padding: 8px; gap: 0; overflow: hidden; font-size: 0 !important; }
 }
 @media (max-width: 480px) and (max-height: 720px) {
-  .hai .hai-hero { gap: 10px; padding-block: 10px 6px; }
-  .hai .hai-lead p { display: none; }
-  .hai .hai-index button { min-height: 39px; padding-block: 4px; }
+  .hai .hai-hero { padding-block: 8px 6px; }
+  .hai .hai-hero > p { display: none; }
+  .hai .hai-picks { margin-top: 14px; }
 }
 @media (min-width: 768px) and (max-height: 800px) {
-  .hai .hai-hero { gap: 14px 56px; padding-block: 12px 8px; }
-  .hai .hai-lead h2 { font-size: clamp(28px, 3.3cqw, 34px); }
-  .hai .hai-index button { min-height: 40px; padding-block: 5px; }
-  .hai .hai-leaf { height: 316px; padding-top: 24px; }
+  .hai .hai-hero { padding-block: 10px; }
+  .hai .hai-picks { gap: 10px; margin-top: 22px; }
+  .hai .hai-picks button { min-height: 54px; }
 }
-@media (prefers-reduced-motion: reduce) { .hai :is(.hai-leaf, .hai-index button, .hai-index button::before) { animation: none; transition: none; } }
+@media (prefers-reduced-motion: reduce) { .hai .hai-picks :is(button, i) { transition: none; } }

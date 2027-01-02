@@ -50,7 +50,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       {/* Global Ctrl+K command palette — tüm dashboard sayfalarında aktif */}
       <CommandPalette />
 
-      <Suspense fallback={<div className="hidden w-[280px] md:block" />}>
+      <Suspense fallback={<div className="hidden w-[var(--sidebar-width)] md:block" />}>
         <DashboardSidebar />
       </Suspense>
 

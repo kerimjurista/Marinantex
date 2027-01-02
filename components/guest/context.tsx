@@ -34,11 +34,15 @@ function EagerLink({ onPointerEnter, onPointerLeave, ...props }: ComponentProps<
   );
 }
 
+const RECORDS = /^\/dashboard(?:\/(cases|tasks|calendar|clients))?(?:[?#]|$)/;
+/** Menü sayfaları; adresinde başka bilgi taşıyan bağlantılar sayfayı yine baştan açar. */
+const MENU = /^(?:\/dashboard\/(?:news|settings|profile|pro|invites)|\/office\?tab=notifications|\/tools\/(?:hukuk-ai|sure-hesaplayici|kaynak-ictihat-arama|udf|arac-sihirbazi))$/;
 export function WorkspaceLink(props: ComponentProps<typeof Link>) {
   const guest = useGuest();
-  if (!guest || /^\/dashboard(?:\/(cases|tasks|calendar|clients))?(?:[?#]|$)/.test(String(props.href))) {
+  const href = String(props.href);
+  // Araç Sihirbazı açık belgeyi yalnız tarayıcının çıkış uyarısıyla korur; oradan çıkış sayfayı yeniler.
+  if (!guest || RECORDS.test(href) || (MENU.test(href) && !guest.path.startsWith('/tools/arac-sihirbazi'))) {
     return <EagerLink {...props} />;
   }
-  const { href, ...rest } = props;
-  return <a {...rest} href={String(href)} />;
+  return <a {...props} href={href} />;
 }
