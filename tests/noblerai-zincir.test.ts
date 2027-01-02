@@ -37,6 +37,35 @@ afterEach(() => {
 });
 
 describe('yedek zinciri: görevdeki senaryolar', () => {
+  it('Google bir anlığına yoğunsa (503) kısa bekleyip yeniden dener; hizmeti herkes için kapatmaz', async () => {
+    vi.useFakeTimers();
+    const busy = () => new Response('{"error":{"code":503,"status":"UNAVAILABLE"}}', { status: 503 });
+    api.mockResolvedValueOnce(busy()).mockResolvedValueOnce(busy()).mockResolvedValueOnce(google('Yanıt'));
+    const first = ask(null);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(await first).toMatchObject({ state: 'done', provider: 'gemini', answer: 'Yanıt' });
+    expect(called()).toEqual([flash, gemma, flash]);
+    expect(await first).not.toHaveProperty('fallback_reason');
+    // Az önceki yoğunluk sonraki soruyu engellemez.
+    api.mockReset();
+    api.mockResolvedValueOnce(google('Yanıt'));
+    const resting = all.map((h) => (h.provider === 'cloudflare' ? h : { ...h, reason: 'http_503', cooldown: new Date(Date.now() + 15000).toISOString() }));
+    expect(await ask(null, false, resting)).toMatchObject({ state: 'done', provider: 'gemini' });
+    // Yoğunluk sürerse iki denemeden sonra bırakılır.
+    api.mockReset();
+    api.mockImplementation(async () => busy());
+    const last = ask(null);
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(await last).toMatchObject({ state: 'failed', reason: 'http_503' });
+    expect(called()).toEqual([flash, gemma, flash, flash]);
+  });
+  it('kota bittiği için bekleniyorsa neden söylenir, boşuna çağrılmaz', async () => {
+    const until = new Date(Date.now() + 3600000).toISOString();
+    const resting = (reason: string) => all.map((h) => (h.provider === 'cloudflare' ? h : { ...h, reason, cooldown: until }));
+    expect(await ask(null, false, resting('daily'))).toMatchObject({ state: 'failed', reason: 'daily' });
+    expect(await ask(null, false, resting('rate'))).toMatchObject({ state: 'failed', reason: 'rate' });
+    expect(api).not.toHaveBeenCalled();
+  });
   it('1. günlük kota bitti, izin açık: Gemma, o da doluysa Cloudflare', async () => {
     api.mockResolvedValueOnce(daily()).mockResolvedValueOnce(google('Yanıt'));
     expect(await ask()).toMatchObject({ state: 'done', provider: 'gemma', model: gemma, fallback_reason: 'daily', answer: 'Yanıt' });
@@ -89,9 +118,13 @@ describe('yedek zinciri: görevdeki senaryolar', () => {
     expect(await ask('soru', false, all.map((item) => ({ ...item, enabled: false })))).toMatchObject({ state: 'failed', answer: '', reason: 'unavailable' });
     expect(api).not.toHaveBeenCalled();
     api.mockImplementation(async () => new Response('busy', { status: 503 }));
+    vi.useFakeTimers();
     const run = vi.fn(() => ask());
-    expect((await withRetries(run, new AbortController().signal)).state).toBe('failed');
-    expect(called()).toEqual([flash, gemma, workers]);
+    const result = withRetries(run, new AbortController().signal);
+    await vi.advanceTimersByTimeAsync(10000);
+    expect((await result).state).toBe('failed');
+    // Hepsi yoğunsa yalnız ana model iki kez daha denenir.
+    expect(called()).toEqual([flash, gemma, workers, flash, flash]);
     expect(run).toHaveBeenCalledTimes(1);
   });
 });

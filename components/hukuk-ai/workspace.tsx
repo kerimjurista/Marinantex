@@ -1172,8 +1172,8 @@ export function Workspace({
             )}
             {!bin && historyStatus === 'ready' && !buckets.some((b) => b.length) && (
               <p>
-                {search
-                  ? 'Eşleşen başlık yok.'
+                {search || tag || caseCode
+                  ? 'Eşleşen sohbet yok.'
                   : archive
                     ? 'Arşiv boş.'
                     : 'İlk yanıtınızdan sonra sohbetiniz burada görünecek.'}
@@ -1250,7 +1250,7 @@ export function Workspace({
             onPointerDown={() => { moved.current = true; }}
           >
             {blankChat ? (
-              <Start mode={mode} disabled={unavailable} plain={hideSuggestions} pick={pick} />
+              <Start mode={mode} disabled={unavailable} plain={hideSuggestions} ready={!!file} pick={pick} />
             ) : (
               turns.map((t) => (
                 <article key={t.id} className={t.id === asked ? 'hai-asked' : undefined}>

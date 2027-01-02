@@ -96,6 +96,7 @@ export function Review({text,items,documents}:{text:string;items:Source[];docume
    <h2 className="hai-h">Mevzuat</h2>{statutes.length?<ul>{statutes.map(row)}</ul>:<p>Bu yanıtta madde atfı yok.</p>}
    <h2 className="hai-h">İçtihat</h2>{decisions.length?<ul>{decisions.map(row)}</ul>:<p>Bu yanıtta karar atfı yok.</p>}
    {documents.length>0&&<><h2 className="hai-h">İncelenen belgeler</h2><ul>{documents.map((name,i)=><li key={i}>{name}</li>)}</ul></>}
+   {items.some(item=>sourceLaw(item))&&<h2 className="hai-h">Kullanılan madde metinleri</h2>}
    <Sources items={items}/>
  </section>:<section aria-label={nextName}>
    <h2 className="hai-h">Tespit edilen tarih ve süreler</h2>{dates.length?<ul>{dates.map(d=><li key={d}>{d}</li>)}</ul>:<p>Bu yanıtta tarih veya süre yok.</p>}

@@ -158,8 +158,10 @@ async function handle(req:Request,f:string,stage:(name:Stage)=>void,signal:Abort
     if (result.state !== 'done' || !result.answer) {
       // Yalnız teknik ayrıntı yazılır; soru ve yanıt metni loglanmaz.
       if ('provider' in result) console.warn('[noblerai] yanıt alınamadı', { provider: result.provider, reason: result.reason, fallbacks: result.fallbacks, mode });
+      if ('reason' in result && ['daily','rate'].includes(result.reason || ''))
+        return fail('Hizmetin istek sınırına ulaşıldı. Deneme hakkınız korunuyor. Lütfen daha sonra tekrar deneyin.',503);
       return fail(('reason' in result && result.reason==='timeout' ? 'Yanıt süresi doldu.' :
-        'reason' in result && ['daily','rate'].includes(result.reason || '') ? 'Hizmet kotası doldu.' :
+        'reason' in result && /^http_5/.test(result.reason || '') ? 'Yapay zekâ hizmeti şu an yoğun.' :
         'Yanıt tamamlanamadı.')+' Deneme hakkınız korunuyor. Tekrar deneyin.',503);
     }
     if (!identity) stage('denetim');

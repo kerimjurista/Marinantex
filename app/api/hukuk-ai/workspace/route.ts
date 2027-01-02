@@ -543,6 +543,8 @@ export async function POST(req: Request) {
                     ? 'Yanıt gecikti. Sorunuz yazı alanında, yeniden gönderebilirsiniz. Günlük hakkınız korunuyor.'
                     : result.reason === 'daily' || result.reason === 'rate'
                       ? 'Hizmetin istek sınırına ulaşıldı. Lütfen daha sonra tekrar deneyin. Günlük hakkınız korunuyor.'
+                      : /^http_5/.test(result.reason || '')
+                        ? 'Yapay zekâ hizmeti şu an yoğun. Biraz sonra tekrar gönderebilirsiniz. Günlük hakkınız korunuyor.'
                       : 'Şu anda yanıt alınamadı. Sorunuzu tekrar gönderebilirsiniz. Günlük hakkınız korunuyor.',
             });
           else send({ thread, state: result.state, sources, backup: 'provider' in result && usedBackup(result.provider), attachmentFailed: !!body.document && !payload.document });

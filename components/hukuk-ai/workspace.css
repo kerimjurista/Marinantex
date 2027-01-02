@@ -1145,7 +1145,9 @@ html[data-theme='dark-mode'] .hai .hai-bottom form .hai-submit:not(:disabled) { 
   /* Sohbet okunurken tek satır: ataş, soru, gönder. */
   .hai .hai-bottom form[data-rest] { display: flex; align-items: center; gap: 6px; padding: 4px 6px; }
   .hai .hai-bottom form[data-rest] .hai-row { display: contents; }
-  .hai .hai-bottom form[data-rest] textarea { order: 1; flex: 1; width: 0; min-height: 0; height: 40px !important; overflow: hidden; white-space: nowrap; }
+  .hai .hai-bottom form[data-rest] textarea { order: 1; flex: 1; width: 0; min-height: 0; height: 40px !important; padding-block: 7px; overflow: hidden; white-space: nowrap; }
+  /* Yazmaya başlayınca yeniden görünür; burada kalırsa soruya yer bırakmaz. */
+  .hai .hai-bottom form[data-rest] .hai-from-case { display: none; }
   .hai .hai-bottom form[data-rest] .hai-submit { order: 2; }
   .hai .hai-bottom:has(form[data-rest]) .hai-upgrade.is-info { display: none; }
   /* Güvenlik kutusu arkada çalışmayı sürdürür, yazmaya başlayınca görünür. */
