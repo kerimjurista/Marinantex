@@ -20,16 +20,16 @@ type Feed = { userId: string; items: OfficeNotification[] };
 const seenKey = (userId: string) => 'lexlieu.office.seen.' + userId;
 
 async function load(): Promise<Feed> {
-  const response = await fetch('/api/office/notifications', { cache: 'no-store' });
-  const payload = await response.json().catch(() => null);
-  if (!response.ok || !payload) throw new Error(payload?.error ?? 'Bildirimler alınamadı.');
+  const response = await fetch('/api/office/notifications', { cache: 'no-store' }).catch(() => null);
+  const payload = await response?.json().catch(() => null);
+  if (!response?.ok || !payload) throw new Error(payload?.error ?? 'Bildirimler alınamadı. Bağlantınızı kontrol edin.');
   return payload as Feed;
 }
 
 export function OfficeNotificationFeed() {
   const [tab, setTab] = useState<(typeof TABS)[number]['id']>('all');
   const [seen, setSeen] = useState(0);
-  const feed = useQuery({ queryKey: ['office', 'notifications'], queryFn: load, refetchInterval: 60000 });
+  const feed = useQuery({ queryKey: ['office', 'notifications'], queryFn: load, refetchInterval: 60000, staleTime: 0 });
   const userId = feed.data?.userId;
   const items = feed.data?.items ?? [];
   const isNew = (item: OfficeNotification) => Date.parse(item.createdAt) > seen;
@@ -66,7 +66,7 @@ export function OfficeNotificationFeed() {
               aria-pressed={tab === item.id}
               onClick={() => setTab(item.id)}
               className={cn(
-                'rounded-md border px-3 py-1.5 text-xs font-medium',
+                'rounded-md border px-3 py-2 text-xs font-medium',
                 tab === item.id ? 'border-slate-900 bg-slate-900 text-white' : 'border-border bg-white text-slate-700',
               )}
             >
@@ -83,13 +83,13 @@ export function OfficeNotificationFeed() {
 
       {feed.isError && (
         <p role="alert" className="text-sm text-slate-700">
-          {feed.error.message}{' '}
-          <button type="button" className="underline" onClick={() => void feed.refetch()}>Tekrar dene</button>
+          {feed.data ? 'Bildirimler yenilenemedi; son okunan hâli görünüyor.' : feed.error.message}{' '}
+          <button type="button" className="min-h-[44px] underline" onClick={() => void feed.refetch()}>Tekrar dene</button>
         </p>
       )}
       {feed.isLoading && <p className="text-sm text-slate-600">Yükleniyor...</p>}
       {feed.data && !shown.length && (
-        <p className="text-sm text-slate-600">Son iki haftada bildirim yok. Ekip mesajları, size verilen görevler ve yeni belgeler burada görünür.</p>
+        <p className="text-sm text-slate-600">{tab === 'all' ? 'Son iki haftada bildirim yok.' : 'Son iki haftada bu türde bildirim yok.'} Ekip mesajları, size verilen görevler ve yeni belgeler burada görünür.</p>
       )}
       <ul className="space-y-2 text-sm">
         {shown.map((item) => (
