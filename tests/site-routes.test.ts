@@ -59,7 +59,7 @@ it('bozuk, fazla uzun veya başka hesaba ait isteği yazmaz', async () => {
   expect((await put({ ...draft, name: 5 }, 0)).status).toBe(400);
   expect((await put(draft, -1)).status).toBe(400);
   expect((await put(draft, 0, 'sekme')).status).toBe(400);
-  expect((await put({ ...draft, about: 'a'.repeat(61_000) }, 0)).status).toBe(413);
+  expect((await put({ ...draft, about: 'a'.repeat(161_000) }, 0)).status).toBe(413);
   expect((await put(draft, 0, TAB, `owner=${B}`)).status).toBe(409);
   expect((await site.PUT(new Request(url(), { method: 'PUT', body: '{' }))).status).toBe(400);
   expect(mock.tables.lawyer_sites ?? []).toEqual([]);

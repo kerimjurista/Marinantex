@@ -2,6 +2,8 @@ import { z } from 'zod';
 import type { BusinessCard, Personalization } from '@/lib/personalization/settings';
 import { linkedinHref, mailHref, phoneHref, siteContentSchema, whatsappHref, type SiteContent } from './content';
 import { DESIGNS } from './designs';
+import { EXTRA_ID, EXTRA_KINDS, extraKey, JOB_TYPES, LANG, MAX_EXTRA_TEXT, MAX_EXTRAS, MAX_JOBS, MENU_ITEM, MENU_KEYS, webHref } from './extras';
+import { todayKey } from '@/lib/date';
 import { titleLabel, type Lang } from './words';
 
 export const MAX_AREAS = 16;
@@ -45,6 +47,19 @@ export const siteDraftSchema = z.object({
   linkedin: text(200),
   about: long(MAX_ABOUT),
   career: long(MAX_CAREER),
+  /** Açık pozisyonlar. Son başvuru günü geçen ilan siteden kendiliğinden kalkar. */
+  jobs: z.array(z.object({ title: text(90), type: z.enum(['', ...JOB_TYPES]).catch(''), place: text(60), text: long(1500), until: z.string().regex(/^(\d{4}-\d{2}-\d{2})?$/).catch(''), lang: LANG.catch('tr') })).max(MAX_JOBS).default([]),
+  careerMail: text(120),
+  /** Avukatın eklediği sayfa, ana sayfa bölümü ve bağlantılar. */
+  extras: z.array(z.object({
+    id: z.string().regex(EXTRA_ID), kind: z.enum(EXTRA_KINDS), lang: LANG.catch('tr'), title: text(60), slug: z.string().regex(/^[a-z0-9-]{0,90}$/).catch(''), text: long(MAX_EXTRA_TEXT),
+    image: z.string().regex(PHOTO_ID).nullable().catch(null), href: text(300), on: z.boolean().catch(true),
+  })).max(MAX_EXTRAS).default([]),
+  /** Menüde ve ana sayfada sıra, menüde yazmayanlar, hazır bölümlerin yeni adları. Adlar yalnız Türkçe sürümde geçerlidir. */
+  menu: z.object({
+    order: z.array(z.string().regex(MENU_ITEM)).max(20).default([]), quiet: z.array(z.string().regex(MENU_ITEM)).max(20).default([]),
+    names: z.partialRecord(z.enum(MENU_KEYS), text(40)).default({}),
+  }).prefault({}),
   /** `enName` boşsa alan İngilizce sürümde görünmez. */
   areas: z.array(z.object({ name: text(60), text: text(220), enName: text(60), enText: text(220) })).max(MAX_AREAS).default([]),
   /** `profil`: profil fotoğrafı neyse o. Sürüm kaydedilirken o günkü fotoğrafın kopyası alınır. */
@@ -136,13 +151,14 @@ export const shortTitle = (title: string) => (title === 'Avukat' ? 'Av.' : title
 
 /** Ücretsiz üyelikte yayınlanan hâl: tek tasarım, tek sayfa, Türkçe. Taslak ve kayıtlı sürüm değişmez; Pro açılınca hepsi geri gelir. */
 export const FREE_DESIGN = DESIGNS[0];
-export const freeDraft = (draft: SiteDraft): SiteDraft => ({ ...draft, design: FREE_DESIGN.key, palette: 0, newsletter: false, career: '', en: { ...draft.en, on: false } });
+export const freeDraft = (draft: SiteDraft): SiteDraft => ({ ...draft, design: FREE_DESIGN.key, palette: 0, newsletter: false, career: '', jobs: [], extras: draft.extras.filter(({ kind }) => kind !== 'sayfa'), en: { ...draft.en, on: false } });
 /** Taslakta olup ücretsiz sitede görünmeyecekler. */
 export function proOnly(draft: SiteDraft, { posts = 0, team = 0 }: { posts?: number; team?: number } = {}): string[] {
   const { label, palettes } = DESIGNS.find(({ key }) => key === draft.design) ?? FREE_DESIGN;
   return [
     draft.design !== FREE_DESIGN.key ? `${label} tasarımı, yerine ${FREE_DESIGN.label} açılır` : draft.palette > 0 && palettes.length > 1 ? 'seçtiğiniz renk' : '',
-    posts ? 'yayınlarınız' : '', draft.kind === 'buro' && team ? 'ekibiniz' : '', draft.career.trim() && shows(draft, 'career') ? 'kariyer sayfası' : '',
+    posts ? 'yayınlarınız' : '', draft.kind === 'buro' && team ? 'ekibiniz' : '', (draft.career.trim() || draft.jobs.some(({ title }) => title)) && shows(draft, 'career') ? 'kariyer sayfası' : '',
+    draft.extras.some(({ kind, on }) => kind === 'sayfa' && on) ? 'eklediğiniz sayfalar' : '',
     draft.newsletter ? 'e-bülten aboneliği' : '', draft.en.on ? 'İngilizce sürüm' : '',
   ].filter(Boolean);
 }
@@ -167,13 +183,19 @@ export function draftContent(draft: SiteDraft, profilePhoto: string | null = nul
     scene: draft.scene && photoPath + draft.scene,
     about: shows(draft, 'about') ? paragraphs(english ? draft.en.about : draft.about) : [],
     career: shows(draft, 'career') ? paragraphs(english ? draft.en.career : draft.career) : [],
+    jobs: shows(draft, 'career') ? draft.jobs.filter((job) => job.title.trim() && job.lang === lang && (!job.until || job.until >= todayKey())).map(({ title, type, place, text, until }) => ({ title, type, place, text, until })) : [],
+    careerMail: draft.careerMail.trim(),
+    extras: draft.extras
+      .filter((extra) => extra.on && extra.lang === lang && extra.title.trim() && (extra.kind === 'baglanti' ? webHref(extra.href) : extra.text.trim() || extra.image))
+      .map(({ id, kind, slug, title, text, image, href }) => ({ id, kind, slug: slug || id, title, text, image: image && photoPath + image, href: kind === 'baglanti' ? webHref(href)! : '' })),
+    order: draft.menu.order, quiet: draft.menu.quiet, names: english ? {} : Object.fromEntries(Object.entries(draft.menu.names).filter(([, name]) => name)),
     newsletter: draft.newsletter,
     areas: shows(draft, 'areas') ? draft.areas.map((area) => (english ? { name: area.enName.trim(), text: area.enText.trim() } : { name: area.name.trim(), text: area.text.trim() })).filter((area) => area.name) : [],
     team: office ? [{ name: `${english ? titleLabel(draft.title, lang) : shortTitle(draft.title)} ${name}`, role: '', photo }] : [],
   });
 }
 
-export type DraftProblem = { field: SiteField | 'name' | 'office' | 'en'; text: string };
+export type DraftProblem = { field: SiteField | 'name' | 'office' | 'en' | 'careerMail' | `x-${string}`; text: string };
 /** Sürüm kaydedilmeden düzeltilmesi gerekenler. */
 export function draftProblems(draft: SiteDraft, now = new Date()): DraftProblem[] {
   const list: DraftProblem[] = [];
@@ -189,6 +211,14 @@ export function draftProblems(draft: SiteDraft, now = new Date()): DraftProblem[
   if (draft.kep.trim() && !mailHref(draft.kep.trim())) add('kep', 'KEP adresini kontrol edin.');
   if (draft.whatsapp.trim() && !whatsappHref(draft.whatsapp)) add('whatsapp', 'WhatsApp numarasını alan koduyla eksiksiz yazın. Örnek: 0532 000 00 00');
   if (draft.linkedin.trim() && !linkedinHref(draft.linkedin)) add('linkedin', 'LinkedIn adresini linkedin.com/in/… biçiminde yazın.');
+  if (draft.careerMail.trim() && !mailHref(draft.careerMail.trim())) add('careerMail', 'Başvuru e-postasını kontrol edin.');
+  for (const extra of draft.extras.filter(({ on }) => on)) {
+    const key = extraKey(extra.id) as `x-${string}`;
+    const named = extra.title.trim();
+    if (!named) add(key, { sayfa: 'Eklediğiniz sayfaya bir başlık yazın.', bolum: 'Eklediğiniz bölüme bir başlık yazın.', baglanti: 'Eklediğiniz bağlantıya bir ad yazın.' }[extra.kind]);
+    else if (extra.kind === 'baglanti' ? !webHref(extra.href) : !extra.text.trim() && !extra.image) add(key, extra.kind === 'baglanti' ? `“${named}” bağlantısının adresini yazın. Örnek: www.ornek.com` : `“${named}” boş. Metin yazın veya gizleyin.`);
+    else if (/\[[^\]\n]*yazın\]/.test(extra.text)) add(key, `“${named}” metninde köşeli parantezle gösterilen yerleri doldurun.`);
+  }
   if (draft.en.on && !draft.en.about.trim() && !draft.areas.some((area) => area.enName.trim())) add('en', 'İngilizce sürüm için hakkımda yazısını veya en az bir faaliyet alanını İngilizce yazın.');
   const reach = (['phone', 'email', 'address'] as const).some((field) => draft[field].trim() && shows(draft, field));
   if (!reach) add('phone', 'Ziyaretçinin size ulaşması için telefon, e-posta veya adresten en az biri görünmeli.');

@@ -1,4 +1,5 @@
 import { plainName, type SiteDraft } from './draft';
+import { addressWords } from './slug';
 import { findPage, type FoundPage } from './words';
 
 /** Avukat siteleri uygulamadan ayrı bir alan adında durur. middleware.ts içindeki eşleşme de bu adı yazar. */
@@ -26,9 +27,7 @@ export function ownHost(host: string | null | undefined): { name: string; www: b
   return { name: /^[a-z0-9][a-z0-9-]*[a-z0-9]\.av\.tr$/.test(name) ? name : '-', www: name !== full };
 }
 
-const LETTERS: Record<string, string> = { ı: 'i', ğ: 'g', ü: 'u', ş: 's', ö: 'o', ç: 'c', ß: 'ss', æ: 'ae', ø: 'o', ł: 'l', đ: 'd' };
-export const addressWords = (text: string): string[] =>
-  text.toLocaleLowerCase('tr').replace(/[ığüşöçßæøłđ]/g, (letter) => LETTERS[letter]).normalize('NFD').replace(/\p{M}/gu, '').replace(/['’]/g, '').split(/[^a-z0-9]+/).filter(Boolean);
+export { addressWords };
 
 const CITIES = new Set('adana adiyaman afyon afyonkarahisar agri aksaray amasya ankara antalya ardahan artvin aydin balikesir bartin batman bayburt bilecik bingol bitlis bolu burdur bursa canakkale cankiri corum denizli diyarbakir duzce edirne elazig erzincan erzurum eskisehir gaziantep giresun gumushane hakkari hatay igdir isparta istanbul izmir izmit kahramanmaras karabuk karaman kars kastamonu kayseri kilis kirikkale kirklareli kirsehir kocaeli konya kutahya malatya manisa maras mardin mersin mugla mus nevsehir nigde ordu osmaniye rize sakarya samsun sanliurfa siirt sinop sirnak sivas tekirdag tokat trabzon tunceli urfa usak van yalova yozgat zonguldak'.split(' '));
 const TOPICS = /^(ceza|bosanma|icra|iflas|miras|kira|tazminat|trafik|gayrimenkul|ticaret|aile|vergi|idare|saglik|bilisim|sigorta|tuketici|marka|patent|yabancilar|gocmenlik|isci|velayet|nafaka|tahliye|arabulucu|danismanlik|dava)/;

@@ -124,7 +124,7 @@ export function SiteNewsletter() {
       {message && <p role={message.error ? 'alert' : 'status'} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 text-sm">{message.text}</p>}
       {state.site && !state.site.pro && <ProNote><p>E-bülten Pro üyelikle çalışır. {data.subscribers.length > 0 ? 'Aboneleriniz saklanır, Pro açılınca gönderime devam edersiniz.' : 'Pro açılınca sitenizde abonelik formu görünür.'}</p></ProNote>}
       {!data.ready && <p className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 text-sm">E-posta gönderim hizmeti henüz bağlı değil. Bağlanana kadar sitede abonelik formu açılmaz ve bülten gönderilemez.</p>}
-      {data.ready && state.site?.pro && !draft.newsletter && <p className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 text-sm">Sitenizde abonelik kapalı. <Link className="font-semibold underline" href={'/dashboard/site?adim=bilgiler' as Route}>Bilgiler adımında açıp</Link> siteyi yeniden yayınlayın.</p>}
+      {data.ready && state.site?.pro && !draft.newsletter && <p className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 text-sm">Sitenizde abonelik kapalı. <Link className="font-semibold underline" href={'/dashboard/site?adim=bilgiler&bolum=bulten' as Route}>İçerik adımında açıp</Link> siteyi yeniden yayınlayın.</p>}
       {data.ready && state.site?.pro && draft.newsletter && !data.open && <p className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 text-sm">Siteniz yayında değil. Abonelik ve gönderim, site yayınlanınca çalışır.</p>}
 
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 xl:grid-cols-[minmax(0,1fr)_24rem]">

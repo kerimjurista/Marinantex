@@ -1,9 +1,10 @@
 import { cardName, personAbout, type Person } from '@/lib/site/team';
-import { facts, linkedinHref, mailHref, type SitePost } from '@/lib/site/content';
+import { jobType } from '@/lib/site/extras';
+import { facts, linkedinHref, longDate, mailHref, type SiteContent, type SitePost } from '@/lib/site/content';
 import { designOf } from '@/lib/site/designs';
 import { homePart, sitePage, words, type Lang } from '@/lib/site/words';
 import { coverPictures } from './covers';
-import { Photo } from './parts';
+import { heading, OwnImage, Photo, Rich } from './parts';
 import { postPath, Shell, type Look } from './posts-page';
 import { PostList } from './site-view';
 
@@ -46,17 +47,43 @@ export function PersonPage({ person, posts, ...look }: Look & { person: Person; 
 }
 
 export function CareerPage(look: Look) {
-  const { lang, career, email } = look.content;
+  const { lang, career, jobs, email, careerMail } = look.content;
   const t = words(lang);
-  const mail = mailHref(email);
+  const address = careerMail || email;
+  const mail = mailHref(address);
   return (
     <Shell {...look}>
-      <h1 className="ls-title">{t.career}</h1>
-      <div className="ls-prose">{career.map((text, at) => <p key={at}>{text}</p>)}</div>
-      {mail && <p className="ls-all">{t.applyTo}: <a href={mail}>{email}</a></p>}
+      <h1 className="ls-title">{heading(look.content, 'career')}</h1>
+      {career.length > 0 && <div className="ls-prose">{career.map((text, at) => <p key={at}>{text}</p>)}</div>}
+      {jobs.length > 0 && (
+        <section className="ls-jobs">
+          <h2>{t.jobs}</h2>
+          <ul>
+            {jobs.map(({ title, type, place, text, until }, at) => (
+              <li key={at}>
+                <h3>{title}</h3>
+                <p className="ls-meta">{[type && jobType(type, lang), place].filter(Boolean).map((part) => <span key={part}>{part}</span>)}{until && <span>{t.until}: <time dateTime={until}>{longDate(until, lang)}</time></span>}</p>
+                {text && <Rich text={text} heading="h4" />}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {mail && <p className="ls-all">{t.applyTo}: <a href={mail}>{address}</a></p>}
     </Shell>
   );
 }
+
+/** Avukatın kendi eklediği sayfa. */
+export const OwnPage = ({ page, ...look }: Look & { page: SiteContent['extras'][number] }) => (
+  <Shell {...look}>
+    <article className="ls-own">
+      <h1 className="ls-title">{page.title}</h1>
+      <OwnImage src={page.image} />
+      <Rich text={page.text} heading="h2" />
+    </article>
+  </Shell>
+);
 
 const TEXT = {
   tr: {

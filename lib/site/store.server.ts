@@ -29,14 +29,14 @@ export async function profileSource(owner: Owner): Promise<ProfileSource> {
 /** Ne taslakta ne de kayıtlı bir sürümde kullanılan fotoğraflar silinir. Yarım kalırsa bir sonraki kayıtta yeniden denenir. */
 export async function dropUnusedPhotos({ db, id }: Owner, keep: string[]) {
   const [site, versions, photos] = await Promise.all([
-    db.from('lawyer_sites').select('photo:draft->>photo, scene:draft->>scene').eq('owner', id).maybeSingle(),
-    db.from('lawyer_site_versions').select('photo:site->>photo, scene:site->>scene').eq('owner', id),
+    db.from('lawyer_sites').select('photo:draft->>photo, scene:draft->>scene, extras:draft->extras').eq('owner', id).maybeSingle(),
+    db.from('lawyer_site_versions').select('photo:site->>photo, scene:site->>scene, extras:site->extras').eq('owner', id),
     db.from('lawyer_site_photos').select('id, created_at').eq('owner', id),
   ]);
   // Kullanılanlar okunamadıysa hiçbir şey silinmez.
   if (site.error || versions.error || photos.error) return;
-  type Used = { photo?: string | null; scene?: string | null };
-  const used = new Set<unknown>([...keep, ...[site.data as Used | null, ...(versions.data as Used[])].flatMap((row) => [row?.photo, row?.scene])]);
+  type Used = { photo?: string | null; scene?: string | null; extras?: { image?: string | null }[] | null };
+  const used = new Set<unknown>([...keep, ...[site.data as Used | null, ...(versions.data as Used[])].flatMap((row) => [row?.photo, row?.scene, ...(Array.isArray(row?.extras) ? row.extras.map(({ image }) => image) : [])])]);
   // Az önce yüklenen fotoğraf, taslak henüz kaydedilmediği için kullanılmıyor görünebilir.
   const fresh = new Date(Date.now() - 3_600_000).toISOString();
   const unused = (photos.data as { id: string; created_at: string }[]).filter((row) => PHOTO_ID.test(row.id) && !used.has(row.id) && !(row.created_at > fresh)).map((row) => row.id);

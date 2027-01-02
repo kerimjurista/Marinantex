@@ -70,7 +70,7 @@ export function SiteMessages() {
       <SiteTabs />
       {note && <p role="alert" className="text-sm text-[var(--error)]">{note}</p>}
       {!state.draft.form && (
-        <p className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 text-sm">Sitenizde iletişim formu kapalı. <Link className="font-semibold underline" href={'/dashboard/site?adim=bilgiler' as Route}>Bilgiler adımında açıp</Link> siteyi yayınlayın.</p>
+        <p className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 text-sm">Sitenizde iletişim formu kapalı. <Link className="font-semibold underline" href={'/dashboard/site?adim=bilgiler&bolum=iletisim' as Route}>İletişim bölümünde açıp</Link> siteyi yayınlayın.</p>
       )}
       <header className="space-y-1">
         <h2 className="text-lg font-semibold">Mesajlar{unread > 0 && ` (${unread} okunmamış)`}</h2>

@@ -101,12 +101,14 @@ export function useSiteDraft() {
     pending.current = null;
     let ok = false;
     const send = async () => {
+      const body = JSON.stringify({ draft, revision: revision.current, editor: editor.current });
       try {
         const response = await fetch('/api/site?owner=' + target.owner, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ draft, revision: revision.current, editor: editor.current }),
-          keepalive: leaving,
+          body,
+          // Tarayıcı, sayfa kapanırken 64 KB'tan uzun isteği hiç göndermez; uzun taslak sıradan istekle gider.
+          keepalive: leaving && new Blob([body]).size < 60_000,
         });
         if (live.current !== target) return;
         if (response.status === 409) return setSaveState('stale');

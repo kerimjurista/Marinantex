@@ -1,21 +1,35 @@
 'use client';
 
 import { useRef, useState, type ChangeEvent, type ReactNode } from 'react';
-import { ArrowDown, ArrowUp, Camera, Plus, Trash2 } from 'lucide-react';
+import { Camera, Plus, Trash2 } from 'lucide-react';
 import { PhotoDialog } from '@/components/personalization/photo-dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import type { DraftFinding } from '@/lib/site/ad-check';
+import type { SiteContent } from '@/lib/site/content';
 import {
   AREAS_EN, COMMON_AREAS, MAX_ABOUT, MAX_AREAS, MAX_CAREER, SITE_FIELDS, SITE_TITLES, profileChanges, profileFieldLabel, shows,
-  type DraftProblem, type ProfileSource, type SiteDraft, type SiteField,
+  type DraftProblem, type LiveCopy, type ProfileSource, type SiteDraft, type SiteField,
 } from '@/lib/site/draft';
 import { cn } from '@/lib/utils';
+import { CareerPart } from './career-part';
+import { ExtrasPart } from './extras-part';
+import { card, Check, Findings, hint, labelClass, moved, PartHead, RowTools, Shown } from './fields';
+import { MenuPart } from './menu-part';
+import type { Part } from './sections';
 
 type Props = {
+  /** Ekranda duran bölüm. */
+  part: Part;
   pro: boolean;
+  live: LiveCopy | null;
+  /** Menü listesi için Türkçe içerik. */
+  content: SiteContent;
+  /** Açık duran kendi sayfası veya bölümü. */
+  extra: string | null;
+  openExtra: (id: string | null) => void;
   draft: SiteDraft;
   source: ProfileSource;
   problems: DraftProblem[];
@@ -28,23 +42,7 @@ type Props = {
   scenePlace: 'hero' | 'about' | null;
 };
 
-const card = 'space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5';
-const labelClass = 'text-sm font-medium';
-
-export function Findings({ items }: { items: DraftFinding[] }) {
-  if (!items.length) return null;
-  return (
-    <ul className="space-y-1.5 text-sm">
-      {items.map((item, at) => (
-        <li key={at} className="rounded-lg border-l-4 border-[var(--warning,#b45309)] bg-[color-mix(in_srgb,var(--warning,#b45309)_10%,var(--surface))] px-3 py-2">
-          <strong>“{item.found}”</strong> {item.kind.toLocaleLowerCase('tr')} sayılabilir. {item.advice}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-export function DetailsStep({ draft, pro, source, problems, findings, change, owner, profilePhoto, scenePlace }: Props) {
+export function DetailsStep({ part, live, content, extra, openExtra, draft, pro, source, problems, findings, change, owner, profilePhoto, scenePlace }: Props) {
   const proHint = pro ? '' : ' Ziyaretçiler bunu Pro üyelikle görür.';
   const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
   const [file, setFile] = useState<{ file: File; kind: 'site' | 'scene' } | null>(null);
@@ -59,12 +57,7 @@ export function DetailsStep({ draft, pro, source, problems, findings, change, ow
   const toggle = (field: SiteField) =>
     change({ hidden: shows(draft, field) ? [...draft.hidden, field] : draft.hidden.filter((item) => item !== field) });
 
-  const visible = (field: SiteField) => (
-    <label className="inline-flex min-h-8 cursor-pointer items-center gap-2 text-sm text-[var(--secondary)]">
-      <input type="checkbox" checked={shows(draft, field)} onChange={() => toggle(field)} className="h-4 w-4 accent-[var(--primary)]" aria-label={`${SITE_FIELDS[field]} sitede görünsün`} />
-      Sitede göster
-    </label>
-  );
+  const visible = (field: SiteField, filled = true) => filled && <Shown small={field in draft && field !== 'photo' && field !== 'about' && field !== 'areas'} on={shows(draft, field)} name={SITE_FIELDS[field]} onChange={() => toggle(field)} />;
   const notes = (field: string, id: string): ReactNode => {
     const problem = touched.has(field) && problems.find((item) => item.field === field);
     return (
@@ -75,15 +68,15 @@ export function DetailsStep({ draft, pro, source, problems, findings, change, ow
     );
   };
   type TextKey = 'name' | 'office' | Exclude<SiteField, 'photo' | 'about' | 'areas' | 'career'>;
-  function field(key: TextKey, options: { label?: string; max: number; placeholder?: string; type?: string; mode?: 'numeric' | 'tel' | 'email'; wide?: boolean; digits?: boolean }) {
+  function field(key: TextKey, options: { label?: string; max: number; placeholder?: string; type?: string; mode?: 'numeric' | 'tel' | 'email'; wide?: boolean; digits?: boolean; need?: boolean }) {
     const id = 'site-' + key;
     const label = options.label ?? SITE_FIELDS[key as SiteField];
     const wrong = touched.has(key) && problems.some((item) => item.field === key);
     return (
       <div className={cn('space-y-1.5', options.wide && 'sm:col-span-2')}>
         <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-3">
-          <label htmlFor={id} className={labelClass}>{label}</label>
-          {key !== 'name' && key !== 'office' && visible(key)}
+          <label htmlFor={id} className={labelClass}>{label}{options.need && <span className="ml-1.5 font-normal text-[var(--secondary)]">gerekli</span>}</label>
+          {key !== 'name' && key !== 'office' && visible(key, Boolean(draft[key].trim()))}
         </div>
         <Input id={id} value={draft[key]} maxLength={options.max} placeholder={options.placeholder} type={options.type ?? 'text'} inputMode={options.mode} autoComplete="off"
           aria-invalid={wrong || undefined} aria-describedby={wrong ? id + '-hata' : undefined}
@@ -95,11 +88,6 @@ export function DetailsStep({ draft, pro, source, problems, findings, change, ow
 
   const setEn = (patch: Partial<SiteDraft['en']>) => change({ en: { ...draft.en, ...patch } });
   const setArea = (at: number, patch: Partial<SiteDraft['areas'][number]>) => change({ areas: draft.areas.map((area, index) => (index === at ? { ...area, ...patch } : area)) });
-  const moveArea = (at: number, by: number) => {
-    const next = [...draft.areas];
-    [next[at], next[at + by]] = [next[at + by], next[at]];
-    change({ areas: next });
-  };
   const has = (name: string) => draft.areas.some((area) => area.name.trim().toLocaleLowerCase('tr') === name.toLocaleLowerCase('tr'));
   const choose = (kind: 'site' | 'scene') => (event: ChangeEvent<HTMLInputElement>) => {
     const chosen = event.target.files?.[0];
@@ -132,10 +120,11 @@ export function DetailsStep({ draft, pro, source, problems, findings, change, ow
           <Button size="sm" variant="outline" onClick={() => change(changes)}>Profildekini kullan</Button>
         </div>
       )}
+      {part === 'kimlik' && (
+        <>
       <fieldset className={card}>
-        <legend className="sr-only">Site kimin adına</legend>
-        <h2 className="text-lg font-semibold">Site kimin adına?</h2>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <legend className="float-left w-full pb-4 text-lg font-semibold">Site kimin adına?</legend>
+        <div className="clear-both grid gap-3 sm:grid-cols-2">
           {([['avukat', 'Kendi adıma', 'Girişte adınız ve unvanınız durur.'], ['buro', 'Büromun adına', 'Girişte büronun adı, ekipte siz görünürsünüz.']] as const).map(([kind, label, note]) => (
             <label key={kind} className={cn('flex cursor-pointer gap-3 rounded-xl border p-4', draft.kind === kind ? 'border-[var(--primary)] ring-1 ring-[var(--primary)]' : 'border-[var(--border)]')}>
               <input type="radio" name="site-turu" checked={draft.kind === kind} onChange={() => change({ kind })} className="mt-1 h-4 w-4 accent-[var(--primary)]" />
@@ -144,21 +133,36 @@ export function DetailsStep({ draft, pro, source, problems, findings, change, ow
           ))}
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
-          {draft.kind === 'buro' && field('office', { label: 'Büro adı', max: 90, wide: true })}
+          {draft.kind === 'buro' && field('office', { label: 'Büro adı', max: 90, wide: true, need: true })}
           <div className="space-y-1.5">
             <div className="flex min-h-8 items-center"><label htmlFor="site-title" className={labelClass}>Unvan</label></div>
             <Select id="site-title" value={draft.title} onChange={(event) => change({ title: event.target.value as SiteDraft['title'] })}>
               {SITE_TITLES.map((title) => <option key={title}>{title}</option>)}
             </Select>
           </div>
-          {field('name', { label: 'Ad soyad', max: 90 })}
+          {field('name', { label: 'Ad soyad', max: 90, need: true })}
         </div>
       </fieldset>
 
+      <section className={card} aria-labelledby="site-meslek-baslik">
+        <h2 id="site-meslek-baslik" className="text-lg font-semibold">Mesleki bilgiler</h2>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {field('bar', { max: 60, need: true, placeholder: 'Örnek: İstanbul Barosu' })}
+          {field('registry', { max: 8, need: true, mode: 'numeric', digits: true })}
+          {field('start', { label: 'Başlama yılı', max: 4, mode: 'numeric', digits: true, placeholder: 'Örnek: 2012' })}
+          {field('languages', { max: 90, placeholder: 'Örnek: İngilizce, Almanca' })}
+          {field('school', { max: 90, wide: true })}
+        </div>
+      </section>
+
+        </>
+      )}
+      {part === 'fotograf' && (
+        <>
       <section className={card} aria-labelledby="site-foto-baslik">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="site-foto-baslik" className="text-lg font-semibold">Fotoğraf</h2>
-          {visible('photo')}
+          {visible('photo', Boolean(picture))}
         </div>
         {owner ? (
           <div className="flex flex-wrap items-center gap-4">
@@ -174,12 +178,12 @@ export function DetailsStep({ draft, pro, source, problems, findings, change, ow
                 {picture && <Button variant="ghost" size="sm" onClick={() => change({ photo: null })}><Trash2 size={16} aria-hidden />Kaldır</Button>}
               </div>
               <p className="text-sm text-[var(--secondary)]">
-                {draft.photo === 'profil' && picture ? 'Profil fotoğrafınız küçüktür, büyük açılan tasarımlarda bulanık görünebilir. Daha net olması için bir fotoğraf yükleyin.' : 'Fotoğraf eklemezseniz yerine tasarımın çizimi veya baş harfleriniz gelir.'}
+                {draft.photo === 'profil' && picture ? 'Profil fotoğrafınız küçüktür, büyük açılan tasarımlarda bulanık görünebilir. Daha net olması için bir fotoğraf yükleyin.' : 'Fotoğraf eklemezseniz yerine tasarımın kendi görseli veya baş harfleriniz gelir.'}
               </p>
             </div>
           </div>
         ) : (
-          <p className="text-sm text-[var(--secondary)]">Fotoğraf eklemek için <a className="font-semibold underline" href="/signup?switch=1">ücretsiz üye olun</a>. Şimdilik yerine tasarımın çizimi veya baş harfleriniz gelir.</p>
+          <p className="text-sm text-[var(--secondary)]">Fotoğraf eklemek için <a className="font-semibold underline" href="/signup?switch=1">ücretsiz üye olun</a>. Şimdilik yerine tasarımın kendi görseli veya baş harfleriniz gelir.</p>
         )}
         {photoNote && <p role="status" className="text-sm">{photoNote}</p>}
         {owner && (
@@ -205,27 +209,23 @@ export function DetailsStep({ draft, pro, source, problems, findings, change, ow
         )}
       </section>
 
-      <section className={card} aria-labelledby="site-meslek-baslik">
-        <h2 id="site-meslek-baslik" className="text-lg font-semibold">Mesleki bilgiler</h2>
-        <div className="grid gap-4 sm:grid-cols-2">
-          {field('bar', { max: 60, placeholder: 'Örnek: İstanbul Barosu' })}
-          {field('registry', { max: 8, mode: 'numeric', digits: true })}
-          {field('start', { max: 4, mode: 'numeric', digits: true, placeholder: 'Örnek: 2012' })}
-          {field('languages', { max: 90, placeholder: 'Örnek: İngilizce, Almanca' })}
-          {field('school', { max: 90, wide: true })}
-        </div>
-      </section>
-
+        </>
+      )}
+      {part === 'iletisim' && (
+        <>
       <section className={card} aria-labelledby="site-iletisim-baslik">
-        <h2 id="site-iletisim-baslik" className="text-lg font-semibold">İletişim</h2>
+        <div className="space-y-1">
+          <h2 id="site-iletisim-baslik" className="text-lg font-semibold">İletişim</h2>
+          <p className={hint}>Telefon, e-posta veya adresten en az biri görünmeli. Boş bıraktığınız bilgi sitede yer almaz.</p>
+        </div>
         <div className="grid gap-4 sm:grid-cols-2">
           {field('phone', { max: 30, type: 'tel', mode: 'tel' })}
           {field('email', { max: 120, mode: 'email' })}
           {field('kep', { max: 120, mode: 'email' })}
           {field('city', { max: 60, placeholder: 'Örnek: Şişli, İstanbul' })}
           {field('address', { max: 240, wide: true })}
-          {field('whatsapp', { max: 30, type: 'tel', mode: 'tel', placeholder: 'İsteğe bağlı. Örnek: 0532 000 00 00' })}
-          {field('linkedin', { max: 200, wide: true, placeholder: 'İsteğe bağlı. Örnek: linkedin.com/in/adsoyad' })}
+          {field('whatsapp', { max: 30, type: 'tel', mode: 'tel', placeholder: '0532 000 00 00' })}
+          {field('linkedin', { max: 200, wide: true, placeholder: 'linkedin.com/in/adsoyad' })}
         </div>
         <label className="flex cursor-pointer items-start gap-3 border-t border-[var(--border)] pt-4">
           <input id="site-form" type="checkbox" checked={draft.form} onChange={(event) => change({ form: event.target.checked })} className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--primary)]" />
@@ -233,22 +233,30 @@ export function DetailsStep({ draft, pro, source, problems, findings, change, ow
         </label>
       </section>
 
+        </>
+      )}
+      {part === 'hakkimda' && (
+        <>
       <section className={card}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-semibold"><label htmlFor="site-about">{draft.kind === 'buro' ? 'Hakkımızda' : 'Hakkımda'}</label></h2>
-          {visible('about')}
+          {visible('about', Boolean(draft.about.trim()))}
         </div>
-        <Textarea id="site-about" value={draft.about} maxLength={MAX_ABOUT} rows={7} className="resize-y" aria-describedby="site-about-not"
+        <Textarea id="site-about" value={draft.about} maxLength={MAX_ABOUT} rows={12} className="resize-y" aria-describedby="site-about-not"
           placeholder="Örnek: 2012 yılından bu yana İstanbul’da serbest avukat olarak çalışıyorum."
           onChange={(event) => change({ about: event.target.value })} />
         <p id="site-about-not" className="text-sm text-[var(--secondary)]">Her satır başı yeni paragraf olur.</p>
         {notes('about', 'site-about')}
       </section>
 
+        </>
+      )}
+      {part === 'alanlar' && (
+        <>
       <section className={card} aria-labelledby="site-alan-baslik">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="site-alan-baslik" className="text-lg font-semibold">Faaliyet alanları</h2>
-          {visible('areas')}
+          {visible('areas', draft.areas.length > 0)}
         </div>
         {draft.areas.length > 0 && (
           <ol className="space-y-3">
@@ -258,11 +266,7 @@ export function DetailsStep({ draft, pro, source, problems, findings, change, ow
                   <Input id={`site-alan-${at}`} aria-label={`${at + 1}. alanın adı`} value={area.name} maxLength={60} placeholder="Alanın adı" onChange={(event) => setArea(at, { name: event.target.value })} />
                   <Input aria-label={`${area.name || at + 1 + '. alan'} açıklaması`} value={area.text} maxLength={220} placeholder="Kısa açıklama, isteğe bağlı" onChange={(event) => setArea(at, { text: event.target.value })} />
                 </div>
-                <div className="flex items-center gap-1">
-                  <Button variant="ghost" size="icon" aria-label={`${area.name || 'Alan'}: yukarı taşı`} disabled={at === 0} className="disabled:opacity-40" onClick={() => moveArea(at, -1)}><ArrowUp size={17} aria-hidden /></Button>
-                  <Button variant="ghost" size="icon" aria-label={`${area.name || 'Alan'}: aşağı taşı`} disabled={at === draft.areas.length - 1} className="disabled:opacity-40" onClick={() => moveArea(at, 1)}><ArrowDown size={17} aria-hidden /></Button>
-                  <Button variant="ghost" size="icon" aria-label={`${area.name || 'Alan'}: sil`} onClick={() => change({ areas: draft.areas.filter((_, index) => index !== at) })}><Trash2 size={17} aria-hidden /></Button>
-                </div>
+                <RowTools name={area.name || 'Alan'} at={at} count={draft.areas.length} move={(by) => change({ areas: moved(draft.areas, at, by) })} remove={() => change({ areas: draft.areas.filter((_, index) => index !== at) })} />
               </li>
             ))}
           </ol>
@@ -290,25 +294,21 @@ export function DetailsStep({ draft, pro, source, problems, findings, change, ow
           </div>
         ) : <p className="text-sm text-[var(--secondary)]">En çok {MAX_AREAS} alan eklenebilir.</p>}
       </section>
+        </>
+      )}
+      {part === 'kariyer' && <CareerPart draft={draft} proHint={proHint} problems={problems} findings={findings} change={change} toggle={() => toggle('career')} />}
+      {part === 'sayfalar' && <ExtrasPart draft={draft} pro={pro} live={live} owner={owner} problems={problems} findings={findings} change={change} open={extra} setOpen={openExtra} />}
+      {part === 'menu' && <MenuPart draft={draft} content={content} findings={findings} change={change} openExtra={openExtra} />}
+      {part === 'bulten' && (
+        <>
       <section className={card}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-semibold"><label htmlFor="site-career">Kariyer</label></h2>
-          {visible('career')}
-        </div>
-        <Textarea id="site-career" value={draft.career} maxLength={MAX_CAREER} rows={4} className="resize-y" aria-describedby="site-career-not"
-          placeholder="Örnek: Stajyer avukat başvuruları için özgeçmişinizi e-postayla gönderebilirsiniz." onChange={(event) => change({ career: event.target.value })} />
-        <p id="site-career-not" className="text-sm text-[var(--secondary)]">İsteğe bağlı. Yazarsanız sitede ayrı bir Kariyer sayfası açılır, altında e-posta adresiniz durur.{proHint}</p>
-        {notes('career', 'site-career')}
+        <PartHead title="E-bülten" note={`Yayınlarınızı abonelere e-postayla gönderirsiniz. Gönderme ekranı üstteki E-bülten sekmesindedir.${proHint}`} />
+        <Check checked={draft.newsletter} onChange={(newsletter) => change({ newsletter })} title="Ziyaretçiler e-bültene abone olabilsin" note="Abonelik, kişinin e-postasına gelen bağlantıyı onaylamasıyla başlar." />
       </section>
-
-      <section className={card}>
-        <h2 className="text-lg font-semibold">E-bülten</h2>
-        <label className="flex cursor-pointer items-start gap-3">
-          <input type="checkbox" checked={draft.newsletter} onChange={(event) => change({ newsletter: event.target.checked })} className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--primary)]" />
-          <span><span className="block font-medium">Ziyaretçiler e-bültene abone olabilsin</span><span className="block text-sm text-[var(--secondary)]">Abonelik, kişinin e-postasına gelen bağlantıyı onaylamasıyla başlar. Bültenleri E-bülten bölümünden siz gönderirsiniz.{proHint}</span></span>
-        </label>
-      </section>
-
+        </>
+      )}
+      {part === 'ingilizce' && (
+        <>
       <section className={card} aria-labelledby="site-en-baslik">
         <h2 id="site-en-baslik" className="text-lg font-semibold">İngilizce sürüm</h2>
         <label className="flex cursor-pointer items-start gap-3">
@@ -356,6 +356,8 @@ export function DetailsStep({ draft, pro, source, problems, findings, change, ow
         {problems.filter((item) => item.field === 'en').map((item) => <p key={item.text} className="text-sm text-[var(--error)]">{item.text}</p>)}
         <Findings items={findings.filter((item) => item.field === 'en')} />
       </section>
+        </>
+      )}
       {file && <PhotoDialog file={file.file} kind={file.kind} close={() => setFile(null)} upload={upload} />}
     </div>
   );

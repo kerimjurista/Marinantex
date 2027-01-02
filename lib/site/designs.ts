@@ -196,3 +196,10 @@ export function colors({ bg, fg, ac, dk }: Palette) {
   return { bg, fg, ac, dk, on: ink(ac), ondk: ink(dk), mut: mix(fg, bg, 0.72), soft: mix(ac, bg, 0.09), ln: mix(fg, bg, 0.2) };
 }
 export type Colors = ReturnType<typeof colors>;
+
+/** Ana sayfa dışındaki sayfaların renk ve yazı tipi. */
+export const siteStyle = (key: string, palette: number) => {
+  const design = designOf(key);
+  const tones = colors(PALETTES[design.palettes[palette] ?? design.palettes[0]]);
+  return { ...Object.fromEntries(Object.entries(tones).map(([name, value]) => [`--${name}`, value])), '--head': fontStack(design.head), '--body': fontStack(design.body), '--w': design.weight, '--z': 1 };
+};

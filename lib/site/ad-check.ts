@@ -122,14 +122,16 @@ export function checkText(text: string): AdFinding[] {
   return spans.sort((a, b) => a.from - b.from).map(({ found, kind, advice }) => ({ found, kind, advice }));
 }
 
-export type DraftFinding = AdFinding & { field: SiteField | 'name' | 'office' | 'en'; label: string };
+export type DraftFinding = AdFinding & { field: SiteField | 'name' | 'office' | 'en' | 'menu' | `x-${string}`; label: string };
 /** Yalnız sitede görünecek metinlere bakar. */
 export function checkDraft(draft: SiteDraft): DraftFinding[] {
   const texts: [DraftFinding['field'], string, string][] = [['name', 'Ad soyad', draft.name]];
   if (draft.kind === 'buro') texts.push(['office', 'Büro adı', draft.office]);
   for (const field of ['school', 'languages', 'city', 'about'] as const) if (shows(draft, field)) texts.push([field, SITE_FIELDS[field], draft[field]]);
   if (shows(draft, 'areas')) for (const { name, text } of draft.areas) texts.push(['areas', SITE_FIELDS.areas, `${name}\n${text}`]);
-  if (shows(draft, 'career')) texts.push(['career', SITE_FIELDS.career, draft.career]);
+  if (shows(draft, 'career')) texts.push(['career', SITE_FIELDS.career, [draft.career, ...draft.jobs.flatMap((job) => [job.title, job.text])].join('\n')]);
+  for (const extra of draft.extras) if (extra.on) texts.push([`x-${extra.id}`, extra.title || 'Eklediğiniz bölüm', `${extra.title}\n${extra.text}`]);
+  for (const name of Object.values(draft.menu.names)) if (name) texts.push(['menu', 'Bölüm adı', name]);
   if (draft.en.on) texts.push(['en', 'İngilizce sürüm', [draft.en.about, draft.en.school, draft.en.languages, draft.en.career, ...draft.areas.flatMap((area) => [area.enName, area.enText])].join('\n')]);
   const seen = new Set<string>();
   return texts

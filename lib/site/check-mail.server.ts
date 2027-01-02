@@ -12,7 +12,7 @@ export const tellRequest = (owner: string, sentAt: string) =>
   tell(process.env.SITE_REPORT_TO, 'Onay bekleyen avukat sitesi', 'Yeni bir baro kaydı onayı bekliyor. Lexlieu’de Site onayları ekranından inceleyin.', `onay-istek-${owner}-${sentAt}`);
 
 const RESULT = {
-  approve: ['Baro kaydınız onaylandı', () => 'Baro kaydınız onaylandı. Sitenizi yayınlamak için Lexlieu’de Web sitem bölümünü açın, Önizleme adımında Yayınla’ya basın.'],
+  approve: ['Baro kaydınız onaylandı', () => 'Baro kaydınız onaylandı. Sitenizi yayınlamak için Lexlieu’de Web sitem bölümünü açın, Yayın adımında Yayınla’ya basın.'],
   reject: ['Siteniz onaylanmadı', (note: string) => `Gönderdiğiniz bilgiler onaylanmadı. Neden: ${note} Düzelttikten sonra Web sitem bölümünden yeniden onaya gönderebilirsiniz.`],
   block: ['Siteniz kapatıldı', (note: string) => `Siteniz yönetici tarafından kapatıldı. Neden: ${note}`],
 } as const satisfies Record<string, readonly [string, (note: string) => string]>;

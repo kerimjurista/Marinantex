@@ -6,7 +6,7 @@ import { isPro } from '@/lib/pro.server';
 import { siteUrl } from './address';
 import { barLine, fullName, type SiteContent } from './content';
 import { sitePage, type Lang } from './words';
-import { colors, designOf, FONTS, fontStack, PALETTES } from './designs';
+import { colors, designOf, FONTS, PALETTES, siteStyle } from './designs';
 import { draftContent, freeDraft, PHOTO_ID, readDraft, type SiteDraft } from './draft';
 
 /** Siteler ziyaretçiye bu ortam değişkeniyle açılır; kapatılınca bütün siteler birden kapanır. */
@@ -61,7 +61,7 @@ export async function movedSite(address: string): Promise<LiveSite | null> {
 
 /** Yalnız yayındaki sürümün fotoğrafı; taslaktaki veya eski sürümdeki fotoğraf istenemez. */
 export async function livePhoto({ owner, draft }: LiveSite, id: string): Promise<Uint8Array | null> {
-  if (!PHOTO_ID.test(id) || (draft.scene !== id && (draft.photo !== id || draft.hidden.includes('photo')))) return null;
+  if (!PHOTO_ID.test(id) || (draft.scene !== id && !draft.extras.some(({ image, on }) => on && image === id) && (draft.photo !== id || draft.hidden.includes('photo')))) return null;
   const { data, error } = await createAdminClient().from('lawyer_site_photos').select('image').eq('owner', owner).eq('id', id).maybeSingle();
   if (error) throw error;
   return data ? new Uint8Array(Buffer.from(data.image as string, 'base64')) : null;
@@ -103,11 +103,7 @@ export async function siteDocument({ title, description, canonical, design: key 
     `</head><body>${renderToStaticMarkup(body)}</body></html>`;
 }
 
-export const siteStyle = (key: string, palette: number) => {
-  const design = designOf(key);
-  const tones = colors(PALETTES[design.palettes[palette] ?? design.palettes[0]]);
-  return { ...Object.fromEntries(Object.entries(tones).map(([name, value]) => [`--${name}`, value])), '--head': fontStack(design.head), '--body': fontStack(design.body), '--w': design.weight, '--z': 1 };
-};
+export { siteStyle };
 
 export const liveContent = (draft: SiteDraft, lang: Lang = 'tr'): SiteContent => draftContent(draft, null, '/foto/', lang);
 /** Arama sonucunda yalnız kimlik görünür; anahtar sözcük, uzmanlık veya şehir sıralaması için söz eklenmez. */

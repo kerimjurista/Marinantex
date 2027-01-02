@@ -80,6 +80,7 @@ import type { HistoryState } from '@/lib/hukuk-ai/history.server';
 import { canExplain, isPlain, plainLabel, plainQuestion } from '@/lib/hukuk-ai/plain';
 import { onlyArticles } from '@/lib/mevzuat/cite';
 import { branches, type Branch } from '@/lib/mevzuat/topics';
+import { useAssistantStore } from '@/store/assistant-store';
 import './workspace.css';
 const url = '/api/hukuk-ai/workspace';
 const guestChoiceKey = 'noblerai.consent.guest.v1';
@@ -187,6 +188,13 @@ export function Workspace({
     [mode, setMode] = useState(modes[0]),
     [note, setNote] = useState(''),
     [quota, setQuota] = useState('—');
+  // Asistanın başka bölümünde yazılan soru buraya taşınır; kullanıcı bakıp kendisi gönderir.
+  const handed = useAssistantStore((store) => store.question);
+  useEffect(() => {
+    if (!compact || !handed) return;
+    setDraft(handed);
+    useAssistantStore.getState().setQuestion('');
+  }, [compact, handed]);
   const hits=useMemo(()=>privacyRanges(draft),[draft]);
   // file yalnız "Kontrol ettim, gönder" ile onaylanmış belgedir; onay bekleyen belge pending'dedir.
   const [removingPdf, setRemovingPdf] = useState(false);

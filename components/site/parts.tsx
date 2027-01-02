@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import type { Design, Section } from '@/lib/site/designs';
-import { sitePage, typeLabel, words } from '@/lib/site/words';
-import { barLine, facts, initials, linkedinHref, longDate, mailHref, mapHref, newestFirst, phoneHref, whatsappHref, type SiteContent, type SitePost } from '@/lib/site/content';
+import { homePart, sitePage, typeLabel, words } from '@/lib/site/words';
+import { arrange, blocks, extraKey } from '@/lib/site/extras';
+import { barLine, facts, hasCareer, partName, initials, linkedinHref, longDate, mailHref, mapHref, newestFirst, phoneHref, whatsappHref, type SiteContent, type SitePost } from '@/lib/site/content';
 import { Pic, type Picture } from './premium';
 
 export type SiteProps = {
@@ -26,29 +27,56 @@ export const IN_HERO: Partial<Record<string, readonly Section[]>> = {
 
 export const has = (content: SiteContent, section: Section) =>
   section === 'about' ? content.about.length > 0 || facts(content).length > 0 : content[section].length > 0;
-export const heading = (content: SiteContent, section: Section) => {
-  const t = words(content.lang);
-  const office = content.kind === 'buro';
-  return { about: office ? t.aboutOffice : t.about, areas: t.areas, posts: t.posts, team: office ? t.teamOffice : t.team }[section];
-};
+export const heading = partName;
 /** Sayfanın öteki dildeki eşine giden bağlantı; 42 tasarımın hepsinde sayfanın en üstünde durur. */
 export const LangLink = ({ content, href }: { content: Pick<SiteContent, 'lang'>; href?: string }) => {
   const other = content.lang === 'en' ? 'tr' : 'en';
   return href ? <nav className="ls-lang" aria-label={content.lang === 'en' ? 'Language' : 'Dil'}><a href={href} lang={other} hrefLang={other}>{other === 'en' ? 'English' : 'Türkçe'}</a></nav> : null;
 };
 
-export function menu({ content, design, prefix, allPosts }: Pick<SiteProps, 'content' | 'design' | 'prefix' | 'allPosts'>): { href: string; label: string }[] {
+export type MenuLink = { key: string; href: string; label: string; away?: boolean };
+/** Menüden çıkarılanlar elenir, avukatın verdiği sıra uygulanır. */
+const ordered = ({ order, quiet }: SiteContent, items: MenuLink[]) => arrange(items.filter(({ key }) => !quiet.includes(key)), ({ key }) => key, order);
+const extraLink = ({ id, kind, slug, title, href }: SiteContent['extras'][number], lang: SiteContent['lang'], prefix: string): MenuLink =>
+  ({ key: extraKey(id), label: title, ...(kind === 'baglanti' ? { href, away: true } : { href: kind === 'sayfa' ? sitePage('page', lang, slug) : `#${prefix}${extraKey(id)}` }) });
+
+export function menu({ content, design, prefix, allPosts }: Pick<SiteProps, 'content' | 'design' | 'prefix' | 'allPosts'>): MenuLink[] {
   const all: Section[] = ['about', 'areas', 'posts', 'team'];
   const shown = all.filter((section) => has(content, section) && (design.order.includes(section) || IN_HERO[design.key]?.includes(section)));
-  return [...shown.map((section) => ({ href: section === 'posts' && allPosts ? allPosts : `#${prefix}${section}`, label: heading(content, section) })),
-    ...(content.career.length ? [{ href: prefix ? `#${prefix}top` : sitePage('career', content.lang), label: words(content.lang).career }] : []),
-    ...(contactRows(content).length ? [{ href: `#${prefix}contact`, label: words(content.lang).contact }] : [])];
+  return ordered(content, [
+    ...shown.map((section) => ({ key: section, href: section === 'posts' && allPosts ? allPosts : `#${prefix}${section}`, label: heading(content, section) })),
+    ...content.extras.map((extra) => extraLink(extra, content.lang, prefix)),
+    ...(hasCareer(content) ? [{ key: 'career', href: sitePage('career', content.lang), label: heading(content, 'career') }] : []),
+    ...(contactRows(content).length ? [{ key: 'contact', href: `#${prefix}contact`, label: heading(content, 'contact') }] : []),
+  ]);
 }
+/** Ana sayfa dışındaki sayfaların menüsü: yalnız ayrı sayfalar, bağlantılar ve iletişim. */
+export const innerMenu = (content: SiteContent, hasPosts: boolean): MenuLink[] => [
+  { key: 'home', href: sitePage('home', content.lang), label: words(content.lang).home },
+  ...ordered(content, [
+    ...(hasPosts ? [{ key: 'posts', href: sitePage('posts', content.lang), label: heading(content, 'posts') }] : []),
+    ...content.extras.filter(({ kind }) => kind !== 'bolum').map((extra) => extraLink(extra, content.lang, '')),
+    ...(hasCareer(content) ? [{ key: 'career', href: sitePage('career', content.lang), label: heading(content, 'career') }] : []),
+    ...(contactRows(content).length ? [{ key: 'contact', href: homePart('contact', content.lang), label: heading(content, 'contact') }] : []),
+  ]),
+];
+export const MenuLinks = ({ items }: { items: readonly MenuLink[] }) => items.map(({ key, href, label, away }) => <a key={key} href={href} {...(away && { rel: 'nofollow noopener noreferrer' })}>{label}</a>);
 
 export const Links = (props: SiteProps) => {
   const items = menu(props);
-  return items.length ? <nav className="ls-links" aria-label={words(props.content.lang).siteMenu}>{items.map(({ href, label }) => <a key={href} href={href}>{label}</a>)}</nav> : null;
+  return items.length ? <nav className="ls-links" aria-label={words(props.content.lang).siteMenu}><MenuLinks items={items} /></nav> : null;
 };
+
+/** Avukatın yazdığı düz metin: ara başlık, madde ve paragraf. */
+export const Rich = ({ text, heading: Heading = 'h3' }: { text: string; heading?: 'h2' | 'h3' | 'h4' }) => (
+  <div className="ls-prose ls-rich">
+    {blocks(text).map((block, at) => (block.kind === 'h' ? <Heading key={at}>{block.text}</Heading> : block.kind === 'ul' ? <ul key={at}>{block.items.map((item, n) => <li key={n}>{item}</li>)}</ul> : <p key={at}>{block.text}</p>))}
+  </div>
+);
+/** Sayfa ve bölümdeki geniş fotoğraf. */
+export const OwnImage = ({ src }: { src: string | null }) =>
+  // eslint-disable-next-line @next/next/no-img-element -- resim zaten küçültülmüş olarak kendi alanımızdan gelir
+  src ? <img className="ls-own-image" src={src} alt="" loading="lazy" decoding="async" /> : null;
 
 export const Place = ({ content }: { content: SiteContent }) => {
   const rows = [barLine(content), content.city].filter(Boolean);

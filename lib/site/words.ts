@@ -11,7 +11,7 @@ const TR = {
   none: 'Aramanıza uyan yazı bulunamadı.', showAll: 'Tüm yayınları göster', empty: 'Henüz yayınlanmış bir yazı yok.',
   pdf: 'PDF olarak indir', openVideo: 'Videoyu aç', when: 'Zaman ve yer:', noAdvice: 'Bu yazı genel bilgi verir, hukuki görüş yerine geçmez.', source: 'Kaynak', notes: 'Dipnotlar', table: 'Tablo', toText: 'dipnotun metindeki yerine dön', note: 'dipnot',
   general: 'Bu sitedeki bilgiler genel niteliktedir, hukuki görüş yerine geçmez.', legal: 'Yasal uyarı', report: 'İçeriği bildir', privacy: 'Gizlilik', made: 'Lexlieu ile hazırlandı', back: 'Siteye dön',
-  personPosts: 'Yazıları', allTeam: 'Tüm ekip', subscribe: 'E-bültene abone ol', subscribeText: 'Yeni yayınlar e-postanıza gelsin.', applyTo: 'Başvuru', missing: 'Bu sayfa bulunamadı', missingBack: 'Sitenin girişine dön',
+  personPosts: 'Yazıları', allTeam: 'Tüm ekip', subscribe: 'E-bültene abone ol', subscribeText: 'Yeni yayınlar e-postanıza gelsin.', applyTo: 'Başvuru', jobs: 'Açık pozisyonlar', place: 'Yer', until: 'Son başvuru', missing: 'Bu sayfa bulunamadı', missingBack: 'Sitenin girişine dön',
 };
 const EN: typeof TR = {
   menu: 'Menu', siteMenu: 'Site menu', home: 'Home', about: 'About', aboutOffice: 'About us', areas: 'Practice areas', posts: 'Publications', team: 'Team', teamOffice: 'Our team', contact: 'Contact',
@@ -22,7 +22,7 @@ const EN: typeof TR = {
   none: 'No publications match your search.', showAll: 'Show all publications', empty: 'Nothing has been published yet.',
   pdf: 'Download as PDF', openVideo: 'Open the video', when: 'Time and place:', noAdvice: 'This text gives general information and is not legal advice.', source: 'Source', notes: 'Notes', table: 'Table', toText: 'back to the text', note: 'note',
   general: 'The information on this site is general and is not legal advice.', legal: 'Legal notice', report: 'Report content', privacy: 'Privacy', made: 'Made with Lexlieu', back: 'Back to the site',
-  personPosts: 'Publications', allTeam: 'The whole team', subscribe: 'Subscribe to the newsletter', subscribeText: 'Receive new publications by email.', applyTo: 'Applications', missing: 'Page not found', missingBack: 'Go to the home page',
+  personPosts: 'Publications', allTeam: 'The whole team', subscribe: 'Subscribe to the newsletter', subscribeText: 'Receive new publications by email.', applyTo: 'Applications', jobs: 'Open positions', place: 'Location', until: 'Apply by', missing: 'Page not found', missingBack: 'Go to the home page',
 };
 export const words = (lang: Lang) => (lang === 'en' ? EN : TR);
 
@@ -40,10 +40,10 @@ export function barLabel(bar: string, lang: Lang): string {
   return `${found[1].replace(/İ/g, 'I')}${found[2] ? ` No. ${found[2]}` : ''} Bar Association`;
 }
 
-type Page = 'home' | 'posts' | 'team' | 'legal' | 'privacy' | 'career' | 'newsletter' | 'confirm' | 'leave' | 'report' | 'contact';
+type Page = 'home' | 'posts' | 'team' | 'legal' | 'privacy' | 'career' | 'newsletter' | 'confirm' | 'leave' | 'report' | 'contact' | 'page';
 const PATHS: Record<Page, [tr: string, en: string]> = {
   home: ['/', '/en'], posts: ['/yayinlar', '/en/publications'], team: ['/ekip', '/en/team'], legal: ['/yasal-uyari', '/en/legal-notice'], privacy: ['/gizlilik', '/en/privacy'], career: ['/kariyer', '/en/careers'],
-  newsletter: ['/bulten', '/en/newsletter'], confirm: ['/bulten/onay', '/en/newsletter/confirm'], leave: ['/bulten/cik', '/en/newsletter/leave'], report: ['/bildir', '/en/report'], contact: ['/iletisim', '/en/contact'],
+  newsletter: ['/bulten', '/en/newsletter'], confirm: ['/bulten/onay', '/en/newsletter/confirm'], leave: ['/bulten/cik', '/en/newsletter/leave'], report: ['/bildir', '/en/report'], contact: ['/iletisim', '/en/contact'], page: ['/sayfa', '/en/page'],
 };
 export const sitePage = (page: Page, lang: Lang, item = '') => PATHS[page][lang === 'en' ? 1 : 0] + (item && `/${item}`);
 /** Ana sayfadaki bir bölümün adresi: `/#contact`, `/en#contact`. */
@@ -55,8 +55,8 @@ export function findPage(path: string): FoundPage | null {
   for (const page of Object.keys(PATHS) as Page[])
     for (const lang of LANGS) {
       const base = sitePage(page, lang);
-      if (clean === base) return page === 'team' ? null : { page, lang, item: '' };
-      if ((page === 'posts' || page === 'team') && clean.startsWith(base + '/')) {
+      if (clean === base) return page === 'team' || page === 'page' ? null : { page, lang, item: '' };
+      if ((page === 'posts' || page === 'team' || page === 'page') && clean.startsWith(base + '/')) {
         const item = clean.slice(base.length + 1);
         if ((page === 'posts' ? /^[a-z0-9-]{1,90}(\.pdf)?$/ : /^[a-z0-9-]{1,90}$/).test(item)) return { page, lang, item };
       }

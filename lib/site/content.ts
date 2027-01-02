@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { extraContent, jobContent, MENU_ITEM, type MenuKey } from './extras';
 import { barLabel, LANGS, words, type Lang } from './words';
 
 const line = (max: number) => z.string().trim().max(max);
@@ -33,6 +34,18 @@ export const siteContentSchema = z.object({
   areas: z.array(z.object({ name: line(60).min(1), text: line(220).default('') })).max(16).default([]),
   linkedin: line(200).default(''),
   career: z.array(line(3000)).max(60).default([]),
+  /** Süresi geçmemiş açık pozisyonlar. */
+  jobs: z.array(jobContent).max(8).default([]),
+  /** Başvuruların gideceği adres; boşsa genel e-posta. */
+  careerMail: line(120).default(''),
+  /** Avukatın eklediği sayfa, bölüm ve bağlantılar. */
+  extras: z.array(extraContent).max(12).default([]),
+  /** Menü ve ana sayfa sırası; boşsa tasarımın kendi sırası. */
+  order: z.array(z.string().regex(MENU_ITEM)).max(20).default([]),
+  /** Sitede duran ama menüde yazmayanlar. */
+  quiet: z.array(z.string().regex(MENU_ITEM)).max(20).default([]),
+  /** Hazır bölümlere avukatın verdiği adlar. */
+  names: z.record(z.string(), line(40)).default({}),
   /** Abonelik sayfası açık. */
   newsletter: z.boolean().default(false),
   /** Altta “Lexlieu ile hazırlandı” yazar. Pro üyenin sitesinde yoktur. */
@@ -57,6 +70,14 @@ export const siteContentSchema = z.object({
 });
 export type SiteContent = z.infer<typeof siteContentSchema>;
 export type SitePost = SiteContent['posts'][number];
+
+/** Bölümün sitede yazan adı: avukatın verdiği ad, yoksa dilin kendi sözü. */
+export function partName({ lang, kind, names }: Pick<SiteContent, 'lang' | 'kind' | 'names'>, key: MenuKey): string {
+  const t = words(lang);
+  const office = kind === 'buro';
+  return names[key] || { about: office ? t.aboutOffice : t.about, areas: t.areas, posts: t.posts, team: office ? t.teamOffice : t.team, career: t.career, contact: t.contact }[key];
+}
+export const hasCareer = ({ career, jobs }: Pick<SiteContent, 'career' | 'jobs'>) => career.length > 0 || jobs.length > 0;
 
 export const fullName = ({ kind, title, name }: Pick<SiteContent, 'kind' | 'title' | 'name'>) =>
   kind === 'avukat' && title ? `${title} ${name}` : name;

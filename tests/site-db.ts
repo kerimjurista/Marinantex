@@ -50,7 +50,7 @@ export function from(name: string) {
     if (action === 'update') hit.forEach((row) => Object.assign(row, value));
     if (action === 'delete') mock.tables[name] = table.filter((row) => !hit.includes(row));
     const json = columns.match(/^photo:(\w+)->>photo, scene/);
-    return { data: json ? hit.map((row) => ({ photo: row[json[1]]?.photo, scene: row[json[1]]?.scene })) : hit.map((row) => ({ ...row, ...(name === 'lawyer_sites' && { office: row.draft?.office }) })), error: null, count: hit.length };
+    return { data: json ? hit.map((row) => ({ photo: row[json[1]]?.photo, scene: row[json[1]]?.scene, extras: row[json[1]]?.extras })) : hit.map((row) => ({ ...row, ...(name === 'lawyer_sites' && { office: row.draft?.office }) })), error: null, count: hit.length };
   };
   const one = async () => { const { data, error } = run(); return { data: data?.[0] ?? null, error }; };
   const query: any = {

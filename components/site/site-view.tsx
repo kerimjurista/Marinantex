@@ -1,8 +1,9 @@
 import type { CSSProperties } from 'react';
-import { fullName, phoneHref, titleScale, type SiteContent, type SitePost } from '@/lib/site/content';
+import { arrange, extraKey } from '@/lib/site/extras';
+import { fullName, hasCareer, phoneHref, titleScale, type SiteContent, type SitePost } from '@/lib/site/content';
 import { sitePage, words } from '@/lib/site/words';
 import { colors, designOf, fontStack, PALETTES, type Section } from '@/lib/site/designs';
-import { contactRows, ContactRows, Cover, Facts, has, heading, homePosts, LangLink, menu, Meta, Photo, type SiteProps } from './parts';
+import { contactRows, ContactRows, Cover, Facts, has, heading, homePosts, LangLink, menu, MenuLinks, Meta, OwnImage, Photo, Rich, type SiteProps } from './parts';
 import { coverPictures } from './covers';
 import { HEROES } from './heroes';
 import { Pic, Portrait, premium, scenePlace } from './premium';
@@ -12,12 +13,13 @@ import './site-premium.css';
 
 function Nav(props: SiteProps) {
   const t = words(props.content.lang);
-  const links = menu(props).map(({ href, label }) => <a key={href} href={href}>{label}</a>);
+  const items = menu(props);
+  const links = <MenuLinks items={items} />;
   return (
     <nav className={`ls-nav nav-${props.design.nav}`} aria-label={t.siteMenu}>
       <a className="ls-brand" href={`#${props.prefix}top`}><span lang="tr">{fullName(props.content)}</span></a>
-      {links.length > 0 && <div className="ls-links">{links}</div>}
-      {links.length > 0 && <details><summary>{t.menu}</summary><div>{links}</div></details>}
+      {items.length > 0 && <div className="ls-links">{links}</div>}
+      {items.length > 0 && <details><summary>{t.menu}</summary><div>{links}</div></details>}
     </nav>
   );
 }
@@ -80,7 +82,7 @@ function Contact(props: SiteProps) {
   return (
     <section id={`${prefix}contact`} className={`ls-contact contact-${design.contact}`}>
       <div>
-        <h2>{words(content.lang).contact}</h2>
+        <h2>{heading(content, 'contact')}</h2>
         {content.phone && <p className="ls-phone">{href ? <a href={href}>{content.phone}</a> : content.phone}</p>}
         {content.form && <p className="ls-write"><a href={prefix ? `#${prefix}contact` : sitePage('contact', content.lang)}>{words(content.lang).write}</a></p>}
       </div>
@@ -120,7 +122,9 @@ export function SiteView({ content, design: key, palette = 0, prefix = '', postH
   const t = words(content.lang);
   // Önizlemede bağlantılar bir yere götürmez.
   const link = (page: 'legal' | 'privacy' | 'report' | 'career' | 'newsletter', label: string) => (live ? <a key={page} href={sitePage(page, content.lang)}>{label}</a> : <span key={page}>{label}</span>);
-  const sections = design.order.filter((section) => has(content, section));
+  // Kendi bölümleri tasarımın bölümlerinden sonra gelir; avukat sırayı değiştirdiyse onun sırası geçerlidir.
+  const own = content.extras.filter(({ kind }) => kind === 'bolum');
+  const sections = arrange<Section | (typeof own)[number]>([...design.order.filter((section) => has(content, section)), ...own], (part) => (typeof part === 'string' ? part : extraKey(part.id)), content.order);
   return (
     <div className="ls" lang={content.lang} style={style}>
       <LangLink content={content} href={alternate} />
@@ -129,6 +133,13 @@ export function SiteView({ content, design: key, palette = 0, prefix = '', postH
         <header className={`ls-hero h-${design.key}`}><Hero {...props} /></header>
         <Main className="ls-main">
           {sections.map((section, at) => {
+            if (typeof section !== 'string')
+              return (
+                <section key={section.id} id={`${prefix}${extraKey(section.id)}`} className={`ls-section s-own${at % 2 ? ' odd' : ''}`}>
+                  <h2>{section.title}</h2>
+                  <div><OwnImage src={section.image} /><Rich text={section.text} /></div>
+                </section>
+              );
             const View = VIEWS[section];
             return (
               <section key={section} id={`${prefix}${section}`} className={`ls-section s-${section}${at % 2 ? ' odd' : ''}`}>
@@ -149,7 +160,9 @@ export function SiteView({ content, design: key, palette = 0, prefix = '', postH
           <span className="ls-legal">
             {link('legal', t.legal)}
             {link('privacy', t.privacy)}
-            {content.career.length > 0 && link('career', t.career)}
+            {hasCareer(content) && link('career', heading(content, 'career'))}
+            {/* Menüden çıkarılan sayfa ulaşılmaz kalmasın. */}
+            {content.extras.filter(({ id, kind }) => kind === 'sayfa' && content.quiet.includes(extraKey(id))).map(({ id, slug, title }) => (live ? <a key={id} href={sitePage('page', content.lang, slug)}>{title}</a> : <span key={id}>{title}</span>))}
             {link('report', t.report)}
             {content.made && <span>{t.made}</span>}
           </span>

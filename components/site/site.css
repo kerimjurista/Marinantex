@@ -247,3 +247,23 @@
 
 }
 @media print { .ls .ls-nav, .ls .ls-links, .ls .ls-btn, .ls .ls-others { display: none; } }
+
+/* Avukatın eklediği sayfa ve bölümler, açık pozisyonlar */
+.ls .ls-rich :is(h2, h3, h4) { margin: 1.5em 0 .5em; font-size: clamp(20px, 1.9cqw, 27px); line-height: 1.25; }
+.ls .ls-rich > :first-child { margin-top: 0; }
+.ls .ls-rich ul { margin: 1em 0; padding-left: 1.3em; list-style: disc; }
+.ls .ls-rich li + li { margin-top: .45em; }
+.ls .ls-rich :is(p, li, h2, h3, h4) { overflow-wrap: anywhere; }
+.ls .ls-own-image { display: block; width: 100%; max-height: 62vh; object-fit: cover; margin-bottom: clamp(24px, 3cqw, 44px); }
+.ls .ls-own .ls-prose { max-width: 70ch; }
+.ls .ls-jobs { margin-top: clamp(36px, 4cqw, 60px); }
+.ls .ls-jobs > h2 { font-size: clamp(24px, 2.4cqw, 34px); margin-bottom: 8px; }
+.ls .ls-jobs > ul { list-style: none; margin: 0; padding: 0; }
+.ls .ls-jobs > ul > li { padding: clamp(20px, 2.4cqw, 32px) 0; border-top: 1px solid var(--ln); }
+.ls .ls-jobs > ul > li:last-child { border-bottom: 1px solid var(--ln); }
+.ls .ls-jobs > ul > li > h3 { font-size: clamp(20px, 1.9cqw, 26px); overflow-wrap: anywhere; }
+.ls .ls-jobs .ls-meta { display: flex; flex-wrap: wrap; gap: 2px 22px; margin: 6px 0 0; }
+.ls .ls-jobs .ls-rich { margin-top: 14px; }
+/* Kısa sayfada alt bilgi ekranın ortasında kalmaz */
+.ls .ls-page.inner { display: flex; flex-direction: column; min-height: 100vh; }
+.ls .ls-page.inner > .ls-section { flex: 1 0 auto; }

@@ -40,7 +40,7 @@ export async function PUT(request: Request) {
     const { owner, refuse } = await siteOwner(request);
     if (refuse) return refuse;
     const text = await request.text();
-    if (text.length > 60_000) return reply({ error: 'Site bilgileri çok uzun.' }, 413);
+    if (text.length > 160_000) return reply({ error: 'Site bilgileri çok uzun.' }, 413);
     let body: { draft?: unknown; revision?: unknown; editor?: unknown } | null;
     try {
       body = JSON.parse(text);

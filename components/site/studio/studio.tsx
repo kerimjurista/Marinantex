@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import type { Route } from 'next';
 import { useSearchParams } from 'next/navigation';
-import { Maximize2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, ExternalLink, Eye } from 'lucide-react';
+import { Logo } from '@/components/brand/Logo';
 import { Button } from '@/components/ui/button';
 import { checkDraft } from '@/lib/site/ad-check';
 import { draftContent, draftProblems, freeDraft, proOnly, shows, unpublished, type SiteDraft, type SiteField } from '@/lib/site/draft';
@@ -12,42 +13,60 @@ import { cn } from '@/lib/utils';
 import { DesignStep } from './design-step';
 import { scenePlace } from '@/components/site/premium';
 import { DetailsStep } from './details-step';
-import { DeviceToggle, FullPreview, SitePreview, type Device } from './preview';
+import { DeviceToggle, FullPreview, PageChoice, SitePreview, type Device } from './preview';
 import { ReviewStep } from './review-step';
 import { postsIn, shownPosts } from '@/lib/site/post';
 import { withTeam } from '@/lib/site/team';
-import { LANGS, type Lang } from '@/lib/site/words';
+import { extraKey } from '@/lib/site/extras';
+import { LANGS, sitePage, type Lang } from '@/lib/site/words';
+import { useAssistantStore } from '@/store/assistant-store';
+import { partOf, PARTS, partState, type Part } from './sections';
 import { SiteTabs } from './tabs';
 import { useSiteDraft } from './use-draft';
 import { useTeam } from './use-team';
 import { postImage, useSitePosts } from './use-post';
 
 const STEPS = [
-  { id: 'bilgiler', label: 'Bilgiler', next: 'Tasarım seç' },
-  { id: 'tasarim', label: 'Tasarım', next: 'Önizle' },
-  { id: 'onizleme', label: 'Önizleme', next: '' },
+  { id: 'bilgiler', label: 'İçerik' },
+  { id: 'tasarim', label: 'Tasarım' },
+  { id: 'onizleme', label: 'Yayın' },
 ] as const;
 type Step = (typeof STEPS)[number]['id'];
 
 const SAVE_TEXT = { idle: '', saving: 'Kaydediliyor…', saved: '', error: '', stale: '' } as const;
 
+/** Dar ekranda seçili bölüm, yana kayan listede görünür yere gelir. */
+const reveal = (node: HTMLButtonElement | null) => {
+  const list = node?.closest('ul');
+  if (node && list && list.scrollWidth > list.clientWidth) list.scrollTo({ left: node.offsetLeft - list.offsetLeft - 12 });
+};
+
 export function SiteStudio() {
   const { status, account, state, saveState, change, flush, act, refresh, reload } = useSiteDraft();
-  const wanted = useSearchParams()?.get('adim');
+  const params = useSearchParams();
+  const wanted = params?.get('adim');
+  const part: Part = PARTS.find(({ id }) => id === params?.get('bolum'))?.id ?? 'kimlik';
+  const [extra, setExtra] = useState<string | null>(null);
+  const [path, setPath] = useState('/');
+  const askHelp = useAssistantStore((store) => store.setOpen);
   const step: Step = STEPS.find(({ id }) => id === wanted)?.id ?? 'bilgiler';
   const [device, setDevice] = useState<Device>('pc');
+  // Telefonda hazırlayan, sitesini de telefon boyunda görür.
+  useEffect(() => { if (window.innerWidth < 768) setDevice('telefon'); }, []);
   const [full, setFull] = useState(false);
   const [wantedLang, setLang] = useState<Lang>('tr');
-  const top = useRef<HTMLParagraphElement>(null);
+  const top = useRef<HTMLDivElement>(null);
   const focus = useRef<string | null>(null);
 
-  const go = useCallback((next: Step, field?: string) => {
+  const go = useCallback((next: Step, to?: Part, field?: string) => {
     const url = new URL(location.href);
     url.searchParams.set('adim', next);
+    if (next === 'bilgiler' && to) url.searchParams.set('bolum', to);
+    else url.searchParams.delete('bolum');
     focus.current = field ?? '';
     window.history.pushState(null, '', url);
   }, []);
-  // Adım değişince odak yeni adıma, "Düzelt" ile gelindiyse ilgili alana geçer.
+  // Yer değişince odak yeni bölüme, "Düzelt" ile gelindiyse ilgili alana geçer.
   useEffect(() => {
     if (focus.current === null) return;
     const field = focus.current;
@@ -57,10 +76,12 @@ export function SiteStudio() {
       target.scrollIntoView({ block: 'center' });
       target.focus({ preventScroll: true });
     } else {
-      window.scrollTo(0, 0);
-      top.current?.focus({ preventScroll: true });
+      // Üst şerit ve bölüm listesi yerinde kalıyorsa sayfa yerinden oynatılmaz.
+      const box = top.current;
+      if (box && box.getBoundingClientRect().top < 0) box.scrollIntoView({ block: 'start' });
+      box?.focus({ preventScroll: true });
     }
-  }, [step]);
+  }, [step, part]);
 
   const draft = state?.draft;
   const profilePhoto = account?.avatarVersion ? `/api/profile/avatar?v=${account.avatarVersion}` : null;
@@ -73,7 +94,15 @@ export function SiteStudio() {
     () => draft && withTeam({ ...draftContent(draft, profilePhoto, undefined, lang), newsletter: draft.newsletter, posts: postsIn(posts, lang, draft.areas) }, team?.people ?? [], team?.ownerCard ?? false),
     [draft, profilePhoto, posts, lang, team],
   );
-  // Önizleme adımı, yayınlanınca gerçekten görünecek hâli gösterir; diğer adımlarda Pro tasarımlar serbestçe denenir.
+  const trContent = useMemo(() => (lang === 'tr' ? content : draft && { ...draftContent(draft, profilePhoto), posts: postsIn(posts, 'tr', draft.areas) }), [lang, content, draft, profilePhoto, posts]);
+  // Yandaki görünüm, düzenlenen bölümün durduğu sayfaya ve yere gelir.
+  const editing = draft?.extras.find(({ id }) => id === extra);
+  useEffect(() => {
+    if (step !== 'bilgiler') return setPath('/');
+    setPath(part === 'kariyer' ? sitePage('career', lang) : part === 'sayfalar' && editing?.kind === 'sayfa' ? sitePage('page', lang, editing.slug || editing.id) : '/');
+  }, [step, part, lang, editing?.kind, editing?.slug, editing?.id]);
+  const target = step !== 'bilgiler' ? null : part === 'sayfalar' ? editing && extraKey(editing.id) : ({ iletisim: 'contact', hakkimda: 'about', alanlar: 'areas', kimlik: 'top', fotograf: 'top', menu: 'top' } as Partial<Record<Part, string>>)[part];
+  // Yayın adımı, yayınlanınca gerçekten görünecek hâli gösterir; diğer adımlarda Pro tasarımlar serbestçe denenir.
   const pro = Boolean(state?.site?.pro);
   const free = useMemo(() => draft && !pro && { draft: freeDraft(draft), content: draftContent(freeDraft(draft), profilePhoto) }, [draft, pro, profilePhoto]);
   const lost = useMemo(() => (draft && !pro ? proOnly(draft, { posts: posts.length, team: (team?.people.length ?? 0) + Number(Boolean(team?.ownerCard)) }) : []), [draft, pro, posts, team]);
@@ -92,13 +121,15 @@ export function SiteStudio() {
     );
   if (!state || !draft || !content) return <div role="status" aria-label="Web siteniz yükleniyor" className="h-80 animate-pulse rounded-2xl bg-[var(--border)]" />;
 
-  const at = STEPS.findIndex(({ id }) => id === step);
-  const saved = saveState === 'saved' ? (state.remote ? 'Taslak hesabınıza kaydedildi.' : 'Taslak bu tarayıcıya kaydedildi.') : SAVE_TEXT[saveState];
-  const next = () => {
+  const saved = saveState === 'saved' ? (state.remote ? 'Kaydedildi' : 'Bu tarayıcıya kaydedildi') : SAVE_TEXT[saveState];
+  const leave = (next: Step, to?: Part) => {
     // İlk adımda hiçbir şey değiştirilmese de taslak kaydedilir; sonraki açılışta kaldığı yerden sürer.
     if (state.fresh) change({});
-    go(STEPS[at + 1].id);
+    go(next, to);
   };
+  const { site } = state;
+  const condition = site?.blocked != null ? 'Kapatıldı' : site?.online ? (waiting ? 'Yayında, yeni değişiklik var' : 'Yayında') : site?.pending ? 'Onay bekliyor' : 'Taslak';
+  const order = PARTS.findIndex(({ id }) => id === part);
   const seen = (visitor: boolean) =>
     visitor && free ? { content: free.content, design: free.draft.design, palette: free.draft.palette } : { content: pro ? { ...content, made: false } : content, design: draft.design, palette: draft.palette };
   const langs = (visitor: boolean) => draft.en.on && !(visitor && free) && (
@@ -111,54 +142,59 @@ export function SiteStudio() {
       ))}
     </div>
   );
-  const preview = (className: string, visitor = false) => (
-    <div className="min-w-0 space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold">Sitenizin görünümü</h2>
-        <div className="flex flex-wrap gap-2">
-          {langs(visitor)}
-          <DeviceToggle device={device} onChange={setDevice} />
-          {visitor && <Button variant="outline" onClick={() => setFull(true)}><Maximize2 size={16} aria-hidden />Tam sayfa gör</Button>}
+  const preview = (className: string, visitor = false) => {
+    const shown = seen(visitor);
+    return (
+      <div className="min-w-0 overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] p-2">
+          <h2 className="px-2 text-sm font-semibold">{visitor ? 'Ziyaretçinin göreceği' : 'Sitenizin görünümü'}</h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <PageChoice content={shown.content} path={path} onChange={setPath} />
+            {langs(visitor)}
+            <DeviceToggle small={!visitor} device={device} onChange={setDevice} />
+          </div>
         </div>
+        <SitePreview {...shown} device={device} path={path} target={target} onGo={(href) => setPath(href.split('#')[0])} className={cn('rounded-none border-0', className)} />
       </div>
-      <SitePreview {...seen(visitor)} device={device} className={className} />
-    </div>
-  );
-  const nextButton = (className: string) => (
-    <div className={cn('pointer-events-none sticky bottom-20 z-10 flex md:bottom-4', className)}>
-      <Button size="lg" className="pointer-events-auto" onClick={next}>{STEPS[at].next}</Button>
-    </div>
-  );
+    );
+  };
   const fix = (field: string) => {
     if (field in { photo: 1, about: 1, areas: 1, career: 1 } && !shows(draft, field as SiteField)) change({ hidden: draft.hidden.filter((item) => item !== field) });
-    go('bilgiler', field);
+    if (field.startsWith('x-')) setExtra(field.slice(2));
+    go('bilgiler', partOf(field), field);
   };
 
   return (
     <div className="space-y-5">
       <SiteTabs />
-      <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1">
-        <p ref={top} tabIndex={-1} className="max-w-2xl text-sm text-[var(--secondary)] outline-none">Bilgileriniz profilinizden gelir. Kontrol edin, tasarım seçin, sonucu görün.</p>
-        <p role="status" className="min-h-5 text-sm text-[var(--secondary)]">{saved}</p>
+      <header className="flex flex-wrap items-center gap-3">
+        <nav aria-label="Site hazırlama adımları" className="w-full sm:w-auto">
+          <ol className="grid grid-cols-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1 sm:inline-grid">
+            {STEPS.map(({ id, label }, index) => (
+              <li key={id}>
+                <button type="button" aria-current={step === id ? 'step' : undefined} onClick={() => step !== id && leave(id)}
+                  className={cn('flex min-h-10 w-full items-center justify-center gap-2 rounded-lg px-3 text-sm font-semibold sm:px-5', step === id ? 'bg-[var(--primary)] text-[var(--on-primary,#fff)]' : 'text-[var(--secondary)] hover:text-[var(--text)]')}>
+                  <span aria-hidden className="text-xs opacity-80">{index + 1}</span>{label}
+                </button>
+              </li>
+            ))}
+          </ol>
+        </nav>
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+          <span className="inline-flex items-center gap-2 font-medium"><span aria-hidden className={cn('h-2 w-2 rounded-full', site?.online ? 'bg-[var(--success,#15803d)]' : 'bg-[var(--warning,#b45309)]')} />{condition}</span>
+          {site?.online && site.url && <a className="inline-flex min-w-0 items-center gap-1 underline underline-offset-4" href={site.url} target="_blank" rel="noreferrer"><span className="truncate">{site.url.slice(8)}</span><ExternalLink size={14} aria-label="yeni sekmede açılır" className="shrink-0" /></a>}
+          <span role="status" className="inline-flex items-center gap-1 text-[var(--secondary)]">{saveState === 'saved' && <Check size={14} aria-hidden />}{saved}</span>
+        </div>
+        <div className="flex w-full gap-2 sm:w-auto">
+          <Button variant="outline" className="flex-1 sm:flex-none" onClick={() => askHelp(true)}><Logo alt="" iconOnly width={20} height={20} />Soru sor</Button>
+          <Button variant="outline" className="flex-1 sm:flex-none" onClick={() => setFull(true)}><Eye size={16} aria-hidden />Tam sayfa gör</Button>
+        </div>
       </header>
-
-      <nav aria-label="Site hazırlama adımları">
-        <ol className="grid grid-cols-3 gap-2">
-          {STEPS.map(({ id, label }, index) => (
-            <li key={id}>
-              <button type="button" aria-current={step === id ? 'step' : undefined} onClick={() => step !== id && go(id)}
-                className={cn('flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border px-2 text-sm font-semibold sm:justify-start sm:px-4', step === id ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--on-primary,#fff)]' : 'border-[var(--border)] bg-[var(--surface)]')}>
-                <span aria-hidden className="hidden sm:inline">{index + 1}.</span>{label}
-              </button>
-            </li>
-          ))}
-        </ol>
-      </nav>
 
       {waiting && (
         <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--primary)] bg-[var(--surface)] p-4 text-sm">
           <p><strong className="font-semibold">Yayınlanmamış değişikliğiniz var.</strong> Ziyaretçiler sitenizin önceki hâlini görüyor.</p>
-          {step !== 'onizleme' && <Button size="sm" onClick={() => go('onizleme')}>Önizle ve yayınla</Button>}
+          {step !== 'onizleme' && <Button size="sm" onClick={() => leave('onizleme')}>Kontrol et ve yayınla</Button>}
         </div>
       )}
       {saveState === 'error' && (
@@ -180,25 +216,50 @@ export function SiteStudio() {
         </div>
       )}
 
+      <div ref={top} tabIndex={-1} className="scroll-mt-20 outline-none">
       {step === 'bilgiler' && (
-        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 xl:grid-cols-2">
+        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[12.5rem_minmax(0,1fr)] xl:grid-cols-[12.5rem_minmax(0,1fr)_minmax(0,1.05fr)]">
+          <nav aria-label="İçerik bölümleri" className="min-w-0 lg:sticky lg:top-24">
+            <ul className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] lg:mx-0 lg:flex-col lg:gap-0.5 lg:p-0">
+              {PARTS.map(({ id, label, icon: Icon }) => {
+                const mark = partState(id, draft, problems);
+                const name = id === 'hakkimda' && draft.kind === 'buro' ? 'Hakkımızda' : label;
+                return (
+                  <li key={id} className="shrink-0">
+                    <button type="button" aria-current={part === id ? 'true' : undefined} onClick={() => part !== id && go('bilgiler', id)} ref={part === id ? reveal : undefined}
+                      className={cn('relative flex min-h-11 w-full items-center gap-2.5 whitespace-nowrap rounded-xl border px-3 text-left text-sm lg:whitespace-normal', part === id ? 'border-[var(--primary)] bg-[var(--surface)] font-semibold' : 'border-[var(--border)] bg-[var(--surface)] lg:border-transparent lg:bg-transparent lg:hover:bg-[var(--surface)]')}>
+                      <Icon size={17} aria-hidden className="shrink-0" />
+                      <span className="flex-1">{name}</span>
+                      {mark === 'eksik' ? <><span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-[var(--error)]" /><span className="sr-only">, eksik var</span></> : mark === 'dolu' && <><Check size={15} aria-hidden className="shrink-0 text-[var(--secondary)]" /><span className="sr-only">, dolu</span></>}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </nav>
           <div className="min-w-0 space-y-4">
-          <DetailsStep draft={draft} pro={pro} source={state.source} problems={problems} findings={findings} change={change} owner={state.remote ? (account?.id ?? null) : null} profilePhoto={profilePhoto} scenePlace={scenePlace(draft.design, content)} />
-          {nextButton('justify-end')}
+            <DetailsStep part={part} live={state.live} content={trContent ?? content} extra={extra} openExtra={(id) => { setExtra(id); if (id && part !== 'sayfalar') go('bilgiler', 'sayfalar'); }}
+              draft={draft} pro={pro} source={state.source} problems={problems} findings={findings} change={change} owner={state.remote ? (account?.id ?? null) : null} profilePhoto={profilePhoto} scenePlace={scenePlace(draft.design, content)} />
+            <div className="flex items-center justify-between gap-2">
+              {order > 0 ? <Button variant="ghost" onClick={() => go('bilgiler', PARTS[order - 1].id)}><ArrowLeft size={16} aria-hidden />Geri</Button> : <span />}
+              {order < PARTS.length - 1
+                ? <Button onClick={() => leave('bilgiler', PARTS[order + 1].id)}>{PARTS[order + 1].label}<ArrowRight size={16} aria-hidden /></Button>
+                : <Button onClick={() => leave('tasarim')}>Tasarım seç<ArrowRight size={16} aria-hidden /></Button>}
+            </div>
           </div>
-          <div className="sticky top-24 hidden xl:block">{preview('h-[calc(100vh-13rem)] min-h-[24rem]')}</div>
+          <div className="sticky top-24 hidden min-w-0 xl:block">{preview('h-[calc(100vh-11rem)] min-h-[24rem]')}</div>
         </div>
       )}
       {step === 'tasarim' && <DesignStep draft={draft} content={content} change={change} pro={pro} />}
       {step === 'onizleme' && (
-        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
-          {preview('h-[75vh] min-h-[26rem] xl:h-[calc(100vh-13rem)]', true)}
+        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
+          <div className="max-lg:order-2">{preview('h-[75vh] min-h-[26rem] lg:h-[calc(100vh-11rem)]', true)}</div>
           <ReviewStep draft={draft} pro={pro} lost={lost} problems={problems} findings={findings} versions={state.versions} published={state.published} owner={account?.id ?? null} remote={state.remote} site={state.site} act={act} change={change} refresh={refresh} fix={fix} />
         </div>
       )}
+      </div>
 
-      {full && <FullPreview {...seen(true)} tools={langs(true)} close={() => setFull(false)} />}
-      {step === 'tasarim' && nextButton('justify-end md:pr-28')}
+      {full && <FullPreview {...seen(step === 'onizleme')} title={step === 'onizleme' ? undefined : 'Sitenizin taslağı'} start={path} tools={langs(step === 'onizleme')} close={() => setFull(false)} />}
     </div>
   );
 }

@@ -1,11 +1,11 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { barLine, fullName, longDate, POST_TYPES, type SiteContent, type SitePost } from '@/lib/site/content';
-import { homePart, sitePage, typeLabel, words } from '@/lib/site/words';
+import { sitePage, typeLabel, words } from '@/lib/site/words';
 import { designOf } from '@/lib/site/designs';
 import { PAGE_SIZE, queryString, videoHost, videoLink, type PostDraft, type PostQuery } from '@/lib/site/post';
 import type { Body } from '@/lib/site/post-body';
 import { coverPictures } from './covers';
-import { contactRows, LangLink } from './parts';
+import { heading, innerMenu, LangLink, MenuLinks } from './parts';
 import { PostBody } from './post-body';
 import { premium } from './premium';
 import { PostList } from './site-view';
@@ -19,17 +19,19 @@ export type Look = {
   alternate?: string;
   /** Bu dilde yayın var; yoksa menüde bağlantısı da olmaz. */
   hasPosts?: boolean;
+  /** Hazırlama ekranında gösteriliyor; sayfanın kendi ana bölümü yazılmaz. */
+  inside?: boolean;
 };
 export const postPath = (post: Pick<SitePost, 'id' | 'lang'>) => sitePage('posts', post.lang, post.id);
 
 /** Ana sayfa dışındaki sayfaların ortak çerçevesi. */
-export function Shell({ content, design: key, style, alternate, hasPosts = true, prefix = '', children }: Look & { prefix?: string; children: ReactNode }) {
+export function Shell({ content, design: key, style, alternate, hasPosts = true, inside = false, prefix = '', children }: Look & { prefix?: string; children: ReactNode }) {
   const { lang } = content;
   const t = words(lang);
   const { nav } = designOf(key);
-  const links = [[sitePage('home', lang), t.home], ...(hasPosts ? [[sitePage('posts', lang), t.posts]] : []), ...(content.career.length ? [[sitePage('career', lang), t.career]] : []), ...(contactRows(content).length ? [[homePart('contact', lang), t.contact]] : [])].map(([href, label]) => <a key={href} href={href}>{label}</a>);
+  const links = <MenuLinks items={innerMenu(content, hasPosts)} />;
   // Önizleme zaten sayfanın ana bölümünün içinde durur.
-  const Main = prefix ? 'div' : 'main';
+  const Main = prefix || inside ? 'div' : 'main';
   return (
     <div className="ls" lang={lang} style={style}>
       <LangLink content={content} href={alternate} />
@@ -72,7 +74,7 @@ export function PostsPage({ all, found, query, ...look }: Look & { all: SitePost
   const link = (to: number, text: string) => <a className="ls-btn" href={`${home}${queryString({ ...query, page: to })}`}>{text}</a>;
   return (
     <Shell {...look}>
-      <h1 className="ls-title">{t.posts}</h1>
+      <h1 className="ls-title">{heading(look.content, 'posts')}</h1>
       {all.length > 0 && (
         <form className="ls-search" action={home} method="get" role="search">
           <label className="q">{t.searchIn}<input type="search" name="q" defaultValue={query.q} maxLength={80} /></label>

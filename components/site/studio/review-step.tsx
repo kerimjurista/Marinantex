@@ -8,7 +8,7 @@ import type { SiteStatus } from '@/lib/site/address';
 import { readDraft, type DraftProblem, type SiteDraft } from '@/lib/site/draft';
 import { timeZone } from '@/lib/date';
 import { PaletteChoice } from './design-step';
-import { Findings } from './details-step';
+import { Findings } from './fields';
 import { OwnDomain } from './own-domain';
 import { ProNote } from './pro-note';
 import { PublishPanel } from './publish-panel';
@@ -70,12 +70,7 @@ export function ReviewStep({ draft, pro, lost, problems, findings, versions, pub
 
   return (
     <div className="space-y-4">
-      {pro ? (
-        <section className={card}>
-          <h2 className="text-lg font-semibold">Renk</h2>
-          <div className="-mx-4 -mb-4"><PaletteChoice draft={draft} change={change} /></div>
-        </section>
-      ) : lost.length > 0 && (
+      {!pro && lost.length > 0 && (
         <ProNote>
           <p className="font-semibold">Ücretsiz sitede görünmeyecekler</p>
           <ul className="my-2 list-disc space-y-1 pl-5">{lost.map((item) => <li key={item}>{item[0].toLocaleUpperCase('tr') + item.slice(1)}</li>)}</ul>
@@ -95,16 +90,6 @@ export function ReviewStep({ draft, pro, lost, problems, findings, versions, pub
             ))}
           </ul>
         ) : <p className="text-sm">Gerekli bilgiler tamam.</p>}
-      </section>
-
-      <section className={card}>
-        <h2 className="text-lg font-semibold">Reklam yasağı kontrolü</h2>
-        {findings.length > 0 ? <Findings items={findings} /> : <p className="text-sm">Metinlerinizde bilinen bir ifadeye rastlanmadı.</p>}
-        {findings.length > 0 && <Button size="sm" variant="outline" onClick={() => fix(findings[0].field)}>Metni düzelt</Button>}
-        <p className="text-sm text-[var(--secondary)]">
-          Bu kontrol yalnız sık görülen ifadeleri arar. Uyarı çıkmaması sitenin uygun olduğunu garanti etmez, sorumluluk avukattadır.{' '}
-          <a className="underline" href="https://www.mevzuat.gov.tr/mevzuatmetin/yonetmelik/7.5.8111.pdf" target="_blank" rel="noreferrer">Reklam Yasağı Yönetmeliği</a>
-        </p>
       </section>
 
       <section className={card}>
@@ -135,6 +120,23 @@ export function ReviewStep({ draft, pro, lost, problems, findings, versions, pub
           </ul>
         )}
       </section>
+
+      <section className={card}>
+        <h2 className="text-lg font-semibold">Reklam yasağı kontrolü</h2>
+        {findings.length > 0 ? <Findings items={findings} /> : <p className="text-sm">Metinlerinizde bilinen bir ifadeye rastlanmadı.</p>}
+        {findings.length > 0 && <Button size="sm" variant="outline" onClick={() => fix(findings[0].field)}>Metni düzelt</Button>}
+        <p className="text-sm text-[var(--secondary)]">
+          Bu kontrol yalnız sık görülen ifadeleri arar. Uyarı çıkmaması sitenin uygun olduğunu garanti etmez, sorumluluk avukattadır.{' '}
+          <a className="underline" href="https://www.mevzuat.gov.tr/mevzuatmetin/yonetmelik/7.5.8111.pdf" target="_blank" rel="noreferrer">Reklam Yasağı Yönetmeliği</a>
+        </p>
+      </section>
+
+      {pro && (
+        <section className={card}>
+          <h2 className="text-lg font-semibold">Renk</h2>
+          <div className="-mx-4 -mb-4"><PaletteChoice draft={draft} change={change} /></div>
+        </section>
+      )}
 
       {open && remote && owner && site && <OwnDomain owner={owner} online={site.online} fallback={site.address} pro={pro} changed={refresh} />}
 

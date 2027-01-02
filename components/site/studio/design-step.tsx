@@ -1,27 +1,29 @@
 'use client';
 
 import { useState } from 'react';
-import { Check } from 'lucide-react';
+import { Check, Maximize2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import type { SiteContent } from '@/lib/site/content';
 import { DESIGNS, GROUPS, PALETTES } from '@/lib/site/designs';
 import { FREE_DESIGN, type SiteDraft } from '@/lib/site/draft';
 import { cn } from '@/lib/utils';
-import { SiteThumb } from './preview';
+import { FullPreview, SiteThumb } from './preview';
 import { ProNote } from './pro-note';
 
 const FIT = { avukat: 'Tek avukat için', buro: 'Büro için', iki: 'Avukat veya büro için' } as const;
 const chip = (on: boolean) =>
-  cn('min-h-10 rounded-full border px-4 text-sm font-medium', on ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--on-primary,#fff)]' : 'border-[var(--border)] bg-[var(--surface)] hover:border-[var(--primary)]');
+  cn('min-h-10 shrink-0 rounded-full border px-4 text-sm font-medium', on ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--on-primary,#fff)]' : 'border-[var(--border)] bg-[var(--surface)] hover:border-[var(--primary)]');
 
 export function DesignStep({ draft, content, change, pro }: { draft: SiteDraft; content: SiteContent; change: (patch: Partial<SiteDraft>) => void; pro: boolean }) {
   const [group, setGroup] = useState<(typeof GROUPS)[number] | null>(null);
   const [fit, setFit] = useState<'avukat' | 'buro' | null>(null);
+  const [full, setFull] = useState<(typeof DESIGNS)[number] | null>(null);
   const list = DESIGNS.filter((design) => (!group || design.group === group) && (!fit || design.fit === fit || design.fit === 'iki'));
   return (
     <div className="space-y-5">
       {!pro && <ProNote><p>{FREE_DESIGN.label} tasarımı ücretsizdir. Diğerlerini kendi bilgilerinizle deneyebilirsiniz, yayınlamak için Pro gerekir.</p></ProNote>}
       <div className="space-y-3">
-        <div role="group" aria-label="Stil" className="flex flex-wrap gap-2">
+        <div role="group" aria-label="Stil" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] sm:flex-wrap">
           <button type="button" aria-pressed={!group} className={chip(!group)} onClick={() => setGroup(null)}>Bütün stiller</button>
           {GROUPS.map((name) => <button key={name} type="button" aria-pressed={group === name} className={chip(group === name)} onClick={() => setGroup(name)}>{name}</button>)}
         </div>
@@ -33,7 +35,7 @@ export function DesignStep({ draft, content, change, pro }: { draft: SiteDraft; 
           </div>
           <p role="status" className="ml-1 text-sm text-[var(--secondary)]">{list.length} tasarım</p>
         </div>
-        {group === 'Yazı ağırlıklı' && <p className="text-sm text-[var(--secondary)]">Bu tasarımlar makalelerinizi öne çıkarır. Sitede yazı yokken girişte çizim durur.</p>}
+        {group === 'Yazı ağırlıklı' && <p className="text-sm text-[var(--secondary)]">Bu tasarımlar makalelerinizi öne çıkarır. Sitede yazı yokken girişte tasarımın kendi görseli durur.</p>}
       </div>
       <ul className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
         {list.map((design) => {
@@ -52,10 +54,15 @@ export function DesignStep({ draft, content, change, pro }: { draft: SiteDraft; 
                 </span>
               </button>
               {chosen && <PaletteChoice draft={draft} change={change} />}
+              <div className="px-4 pb-4"><Button size="sm" variant="outline" aria-label={`${design.label} tasarımını tam sayfa gör`} onClick={() => setFull(design)}><Maximize2 size={15} aria-hidden />Tam sayfa gör</Button></div>
             </li>
           );
         })}
       </ul>
+      {full && (
+        <FullPreview content={content} design={full.key} palette={draft.design === full.key ? draft.palette : 0} title={`${full.label} tasarımı`} close={() => setFull(null)}
+          tools={draft.design === full.key ? <span className="inline-flex items-center gap-1 text-sm font-semibold"><Check size={16} aria-hidden />Seçili</span> : <Button onClick={() => { change({ design: full.key, palette: 0 }); setFull(null); }}>Bu tasarımı seç</Button>} />
+      )}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { CareerPage, LeavePage, NewsletterPage, NewsletterStep, PersonPage, stepTitle, type FormError, type Step } from '@/components/site/extra-pages';
+import { CareerPage, LeavePage, NewsletterPage, NewsletterStep, OwnPage, PersonPage, stepTitle, type FormError, type Step } from '@/components/site/extra-pages';
 import { ContactPage, type ContactTyped } from '@/components/site/contact-page';
 import { LegalPage, MissingSite } from '@/components/site/legal';
 import { PostPage, postPath, PostsPage, type Look } from '@/components/site/posts-page';
@@ -11,6 +11,8 @@ import { liveContent, livePhoto, liveSite, movedSite, siteDocument, siteMeta, si
 import { mailOpen } from '@/lib/site/mail.server';
 import { consentText } from '@/lib/site/newsletter';
 import { askSubscription, confirmSubscription, leaveNewsletter, senderName } from '@/lib/site/newsletter.server';
+import { hasCareer, partName } from '@/lib/site/content';
+import { blocks } from '@/lib/site/extras';
 import { postsIn, queryString, readQuery } from '@/lib/site/post';
 import { bodyImages, excerpt } from '@/lib/site/post-body';
 import { findPosts, livePost, livePostImage, livePosts, postImages } from '@/lib/site/posts.server';
@@ -66,7 +68,8 @@ async function frame(site: LiveSite, { page, lang, item }: FoundPage) {
   const content = make(lang);
   const other = lang === 'en' ? 'tr' : 'en';
   const has = !draft.en.on ? false
-    : page === 'career' ? make(other).career.length > 0
+    : page === 'career' ? hasCareer(make(other))
+    : page === 'page' ? false
     : page === 'posts' ? !item && all.some((post) => post.lang === other)
     : page !== 'confirm' && page !== 'leave';
   const paths = has ? Object.fromEntries(LANGS.map((code) => [code, site.url + sitePage(page, code, item)])) : {};
@@ -114,7 +117,8 @@ export async function GET(request: Request, context: Context) {
       const people = office ? (await livePeople(site.owner)).people : [];
       const langs = LANGS.filter((lang) => lang === 'tr' || draft.en.on);
       const pages = langs.flatMap((lang) => [
-        sitePage('home', lang), ...(posts.some((post) => post.lang === lang) ? [sitePage('posts', lang)] : []), ...(liveContent(draft, lang).career.length ? [sitePage('career', lang)] : []),
+        sitePage('home', lang), ...(posts.some((post) => post.lang === lang) ? [sitePage('posts', lang)] : []), ...(hasCareer(liveContent(draft, lang)) ? [sitePage('career', lang)] : []),
+        ...liveContent(draft, lang).extras.filter(({ kind }) => kind === 'sayfa').map(({ slug }) => sitePage('page', lang, slug)),
         ...people.map(({ slug }) => sitePage('team', lang, slug)),
       ]);
       const urls = [...pages, ...posts.map(postPath)].map((page) => `<url><loc>${xml(site.url + page)}</loc></url>`).join('');
@@ -137,7 +141,7 @@ export async function GET(request: Request, context: Context) {
       const query = readQuery(new URL(request.url).searchParams);
       const { all, found: hits } = await findPosts(site, query, lang);
       // Süzülmüş görünümler arama motorunda ayrı sayfa olarak yer almaz.
-      return await html({ title: `${t.posts} | ${meta.title}`, canonical: url, ...base, index: all.length > 0 && !queryString(query), body: <PostsPage {...look} all={all} found={hits} query={query} /> });
+      return await html({ title: `${partName(content, 'posts')} | ${meta.title}`, canonical: url, ...base, index: all.length > 0 && !queryString(query), body: <PostsPage {...look} all={all} found={hits} query={query} /> });
     }
     if (page === 'posts') {
       const slug = item.replace(/\.pdf$/, '');
@@ -163,7 +167,11 @@ export async function GET(request: Request, context: Context) {
       const own = new Set([cardName(person.card), cardName(person.card, 'en'), person.card.name.trim()]);
       return await html({ title: `${name} | ${meta.title}`, description: `${name}, ${meta.title}`, canonical: url, ...base, index: true, body: <PersonPage {...look} person={person} posts={posts.filter((post) => own.has(post.author)).slice(0, 12)} /> });
     }
-    if (page === 'career') return content.career.length ? await html({ title: `${t.career} | ${meta.title}`, canonical: url, ...base, index: true, body: <CareerPage {...look} /> }) : await missing(true);
+    if (page === 'career') return hasCareer(content) ? await html({ title: `${partName(content, 'career')} | ${meta.title}`, canonical: url, ...base, index: true, body: <CareerPage {...look} /> }) : await missing(true);
+    if (page === 'page') {
+      const own = content.extras.find(({ kind, slug }) => kind === 'sayfa' && slug === item);
+      return own ? await html({ title: `${own.title} | ${meta.title}`, description: blocks(own.text).flatMap((block) => (block.kind === 'p' ? [block.text] : []))[0]?.slice(0, 200), canonical: url, ...base, index: true, body: <OwnPage {...look} page={own} /> }) : await missing(true);
+    }
     if (page === 'newsletter') return draft.newsletter ? await html({ title: `${t.newsletter} | ${meta.title}`, canonical: url, ...base, body: <NewsletterPage {...look} open={mailOpen()} consent={consentText(senderName(draft), lang)} /> }) : await missing(true);
     if (page === 'contact') return draft.form ? await html({ title: `${t.write} | ${meta.title}`, canonical: url, ...base, body: <ContactPage {...look} lawyer={`${draft.title} ${draft.name}`} /> }) : await missing(true);
     if (page === 'report') return await html({ title: `${t.report} | ${meta.title}`, ...base, body: <ReportPage {...look} /> });
