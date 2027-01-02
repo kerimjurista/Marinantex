@@ -95,3 +95,13 @@ export async function fetchDashboardCases(params: DashboardCasesQueryParams = {}
     stats: payload.stats ?? { total: 0, open: 0, inProgress: 0, closed: 0, archived: 0 },
   };
 }
+
+/** Seçim listeleri için bütün dosyalar; sunucu bir istekte en çok yüz dosya verir. */
+export async function fetchAllDashboardCases(params: DashboardCasesQueryParams = {}) {
+  const found = new Map<string, DashboardCasesResult['items'][number]>();
+  for (let page = 1; ; page++) {
+    const { items } = await fetchDashboardCases({ ...params, page, pageSize: 100, itemsOnly: true });
+    for (const item of items) found.set(item.id, item);
+    if (items.length < 100) return [...found.values()];
+  }
+}
