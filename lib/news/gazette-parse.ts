@@ -150,7 +150,11 @@ export function gazetteExcerpt(html: string): GazetteNote | null {
   return { text: shorten(first), origin: 'metin', effective: effectiveDate(lines) };
 }
 
-const numbers = (text: string) => new Set((text.match(/\d+(?:[.,/]\d+)*/g) ?? []).map((value) => value.replace(/^0+(?=\d)/, '')));
+/** Aynı sayının iki yazılışı eşit sayılır: 2.190,00 ile 2190, 01.01.2027 ile 1/1/2027. */
+const plainNumber = (value: string) => value
+  .replace(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/, '$1/$2/$3')
+  .split('/').map((piece) => piece.replace(/\.(?=\d{3}(?:\D|$))/g, '').replace(/,0+$/, '').replace(/^0+(?=\d)/, '')).join('/');
+const numbers = (text: string) => new Set((text.match(/\d+(?:[.,/]\d+)*/g) ?? []).map(plainNumber));
 const PERSON = /(?:başvurucu|davacı|davalı|sanık|müşteki|katılan|borçlu|alacaklı)(?:lar)?\s+(?:\p{Lu}\p{L}+\s+)+\p{Lu}\p{L}+/u;
 
 /**
@@ -163,7 +167,8 @@ export function usableSummary(summary: string, source: string | null, [min, max]
   if (/\b\d{11}\b/.test(text) || PERSON.test(text)) return null;
   if (/yapay zek[âa] modeli|okunam[ıa]|belgeye erişe/i.test(text)) return null;
   if (source !== null) {
-    const known = numbers(source);
+    // Belgede 1/1/2027 yazan tarih özette "1 Ocak 2027" diye geçebilir.
+    const known = new Set([...numbers(source)].flatMap((value) => [value, ...value.split('/')]));
     for (const value of numbers(text)) if (!known.has(value)) return null;
   }
   return text;

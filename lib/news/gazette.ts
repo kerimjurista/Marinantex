@@ -1,5 +1,5 @@
 import { unstable_cache } from 'next/cache';
-import { generateObject } from 'ai';
+import { APICallError, generateObject, RetryError } from 'ai';
 import { z } from 'zod';
 import { LEGAL_MODEL_ID, resolveLegalModelWithFallback } from '@/lib/ai/model-provider';
 import { serverEnv } from '@/lib/config/env.server';
@@ -20,7 +20,9 @@ const AI_BATCH = 6;
 const AI_FILE_BYTES = 5_000_000;
 const AI_BATCH_BYTES = 12_000_000;
 const AI_TEXT_CHARS = 24_000;
-const AI_TIMEOUT_MS = 35_000;
+const AI_TIMEOUT_MS = 25_000;
+// Sunucu isteği 60 saniyede keser; bu süreden sonra yeni gruba başlanmaz, kalanı sonraki açılış tamamlar.
+const AI_START_MS = 30_000;
 const HOUR = 3600;
 
 export function gazetteDateAllowed(date: string, today = todayKey()) {
@@ -143,7 +145,8 @@ async function summarize(batch: Prepared[], signal: AbortSignal): Promise<Gazett
     system: INSTRUCTIONS,
     temperature: 0,
     maxOutputTokens: 4000,
-    maxRetries: 0,
+    // Google yoğunken isteği geri çevirebiliyor; birkaç saniye arayla en çok iki kez daha denenir.
+    maxRetries: 2,
     abortSignal: signal,
     messages: [{
       role: 'user',
@@ -177,6 +180,13 @@ async function summarizeItems(items: GazetteItem[]): Promise<GazetteNotes> {
   return Object.assign({}, ...(await Promise.all(batches.map((batch) => summarize(batch, signal))))) as GazetteNotes;
 }
 
+/** Kayda yalnız hata türü, kodu ve kısa açıklaması yazılır; belge metni yazılmaz. */
+function failureOf(error: unknown) {
+  const last = RetryError.isInstance(error) ? error.lastError : error;
+  if (APICallError.isInstance(last)) return `${last.statusCode ?? 'kod yok'} ${last.message.slice(0, 160)}`;
+  return last instanceof Error ? last.name : 'unknown';
+}
+
 const running = new Map<string, Promise<GazetteNotes>>();
 
 /**
@@ -190,16 +200,16 @@ function groupSummaries(items: GazetteItem[]): Promise<GazetteNotes> {
   const slot = String(Math.floor(Date.now() / (HOUR * 1000)));
   const attempt = unstable_cache(
     () => summarizeItems(items).catch((error: unknown) => {
-      console.error('gazette_summary_failed', items[0]!.id, error instanceof Error ? error.name : 'unknown');
+      console.error('gazette_summary_failed', items[0]!.id, failureOf(error));
       return null;
     }),
-    ['resmi-gazete-deneme-v1', LEGAL_MODEL_ID, key, slot], { revalidate: HOUR });
+    ['resmi-gazete-deneme-v2', LEGAL_MODEL_ID, key, slot], { revalidate: HOUR });
   // İç içe saklama Next'te çalışmaz: önce kalıcı özete bakılır, yoksa deneme yapılır ve başarılıysa kalıcı yazılır.
   let fresh: GazetteNotes | null = null;
   const kept = unstable_cache(async () => {
     if (!fresh) throw new Error('gazette_summary_missing');
     return fresh;
-  }, ['resmi-gazete-ozet-v1', LEGAL_MODEL_ID, key], { revalidate: false });
+  }, ['resmi-gazete-ozet-v2', LEGAL_MODEL_ID, key], { revalidate: false });
   const started = (async () => {
     const stored = await kept().catch(() => null);
     if (stored) return stored;
@@ -210,27 +220,34 @@ function groupSummaries(items: GazetteItem[]): Promise<GazetteNotes> {
   return started;
 }
 
-export async function loadGazetteSummaries(day: GazetteDay): Promise<GazetteNotes> {
+export async function loadGazetteSummaries(day: GazetteDay, startUntil = Date.now() + AI_START_MS): Promise<GazetteNotes> {
   if (!serverEnv.GOOGLE_GENERATIVE_AI_API_KEY) return {};
   const groups = day.issues.flatMap((issue) => {
     const chosen = issue.items.filter((item) => !isPersonal(item)).sort((a, b) => b.score - a.score)
       .slice(0, issue.id.includes('M') ? AI_ITEMS_EXTRA : AI_ITEMS_MAIN);
     return Array.from({ length: Math.ceil(chosen.length / AI_BATCH) }, (_, index) => chosen.slice(index * AI_BATCH, (index + 1) * AI_BATCH));
   });
-  return Object.assign({}, ...(await inBatches(groups, 2, groupSummaries))) as GazetteNotes;
+  // Gruplar sırayla gider; aynı anda gelen istekleri Google daha kolay geri çeviriyor.
+  const notes: GazetteNotes = {};
+  for (const group of groups) {
+    if (Date.now() > startUntil) break;
+    Object.assign(notes, await groupSummaries(group));
+  }
+  return notes;
 }
 
 /** Her sabah bir kez çalışır (vercel.json); gün içinde giren herkes hazır özeti görür. */
 export async function prepareGazette() {
   const today = todayKey();
   // Akşam çıkan mükerrer sayılar ertesi sabah tamamlanır.
+  const startUntil = Date.now() + AI_START_MS;
   let failure: unknown = null;
   for (const date of [today, shiftDay(today, -1)]) {
     try {
       const day = await loadGazetteDay(date);
       if (!day) continue;
       await loadGazetteExcerpts(day);
-      await loadGazetteSummaries(day);
+      await loadGazetteSummaries(day, startUntil);
     } catch (error) {
       failure = error;
     }

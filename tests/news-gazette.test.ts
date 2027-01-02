@@ -4,7 +4,8 @@ const ai = vi.hoisted(() => ({ calls: 0, run: (_: string[]): unknown => ({ ozetl
 vi.mock('next/cache', () => ({ unstable_cache: (run: () => unknown) => run }));
 vi.mock('@/lib/config/env.server', () => ({ serverEnv: { GOOGLE_GENERATIVE_AI_API_KEY: 'deneme' } }));
 vi.mock('@/lib/ai/model-provider', () => ({ LEGAL_MODEL_ID: 'm', resolveLegalModelWithFallback: async () => ({ model: {} }) }));
-vi.mock('ai', () => ({
+vi.mock('ai', async (original) => ({
+  ...(await original<typeof import('ai')>()),
   generateObject: async ({ messages }: { messages: Array<{ content: Array<{ type: string; text?: string }> }> }) => {
     ai.calls += 1;
     return { object: await ai.run(messages[0]!.content.flatMap((part) => /^id: (\S+)/.exec(part.text ?? '')?.[1] ?? [])) };
@@ -38,6 +39,16 @@ beforeEach(() => {
     const entry = site[String(url).split('/').at(-1)!] ?? 404;
     return typeof entry === 'number' ? new Response('', { status: entry }) : new Response(bytes(entry));
   }));
+});
+
+describe('özetteki sayılar', () => {
+  const source = 'Bu Tebliğ 1/1/2027 tarihinde yürürlüğe girer. Tutar 2.190,00 TL, oran yüzde 41,5 olarak uygulanır.';
+  it.each(['Tebliğ 1 Ocak 2027 tarihinde yürürlüğe girer, kalan hükümler aynıdır.', 'Yeni tutar 2190 TL oldu ve 01.01.2027 gününden başlayarak uygulanır.'])('aynı sayının başka yazılışını kabul eder: %s', (text) => {
+    expect(usableSummary(text, source)).toBe(text);
+  });
+  it.each(['Yeni tutar 21.900 TL oldu ve yılbaşından başlayarak uygulanır.', 'Oran yüzde 41 oldu ve bundan sonra böyle uygulanacağı yazıldı.', 'Tebliğ 1 Ocak 2026 tarihinde yürürlüğe girer, kalanı aynıdır.'])('belgede olmayan sayıyı atar: %s', (text) => {
+    expect(usableSummary(text, source)).toBeNull();
+  });
 });
 
 describe('site yanıtsız kalırsa', () => {
