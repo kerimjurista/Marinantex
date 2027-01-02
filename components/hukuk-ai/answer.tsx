@@ -1,7 +1,6 @@
-import {caution, sanitizeCitations, stripNotices, unverified} from '@/lib/hukuk-ai/guard';
+import {sanitizeCitations, stripNotices, unverified} from '@/lib/hukuk-ai/guard';
 import { renderAnswer, citations, rulings, type Citation } from '@/lib/hukuk-ai/markdown';
 import { articleLabel, cites, goneArticle, missingArticle, type Cite } from '@/lib/mevzuat/cite';
-import { ChevronDown } from 'lucide-react';
 import { LawPanel, type LawTarget } from './law-panel';
 import { legalSources } from '@/lib/legal-sources';
 import { createContext, memo, useContext, useMemo, useState, type MouseEvent } from 'react';
@@ -16,17 +15,13 @@ const verify = [
   [emsal.name, emsal.url],
   [gazete.name, gazete.url],
 ];
-// Sistem notları yanıt metnine gömülmez; yanıtın sonunda tek satırda durur, açılınca resmî kaynaklar gelir.
-export function Notice({ missing = false }: { missing?: boolean }) {
+// Yalnız yanıt verilemediğinde çıkar; her yanıtın altına genel uyarı konmaz. Metni sistemde olmayan atıf kendi yerinde işaretlidir.
+export function Notice() {
   return <div role="note" className="hai-notice">
-    {missing && <p>Bu konuda sistemde doğrulanmış bir kaynak yok.</p>}
-    <details>
-      <summary title={caution}>Atıfları doğrulayın<ChevronDown aria-hidden="true" /></summary>
-      <p>{verify.map(([label, url]) => <a key={url} href={url} target="_blank" rel="noopener noreferrer">{label} ↗</a>)}</p>
-    </details>
+    <p>Bu konuda sistemde kaynak yok. Şuralarda arayabilirsiniz:</p>
+    <p>{verify.map(([label, url]) => <a key={url} href={url} target="_blank" rel="noopener noreferrer">{label} ↗</a>)}</p>
   </div>;
 }
-const cited = (text: string) => text.includes(unverified) || /(?:\bm\.|\bmd\.|madde)\s*\d|\d+\.\s*madde|yargıtay|danıştay|dairesi/iu.test(text);
 /** Verildiğinde yalnız ekrandaki görünüm değişir; yanıt metni etiketli kalır. */
 export const RealValues = createContext<Vault | null>(null);
 /** limit: kademeli açılırken gösterilecek birim sayısı; verilmezse metnin tamamı gösterilir. */
@@ -48,7 +43,7 @@ export const Answer = memo(function Answer({ text, bare = false, labels = false,
   }, [body, labels, paper, vault]);
   const visible = useMemo(() => (limit === undefined ? html : { __html: clip(html.__html, limit, blocks) }), [html, limit, blocks]);
   const complete = visible.__html === html.__html;
-  return <>{body && <div className={paper ? 'hai-markdown hai-paper' : 'hai-markdown'} onClick={openLaw} dangerouslySetInnerHTML={visible} />}{!bare && complete && (found || cited(body)) && <Notice missing={found && !body} />}{law && <LawPanel target={law} close={() => setLaw(null)} />}</>;
+  return <>{body && <div className={paper ? 'hai-markdown hai-paper' : 'hai-markdown'} onClick={openLaw} dangerouslySetInnerHTML={visible} />}{!bare && complete && found && !body && <Notice />}{law && <LawPanel target={law} close={() => setLaw(null)} />}</>;
 });
 /** Listelerde madde satırı: metni varsa paneli açar, yoksa resmî adrese gider. */
 function LawRow({ label, url, law }: { label: string; url: string; law: Cite }) {
@@ -65,22 +60,18 @@ const sourceLaw = (item: Source) => (item.url.startsWith('https://www.mevzuat.go
 export function Sources({ items }: { items: Source[] }) {
   return (
     <>
-      {items.length ? (
-        items.map((s) => (
+      {items.map((s) => (
           <div key={s.url + s.title}>
             {sourceLaw(s) && <LawRow label={s.title} url={s.url} law={sourceLaw(s)!} />}
             {s.url.startsWith('https://jurisupra.vercel.app/laws/') && (
               <a rel="noreferrer" target="_blank" href={s.url}>
-                {s.title} · Arama sonucu · Doğrulanmadı ↗
+                {s.title} · Arama sonucu ↗
               </a>
             )}
             <p>{s.snippet}</p>
           </div>
-        ))
-      ) : (
-        <p>Arama sonucu tek başına doğrulama değildir.</p>
-      )}
-      <h2 className="hai-h">Bağımsız doğrulama</h2>
+      ))}
+      <h2 className="hai-h">Resmî kaynaklar</h2>
       {[mevzuat, gazete, yargitay, danistay, anayasa, emsal, rekabet, kvkk].map(({ name: label, url }) => (
         <a key={url} href={url} target="_blank" rel="noreferrer">
           {label} ↗
@@ -175,11 +166,10 @@ export function AnswerCard({text,shown}:{text:string;shown?:number}){
  const starts=sizes?.map((_,i)=>sizes.slice(0,i).reduce((sum,n)=>sum+n,0));
  const left=(i:number)=>starts&&shown!==undefined?shown-starts[i]:undefined;
  const hidden=(i:number)=>(left(i)??1)<=0;
- // Uyarı satırı yanıtın sonundadır; yanıt açılırken yerinden oynamaz.
  const done=!sizes||shown===undefined||shown>=sizes.reduce((sum,n)=>sum+n,0);
  const table=list.some(piece=>piece.rows);
  if(!table&&!structuredReview(text))return <Answer text={text} limit={shown} blocks={shown!==undefined&&inBlocks(text)} paper={inBlocks(text)}/>;
- const notes=table||stripNotices(text).found||cited(sanitizeCitations(text));
+ const missing=!table&&list[0]?.title!==shortName;
  return <div className="space-y-3">
    {list.map((piece,i)=>{
      if(hidden(i))return null;
@@ -190,6 +180,6 @@ export function AnswerCard({text,shown}:{text:string;shown?:number}){
      if(table)return <Answer key={i} bare text={piece.text} limit={left(i)}/>;
      return <section key={i} className={piece.title===shortName?'hai-short':undefined}><h2 className="hai-h">{piece.title}</h2>{!!piece.asks?.length&&<Asks items={piece.asks}/>}<Answer bare labels={piece.labels} text={piece.text} limit={left(i)}/></section>;
    })}
-   {notes&&done&&<Notice missing={!table&&list[0]?.title!==shortName}/>}
+   {missing&&done&&<Notice/>}
  </div>;
 }

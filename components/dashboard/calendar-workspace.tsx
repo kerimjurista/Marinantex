@@ -2117,7 +2117,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                   : 'Tarih sıralı etkinlik listesi'}
           </CardDescription>
           {!isCalendarOnly && viewMode !== 'list' && items.some((item) => item.canEdit) ? (
-            <p className="text-xs text-slate-500">
+            <p className={`text-xs text-slate-500 ${viewMode === 'month' ? 'hidden md:block' : ''}`}>
               Kaydı fareyle başka {viewMode === 'day' ? 'saate' : 'güne'} sürükleyin. Klavye veya dokunmatik ekranda kaydın “Taşı” tutamağını kullanın.
             </p>
           ) : null}
@@ -2678,8 +2678,39 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
             </div>
           ) : viewMode === 'month' ? (
             <div className="space-y-3">
+              {/* Telefonda ay tek bakışta sığar: günde işaret ve sayı vardır, dokununca o günün kayıtları açılır. */}
+              <div className="md:hidden">
+                <div className="mb-1 grid grid-cols-7 text-center text-xs font-semibold text-slate-500" aria-hidden="true">
+                  {weekdays.map((label) => <span key={label}>{label}</span>)}
+                </div>
+                <div className="grid grid-cols-7 gap-1">
+                  {monthGridDays.map((day) => {
+                    const dayKey = toLocalDateKey(day);
+                    const dayItems = weekItemsByDay.get(dayKey) ?? [];
+                    const count = countRecords(dayItems);
+                    const holiday = dayItems.find((item) => item.source === 'holiday');
+                    const today = dayKey === todayDateOnly();
+                    return (
+                      <button
+                        key={dayKey}
+                        type="button"
+                        aria-current={today ? 'date' : undefined}
+                        aria-label={[formatDayHeaderLabel(day), today && 'bugün', holiday?.title, count ? count + ' kayıt' : 'kayıt yok'].filter(Boolean).join(', ')}
+                        onClick={() => {
+                          selectDay(dayKey, { anchor: true });
+                          setViewMode('day');
+                        }}
+                        className={`flex min-h-[56px] min-w-0 flex-col items-center gap-1 rounded-lg border border-slate-200 py-1.5 ${holiday ? 'bg-amber-50' : day.getMonth() === monthStartDate.getMonth() ? 'bg-white' : 'bg-slate-50'}`}
+                      >
+                        <span className={`grid h-6 min-w-6 place-items-center rounded-full px-1 text-sm ${today ? 'bg-[var(--primary)] font-semibold text-[var(--primary-foreground,#fff)]' : day.getMonth() === monthStartDate.getMonth() ? 'text-slate-700' : 'text-slate-500'}`}>{day.getDate()}</span>
+                        {count > 0 ? <span className="rounded-full bg-[color-mix(in_srgb,var(--primary),transparent_86%)] px-1.5 text-xs font-semibold text-slate-700">{count}</span> : null}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
               {/* Gün adları günlerle birlikte kayar; dar ekranda sütunlar karışmaz. */}
-              <div className="overflow-x-auto">
+              <div className="hidden overflow-x-auto md:block">
                 <div className="mb-2 grid min-w-[690px] grid-cols-7 md:min-w-0 gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
                   {weekdays.map((label) => (
                     <div key={label} className="rounded-lg bg-slate-50 px-2 py-1 text-center">
@@ -2714,7 +2745,7 @@ export function CalendarWorkspace({ mode = 'full' }: CalendarWorkspaceProps) {
                             }
                           >
                             {day.toLocaleDateString('tr-TR', { day: '2-digit' })}
-                            {dayKey === todayDateOnly() && ' · Bugün'}
+                            {dayKey === todayDateOnly() && <span className="sr-only"> Bugün</span>}
                           </p>
                           {countRecords(dayItems) > 0 ? <span className="text-[10px] text-slate-500">{countRecords(dayItems)} kayıt</span> : null}
                         </div>

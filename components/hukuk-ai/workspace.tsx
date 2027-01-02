@@ -1584,8 +1584,7 @@ export function Workspace({
               <button type="button" className="underline" onClick={() => {setChoiceError("");setNextBackup(backup);setPrivacy(true);}}>
                 Veri tercihleri
               </button>{' '}
-              <span className="hai-note-long">Noblerai hukuki danışmanlık vermez. Yapay zekâ hata yapabilir. Mevzuat ve karar atıflarını resmî kaynaktan doğrulayın.</span>
-              <span className="hai-note-short">Hukuki danışmanlık vermez, hata yapabilir. Atıfları resmî kaynaktan doğrulayın.</span>
+              <span>Noblerai bir yapay zekâdır, hata yapabilir.</span>
             </div>
           </div>
           {blankChat && (

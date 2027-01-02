@@ -44,11 +44,10 @@ describe('kısa cevap', () => {
   });
 });
 
-it('atıf uyarısı yanıtın sonunda tek satırdır; satır içi etiket kalır', () => {
+it('yanıtın altında genel uyarı yoktur; satır içi etiket kalır', () => {
   const html = show('### Hukuki değerlendirme\nKVKK m. 5 uygulanır.\n\n### Riskler\n- Risk');
-  expect(html.match(/Atıfları doğrulayın/g)).toHaveLength(1);
-  expect(html.indexOf('hai-notice')).toBeGreaterThan(html.indexOf('Riskler'));
-  expect(html).toContain('<details>');
+  expect(html).not.toContain('hai-notice');
+  expect(html).not.toMatch(/doğrulayın/iu);
   expect(html).toContain('hai-cite');
   expect(show('Merhaba.')).not.toContain('hai-notice');
 });

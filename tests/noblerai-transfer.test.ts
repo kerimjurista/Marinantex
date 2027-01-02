@@ -30,7 +30,7 @@ it('fills wizard fields from a structured answer', () => {
   expect(f.court_name).toBe('Sulh Hukuk Mahkemesi');
   expect(f.event_summary).toContain('Kiraya veren');
   expect(f.legal_reasons).toContain('Türk Borçlar Kanunu m. 347');
-  expect(f.legal_reasons).toContain('doğrulanmadı — resmî kaynaktan teyit edin');
+  expect(f.legal_reasons).toContain('(doğrulanmadı)');
   // Eksik bilgi satırı talep değildir.
   expect(f.requests).toEqual(['Kiracının taşınmazdan tahliyesi']);
 });
@@ -72,5 +72,5 @@ it('shows the full unverified label only in the basis list', () => {
   const inline = renderAnswer('Bu hak KVKK m. 5 kapsamındadır.');
   expect(inline).not.toContain('>⚠ Doğrulanmadı');
   expect(inline).toContain('>⚠</a>');
-  expect(renderAnswer('- KVKK m. 5', true)).toContain('>⚠ Doğrulanmadı — resmî kaynaktan teyit edin</a>');
+  expect(renderAnswer('- KVKK m. 5', true)).toContain('>⚠ Doğrulanmadı</a>');
 });

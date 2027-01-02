@@ -1,11 +1,11 @@
-import { caution, official, sanitizeCitations, stripNotices, tbk, unverified } from './guard';
+import { official, sanitizeCitations, stripNotices, tbk, unverified } from './guard';
 import { readTable, rowText } from './contract';
 import { pieces } from './reveal';
 import { structuredReview } from './review';
 
 export const plain = (text: string) =>
   text
-    .replaceAll(unverified, '(doğrulanmadı — resmî kaynaktan teyit edin)')
+    .replaceAll(unverified, '(doğrulanmadı)')
     .replace(/^\s*#{1,6}\s+/gm, '')
     .replace(/\*\*([^*]+)\*\*/g, '$1')
     .replace(/\n{3,}/g, '\n\n')
@@ -30,5 +30,5 @@ export function sourceLink(text: string): { label: string; url: string } | null 
 }
 export function exportText(answer: string): string {
   const text = answerText(answer);
-  return [text, '', caution, ...(text.includes('TBK m. 344') ? [line('TBK m. 344 metni')] : []), ...Object.keys(official).map(line)].join('\n');
+  return [text, '', ...(text.includes('TBK m. 344') ? [line('TBK m. 344 metni')] : []), ...Object.keys(official).map(line)].join('\n');
 }

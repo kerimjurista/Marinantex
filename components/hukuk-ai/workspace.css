@@ -335,12 +335,11 @@ html[data-theme='dark-mode'] .hai-markdown .hai-cite-mark {
   margin-bottom: 0;
 }
 .hai .hai-down {
-  /* Yanıt alanından yer almaz, üstünde durur. */
+  /* Yanıtla soru kutusu arasında kendi yerinde durur; yazının ve düğmelerin üstüne binmez. */
+  flex: none;
   align-self: center;
-  z-index: 1;
-  height: 36px;
-  margin-top: -44px;
-  margin-bottom: 8px;
+  height: 32px;
+  margin-block: 4px 0;
   border: 1px solid var(--line);
   background: var(--surface);
 }
@@ -1264,10 +1263,7 @@ html[data-theme='dark-mode'] .hai .hai-bottom form .hai-submit:not(:disabled) { 
 .hai :is(.text-xs, .text-sm) { font-size: 13px; }
 .hai .text-lg { font-size: 17px; }
 
-.hai .hai-note-short { display: none; }
 @container (max-width: 570px) {
-  .hai .hai-note-long { display: none; }
-  .hai .hai-note-short { display: inline; }
   .hai .hai-consent { margin-block: 6px 0; line-height: 1.35; }
   .hai .hai-bottom { padding-bottom: 6px; }
 }

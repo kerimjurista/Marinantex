@@ -35,7 +35,7 @@ const answers: [SeenInRecess, string][] = [
   ['hayır', 'Hayır'],
   ['bilmiyorum', 'Bilmiyorum'],
 ];
-export const deadlineDisclaimer = 'Özel kanunlardaki süreler, usulsüz tebliğ ve öğrenme tarihi sonucu değiştirebilir. Son günü resmî metinden doğrulayın.';
+export const deadlineDisclaimer = 'Özel kanunlardaki süreler, usulsüz tebliğ ve öğrenme tarihi sonucu değiştirebilir.';
 const muted = 'text-sm text-[var(--main-muted,var(--secondary))]';
 const notice = 'rounded-[var(--radius-sm)] border-l-4 border-[var(--warning)] bg-[color-mix(in_srgb,var(--warning),var(--surface)_88%)] px-4 py-3 text-sm text-[var(--main-text,var(--text))]';
 

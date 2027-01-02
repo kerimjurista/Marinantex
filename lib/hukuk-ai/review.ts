@@ -3,9 +3,17 @@ import { lawNote } from '@/lib/mevzuat/cite';
 export const sections = ['Hukuki değerlendirme','Önemli tarihler','Riskler','Eksik bilgiler','Mevzuat','İçtihat'];
 /** Bölüm yalnız yanıtı değiştirecek bilgiyi sorar; ekranda her madde tıklanabilir bir sorudur. */
 export const missingRule='“Eksik bilgiler” bölümüne yalnız öğrenildiğinde süreyi, mercii, uygulanacak hükmü veya sonucu değiştirecek bilgiyi yaz. En çok üç madde yaz; her madde tek bir kısa soru olsun (örnek: “Tebliğ tarihi nedir?”). Soruda veya sohbette verilmiş bilgiyi, ad, kimlik, adres ve iletişim bilgisini sorma. Yanıt değişmeyecekse bu bölümü boş bırak. Kullanıcı eksik bir bilgiyi sonradan verirse önceki soruyu bu bilgiyle yeniden yanıtla.';
+/** Boş kalması gereken bölüm genel sözlerle doldurulmasın diye her bölümün ne istediği ayrıca söylenir. */
+const hints:Record<string,string>={
+ 'Önemli tarihler':'Yalnız avukatın takip edeceği süreler. Her madde süreyi, başlangıç olayını ve yapılacak işlemi birlikte yazsın (örnek: “Tebliğden itibaren iki hafta: istinaf dilekçesi”). Tek başına tarih yazma. Yoksa boş bırak.',
+ 'Riskler':'Yalnız bu olaya özgü, hak kaybına yol açabilecek durum ve sonucu. En çok üç madde. Yanıtı yineleyen veya her dosyaya uyan genel uyarı yazma. Yoksa boş bırak.',
+ 'Eksik bilgiler':missingRule,
+ 'Mevzuat':'Yalnız yanıtta dayanılan maddeler, kanun adı ve madde numarasıyla.',
+ 'İçtihat':'Yalnız bu konuda hangi dairede ve hangi sözcüklerle arama yapılacağı. Karar künyesi yazma. Yanıt için içtihat gerekmiyorsa boş bırak.',
+};
 export const reviewSchema={
   type:'OBJECT', required:sections,
-  properties:Object.fromEntries(sections.map((heading,i)=>[heading,i?{type:'ARRAY',items:{type:'STRING'},...(heading==='Eksik bilgiler'?{description:missingRule}:{})}:{type:'STRING'}]))
+  properties:Object.fromEntries(sections.map((heading,i)=>[heading,i?{type:'ARRAY',items:{type:'STRING'},...(hints[heading]?{description:hints[heading]}:{})}:{type:'STRING'}]))
 };
 export function formatReview(raw:string){
   const clean=raw.trim().replace(/^```(?:json)?\s*|\s*```$/gi,'');

@@ -246,8 +246,8 @@ export default async function HomePage({ searchParams }: HomePageProps) {
           </p>
           <h3>Süre ve araştırma</h3>
           <p>
-            <a href="/tools/sure-hesaplayici">Süre Hesaplayıcı</a> tebliğ tarihinden son günü bulur; sonucu resmî
-            metinden doğrulayın. <a href="/tools/kaynak-ictihat-arama">Kaynak / İçtihat Arama</a> yüksek mahkeme ve
+            <a href="/tools/sure-hesaplayici">Süre Hesaplayıcı</a> tebliğ tarihinden son günü bulur.{' '}
+            <a href="/tools/kaynak-ictihat-arama">Kaynak / İçtihat Arama</a> yüksek mahkeme ve
             mevzuat sitelerinde Google üzerinden arar. <a href="/tools/hukuk-ai">Noblerai</a> hukuki soruları
             yanıtlayan yapay zekâ asistanıdır, beta sürümdedir ve yanılabilir.
           </p>
