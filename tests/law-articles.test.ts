@@ -14,7 +14,7 @@ import { caseSearchUrl, needsCases } from '@/lib/hukuk-ai/review';
 
 type Row = { id: string; label: string; title: string; status: string; text: string; notes: string[] };
 const data = (no: string) => JSON.parse(readFileSync('lib/mevzuat/data/' + no + '.json', 'utf8')) as { copy: string; url: string; articles: Row[] };
-const count: Record<string, number> = { 6100: 459, 2004: 486, 6098: 651, 4857: 137, 5326: 53, 5271: 349, 2577: 82, 5237: 349, 4721: 1031, 6102: 1551, 6325: 45, 7036: 40, 6502: 95 };
+const count: Record<string, number> = { 6100: 459, 2004: 486, 6098: 651, 4857: 137, 5326: 53, 5271: 349, 2577: 82, 5237: 349, 4721: 1031, 6102: 1551, 6325: 45, 7036: 40, 6502: 95, 1475: 112 };
 
 describe('M1 kanun verisi', () => {
   it.each(index.map((law) => [law.short, law] as const))('%s: eksik, yinelenen ve boş madde yok', (_name, law) => {

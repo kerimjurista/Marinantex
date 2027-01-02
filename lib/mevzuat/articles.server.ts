@@ -24,6 +24,7 @@ const files: Record<string, () => Promise<unknown>> = {
   6325: () => import('./data/6325.json'),
   7036: () => import('./data/7036.json'),
   6502: () => import('./data/6502.json'),
+  1475: () => import('./data/1475.json'),
 };
 const loaded = new Map<string, Promise<Law>>();
 function load(no: string): Promise<Law> | null {
@@ -79,7 +80,7 @@ const brief = (row: Article): Source => ({ title: row.label, url: row.url, snipp
 export const backupPrompt = (question: string, law: Source[]) =>
   law.length ? question + '\n\n' + lawRule + '\nMadde metinleri:\n' + law.map((item) => item.title + '\n' + item.snippet).join('\n\n') : question;
 
-const most = 5;
+const most = 6;
 const total = 9000;
 const each = 3000;
 export const clipped = '… (Metin burada kırpıldı; maddenin tamamı verilmedi.)';
@@ -102,12 +103,17 @@ const hints: [RegExp, RegExp, number][] = [
   [/süre|kaç gün|kaç hafta|kaç ay|ne zaman|ne kadar zaman/u, /(?:gün|hafta|ay|yıl)(?:dır|dir|lık|lik)?(?: iç| geç|\P{L}|$)/u, 2],
   [/hükmün açıklan|(?<!\p{L})hagb(?!\p{L})/u, /geri bırakılması karar/u, 0.5],
   [/arabulu/u, /arabulu/u, 1],
+  [/kıdem/u, /her geçen tam yıl|atıfları, 4857|mevduata uygulanan en yüksek faiz|son ücret üzerinden/u, 9],
 ];
+/** 4857 sayılı Kanunun geçici 1. maddesinin ikinci fıkrası; not olmadan eski madde numaraları dilekçeye geçerdi. */
+const oldNumbers = 'Not: Kıdem tazminatı maddesindeki 16, 17 ve 26. madde atıfları, 4857 sayılı Kanunun 24, 25 ve 32. maddelerine yapılmış sayılır (İş Kanunu geçici m. 1).';
 /** Uzun maddede baştan kesmek yerine soruyla ilgili fıkralar numaralarıyla ve kanundaki sırasıyla seçilir. */
 function relevant(text: string, size: number, question: string) {
   if (text.length <= size) return text;
   // Fıkralar "(1)" biçimindeyse içteki "1." listesi fıkra değildir.
-  const parts = text.split(/^\(\d+\) /mu.test(text) ? /\n(?=\(\d+\) )/u : /\n(?=\d+\. )/u);
+  // 1475 s. K. m. 14'te fıkralar numarasızdır: hak kazanma bentleri tek parça, kalan her paragraf ayrı fıkradır.
+  const first = /^Bu Kanuna tabi işçilerin hizmet akitlerinin:[\s\S]*?ödeme yapılır\.\n/u.exec(text)?.[0];
+  const parts = first ? [first.trimEnd(), ...text.slice(first.length).split('\n')] : text.split(/^\(\d+\) /mu.test(text) ? /\n(?=\(\d+\) )/u : /\n(?=\d+\. )/u);
   if (parts.length < 2) return clip(text, size);
   const ask = lower(question);
   const words = stems(question);
@@ -212,7 +218,7 @@ export async function lawContext(asked: string, doc = '', branch: Branch = 'Otom
   const law: Source[] = [];
   for (const row of rows) {
     if (left < 300) break;
-    const text = relevant([row.text, ...annulled(row.notes).map((note) => 'Not: ' + note), ...(stale(row) ? ['Not: ' + staleText] : [])].join('\n'), Math.min(each, left), before ? asked + '\n' + before : question + '\n' + doc.slice(0, 1500));
+    const text = relevant([row.text, ...annulled(row.notes).map((note) => 'Not: ' + note), ...(stale(row) ? ['Not: ' + staleText] : []), ...(row.no === '1475' ? [oldNumbers] : [])].join('\n'), Math.min(each, left), before ? asked + '\n' + before : question + '\n' + doc.slice(0, 1500));
     left -= text.length;
     law.push({ title: row.label + (row.title ? ' — ' + row.title : '') + ' (kopya tarihi ' + day(row.copy) + ')', url: row.url, snippet: text });
   }

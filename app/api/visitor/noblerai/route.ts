@@ -23,7 +23,7 @@ import {
   blocked,
   sensitive,
   warning,
-  writingTask,
+  ownText,writingTask,
   type Source,
 } from '@/lib/hukuk-ai/context';
 import { generate, usedBackup, withRetries, type Health } from '@/lib/hukuk-ai/providers';
@@ -136,7 +136,7 @@ async function handle(req:Request,f:string,stage:(name:Stage)=>void,signal:Abort
     stage('kaynak');
     const task = explain ? 'plain' : writingTask(question, mode, !!doc);
     const deadline=!doc && ['normal','legislation'].includes(task) && appealDeadline(question,history.at(-1));
-    const {law,sources}=explain||task==='editing'?{law:[],sources:[]}:await lawContext(deadline?'Kabahatler Kanunu m. 27':question,doc,branch,deadline?[]:history);
+    const {law,sources}=explain||ownText(task,question,doc)?{law:[],sources:[]}:await lawContext(deadline?'Kabahatler Kanunu m. 27':question,doc,branch,deadline?[]:history);
     const updates: Health[] = [];
     const identity = deadline || !doc && !explain && (mode===modes[0] ? localAnswer(question) || introduction(question) : null);
     if (!identity) stage('yazim');

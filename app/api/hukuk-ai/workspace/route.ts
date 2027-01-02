@@ -23,7 +23,7 @@ import { serverEnv } from '@/lib/config/env.server';
 import { generate, withRetries, providers, bounded, quotaReset, usedBackup, type Health } from '@/lib/hukuk-ai/providers';
 import {
   introduction,
-  writingTask,
+  ownText, writingTask,
   context,
   plainContext,
   modes,
@@ -456,7 +456,7 @@ export async function POST(req: Request) {
                 .filter((line: string) => !sensitive(line))
                 .join('\n'),
             }));
-          const found = explain || task === 'editing' ? { law: [], sources: [] } : await lawContext(deadline ? 'Kabahatler Kanunu m. 27' : question, doc, body.branch, deadline ? [] : prior.filter((t) => t.state === 'done'));
+          const found = explain || ownText(task, question, doc) ? { law: [], sources: [] } : await lawContext(deadline ? 'Kabahatler Kanunu m. 27' : question, doc, body.branch, deadline ? [] : prior.filter((t) => t.state === 'done'));
           const identity = deadline || (!doc && !explain && body.mode === modes[0] ? (localAnswer(question) || introduction(question)) : null);
           const sources = found.sources.length ? found.sources :
             !identity && !explain && ['İçtihat araştır', 'Mevzuat incele', 'Hukuki soru sor'].includes(body.mode) && !doc

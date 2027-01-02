@@ -32,13 +32,16 @@ export function stripNotices(text:string){
 const reference=/(?:\d{4}\s*\/\s*\d+\s*(?:[EK]\b\.?|esas|karar)|(?:[EK]\.|esas(?:\s+no)?|karar(?:\s+no)?)\s*[:.]?\s*\d{4}\s*\/\s*\d+|(?:esas|karar)\s+no\s*[:.]?\s*\d+|\d+\.\s*(?:hukuk|ceza)\s+dairesi|yargıtay.{0,60}\d{4}\s*\/\s*\d+)/iu;
 // Kaynağı gösterilmeyen uygulama genellemesi; karar atfı gibi işaretlenir.
 const generalized=/(?:mahkeme(?:ler(?:i|in|ce)?|lerce)|yargı(?:ç|çlar)?|hâkimler|uygulama)(?!\p{L})[^.\n]{0,30}(?<!\p{L})(?:genellikle|çoğunlukla|çoğu zaman|sıklıkla|eğilim)|(?:genellikle|çoğunlukla)[^.\n]{0,30}(?<!\p{L})mahkeme(?:ler|lerce)(?!\p{L})|(?<!\p{L})(?:yerleşik|istikrarlı|yerleşmiş|süregelen)\s+(?:yargı\s+|mahkeme\s+)?(?:uygulama|içtih[aâ][td]|karar|görüş|yargı)/iu;
+// Arama planının satırları karar atfı değildir: tek başına yazılan daire adı ve tırnak içindeki kısa arama terimleri.
+const searchLine=/^(?:[-•]\s*|\d+[.)]\s*)?(?:Yargıtay\s+\d{1,2}\.\s+(?:Hukuk|Ceza)\s+Dairesi[.,;]?|(?:["“][^"“”]{2,60}["”][\s,+]*)+(?:\([^()"“”]{0,160}\)|[:–-][^"“”]{0,160})?[.,;]?)$/u;
 export function sanitizeCitations(text:string, verified:readonly string[]=[]){
   // Kanun metninin kendisi: satırları değiştirilmez, işaretlenmez.
   if(text.includes(lawNote)||text.startsWith(noRuling))return text;
   return text.replace(/bildirim süre mi uyarak/giu,'bildirim süresine uyarak').replace(/çatı işyeri/giu,'çatılı işyeri').replace(/mahhalin rayici/giu,'mahallin rayici')
-    .replace(/koutu kullanma/giu,'konutu kullanma').replace(/süresi inşat edilmezse/giu,'[süre ifadesi doğrulanmadı]').split('\n').map(line=>{
+    .replace(/koutu kullanma/giu,'konutu kullanma').replace(/iştahname/giu,'ihtarname').replace(/Hukuk Usulü(?:nde)? Arabuluculuk Kanunu/gu,'Hukuk Uyuşmazlıklarında Arabuluculuk Kanunu').replace(/süresi inşat edilmezse/giu,'[süre ifadesi doğrulanmadı]').split('\n').map(line=>{
     const plain=line.replace(/[*_`]/g,'').trim();
     if(verified.some(source=>source.includes(plain)))return line;
+    if((searchLine.test(plain)||searchPlace(plain))&&!/\d{4}\s*\/\s*\d+/u.test(plain)&&!generalized.test(plain))return line;
     if(reference.test(plain)||generalized.test(plain)||/(?:yargıtay|danıştay).{0,80}(?:yaklaşım|yerleşik|tarihli|göre|içtihad)/iu.test(plain)||
       /(?:madde|kanun|[A-Z]{2,}\s*m\.|hükmü).{0,80}["“]|^>\s*/iu.test(plain))
       return line.includes(unverified) ? line : line.trimEnd()+' '+unverified;
@@ -60,7 +63,18 @@ const chambers:[RegExp,string][]=[
  [/miras/u,'Yargıtay 7. Hukuk Dairesi'],
 ];
 /** İş bölümü kararına göre konunun dairesi; konu tek daireye bağlı değilse tanımsız. */
+/** Yalnız aranacak yeri söyleyen satır: dairesi iş bölümü kararından gelir, kararın yönü hakkında bir şey söylemez. */
+function searchPlace(line:string){
+ const named=line.match(/yargıtay\s+\d{1,2}\.\s+(?:hukuk|ceza)\s+dairesi(?!\p{L})/giu);
+ if(!named||line.length>140||!named.every(name=>chambers.some(([,known])=>known.toLocaleLowerCase('tr-TR')===name.replace(/\s+/g,' ').toLocaleLowerCase('tr-TR'))))return false;
+ return !/karar|göre|kabul|redd|hük[üm]m|içtih|görüş|uyarınca|(?:m[ıiuü]ş|[dt][ıiuü]r|yor|[ae]r|malı|meli)(?!\p{L})/iu.test(line.replace(/UYAP Emsal/gu,''));
+}
 export const chamberOf=(question:string)=>chambers.find(([sign])=>sign.test(question.toLocaleLowerCase('tr-TR')))?.[1];
+/** Arama planında iş bölümü kararından gelmeyen daire numarası yazılmaz. */
+export const groundChamber=(text:string,question:string)=>{
+ const known=chamberOf(question);
+ return text.replace(/Yargıtay\s+(\d{1,2})\.\s+(Hukuk|Ceza)\s+Dairesi/gu,name=>name.replace(/\s+/g,' ')===known?name:'Yargıtay');
+};
 /** Karar veya karar numarası isteyen soruya yapay zekâsız yönlendirme; soru hakkı kullanmaz. */
 export function rulingAnswer(question:string){
  const q=question.toLocaleLowerCase('tr-TR');

@@ -1,7 +1,8 @@
 // Avukatların sorduğu sorularda doğru madde metninin modele gittiğini, metni sistemde olmayan alanda ise hiçbir maddenin gitmediğini denetler.
 import { describe, expect, it } from 'vitest';
-import { chamberOf } from '@/lib/hukuk-ai/guard';
-import { context, modes, writingInstructions, writingTask } from '@/lib/hukuk-ai/context';
+import { finishAnswer, groundSummary } from '@/lib/hukuk-ai/finish';
+import { chamberOf, groundChamber, sanitizeCitations, unverified } from '@/lib/hukuk-ai/guard';
+import { context, modes, ownText, writingInstructions, writingTask } from '@/lib/hukuk-ai/context';
 import { lawContext, readArticle } from '@/lib/mevzuat/articles.server';
 import { commonTopics } from '@/lib/mevzuat/common-topics';
 
@@ -203,5 +204,72 @@ describe('her düğmenin kendi yönergesi', () => {
     expect(sent('Kira tespit davasında emsal')).toBe(chamberOf('kira'));
     expect(sent('Ortaklık payının devri')).toBeUndefined();
     expect(JSON.parse(context([], 'Kira tespiti', modes[0], '', [])).ilgiliDaire).toBeUndefined();
+  });
+});
+
+describe('canlı denemede çıkan kusurlar', () => {
+  const sent = async (question: string) => (await lawContext(question)).law.map(({ title }) => title.split(/ — | \(kopya/u)[0]);
+  it('ücreti ödenmeyen işçinin dilekçesine fesih, faiz, kıdem ve arabuluculuk maddeleri gider', async () => {
+    const question = 'Müvekkil işçi, 4 yıl çalıştı, ücretleri iki ay ödenmeyince haklı nedenle feshetti. Kıdem tazminatı ve ücret alacağı için dava dilekçesi hazırla.';
+    expect(await sent(question)).toEqual(expect.arrayContaining(['1475 sayılı İş Kanunu m. 14', 'İş Kanunu m. 24', 'İş Kanunu m. 34', 'İş Mahkemeleri Kanunu m. 3']));
+    const { law } = await lawContext(question);
+    for (const no of ['1475', 'İş Kanunu m. 34']) expect(law.find(({ title }) => title.includes(no))!.snippet, no).toMatch(/mevduata uygulanan en yüksek faiz/u);
+  });
+  it('savunması alınmadan çıkarılan işçide iş güvencesi maddeleri gider', async () => {
+    expect(await sent('Müvekkil şirket, işçiyi savunmasını almadan ve yazılı bildirim yapmadan performans düşüklüğü gerekçesiyle çıkardı.')).toEqual(expect.arrayContaining([18, 19, 20, 21].map((no) => 'İş Kanunu m. ' + no)));
+  });
+  it('kirada muacceliyet hükmünde TBK m. 346 gider', async () => {
+    expect(await sent('Madde 1 – Kiracı, kira bedelini bir gün geciktirirse kalan bütün kira bedelleri muaccel olur.')).toContain('TBK m. 346');
+  });
+  it('1475 sayılı Kanun, 4857 sayılı Kanunla karışmaz', async () => {
+    const { cites } = await import('@/lib/mevzuat/cite');
+    expect(cites('1475 sayılı İş Kanunu m. 14 ve 4857 sayılı İş Kanunu m. 24').map(({ no, article }) => no + ':' + article)).toEqual(['1475:14', '4857:24']);
+    expect((await readArticle('1475', '14'))?.state).toBe('var');
+    expect((await readArticle('1475', '13'))?.state).toBe('mülga');
+  });
+  it('özet, metinde olmayan kanun maddesini taşımaz; metinde olanı korur', () => {
+    const doc = 'Mahkeme, TBK m. 315 uyarınca davanın kabulüne karar vermiştir.';
+    const answer = '## Önemli hükümler\nDava kabul edilmiştir. Olayda TBK m. 112 ve TBK m. 470 uygulanmıştır. Karar TBK m. 315 hükmüne dayanır.\n- TBK m. 117 uygulanmıştır.\n## Açık sorular\nYok.';
+    expect(groundSummary(answer, doc)).toBe('## Önemli hükümler\nDava kabul edilmiştir. Karar TBK m. 315 hükmüne dayanır.\n## Açık sorular\nYok.');
+    expect(finishAnswer({ raw: answer, task: 'summary', question: 'Özetle', doc, branch: 'Otomatik', prior: [] })).not.toContain('470');
+    expect(ownText('summary', 'Kira artışını özetle', '')).toBe(false);
+  });
+  it('özet ve düzenlemede modelden kanun maddesi istenmez', () => {
+    for (const mode of [modes[5], modes[6]]) expect(JSON.parse(context([], 'Taraflar anlaşmıştır. '.repeat(20), mode, '', [])).dayanak).toMatch(/^Yalnız kullanıcının verdiği metne dayan/u);
+    const sent = (question: string, turns: { question: string; answer: string; state: string }[] = []) => JSON.parse(context(turns, question, modes[6], '', []));
+    const text = 'kiracı 3 aydır kirayı ödemiyo bizde ihtar çektik ama yinede ödemedi bu yüzden evi boşaltmasını istiyoruz';
+    expect(sent(text).düzenlenecekMetin).toBe(text);
+    expect(sent(text).soru).not.toContain('yapıştırın');
+    expect(sent('metnimi düzelt').soru).toContain('Düzenlenecek metni yapıştırın.');
+    expect(sent('daha kısa yap', [{ question: text, answer: 'Kiracı …', state: 'done' }]).soru).toBe('daha kısa yap');
+  });
+  it('arama terimi ve daire satırı işaretlenmez, karar iddiası işaretlenir', () => {
+    for (const line of ['- Yargıtay 3. Hukuk Dairesi', '- "TBK m. 352" "iki haklı ihtar" (İlgili madde için)', 'Yargıtay 3. Hukuk Dairesi ve UYAP Emsal, son beş yıl.', '- Yargıtay 3. Hukuk Dairesi kira alacağı temerrüt nedeniyle tahliye', '- yargıtay 3. hukuk dairesi kira temerrüt ihtarnamesi tahliye']) expect(sanitizeCitations(line)).toBe(line);
+    for (const line of ['- Yargıtay 3. Hukuk Dairesi tahliyeyi kabul etmiştir.', 'Yargıtay 3. Hukuk Dairesi tahliyede ihtar arıyor', '- Yargıtay 13. Hukuk Dairesi kira alacağı', '- Yargıtay 3. Hukuk Dairesi 2021/123 E.', 'TBK m. 352 hükmünde "kiraya veren dava yoluyla kira sözleşmesini her hâlde sona erdirebilir" denir.']) expect(sanitizeCitations(line), line).toContain(unverified);
+  });
+  it('soru yanıtında taraf sıfatı boşluk olarak kalmaz, dilekçede kalır', () => {
+    const raw = '[KİRACI], borcunu ödemezse [KİRACI]’ya ihtar çekilir. [KİRAYA VEREN] dava açar.';
+    const run = (task: 'normal' | 'petition', question: string) => finishAnswer({ raw, task, question, doc: '', branch: 'Otomatik', prior: [] });
+    expect(run('normal', 'Kira borcu')).toContain('Kiracı, borcunu ödemezse kiracıya ihtar çekilir. Kiraya veren dava açar.');
+    expect(run('normal', 'Kira borcu, [KİRACI] kim?')).toContain('[KİRACI]’ya');
+    expect(run('petition', 'Kira borcu')).toContain('[KİRACI]');
+    expect(finishAnswer({ raw: '[KİRACI-1] kirayı ödememektedir. Bu nedenle [KİRACI-1]’in tahliyesi istenmektedir.', task: 'editing', question: 'kiracı kirayı ödemiyo', doc: '', branch: 'Otomatik', prior: [] })).toBe('Kiracı kirayı ödememektedir. Bu nedenle kiracıin tahliyesi istenmektedir.'.replace('kiracıin', 'kiracının'));
+    expect(sanitizeCitations('6325 sayılı Hukuk Usulü Arabuluculuk Kanunu m. 18/B')).toContain('Hukuk Uyuşmazlıklarında Arabuluculuk Kanunu');
+  });
+  it('ihtar eksikliği dava şartı gibi anlatılmaz, arabuluculuk cümlesi değişmez', () => {
+    const run = (raw: string) => finishAnswer({ raw, task: 'normal', question: 'Kira borcu', doc: '', branch: 'Otomatik', prior: [] });
+    expect(run('İhtar çekilmeden dava açılırsa dava şartı yokluğundan davanın usulden reddedilmesi riski vardır (TBK m. 315).')).toContain('İhtar çekilmeden dava açılırsa davanın reddedilmesi riski vardır');
+    const mediation = 'İhtardan sonra arabulucuya başvurulmadan açılan dava, dava şartı yokluğundan usulden reddedilir.';
+    expect(run(mediation)).toContain(mediation);
+  });
+  it('dilekçede KONU ile SONUÇ VE TALEP aynı faizi ister', async () => {
+    const { checkPetition } = await import('@/lib/hukuk-ai/petition-check');
+    const draft = 'KONU\nÜcret alacağının yasal faiziyle tahsili.\n\nSONUÇ VE TALEP\n1. [TUTAR] ücretin mevduata uygulanan en yüksek faizi ile tahsiline';
+    expect(checkPetition(draft, 'petition', 'ücret', '')).toContain('Ücret alacağının faiziyle tahsili');
+    const mixed = draft + '\n2. İhbar tazminatının yasal faiziyle tahsiline';
+    expect(checkPetition(mixed, 'petition', 'ücret', '')).toContain('Ücret alacağının yasal faiziyle tahsili');
+  });
+  it('iş bölümü kararından gelmeyen daire numarası silinir', () => {
+    expect(groundChamber('- Yargıtay 6. Hukuk Dairesi\n- Yargıtay 3. Hukuk Dairesi', 'kira tahliye')).toBe('- Yargıtay\n- Yargıtay 3. Hukuk Dairesi');
   });
 });

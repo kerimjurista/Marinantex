@@ -84,10 +84,20 @@ function withMediation(answer: string, question: string, doc: string): string {
   return '**Bu davada arabuluculuk dava şartıdır (' + rule.cite + '). Son tutanağı almadan dava açmayın. ' + rule.except + '**\n\n' + lines.join('\n');
 }
 
+/** SONUÇ VE TALEP'te "en yüksek faiz" istenirken KONU'da kalan "yasal faiz" sözü çelişkidir; KONU'da yalnız "faiz" kalır. */
+function sameInterest(answer: string): string {
+  const lines = answer.split('\n');
+  const parts = sections(lines);
+  const result = lower(body(lines, parts.find(({ name }) => /^SONUÇ|[İI]STEM SONUCU/u.test(name))));
+  const subject = parts.find(({ name }) => /KONU/u.test(name));
+  if (!subject || !/en yüksek.{0,25}faiz/u.test(result) || /yasal faiz/u.test(result)) return answer;
+  return lines.map((line, at) => (at >= subject.from && at < subject.to ? line.replace(/yasal (?=faiz)/giu, '') : line)).join('\n');
+}
+
 /** Dava dilekçesi taslağının son denetimi: arabuluculuk kaydı ve KONU ile SONUÇ VE TALEP uyumu. */
 export function checkPetition(answer: string, task: string, question: string, doc: string): string {
   if (!['petition', 'objection'].includes(task) || !answer.trim()) return answer;
-  const text = task === 'petition' ? withMediation(answer, question, doc) : answer;
+  const text = sameInterest(task === 'petition' ? withMediation(answer, question, doc) : answer);
   const missing = missingClaims(text);
   return missing.length ? '**KONU bölümünde yazan ancak SONUÇ VE TALEP bölümünde bulunmayan talep: ' + missing.join(', ') + '. Taslağı kullanmadan önce tamamlayın.**\n\n' + text : text;
 }

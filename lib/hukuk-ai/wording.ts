@@ -12,6 +12,13 @@ const upper = (text: string) => text.replace(/^\p{Ll}/u, (letter) => letter.toLo
 const suffixed: Record<string, [law: string, doc: string]> = { te: ['madde metninde', 'belgede'], de: ['madde metninde', 'belgede'], e: ['madde metnine', 'belgeye'], in: ['madde metninin', 'belgenin'], i: ['madde metnini', 'belgeyi'], ten: ['madde metninden', 'belgeden'], den: ['madde metninden', 'belgeden'], '': ['madde metni', 'belge'] };
 const ending = (word: string) => /(?:te|de|ten|den|in|e|i)$/u.exec(word.toLocaleLowerCase('tr-TR').replace(/^(?:kesit|metin|metn|kaynak|kaynağ|bağlam|veri)(?:ler|lar)?(?:n|y)?/u, '').replace('a', 'e').replace('ı', 'i'))?.[0] ?? '';
 
+/** İhtar, arabuluculuk gibi bir dava şartı değildir; eksikliğinde davanın "usulden" reddedileceği yazılmaz, yalnız reddedileceği kalır. */
+export const noticeRejection = (answer: string) =>
+  answer.replace(/[^.!?\n]+/gu, (sentence) =>
+    /[iıİI]htar/u.test(sentence) && !/arabulu/iu.test(sentence)
+      ? sentence.replace(/dava şartı yokluğu(?:ndan| nedeniyle| sebebiyle)(?: dolayı)?,?\s+/giu, '').replace(/usulden (?=red)/giu, '')
+      : sentence);
+
 /**
  * Kullanıcıya görünmemesi gereken iç sözleri temizler. Metnin eksik olduğunu söyleyen cümle,
  * resmî kaynak bağlantısı taşıyan tek cümleye çevrilir; bu cümle yanıtta bir kez geçer.

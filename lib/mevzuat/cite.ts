@@ -44,6 +44,7 @@ const names: [no: string, tertip: number, ...forms: string[]][] = [
   ['7036', 5, 'İş Mahkemeleri Kanunu', 'İş Mahkemeleri K.'],
   ['5326', 5, 'Kabahatler Kanunu', 'Kabahatler K.'],
   ['4857', 5, 'İş Kanunu', 'İş K.'],
+  ['1475', 5, '1475 sayılı İş Kanunu', '1475 sayılı İş K.'],
   ['2709', 5, 'Anayasa'],
 ];
 const forms = names.flatMap(([no, , ...list]) => list.map((form) => [no, new RegExp('^' + loose(form.replace(/\./g, '\\.')) + '$', 'iu')] as const));
