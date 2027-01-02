@@ -116,7 +116,7 @@ export function CaseHeader({ title, code, fileNo, status, clients, clientName, l
 }
 
 /** Dosyanın duruşma ve görevleri; yaklaşan kayıt üstte. */
-export function CaseAgenda({ entries, caseId, query, active, state, footer }: { entries: AgendaEntry[]; caseId: string; query: string; active: boolean; state?: 'loading' | 'error'; footer?: ReactNode }) {
+export function CaseAgenda({ entries, caseId, query, active, state, retry, footer }: { entries: AgendaEntry[]; caseId: string; query: string; active: boolean; state?: 'loading' | 'error'; retry?: () => void; footer?: ReactNode }) {
   const [adding, setAdding] = useState<'event' | 'task' | null>(null);
   return (
     <div className="grid items-start gap-4 lg:grid-cols-2">
@@ -138,7 +138,7 @@ export function CaseAgenda({ entries, caseId, query, active, state, footer }: { 
               )}
             </div>
             {state ? (
-              <p role="status" className="py-3 text-sm">{state === 'loading' ? 'Yükleniyor…' : 'Kayıtlar alınamadı.'}</p>
+              <p role="status" className="py-3 text-sm">{state === 'loading' ? 'Yükleniyor…' : 'Kayıtlar alınamadı.'}{state === 'error' && retry && <button type="button" className="ml-1 font-semibold underline underline-offset-4" onClick={retry}>Tekrar dene</button>}</p>
             ) : !list.length ? (
               <p className={`py-3 text-sm ${muted}`}>Henüz kayıt yok.</p>
             ) : (

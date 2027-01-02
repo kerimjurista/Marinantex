@@ -3,6 +3,7 @@ import { requireInternalOfficeUser } from '@/lib/office/team-access';
 import { createAdminClient } from '@/utils/supabase/admin';
 import { canAccessCase } from '@/lib/dashboard/access';
 import { logDashboardAudit } from '@/lib/dashboard/audit';
+import { touchCases } from '@/lib/dashboard/touch-case';
 
 const listQuerySchema = z.object({
   caseId: z.string().uuid(),
@@ -90,7 +91,7 @@ export async function POST(request: Request) {
 
   const parsed = createSchema.safeParse(await request.json());
   if (!parsed.success) {
-    return Response.json({ error: 'Geçersiz timeline event verisi.' }, { status: 400 });
+    return Response.json({ error: 'Etkinlik kaydedilemedi. Başlık en çok 200, açıklama en çok 4000 karakter olabilir.' }, { status: 400 });
   }
 
   const payload = parsed.data;
@@ -103,7 +104,7 @@ export async function POST(request: Request) {
   });
 
   if (!allowed) {
-    return Response.json({ error: 'Bu dosyada event ekleme yetkiniz yok.' }, { status: 403 });
+    return Response.json({ error: 'Bu dosyada etkinlik ekleme yetkiniz yok.' }, { status: 403 });
   }
 
   const insertResult = await admin
@@ -123,6 +124,7 @@ export async function POST(request: Request) {
     return Response.json({ error: 'Etkinlik kaydedilemedi.' }, { status: 500 });
   }
 
+  await touchCases(admin, [payload.caseId]);
   await logDashboardAudit(admin, {
     actorUserId: access.userId,
     action: 'case_timeline_event_created',
@@ -156,7 +158,7 @@ export async function PATCH(request: Request) {
 
   const parsed = updateSchema.safeParse(await request.json());
   if (!parsed.success) {
-    return Response.json({ error: 'Geçersiz timeline event güncelleme verisi.' }, { status: 400 });
+    return Response.json({ error: 'Etkinlik güncellenemedi. Başlık en çok 200, açıklama en çok 4000 karakter olabilir.' }, { status: 400 });
   }
 
   const payload = parsed.data;
@@ -169,7 +171,7 @@ export async function PATCH(request: Request) {
   });
 
   if (!allowed) {
-    return Response.json({ error: 'Bu dosyada event düzenleme yetkiniz yok.' }, { status: 403 });
+    return Response.json({ error: 'Bu dosyada etkinlik düzenleme yetkiniz yok.' }, { status: 403 });
   }
 
   const updateResult = await admin
@@ -222,7 +224,7 @@ export async function DELETE(request: Request) {
 
   const parsed = deleteSchema.safeParse(await request.json());
   if (!parsed.success) {
-    return Response.json({ error: 'Geçersiz timeline event silme verisi.' }, { status: 400 });
+    return Response.json({ error: 'Etkinlik silinemedi. Sayfayı yenileyip yeniden deneyin.' }, { status: 400 });
   }
 
   const payload = parsed.data;
@@ -239,7 +241,7 @@ export async function DELETE(request: Request) {
   });
 
   if (!allowed) {
-    return Response.json({ error: 'Bu dosyada event silme yetkiniz yok.' }, { status: 403 });
+    return Response.json({ error: 'Bu dosyada etkinlik silme yetkiniz yok.' }, { status: 403 });
   }
 
   const updateResult = await admin

@@ -4,6 +4,7 @@ import { createAdminClient } from '@/utils/supabase/admin';
 import { canAccessCase } from '@/lib/dashboard/access';
 import { resolveInternalUserBureauScope } from '@/lib/dashboard/client-access';
 import { logDashboardAudit } from '@/lib/dashboard/audit';
+import { touchCases } from '@/lib/dashboard/touch-case';
 import { syncTaskReminderTimelineEvents } from '@/lib/dashboard/calendar-sync';
 
 const createBulkCaseTaskSchema = z.object({
@@ -153,6 +154,7 @@ export async function POST(request: Request) {
       })
   );
 
+  await touchCases(admin, uniqueCaseIds);
   await logDashboardAudit(admin, {
     actorUserId: access.userId,
     action: 'case_task_bulk_created',

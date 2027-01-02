@@ -8,7 +8,7 @@ import {csv} from '@/lib/workspace-export';
 const tour=[
  ['Dosyalar','Bir dosya oluşturup kişileri ve belgeleri ilişkilendirin.'],
  ['Görevler','Bir son tarih seçin ve takvimdeki kaydı kontrol edin.'],
- ['Noblerai','Yalnız anonim metin kullanın. Dayanakları resmî kaynaklardan kontrol edin.'],
+ ['Noblerai','Hukuki bir soru sorun veya belge ekleyin. Kişisel bilgiler gönderilmeden önce maskelenir.'],
  ['Belgeler','Örnek belgeleri arayın ve indirin.']
 ];
 export function AccountTools(){

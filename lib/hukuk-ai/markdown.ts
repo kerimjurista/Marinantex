@@ -39,7 +39,7 @@ export function rulings(text: string): Citation[] {
 
 // labels: yalnız "Dayanak" listesinde açık. Diğer yerlerde uyarının yerine açıklamalı küçük işaret kullanılır.
 type Env = { seen: Set<string>; labels: boolean };
-const warn = 'Doğrulanmadı — resmî kaynaktan teyit edin';
+const warn = 'Doğrulanmadı';
 const badge = (env: Env, key: string, url: string) => {
   const first = !env.seen.has(key);
   env.seen.add(key);

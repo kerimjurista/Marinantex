@@ -9,7 +9,7 @@ import { Providers } from '@/components/providers';
 
 export const metadata: Metadata = {
   title: 'Lexlieu | Hukuk bürosu yönetimi',
-  description: 'Kerim Can Güzel’in LegalTech projesinde dosya, müvekkil ve duruşma takibini üyelik olmadan deneyin.',
+  description: 'Kerim Can Güzel ve Zümra Vefa’nın LegalTech projesinde dosya, müvekkil ve duruşma takibini üyelik olmadan deneyin.',
   openGraph: { title: 'Lexlieu', description: 'Hukuk büroları için dosya ve süre takibi. Kurgusal verilerle etkileşimli demo.', locale: 'tr_TR', type: 'website' },
 };
 

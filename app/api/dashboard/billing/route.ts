@@ -53,7 +53,9 @@ export async function GET(request: Request) {
   const access = await requireInternalOfficeUser();
   if (!access.ok) return fail(access.message, access.status);
 
-  const caseId = new URL(request.url).searchParams.get('caseId');
+  const params = new URL(request.url).searchParams;
+  const caseId = params.get('caseId');
+  const limit = Math.max(LISTED, Math.trunc(Number(params.get('limit'))) || 0);
   if (caseId && !z.string().uuid().safeParse(caseId).success) return fail('Dosya bulunamadı.', 404);
 
   const admin = createAdminClient();
@@ -91,7 +93,7 @@ export async function GET(request: Request) {
     if (data.length < PAGE) break;
   }
 
-  return Response.json({ items: entries.slice(0, LISTED), count: entries.length, totals: billingTotals(entries) });
+  return Response.json({ items: entries.slice(0, limit), count: entries.length, totals: billingTotals(entries) });
 }
 
 export async function POST(request: Request) {

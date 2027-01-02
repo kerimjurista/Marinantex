@@ -1,13 +1,16 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import { UserAvatar } from '@/components/personalization/user-avatar';
 import { PresenceChip } from '@/components/personalization/presence';
 import type { TeamCard } from '@/lib/personalization/team.server';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { useFieldErrors } from '@/components/ui/field-errors';
+import { timeZone } from '@/lib/date';
 
 interface OfficeTeamPanelProps {
   activeRole: 'lawyer' | 'assistant';
@@ -135,6 +138,27 @@ function parseNewsBridgeMessage(message: TeamMessage): ParsedNewsBridgeMessage |
   return parsed;
 }
 
+type Notice = { text: string; error?: boolean; tasks?: boolean };
+const LISTED = 100;
+
+/** Duyurunun ilk satırı kaynağı belirten bir işarettir; ekranda ve görev adında yazılmaz. */
+function readableBody(message: TeamMessage) {
+  const news = parseNewsBridgeMessage(message);
+  if (news?.title) return news.title;
+  const announcement = message.body.match(/^\[Ofis Duyurusu\]\nBaşlık: (.*)\nKapsam: .*\n\n?([\s\S]*)$/);
+  return announcement ? announcement[1] + '\n' + announcement[2] : message.body;
+}
+
+const when = (value: string) => new Date(value).toLocaleString('tr-TR', { timeZone, dateStyle: 'short', timeStyle: 'short' });
+
+async function read<T>(url: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(url, { cache: 'no-store', ...init }).catch(() => null);
+  const payload = await response?.json().catch(() => null);
+  if (!response?.ok || !payload) throw new Error(payload?.error ?? 'Bağlantı kurulamadı. Tekrar deneyin.');
+  return payload as T;
+}
+const post = (body: unknown): RequestInit => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
 function MemberAvatar({ name, member, size }: { name: string; member?: TeamMember; size?: number }) {
   return <UserAvatar name={name} color={member?.avatarColor} version={member?.avatarVersion} userId={member?.id} size={size} />;
 }
@@ -145,7 +169,13 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
   const [threads, setThreads] = useState<TeamThread[]>([]);
   const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null);
   const [messages, setMessages] = useState<TeamMessage[]>([]);
-  const [messageDraft, setMessageDraft] = useState('');
+  /** Ekrandaki mesajların sohbeti; yüklenirken "mesaj yok" yazılmasın diye tutulur. */
+  const [shownThreadId, setShownThreadId] = useState<string | null>(null);
+  const [limit, setLimit] = useState(LISTED);
+  // Yarım kalan yanıt kendi sohbetinde kalır; başka kişiye gönderilmez.
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const messageDraft = (selectedThreadId && drafts[selectedThreadId]) || '';
+  const [loadError, setLoadError] = useState('');
   const [composeMode, setComposeMode] = useState<'person' | 'role' | 'all'>('person');
   const [targetMemberId, setTargetMemberId] = useState('');
   const [targetRole, setTargetRole] = useState<'assistant' | 'lawyer'>('assistant');
@@ -153,11 +183,13 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
   const [broadcastTitle, setBroadcastTitle] = useState('Ofis Duyurusu');
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
   const problems = useFieldErrors();
   const initialThreadAppliedRef = useRef(false);
   const messageTurn = useRef(0);
   const messageBoxRef = useRef<HTMLDivElement>(null);
+  const threadRef = useRef<HTMLDivElement>(null);
+  const composeRef = useRef<HTMLFormElement>(null);
   const lastMessageId = messages.at(-1)?.id;
 
   const selectedThread = useMemo(
@@ -186,7 +218,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
   const getThreadDisplayName = (thread: TeamThread) => {
     if (thread.thread_type === 'direct') {
       const names = (thread.member_names ?? []).filter((name) => name.trim().length > 0);
-      return names.length > 0 ? names.join(', ') : 'Bireysel Sohbet';
+      return names.length > 0 ? names.join(', ') : 'Kişisel Sohbet';
     }
 
     if (thread.title?.trim()) {
@@ -209,21 +241,14 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
   };
 
   const getThreadTypeLabel = (thread: TeamThread) => {
-    if (thread.thread_type === 'direct') return 'DM';
+    if (thread.thread_type === 'direct') return 'Kişisel';
     if (thread.thread_type === 'role') return thread.target_role === 'assistant' ? '#Asistanlar' : '#Avukatlar';
     if (thread.thread_type === 'broadcast') return 'Duyuru';
     return 'Grup';
   };
 
   const loadThreads = useCallback(async (selectNewest = false) => {
-    const response = await fetch('/api/office/team/threads', { cache: 'no-store' });
-    const payload = (await response.json()) as { threads?: TeamThread[]; error?: string };
-
-    if (!response.ok) {
-      setStatusMessage(payload.error ?? 'Ekip sohbetleri alınamadı.');
-      return;
-    }
-
+    const payload = await read<{ threads?: TeamThread[] }>('/api/office/team/threads');
     const nextThreads = payload.threads ?? [];
     setThreads(nextThreads);
 
@@ -251,14 +276,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
   }, [initialThreadId]);
 
   const loadMembers = useCallback(async () => {
-    const response = await fetch('/api/office/team/members', { cache: 'no-store' });
-    const payload = (await response.json()) as { members?: TeamMember[]; error?: string };
-
-    if (!response.ok) {
-      setStatusMessage(payload.error ?? 'Ekip üyeleri alınamadı.');
-      return;
-    }
-
+    const payload = await read<{ members?: TeamMember[] }>('/api/office/team/members');
     const nextMembers = payload.members ?? [];
     setMembers(nextMembers);
 
@@ -270,27 +288,31 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
 
   const loadMessages = useCallback(async (threadId: string) => {
     const turn = ++messageTurn.current;
-    const response = await fetch(`/api/office/team/messages?threadId=${encodeURIComponent(threadId)}`, {
-      cache: 'no-store',
-    });
-    const payload = (await response.json()) as { messages?: TeamMessage[]; error?: string };
+    const payload = await read<{ messages?: TeamMessage[] }>(`/api/office/team/messages?threadId=${encodeURIComponent(threadId)}&limit=${limit}`);
 
     // Başka sohbete geçildiyse geciken yanıt ekrandaki mesajların yerine yazılmaz.
     if (turn !== messageTurn.current) return;
-    if (!response.ok) {
-      setStatusMessage(payload.error ?? 'Mesajlar alınamadı.');
-      return;
-    }
-
     setMessages(payload.messages ?? []);
+    setShownThreadId(threadId);
+    setLoadError('');
     await loadThreads();
-  }, [loadThreads]);
+  }, [loadThreads, limit]);
+
+  const reload = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      await Promise.all([loadMembers(), selectedThreadId ? loadMessages(selectedThreadId) : loadThreads()]);
+      setLoadError('');
+    } catch (problem) {
+      setLoadError((problem as Error).message);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [loadMembers, loadMessages, loadThreads, selectedThreadId]);
 
   useEffect(() => {
     async function bootstrap() {
       setIsLoading(true);
-      setStatusMessage(null);
-
       try {
         await Promise.all([loadMembers(), loadThreads(true)]);
       } finally {
@@ -298,10 +320,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
       }
     }
 
-    bootstrap().catch(() => {
-      setStatusMessage('Ekip modülü başlatılamadı.');
-      setIsLoading(false);
-    });
+    bootstrap().catch((problem: Error) => setLoadError(problem.message));
   }, [loadMembers, loadThreads]);
 
   useEffect(() => {
@@ -309,10 +328,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
       return;
     }
 
-    setMessages([]);
-    loadMessages(selectedThreadId).catch(() => {
-      setStatusMessage('Mesajlar yüklenemedi.');
-    });
+    loadMessages(selectedThreadId).catch((problem: Error) => setLoadError(problem.message));
   }, [selectedThreadId, loadMessages]);
 
   // Karşı tarafın yazdıkları, sayfa açıkken yenilemeden görünür.
@@ -327,11 +343,32 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
   useEffect(() => {
     const box = messageBoxRef.current;
     if (box) box.scrollTop = box.scrollHeight;
-  }, [lastMessageId]);
+  }, [lastMessageId, shownThreadId]);
+
+  // Bildirim mesaj kutusunun önünde durur; okunacak kadar kalıp kapanır. Hata kendiliğinden kapanmaz.
+  useEffect(() => {
+    if (!notice || notice.error) return;
+    const timer = window.setTimeout(() => setNotice(null), 8000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  function openThread(threadId: string) {
+    setLimit(LISTED);
+    setSelectedThreadId(threadId);
+    // Telefonda mesajlar listenin altındadır; seçim ekranı oraya götürür.
+    if (!window.matchMedia('(min-width: 1280px)').matches) threadRef.current?.scrollIntoView({ block: 'start' });
+  }
+
+  /** Gönderilen mesajdan sonra ekranı yeniler; yenilenemezse gönderim başarısız sayılmaz. */
+  async function showThread(threadId: string) {
+    setSelectedThreadId(threadId);
+    await loadMessages(threadId).catch((problem: Error) => setLoadError(problem.message));
+  }
 
   async function handleCreateConversation(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setStatusMessage(null);
+    if (isSubmitting) return;
+    setNotice(null);
     if (
       problems.check({
         member: composeMode === 'person' && !targetMemberId && 'Bir ekip üyesi seçin.',
@@ -344,54 +381,28 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
     try {
 
       if (composeMode === 'all') {
-        const response = await fetch('/api/office/team/broadcast', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            title: broadcastTitle.trim() || 'Ofis Duyurusu',
-            body: newMessage.trim(),
-            targetScope: 'all',
-          }),
-        });
-
-        const payload = (await response.json()) as { error?: string; threadId?: string };
-        if (!response.ok) {
-          problems.check({ first: payload.error ?? 'Tüm ofis duyurusu gönderilemedi.' });
-          return;
-        }
-
+        const { threadId } = await read<{ threadId?: string }>('/api/office/team/broadcast', post({
+          title: broadcastTitle.trim() || 'Ofis Duyurusu',
+          body: newMessage.trim(),
+          targetScope: 'all',
+        }));
         setNewMessage('');
-        if (payload.threadId) {
-          setSelectedThreadId(payload.threadId);
-          await loadMessages(payload.threadId);
-        }
-        setStatusMessage('Duyuru tüm ofise gönderildi.');
+        if (threadId) await showThread(threadId);
+        setNotice({ text: 'Duyuru tüm ofise gönderildi.' });
         return;
       }
 
-      const response = await fetch('/api/office/team/threads', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          threadType: composeMode === 'person' ? 'direct' : 'role',
-          memberIds: composeMode === 'person' ? [targetMemberId] : undefined,
-          targetRole: composeMode === 'role' ? targetRole : undefined,
-          initialMessage: newMessage.trim(),
-        }),
-      });
-
-      const payload = (await response.json()) as { threadId?: string; error?: string };
-      if (!response.ok || !payload.threadId) {
-        problems.check({ first: payload.error ?? 'Sohbet oluşturulamadı.' });
-        return;
-      }
-
+      const { threadId } = await read<{ threadId: string }>('/api/office/team/threads', post({
+        threadType: composeMode === 'person' ? 'direct' : 'role',
+        memberIds: composeMode === 'person' ? [targetMemberId] : undefined,
+        targetRole: composeMode === 'role' ? targetRole : undefined,
+        initialMessage: newMessage.trim(),
+      }));
       setNewMessage('');
-      setSelectedThreadId(payload.threadId);
-      await loadMessages(payload.threadId);
-      setStatusMessage('Mesaj gönderildi.');
-    } catch {
-      setStatusMessage('İşlem sırasında beklenmeyen hata oluştu.');
+      await showThread(threadId);
+      setNotice({ text: 'Mesaj gönderildi.' });
+    } catch (problem) {
+      problems.check({ first: (problem as Error).message });
     } finally {
       setIsSubmitting(false);
     }
@@ -400,37 +411,24 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
   function prepareDirectMessage(memberId: string) {
     setComposeMode('person');
     setTargetMemberId(memberId);
-    setStatusMessage('Üye seçildi. Mesajınızı yazıp gönderebilirsiniz.');
+    composeRef.current?.scrollIntoView({ block: 'nearest' });
+    composeRef.current?.querySelector('textarea')?.focus({ preventScroll: true });
   }
 
   async function handleSendMessage(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (!selectedThreadId || problems.check({ reply: !messageDraft.trim() && 'Mesajınızı yazın.' })) return;
+    if (!selectedThreadId || isSubmitting || problems.check({ reply: !messageDraft.trim() && 'Mesajınızı yazın.' })) return;
 
     setIsSubmitting(true);
-    setStatusMessage(null);
+    setNotice(null);
 
     try {
-      const response = await fetch('/api/office/team/messages', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          threadId: selectedThreadId,
-          body: messageDraft.trim(),
-        }),
-      });
-
-      const payload = (await response.json()) as { error?: string };
-      if (!response.ok) {
-        problems.check({ reply: payload.error ?? 'Mesaj gönderilemedi.' });
-        return;
-      }
-
-      setMessageDraft('');
-      await loadMessages(selectedThreadId);
-    } catch {
-      setStatusMessage('Mesaj gönderilirken hata oluştu.');
+      await read('/api/office/team/messages', post({ threadId: selectedThreadId, body: messageDraft.trim() }));
+      setDrafts((all) => ({ ...all, [selectedThreadId]: '' }));
+      await loadMessages(selectedThreadId).catch((problem: Error) => setLoadError(problem.message));
+    } catch (problem) {
+      problems.check({ reply: (problem as Error).message });
     } finally {
       setIsSubmitting(false);
     }
@@ -441,35 +439,25 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
       return;
     }
 
-    setStatusMessage(null);
+    setNotice(null);
     setIsSubmitting(true);
 
     try {
-      const titleSource = message.body.trim();
+      const text = readableBody(message).trim();
+      const titleSource = text.split('\n')[0].trim();
       const title = titleSource.length > 80 ? `${titleSource.slice(0, 77)}...` : titleSource;
 
-      const response = await fetch('/api/office/team/tasks', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          messageId: message.id,
-          threadId: selectedThreadId,
-          title: title.length < 3 ? 'Mesajdan oluşturulan görev' : title,
-          description: message.body,
-          priority: 'normal',
-          assignedTo: currentMember?.id,
-        }),
-      });
-
-      const payload = (await response.json()) as { error?: string };
-      if (!response.ok) {
-        setStatusMessage(payload.error ?? 'Mesaj görev olarak oluşturulamadı.');
-        return;
-      }
-
-      setStatusMessage('Mesaj görev olarak oluşturuldu.');
-    } catch {
-      setStatusMessage('Göreve dönüştürme sırasında hata oluştu.');
+      await read('/api/office/team/tasks', post({
+        messageId: message.id,
+        threadId: selectedThreadId,
+        title: title.length < 3 ? 'Mesajdan oluşturulan görev' : title,
+        description: message.body,
+        priority: 'normal',
+        assignedTo: currentMember?.id,
+      }));
+      setNotice({ text: 'Görevlerinize eklendi.', tasks: true });
+    } catch (problem) {
+      setNotice({ error: true, text: (problem as Error).message });
     } finally {
       setIsSubmitting(false);
     }
@@ -482,7 +470,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <CardTitle className="text-base">Ekip Mesajlaşma Merkezi</CardTitle>
-              <p className="mt-1 text-sm text-slate-500">Kişi, rol veya tüm ofis için akışkan iletişim paneli</p>
+              <p className="mt-1 text-sm text-slate-500">Bir kişiye, bir role veya tüm ofise yazın</p>
             </div>
 
             <div className="flex items-center gap-2">
@@ -493,7 +481,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => void (selectedThreadId ? loadMessages(selectedThreadId) : loadThreads())}
+                onClick={() => void reload()}
                 disabled={isLoading || isSubmitting}
               >
                 Yenile
@@ -503,6 +491,11 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
         </CardHeader>
 
         <CardContent className="space-y-4">
+          {loadError && (
+            <p role="alert" className="text-sm text-red-700">
+              {loadError} <button type="button" className="min-h-[44px] underline" onClick={() => void reload()}>Tekrar dene</button>
+            </p>
+          )}
           {/* ANA DÜZEN: SOL / ORTA / SAĞ */}
           <div className="grid gap-4 xl:grid-cols-[320px_minmax(0,1fr)_360px]">
             {/* SOL PANEL: SOHBETLER */}
@@ -518,7 +511,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
               </div>
 
               <ul className="max-h-[680px] space-y-1.5 overflow-y-auto p-2">
-                {isLoading ? (
+                {isLoading && threads.length === 0 ? (
                   <li className="rounded-md border border-slate-200 bg-white p-3 text-sm text-slate-500">Yükleniyor...</li>
                 ) : threads.length === 0 ? (
                   <li className="rounded-md border border-dashed border-slate-200 bg-slate-50 p-3 text-sm text-slate-500">
@@ -533,7 +526,8 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
                       <li key={thread.id}>
                         <button
                           type="button"
-                          onClick={() => setSelectedThreadId(thread.id)}
+                          aria-pressed={isSelected}
+                          onClick={() => openThread(thread.id)}
                           className={
                             isSelected
                               ? 'w-full rounded-lg border border-blue-200 bg-blue-50 px-3 py-2.5 text-left text-sm shadow-sm'
@@ -543,7 +537,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
                           <div className="flex items-start gap-2">
                             <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-[11px] font-semibold text-slate-600">
                               {thread.thread_type === 'direct'
-                                ? 'DM'
+                                ? 'K'
                                 : thread.thread_type === 'role'
                                   ? '#'
                                   : thread.thread_type === 'broadcast'
@@ -564,7 +558,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
                               <div className="mt-1 flex items-center justify-between gap-2">
                                 <span className="text-xs text-slate-500">{getThreadTypeLabel(thread)}</span>
                                 <span className="text-[11px] text-slate-400">
-                                  {new Date(thread.last_message_at).toLocaleString('tr-TR')}
+                                  {when(thread.last_message_at)}
                                 </span>
                               </div>
                             </div>
@@ -578,14 +572,14 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
             </div>
 
             {/* ORTA PANEL: MESAJLAR */}
-            <div className="flex h-[680px] flex-col rounded-xl border border-slate-200 bg-white">
+            <div ref={threadRef} className="flex h-[min(680px,80dvh)] scroll-mt-24 flex-col rounded-xl border border-slate-200 bg-white">
               <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-3 py-2.5">
                 <div className="min-w-0">
                   <p className="truncate text-sm font-medium text-slate-800">
                     {selectedThread ? getThreadDisplayName(selectedThread) : 'Mesajlar'}
                   </p>
                   <p className="text-xs text-slate-500">
-                    {selectedThread ? `${getThreadTypeLabel(selectedThread)} · ${messages.length} mesaj` : 'Bir sohbet seçin'}
+                    {selectedThread ? `${getThreadTypeLabel(selectedThread)} ${shownThreadId === selectedThreadId ? ` · ${messages.length} mesaj` : ''}` : 'Bir sohbet seçin'}
                   </p>
                 </div>
 
@@ -606,6 +600,8 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
                       </p>
                     </div>
                   </div>
+                ) : shownThreadId !== selectedThreadId ? (
+                  <p className="p-3 text-sm text-slate-500">{loadError ? 'Mesajlar yüklenemedi.' : 'Mesajlar yükleniyor...'}</p>
                 ) : messages.length === 0 ? (
                   <div className="flex h-full items-center justify-center">
                     <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50 px-4 py-6 text-center">
@@ -615,6 +611,11 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
                   </div>
                 ) : (
                   <div className="space-y-3">
+                    {messages.length >= limit && limit < 1000 && (
+                      <div className="text-center">
+                        <Button type="button" size="sm" variant="outline" onClick={() => setLimit(Math.min(1000, limit + 300))}>Daha eski mesajlar</Button>
+                      </div>
+                    )}
                     {messages.map((message) => {
                       const senderName = memberNameById.get(message.sender_id) ?? 'Kullanıcı';
                       const isOwnMessage = currentMember?.id === message.sender_id;
@@ -706,7 +707,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
                                   </div>
 
                                   <div className="flex flex-wrap items-center gap-2">
-                                    {newsBridge.sourceUrl ? (
+                                    {/^https?:\/\//i.test(newsBridge.sourceUrl) ? (
                                       <a
                                         href={newsBridge.sourceUrl}
                                         target="_blank"
@@ -716,18 +717,15 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
                                         Kaynağa Git
                                       </a>
                                     ) : null}
-                                    {newsBridge.newsId ? (
-                                      <span className="text-[11px] text-slate-500">ID: {newsBridge.newsId}</span>
-                                    ) : null}
                                   </div>
                                 </div>
                               ) : (
-                                <p className="whitespace-pre-wrap break-words text-sm text-slate-700">{message.body}</p>
+                                <p className="whitespace-pre-wrap break-words text-sm text-slate-700">{readableBody(message)}</p>
                               )}
 
                               <div className="mt-1 text-right">
                                 <span className="text-[11px] text-slate-400">
-                                  {new Date(message.created_at).toLocaleString('tr-TR')}
+                                  {when(message.created_at)}
                                 </span>
                               </div>
                             </div>
@@ -753,11 +751,11 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
                   <Input aria-label="Mesaj" {...problems.field('reply')}
                     maxLength={4000}
                     value={messageDraft}
-                    onChange={(event) => setMessageDraft(event.target.value)}
+                    onChange={(event) => selectedThreadId && setDrafts((all) => ({ ...all, [selectedThreadId]: event.target.value }))}
                     placeholder={selectedThreadId ? 'Seçili sohbete mesaj yazın...' : 'Önce sohbet seçin'}
                     disabled={!selectedThreadId || isSubmitting}
                   />
-                  <Button type="submit" disabled={!selectedThreadId || isSubmitting}>
+                  <Button type="submit" className="shrink-0" disabled={!selectedThreadId || isSubmitting}>
                     Gönder
                   </Button>
                 </div>
@@ -767,14 +765,14 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
 
             {/* SAĞ PANEL: YENİ SOHBET + EKİP + BİLGİ */}
             <div className="space-y-4">
-              <form noValidate onSubmit={handleCreateConversation} className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+              <form ref={composeRef} noValidate onSubmit={handleCreateConversation} className="scroll-mt-24 space-y-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3">
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="text-sm font-medium text-slate-800">Yeni Sohbet / Duyuru</p>
                     <p className="text-xs text-slate-500">Kişi, rol veya tüm ofise gönderim</p>
                   </div>
                   <span className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] text-slate-600">
-                    {canBroadcast ? 'Yayın Yetkisi Var' : 'Yayın Yetkisi Sınırlı'}
+                    {canBroadcast ? 'Duyuru yapabilirsiniz' : 'Duyuruyu avukat yapar'}
                   </span>
                 </div>
 
@@ -824,7 +822,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
 
                   {composeMode === 'person' && problems.message('member')}
 
-                  <Input aria-label="Mesaj metni" {...problems.field('first')}
+                  <Textarea aria-label="Mesaj metni" {...problems.field('first')}
                     maxLength={composeMode === 'all' ? 3700 : 4000}
                     value={newMessage}
                     onChange={(event) => setNewMessage(event.target.value)}
@@ -834,7 +832,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
                   {problems.message('first')}
 
                   <Button type="submit" disabled={isSubmitting || isLoading} className="w-full">
-                    {isSubmitting ? 'Gönderiliyor...' : 'Sohbet / Duyuru Gönder'}
+                    {isSubmitting ? 'Gönderiliyor...' : composeMode === 'all' ? 'Duyuruyu Gönder' : 'Mesajı Gönder'}
                   </Button>
                 </div>
               </form>
@@ -877,7 +875,7 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
                             onClick={() => prepareDirectMessage(member.id)}
                             className="shrink-0"
                           >
-                            Direkt Mesaj
+                            Mesaj yaz
                           </Button>
                         </div>
                       </li>
@@ -886,15 +884,19 @@ export function OfficeTeamPanel({ activeRole, initialThreadId }: OfficeTeamPanel
                 )}
               </div>
 
-              {statusMessage ? (
-                <div className="rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700">
-                  {statusMessage}
-                </div>
-              ) : null}
             </div>
           </div>
         </CardContent>
       </Card>
+      <div role={notice?.error ? 'alert' : 'status'} className="move-notice">
+        {notice && (
+          <div data-error={notice.error || undefined}>
+            <span>{notice.text}</span>
+            {notice.tasks && <Link href="/dashboard/tasks" className="py-2 font-semibold underline">Görevleri aç</Link>}
+            <button type="button" onClick={() => setNotice(null)}>Kapat</button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

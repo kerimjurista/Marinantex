@@ -50,7 +50,7 @@ export function maskText(raw: string, start: Vault): Masked {
     return next.tag;
   };
   let text = raw.normalize('NFKC').replace(/[\u200B-\u200F\uFEFF]/g, '').replace(/\r\n?/g, '\n');
-  // Sunucu "müvekkil" sözcüğünü reddeder. Eş anlamlısı aynı ekleri alır, taraf sıfatı korunur.
+  // Maskelenen metinde "müvekkil" yerine aynı ekleri alan eş anlamlısı yazılır: sunucu, müvekkilin yanında ad olabilecek her sözcüğü reddeder.
   text = each(text, /(?<!\p{L})m[üu]vekkil/gu, (_m, word) => (isUpper(word) ? 'VEKİL EDEN' : isUpper(word[0]) ? 'Vekil eden' : 'vekil eden'));
 
   // 1. Numara ve adres gibi biçimi belli bilgiler.

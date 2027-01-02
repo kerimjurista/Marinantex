@@ -1,12 +1,15 @@
 import { TRASHED_TASK } from '@/lib/dashboard/task-trash';
-import { todayKey } from '@/lib/date';
+import { formatDateTR, todayKey } from '@/lib/date';
 import { z } from 'zod';
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
 import { createAdminClient } from '@/utils/supabase/admin';
 import { resolveInternalUserBureauScope } from '@/lib/dashboard/client-access';
 import { canAccessCase } from '@/lib/dashboard/access';
 import { logDashboardAudit } from '@/lib/dashboard/audit';
+import { taskNeedsEvent } from '@/lib/dashboard/calendar-view';
+import { touchCases } from '@/lib/dashboard/touch-case';
 import { searchText } from '@/lib/dashboard/search-text';
+import { readAllRows, readCaseRows } from '@/lib/dashboard/read-all';
 import {
   getReminderScheduledAt,
   getTaskIdFromReminderMetadata,
@@ -477,23 +480,24 @@ async function fetchCaseTasks(
   const rangeEnd = `${to}T23:59:59.999+03:00`;
   const statuses = includeDone ? (['open', 'in_progress', 'done'] as const) : (['open', 'in_progress'] as const);
 
-  const extendedResult = await admin
+  const extendedResult = await readCaseRows(caseIds, (ids, start, end) => admin
     .from('office_tasks')
     .select(
       'id, case_id, title, description, status, priority, due_at, assigned_to, task_type, deadline_type, risk_level, confidentiality_level',
     )
-    .in('case_id', caseIds)
+    .in('case_id', ids)
     .not('title', 'like', TRASHED_TASK)
     .not('due_at', 'is', null)
     .in('status', statuses)
     .gte('due_at', rangeStart)
     .lte('due_at', rangeEnd)
     .order('due_at', { ascending: true })
-    .limit(1500);
+    .order('id')
+    .range(start, end));
 
   if (!extendedResult.error) {
-    return (extendedResult.data ?? [])
-      .map((row) => normalizeTaskRow(row as Record<string, unknown>))
+    return extendedResult.rows
+      .map((row) => normalizeTaskRow(row))
       .filter((item): item is NormalizedTaskRow => Boolean(item));
   }
 
@@ -506,17 +510,18 @@ async function fetchCaseTasks(
     throw new Error('tasks_fetch_failed');
   }
 
-  const legacyResult = await admin
+  const legacyResult = await readCaseRows(caseIds, (ids, start, end) => admin
     .from('office_tasks')
     .select('id, case_id, title, description, status, priority, due_at, assigned_to')
-    .in('case_id', caseIds)
+    .in('case_id', ids)
     .not('title', 'like', TRASHED_TASK)
     .not('due_at', 'is', null)
     .in('status', statuses)
     .gte('due_at', rangeStart)
     .lte('due_at', rangeEnd)
     .order('due_at', { ascending: true })
-    .limit(1500);
+    .order('id')
+    .range(start, end));
 
   if (legacyResult.error) {
     if (getErrorCode(legacyResult.error) === '42P01') {
@@ -526,7 +531,7 @@ async function fetchCaseTasks(
     throw new Error('tasks_fetch_failed');
   }
 
-  return (legacyResult.data ?? [])
+  return legacyResult.rows
     .map((row) =>
       normalizeTaskRow({
         ...row,
@@ -925,14 +930,14 @@ export async function GET(request: Request) {
 
   // Dosya filtresi seçiliyken de tüm dosyalar döner; yoksa seçim kutuları tek dosyaya düşer.
   const [casesResult, requestedCaseResult] = await Promise.all([
-    selectCases().order('updated_at', { ascending: false }).limit(500),
+    readAllRows((start, end) => selectCases().order('updated_at', { ascending: false }).order('id').range(start, end)),
     requestedCaseId ? selectCases().eq('id', requestedCaseId) : Promise.resolve({ data: [], error: null }),
   ]);
   if (casesResult.error || requestedCaseResult.error) {
     return Response.json({ error: 'Takvim dosyaları alınamadı.' }, { status: 500 });
   }
 
-  const caseRows = casesResult.data ?? [];
+  const caseRows = casesResult.rows as Array<{ id: string; title: string; file_no: string | null; case_code: string | null; status: string }>;
   const requestedRow = requestedCaseResult.data?.[0];
   if (requestedRow && !caseRows.some((row) => row.id === requestedRow.id)) caseRows.push(requestedRow);
 
@@ -980,29 +985,31 @@ export async function GET(request: Request) {
   }
 
   const [timelineResult, limitationResult] = await Promise.all([
-    admin
+    readCaseRows(caseIds, (ids, start, end) => admin
       .from('case_timeline_events')
       .select('id, case_id, title, description, metadata, created_at, created_by')
-      .in('case_id', caseIds)
+      .in('case_id', ids)
       .eq('event_type', 'reminder')
       .is('deleted_at', null)
       .order('created_at', { ascending: false })
-      .limit(2000),
-    admin
+      .order('id')
+      .range(start, end)),
+    readCaseRows(caseIds, (ids, start, end) => admin
       .from('limitation_acceptances')
       .select('id, case_id, estimated_date, accepted_at')
-      .in('case_id', caseIds)
+      .in('case_id', ids)
       .gte('estimated_date', from)
       .lte('estimated_date', to)
       .order('estimated_date', { ascending: true })
-      .limit(500),
+      .order('id')
+      .range(start, end)),
   ]);
 
   if (timelineResult.error && getErrorCode(timelineResult.error) !== '42P01') {
     return Response.json({ error: 'Takvim etkinlikleri alınamadı.' }, { status: 500 });
   }
   if (limitationResult.error && getErrorCode(limitationResult.error) !== '42P01') {
-    return Response.json({ error: 'Süre kabul verisi alınamadı.' }, { status: 500 });
+    return Response.json({ error: 'Süre kayıtları alınamadı.' }, { status: 500 });
   }
 
   const filteredTasks = taskRows.filter((task) => taskMatchesFilters(task, taskFilters));
@@ -1056,7 +1063,7 @@ export async function GET(request: Request) {
   const deadlineReminderByTaskId = new Map<string, string>();
   const withTaskFilters = hasTaskScopedFilters(taskFilters);
 
-  (timelineResult.data ?? []).forEach((row) => {
+  (timelineResult.rows as Array<{ id: string; case_id: string; title: string; description: string | null; metadata: unknown }>).forEach((row) => {
     const relatedCase = caseMap.get(row.case_id);
     if (!relatedCase) {
       return;
@@ -1168,7 +1175,7 @@ export async function GET(request: Request) {
     });
   });
 
-  (limitationResult.data ?? []).forEach((row) => {
+  (limitationResult.rows as Array<{ id: string; case_id: string; estimated_date: string; accepted_at: string }>).forEach((row) => {
     if (requestedAssigneeId || withTaskFilters) {
       return;
     }
@@ -1192,7 +1199,7 @@ export async function GET(request: Request) {
       temporalStatus: resolveTemporalStatus(whenIso),
       when: whenIso,
       title: 'Onaylı süre kaydı',
-      description: `Kabul tarihi: ${row.accepted_at}`,
+      description: `Onay tarihi: ${formatDateTR(row.accepted_at)}`,
       caseId: row.case_id,
       caseTitle: relatedCase.title,
       caseFileNo: relatedCase.fileNo,
@@ -1205,7 +1212,8 @@ export async function GET(request: Request) {
       deadlineType: null,
       riskLevel: null,
       confidentiality: null,
-      workflowStatus: 'completed',
+      // Onaylanan, sürenin hesabıdır; işin yapıldığı anlamına gelmez.
+      workflowStatus: 'planned',
       linkedTaskId: null,
       linkedTimelineEventId: null,
       syncKind: null,
@@ -1269,9 +1277,30 @@ export async function POST(request: Request) {
     return Response.json({ error: 'Bu dosyada takvim etkinliği oluşturma yetkiniz yok.' }, { status: 403 });
   }
 
+  const insertEvent = () =>
+    admin
+      .from('case_timeline_events')
+      .insert({
+        case_id: payload.caseId,
+        event_type: 'reminder',
+        title: payload.title,
+        description: payload.description ?? null,
+        metadata: {
+          scheduledAt: payload.scheduledAt,
+          eventKind: payload.eventKind,
+          tags: payload.tags ?? [],
+          calendarSync: {
+            source: 'calendar_manual',
+          },
+        },
+        created_by: access.userId,
+      })
+      .select('id, case_id, title, description, metadata, created_at')
+      .single();
+
   if (payload.createTask) {
     if (payload.assignedTo && !(await isOfficeAssignee(admin, access.userId, payload.assignedTo))) {
-      return Response.json({ error: 'Görev atananı ofis kapsamı dışında.' }, { status: 400 });
+      return Response.json({ error: 'Görev yalnız kendi büronuzdaki bir kişiye verilebilir.' }, { status: 400 });
     }
 
     const assigneeId = payload.assignedTo ?? access.userId;
@@ -1283,6 +1312,13 @@ export async function POST(request: Request) {
       });
     } catch (conflictError) {
       console.error('calendar_conflict_detection_failed', conflictError);
+    }
+
+    // Görev yalnız son gün tutar; duruşma, tebligat ve teslim ayrıca kendi türüyle yazılır. Yoksa
+    // duruşma takvimde "Son Gün" görünür, müvekkil portalındaki duruşma takvimine de düşmez.
+    const keepsEvent = taskNeedsEvent(payload.eventKind);
+    if (keepsEvent && (await insertEvent()).error) {
+      return Response.json({ error: 'Takvim etkinliği kaydedilemedi.' }, { status: 500 });
     }
 
     const nowIso = new Date().toISOString();
@@ -1331,7 +1367,15 @@ export async function POST(request: Request) {
         : extendedTaskInsertResult;
 
     if (taskInsertResult.error || !taskInsertResult.data) {
-      return Response.json({ error: 'Takvimden görev oluşturulamadı.' }, { status: 500 });
+      return Response.json(
+        {
+          error: keepsEvent
+            ? 'Etkinlik takvime eklendi ama görev oluşturulamadı. Görevi Görevler sayfasından ekleyin.'
+            : 'Takvimden görev oluşturulamadı.',
+          eventSaved: keepsEvent,
+        },
+        { status: 500 },
+      );
     }
 
     const taskRow = taskInsertResult.data as {
@@ -1382,6 +1426,7 @@ export async function POST(request: Request) {
       created_by: access.userId,
     });
 
+    await touchCases(admin, [payload.caseId]);
     await logDashboardAudit(admin, {
       actorUserId: access.userId,
       action: 'calendar_task_created',
@@ -1404,30 +1449,13 @@ export async function POST(request: Request) {
     });
   }
 
-  const insertResult = await admin
-    .from('case_timeline_events')
-    .insert({
-      case_id: payload.caseId,
-      event_type: 'reminder',
-      title: payload.title,
-      description: payload.description ?? null,
-      metadata: {
-        scheduledAt: payload.scheduledAt,
-        eventKind: payload.eventKind,
-        tags: payload.tags ?? [],
-        calendarSync: {
-          source: 'calendar_manual',
-        },
-      },
-      created_by: access.userId,
-    })
-    .select('id, case_id, title, description, metadata, created_at')
-    .single();
+  const insertResult = await insertEvent();
 
   if (insertResult.error || !insertResult.data) {
     return Response.json({ error: 'Takvim etkinliği kaydedilemedi.' }, { status: 500 });
   }
 
+  await touchCases(admin, [payload.caseId]);
   await logDashboardAudit(admin, {
     actorUserId: access.userId,
     action: 'calendar_event_created',
@@ -1510,7 +1538,7 @@ export async function PATCH(request: Request) {
       payload.assignedTo !== existingTask.data.assigned_to &&
       !(await isOfficeAssignee(admin, access.userId, payload.assignedTo))
     ) {
-      return Response.json({ error: 'Görev atananı ofis kapsamı dışında.' }, { status: 400 });
+      return Response.json({ error: 'Görev yalnız kendi büronuzdaki bir kişiye verilebilir.' }, { status: 400 });
     }
 
     const conflictAssigneeId = payload.assignedTo === undefined ? existingTask.data.assigned_to : payload.assignedTo;
@@ -1634,6 +1662,7 @@ export async function PATCH(request: Request) {
       console.error('calendar_task_update_sync_failed', syncError);
     }
 
+    await touchCases(admin, [payload.caseId]);
     await logDashboardAudit(admin, {
       actorUserId: access.userId,
       action: 'calendar_task_updated',
@@ -1671,7 +1700,7 @@ export async function PATCH(request: Request) {
   }
 
   if (isTaskLinkedReminder(existingEvent.data.metadata)) {
-    return Response.json({ error: 'Bu kayıt görev senkronu ile oluştu. Düzenleme için görevi güncelleyin.' }, { status: 409 });
+    return Response.json({ error: 'Bu kayıt görevden otomatik oluştu. Değiştirmek için görevi düzenleyin.' }, { status: 409 });
   }
 
   const metadataAssigneeId = getAssigneeIdFromMetadata(existingEvent.data.metadata);
@@ -1715,6 +1744,7 @@ export async function PATCH(request: Request) {
     return Response.json({ error: 'Takvim etkinliği güncellenemedi.' }, { status: 500 });
   }
 
+  await touchCases(admin, [payload.caseId]);
   await logDashboardAudit(admin, {
     actorUserId: access.userId,
     action: 'calendar_event_updated',
@@ -1807,6 +1837,7 @@ export async function DELETE(request: Request) {
       console.error('calendar_task_delete_sync_failed', syncError);
     }
 
+    await touchCases(admin, [payload.caseId]);
     await logDashboardAudit(admin, {
       actorUserId: access.userId,
       action: 'calendar_task_removed',
@@ -1838,7 +1869,7 @@ export async function DELETE(request: Request) {
   }
 
   if (isTaskLinkedReminder(existingEvent.data.metadata)) {
-    return Response.json({ error: 'Bu kayıt görev senkronu ile oluştu. Silme için görevi düzenleyin.' }, { status: 409 });
+    return Response.json({ error: 'Bu kayıt görevden otomatik oluştu. Kaldırmak için görevi düzenleyin.' }, { status: 409 });
   }
 
   const deleteResult = await admin
@@ -1853,6 +1884,7 @@ export async function DELETE(request: Request) {
     return Response.json({ error: 'Takvim etkinliği silinemedi.' }, { status: 500 });
   }
 
+  await touchCases(admin, [payload.caseId]);
   await logDashboardAudit(admin, {
     actorUserId: access.userId,
     action: 'calendar_event_deleted',

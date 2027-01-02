@@ -1,4 +1,4 @@
-import {caution, sanitizeCitations, stripNotices, unverified} from '@/lib/hukuk-ai/guard';
+import {sanitizeCitations, stripNotices, unverified} from '@/lib/hukuk-ai/guard';
 import { renderAnswer, citations, rulings, type Citation } from '@/lib/hukuk-ai/markdown';
 import { articleLabel, cites, goneArticle, missingArticle, type Cite } from '@/lib/mevzuat/cite';
 import { LawPanel, type LawTarget } from './law-panel';
@@ -15,18 +15,17 @@ const verify = [
   [emsal.name, emsal.url],
   [gazete.name, gazete.url],
 ];
-// Sistem notları yanıt metnine gömülmez; bu ayrı bilgi kutusunda gösterilir.
-export function Notice({ missing = false }: { missing?: boolean }) {
-  return <aside role="note" className="hai-notice mb-3 rounded-lg border border-sky-300 bg-sky-50 p-3 text-sm text-sky-950">
-    <p>ⓘ {missing ? 'Bu konuda sistemde doğrulanmış bir kaynak yok. ' : ''}{caution}</p>
-    <p className="mt-1 flex flex-wrap gap-x-3">{verify.map(([label, url]) => <a key={url} className="underline" href={url} target="_blank" rel="noopener noreferrer">{label} ↗</a>)}</p>
-  </aside>;
+// Yalnız yanıt verilemediğinde çıkar; her yanıtın altına genel uyarı konmaz. Metni sistemde olmayan atıf kendi yerinde işaretlidir.
+export function Notice() {
+  return <div role="note" className="hai-notice">
+    <p>Bu konuda sistemde kaynak yok. Şuralarda arayabilirsiniz:</p>
+    <p>{verify.map(([label, url]) => <a key={url} href={url} target="_blank" rel="noopener noreferrer">{label} ↗</a>)}</p>
+  </div>;
 }
-const cited = (text: string) => text.includes(unverified) || /(?:\bm\.|\bmd\.|madde)\s*\d|\d+\.\s*madde|yargıtay|danıştay|dairesi/iu.test(text);
 /** Verildiğinde yalnız ekrandaki görünüm değişir; yanıt metni etiketli kalır. */
 export const RealValues = createContext<Vault | null>(null);
 /** limit: kademeli açılırken gösterilecek birim sayısı; verilmezse metnin tamamı gösterilir. */
-export const Answer = memo(function Answer({ text, bare = false, labels = false, limit, blocks = false }: { text: string; bare?: boolean; labels?: boolean; limit?: number; blocks?: boolean }) {
+export const Answer = memo(function Answer({ text, bare = false, labels = false, limit, blocks = false, paper = false }: { text: string; bare?: boolean; labels?: boolean; limit?: number; blocks?: boolean; paper?: boolean }) {
   const { body, found } = useMemo(() => stripNotices(sanitizeCitations(text)), [text]);
   const vault = useContext(RealValues);
   const [law, setLaw] = useState<LawTarget | null>(null);
@@ -38,12 +37,13 @@ export const Answer = memo(function Answer({ text, bare = false, labels = false,
     setLaw({ no, article, paragraph });
   };
   const html = useMemo(() => {
-    const rendered = renderAnswer(body, labels);
+    const plain = renderAnswer(body, labels), rendered = paper ? paperHtml(plain) : plain;
     // Nesne sabit kalır; yoksa panel açılınca metin yeniden yazılır ve odak, açan düğmeye dönemez.
     return { __html: vault ? restoreHtml(rendered, vault) : rendered };
-  }, [body, labels, vault]);
+  }, [body, labels, paper, vault]);
   const visible = useMemo(() => (limit === undefined ? html : { __html: clip(html.__html, limit, blocks) }), [html, limit, blocks]);
-  return <>{!bare && (found || cited(body)) && <Notice missing={found && !body} />}{body && <div className="hai-markdown" onClick={openLaw} dangerouslySetInnerHTML={visible} />}{law && <LawPanel target={law} close={() => setLaw(null)} />}</>;
+  const complete = visible.__html === html.__html;
+  return <>{body && <div className={paper ? 'hai-markdown hai-paper' : 'hai-markdown'} onClick={openLaw} dangerouslySetInnerHTML={visible} />}{!bare && complete && found && !body && <Notice />}{law && <LawPanel target={law} close={() => setLaw(null)} />}</>;
 });
 /** Listelerde madde satırı: metni varsa paneli açar, yoksa resmî adrese gider. */
 function LawRow({ label, url, law }: { label: string; url: string; law: Cite }) {
@@ -60,22 +60,18 @@ const sourceLaw = (item: Source) => (item.url.startsWith('https://www.mevzuat.go
 export function Sources({ items }: { items: Source[] }) {
   return (
     <>
-      {items.length ? (
-        items.map((s) => (
+      {items.map((s) => (
           <div key={s.url + s.title}>
             {sourceLaw(s) && <LawRow label={s.title} url={s.url} law={sourceLaw(s)!} />}
             {s.url.startsWith('https://jurisupra.vercel.app/laws/') && (
               <a rel="noreferrer" target="_blank" href={s.url}>
-                {s.title} · Arama sonucu · Doğrulanmadı ↗
+                {s.title} · Arama sonucu ↗
               </a>
             )}
             <p>{s.snippet}</p>
           </div>
-        ))
-      ) : (
-        <p>Arama sonucu tek başına doğrulama değildir.</p>
-      )}
-      <h2 className="hai-h">Bağımsız doğrulama</h2>
+      ))}
+      <h2 className="hai-h">Resmî kaynaklar</h2>
       {[mevzuat, gazete, yargitay, danistay, anayasa, emsal, rekabet, kvkk].map(({ name: label, url }) => (
         <a key={url} href={url} target="_blank" rel="noreferrer">
           {label} ↗
@@ -85,9 +81,10 @@ export function Sources({ items }: { items: Source[] }) {
   );
 }
 
-import { answerSections, detectedDates, structuredReview } from '@/lib/hukuk-ai/review';
+import { answerSections, detectedDates, structuredReview, type Ask } from '@/lib/hukuk-ai/review';
+import { paperHtml } from '@/lib/hukuk-ai/paper';
 import { clip, inBlocks, pieces, pieceSizes, rowSize } from '@/lib/hukuk-ai/reveal';
-const [,basisName,,nextName]=answerSections;
+const [shortName,,basisName,,nextName]=answerSections;
 // Panel sohbetteki cümleleri tekrarlamaz: kaynak listesi, doğrulama bağlantıları, belgeler ve tarihler.
 export function Review({text,items,documents}:{text:string;items:Source[];documents:string[]}){
  const [tab,setTab]=useState<string>(basisName);
@@ -149,6 +146,19 @@ function ContractTable({ rows }: { rows: Row[] }) {
   );
 }
 
+/** Verildiğinde eksik bilgi soruları düğme olur; tıklanan soru, soru kutusuna yazılır. */
+export const AskMissing = createContext<{ ask: (draft: string) => void; disabled: boolean } | null>(null);
+function Asks({ items }: { items: Ask[] }) {
+  const target = useContext(AskMissing), vault = useContext(RealValues);
+  const label = (ask: Ask) => (vault ? restoreText(ask.label, vault) : ask.label);
+  return <div className="hai-asks">
+    <p>Bu bilgiler yanıtı değiştirebilir:</p>
+    <ul>{items.map((ask) => <li key={ask.label}>{target
+      ? <button type="button" disabled={target.disabled} title="Soru kutusunda yanıtla" onClick={() => target.ask(ask.draft)}>{label(ask)}</button>
+      : label(ask)}</li>)}</ul>
+  </div>;
+}
+
 /** shown: kademeli açılırken gösterilecek toplam birim; verilmezse yanıtın tamamı gösterilir. */
 export function AnswerCard({text,shown}:{text:string;shown?:number}){
  const list=useMemo(()=>pieces(text),[text]);
@@ -156,20 +166,20 @@ export function AnswerCard({text,shown}:{text:string;shown?:number}){
  const starts=sizes?.map((_,i)=>sizes.slice(0,i).reduce((sum,n)=>sum+n,0));
  const left=(i:number)=>starts&&shown!==undefined?shown-starts[i]:undefined;
  const hidden=(i:number)=>(left(i)??1)<=0;
+ const done=!sizes||shown===undefined||shown>=sizes.reduce((sum,n)=>sum+n,0);
  const table=list.some(piece=>piece.rows);
- if(!table&&!structuredReview(text))return <Answer text={text} limit={shown} blocks={shown!==undefined&&inBlocks(text)}/>;
- const notes=table||stripNotices(text).found||cited(sanitizeCitations(text));
+ if(!table&&!structuredReview(text))return <Answer text={text} limit={shown} blocks={shown!==undefined&&inBlocks(text)} paper={inBlocks(text)}/>;
+ const missing=!table&&list[0]?.title!==shortName;
  return <div className="space-y-3">
-   {notes&&<Notice missing={!table&&list[0].title!==answerSections[0]}/>}
    {list.map((piece,i)=>{
-     if(hidden(i)||(!table&&!piece.title))return null;
+     if(hidden(i))return null;
      if(piece.rows){
        let rest=left(i)??Infinity;
        return <ContractTable key={i} rows={piece.rows.filter(row=>{const open=rest>0;rest-=rowSize(row);return open;})}/>;
      }
      if(table)return <Answer key={i} bare text={piece.text} limit={left(i)}/>;
-     const next=list[i+1];
-     return <section key={i}><h2 className="hai-h">{piece.title}</h2><Answer bare labels={piece.labels} text={piece.text} limit={left(i)}/>{next&&!next.title&&!hidden(i+1)&&<Answer bare text={next.text} limit={left(i+1)}/>}</section>;
+     return <section key={i} className={piece.title===shortName?'hai-short':undefined}><h2 className="hai-h">{piece.title}</h2>{!!piece.asks?.length&&<Asks items={piece.asks}/>}<Answer bare labels={piece.labels} text={piece.text} limit={left(i)}/></section>;
    })}
+   {missing&&done&&<Notice/>}
  </div>;
 }

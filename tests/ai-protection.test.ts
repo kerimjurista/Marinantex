@@ -15,9 +15,9 @@ import {POST as visitor} from '@/app/api/visitor/noblerai/route';
 const ask=()=>new Request('https://example.org/',{method:'POST',headers:{
  'content-type':'application/json','x-lexlieu-local':'anonymous','x-vercel-forwarded-for':'192.0.2.7'
 },body:JSON.stringify({action:'ask',question:'Örnek soru',mode:'Hukuki soru sor',anonymous:true,request:crypto.randomUUID()})});
-afterEach(()=>{vi.useRealTimers(); vi.clearAllMocks();});
+afterEach(()=>{vi.useRealTimers(); vi.unstubAllEnvs(); vi.clearAllMocks();});
 it('restores verification and shares rate enforcement across both routes',async()=>{
- vi.useFakeTimers().setSystemTime(new Date('2027-01-01T20:59:00Z'));
+ vi.stubEnv('TURNSTILE_ENABLED','true');
  for(const route of [member, visitor]){
   mock.admit.mockResolvedValue(false);
   expect((await route(ask())).status).toBe(429);
@@ -28,8 +28,8 @@ it('restores verification and shares rate enforcement across both routes',async(
  expect(mock.verify).toHaveBeenCalledTimes(2);
  expect(mock.rpc).not.toHaveBeenCalled();
 });
-it('keeps exhausted visitors blocked during the pause',async()=>{
- vi.useFakeTimers().setSystemTime(new Date('2027-01-01T20:58:59Z'));
+it('keeps exhausted visitors blocked while the security box is off',async()=>{
+ vi.stubEnv('TURNSTILE_ENABLED','');
  mock.admit.mockResolvedValue(true);
  mock.rpc.mockReturnValue({throwOnError:async()=>({data:-1})});
  expect((await visitor(ask())).status).toBe(429);

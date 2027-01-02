@@ -123,7 +123,7 @@ it('skips absent or unverified credentials', async () => {
 it('masks and blocks identifiable data', () => {
   for (const sample of [
     'Örnek Kişi',
-    'müvekkilim',
+    'müvekkilim ahmet',
     'test@example.com',
     'TR00 1234',
     'Sağlık raporu',
@@ -132,6 +132,7 @@ it('masks and blocks identifiable data', () => {
     'A12345678',
   ])
     expect(sensitive(sample) || sanitize(sample) !== sample).toBe(true);
+  expect(sensitive('müvekkilim')).toBe(false);
   expect(sensitive('İş güvencesinden yararlanma şartları nelerdir?')).toBe(false);
 });
 it('keeps dated facts and selects relevant chunks only', () => {

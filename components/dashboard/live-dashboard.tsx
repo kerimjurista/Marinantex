@@ -128,7 +128,7 @@ export function LiveDashboard() {
               title: 'Geciken görevler',
               detail: 'Son tarihi geçmiş, tamamlanmamış görevler.',
               value: overviewData.lateCount,
-              href: '/dashboard/tasks',
+              href: '/dashboard/tasks?durum=geciken',
               tone: 'critical' as const,
             }]
           : []),

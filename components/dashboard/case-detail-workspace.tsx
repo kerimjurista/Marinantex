@@ -23,7 +23,7 @@ import { useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import type { Route } from 'next';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { FileDrop } from '@/components/ui/file-drop';
@@ -140,7 +140,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
   const [timelineAction, setTimelineAction] = useState<string | null>(null);
   const [isTimelineSubmitting, setIsTimelineSubmitting] = useState(false);
 
-  const { data, isLoading, isError, error, refetch } = useQuery<CaseDetailData, Error>({
+  const { data, isLoading, isError, error, refetch, isFetching } = useQuery<CaseDetailData, Error>({
     queryKey: ['dashboard', 'case-detail', caseId],
     queryFn: async () => {
       const response = await fetch(`/api/dashboard/cases/detail?caseId=${encodeURIComponent(caseId)}`, { cache: 'no-store' });
@@ -236,6 +236,10 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
     },
   });
 
+  const queryClient = useQueryClient();
+  // Kayıtlar bir dakika önbellekte durur; değişiklikten sonra öteki süzgeç, sayfa ve ekranlar eskisini göstermesin.
+  const markStale = () => void queryClient.invalidateQueries({ predicate: (query) => query.queryKey[0] !== 'assistant', refetchType: 'none' });
+
   const downloadUrl = (id: string) => `/api/dashboard/cases/documents/download?caseId=${encodeURIComponent(caseId)}&documentId=${encodeURIComponent(id)}`;
   const editorUrl = (id: string) => `/tools/udf?caseId=${encodeURIComponent(caseId)}&documentId=${encodeURIComponent(id)}`;
   const documents = documentPayload?.items ?? [];
@@ -287,6 +291,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
       }
 
       setOverviewAction('Genel bakış notu kaydedildi.');
+      markStale();
       await refetch();
     } catch {
       setOverviewAction('Genel bakış notu kaydedilirken ağ hatası oluştu.');
@@ -338,7 +343,8 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
         return false;
       }
       setUploadAction('Belge kaydedildi.');
-      await Promise.all([refetchDocuments(), refetchTimeline()]);return true;
+      markStale();
+      await Promise.all([refetchDocuments(), refetchTimeline(), refetch()]);return true;
     } catch {
       setUploadAction('Belge yükleme sırasında ağ hatası oluştu.');return false;
     } finally {
@@ -427,6 +433,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
         body: JSON.stringify({ caseIds: [caseId], status }),
       });
       if (!response.ok || response.redirected) throw new Error();
+      markStale();
       await Promise.all([refetch(), refetchTimeline()]);
       setStatusMessage('Durum güncellendi.');
     } catch {
@@ -500,7 +507,8 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
       setTimelineTitle('');
       setTimelineDescription('');
       setEditingTimelineEventId(null);
-      await refetchTimeline();
+      markStale();
+      await Promise.all([refetchTimeline(), refetch()]);
     } catch {
       setTimelineAction('Etkinlik eklenirken ağ hatası oluştu.');
     } finally {
@@ -524,6 +532,11 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
         setTimelineAction(payload.error ?? 'Etkinlik silinemedi.');
         return;
       }
+      if (eventId === editingTimelineEventId) {
+        setEditingTimelineEventId(null);
+        setTimelineTitle('');
+        setTimelineDescription('');
+      }
       setTimelineAction('Etkinlik çöp kutusuna taşındı.');
       await refetchTimeline();
     } catch {
@@ -545,10 +558,14 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
   const removed = data?.case.tags.includes('__lex_trash__') ?? false;
   const active = !removed && isActive(data?.case.status ?? '');
   const refreshCase = () => {
+    markStale();
     void refetch();
     void refetchTimeline();
   };
-  const refreshDocuments = () => void Promise.all([refetchDocuments(), refetchTimeline()]);
+  const refreshDocuments = () => {
+    markStale();
+    void Promise.all([refetchDocuments(), refetchTimeline(), refetch()]);
+  };
   const query = 'caseId=' + encodeURIComponent(caseId);
   const agendaEntries = (agenda.data ?? []).map((entry) => ({ ...entry, done: entry.taskStatus === 'done' }));
   const caseNotes = data?.case.notes;
@@ -659,7 +676,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
     {
       value: 'agenda',
       label: agenda.data ? `Duruşma ve görevler (${agendaEntries.length})` : 'Duruşma ve görevler',
-      content: <CaseAgenda caseId={caseId} entries={agendaEntries} query={query} active={active} state={agenda.isLoading ? 'loading' : agenda.isError ? 'error' : undefined} />,
+      content: <CaseAgenda caseId={caseId} entries={agendaEntries} query={query} active={active} state={agenda.isLoading ? 'loading' : agenda.isError ? 'error' : undefined} retry={() => void agenda.refetch()} />,
     },
     {
       value: 'notes',
@@ -717,6 +734,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
               <div className="grid gap-2 md:grid-cols-3">
                 <select aria-label="Etkinlik türü"
                   value={timelineType}
+                  disabled={!!editingTimelineEventId}
                   onChange={(event) => setTimelineType(event.target.value as TimelineEvent['eventType'])}
                   className="h-10 rounded-md border border-input bg-white px-3 text-sm"
                 >
@@ -727,7 +745,7 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
                   <option value="reminder">Tarih/Hatırlatma</option>
                   <option value="user_action">Kullanıcı İşlemi</option>
                 </select>
-                <Input aria-label="Etkinlik başlığı" {...problems.field('timelineTitle')}
+                <Input id="etkinlik-basligi" maxLength={200} aria-label="Etkinlik başlığı" {...problems.field('timelineTitle')}
                   value={timelineTitle}
                   onChange={(event) => setTimelineTitle(event.target.value)}
                   placeholder="Etkinlik başlığı"
@@ -803,6 +821,8 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
                               setTimelineTitle(item.title);
                               setTimelineDescription(item.description ?? '');
                               setTimelineAction(null);
+                              // Form listenin üstünde; uzun listede açıldığı görünmüyordu.
+                              document.getElementById('etkinlik-basligi')?.focus();
                             }}
                           >
                             Düzenle
@@ -829,7 +849,10 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
       content: summaryLoading || documentsLoading ? (
         <Skeleton className="h-40 w-full" />
       ) : summaryIsError ? (
-        <p className="text-sm text-orange-600">{summaryError.message}</p>
+        <p role="alert" className="text-sm">
+          {summaryError.message}{' '}
+          <button type="button" className="font-semibold underline underline-offset-4" onClick={() => void refetchSummary()}>Tekrar dene</button>
+        </p>
       ) : (
         <CaseSummary
           caseId={caseId}
@@ -869,7 +892,15 @@ export function CaseDetailWorkspace({ caseId }: CaseDetailWorkspaceProps) {
   }
 
   if (isError || !data?.case) {
-    return <p className="text-sm text-orange-600">{error instanceof Error ? error.message : 'Dosya detayı alınamadı.'}</p>;
+    return (
+      <section className={`${panel} space-y-3 text-sm`}>
+        <p role="alert">{error?.message ?? 'Dosya detayı alınamadı.'}</p>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={quietButton} disabled={isFetching} onClick={() => void Promise.all([refetch(), refetchDocuments(), refetchTimeline(), refetchSummary(), agenda.refetch(), trash.refetch()])}>{isFetching ? 'Deneniyor…' : 'Tekrar dene'}</button>
+          <Link href="/dashboard/cases" className={quietButton}>Dosyalara dön</Link>
+        </div>
+      </section>
+    );
   }
 
   return (

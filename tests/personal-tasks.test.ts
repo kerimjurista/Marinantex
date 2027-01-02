@@ -53,11 +53,11 @@ it('lets only the creator or the assignee complete a task without a case', async
 
 it.each(['assistant', 'lawyer'])('limits %s task queries even without matching cases', async (role) => {
   auth.mockResolvedValue({ ok: true, userId: id, role, bureauId: 'office' });
-  const cases = { select: vi.fn().mockReturnThis(), eq: vi.fn().mockResolvedValue({ data: [] }) };
+  const cases = { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(), range: vi.fn().mockResolvedValue({ data: [] }) };
   const tasks = {
     select: vi.fn().mockReturnThis(),
     order: vi.fn().mockReturnThis(),
-    limit: vi.fn().mockReturnThis(),
+    range: vi.fn().mockReturnThis(),
     is: vi.fn().mockReturnThis(),
     or: vi.fn().mockReturnThis(),
     not: vi.fn().mockReturnThis(),
@@ -72,6 +72,21 @@ it.each(['assistant', 'lawyer'])('limits %s task queries even without matching c
   } else expect(cases.eq).toHaveBeenCalledWith('lawyer_id', id);
   expect(tasks.not).toHaveBeenCalledWith('title', 'like', TRASHED_TASK);
   expect(tasks.or).toHaveBeenCalledWith('assigned_to.eq.' + id + ',created_by.eq.' + id);
+});
+
+it('reads every task when there are more than one page of rows', async () => {
+  auth.mockResolvedValue({ ok: true, userId: id, role: 'lawyer', bureauId: 'office' });
+  const rows = Array.from({ length: 1203 }, (_, n) => ({ id: 't' + n, case_id: null, title: 'Görev', status: 'open', priority: 'normal', assigned_to: null, due_at: null, created_at: '2027-01-01', updated_at: '2027-01-01' }));
+  db.mockReturnValue({
+    from: (name: string) => {
+      const q: Record<string, unknown> = {};
+      for (const method of ['select', 'eq', 'order', 'is', 'or', 'not', 'in']) q[method] = () => q;
+      q.range = (from: number, to: number) => Object.assign(q, { data: name === 'office_tasks' ? rows.slice(from, to + 1) : [] });
+      return q;
+    },
+  });
+  const { GET } = await import('../app/api/dashboard/tasks/route');
+  expect((await (await GET()).json()).items).toHaveLength(1203);
 });
 
 it('scopes deletion to the authenticated creator and rejects forged owners',async()=>{

@@ -16,7 +16,7 @@ export function deadlineTask({ caseId, label, law, deadlineType, result }: Deadl
       ...result.warnings,
       ...result.alternatives.map((item) => `Diğer olasılık ${shortDate(item.date)}: ${item.text}`),
       ...result.notes,
-      'Süre hesaplayıcıyla oluşturuldu. Son günü resmî metinden doğrulayın.',
+      'Süre hesaplayıcıyla oluşturuldu.',
     ].join('\n'),
     priority: 'high' as const,
     // Yarım günde mesai 13.00'te biter.

@@ -30,7 +30,7 @@ it('fills wizard fields from a structured answer', () => {
   expect(f.court_name).toBe('Sulh Hukuk Mahkemesi');
   expect(f.event_summary).toContain('Kiraya veren');
   expect(f.legal_reasons).toContain('Türk Borçlar Kanunu m. 347');
-  expect(f.legal_reasons).toContain('doğrulanmadı — resmî kaynaktan teyit edin');
+  expect(f.legal_reasons).toContain('(doğrulanmadı)');
   // Eksik bilgi satırı talep değildir.
   expect(f.requests).toEqual(['Kiracının taşınmazdan tahliyesi']);
 });
@@ -55,14 +55,14 @@ it('keeps the objection wording in the subject', () => {
 it('uses the chat section names and labelled links in exports', () => {
   expect(structuredReview(answer)).toBe(true);
   const text = exportText(answer);
-  expect(text.match(/^(?:Kısa cevap|Dayanak|Riskler|Sonraki adım)$/gm)).toEqual(['Kısa cevap', 'Dayanak', 'Riskler', 'Sonraki adım']);
+  expect(text.match(/^(?:Kısa cevap|Ayrıntı|Dayanak|Riskler|Sonraki adım)$/gm)).toEqual(['Kısa cevap', 'Ayrıntı', 'Dayanak', 'Riskler', 'Sonraki adım']);
   expect(text).not.toMatch(/Hukuki değerlendirme|Önemli tarihler|Eksik bilgiler$/m);
   expect(text).toContain('\nYargıtay: https://karararama.yargitay.gov.tr/');
   expect(text).not.toMatch(/^\s*https?:/m);
   expect(sourceLink('Yargıtay: https://karararama.yargitay.gov.tr/')?.label).toBe('Yargıtay');
   expect(sourceLink('Adres: https://example.com/')).toBeNull();
-  // Boş bölümler de başlığını korur.
-  expect(exportText('### Hukuki değerlendirme\nYanıt.').match(/^(?:Kısa cevap|Dayanak|Riskler|Sonraki adım)$/gm)).toHaveLength(4);
+  // Boş bölüm yazılmaz.
+  expect(exportText('### Hukuki değerlendirme\nYanıt.').match(/^(?:Kısa cevap|Ayrıntı|Dayanak|Riskler|Sonraki adım)$/gm)).toEqual(['Kısa cevap']);
 });
 it('lists dates and rulings without repeating sentences', () => {
   expect(detectedDates('On yıllık süre, 15 gündür. 12 Ocak 2026 ve 01.02.2026. Bir ayrım, bir gündem.')).toEqual(['On yıl', '15 gün', '12 Ocak 2026', '01.02.2026']);
@@ -72,5 +72,5 @@ it('shows the full unverified label only in the basis list', () => {
   const inline = renderAnswer('Bu hak KVKK m. 5 kapsamındadır.');
   expect(inline).not.toContain('>⚠ Doğrulanmadı');
   expect(inline).toContain('>⚠</a>');
-  expect(renderAnswer('- KVKK m. 5', true)).toContain('>⚠ Doğrulanmadı — resmî kaynaktan teyit edin</a>');
+  expect(renderAnswer('- KVKK m. 5', true)).toContain('>⚠ Doğrulanmadı</a>');
 });

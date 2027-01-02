@@ -1,6 +1,8 @@
 'use client';
 import { useFieldErrors } from '@/components/ui/field-errors';
 import {todayKey} from '@/lib/date';
+import { parseAmount } from '@/lib/billing/entries';
+import { isDay } from '@/lib/deadlines/engine';
 import {Referrals} from './referrals';
 import {useSearchParams} from 'next/navigation';
 import { useState } from 'react';
@@ -22,11 +24,6 @@ import { AppearanceSettingsPanel } from '@/components/settings/appearance-settin
 const currency = new Intl.NumberFormat('tr-TR', {style:'currency',currency:'TRY'});
 const entryTypes = ['Ücret', 'Tahsilat', 'Masraf'];
 type Row = { date?:string; caseId?: string; kind?: string; label: string; minutes: number; amount: number };
-function amountProblem(input: HTMLInputElement) {
-  if (!input.value) return 'Tutarı rakamla girin.';
-  if (Number(input.value) <= 0) return 'Tutar sıfırdan büyük olmalı.';
-  return !input.validity.valid && 'Tutarı en çok iki kuruş hanesiyle girin. Örnek: 1250,50';
-}
 export function Personal({ route }: { route: string }) {
   const g = useGuest()!;
   const id = 'lexlieu.tab.' + route + '.' + (g.memberId || 'guest');
@@ -93,11 +90,11 @@ export function Personal({ route }: { route: string }) {
         <Referrals owner={g.memberId||'guest'}/>
       ) : (
         <>
-          <p>Bu sekmeye özel {billing ? 'çalışma kayıtları' : 'notlar'}</p>
+          <p>{billing ? 'Kayıtlar yalnız bu tarayıcı sekmesinde durur; sekmeyi kapatınca silinir.' : 'Notlar yalnız bu tarayıcı sekmesinde durur; sekmeyi kapatınca silinir.'}</p>
           {billing && (
-            <strong>
-              {rows.reduce((n, r) => n + (r.kind==='Ücret'?r.minutes:0), 0)} dk ·{' '}
-              {entryTypes.map(kind=><span key={kind} className="mr-3">{kind} {currency.format(rows.filter(r=>(r.kind || 'Tahsilat')===kind).reduce((n,r)=>n+Math.round(r.amount*100),0)/100)}</span>)}
+            <strong className="flex flex-wrap gap-x-4 gap-y-1 py-3">
+              <span>{rows.reduce((n, r) => n + (r.kind==='Ücret'?r.minutes:0), 0)} dk</span>
+              {entryTypes.map(kind=><span key={kind}>{kind} {currency.format(rows.filter(r=>(r.kind || 'Tahsilat')===kind).reduce((n,r)=>n+Math.round(r.amount*100),0)/100)}</span>)}
               <span>Kalan {currency.format(rows.reduce((n,r)=>n+Math.round(r.amount*100)*((r.kind || 'Tahsilat')==='Tahsilat'?-1:1),0)/100)}</span>
             </strong>
           )}
@@ -109,18 +106,17 @@ export function Personal({ route }: { route: string }) {
               const row = {
                 label: String(f.get('label')).trim(),
                 minutes: Number(f.get('minutes')),
-                amount: Number(f.get('amount')),
+                amount: String(f.get('amount')??'').trim() ? parseAmount(String(f.get('amount'))) : 0,
                 date:String(f.get('date')||''),kind,
                 caseId: String(f.get('caseId') || ''),
               };
-              const valid=(name:string)=>{const el=form.elements.namedItem(name);return el instanceof HTMLInputElement&&el.validity.valid};
               if(problems.check({
                 label:!row.label&&(billing?'İş açıklamasını yazın.':'Notunuzu yazın.'),
-                date:billing&&(!row.date||!valid('date'))&&'İşlem tarihini eksiksiz girin.',
-                minutes:billing&&kind==='Ücret'&&!!f.get('minutes')&&(!Number.isInteger(row.minutes)||row.minutes<1||!valid('minutes'))&&'Çalışma süresini dakika olarak, tam sayı girin.',
-                amount:billing&&amountProblem(form.elements.namedItem('amount') as HTMLInputElement),
+                date:billing&&(!isDay(row.date)||row.date<'2000'||row.date>='2100')&&'İşlem tarihini eksiksiz girin.',
+                minutes:billing&&kind==='Ücret'&&!!f.get('minutes')&&!(Number.isInteger(row.minutes)&&row.minutes>=1&&row.minutes<=1440)&&'Süreyi dakika olarak, 1 ile 1440 arasında girin.',
+                amount:billing&&(row.amount===null?'Tutarı 1.500,50 biçiminde girin.':!row.amount&&!(kind==='Ücret'&&row.minutes)&&(kind==='Ücret'?'Tutar veya süre girin.':'Tutarı girin.')),
               })){setMessage('');return;}
-              if(!save([row, ...rows]))return;setKind("Ücret");if(billing)setMessage("Kayıt bu sekmeye eklendi.");
+              if(!save([{...row,amount:row.amount??0}, ...rows]))return;setKind("Ücret");setMessage(billing?"Kayıt bu sekmeye eklendi.":"Not kaydedildi.");
               e.currentTarget.reset();
             }}
           >
@@ -144,30 +140,32 @@ export function Personal({ route }: { route: string }) {
                 <label>İşlem tarihi<input type="date" {...problems.field('date')} required name="date" defaultValue={todayKey()}/>{problems.message('date')}</label>
                 {kind==='Ücret'&&<label>
                   Süre (dk, isteğe bağlı)
-                  <input type="number" {...problems.field('minutes')} min={1} name="minutes" />
+                  <input inputMode="numeric" {...problems.field('minutes')} name="minutes" />
                   {problems.message('minutes')}
                 </label>}
                 <label>
                   Tutar (₺)
-                  <input type="number" {...problems.field('amount')} min={0.01} step="0.01" name="amount" required />
+                  <input inputMode="decimal" placeholder="0,00" {...problems.field('amount')} name="amount" />
                   {problems.message('amount')}
                 </label>
               </>
             )}
             <button className={billing?"mt-3 sm:col-span-2":""}>Kaydet</button>
           </form>
-          {billing&&<><h2 className="folio-sub mt-6 font-semibold">İşlem geçmişi · {rows.length}</h2>{!rows.length&&<p>Henüz işlem kaydedilmedi.</p>}</>}
+          {billing&&<><p role="status">{message}</p><h2 className="folio-sub mt-6 font-semibold">İşlem geçmişi · {rows.length}</h2>{!rows.length&&<p>Henüz işlem kaydedilmedi.</p>}</>}
           {rows.map((r, i) => (
             <div className="flex flex-wrap items-center justify-between gap-2 border-b py-3" key={i}>
               <span className="min-w-0 grow basis-48">
                 {billing&&<time className='block text-sm' dateTime={r.date}>{r.date?.split('-').reverse().join('.')||'Tarih belirtilmedi'}</time>}{r.label} {billing && (r.kind==='Ücret'&&r.minutes?' · ' + r.minutes + ' dk · ':' · ') + (r.kind || 'Tahsilat') + ' · ' + currency.format(r.amount) + (r.caseId ? ' · ' + (g.files().find(file=>file.id===r.caseId)?.title || 'Dosya bulunamadı') : '')}
               </span>
+              <span className="flex gap-2">
               {billing&&<button onClick={async()=>{
                 try{await (await import('@/lib/hukuk-ai/files')).download(
                 [r.date?.split('-').reverse().join('.')||'Tarih belirtilmedi',r.label,r.kind||'Tahsilat',currency.format(r.amount),r.kind==='Ücret'&&r.minutes?r.minutes+' dk':'','Yalnız hesap bilgilendirmesi. Fatura veya makbuz yerine geçmez.'].join('\n'),'pdf','Hesap özeti')}
                 catch{setMessage('PDF oluşturulamadı.')}
               }}>PDF özet</button>}
               <button onClick={() => setRemoving(i)}>Kaldır</button>
+              </span>
             </div>
           ))}
           {removing !== null && rows[removing] && (
@@ -175,7 +173,7 @@ export function Personal({ route }: { route: string }) {
               title={billing ? 'Kayıt silinsin mi?' : 'Not silinsin mi?'}
               action="Sil"
               cancel={() => setRemoving(null)}
-              confirm={() => { save(rows.filter((_, j) => j !== removing)); setRemoving(null); }}
+              confirm={() => { if (save(rows.filter((_, j) => j !== removing))) setMessage(billing ? 'Kayıt silindi.' : 'Not silindi.'); setRemoving(null); }}
             >
               <p className="break-words">“{rows[removing].label}”{billing && ' · ' + currency.format(rows[removing].amount)}</p>
               <p>Bu işlem geri alınamaz.</p>
@@ -184,7 +182,7 @@ export function Personal({ route }: { route: string }) {
         </>
       )}
       {!billing && !invites && officeTab !== 'Görevler' && <a href="/dashboard/tasks">Görevlerimi aç →</a>}
-      <p role="status">{message}</p>
+      {!billing && <p role="status">{message}</p>}
     </section>
     </div>
   );

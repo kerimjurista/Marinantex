@@ -157,7 +157,7 @@ export async function generate(
     task === 'passage'
       ? passageSystem()
       : task === 'normal'
-      ? system
+      ? system + ' ' + writingInstructions.normal
       : system +
         ' ' +
         writingInstructions[task] +

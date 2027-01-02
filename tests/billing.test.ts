@@ -6,7 +6,8 @@ const mocked = vi.hoisted(() => ({ user: vi.fn(), access: vi.fn(), admin: vi.fn(
 vi.mock('@/lib/office/team-access', () => ({ requireInternalOfficeUser: mocked.user }));
 vi.mock('@/lib/dashboard/access', () => ({ canAccessCase: mocked.access }));
 vi.mock('@/utils/supabase/admin', () => ({ createAdminClient: mocked.admin }));
-import { DELETE, PATCH, POST } from '@/app/api/dashboard/billing/route';
+import { fetchAllDashboardCases } from '@/lib/queries';
+import { DELETE, GET, PATCH, POST } from '@/app/api/dashboard/billing/route';
 
 it('reads amounts the way they are written in Turkey', () => {
   expect(['1.500,50', '1500,5', '1500.50', '1.500', '₺ 12.000', '0'].map(parseAmount)).toEqual([1500.5, 1500.5, 1500.5, 1500, 12000, 0]);
@@ -56,4 +57,35 @@ describe('billing entries stay inside the cases a member may open', () => {
     for (const bad of [{ date: '2026-02-30' }, { amount: 0 }, { kind: 'tahsilat', amount: 0, minutes: 30 }, { note: '  ' }, { amount: -1 }])
       expect((await POST(request({ ...entry, ...bad }))).status).toBe(400);
   });
+});
+
+it('lists every open case page by page, without a hundred-case ceiling', async () => {
+  const all = Array.from({ length: 230 }, (_, index) => ({ id: 'd' + index }));
+  const fetched = vi.fn(async (url: string) => {
+    const query = new URL(url, 'http://localhost').searchParams;
+    const from = (Number(query.get('page')) - 1) * 100;
+    return Response.json({ items: all.slice(from, from + Number(query.get('pageSize'))) });
+  });
+  vi.stubGlobal('fetch', fetched);
+  expect(await fetchAllDashboardCases({ sortBy: 'updated_desc' })).toHaveLength(230);
+  expect(fetched).toHaveBeenCalledTimes(3);
+  vi.unstubAllGlobals();
+});
+
+it('opens older entries on request while totals always cover all of them', async () => {
+  const rows = Array.from({ length: 450 }, (_, index) => ({
+    id: 'k' + index, case_id: 'd', kind: 'ucret', entry_date: '2026-12-24', minutes: null, amount: '1.10', note: 'x',
+    cases: { title: 'Dosya', tags: index === 0 ? ['__lex_trash__'] : null },
+  }));
+  let range = [0, 0];
+  const query: Record<string, unknown> = { returns: async () => ({ data: rows.slice(range[0], range[1] + 1), error: null }) };
+  for (const name of ['select', 'eq', 'or', 'order']) query[name] = () => query;
+  query.range = (from: number, to: number) => ((range = [from, to]), query);
+  mocked.user.mockResolvedValue({ ok: true, userId: 'u', role: 'lawyer' });
+  mocked.admin.mockReturnValue({ from: () => query });
+  const read = async (search: string) => (await GET(new Request('http://localhost/api/dashboard/billing' + search))).json();
+  for (const [search, shown] of [['', 200], ['?limit=400', 400], ['?limit=600', 449], ['?limit=abc', 200]] as const) {
+    const body = await read(search);
+    expect([body.items.length, body.count, body.totals.charged]).toEqual([shown, 449, 493.9]);
+  }
 });

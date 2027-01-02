@@ -1,9 +1,19 @@
 import { caseTopics, sanitizeCitations, directions, unverified } from './guard';
 import { lawNote } from '@/lib/mevzuat/cite';
 export const sections = ['Hukuki değerlendirme','Önemli tarihler','Riskler','Eksik bilgiler','Mevzuat','İçtihat'];
+/** Bölüm yalnız yanıtı değiştirecek bilgiyi sorar; ekranda her madde tıklanabilir bir sorudur. */
+export const missingRule='“Eksik bilgiler” bölümüne yalnız öğrenildiğinde süreyi, mercii, uygulanacak hükmü veya sonucu değiştirecek bilgiyi yaz. En çok üç madde yaz; her madde tek bir kısa soru olsun (örnek: “Tebliğ tarihi nedir?”). Soruda veya sohbette verilmiş bilgiyi, ad, kimlik, adres ve iletişim bilgisini sorma. Yanıt değişmeyecekse bu bölümü boş bırak. Kullanıcı eksik bir bilgiyi sonradan verirse önceki soruyu bu bilgiyle yeniden yanıtla.';
+/** Boş kalması gereken bölüm genel sözlerle doldurulmasın diye her bölümün ne istediği ayrıca söylenir. */
+const hints:Record<string,string>={
+ 'Önemli tarihler':'Yalnız avukatın takip edeceği süreler. Her madde süreyi, başlangıç olayını ve yapılacak işlemi birlikte yazsın (örnek: “Tebliğden itibaren iki hafta: istinaf dilekçesi”). Tek başına tarih yazma. Yoksa boş bırak.',
+ 'Riskler':'Yalnız bu olaya özgü, hak kaybına yol açabilecek durum ve sonucu. En çok üç madde. Yanıtı yineleyen veya her dosyaya uyan genel uyarı yazma. Yoksa boş bırak.',
+ 'Eksik bilgiler':missingRule,
+ 'Mevzuat':'Yalnız yanıtta dayanılan maddeler, kanun adı ve madde numarasıyla.',
+ 'İçtihat':'Yalnız bu konuda hangi dairede ve hangi sözcüklerle arama yapılacağı. Karar künyesi yazma. Yanıt için içtihat gerekmiyorsa boş bırak.',
+};
 export const reviewSchema={
   type:'OBJECT', required:sections,
-  properties:Object.fromEntries(sections.map((heading,i)=>[heading,i?{type:'ARRAY',items:{type:'STRING'}}:{type:'STRING'}]))
+  properties:Object.fromEntries(sections.map((heading,i)=>[heading,i?{type:'ARRAY',items:{type:'STRING'},...(hints[heading]?{description:hints[heading]}:{})}:{type:'STRING'}]))
 };
 export function formatReview(raw:string){
   const clean=raw.trim().replace(/^```(?:json)?\s*|\s*```$/gi,'');
@@ -22,7 +32,7 @@ export function formatReview(raw:string){
   }catch{return directions;}
 }
 // Yanıtın bütün görünümlerinde aynı bölüm adları aynı sırayla kullanılır.
-export const answerSections = ['Kısa cevap','Dayanak','Riskler','Sonraki adım'] as const;
+export const answerSections = ['Kısa cevap','Ayrıntı','Dayanak','Riskler','Sonraki adım'] as const;
 export function structuredReview(text:string){
  return text.split('\n').some(line=>/^#{2,4}\s/.test(line)&&sections.includes(line.replace(/^#{2,4}\s+/,'').trim()));
 }
@@ -53,6 +63,27 @@ export function readReview(text:string){
    }
  }
  return values.map(lines=>lines.join('\n').trim());
+}
+
+/** label: düğmede görünen soru. draft: soru kutusuna yazılan başlangıç; kullanıcı yanıtını arkasına ekler. */
+export type Ask={label:string;draft:string};
+const personal=/(?<!\p{L})(?:ad[ıi]? soyad|kimlik|tckn|t\.?c\.? |iban|telefon|e-?posta|(?:açık |tebligat |ev |iş )?adres[iı](?:\s+nedir)?\??$)/u;
+const nothing=/^(?:yok(?:tur)?|eksik bilgi (?:yok|bulunm)\p{L}*|belirtilmemiş|bulunm\p{L}+)\.?$/u;
+const measured=/(?:tarihi|süresi|tutarı|bedeli|miktarı|oranı|türü|sayısı|değeri|ücreti|kıdemi|niteliği|konusu|gerekçesi|dayanağı|usulü|yeri|nedeni)$/u;
+/** "Eksik bilgiler" maddelerini soruya çevirir. Soru olmayan uzun açıklama metin olarak kalır. */
+export function missingAsks(text:string):{asks:Ask[];rest:string}{
+ const asks:Ask[]=[],rest:string[]=[];
+ for(const line of text.split('\n')){
+   const item=line.replace(/^\s*(?:[-*•]|\d+[.)])\s+/,'').replace(/\*\*/g,'').trim();
+   const view=item.toLocaleLowerCase('tr-TR');
+   if(!item||nothing.test(view)||personal.test(view))continue;
+   const phrase=item.replace(/\s+nedir\?$/iu,'').replace(/\.$/,'');
+   const question=phrase.endsWith('?');
+   if(asks.length>2||item.length>110||item.includes(unverified)||/[.?!:;]\s/u.test(phrase)||(!question&&item.endsWith('.')&&phrase.length>60)){rest.push(line);continue;}
+   const label=question?phrase:phrase!==item.replace(/\.$/,'')||measured.test(phrase)?phrase+' nedir?':phrase;
+   if(!asks.some(ask=>ask.label===label))asks.push({label,draft:phrase+(question?' ':': ')});
+ }
+ return {asks,rest:rest.join('\n').trim()};
 }
 
 // Never put a raw question or a document fragment into a URL.

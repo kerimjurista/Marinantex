@@ -3,7 +3,7 @@ import type { Turn } from './context';
 import { columns, readTable, rowText } from './contract';
 import { documentTask, documentTasks } from './document-tasks';
 import { answerText } from './export';
-import { caution, sanitizeCitations, stripNotices, unverified } from './guard';
+import { sanitizeCitations, stripNotices, unverified } from './guard';
 import { citations } from './markdown';
 import { askAuthority, askTarget } from './petition-guard';
 import { isPlain } from './plain';
@@ -17,8 +17,8 @@ export type Run = { text: string; bold?: boolean };
 export type Block = { kind: 'heading' | 'paragraph' | 'table'; center?: boolean; note?: boolean; runs: Run[]; rows?: Run[][][] };
 export type Draft = { turn: string; name: string; imprint: string; blocks: Block[] };
 
-const mark = '(doğrulanmadı — resmî kaynaktan teyit edin)';
-/** Sohbetteki uyarılar belgede de yazıyla kalır. Metni sistemde olan maddeye "doğrulandı" yazılmaz; genel uyarı belgenin sonundadır. */
+const mark = '(doğrulanmadı)';
+/** Sohbetteki uyarılar belgede de yazıyla kalır. Metni sistemde olan maddeye "doğrulandı" yazılmaz. */
 const marks = { var: '', mülga: '(yürürlükte değil)', yok: '(bu madde bulunamadı, numara yanlış olabilir)', dış: mark };
 function labelled(text: string) {
   let result = text;
@@ -42,10 +42,9 @@ function runs(line: string): Run[] {
 export function answerBlocks(answer: string): Block[] {
   const table = readTable(answer);
   if (table) {
-    const text = [table.before, ...table.rows.map((row) => row.join(' ')), table.after].join('\n');
     const plain = (part: string) => (part ? answerBlocks(part).filter((block) => !block.note) : []);
     const rows = [columns.map((name): Run[] => [{ text: name, bold: true }]), ...table.rows.map((row) => row.map((cell) => runs(labelled(cell))))];
-    return [...plain(table.before), { kind: 'table', runs: [], rows }, ...plain(table.after), ...(citations(text).length || text.includes(unverified) ? [cautionBlock()] : [])];
+    return [...plain(table.before), { kind: 'table', runs: [], rows }, ...plain(table.after)];
   }
   const body = stripNotices(sanitizeCitations(answer)).body;
   const text = labelled(structuredReview(body) ? answerText(body) : body).replace(askTarget, '').replace(askAuthority, '');
@@ -63,9 +62,8 @@ export function answerBlocks(answer: string): Block[] {
       if (center) titled = true;
       return { kind: heading || center ? 'heading' : 'paragraph', center: center || undefined, runs: content };
     });
-  return citations(body).length || text.includes(mark) ? [...blocks, cautionBlock()] : blocks;
+  return blocks;
 }
-const cautionBlock = (): Block => ({ kind: 'paragraph', note: true, runs: [{ text: caution }] });
 
 export function draftName(turn: Pick<Turn, 'question' | 'mode'>, now: Date | string = new Date()) {
   const task = documentTask(turn.question);

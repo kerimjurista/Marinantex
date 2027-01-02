@@ -194,8 +194,8 @@ it('M6 dışa aktarımda etiketler düzgündür', () => {
   expect(text).toContain('Kabahatler Kanunu m. 27 uyarınca');
   expect(text).toContain('HMK m. 9999 (bu madde bulunamadı, numara yanlış olabilir)');
   expect(text).toContain('HMK m. 107 (yürürlükte değil)');
-  expect(text).toContain('KVKK m. 5 (doğrulanmadı — resmî kaynaktan teyit edin)');
-  expect(text).toContain('Bu yanıttaki madde ve karar atıflarını resmî kaynaktan doğrulayın.');
+  expect(text).toContain('KVKK m. 5 (doğrulanmadı)');
+  expect(text).not.toContain('resmî kaynaktan doğrulayın');
   expect(text).not.toMatch(/doğrulandı|Madde metni/u);
   expect(citations('TBK 347 ve TBK m. 347')).toHaveLength(1);
 });

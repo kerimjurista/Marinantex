@@ -2,6 +2,7 @@
 import { requireInternalOfficeUser } from '@/lib/office/team-access';
 import { canAccessCase } from '@/lib/dashboard/access';
 import { resolveInternalUserBureauScope } from '@/lib/dashboard/client-access';
+import { readCaseRows } from '@/lib/dashboard/read-all';
 import { createAdminClient } from '@/utils/supabase/admin';
 import { logDashboardAudit } from '@/lib/dashboard/audit';
 
@@ -45,18 +46,23 @@ export async function GET() {
   const [authorsResult, commentRowsResult, casesResult] = await Promise.all([
     // Yorumu yazan kişi gönderi sahibi olmayabilir; adlar bütün ekip için okunur.
     admin.from('profiles').select('id, full_name, role').in('id', scope.bureauProfileIds),
-    postIds.length
-      ? admin
-          .from('feed_comments')
-          .select('id, post_id, author_id, body, created_at')
-          .in('post_id', postIds)
-          .is('deleted_at', null)
-          .order('created_at', { ascending: true })
-      : Promise.resolve({ data: [], error: null }),
+    readCaseRows(postIds, (ids, from, to) =>
+      admin
+        .from('feed_comments')
+        .select('id, post_id, author_id, body, created_at')
+        .in('post_id', ids)
+        .is('deleted_at', null)
+        .order('created_at', { ascending: true })
+        .order('id')
+        .range(from, to)),
     caseIds.length
       ? admin.from('cases').select('id, title').in('id', caseIds)
       : Promise.resolve({ data: [], error: null }),
   ]);
+
+  if (commentRowsResult.error) {
+    return Response.json({ error: 'Yorumlar alınamadı.' }, { status: 500 });
+  }
 
   const authorById = new Map(
     ((authorsResult.data ?? []) as Array<{ id: string; full_name: string; role: string }>).map((item) => [
@@ -71,7 +77,7 @@ export async function GET() {
 
   const caseTitleById = new Map((casesResult.data ?? []).map((item) => [item.id, item.title]));
 
-  const commentRows = (commentRowsResult.data ?? []) as Array<{
+  const commentRows = commentRowsResult.rows as Array<{
     id: string;
     post_id: string;
     author_id: string;

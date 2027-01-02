@@ -21,7 +21,7 @@ export async function GET(request: Request) {
   });
 
   if (!parsed.success) {
-    return Response.json({ error: 'Geçersiz caseId.' }, { status: 400 });
+    return Response.json({ error: 'Dosya bulunamadı. Bağlantı eksik veya hatalı olabilir.' }, { status: 400 });
   }
 
   const caseId = parsed.data.caseId;

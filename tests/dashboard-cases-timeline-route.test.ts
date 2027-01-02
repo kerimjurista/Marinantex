@@ -137,7 +137,7 @@ describe('/api/dashboard/cases/timeline authorization', () => {
     const payload = (await response.json()) as { error?: string };
 
     expect(response.status).toBe(403);
-    expect(payload.error).toBe('Bu dosyada event ekleme yetkiniz yok.');
+    expect(payload.error).toBe('Bu dosyada etkinlik ekleme yetkiniz yok.');
     expect(admin.from).not.toHaveBeenCalled();
   });
 
@@ -165,7 +165,7 @@ describe('/api/dashboard/cases/timeline authorization', () => {
     const payload = (await response.json()) as { error?: string };
 
     expect(response.status).toBe(403);
-    expect(payload.error).toBe('Bu dosyada event düzenleme yetkiniz yok.');
+    expect(payload.error).toBe('Bu dosyada etkinlik düzenleme yetkiniz yok.');
     expect(admin.from).not.toHaveBeenCalled();
   });
 

@@ -12,7 +12,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import {useGuest, WorkspaceLink as Link} from '@/components/guest/context';
 import type { Route } from 'next';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatDateTR, istanbulDate, relativeDayTR } from '@/lib/date';
@@ -146,6 +146,15 @@ function getStatusVariant(status: CaseStatus): 'blue' | 'orange' | 'muted' {
   return 'muted';
 }
 
+type ListView = {
+  query: string;
+  statusFilter: 'all' | CaseStatus;
+  quickView: 'all' | 'open' | 'active' | 'updated_this_week' | 'high_risk';
+  sortBy: 'updated_desc' | 'updated_asc' | 'title_asc';
+  page: number;
+  pageSize: number;
+};
+
 function CasesPageContent() {
   const guest=useGuest();
   const request=guest?.request ?? fetch;
@@ -250,11 +259,10 @@ function CasesPageContent() {
       clientDetailContactName.trim() ||
       clientDetailEmail.trim() ||
       clientDetailPhone.trim() ||
-      clientDetailFileNo.trim() ||
       clientDetailPartyType
   );
 
-  const { data, isLoading, isError, error, refetch, isFetching } = useQuery<
+  const { data, isLoading, isError, error, refetch, isFetching, isPlaceholderData } = useQuery<
     Awaited<ReturnType<typeof fetchDashboardCases>>,
     Error
   >({
@@ -270,6 +278,14 @@ function CasesPageContent() {
         pageSize,
       }),
   });
+
+  const queryClient = useQueryClient();
+  // Kayıtlar bir dakika önbellekte durur; değişiklikten sonra öteki süzgeç, sayfa ve ekranlar eskisini göstermesin.
+  const markStale = () => void queryClient.invalidateQueries({ predicate: (query) => query.queryKey[0] !== 'assistant', refetchType: 'none' });
+  function refresh() {
+    markStale();
+    return refetch();
+  }
 
   const { data: fetchedMembers } = useQuery<TeamMemberItem[], Error>({
     queryKey: ['dashboard', 'cases', 'team-members'],
@@ -337,6 +353,39 @@ function CasesPageContent() {
   const filteredCases = useMemo(() => data?.items ?? [], [data?.items]);
   const stats: DashboardCaseStats = data?.stats ?? { total: 0, open: 0, inProgress: 0, closed: 0, archived: 0 };
   const pagination = data?.pagination ?? { page: 1, pageSize, total: 0, totalPages: 1 };
+
+  const filtered = Boolean(search) || statusFilter !== 'all' || quickView !== 'all';
+  function clearFilters() {
+    setQuery('');
+    setStatusFilter('all');
+    setQuickView('all');
+    setPage(1);
+  }
+  // Son sayfadaki son dosya kapanınca veya silinince liste boş kalmasın.
+  const lastPage = isPlaceholderData ? undefined : data?.pagination.totalPages;
+  useEffect(() => {
+    if (lastPage && page > lastPage) setPage(lastPage);
+  }, [lastPage, page]);
+
+  // Dosyaya girip geri dönünce süzgeç ve sayfa aynı kalır. Arama metni müvekkil adı olabilir; adrese yazılmaz, sekmenin geçmişinde durur.
+  const [restored, setRestored] = useState(false);
+  useEffect(() => {
+    const saved = (window.history.state as { lexDosyaListesi?: ListView } | null)?.lexDosyaListesi;
+    if (saved) {
+      setQuery(saved.query);
+      setStatusFilter(saved.statusFilter);
+      setQuickView(saved.quickView);
+      setSortBy(saved.sortBy);
+      setPage(saved.page);
+      setPageSize(saved.pageSize);
+    }
+    setRestored(true);
+  }, []);
+  useEffect(() => {
+    if (!restored) return;
+    const lexDosyaListesi: ListView = { query, statusFilter, quickView, sortBy, page, pageSize };
+    window.history.replaceState({ ...window.history.state, lexDosyaListesi }, '');
+  }, [restored, query, statusFilter, quickView, sortBy, page, pageSize]);
 
   const allFilteredSelected = filteredCases.some(item=>!item.inTrash) && filteredCases.every((item) => item.inTrash||selectedCaseIds.includes(item.id));
   const taskCaseOptions = filteredCases.map((item) => ({ id: item.id, title: item.title }));
@@ -491,7 +540,7 @@ function CasesPageContent() {
 
       setActionMessage(`${payload.updatedCount ?? caseIds.length} dosya güncellendi.`);
       setSelectedCaseIds([]);
-      await refetch();
+      await refresh();
     } catch {
       setActionMessage('Durum güncellemesi sırasında beklenmeyen hata oluştu.');
     } finally {
@@ -599,6 +648,41 @@ function CasesPageContent() {
     if(!guest) router.replace((nextSearch ? `${safePathname}?${nextSearch}` : safePathname) as Route, { scroll: false });
   }, [filteredCases, isLoading, safePathname, router, searchParams, guest, openGeneralTaskModal]);
 
+  /** Yarım bırakılan form sonraki dosyaya taşınmaz. */
+  const resetCreateCase = useCallback(() => {
+    setCreateCaseStep(1);
+    setTitleError(false);
+    setNewCaseTitle('');
+    setNewCaseStatus('open');
+    setNewCaseClientIds([]);
+    setNewCaseClientDisplay('');
+    setClientSearch('');
+    setClientInviteFormOpen(false);
+    setClientInviteFullName('');
+    setClientInviteEmail('');
+    setClientInviteUsername('');
+    setClientDetailFullName('');
+    setClientDetailContactName('');
+    setClientDetailEmail('');
+    setClientDetailPhone('');
+    setClientDetailFileNo('');
+    setClientDetailPartyType('');
+    setPetitionDetails(EMPTY_PETITION_DETAILS);
+    setNewCaseLawyerId('');
+    setNewCaseTag('');
+    setNewCaseIncludeAutoCode(true);
+    setCreateInitialTask(false);
+    setInitialTaskTitle('İlk Dosya Takip Görevi');
+    setInitialTaskPriority('normal');
+    setInitialTaskDueAt('');
+    setInitialTaskAssignedTo('');
+  }, []);
+  const openCreateCase = useCallback(() => {
+    resetCreateCase();
+    setInviteUrl(null);
+    setCreateCaseModalOpen(true);
+  }, [resetCreateCase]);
+
   // Müvekkil detayındaki "Dosya ekle": adreste yalnız kimlik bulunur, ad listeden okunur.
   useEffect(() => {
     if (searchParams?.get('openCase') !== '1') {
@@ -609,9 +693,8 @@ function CasesPageContent() {
     if (handledNewCaseSearchRef.current === currentSearch) return;
     handledNewCaseSearchRef.current = currentSearch;
     const clientId = searchParams.get('clientId');
-    setCreateCaseStep(1);
+    openCreateCase();
     setNewCaseClientIds(clientId ? [clientId] : []);
-    setCreateCaseModalOpen(true);
     const nextParams = new URLSearchParams(currentSearch);
     nextParams.delete('openCase');
     nextParams.delete('clientId');
@@ -619,7 +702,7 @@ function CasesPageContent() {
     // İşaret adreste kalırsa bağlantıya ikinci tıklama pencereyi açmaz.
     if(guest) window.history.replaceState(null, '', nextUrl);
     else router.replace(nextUrl as Route, { scroll: false });
-  }, [safePathname, router, searchParams, guest]);
+  }, [safePathname, router, searchParams, guest, openCreateCase]);
 
   async function handleCreateCaseTask(caseId: string, caseTitle: string) {
     const defaultAssigneeId = getPreferredTaskAssigneeId();
@@ -714,7 +797,7 @@ function CasesPageContent() {
       if (taskModal.mode === 'bulk') {
         setSelectedCaseIds([]);
       }
-      await refetch();
+      await refresh();
     } catch {
       setActionMessage('Görev oluşturulurken hata oluştu.');
     } finally {
@@ -755,7 +838,7 @@ function CasesPageContent() {
             contactName: clientDetailContactName.trim() || undefined,
             email: clientDetailEmail.trim() || undefined,
             phone: clientDetailPhone.trim() || undefined,
-            fileNo: clientDetailFileNo.trim() || undefined,
+            fileNo: (hasOptionalClientDetails && clientDetailFileNo.trim()) || undefined,
             partyType: clientDetailPartyType || undefined,
           },
         }),
@@ -806,7 +889,7 @@ function CasesPageContent() {
           : payload.linkedExistingClient
             ? 'Yeni dosya oluşturuldu. Bu e-posta kayıtlı bir müvekkile ait olduğu için dosya o müvekkile bağlandı.'
           : payload.clientCandidateCreated
-            ? 'Yeni dosya oluşturuldu. Müvekkil detayıyla bir müvekkil adayı kaydedildi.'
+            ? 'Yeni dosya oluşturuldu. Müvekkil kaydı da açılıp dosyaya bağlandı.'
             : 'Yeni dosya başarıyla oluşturuldu.';
       const message = payload.petitionDetailsFailed ? `${successMessage} Dava bilgileri kaydedilemedi, dosyanın “Dosya bilgileri” bölümünden yeniden yazın.` : successMessage;
 
@@ -816,33 +899,9 @@ function CasesPageContent() {
         setActionLink({ href: `/dashboard/cases/${payload.case.id}${payload.case.caseCode?'?kod='+encodeURIComponent(payload.case.caseCode):''}`, label: 'Yeni dosyaya git' });
       }
       setCreateCaseModalOpen(false);
-      setCreateCaseStep(1);
-      setTitleError(false); setNewCaseTitle('');
-      setNewCaseStatus('open');
-      setNewCaseClientIds([]);
-      setNewCaseClientDisplay('');
-      setClientSearch('');
-      setClientInviteFormOpen(false);
-      setClientInviteFullName('');
-      setClientInviteEmail('');
-      setClientInviteUsername('');
-      setClientDetailFullName('');
-      setClientDetailContactName('');
-      setClientDetailEmail('');
-      setClientDetailPhone('');
-      setClientDetailFileNo('');
-      setClientDetailPartyType('');
-      setPetitionDetails(EMPTY_PETITION_DETAILS);
-      setNewCaseLawyerId('');
-      setNewCaseTag('');
-      setNewCaseIncludeAutoCode(true);
-      setCreateInitialTask(false);
-      setInitialTaskTitle('İlk Dosya Takip Görevi');
-      setInitialTaskPriority('normal');
-      setInitialTaskDueAt('');
-      setInitialTaskAssignedTo('');
+      resetCreateCase();
       setPage(1);
-      const refreshResult = await refetch();
+      const refreshResult = await refresh();
       if (refreshResult.error) {
         setActionMessage(`${message} Liste yenilenemedi, sayfayı yenileyin.`);
       }
@@ -946,10 +1005,8 @@ function CasesPageContent() {
       setActionMessage('Dosya notu kaydedildi.');
       setNoteText('');
       setNotePublic(false);
-      if (noteModalCase) {
-        await loadCaseNotes(noteModalCase.id);
-      }
-      await refetch();
+      setNoteModalCase(null);
+      await refresh();
     } catch {
       setActionMessage('Not kaydı sırasında hata oluştu.');
     } finally {
@@ -1004,7 +1061,7 @@ function CasesPageContent() {
   }, [teamMembers, taskAssignedTo]);
 
   useEffect(() => {
-    if (!caseFormMeta || newCaseLawyerId) {
+    if (!createCaseModalOpen || !caseFormMeta || newCaseLawyerId) {
       return;
     }
 
@@ -1012,7 +1069,7 @@ function CasesPageContent() {
       teamMembers.some((member) => member.id === lawyer.id && member.isCurrentUser)
     );
     setNewCaseLawyerId(currentLawyer?.id ?? caseFormMeta.lawyers[0]?.id ?? '');
-  }, [caseFormMeta, newCaseLawyerId, teamMembers]);
+  }, [createCaseModalOpen, caseFormMeta, newCaseLawyerId, teamMembers]);
 
   useEffect(() => {
     if (!initialTaskAssignedTo && newCaseLawyerId) {
@@ -1059,33 +1116,7 @@ function CasesPageContent() {
               </Link>
               <Button
                 type="button"
-                onClick={() => {
-                  setTitleError(false);
-                  setCreateCaseModalOpen(true);
-                  setActionMessage(null);
-                  setInviteUrl(null);
-                  setCreateCaseStep(1);
-                  setNewCaseClientIds([]);
-                  setNewCaseClientDisplay('');
-                  setClientSearch('');
-                  setClientInviteFormOpen(false);
-                  setClientInviteFullName('');
-                  setClientInviteEmail('');
-                  setClientInviteUsername('');
-                  setClientDetailFullName('');
-                  setClientDetailContactName('');
-                  setClientDetailEmail('');
-                  setClientDetailPhone('');
-                  setClientDetailFileNo('');
-                  setClientDetailPartyType('');
-                  setPetitionDetails(EMPTY_PETITION_DETAILS);
-                  if (!newCaseLawyerId) {
-                    const currentLawyer = caseFormMeta?.lawyers.find((lawyer) =>
-                      teamMembers.some((member) => member.id === lawyer.id && member.isCurrentUser)
-                    );
-                    setNewCaseLawyerId(currentLawyer?.id ?? caseFormMeta?.lawyers[0]?.id ?? '');
-                  }
-                }}
+                onClick={openCreateCase}
                 className="h-11 rounded-xl px-4 text-sm font-semibold"
               >
                 + Gelişmiş Dosya Ekle
@@ -1115,8 +1146,8 @@ function CasesPageContent() {
           </div>
 
           <div className="grid gap-3 md:grid-cols-[1fr_15rem]">
-            <Input aria-label="Dosya veya müvekkil adına göre ara"
-              placeholder="Dosya veya müvekkil adına göre ara"
+            <Input aria-label="Dosya adı, dosya no veya müvekkil ara"
+              placeholder="Dosya adı, dosya no veya müvekkil ara"
               value={query}
               onChange={(event) => {
                 setQuery(event.target.value);
@@ -1200,12 +1231,13 @@ function CasesPageContent() {
           ) : null}
 
           {actionMessage ? (
-            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+            // Alt satırlardan yapılan işlemin sonucu da görünsün.
+            <div className="sticky top-20 z-20 flex flex-wrap items-center gap-2 rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)]">
               <span role="status">{actionMessage}</span>
               {actionLink ? (
-                <a href={actionLink.href} className="font-medium text-blue-600 hover:underline">
+                <Link href={actionLink.href as Route} className="font-medium text-blue-600 hover:underline">
                   {actionLink.label}
-                </a>
+                </Link>
               ) : null}
               {inviteUrl ? <InviteLink path={inviteUrl} /> : null}
             </div>
@@ -1218,7 +1250,12 @@ function CasesPageContent() {
               <Skeleton className="h-12 w-full" />
             </div>
           ) : isError ? (
-            <p className="text-sm text-orange-600">{error instanceof Error ? error.message : 'Dosya listesi alınamadı.'}</p>
+            <p role="alert" className="text-sm">
+              {error.message}{' '}
+              <button type="button" className="font-semibold underline underline-offset-4" disabled={isFetching} onClick={() => void refetch()}>
+                {isFetching ? 'Deneniyor…' : 'Tekrar dene'}
+              </button>
+            </p>
           ) : (
             <>
               <div className="overflow-x-auto rounded-md border border-border">
@@ -1226,7 +1263,7 @@ function CasesPageContent() {
                   <thead className="bg-slate-50 text-left">
                     <tr>
                       <th className="card-select-all px-4 py-3">
-                        <input type="checkbox" aria-label="Filtrelenen tüm dosyaları seç" checked={allFilteredSelected} onChange={toggleSelectAllFiltered} />
+                        <input type="checkbox" className="h-5 w-5 align-middle" aria-label="Filtrelenen tüm dosyaları seç" checked={allFilteredSelected} onChange={toggleSelectAllFiltered} />
                       </th>
                       <th className="px-4 py-3">Dosya Adı</th>
                       <th className="px-4 py-3">Müvekkil</th>
@@ -1240,7 +1277,7 @@ function CasesPageContent() {
                     {filteredCases.length === 0 ? (
                       <tr>
                         <td colSpan={6} className="px-4 py-8 text-center text-sm text-slate-500">
-                          Filtreye uygun dosya bulunamadı. <button type="button" className="underline" onClick={()=>setCreateCaseModalOpen(true)}>Dosya ekle</button>
+                          {filtered ? 'Filtreye uygun dosya bulunamadı.' : 'Henüz dosyanız yok.'} {filtered && <><button type="button" className="underline" onClick={clearFilters}>Filtreleri temizle</button> · </>}<button type="button" className="underline" onClick={openCreateCase}>Dosya ekle</button>
                         </td>
                       </tr>
                     ) : (
@@ -1248,7 +1285,7 @@ function CasesPageContent() {
                         <tr key={item.id} className="border-t border-border hover:bg-slate-50/60">
                           <td className="card-check px-4 py-3">
                             <input
-                              type="checkbox"
+                              type="checkbox" className="h-5 w-5 align-middle"
                               disabled={item.inTrash} aria-label={item.title + " dosyasını seç"} checked={selectedCaseIds.includes(item.id)}
                               onChange={() => toggleCaseSelection(item.id)}
                             />
@@ -1261,7 +1298,7 @@ function CasesPageContent() {
                               {item.title}
                             </Link>
                             <div className="mt-1 flex flex-wrap gap-1">
-                              {item.caseCode && <span className="text-xs text-[var(--secondary)]">{item.caseCode}</span>}
+                              {(item.fileNo || item.caseCode) && <span className="text-xs text-[var(--secondary)]">{[item.fileNo, item.caseCode].filter(Boolean).join(' · ')}</span>}
                               {item.lastNoteAt ? (
                                 <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] text-slate-600" suppressHydrationWarning>
                                   Son Not: {formatDateTR(item.lastNoteAt)}
@@ -1294,7 +1331,7 @@ function CasesPageContent() {
                           </td>
                           <td className="px-4 py-3">
                             <div className="flex flex-wrap gap-1 xl:min-w-[12.5rem]">
-                              {item.inTrash?<Link href={('/dashboard/cases/'+item.id) as Route}>Çöp kutusunda · Ayrıntılar</Link>:<>{item.status === 'closed' ? (
+                              {item.inTrash?<Link href={('/dashboard/cases/'+item.id) as Route}>Çöp kutusunda · Ayrıntılar</Link>:<>{item.status === 'closed' || item.status === 'archived' ? (
                                 <Button type="button" size="sm" variant="outline" disabled={isApplyingAction || isFetching}
                                   onClick={() => applyStatusUpdate([item.id], 'open')}>Yeniden aç</Button>
                               ) : <>{item.status !== 'in_progress' && <Button
@@ -1350,7 +1387,7 @@ function CasesPageContent() {
                               {!guest && data?.canDelete && !item.inTrash && <MoveToTrash
                                 target={{ kind: 'case', id: item.id, name: item.title, updatedAt: item.updatedAt }}
                                 disabled={isApplyingAction || isFetching}
-                                onDone={(message) => { setActionLink(null); setActionMessage(message); void refetch(); }}
+                                onDone={(message) => { setActionLink(null); setActionMessage(message); void refresh(); }}
                               />}
                             </div>
                           </td>
@@ -1571,6 +1608,7 @@ function CasesPageContent() {
                     <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500" htmlFor="new-case-title">Dosya Başlığı</label>
                     <Input
                       id="new-case-title"
+                      maxLength={140}
                       aria-invalid={titleError && newCaseTitle.trim().length < 3}
                       aria-describedby={titleError ? 'new-case-title-error' : undefined}
                       value={newCaseTitle}
@@ -1582,10 +1620,15 @@ function CasesPageContent() {
                     </p>
                   </div>
 
+                  <div>
+                    <label htmlFor="client-detail-file-no" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Dosya No (Opsiyonel)</label>
+                    <Input id="client-detail-file-no" maxLength={64} value={clientDetailFileNo} onChange={(event) => setClientDetailFileNo(event.target.value)} placeholder="Örn: 2026/145" />
+                  </div>
+
                   <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
                     <div>
                       <label htmlFor="new-case-tag" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Etiket (Opsiyonel)</label>
-                      <Input id="new-case-tag"
+                      <Input id="new-case-tag" maxLength={30}
                         value={newCaseTag}
                         onChange={(event) => setNewCaseTag(event.target.value)}
                         placeholder="Örn: İş Hukuku"
@@ -1757,7 +1800,7 @@ function CasesPageContent() {
 
                   <div className="rounded-md border border-slate-200 bg-slate-50 p-3">
                     <p className="mb-2 text-xs font-medium uppercase tracking-wide text-slate-500">Müvekkil Detayları (Opsiyonel)</p>
-                    <p className="mb-3 text-xs text-slate-500">Müvekkil ataması yapmadan da bu alanları doldurabilirsiniz. E-posta girilirse müvekkil adayı olarak da kaydedilir.</p>
+                    <p className="mb-3 text-xs text-slate-500">Yukarıdan müvekkil seçmediyseniz ad soyad yazmanız yeterli: müvekkil kaydı da açılır ve dosyaya bağlanır. E-posta da yazarsanız davet bağlantısı hazırlanır.</p>
 
                     <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
                       <div>
@@ -1776,10 +1819,6 @@ function CasesPageContent() {
                       <div>
                         <label htmlFor="client-detail-phone" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Telefon</label>
                         <Input id="client-detail-phone" value={clientDetailPhone} onChange={(event) => setClientDetailPhone(event.target.value)} placeholder="Örn: 05xx xxx xx xx" />
-                      </div>
-                      <div>
-                        <label htmlFor="client-detail-file-no" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Dosya No</label>
-                        <Input id="client-detail-file-no" value={clientDetailFileNo} onChange={(event) => setClientDetailFileNo(event.target.value)} placeholder="Örn: 2026/145" />
                       </div>
                       <div>
                         <label htmlFor="client-detail-party-type" className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Taraf Tipi</label>
@@ -1810,6 +1849,9 @@ function CasesPageContent() {
                         <span className="text-slate-500">Dosya Kodu:</span> {newCaseIncludeAutoCode ? 'Otomatik üretilecek' : 'Yok'}
                       </li>
                       <li>
+                        <span className="text-slate-500">Dosya No:</span> {clientDetailFileNo.trim() || 'Yok'}
+                      </li>
+                      <li>
                         <span className="text-slate-500">Oluşacak Başlık:</span>{' '}
                         {buildCaseDisplayTitle(newCaseTitle, { tag: newCaseTag }) || '-'}
                       </li>
@@ -1827,8 +1869,8 @@ function CasesPageContent() {
                       <li>
                         <span className="text-slate-500">Opsiyonel Müvekkil Detayı:</span>{' '}
                         {hasOptionalClientDetails
-                          ? clientDetailEmail.trim().length > 0
-                            ? 'Girildi (iç not + müvekkil adayı)'
+                          ? clientDetailFullName.trim() && !newCaseClientIds.length
+                            ? 'Girildi (iç not + müvekkil kaydı)'
                             : 'Girildi (iç not)'
                           : 'Yok'}
                       </li>
@@ -1895,7 +1937,7 @@ function CasesPageContent() {
 
             {actionMessage ? <p role="alert" className={inviteUrl ? 'mt-3 text-sm' : 'field-error mt-3 text-sm'}>{actionMessage}</p> : null}
             {inviteUrl ? <InviteLink path={inviteUrl} /> : null}
-            <div className="sticky bottom-0 z-10 mt-4 flex flex-wrap justify-between gap-2 border-t bg-white py-3">
+            <div className="sticky -bottom-4 z-10 -mb-4 mt-4 flex flex-wrap justify-between gap-2 border-t bg-white py-3">
               <div className="flex gap-2">
                 {createCaseStep > 1 ? (
                   <Button type="button" variant="outline" onClick={() => setCreateCaseStep((current) => (current === 3 ? 2 : 1))}>
@@ -1908,34 +1950,7 @@ function CasesPageContent() {
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => {
-                    setCreateCaseModalOpen(false);
-                    setCreateCaseStep(1);
-                    setTitleError(false); setNewCaseTitle('');
-                    setNewCaseStatus('open');
-                    setNewCaseClientIds([]);
-                    setNewCaseClientDisplay('');
-                    setClientSearch('');
-                    setClientInviteFormOpen(false);
-                    setClientInviteFullName('');
-                    setClientInviteEmail('');
-                    setClientInviteUsername('');
-                    setClientDetailFullName('');
-                    setClientDetailContactName('');
-                    setClientDetailEmail('');
-                    setClientDetailPhone('');
-                    setClientDetailFileNo('');
-                    setClientDetailPartyType('');
-                    setPetitionDetails(EMPTY_PETITION_DETAILS);
-                    setNewCaseLawyerId('');
-                    setNewCaseTag('');
-                    setNewCaseIncludeAutoCode(true);
-                    setCreateInitialTask(false);
-                    setInitialTaskTitle('ilk Dosya Takip Görevi');
-                    setInitialTaskPriority('normal');
-                    setInitialTaskDueAt('');
-                    setInitialTaskAssignedTo('');
-                  }}
+                  onClick={() => setCreateCaseModalOpen(false)}
                 >
                   Vazgeç
                 </Button>

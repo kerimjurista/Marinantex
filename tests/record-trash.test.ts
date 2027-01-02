@@ -110,6 +110,7 @@ function database(over: Record<string, Row[]> = {}) {
       order: () => query,
       returns: () => query,
       limit: (count: number) => ((max = count), query),
+      range: (from: number, to: number) => ((max = to - from + 1), query),
       maybeSingle: () => one(),
       then: (done: (result: object) => unknown) => Promise.resolve({ data: run(), error: null }).then(done),
     };

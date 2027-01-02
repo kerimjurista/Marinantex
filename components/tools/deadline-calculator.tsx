@@ -13,7 +13,7 @@ import { todayKey } from '@/lib/date';
 import { calculateDeadline, isDay, lawRef, longDate, remaining, shortDate, weekday, type DeadlineResult, type LawRef, type Regime, type SeenInRecess, type Unit } from '@/lib/deadlines/engine';
 import { findPreset, presets } from '@/lib/deadlines/presets';
 import { saveDeadline } from '@/lib/deadlines/save';
-import { fetchDashboardCases } from '@/lib/queries';
+import { fetchAllDashboardCases } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 
 const groups: [string, Regime[]][] = [
@@ -35,7 +35,7 @@ const answers: [SeenInRecess, string][] = [
   ['hayır', 'Hayır'],
   ['bilmiyorum', 'Bilmiyorum'],
 ];
-export const deadlineDisclaimer = 'Özel kanunlardaki süreler, usulsüz tebliğ ve öğrenme tarihi sonucu değiştirebilir. Son günü resmî metinden doğrulayın.';
+export const deadlineDisclaimer = 'Özel kanunlardaki süreler, usulsüz tebliğ ve öğrenme tarihi sonucu değiştirebilir.';
 const muted = 'text-sm text-[var(--main-muted,var(--secondary))]';
 const notice = 'rounded-[var(--radius-sm)] border-l-4 border-[var(--warning)] bg-[color-mix(in_srgb,var(--warning),var(--surface)_88%)] px-4 py-3 text-sm text-[var(--main-text,var(--text))]';
 
@@ -247,12 +247,15 @@ function AddToCase({ label, law, deadlineType, result, past, wanted, picked, pic
   const working = useRef(false);
   const cases = useQuery({
     queryKey: ['dashboard', 'deadline', 'cases'],
-    queryFn: () => (guest?.list ?? fetchDashboardCases)({ page: 1, pageSize: 100, quickView: 'active', statusFilter: 'all', sortBy: 'updated_desc' }),
+    queryFn: async () => {
+      const query = { quickView: 'active', statusFilter: 'all', sortBy: 'updated_desc' } as const;
+      return guest ? (await guest.list({ ...query, page: 1, pageSize: 100 })).items : fetchAllDashboardCases(query);
+    },
     staleTime: 120000,
   });
-  const options = cases.data?.items ?? [];
+  const options = cases.data ?? [];
   const match = options.find((item) => item.id === wanted || item.caseCode === wanted)?.id;
-  // Büronun ilk yüz dosyası dışında kalan dosyada yetkiyi sunucu denetler.
+  // Açık dosyalar arasında olmayan dosyada yetkiyi sunucu denetler.
   const unlisted = !guest && !!cases.data && !!wanted && !match;
   const caseId = picked ?? match ?? (unlisted ? wanted : '');
 
