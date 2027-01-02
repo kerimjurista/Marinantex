@@ -1,3 +1,4 @@
+import { loadWords } from '@/lib/hukuk-ai/turkish';
 import {appealDeadline} from '@/lib/hukuk-ai/laws';
 import {articleAnswer,articleResponse,backupPrompt,lawContext,settleNotes} from '@/lib/mevzuat/articles.server';
 import {branches,procedureNotes} from '@/lib/mevzuat/topics';
@@ -83,6 +84,7 @@ async function handle(req:Request,f:string,stage:(name:Stage)=>void,signal:Abort
     auth: { persistSession: false, autoRefreshToken: false },
   });
   const ticket = randomUUID();
+  await loadWords();
   const slot = async (op: string) => (await db.rpc('noblerai_slot', { f, ticket, op }).throwOnError()).data;
   let reserved = false;
   try {

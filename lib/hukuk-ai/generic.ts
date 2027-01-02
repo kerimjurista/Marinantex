@@ -9,6 +9,9 @@ import { roleWords } from './roles';
  */
 const institution =
   /^(?:subesi|mahkemesi|mudurlugu|dairesi|noterligi|belediyesi|universitesi|hastanesi|lisesi|ilkokulu|ortaokulu|kaymakamligi|valiligi|barosu|adliyesi|havalimani|limani|bankasi|bassavciligi|savciligi|baskanligi|bakanligi|kurumu|kurulu|odasi)(?:n[iae]n?|nd[ae]n?|yl[ae])?$/;
+/** Herkesin bildiği bankalar kişisel bilgi değildir; gizlenirse yapay zekâ karşı tarafın banka olduğunu da bilemez. */
+export const publicBank =
+  /(?<!\p{L})(?:t\.?c\.? ?|türkiye |t\. ?)?(?:ziraat|iş|halk|garanti(?: bbva)?|yapı(?: ve)? kredi|şeker|merkez|(?:kuveyt türk|ziraat|vakıf|emlak) katılım) bankası(?!\p{L})|(?<!\p{L})(?:ak|vakıf|deniz)bank(?!\p{L})/gu;
 const role = new RegExp('^(?:av|avukat|sayin|bay|bayan|' + roleWords.replace(/ /g, '|') + ')(?:l[ae]r)?(?:n?[iu]n|y?[iuae]|n?[iu])?$');
 const place = (word: string) => placeNames.has(word) || placeNames.has(word.replace(/(?:n?[dt][ae]n?|n?in|y?[ae]|li|lu)$/, ''));
 const listed = (word: string) => firstNames.has(word) || softNames.has(word) || surnames.has(word) || termNames.has(word) || homographs.has(word);
@@ -29,6 +32,7 @@ export function genericWords(run: string): Word[] {
   const terms: [number, number, boolean][] = [];
   for (const match of view.matchAll(known)) terms.push([match.index, match.index + match[0].length, false]);
   for (const match of view.matchAll(placeBeforeCourt)) terms.push([match.index, match.index + match[0].length, true]);
+  for (const match of view.matchAll(publicBank)) terms.push([match.index, match.index + match[0].length, true]);
   const words = Array.from(run.matchAll(/[\p{L}\d]+/gu), (match) => ({ start: match.index, end: match.index + match[0].length, f: fold(match[0]), raw: match[0] }));
   const judged = words.map(({ start, end, f, raw }, i) => {
     const next = words[i + 1];

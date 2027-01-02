@@ -91,7 +91,7 @@ odenir odemiyor isveren kidem ihbar vekalet vekaletname tapu hukuk kanun madde s
  * ("Çavuş", "Kasap", "Yayla") bilerek alınmadı. Yalnız çekim eki almış biçimleri tanınır, "Traktörcü" gibi türevler tanınmaz.
  */
 const daily = new Set(`
-abim ablam abonman afad ahir airbnb ajans akademisyen akaryakit akdi akit aku alay album almanca almanya altyapi amazon ambar ameliyatim amortisman
+iban akbank vakifbank denizbank abim ablam abonman afad ahir airbnb ajans akademisyen akaryakit akdi akit aku alay album almanca almanya altyapi amazon ambar ameliyatim amortisman
 analiz anaokulu anfora anket antrenor antrepo apandisit aplikasyon apostil apple aritma ariza arsiv asci asfalt asinma asli astsubay avm avukatim
 ayran ayrimcilik azil azilname azinlik baca bagkur baharat bahis bakicilik balik balkon balo banliyo bar baraj baraka barinma barkod barter bashekim
 battaniye bavul bayi bayilik baz bebek besmele beton beyanname biber bicerdover bidon bilek bilezik birikim bisiklet biskuvi bitcoin biyometrik blog
