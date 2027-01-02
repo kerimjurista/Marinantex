@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import type { Route } from 'next';
+import { OfficialGazette } from '@/components/news/official-gazette';
 import { Badge } from '@/components/ui/badge';
 import type { BadgeVariant } from '@/components/ui/badge';
 import { timeZone } from '@/lib/date';
@@ -798,6 +799,8 @@ export default function DashboardNewsPage() {
           </div>}
         </CardContent>
       </Card>
+
+      <OfficialGazette />
 
       <Card className="border-[var(--border)] shadow-sm">
         <CardContent className="space-y-3 p-4">

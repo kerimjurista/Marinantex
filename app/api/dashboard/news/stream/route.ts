@@ -1,5 +1,6 @@
 import { unstable_cache } from 'next/cache';
 import { z } from 'zod';
+import { gazetteDateAllowed, loadGazetteDay, loadGazetteExcerpts, loadGazetteSummaries } from '@/lib/news/gazette';
 import { buildDashboardNewsPayload, getPreparedNewsSnapshot, isShareable } from '@/lib/news/live-stream';
 import type { DashboardCaseLite } from '@/lib/news/types';
 import { createClient } from '@/utils/supabase/server';
@@ -11,6 +12,8 @@ const querySchema = z.object({
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
+// Resmî Gazete özetinin ilk hazırlanışı belgeleri okuduğu için uzun sürer.
+export const maxDuration = 60;
 
 const SNAPSHOT_MAX_AGE_MS = 12 * 60 * 60 * 1000;
 // Kaynak taraması birkaç saniye sürer. Sonuç sunucular arasında paylaşılır: 5 dakikayı geçince
@@ -67,6 +70,24 @@ async function loadActiveCasesForCurrentUser(supabase: Awaited<ReturnType<typeof
   }
 }
 
+const NO_STORE = { headers: { 'Cache-Control': 'private, no-store' } };
+
+/** Haber akışının Resmî Gazete bölümü: ?gazete=son veya ?gazete=2027-01-02, içerik: liste, alinti, ozet. */
+async function gazetteResponse(params: URLSearchParams) {
+  const date = params.get('gazete');
+  const part = params.get('icerik') ?? 'liste';
+  if (!date || (date !== 'son' && !gazetteDateAllowed(date)) || !['liste', 'alinti', 'ozet'].includes(part)) {
+    return Response.json({ error: 'Bu tarihin Resmî Gazetesi burada açılamıyor.' }, { status: 400 });
+  }
+  try {
+    const day = await loadGazetteDay(date === 'son' ? null : date);
+    if (part === 'liste') return Response.json({ day }, NO_STORE);
+    return Response.json({ notes: !day ? {} : part === 'alinti' ? await loadGazetteExcerpts(day) : await loadGazetteSummaries(day) }, NO_STORE);
+  } catch {
+    return Response.json({ error: 'Resmî Gazete sitesine şu anda ulaşılamıyor.' }, { status: 503 });
+  }
+}
+
 export async function GET(request: Request) {
   const access = request.headers.get("x-lexlieu-local") ? null : await requireInternalOfficeUser();
   if (access && !access.ok) {
@@ -75,6 +96,7 @@ export async function GET(request: Request) {
 
   try {
     const url = new URL(request.url);
+    if (url.searchParams.has('gazete')) return await gazetteResponse(url.searchParams);
     const parsed = querySchema.safeParse({
       limit: url.searchParams.get('limit') ?? undefined,
     });
