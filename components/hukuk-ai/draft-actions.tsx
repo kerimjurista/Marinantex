@@ -9,6 +9,7 @@ import { createDraft, editorContent, plainDraft, withImprint, type Values } from
 import { saveGuestCopy, saveToCase } from '@/lib/hukuk-ai/draft-store';
 import { restoreText } from '@/lib/hukuk-ai/restore';
 import { petitionFromNoblerai } from '@/lib/udf/petition-draft';
+import { isPetition, petitionContent } from '@/lib/udf/petition-layout';
 import { openWithDocument } from '@/lib/udf/document-transfer';
 
 export type Target = { id: string; title: string };
@@ -93,8 +94,10 @@ export function useDraftActions(visitor: boolean) {
   const edit = (turn: Turn, origin?: Origin, values?: Values) =>
     run(turn.id, async () => {
       const draft = createDraft(turn, origin?.name, undefined, values);
-      const blocks = withImprint(draft);
-      if (!openWithDocument('/tools/udf', draft.name, plainDraft(blocks), { content: editorContent(blocks), caseId: origin?.caseId }))
+      // Dilekçe mahkemeye gidecek düzende açılır; künye yalnız diğer yanıtlarda yazılır.
+      const petition = isPetition(draft.blocks);
+      const blocks = petition ? draft.blocks : withImprint(draft);
+      if (!openWithDocument('/tools/udf', draft.name, plainDraft(blocks), { content: petition ? petitionContent(blocks) : editorContent(blocks), caseId: origin?.caseId }))
         throw new Error('UDF Editörü’nü açmak için bu sitenin yeni sekme açmasına izin verin.');
       say(turn.id, { text: '“' + draft.name + '” UDF Editörü’nde yeni sekmede açıldı.', links: [] });
     });

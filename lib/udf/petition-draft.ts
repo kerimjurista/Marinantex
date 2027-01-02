@@ -3,6 +3,8 @@ import type { BrowserDocument } from './browser-documents';
 import { answerToDocument } from './document-transfer';
 import { petitionFromAnswer } from './petition-from-noblerai';
 import { buildPetition } from './petitions';
+import { isPetition, petitionContent } from './petition-layout';
+import { answerBlocks, type Block } from '@/lib/hukuk-ai/draft';
 
 type PartyRole = 'davaci' | 'davali' | 'sikayetci' | 'supheli' | 'magdur' | 'katilan' | 'vekil' | 'diger';
 /** Eski Dilekçe Sihirbazı'nın tarayıcıda kalan formu. */
@@ -77,27 +79,39 @@ export function authorityHeading(name: string): string {
   return /MAHKEME|ASLİYE|SULH|BELİRTİLMEMİŞ/u.test(upper) ? `${upper} SAYIN HÂKİMLİĞİNE` : upper;
 }
 
-/** Noblerai yanıtından dilekçe: yanıtta bulunan bölümler yerleşir, bulunmayanlar {{...}} olarak kalır. */
+const line = (text: string): Block => ({ kind: 'paragraph', runs: [{ text }] });
+/** Noblerai yanıtından dilekçe: yanıt zaten dilekçeyse bütün bölümleriyle aktarılır; değilse bulunan bilgiler yerleşir, bulunmayanlar {{...}} olarak kalır. */
 export function petitionFromNoblerai(answer: string, question: string): { name: string; content: JSONContent } {
   const fields = petitionFromAnswer(answer, question);
   const type = fields.petition_type ?? '';
+  const name = TYPES[type] ?? 'Dilekçe';
+  const written = answerBlocks(answer);
+  if (isPetition(written)) return { name, content: petitionContent(written) };
   const [ours, theirs] = type === 'Sikayet Dilekcesi' ? ['ŞİKÂYETÇİ', 'ŞÜPHELİ'] : type === 'Cevap Dilekcesi' ? ['DAVALI', 'DAVACI'] : ['DAVACI', 'DAVALI'];
+  const numbered = (items: string[]) => items.map((text, i) => `${i + 1}. ${text}`);
   return {
-    name: TYPES[type] ?? 'Dilekçe',
-    content: buildPetition({
-      to: fields.court_name ? authorityHeading(fields.court_name) : '{{mahkeme}}',
-      rows: [
-        [ours, '{{müvekkil}} (T.C. Kimlik No: {{müvekkil kimlik no}}), {{müvekkil adresi}}'],
-        LAWYER,
-        [theirs, '{{karşı taraf}}, {{karşı taraf adresi}}'],
-        ['KONU', fields.subject || '{{konu}}'],
-      ],
-      facts: fields.event_summary ? list(fields.event_summary) : ['{{açıklama}}'],
-      law: fields.legal_reasons ? list(fields.legal_reasons).join('; ') : '{{ilgili mevzuat}}',
-      evidence: '{{deliller}}',
-      asks: requests(fields.requests ?? []),
-      annexes: ['{{ek}}'],
-    }),
+    name,
+    content: petitionContent([
+      fields.court_name ? `… ${authorityHeading(fields.court_name)}` : '{{MAHKEME}}',
+      `${ours}: {{müvekkil}} (T.C. Kimlik No: {{müvekkil kimlik no}}), {{müvekkil adresi}}`,
+      `${LAWYER[0]}: ${LAWYER[1]}`,
+      `${theirs}: {{karşı taraf}}, {{karşı taraf adresi}}`,
+      `KONU: ${fields.subject || '{{konu}}'}`,
+      'AÇIKLAMALAR',
+      ...numbered(fields.event_summary ? list(fields.event_summary) : ['{{açıklama}}']),
+      'HUKUKİ NEDENLER',
+      fields.legal_reasons ? list(fields.legal_reasons).join('; ') : '{{ilgili mevzuat}}',
+      'DELİLLER',
+      '1. {{deliller}}',
+      'SONUÇ VE İSTEM',
+      'Yukarıda açıklanan nedenlerle;',
+      ...numbered(requests(fields.requests ?? [])),
+      'karar verilmesini vekâleten arz ve talep ederiz.',
+      '{{tarih}}',
+      LAWYER[1],
+      'EKLER',
+      '1. {{ek}}',
+    ].map(line)),
   };
 }
 

@@ -6,7 +6,10 @@ import {WorkspaceDialog} from '@/components/ui/workspace-dialog';
 import {ConfirmDialog} from '@/components/ui/confirm-dialog';
 import {threadTitle} from '@/lib/hukuk-ai/guard';
 import {LawSource} from './law-panel';
-import {historyLabels,threadDate} from '@/lib/hukuk-ai/local-tools';
+import { dropReads, readAhead, recallList, rememberList, takeRead } from '@/lib/hukuk-ai/thread-cache';
+import { answerBlocks } from '@/lib/hukuk-ai/draft';
+import { isPetition } from '@/lib/udf/petition-layout';
+import { ThreadList, type ThreadActs, type View } from './thread-list';
 import {freeAnswer,guidanceOnly,sanitizeCitations} from '@/lib/hukuk-ai/guard';
 import {exportText} from '@/lib/hukuk-ai/export';
 import {ReadAnswer} from './local-tools';
@@ -45,16 +48,10 @@ import {
   X,
   Copy,
   RotateCcw,
-  ArrowLeft,
   ThumbsUp,
   ThumbsDown,
-  Archive,
-  Pin,
-  Trash2,
   Settings2,
   Download,
-  Search,
-  Tag,
 } from 'lucide-react';
 import {
   modes,
@@ -95,18 +92,12 @@ async function request(body: object, endpoint = url) {
   return data;
 }
 type Doc = { id: string; name: string; pdf?: boolean; removable?: boolean };
-const groups = ['Sabitlenenler', 'Bugün', 'Dün', 'Son 7 gün', 'Son 30 gün', 'Daha eski'];
-const dayFormat = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Istanbul' });
-function group(t: Thread, today: number) {
-  const age = (today - Date.parse(dayFormat.format(new Date(t.updated_at)))) / 86400000;
-  return t.pinned ? 0 : age < 1 ? 1 : age < 2 ? 2 : age < 7 ? 3 : age < 30 ? 4 : 5;
+/** Yanıt zaten dilekçeyse iki düğme aynı belgeyi açar; biri gizlenir. Yalnız menü açılınca hesaplanır. */
+function UnlessPetition({ answer, children }: { answer: string; children: ReactNode }) {
+  return isPetition(answerBlocks(answer)) ? null : children;
 }
-const threadActions = (t: Thread) => [
-  [t.pinned ? 'Sabitlemeyi kaldır' : 'Sabitle', 'pin', Pin],
-  ['Adını değiştir', 'rename', PenLine],
-  [t.archived ? 'Arşivden çıkar' : 'Arşivle', 'archive', Archive],
-  ['Sohbeti sil', 'delete', Trash2],
-] as const;
+const quotaText = (data: HistoryState) => (data.limit === null ? '—' : Math.max(0, data.limit - data.used) + ' / ' + data.limit);
+const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 function Icon({
   name,
   children,
@@ -137,10 +128,13 @@ export function Workspace({
   owner?: string;
   initial?: Promise<HistoryState | null>;
 }) {
+  // Uygulama içinden dönüldüğünde liste bellekten hemen gelir, arkada tazelenir.
+  const [known] = useState(() => (visitor ? null : recallList(owner)));
   const [prefs, setPrefs] = useState(defaults);
   useKeyboardFit(!compact);
-  const [historyStatus, setHistoryStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [historyStatus, setHistoryStatus] = useState<'loading' | 'ready' | 'error'>(known ? 'ready' : 'loading');
   const revision = useRef(0);
+  const opened = useRef(0);
   const [privacy,setPrivacy]=useState(false);
   const [nextBackup,setNextBackup]=useState(false);
   const [permissions, setPermissions] = useState(false);
@@ -164,21 +158,19 @@ export function Workspace({
   const [proof, setProof] = useState('');
   const endpoint = visitor ? '/api/visitor/noblerai' : url;
   const [fullscreen, setFullscreen] = useState(false);
-  const [threads, setThreads] = useState<Thread[]>([]),
+  const [threads, setThreads] = useState<Thread[]>(known?.threads ?? []),
     [turns, setTurns] = useState<Turn[]>([]),
     [docs, setDocs] = useState<Doc[]>([]);
   const [thread, setThread] = useState(''),
-    [search, setSearch] = useState(''),
-    [tag,setTag]=useState(''), [caseCode,setCaseCode]=useState(''),
-    [archive, setArchive] = useState(false),
-    [trash, setTrash] = useState<HistoryState['trash']>([]),
-    [bin, setBin] = useState(false);
+    [opening, setOpening] = useState(''),
+    [trash, setTrash] = useState<HistoryState['trash']>(known?.trash ?? []),
+    [view, setView] = useState<View>('all');
   // Sadeleştirilen yanıtın hangi yanıttan üretildiği; "Yeniden oluştur" aynı yanıtı kullanır.
   const [explained, setExplained] = useState<Record<string, string>>({});
   const [draft, setDraft] = useState(''),
     [mode, setMode] = useState(modes[0]),
     [note, setNote] = useState(''),
-    [quota, setQuota] = useState('—');
+    [quota, setQuota] = useState(known ? quotaText(known) : '—');
   // Sorudaki kişisel bilgiler pencere açılmadan maskelenir; ne gizleneceği kutuda tek satırda görünür.
   const [kept, setKept] = useState<readonly string[]>([]);
   // Asistanın başka bölümünde yazılan soru buraya taşınır; kullanıcı bakıp kendisi gönderir.
@@ -217,9 +209,11 @@ export function Workspace({
   }
   const guest = useGuest();
   const drafts = useDraftActions(!!visitor);
-  const [panel, setPanel] = useState(''),
+  // Üyede liste sayfayla birlikte gelir; sonradan açılıp sayfayı itmez.
+  const [panel, setPanel] = useState(!visitor && !compact ? 'history' : ''),
+    [early, setEarly] = useState(true),
     [selected, select] = useState(''),
-    [admin, setAdmin] = useState(false),
+    [admin, setAdmin] = useState(known?.admin ?? false),
     [checked, check] = useState(false);
   const [busy, setBusy] = useState(false),
     [reading, setReading] = useState(false),
@@ -229,6 +223,7 @@ export function Workspace({
     input = useRef<HTMLTextAreaElement>(null),
     picker = useRef<HTMLInputElement>(null),
     feed = useRef<HTMLDivElement>(null),
+    body = useRef<HTMLDivElement>(null),
     // Geçmiş sohbet açıldığında bir kez en alta inilir; yeni soruda sorunun başı üstte durur.
     follow = useRef(true),
     moved = useRef(false);
@@ -240,16 +235,17 @@ export function Workspace({
   const current = threads.find((t) => t.id === thread),
     review = turns.find((t) => t.id === selected) || turns.at(-1);
   const [hideSuggestions, setHideSuggestions] = useState(false);
-  useEffect(() => {
+  useBeforePaint(() => {
     const chosen = preferences(owner);
     setPrefs(chosen);
     setMode(chosen.mode);
     setHideSuggestions(!chosen.suggestions);
-    if (!visitor && chosen.history && (feed.current?.clientWidth || 0) > 965) setPanel('history');
+    if (!visitor) setPanel(chosen.history && (body.current?.clientWidth || 0) > 965 ? 'history' : '');
+    setEarly(false);
     // Ortak çöp kutusundaki "Noblerai sohbetleri" bağlantısı.
     if (!visitor && !compact && new URLSearchParams(window.location.search).has('cop')) {
       setPanel('history');
-      setBin(true);
+      setView('bin');
     }
   }, [owner, visitor, compact]);
   useEffect(() => {
@@ -411,24 +407,27 @@ export function Workspace({
         setQuota(Math.max(0, data.limit - data.used) + ' / ' + data.limit);
         return;
       }
+      dropReads();
       const version = ++revision.current;
       let data: HistoryState;
       try {
         data = (await preload) ?? (await request({ action: 'list' }, endpoint));
       } catch (e) {
         if (version !== revision.current) return;
-        setHistoryStatus('error');
+        // Ekranda bellekten gelen liste varsa durur.
+        setHistoryStatus((status) => (status === 'ready' ? status : 'error'));
         throw e;
       }
       if (version !== revision.current) return;
       setHistoryStatus('ready');
       restoreChoice(data.consent);
+      rememberList(owner, data);
       setThreads(data.threads);
       setTrash(data.trash);
       setAdmin(data.admin);
-      setQuota(data.limit === null ? '—' : Math.max(0, data.limit - data.used) + ' / ' + data.limit);
+      setQuota(quotaText(data));
     },
-    [endpoint, visitor, restoreChoice],
+    [endpoint, visitor, owner, restoreChoice],
   );
   useEffect(() => {
     refresh(initial).catch(e=>{setQuotaError(true);error(e)});
@@ -517,10 +516,14 @@ export function Workspace({
     if (window.innerWidth < 1320) setPanel('');
   }
   async function open(id = '', force = false) {
-    if (locked && !force) return;
+    // Bir sohbet açılırken başkası seçilebilir; ekrana son seçilen gelir.
+    if (locked && !force && !opening) return;
+    const turn = ++opened.current;
     setLoading(true);
+    setOpening(id);
     try {
-      const data = id ? await request({ action: 'open', thread: id }) : { turns: [], docs: [] };
+      const data = id ? await takeRead(owner + id, () => request({ action: 'open', thread: id })) : { turns: [], docs: [] };
+      if (turn !== opened.current) return;
       clear();
       // Her sohbetin eşlemesi ayrıdır; aynı numara iki sohbette farklı kişiyi gösterebilir.
       if (thread) otherVaults.current.set(thread, vault);
@@ -531,9 +534,12 @@ export function Workspace({
       setDocId(data.docs[0]?.id || '');
       if (!id) input.current?.focus();
     } catch (e) {
-      error(e);
+      if (turn === opened.current) error(e);
     } finally {
-      setLoading(false);
+      if (turn === opened.current) {
+        setLoading(false);
+        setOpening('');
+      }
     }
   }
   async function change(t: Thread, op: string, confirmed=false) {
@@ -550,11 +556,17 @@ export function Workspace({
     }
     if (op === 'pin') changes.pinned = !t.pinned;
     if (op === 'archive') changes.archived = !t.archived;
+    // Liste yanıtı beklemeden değişir; istek başarısız olursa sunucudaki hâline döner.
+    if (['delete', 'restore', 'purge'].includes(op)) {
+      setThreads((old) => (op === 'restore' ? [{ ...t }, ...old].sort((a, b) => b.updated_at.localeCompare(a.updated_at)) : old.filter((item) => item.id !== t.id)));
+      setTrash((old) => (op === 'delete' ? [{ ...t, deletedAt: new Date().toISOString() }, ...old] : old.filter((item) => item.id !== t.id)));
+    } else setThreads((old) => old.map((item) => (item.id === t.id ? { ...item, ...changes } : item)));
+    dropReads();
     try {
       await request(
         op === 'delete' || op === 'restore' || op === 'purge' ? { action: op, thread: t.id } : { action: 'update', thread: t.id, changes },
       );
-      // Bekleyen silme uygulanırken ekran hâlâ kilitlidir; silinen sohbet yine de kapanmalı.
+      // Açık olan sohbet silindiyse ekrandan da kalkar.
       if (op === 'delete' && thread === t.id) {
         await open('', true);
         setPanel('history');
@@ -563,6 +575,7 @@ export function Workspace({
       if (op === 'restore') setNote(`“${t.title}” geri alındı.`);
     } catch (e) {
       error(e);
+      await refresh().catch(() => {});
     }
   }
   const [downloading, setDownloading] = useState(false);
@@ -895,18 +908,25 @@ export function Workspace({
       refresh().catch(error);
     }
   }
-  const today = Date.parse(dayFormat.format(new Date()));
-  const buckets = useMemo(() => {
-    const result = groups.map(() => [] as Thread[]);
-    const needle = search.trim().toLocaleLowerCase('tr');
-    for (const t of threads) {
-      const labels=historyLabels(t.title);
-      if ((!tag || labels.includes(tag)) && (!caseCode || labels.includes(caseCode)) && t.archived === archive && t.title.toLocaleLowerCase('tr').includes(needle))
-        result[group(t, today)].push(t);
-    }
-    return result;
-  }, [archive, search, threads, today,tag,caseCode]);
-  const labels=useMemo(()=>Array.from(new Set(threads.flatMap(t=>historyLabels(t.title)))).sort(),[threads]);
+  const latest = useRef({ open, change, fresh: () => {}, retry: () => {} });
+  latest.current = {
+    open,
+    change,
+    fresh: () => (hasGuestWork ? leave('new') : void open()),
+    retry: () => {
+      setHistoryStatus('loading');
+      setNote('');
+      refresh().catch(error);
+    },
+  };
+  const acts = useMemo<ThreadActs>(() => ({
+    open: (id) => void latest.current.open(id),
+    peek: (id) => void readAhead(owner + id, () => request({ action: 'open', thread: id })).catch(() => {}),
+    change: (item, op) => void latest.current.change(item, op),
+    fresh: () => latest.current.fresh(),
+    retry: () => latest.current.retry(),
+    view: setView,
+  }), [owner]);
   const toggle = (s: string) => setPanel((p) => (p === s ? '' : s));
   const answered = turns.filter(t=>t.answer);
   const chatText = (real: boolean | null) => answered.map((t) => {
@@ -1072,7 +1092,7 @@ export function Workspace({
       </ConfirmDialog>}
       {asking && <ConfirmDialog title={asking.op==='delete'?'Sohbet çöp kutusuna taşınsın mı?':asking.op==='purge'?'Sohbet kalıcı olarak silinsin mi?':asking.t.archived?'Arşivden çıkar':'Sohbeti arşivle'}
         action={asking.op==='delete'?'Çöp kutusuna taşı':asking.op==='purge'?'Kalıcı sil':asking.t.archived?'Arşivden çıkar':'Arşivle'} destructive={asking.op!=='archive'}
-        cancel={()=>setAsking(null)} confirm={()=>{setPendingChange(asking);setAsking(null)}}>
+        cancel={()=>setAsking(null)} confirm={()=>{/* Yalnız geri alınamayan silme bekletilir; ötekiler çöp kutusundan veya arşivden döner. */if(asking.op==='purge')setPendingChange(asking);else void change(asking.t,asking.op,true);setAsking(null)}}>
         <p className="break-words font-medium">{asking.t.title}</p>
         <p>{asking.op==='delete'?'Siz kalıcı silene kadar çöp kutusunda kalır, istediğiniz zaman geri alabilirsiniz.':asking.op==='purge'?'Sorular, yanıtlar ve ekler silinir. Ayrıca kaydettiğiniz belgeler kalır. Bu işlem geri alınamaz.':asking.t.archived?'Arşivden çıkarılsın mı?':'Sohbet arşivlensin mi?'}</p>
       </ConfirmDialog>}
@@ -1103,138 +1123,11 @@ export function Workspace({
         </Menu>
         {!compact && guest && !guest.signedIn && <a className="login-action" href="/login?switch=1">Giriş Yap</a>}
       </header>
-      <div className="hai-body">
-        {panel && <button className="hai-shade" aria-label="Paneli kapat" onClick={() => setPanel('')} />}
-        {panel === 'history' && (
-          <aside className="hai-side hai-threads" aria-label="Sohbetler">
-            <div className="hai-threads-top">
-            <div className="hai-row">
-              <b>{bin ? 'Çöp Kutusu' : archive ? 'Arşiv' : 'Sohbetler'}</b>
-              <Icon name="Geçmişi kapat" run={() => setPanel('')}>
-                <X />
-              </Icon>
-            </div>
-            <button className="hai-main" disabled={locked} onClick={() => hasGuestWork?leave('new'):open()}>
-              <Plus />
-              Yeni sohbet
-            </button>
-            {!bin && <label className="hai-row">
-              <Search />
-              <input
-                type="search"
-                aria-label="Sohbet ara"
-                placeholder="Sohbet ara"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-            </label>}
-            </div>
-            <div className="hai-threads-list">
-            {bin && historyStatus === 'ready' && (
-              <>
-                <p>{trash.length ? 'Sohbetler siz kalıcı silene kadar burada kalır.' : 'Çöp kutusu boş.'}</p>
-                {trash.map((t) => (
-                  <div key={t.id} className="hai-thread">
-                    <p className="break-words font-medium">
-                      {t.title}
-                      <small className="block font-normal">{new Date(t.deletedAt).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul',dateStyle:'short',timeStyle:'short'})} tarihinde silindi</small>
-                    </p>
-                    <div className="flex flex-wrap gap-1">
-                      <button disabled={locked} onClick={() => change(t, 'restore')}>
-                        <RotateCcw />Geri al<span className="sr-only">: {t.title}</span>
-                      </button>
-                      <button disabled={locked} onClick={() => change(t, 'purge')}>
-                        <Trash2 />Kalıcı sil<span className="sr-only">: {t.title}</span>
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </>
-            )}
-            {historyStatus === 'loading' && (
-              <div className="hai-wait" role="status">
-                Sohbetler yükleniyor…
-                <i />
-                <i />
-                <i />
-              </div>
-            )}
-            {historyStatus === 'error' && (
-              <button
-                onClick={() => {
-                  setHistoryStatus('loading');
-                  setNote('');
-                  void refresh().catch(error);
-                }}
-              >
-                Geçmişi yeniden yükle
-              </button>
-            )}
-            {!bin && historyStatus === 'ready' && !buckets.some((b) => b.length) && (
-              <p>
-                {search
-                  ? 'Eşleşen başlık yok.'
-                  : archive
-                    ? 'Arşiv boş.'
-                    : 'İlk yanıtınızdan sonra sohbetiniz burada görünecek.'}
-              </p>
-            )}
-            {!bin && groups.map((label, i) => {
-              const items = buckets[i];
-              return items.length ? (
-                <div key={label}>
-                  <h2 className="hai-h">{label}</h2>
-                  {items.map((t) => (
-                    <div key={t.id} className={'hai-thread ' + (t.id === thread ? 'is-active' : '')}>
-                      <button disabled={locked} title={t.title} onClick={() => open(t.id)}>
-                        <span>{t.title}</span>
-                      </button>
-                      {/* “Dün” başlığının altında satır satır “Dün” yazmaz. */}
-                      {label !== 'Dün' && <time dateTime={t.updated_at} title={new Date(t.updated_at).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul',dateStyle:'long',timeStyle:'short'})}>{threadDate(t.updated_at)}</time>}
-                      <div className="hai-thread-icons">
-                        {threadActions(t).map(([name, op, Glyph]) => (
-                          <Icon key={op} disabled={locked} name={name} run={() => change(t, op)}><Glyph /></Icon>
-                        ))}
-                      </div>
-                      <Menu label={'Sohbet işlemleri: ' + t.title} className="hai-thread-menu" disabled={locked}>
-                        {threadActions(t).map(([name, op, Glyph]) => (
-                          <button key={op} type="button" onClick={() => change(t, op)}><Glyph />{name}</button>
-                        ))}
-                      </Menu>
-                    </div>
-                  ))}
-                </div>
-              ) : null;
-            })}
-            </div>
-            <div className="hai-threads-foot">
-            {!bin && <>
-            <details>
-              <summary><Tag />Etiket ve dosya {tag} {caseCode}</summary>
-              <small>Adını değiştir ile #etiket ve +dosyakodu ekleyin. Yalnız anonim kod kullanın.</small>
-              <select aria-label="Etiket" value={tag} onChange={e=>setTag(e.target.value)}>
-                <option value="">Tüm etiketler</option>
-                {labels.filter(s=>s.startsWith('#')).map(s=><option key={s}>{s}</option>)}
-              </select>
-              <select aria-label="Dosya kodu" value={caseCode} onChange={e=>setCaseCode(e.target.value)}>
-                <option value="">Tüm dosya kodları</option>
-                {labels.filter(s=>s.startsWith('+')).map(s=><option key={s}>{s}</option>)}
-              </select>
-            </details>
-            <button onClick={() => setArchive(!archive)}>
-              <Archive />
-              {archive ? 'Tüm sohbetlere dön' : 'Arşiv'}
-            </button>
-            </>}
-            <button onClick={() => setBin(!bin)}>
-              {bin ? <ArrowLeft /> : <Trash2 />}
-              {bin ? 'Sohbetlere dön' : 'Çöp Kutusu' + (trash.length ? ` (${trash.length})` : '')}
-            </button>
-            <small>
-              {(visitor ? 'Kalan deneme hakkı ' : 'Bugün kalan ') + quota}
-            </small>
-            </div>
-          </aside>
+      <div className="hai-body" ref={body}>
+        {panel && <button className="hai-shade" data-early={early || undefined} aria-label="Paneli kapat" onClick={() => setPanel('')} />}
+        {!visitor && (
+          <ThreadList threads={threads} trash={trash} status={historyStatus} view={view} current={opening || thread} locked={locked && !opening}
+            quota={quota} hidden={panel !== 'history'} early={early} acts={acts} />
         )}
         <div className="hai-center" data-empty={blankChat || undefined}>
           <div
@@ -1302,7 +1195,9 @@ export function Workspace({
                       )}
                       <Menu label="Yanıt için diğer işlemler">
                         {!guidanceOnly(t.answer) && <>
-                          <button type="button" disabled={!!drafts.busy} onClick={() => withChoice([t], (real) => void drafts.petition(t, origins[t.id], real === null ? undefined : { vault, real }))}>Dilekçe olarak hazırla ↗</button>
+                          <UnlessPetition answer={t.answer}>
+                            <button type="button" disabled={!!drafts.busy} onClick={() => withChoice([t], (real) => void drafts.petition(t, origins[t.id], real === null ? undefined : { vault, real }))}>Dilekçe olarak hazırla ↗</button>
+                          </UnlessPetition>
                           <button type="button" disabled={!!drafts.busy} onClick={() => withChoice([t], (real) => void drafts.edit(t, origins[t.id], real === null ? undefined : { vault, real }))}>UDF Editörü’nde düzenle ↗</button>
                           <button type="button" onClick={() => setReadingAnswer(t)}>Okuma görünümü</button>
                         </>}

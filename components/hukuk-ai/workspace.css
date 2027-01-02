@@ -920,9 +920,6 @@ html[data-theme='dark-mode'] .hai-markdown .hai-cite-text {
 .hai .hai-case { border-top: 1px solid var(--line); padding-bottom: 10px; }
 .hai .hai-case > p { margin: 4px 0; font-size: 13px; }
 .hai .hai-blocked { display: grid; padding: 8px; }
-.hai .hai-find { position: relative; }
-.hai .hai-find svg { position: absolute; left: 12px; top: 50%; translate: 0 -50%; pointer-events: none; }
-.hai .hai-find input { padding-left: 38px; }
 .hai .hai-warn { border: 1px solid var(--line); border-left: 4px solid var(--primary); border-radius: 10px; padding: 10px 12px; }
 .hai .hai-risks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 12px; }
 .hai .hai-ask { border: 1px solid var(--error); border-radius: 10px; padding: 8px 10px; }
@@ -1065,58 +1062,64 @@ html[data-keyboard] .hai .hai-document :is(.hai-tasks, small) { display: none; }
 .hai .hai-menu-items [role='group'] { padding-left: 16px; }
 @media (pointer: coarse) { .hai .hai-menu-items :is(button, a) { min-height: 44px; } }
 
-/* Sohbetler paneli: üstte yeni sohbet ve arama, ortada yalnız liste kayar, arşiv ve çöp kutusu altta durur. */
-.hai .hai-threads { display: flex; flex-direction: column; width: 264px; padding: 0; overflow: hidden; background: color-mix(in srgb, var(--primary) 3%, var(--surface)); }
-.hai .hai-threads-top { padding: 12px 14px 10px 18px; }
-.hai .hai-threads-top b { font-size: 17px; font-weight: 600; }
-.hai .hai-threads-top .hai-row { margin-bottom: 8px; }
-.hai.hai .hai-threads .hai-main { justify-content: flex-start; gap: 10px; min-height: 42px; margin-bottom: 8px; padding-inline: 14px; border: 1px solid color-mix(in srgb, var(--primary) 45%, var(--line)); border-radius: 21px; background: var(--surface); color: var(--primary); font-size: 15px; font-weight: 600; }
-.hai.hai .hai-threads .hai-main:hover { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 7%, var(--surface)); color: var(--primary); }
-.hai .hai-threads label.hai-row { gap: 9px; margin: 0; padding-inline: 14px 4px; border-bottom: 1px solid var(--line); color: var(--secondary); }
-.hai .hai-threads label.hai-row:focus-within { border-color: var(--primary); color: var(--primary); }
-.hai .hai-threads label svg { flex: none; width: 16px; height: 16px; }
-.hai .hai-threads label input { flex: 1; min-height: 38px; padding: 6px 0; border: 0; border-radius: 0; outline: 0; background: none; color: var(--text); font-size: 15px; }
-.hai .hai-threads .hai-threads-list { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 2px 0 14px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
-.hai .hai-threads-list > :is(p, .hai-wait) { margin: 14px 18px; color: var(--secondary); }
-.hai .hai-threads-list > button { margin: 12px 14px; }
-.hai .hai-threads .hai-h { margin: 14px 18px 4px; color: var(--secondary); font-size: 13px; font-weight: 500; }
-/* Açık sohbet, uygulamanın yan menüsündeki gibi kenardan çıkan bir ayraçtır. */
-.hai .hai-thread { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; margin: 0 12px 0 0; padding: 7px 8px 7px 18px; border-radius: 0 18px 18px 0; }
-.hai .hai-thread > button { justify-content: flex-start; min-height: 24px; width: 100%; padding: 0; border-radius: 4px; font-size: 15px; }
-.hai .hai-thread > button::after { content: ''; position: absolute; inset: 0; }
-.hai .hai-thread > button:hover { background: none; }
-.hai .hai-thread > button span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.45; }
-.hai .hai-thread > p { grid-column: 1 / -1; font-size: 15px; line-height: 1.45; }
-.hai .hai-thread > div:not([class*='hai-']) { grid-column: 1 / -1; margin-left: -8px; }
-.hai .hai-thread:is(:hover, :focus-within) { background: color-mix(in srgb, var(--primary) 7%, transparent); }
-.hai .hai-thread.is-active { background: color-mix(in srgb, var(--primary) 13%, var(--surface)); color: var(--text); box-shadow: inset 4px 0 var(--primary); }
-.hai .hai-thread.is-active > button { font-weight: 600; }
-.hai .hai-thread.is-active > time { color: var(--text); }
-.hai .hai-thread time { grid-area: 1 / 2; align-self: start; padding: 3px 4px 0 10px; color: var(--secondary); font-size: 13px; line-height: 1.4; white-space: nowrap; }
-.hai .hai-thread-icons { position: absolute; z-index: 1; inset: 3px 6px auto auto; display: flex; padding-left: 22px; border-radius: 0 14px 14px 0; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--primary) 10%, var(--surface)) 18px); opacity: 0; }
-.hai .hai-thread:is(:hover, :focus-within) .hai-thread-icons { opacity: 1; }
-.hai .hai-thread-icons button { min-height: 28px; padding: 4px 6px; }
-.hai .hai-thread :is(.hai-thread-icons, .hai-menu-open) svg { width: 15px; height: 15px; }
-.hai .hai-thread-menu { display: none; }
-.hai .hai-threads-foot { display: flex; flex-wrap: wrap; padding: 6px 10px 10px; border-top: 1px solid var(--line); }
-.hai .hai-threads-foot :is(button, summary) { justify-content: flex-start; gap: 8px; min-height: 36px; padding: 6px 8px; font-weight: 500; }
-.hai .hai-threads-foot svg { width: 17px; height: 17px; color: var(--secondary); }
-.hai .hai-threads-foot > button { flex: 1 1 auto; white-space: nowrap; }
-.hai .hai-threads-foot details { width: 100%; }
-.hai .hai-threads-foot summary { width: 100%; }
-.hai .hai-threads-foot details > :is(small, select) { display: block; width: calc(100% - 16px); margin: 0 8px 8px; }
-.hai .hai-threads-foot > small { display: block; width: 100%; opacity: 1; margin: 6px 8px 0; color: var(--secondary); font-size: 13px; }
-@container (max-width: 960px) { .hai .hai-threads { width: min(88%, 320px); } }
+/* Sohbet listesi: uygulamanın beyaz zemini, tek satır başlıklar. Renk yalnız açık sohbetin gri tonunda ve ikondadır. */
+.hai .hai-threads { --row: color-mix(in srgb, var(--text) 5%, var(--surface)); --mark: color-mix(in srgb, var(--primary) 86%, var(--surface)); display: flex; flex-direction: column; width: 288px; padding: 0; overflow: hidden; background: var(--surface); }
+.hai .hai-threads[hidden] { display: none; }
+.hai.hai .hai-threads :is(button, input, select) { margin: 0; box-shadow: none; }
+.hai .hai-threads-top { padding: 14px 14px 0; }
+.hai .hai-threads-title { padding: 2px 8px 12px; }
+.hai .hai-threads-title h2 { margin: 0; font: 600 17px/1.3 var(--font-serif, Georgia), serif; letter-spacing: -0.015em; }
+.hai.hai .hai-fresh { display: flex; align-items: center; justify-content: flex-start; gap: 10px; width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid color-mix(in srgb, var(--text) 18%, var(--surface)); border-radius: 11px; background: var(--surface); color: var(--text); font-size: 15px; font-weight: 600; }
+.hai .hai-fresh svg { width: 22px; height: 22px; }
+.hai.hai .hai-threads .hai-fresh:hover:not(:disabled) { background: var(--row); color: var(--text); }
+.hai .hai-find { display: flex; align-items: center; gap: 13px; margin-top: 4px; padding-left: 15px; color: var(--secondary); }
+.hai .hai-find svg { flex: none; width: 18px; height: 18px; }
+.hai.hai .hai-threads .hai-find input { flex: 1; min-width: 0; min-height: 42px; padding: 0; border: 0; outline: 0; background: none; color: var(--text); font-size: 15px; }
+.hai .hai-find input::placeholder { color: var(--secondary); opacity: 1; }
+.hai .hai-find:focus-within { color: var(--text); }
+.hai .hai-views { display: flex; gap: 18px; margin: 2px -14px 0; padding: 0 22px; border-bottom: 1px solid var(--line); }
+.hai.hai.hai .hai-views button { display: flex; align-items: center; gap: 6px; min-height: 38px; padding: 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--secondary); font-size: 15px; font-weight: 500; }
+.hai.hai.hai .hai-views button:hover { color: var(--text); }
+.hai.hai.hai .hai-views button[aria-pressed='true'] { border-color: var(--text); background: none; color: var(--text); font-weight: 600; }
+.hai .hai-views small { opacity: 1; font-size: 13px; font-variant-numeric: tabular-nums; }
+.hai .hai-labels { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.hai.hai .hai-threads .hai-labels select { width: 100%; min-width: 0; min-height: 36px; padding: 0 8px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--text); font-size: 13px; }
+.hai .hai-threads .hai-threads-list { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 8px 16px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.hai .hai-threads-list > p { margin: 16px 14px; color: var(--secondary); font-size: 15px; line-height: 1.5; }
+.hai.hai .hai-threads-list .hai-again { margin: 14px; }
+.hai .hai-threads-list ul { margin: 0; padding: 0; list-style: none; }
+.hai .hai-threads-list h3 { margin: 16px 14px 5px; color: var(--secondary); font: 500 13px/1.4 var(--font-sans, system-ui); }
+.hai .hai-thread { position: relative; display: flex; align-items: center; border-radius: 10px; }
+.hai.hai.hai.hai .hai-thread > button { flex: 1; justify-content: flex-start; min-width: 0; min-height: 38px; padding: 0 14px; border: 0; border-radius: 10px; background: none; color: var(--text); font-size: 15px; font-weight: 450; text-align: left; opacity: 1; }
+/* Uzun başlık sonda solar; satır yüksekliği hep aynıdır, liste gözle taranır. */
+.hai .hai-thread > button span { flex: 1; overflow: hidden; white-space: nowrap; mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); }
+.hai .hai-thread:is(:hover, :focus-within) { background: var(--row); }
+.hai.hai.hai .hai-thread.is-active { background: color-mix(in srgb, var(--text) 9%, var(--surface)); }
+.hai.hai.hai.hai .hai-thread.is-active > button { font-weight: 600; }
+.hai .hai-thread > .hai-menu { flex: none; width: 0; overflow: hidden; opacity: 0; }
+.hai .hai-thread:is(:hover, :focus-within, .is-active) > .hai-menu { width: 36px; overflow: visible; opacity: 1; }
+.hai.hai .hai-thread > .hai-menu .hai-menu-open { display: grid; place-items: center; width: 32px; height: 32px; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--secondary); }
+.hai.hai .hai-thread > .hai-menu .hai-menu-open:is(:hover, [aria-expanded='true']) { background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); }
+.hai .hai-thread.hai-binned { display: block; padding: 9px 14px; }
+.hai .hai-binned b { display: block; overflow-wrap: anywhere; font-size: 15px; font-weight: 500; line-height: 1.4; }
+.hai .hai-binned small { display: block; opacity: 1; color: var(--secondary); font-size: 13px; }
+.hai .hai-binned div { display: flex; gap: 14px; margin-top: 2px; }
+.hai.hai.hai.hai .hai-binned div button { gap: 6px; min-height: 34px; padding: 0; border: 0; background: none; font-size: 15px; font-weight: 500; }
+.hai .hai-binned div svg { width: 15px; height: 15px; }
+.hai .hai-rows-wait { display: grid; gap: 24px; padding: 26px 14px; }
+.hai .hai-rows-wait i { height: 11px; border-radius: 6px; background: color-mix(in srgb, var(--text) 8%, var(--surface)); }
+.hai .hai-threads-foot { display: grid; grid-template-columns: 1fr auto; gap: 8px; padding: 12px 22px 16px; border-top: 1px solid var(--line); color: var(--secondary); font-size: 13px; }
+.hai .hai-threads-foot b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.hai .hai-threads-foot i { grid-column: 1 / -1; height: 3px; border-radius: 2px; background: linear-gradient(90deg, var(--mark) var(--kalan), color-mix(in srgb, var(--text) 10%, var(--surface)) var(--kalan)); }
+@container (max-width: 960px) {
+  .hai .hai-threads { width: min(88%, 320px); }
+  .hai-body :is(.hai-threads, .hai-shade)[data-early] { display: none; }
+}
 @media (hover: none), (max-width: 767px) {
-  .hai .hai-thread { grid-template-columns: minmax(0, 1fr) auto auto; padding-block: 5px; padding-right: 0; }
-  .hai .hai-thread time { align-self: center; padding-top: 0; }
-  .hai .hai-thread-icons { display: none; }
-  .hai .hai-thread-menu { position: relative; z-index: 1; display: block; grid-area: 1 / 3; }
-  .hai .hai-thread > :is(button, p) { grid-column: 1; }
-  .hai .hai-thread > button { min-height: 44px; }
-  .hai .hai-thread-menu .hai-menu-open { min-width: 44px; min-height: 44px; }
-  .hai .hai-threads-foot :is(button, summary) { min-height: 44px; }
-  .hai .hai-threads-foot { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+  .hai.hai.hai.hai .hai-thread > button, .hai.hai.hai .hai-views button, .hai.hai.hai.hai .hai-binned div button { min-height: 44px; }
+  .hai .hai-thread > .hai-menu, .hai .hai-thread:is(:hover, :focus-within, .is-active) > .hai-menu { width: 44px; overflow: visible; opacity: 1; }
+  .hai.hai .hai-thread > .hai-menu .hai-menu-open { width: 44px; height: 44px; }
+  .hai .hai-threads-foot { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
 }
 .hai details[open] > summary svg:last-child { rotate: 180deg; }
 

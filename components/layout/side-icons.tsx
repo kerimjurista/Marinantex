@@ -153,3 +153,9 @@ export const UnfoldIcon = draw('UnfoldIcon', <>
   <path d="M4 4.5h16v15H4zM12 9.3l2.5 2.7-2.5 2.7" />
   <Mark d="M4 4.5h3.5v15H4z" />
 </>);
+
+/** Yeni sohbet: boş sayfa ve üzerine değen kalem ucu */
+export const FreshPageIcon = draw('FreshPageIcon', <>
+  <path d="M13.2 3.4H5.6c-.6 0-1 .4-1 1v15.2c0 .6.4 1 1 1h11.2c.6 0 1-.4 1-1v-7M8 16.6h4.2" />
+  <Mark d="M18.4 2.3l3.3 3.3-7.4 7.4-4.5 1.2 1.2-4.5z" />
+</>);

@@ -1,3 +1,4 @@
+import type { JSONContent } from '@tiptap/react';
 import { formatDateTR } from '@/lib/date';
 import type { Turn } from './context';
 import { columns, readTable, rowText } from './contract';
@@ -112,33 +113,49 @@ export async function contentHash(text: string) {
   return Array.from(new Uint8Array(bytes), (value) => value.toString(16).padStart(2, '0')).join('');
 }
 
-/** Belge editörünün kendi içerik biçimi. */
+const gap = { small: '4px', normal: '8px', large: '18px' };
+/** Belge editörünün kendi içerik biçimi. Aralıklar paragraf ayarıdır, boş satır eklenmez; UDF ve Word'e böyle geçer. */
 export function editorContent(blocks: Block[]) {
-  const paragraph = (runs: Run[], block?: Block) => ({
-    type: 'paragraph',
-    ...(block?.center && { attrs: { textAlign: 'center' } }),
+  const words = (runs: Run[], block?: Block) =>
     // Editör boş metin düğümünü kabul etmez.
-    content: runs.filter((run) => run.text).map((run) => ({
+    runs.filter((run) => run.text).map((run) => ({
       type: 'text',
       text: run.text,
       ...((run.bold || block?.kind === 'heading') && { marks: [{ type: 'bold' }] }),
       ...(block?.note && { marks: [{ type: 'italic' }] }),
-    })),
+    }));
+  const paragraph = (runs: Run[], attrs?: Record<string, unknown>, block?: Block) => ({ type: 'paragraph', ...(attrs && { attrs }), content: words(runs, block) });
+  const content: { type: string; attrs?: Record<string, unknown>; content: JSONContent[] }[] = [];
+  let next = 0;
+  blocks.forEach((block, at) => {
+    if (block.rows) {
+      content.push({
+        type: 'table',
+        content: block.rows.map((row, i) => ({
+          type: 'tableRow',
+          content: row.map((cell) => ({ type: i ? 'tableCell' : 'tableHeader', content: [paragraph(cell)] })),
+        })),
+      });
+      return;
+    }
+    const [first, ...rest] = block.runs;
+    const mark = block.kind === 'heading' || !first ? null : /^(?:(\d{1,3})[.)]|•)\s+/u.exec(first.text);
+    if (!mark) {
+      content.push(paragraph(block.runs, block.kind === 'heading'
+        ? { textAlign: block.center ? 'center' : 'left', ...(at && { marginTop: block.center ? gap.normal : gap.large }), marginBottom: block.center ? gap.large : gap.normal, keepNext: true }
+        : { textAlign: block.note ? 'left' : 'justify', lineHeight: '1.3', marginBottom: block.note ? gap.large : gap.normal }, block));
+      return;
+    }
+    // Art arda gelen maddeler tek listede toplanır; numara yanıttaki gibi sürer.
+    const number = mark[1] ? Number(mark[1]) : null;
+    const type = number === null ? 'bulletList' : 'orderedList';
+    const item = { type: 'listItem', content: [paragraph([{ ...first, text: first.text.slice(mark[0].length) }, ...rest], { textAlign: 'justify', lineHeight: '1.3', marginBottom: gap.small })] };
+    const open = content.at(-1);
+    if (open?.type === type && (number === null || number === next)) open.content.push(item);
+    else content.push({ type, ...(number !== null && { attrs: { start: number } }), content: [item] });
+    next = (number ?? 0) + 1;
   });
-  return {
-    type: 'doc',
-    content: blocks.map((block) =>
-      block.rows
-        ? {
-            type: 'table',
-            content: block.rows.map((row, i) => ({
-              type: 'tableRow',
-              content: row.map((cell) => ({ type: i ? 'tableCell' : 'tableHeader', content: [paragraph(cell)] })),
-            })),
-          }
-        : paragraph(block.runs, block),
-    ),
-  };
+  return { type: 'doc', content };
 }
 type Docx = typeof import('docx');
 /** Word tablosu: başlık satırı her sayfada yinelenir, satırlar sayfa sonunda bölünebilir. */

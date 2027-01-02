@@ -2296,7 +2296,6 @@ html[data-theme='dark-mode'][data-contrast-level='high'] .lex-workspace {
 .lex-workspace .side{--page:var(--bg);--line:color-mix(in srgb,var(--text) 15%,var(--surface));--mark:color-mix(in srgb,var(--primary) 86%,var(--surface));background:var(--surface);border:0;box-shadow:inset -1px 0 var(--line);color:var(--text)}
 /* Noblerai’nin zemini sayfa rengi değil, kâğıt beyazıdır; ayraç ona uyar. */
 .lex-workspace:has(.hai) .side{--page:var(--surface)}
-.lex-workspace:has(.hai-threads) .side{--page:color-mix(in srgb,var(--primary) 3%,var(--surface))}
 .side-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:none;min-height:76px;padding:12px 12px 8px 18px}
 .side-brand{display:flex;align-items:center;gap:10px;min-width:0;font:500 23px/1 var(--font-serif);letter-spacing:-.02em;color:var(--text)}
 .side-top button{display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:8px;color:var(--secondary)}
