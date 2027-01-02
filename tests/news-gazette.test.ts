@@ -12,7 +12,7 @@ vi.mock('ai', async (original) => ({
   },
 }));
 import { gazetteDateAllowed, loadGazetteDay, loadGazetteExcerpts, loadGazetteSummaries } from '@/lib/news/gazette';
-import { decodeGazette, gazetteExcerpt, gazetteNumber, parseGazetteIssue, usableSummary } from '@/lib/news/gazette-parse';
+import { decodeGazette, gazetteExcerpt, gazetteNumber, parseGazetteIssue, usableHeadline, usableSummary } from '@/lib/news/gazette-parse';
 
 const DAY = '2027-01-02';
 const link = (file: string, title: string) => `<p><a href="${file}" style="x">––&nbsp;&nbsp; ${title}</a></p>`;
@@ -39,6 +39,22 @@ beforeEach(() => {
     const entry = site[String(url).split('/').at(-1)!] ?? 404;
     return typeof entry === 'number' ? new Response('', { status: entry }) : new Response(bytes(entry));
   }));
+});
+
+describe('kısa başlık', () => {
+  it('Türkçe harfsiz ve uydurma kısaltmalı başlığı atar', () => {
+    expect(usableHeadline('Gec odemelerde temerrut faizi yuzde 41 oldu', null)).toBeNull();
+    expect(usableHeadline('TOBAK seçim yönetmeliği değişti', 'TOBB seçim yönetmeliği')).toBeNull();
+    expect(usableHeadline('TOBB seçim yönetmeliği değişti.', 'TOBB seçim yönetmeliği')).toBe('TOBB seçim yönetmeliği değişti');
+  });
+  it('noktayla yazılan kuruşu düzeltir', () => {
+    expect(usableSummary('Asgari tutar 2.190.00 lira, faiz oranı yüzde 41.00 olarak belirlendi.', null)).toBe('Asgari tutar 2.190,00 lira, faiz oranı yüzde 41,00 olarak belirlendi.');
+  });
+  it('özelleştirme ilanı özetlenmez; alıcıların adı geçer', async () => {
+    site['20270102.htm'] = page(head('TEBLİĞ') + link('20270102-3.pdf', 'Özelleştirme İdaresi Başkanlığının Kararı'));
+    expect(await loadGazetteSummaries((await loadGazetteDay(DAY))!)).toEqual({});
+    expect(ai.calls).toBe(0);
+  });
 });
 
 describe('özetteki sayılar', () => {
