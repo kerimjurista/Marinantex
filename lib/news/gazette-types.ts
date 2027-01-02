@@ -25,7 +25,13 @@ export type GazetteIssue = {
 export type GazetteDay = { date: string; number: string | null; issues: GazetteIssue[] };
 
 /** "metin": maddenin kendi sözleri. "yapay-zeka": modelin yazdığı özet. */
-export type GazetteNote = { text: string; origin: 'metin' | 'yapay-zeka'; effective: string | null };
+export type GazetteNote = {
+  text: string;
+  origin: 'metin' | 'yapay-zeka';
+  effective: string | null;
+  /** Modelin yazdığı kısa başlık; resmî başlık her zaman altında durur. */
+  headline?: string;
+};
 export type GazetteNotes = Record<string, GazetteNote>;
 
 /** Geriye doğru açılabilen gün sayısı; yapay zekâ kullanımını da sınırlar. */

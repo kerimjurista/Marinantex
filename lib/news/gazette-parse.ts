@@ -31,10 +31,11 @@ export function gazetteFolder(date: string) {
 function kindOf(heading: string, title: string): [GazetteKind, string] {
   const h = lower(heading);
   const t = lower(title);
+  if (/üyeliğ|seçme karar|seçim/.test(h) || /üyeliğine.*seçilme/.test(t)) return ['atama', 'Seçim ve atama'];
   if (/anayasa mahkemesi/.test(h)) return ['aym', 'Anayasa Mahkemesi'];
   if (/yargıtay/.test(h)) return ['yargitay', 'Yargıtay'];
   if (/danıştay/.test(h)) return ['danistay', 'Danıştay'];
-  if (/atama/.test(h) || /atamalar hakkında|atama kararı/.test(t)) return ['atama', 'Atama'];
+  if (/atama/.test(h) || /atamalar hakkında|atama kararı/.test(t)) return ['atama', 'Seçim ve atama'];
   if (/kararname/.test(h)) return ['kararname', 'Cumhurbaşkanlığı Kararnamesi'];
   if (/^kanun/.test(h)) return ['kanun', 'Kanun'];
   if (/andlaşma|anlaşma/.test(h)) return ['andlasma', 'Milletlerarası Andlaşma'];
@@ -105,6 +106,10 @@ export function parseGazetteIssue(html: string, date: string, id: string): Gazet
   };
 }
 
+/** Tatil günlerinde site, içinde hiçbir düzenleme bulunmayan boş bir gün sayfası yayımlar. */
+export const isEmptyGazette = (html: string, id: string) =>
+  /<title>[^<]*resm[îi]\s+gazete/i.test(html) && !new RegExp(`${id}-\\d`, 'i').test(html);
+
 export const gazetteNumber = (html: string) => /(\d{5})\s+(?:mükerrer\s+)?sayılı\s+resm[îi]/i.exec(plain(withoutHidden(html)))?.[1] ?? null;
 
 export function gazetteLines(html: string): string[] {
@@ -152,9 +157,9 @@ const PERSON = /(?:başvurucu|davacı|davalı|sanık|müşteki|katılan|borçlu|
  * Modelin yazdığı özet gösterilmeden önce elenir. Metni okunabilen belgede, metinde geçmeyen bir sayı
  * taşıyan özet atılır. Taranmış PDF'de bu karşılaştırma yapılamaz.
  */
-export function usableSummary(summary: string, source: string | null): string | null {
+export function usableSummary(summary: string, source: string | null, [min, max] = [40, 700]): string | null {
   const text = squash(summary.replace(/[*_#`]+/g, ''));
-  if (text.length < 40 || text.length > 700) return null;
+  if (text.length < min! || text.length > max!) return null;
   if (/\b\d{11}\b/.test(text) || PERSON.test(text)) return null;
   if (/yapay zek[âa] modeli|okunam[ıa]|belgeye erişe/i.test(text)) return null;
   if (source !== null) {

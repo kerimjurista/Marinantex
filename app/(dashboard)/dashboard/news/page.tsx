@@ -4,19 +4,19 @@ import { fold, matchesKeyword } from '@/lib/news/topics';
 import { useGuest } from '@/components/guest/context';
 import { choice, optionalStorage } from '@/lib/browser-preferences';
 
+import { Check, RefreshCw, SlidersHorizontal } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import type { Route } from 'next';
-import { OfficialGazette } from '@/components/news/official-gazette';
+import { ACTION, ACTION_MAIN, Article, SaveButton, SELECTED, ShareButton, SourceLink } from '@/components/news/article';
+import { gazetteSavedDate, OfficialGazette } from '@/components/news/official-gazette';
 import { Badge } from '@/components/ui/badge';
 import type { BadgeVariant } from '@/components/ui/badge';
 import { timeZone } from '@/lib/date';
 import { NO_SUMMARY } from '@/lib/news/display';
 import { isRecentPublication, publicationLabel } from '@/lib/news/publication';
 import { WORKSPACE_LABELS } from '@/lib/news/topics';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import type {
   DashboardNewsPayload,
@@ -60,7 +60,7 @@ const SEVERITY_VARIANTS: Record<NewsSeverity, BadgeVariant> = {
 
 const DEFAULT_KEYWORDS = ['kira artışı', 'işten çıkarma', 'kişisel veri ihlali', 'ticari faiz', 'teminat mektubu'];
 const CATEGORY_CHIPS: Array<{ id: NewsCategory | typeof ALL_FILTER; label: string }> = [
-  { id: ALL_FILTER, label: 'Tüm Başlıklar' },
+  { id: ALL_FILTER, label: 'Tümü' },
   { id: 'Mevzuat', label: 'Mevzuat' },
   { id: 'Ictihat', label: 'İçtihat' },
   { id: 'Duyuru', label: 'Duyuru' },
@@ -254,7 +254,8 @@ export default function DashboardNewsPage() {
   const [keywordFilter, setKeywordFilter] = useState<string | typeof ALL_FILTER>(ALL_FILTER);
   const [readIds, setReadIds] = useState<string[]>([]);
   const [savedNews, setSavedNews] = useState<SavedNews[]>([]);
-  const [onlySaved, setOnlySaved] = useState(false);
+  const [tab, setTab] = useState<'gazete' | 'haberler' | 'kayitlar'>('gazete');
+  const [showFilters, setShowFilters] = useState(false);
   const savedIds = useMemo(() => savedNews.map((item) => item.id), [savedNews]);
   const [busyItemIds, setBusyItemIds] = useState<string[]>([]);
   const [expandedSummaryId, setExpandedSummaryId] = useState<string | null>(null);
@@ -474,10 +475,6 @@ export default function DashboardNewsPage() {
 
   const filteredItems = useMemo(() => {
     return items.filter((item) => {
-      if (onlySaved && !savedIds.includes(item.id)) {
-        return false;
-      }
-
       if (categoryFilter !== ALL_FILTER && item.category !== categoryFilter) {
         return false;
       }
@@ -509,19 +506,8 @@ export default function DashboardNewsPage() {
       const haystack = `${item.title} ${item.summary} ${item.detailText} ${item.source} ${item.tags.join(' ')}`;
       return fold(haystack).includes(q);
     });
-  }, [items, categoryFilter, keywordFilter, mutedTagSet, onlySaved, savedIds, search, severityFilter, workspaceFilter]);
+  }, [items, categoryFilter, keywordFilter, mutedTagSet, search, severityFilter, workspaceFilter]);
 
-  /** Kaydedilmiş ama artık akışta olmayan haberler. */
-  const olderSaved = useMemo(() => {
-    if (!onlySaved) return [];
-    const q = fold(search.trim());
-    return savedNews.filter(
-      (saved) => !items.some((item) => item.id === saved.id) && fold(`${saved.title} ${saved.source}`).includes(q),
-    );
-  }, [items, onlySaved, savedNews, search]);
-
-  const healthySourceCount = useMemo(() => sources.filter((source) => source.success).length, [sources]);
-  const totalSourceCount = sources.length;
   const unreadCount = useMemo(
     () => filteredItems.filter((item) => !readIds.includes(item.id)).length,
     [filteredItems, readIds],
@@ -574,10 +560,6 @@ export default function DashboardNewsPage() {
   }
 
   async function shareItem(item: LiveNewsItem) {
-    if(visitor){
-      try{await navigator.clipboard.writeText(item.sourceUrl);setActionMessage('Haber bağlantısı kopyalandı.')}catch{setActionMessage(item.sourceUrl)}
-      return;
-    }
     if (busyItemIds.includes(item.id)) {
       return;
     }
@@ -734,10 +716,9 @@ export default function DashboardNewsPage() {
     }
   }
 
-  const filtered = !!search.trim() || onlySaved || [categoryFilter, workspaceFilter, severityFilter, keywordFilter].some((value) => value !== ALL_FILTER);
+  const filtered = !!search.trim() || [categoryFilter, workspaceFilter, severityFilter, keywordFilter].some((value) => value !== ALL_FILTER);
   function clearFilters() {
     setSearch('');
-    setOnlySaved(false);
     setCategoryFilter(ALL_FILTER);
     setWorkspaceFilter(ALL_FILTER);
     setSeverityFilter(ALL_FILTER);
@@ -759,350 +740,241 @@ export default function DashboardNewsPage() {
     setActionMessage(`"${normalizedTag}" etiketi ${formatDateTime(mutedUntil)} tarihine kadar sessize alındı.`);
   }
 
-  return (
-    <section
-      className="space-y-4 text-[15px]"
-    >
-      <Card className="overflow-hidden border-[var(--border)] bg-[linear-gradient(180deg,color-mix(in_srgb,var(--surface),white_20%)_0%,var(--surface)_100%)] shadow-sm">
-        <CardContent className="p-5 sm:p-6">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="space-y-1.5">
-              <h2 className="text-2xl font-semibold tracking-tight text-[var(--text)]">Haber Akışı</h2>
-              <p className="max-w-3xl text-sm leading-6 text-[var(--secondary)]">
-                Hukuki gelişmeler resmî kaynak bağlantılarıyla listelenir.
-              </p>
-            </div>
-            <Button type="button" size="sm" variant="outline" disabled={isRefreshing} onClick={() => loadNews(true)}>
-              {isRefreshing ? 'Yenileniyor...' : 'Akışı Yenile'}
-            </Button>
-          </div>
+  const copied = (ok: boolean) => setActionMessage(ok ? 'Bağlantı kopyalandı.' : 'Bağlantı kopyalanamadı. “Kaynağa git” ile açıp adresi kopyalayabilirsiniz.');
+  const extraFilters = [workspaceFilter, severityFilter, keywordFilter].filter((value) => value !== ALL_FILTER).length;
+  const tabs = [
+    { id: 'gazete', label: 'Resmî Gazete' },
+    { id: 'haberler', label: 'Haberler' },
+    { id: 'kayitlar', label: savedNews.length ? `Kaydedilenler (${savedNews.length})` : 'Kaydedilenler' },
+  ] as const;
+  const select = 'h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)]';
+  const panel = 'rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-sm';
 
-          {isLoading?<div role="status" className="mt-4 rounded-xl bg-[var(--surface)] p-4 text-sm"><span className="inline-block mr-2 h-4 w-4 rounded-full border-2 border-current border-t-transparent motion-safe:animate-spin"/>Kaynaklar taranıyor, haberler hazırlanıyor…</div>:          <div className="mt-4 grid grid-cols-2 gap-2 lg:grid-cols-4">
-            <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)]/70 px-3 py-2">
-              <p className="text-[11px] uppercase tracking-[0.08em] text-[var(--secondary)]">Kaynak</p>
-              <p className="text-sm font-medium text-[var(--text)]">
-                {lastSyncedAt ? `${healthySourceCount} / ${totalSourceCount}` : '—'}
-              </p>
-            </div>
-            <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)]/70 px-3 py-2">
-              <p className="text-[11px] uppercase tracking-[0.08em] text-[var(--secondary)]">Görünen</p>
-              <p className="text-sm font-medium text-[var(--text)]">{lastSyncedAt ? filteredItems.length : '—'}</p>
-            </div>
-            <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)]/70 px-3 py-2">
-              <p className="text-[11px] uppercase tracking-[0.08em] text-[var(--secondary)]">Okunmamış</p>
-              <p className="text-sm font-medium text-[var(--text)]">{lastSyncedAt ? unreadCount : '—'}</p>
-            </div>
-            <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)]/70 px-3 py-2">
-              <p className="text-[11px] uppercase tracking-[0.08em] text-[var(--secondary)]">Son güncelleme</p>
-              <p className="text-sm font-medium text-[var(--text)]">{formatDateTime(lastSyncedAt)}</p>
-            </div>
-          </div>}
-        </CardContent>
-      </Card>
-
-      <OfficialGazette />
-
-      <Card className="border-[var(--border)] shadow-sm">
-        <CardContent className="space-y-3 p-4">
-          <Input aria-label="Ara: kanun, tebliğ, KVKK, Yargıtay"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Ara: kanun, tebliğ, KVKK, Yargıtay..."
-          />
-          {pickedTag ? (
-            <Button type="button" size="sm" variant="outline" onClick={() => { muteTagForThirtyDays(pickedTag); setSearch(''); }}>
-              #{pickedTag} haberlerini 30 gün gizle
-            </Button>
-          ) : null}
-
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            <select aria-label="Çalışma alanı"
-              value={workspaceFilter}
-              onChange={(event) => setWorkspaceFilter(event.target.value as WorkspaceTag | typeof ALL_FILTER)}
-              className="h-10 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)]"
-            >
-              <option value={ALL_FILTER}>Çalışma alanı: tümü</option>
-              {(Object.keys(WORKSPACE_LABELS) as WorkspaceTag[]).map((workspace) => (
-                <option key={workspace} value={workspace}>
-                  {WORKSPACE_LABELS[workspace]}
-                </option>
-              ))}
-            </select>
-
-            <select aria-label="Önem seviyesi"
-              value={severityFilter}
-              onChange={(event) => setSeverityFilter(event.target.value as NewsSeverity | typeof ALL_FILTER)}
-              className="h-10 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)]"
-            >
-              <option value={ALL_FILTER}>Önem seviyesi: tümü</option>
-              <option value="kritik">Kritik</option>
-              <option value="orta">Orta</option>
-              <option value="bilgi">Bilgi</option>
-            </select>
-
-            <select aria-label="Anahtar kelime"
-              value={keywordFilter}
-              onChange={(event) => setKeywordFilter(event.target.value)}
-              className="h-10 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)]"
-            >
-              <option value={ALL_FILTER}>Anahtar kelime: tümü</option>
-              {followupKeywords.map((keyword) => (
-                <option key={keyword} value={keyword}>
-                  {keyword}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            {CATEGORY_CHIPS.map((chip) => {
-              const isActive = categoryFilter === chip.id;
-              return (
-                <button
-                  key={chip.id}
-                  type="button"
-                  aria-pressed={isActive}
-                  onClick={() => setCategoryFilter(chip.id)}
-                  className={`rounded-full border px-3 py-2 text-xs transition ${
-                    isActive
-                      ? 'border-[var(--primary)] bg-[color-mix(in_srgb,var(--primary),transparent_88%)] text-[color-mix(in_srgb,var(--primary),var(--text)_30%)]'
-                      : 'border-[var(--border)] text-[var(--secondary)] hover:text-[var(--text)]'
-                  }`}
-                >
-                  {chip.label}{lastSyncedAt ? ` (${chip.id === ALL_FILTER ? items.length : items.filter((item) => item.category === chip.id).length})` : ''}
-                </button>
-              );
-            })}
-            <button
-              type="button"
-              aria-pressed={onlySaved}
-              onClick={() => setOnlySaved((prev) => !prev)}
-              className={`rounded-full border px-3 py-2 text-xs transition ${
-                onlySaved
-                  ? 'border-[var(--primary)] bg-[color-mix(in_srgb,var(--primary),transparent_88%)] text-[color-mix(in_srgb,var(--primary),var(--text)_30%)]'
-                  : 'border-[var(--border)] text-[var(--secondary)] hover:text-[var(--text)]'
-              }`}
-            >
-              Kaydedilenler ({savedNews.length})
+  function newsArticle(item: LiveNewsItem) {
+    const isRead = readIds.includes(item.id);
+    const isBusy = busyItemIds.includes(item.id);
+    const isExpanded = expandedSummaryId === item.id;
+    const isNew = !isRead && item.dateVerified && isRecentPublication(item.publishedAt, Date.now(), 1);
+    return (
+      <li key={item.id}>
+        <Article
+          title={item.title}
+          meta={<>
+            <Badge variant={CATEGORY_VARIANTS[item.category]}>{CATEGORY_LABELS[item.category]}</Badge>
+            {item.severity !== 'bilgi' ? <Badge variant={SEVERITY_VARIANTS[item.severity]}>{severityLabel(item.severity)}</Badge> : null}
+            {isNew ? <Badge variant="success">Yeni</Badge> : null}
+            <span>{item.source} · {publicationLabel(item)}</span>
+          </>}
+          summary={item.summary !== NO_SUMMARY ? item.summary : undefined}
+          actions={<>
+            <SaveButton title={item.title} saved={savedIds.includes(item.id)} busy={isBusy} onToggle={() => toggleSave(item)} />
+            <ShareButton title={item.title} url={item.sourceUrl} busy={isBusy} onTeam={visitor ? undefined : () => void shareItem(item)} onCopied={copied} />
+            <SourceLink href={item.sourceUrl} title={item.title} />
+            <button type="button" aria-pressed={isRead} disabled={isBusy} onClick={() => toggleRead(item)} className={ACTION}>
+              <Check aria-hidden className="h-[18px] w-[18px]" />{isRead ? 'Okundu' : 'Okundu yap'}
             </button>
-            {activeMutedTagRecords.length > 0 ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setMutedTagRecords([]);
-                  setActionMessage('Sessize alınan etiketler temizlendi.');
-                }}
-                className="rounded-full border border-[var(--border)] px-3 py-2 text-xs text-[var(--secondary)] transition hover:text-[var(--text)]"
-              >
-                Sessiz etiketleri temizle ({activeMutedTagRecords.length})
+          </>}
+        >
+          {item.detailText ? (
+            <>
+              {isExpanded ? <p className="mt-3 max-w-[44rem] break-words text-[15px] leading-[1.7] text-[var(--text)]">{item.detailText}</p> : null}
+              <button type="button" aria-expanded={isExpanded} onClick={() => setExpandedSummaryId((prev) => (prev === item.id ? null : item.id))}
+                className="mt-1 min-h-[44px] text-sm font-medium text-[color-mix(in_srgb,var(--primary),var(--text)_25%)] underline-offset-4 hover:underline">
+                {isExpanded ? 'Ayrıntıyı kapat' : 'Ayrıntıyı oku'}
               </button>
-            ) : null}
-          </div>
-        </CardContent>
-      </Card>
+            </>
+          ) : null}
+          {item.impactCases.length > 0 ? (
+            <div className="mt-4 max-w-[44rem] rounded-2xl bg-[color-mix(in_srgb,var(--primary),transparent_94%)] p-4">
+              <p className="text-sm font-semibold text-[var(--text)]">İlgili olabilecek dosyalar</p>
+              <ul className="mt-2 space-y-1 text-sm text-[var(--secondary)]">
+                {item.impactCases.map((affected) => (
+                  <li key={`${item.id}-${affected.id}`}><span className="font-medium text-[var(--text)]">{affected.title}</span> · {affected.reason}</li>
+                ))}
+              </ul>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <button type="button" className={ACTION_MAIN} onClick={() => addToCase(item)} disabled={isBusy}>Bu dosyalara not ekle</button>
+                <button type="button" className={ACTION_MAIN} onClick={() => openTasksForImpactedCases(item)} disabled={isBusy}>Bu dosyalara görev aç</button>
+              </div>
+            </div>
+          ) : null}
+          {item.tags.length > 0 ? (
+            <div className="-ml-2 mt-2 flex flex-wrap">
+              {item.tags.slice(0, 6).map((tag) => (
+                <button key={`${item.id}-${tag}`} type="button" aria-label={`${tag} etiketindeki haberleri göster`}
+                  onClick={() => { setSearch(tag); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+                  className="min-h-[36px] rounded-full px-2 text-[13px] text-[var(--secondary)] hover:text-[var(--text)] hover:underline">
+                  #{tag}
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </Article>
+      </li>
+    );
+  }
+
+  return (
+    <section className="mx-auto w-full max-w-[920px] space-y-4 text-[15px]">
+      <div role="group" aria-label="Haberler bölümleri" className="flex gap-1 overflow-x-auto rounded-[14px] border border-[var(--border)] bg-[var(--surface)] p-1 [scrollbar-width:none] sm:w-fit">
+        {tabs.map((entry) => (
+          <button key={entry.id} type="button" aria-pressed={tab === entry.id} onClick={() => setTab(entry.id)}
+            className={`min-h-[44px] flex-1 shrink-0 whitespace-nowrap !rounded-[10px] px-3 text-sm font-medium transition-colors sm:px-6 ${
+              tab === entry.id ? SELECTED : 'text-[var(--text)] hover:bg-[color-mix(in_srgb,var(--primary),transparent_92%)]'
+            }`}>
+            {entry.label}
+          </button>
+        ))}
+      </div>
 
       {actionMessage ? (
-        <div
-          role="status"
-          className="sticky top-20 z-20 flex flex-wrap items-center gap-x-3 rounded-xl border border-[var(--border)] bg-[color-mix(in_srgb,var(--surface),var(--primary)_4%)] px-3 py-2 text-sm text-[var(--text)] shadow-md"
-        >
+        <div role="status" className="sticky top-20 z-20 flex flex-wrap items-center gap-x-3 rounded-2xl border border-[var(--border)] bg-[color-mix(in_srgb,var(--surface),var(--primary)_6%)] px-4 py-3 text-sm text-[var(--text)] shadow-lg">
           {actionMessage}
-          {chatUrl && actionMessage === SHARED_MESSAGE ? (
-            <Link href={chatUrl as Route} className="font-medium underline underline-offset-4">
-              Sohbeti aç
-            </Link>
+          {chatUrl && actionMessage === SHARED_MESSAGE ? <Link href={chatUrl as Route} className="font-medium underline underline-offset-4">Sohbeti aç</Link> : null}
+        </div>
+      ) : null}
+
+      {/* Bölüm değişince okunan gün ve kaydırılan yer kaybolmasın diye sayfada kalır. */}
+      <div hidden={tab !== 'gazete'}>
+        <OfficialGazette savedIds={savedIds} busyIds={busyItemIds} onSave={(item) => void toggleSave(item)} onTeam={visitor ? undefined : (item) => void shareItem(item)} onCopied={copied} />
+      </div>
+
+      {tab === 'kayitlar' ? (
+        <section aria-labelledby="kaydedilenler" className={panel}>
+          <header className="px-5 py-6 sm:px-8">
+            <h2 id="kaydedilenler" className="font-serif !text-[28px] !font-medium !leading-tight sm:!text-[34px]">Kaydedilenler</h2>
+            {savedNews.length ? null : <p className="mt-3 max-w-[40rem] leading-7 text-[var(--secondary)]">Henüz haber kaydetmediniz. Bir haberin veya Resmî Gazete başlığının altındaki Kaydet düğmesine basınca burada durur.</p>}
+          </header>
+          {savedNews.length ? (
+            <ul className="divide-y divide-[var(--border)] border-t border-[var(--border)]">
+              {savedNews.map((saved) => {
+                const gazetteDate = gazetteSavedDate(saved.id);
+                const current = items.find((item) => item.id === saved.id);
+                return (
+                  <li key={saved.id}>
+                    <Article title={saved.title} meta={<span>{saved.source}{gazetteDate ? ` · ${gazetteDate}` : current ? ` · ${publicationLabel(current)}` : ''}</span>}
+                      summary={current && current.summary !== NO_SUMMARY ? current.summary : undefined}
+                      actions={<>
+                        <SaveButton title={saved.title} saved busy={busyItemIds.includes(saved.id)} onToggle={() => toggleSave(saved)} />
+                        <ShareButton title={saved.title} url={saved.sourceUrl} onTeam={visitor || !current ? undefined : () => void shareItem(current)} onCopied={copied} />
+                        <SourceLink href={saved.sourceUrl} title={saved.title} />
+                      </>} />
+                  </li>
+                );
+              })}
+            </ul>
           ) : null}
-        </div>
+        </section>
       ) : null}
 
-      {loadError ? (
-        <Card className="border-[var(--border)]">
-          <CardContent className="pt-6">
-            <p role="alert" className="text-sm text-red-700">
-              {items.length ? 'Haberler yenilenemedi; son okunan hâli görünüyor.' : loadError}{' '}
-              <button type="button" className="min-h-[44px] underline" disabled={isRefreshing} onClick={() => void loadNews(items.length > 0)}>Tekrar dene</button>
-            </p>
-          </CardContent>
-        </Card>
-      ) : null}
+      {tab === 'haberler' ? (
+        <section aria-labelledby="haberler" className={panel}>
+          <header className="space-y-5 px-5 py-6 sm:px-8 sm:pt-8">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <h2 id="haberler" className="font-serif !text-[28px] !font-medium !leading-tight sm:!text-[34px]">Kurumlardan haberler</h2>
+                <p className="mt-1 text-sm text-[var(--secondary)]">
+                  {lastSyncedAt ? `${filteredItems.length} haber · ${unreadCount} okunmamış · Son güncelleme ${formatDateTime(lastSyncedAt)}` : isLoading ? 'Kaynaklar taranıyor…' : 'Haberler alınamadı.'}
+                </p>
+              </div>
+              <button type="button" className={ACTION_MAIN} disabled={isRefreshing || isLoading} onClick={() => loadNews(true)}>
+                <RefreshCw aria-hidden className={`h-[18px] w-[18px] ${isRefreshing ? 'motion-safe:animate-spin' : ''}`} />{isRefreshing ? 'Yenileniyor…' : 'Yenile'}
+              </button>
+            </div>
 
-      {isLoading ? (
-        <div role="status" className="space-y-3">
-          <span className="sr-only">Haberler yükleniyor…</span>
-          {[1, 2, 3].map((i) => (
-            <Card key={i} aria-hidden="true" className="border-[var(--border)] bg-[var(--surface)] shadow-sm">
-              <CardContent className="space-y-3 pt-6 motion-safe:animate-pulse">
-                <div className="h-5 w-32 rounded-full bg-[var(--border)]" />
-                <div className="h-5 w-3/4 rounded bg-[var(--border)]" />
-                <div className="h-3 w-28 rounded bg-[var(--border)]" />
-                <div className="h-16 rounded-xl bg-[var(--border)]" />
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      ) : (
-        <div className="space-y-3">
-          {filteredItems.length === 0 && olderSaved.length > 0 ? null : filteredItems.length === 0 ? (
-            <Card className="border-[var(--border)]">
-              <CardContent className="pt-6">
-                {items.length || onlySaved ? <div className="flex flex-wrap items-center gap-3"><p className="text-sm text-[var(--secondary)]">{onlySaved && !savedNews.length ? 'Henüz haber kaydetmediniz.' : 'Bu filtrelerle eşleşen haber bulunamadı.'}</p>{filtered ? <Button type="button" size="sm" variant="outline" onClick={clearFilters}>Filtreleri temizle</Button> : null}</div> : (
-                  <nav aria-label="Resmî haber kaynakları">
-                    <p className="mb-3 text-sm">{loadError ? '' : 'Şu anda listelenecek haber yok. '}Duyurulara doğrudan ulaşabilirsiniz.</p>
-                    <div className="flex flex-wrap gap-3 text-sm font-medium underline underline-offset-4">
-                      <a href="https://www.resmigazete.gov.tr/" target="_blank" rel="noopener noreferrer">Resmî Gazete</a>
-                      <a href="https://www.anayasa.gov.tr/" target="_blank" rel="noopener noreferrer">Anayasa Mahkemesi</a>
-                      <a href="https://www.kvkk.gov.tr/" target="_blank" rel="noopener noreferrer">KVKK</a>
-                      <a href="https://www.barobirlik.org.tr/" target="_blank" rel="noopener noreferrer">Türkiye Barolar Birliği</a>
-                    </div>
-                  </nav>
-                )}
-              </CardContent>
-            </Card>
-          ) : (
-            filteredItems.map((item) => {
-              const isRead = readIds.includes(item.id);
-              const isSaved = savedIds.includes(item.id);
-              const isBusy = busyItemIds.includes(item.id);
-              const isSummaryExpanded = expandedSummaryId === item.id;
-              const isNew = !isRead && item.dateVerified && isRecentPublication(item.publishedAt, Date.now(), 1);
-              const detailText = item.detailText;
+            <div className="flex gap-2">
+              <Input aria-label="Haberlerde ara" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Kanun, tebliğ, KVKK, Yargıtay…" className="!rounded-[10px] !px-4" />
+              <button type="button" aria-expanded={showFilters} aria-label={extraFilters ? `Süzgeçler, ${extraFilters} seçili` : 'Süzgeçler'} onClick={() => setShowFilters((value) => !value)} className={`${ACTION_MAIN} shrink-0`}>
+                <SlidersHorizontal aria-hidden className="h-[18px] w-[18px]" /><span className="hidden sm:inline">Süz</span>{extraFilters ? <span>{extraFilters}</span> : null}
+              </button>
+            </div>
+            {showFilters ? (
+              <div className="grid gap-2 sm:grid-cols-3">
+                <select aria-label="Çalışma alanı" value={workspaceFilter} onChange={(event) => setWorkspaceFilter(event.target.value as WorkspaceTag | typeof ALL_FILTER)} className={select}>
+                  <option value={ALL_FILTER}>Çalışma alanı: tümü</option>
+                  {(Object.keys(WORKSPACE_LABELS) as WorkspaceTag[]).map((workspace) => <option key={workspace} value={workspace}>{WORKSPACE_LABELS[workspace]}</option>)}
+                </select>
+                <select aria-label="Önem seviyesi" value={severityFilter} onChange={(event) => setSeverityFilter(event.target.value as NewsSeverity | typeof ALL_FILTER)} className={select}>
+                  <option value={ALL_FILTER}>Önem seviyesi: tümü</option>
+                  <option value="kritik">Kritik</option>
+                  <option value="orta">Orta</option>
+                  <option value="bilgi">Bilgi</option>
+                </select>
+                <select aria-label="Anahtar kelime" value={keywordFilter} onChange={(event) => setKeywordFilter(event.target.value)} className={select}>
+                  <option value={ALL_FILTER}>Anahtar kelime: tümü</option>
+                  {followupKeywords.map((keyword) => <option key={keyword} value={keyword}>{keyword}</option>)}
+                </select>
+              </div>
+            ) : null}
+            <div className="flex flex-wrap gap-2">
+              {CATEGORY_CHIPS.map((chip) => {
+                const count = chip.id === ALL_FILTER ? items.length : items.filter((item) => item.category === chip.id).length;
+                const isActive = categoryFilter === chip.id;
+                if (lastSyncedAt && !count && !isActive && chip.id !== ALL_FILTER) return null;
+                return (
+                  <button key={chip.id} type="button" aria-pressed={isActive} onClick={() => setCategoryFilter(chip.id)}
+                    className={`min-h-[40px] !rounded-[10px] border px-3.5 text-[13px] font-medium transition-colors ${isActive ? SELECTED : 'border-[var(--border)] text-[var(--text)] hover:border-[color-mix(in_srgb,var(--primary),transparent_50%)]'}`}>
+                    {chip.label}{lastSyncedAt ? ` ${count}` : ''}
+                  </button>
+                );
+              })}
+              {pickedTag ? (
+                <button type="button" className={ACTION} onClick={() => { muteTagForThirtyDays(pickedTag); setSearch(''); }}>#{pickedTag} haberlerini 30 gün gizle</button>
+              ) : null}
+              {activeMutedTagRecords.length > 0 ? (
+                <button type="button" className={ACTION} onClick={() => { setMutedTagRecords([]); setActionMessage('Gizlenen etiketler yeniden gösteriliyor.'); }}>Gizlenen etiketleri göster ({activeMutedTagRecords.length})</button>
+              ) : null}
+            </div>
+          </header>
 
-              return (
-                <Card key={item.id} className="border-[var(--border)] bg-[var(--surface)] shadow-sm">
-                  <CardHeader className="space-y-2 pb-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Badge variant={CATEGORY_VARIANTS[item.category]}>{CATEGORY_LABELS[item.category]}</Badge>
-                        <Badge variant={SEVERITY_VARIANTS[item.severity]}>{severityLabel(item.severity)}</Badge>
-                        {isNew&&<Badge variant="success">Yeni</Badge>}
-                        {isRead&&<Badge variant="outline">Okundu</Badge>}
-                      </div>
-                      <p className="text-[11px] text-[var(--secondary)]">{publicationLabel(item)}</p>
-                    </div>
-                    <CardTitle as="h3" className="text-[17px] leading-snug">{item.title}</CardTitle>
-                    <CardDescription>{item.source}</CardDescription>
-                  </CardHeader>
-
-                  <CardContent className="space-y-3">
-                    {item.summary !== NO_SUMMARY ? (
-                      <div className="rounded-xl border border-[var(--border)] bg-[color-mix(in_srgb,var(--surface),var(--primary)_3%)] p-3">
-                        <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[var(--secondary)]">Kısa Özet</p>
-                        <p className="mt-1 text-sm leading-6 text-[var(--text)]">{item.summary}</p>
-                      </div>
-                    ) : null}
-
-                    {isSummaryExpanded&&detailText&&<p className="rounded-xl border p-3 text-sm leading-6">{detailText}</p>}
-                    <div className="flex flex-wrap gap-2">
-                      <Button type="button" size="sm" variant="outline" onClick={() => toggleRead(item)} disabled={isBusy}>
-                        {isRead ? 'Okunmamış yap' : 'Okundu yap'}
-                      </Button>
-                      <Button type="button" size="sm" variant="outline" onClick={() => toggleSave(item)} disabled={isBusy}>
-                        {isSaved ? 'Kaydı Kaldır' : 'Kaydet'}
-                      </Button>
-                      {detailText&&<Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        aria-expanded={isSummaryExpanded}
-                        onClick={() => setExpandedSummaryId((prev) => (prev === item.id ? null : item.id))}
-                      >
-                        {isSummaryExpanded ? 'Detayı Kapat' : 'Detay'}
-                      </Button>}
-                      <a
-                        href={item.sourceUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex min-h-[36px] items-center rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-medium text-[var(--text)] hover:bg-[color-mix(in_srgb,var(--surface),var(--primary)_8%)]"
-                      >
-                        Kaynağı aç ↗
-                      </a>
-                      <Button type="button" size="sm" variant="outline" onClick={() => shareItem(item)} disabled={isBusy}>
-                        {visitor ? 'Bağlantıyı kopyala' : 'Ekiple paylaş'}
-                      </Button>
-                    </div>
-
-                    {item.impactCases.length > 0 ? (
-                      <div className="space-y-2 rounded-xl border border-[var(--border)] bg-[color-mix(in_srgb,var(--surface),var(--primary)_3%)] p-3">
-                        <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[var(--secondary)]">İlgili olabilecek dosyalar</p>
-                        <ul className="space-y-1 text-xs text-[var(--secondary)]">
-                          {item.impactCases.map((affected) => (
-                            <li key={`${item.id}-${affected.id}`}>
-                              <span className="font-medium text-[var(--text)]">{affected.title}</span> | {affected.reason}
-                            </li>
-                          ))}
-                        </ul>
-                        <div className="flex flex-wrap gap-2">
-                          <Button type="button" size="sm" variant="outline" onClick={() => addToCase(item)} disabled={isBusy}>
-                            Bu dosyalara not ekle
-                          </Button>
-                          <Button type="button" size="sm" variant="outline" onClick={() => openTasksForImpactedCases(item)} disabled={isBusy}>
-                            Bu dosyalara görev aç
-                          </Button>
-                        </div>
-                      </div>
-                    ) : null}
-
-                    {item.tags.length > 0 ? (
-                      <div className="flex flex-wrap gap-1.5">
-                        {item.tags.slice(0, 6).map((tag) => (
-                          <button
-                            key={`${item.id}-${tag}`}
-                            type="button"
-                            onClick={() => { setSearch(tag); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
-                            className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-2 text-xs text-[var(--secondary)] hover:text-[var(--text)]"
-                            title="Bu etiketteki haberleri göster"
-                            aria-label={`${tag} etiketindeki haberleri göster`}
-                          >
-                            #{tag}
-                          </button>
-                        ))}
-                      </div>
-                    ) : null}
-                  </CardContent>
-                </Card>
-              );
-            })
-          )}
-          {olderSaved.map((saved) => (
-            <Card key={saved.id} className="border-[var(--border)] bg-[var(--surface)] shadow-sm">
-              <CardHeader className="space-y-2 pb-2">
-                <CardTitle as="h3" className="text-[17px] leading-snug">{saved.title}</CardTitle>
-                <CardDescription>{saved.source} · Artık güncel akışta değil</CardDescription>
-              </CardHeader>
-              <CardContent className="flex flex-wrap items-center gap-3">
-                <Button type="button" size="sm" variant="outline" onClick={() => toggleSave(saved)} disabled={busyItemIds.includes(saved.id)}>
-                  Kaydı Kaldır
-                </Button>
-                <a href={saved.sourceUrl} target="_blank" rel="noopener noreferrer" className="text-xs font-medium underline underline-offset-4">
-                  Kaynağı aç ↗
-                </a>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      )}
-
-      <Card className="border-[var(--border)] shadow-sm">
-        <CardContent className="p-4">
-          <details>
-            <summary className="cursor-pointer text-sm font-medium text-[var(--text)]">
-              Kaynakların durumu
-            </summary>
-            <div className="mt-3">
-              <div className="max-h-[220px] space-y-2 overflow-y-auto">
-                {sources.map((source) => (
-                  <div key={source.id} className="flex items-center justify-between rounded-lg border border-[var(--border)] px-2.5 py-2">
-                    <p className="text-xs font-medium text-[var(--text)]">{source.name}</p>
-                    <Badge variant={source.success ? 'success' : 'critical'}>
-                      {source.success ? 'Ulaşıldı' : 'Ulaşılamadı'}
-                    </Badge>
+          <div className="border-t border-[var(--border)]">
+            {loadError ? (
+              <p role="alert" className="border-b border-[var(--border)] px-5 py-4 text-sm text-[var(--error)] sm:px-8">
+                {items.length ? 'Haberler yenilenemedi; son okunan hâli görünüyor.' : loadError}{' '}
+                <button type="button" className="min-h-[44px] underline" disabled={isRefreshing} onClick={() => void loadNews(items.length > 0)}>Tekrar dene</button>
+              </p>
+            ) : null}
+            {isLoading ? (
+              <div role="status" className="space-y-8 px-5 py-8 sm:px-8">
+                <span className="sr-only">Haberler yükleniyor…</span>
+                {[1, 2, 3].map((value) => (
+                  <div key={value} aria-hidden="true" className="space-y-3 motion-safe:animate-pulse">
+                    <div className="h-5 w-32 rounded-full bg-[var(--border)]" /><div className="h-6 w-3/4 rounded bg-[var(--border)]" /><div className="h-4 w-1/2 rounded bg-[var(--border)]" />
                   </div>
                 ))}
               </div>
-            </div>
-          </details>
-        </CardContent>
-      </Card>
+            ) : filteredItems.length ? (
+              <ul className="divide-y divide-[var(--border)]">{filteredItems.map(newsArticle)}</ul>
+            ) : items.length ? (
+              <div className="flex flex-wrap items-center gap-3 px-5 py-8 sm:px-8">
+                <p className="text-[var(--secondary)]">Bu seçimle eşleşen haber bulunamadı.</p>
+                {filtered ? <button type="button" className={ACTION_MAIN} onClick={clearFilters}>Seçimleri temizle</button> : null}
+              </div>
+            ) : (
+              <nav aria-label="Resmî haber kaynakları" className="px-5 py-8 sm:px-8">
+                <p className="mb-3">{loadError ? '' : 'Şu anda listelenecek haber yok. '}Duyurulara doğrudan ulaşabilirsiniz.</p>
+                <div className="flex flex-wrap gap-4 text-sm font-medium underline underline-offset-4">
+                  <a href="https://www.anayasa.gov.tr/" target="_blank" rel="noopener noreferrer">Anayasa Mahkemesi</a>
+                  <a href="https://www.kvkk.gov.tr/" target="_blank" rel="noopener noreferrer">KVKK</a>
+                  <a href="https://www.barobirlik.org.tr/" target="_blank" rel="noopener noreferrer">Türkiye Barolar Birliği</a>
+                </div>
+              </nav>
+            )}
+          </div>
+          {sources.length ? (
+            <details className="border-t border-[var(--border)] px-5 py-4 sm:px-8">
+              <summary className="min-h-[28px] cursor-pointer text-sm font-medium text-[var(--secondary)]">Kaynakların durumu ({sources.filter((source) => source.success).length}/{sources.length})</summary>
+              <ul className="mt-3 grid gap-x-8 sm:grid-cols-2">
+                {sources.map((source) => (
+                  <li key={source.id} className="flex items-center justify-between py-1.5 text-sm">
+                    {source.name}<Badge variant={source.success ? 'success' : 'critical'}>{source.success ? 'Ulaşıldı' : 'Ulaşılamadı'}</Badge>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ) : null}
+        </section>
+      ) : null}
     </section>
   );
 }

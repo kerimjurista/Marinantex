@@ -40,12 +40,29 @@ beforeEach(() => {
   }));
 });
 
+describe('site yanıtsız kalırsa', () => {
+  it('bir kez daha dener; ikincisi de düşerse hata verir', async () => {
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    const drop = (times: number) => {
+      let left = times;
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+        if (String(url).endsWith('20270102.htm') && left-- > 0) throw new TypeError('fetch failed');
+        return answer(url);
+      }));
+    };
+    drop(1);
+    expect((await loadGazetteDay(DAY))!.issues[0]!.items).toHaveLength(4);
+    drop(2);
+    await expect(loadGazetteDay(DAY)).rejects.toThrow('fetch failed');
+  });
+});
+
 describe('gün sayfası', () => {
   const issue = parseGazetteIssue(INDEX, DAY, '20270102');
   it('başlıkları türüyle okur, ilan bölümünü almaz', () => {
     expect(issue.items.map((item) => [item.id, item.label, item.title])).toEqual([
       ['20270102-1', 'Yönetmelik', 'Deneme Yönetmeliği'],
-      ['20270102-2', 'Atama', 'Atamalar Hakkında Karar'],
+      ['20270102-2', 'Seçim ve atama', 'Atamalar Hakkında Karar'],
       ['20270102-3', 'Tebliğ', 'Temerrüt Faiz Oranı'],
       ['20270102-4', 'Yargıtay', 'Yargıtay 3. Hukuk Dairesine Ait Karar'],
     ]);
@@ -58,6 +75,10 @@ describe('gün sayfası', () => {
     expect(split.name).toBe('Mükerrer sayı');
   });
   it('eski Türkçe kodlamayı bozmaz', () => expect(decodeGazette(bytes('Değişiklik Şırnak İlı “x”'))).toBe('Değişiklik Şırnak İlı “x”'));
+  it('üye seçimini yargı kararı saymaz', () => {
+    const [item] = parseGazetteIssue(page(head('ANAYASA MAHKEMESİ ÜYELİĞİNE SEÇME KARARI') + link('20270102-1.pdf', 'Anayasa Mahkemesi Üyeliğine Ali VELİ’nin Seçilmesine Dair Karar')), DAY, '20270102').items;
+    expect(item!.kind).toBe('atama');
+  });
   it('bozuk karakter kodu sayfayı düşürmez', () => expect(() => parseGazetteIssue(page('&#9999999;&#x110000;' + head('KANUN')), DAY, '20270102')).not.toThrow());
 });
 
@@ -95,6 +116,10 @@ describe('yükleme', () => {
     site['20270102M1.htm'] = page(head('KANUN') + link('20270102M1-1.htm', '7600 Bütçe Kanunu'));
     expect((await loadGazetteDay(DAY))!.issues.map((issue) => issue.id)).toEqual(['20270102', '20270102M1']);
     expect(await loadGazetteDay('2027-01-01')).toBeNull();
+    site['20270101.htm'] = '<html><head><title>T.C. Resmî Gazete</title></head>1 Ocak 2027 CUMA</html>';
+    expect(await loadGazetteDay('2027-01-01')).toBeNull();
+    site['20270101.htm'] = '<html><title>T.C. Resmî Gazete</title><div data-x="20270101-1.htm">Yeni düzen</div></html>';
+    await expect(loadGazetteDay('2027-01-01')).rejects.toThrow('gazette_unreadable');
     site['20270101.htm'] = 503;
     await expect(loadGazetteDay('2027-01-01')).rejects.toThrow();
     site['20270101.htm'] = '<html>Bakım çalışması</html>';
@@ -108,14 +133,21 @@ describe('yükleme', () => {
     ai.run = (ids) => {
       sent = ids;
       return { ozetler: [
-        { id: '20270102-1', ozet: 'Yönetmelik deneme ücretini 999 lira olarak yeniden belirliyor.' },
-        { id: '20270102-3', ozet: 'Geç ödemede uygulanacak temerrüt faizi yüzde 41 olarak belirlendi.' },
-        { id: 'baska', ozet: 'Bu özet hiçbir belgeye ait değildir ve gösterilmemelidir.' },
+        { id: '20270102-1', baslik: 'Deneme ücreti değişti', ozet: 'Yönetmelik deneme ücretini 999 lira olarak yeniden belirliyor.' },
+        { id: '20270102-3', baslik: 'Temerrüt faizi yüzde 41 oldu.', ozet: 'Geç ödemede uygulanacak temerrüt faizi yüzde 41 olarak belirlendi.' },
+        { id: 'baska', baslik: 'Sahipsiz başlık', ozet: 'Bu özet hiçbir belgeye ait değildir ve gösterilmemelidir.' },
       ] };
     };
     const notes = await loadGazetteSummaries((await loadGazetteDay(DAY))!);
     expect(sent.sort()).toEqual(['20270102-1', '20270102-3', '20270102-4']);
     expect(Object.keys(notes)).toEqual(['20270102-3']);
+    expect(notes['20270102-3']!.headline).toBe('Temerrüt faizi yüzde 41 oldu');
+  });
+  it('metinde olmayan sayı taşıyan kısa başlık atılır, özet kalır', async () => {
+    ai.run = () => ({ ozetler: [{ id: '20270102-1', baslik: 'Deneme ücreti 999 lira oldu', ozet: 'Yönetmelik, deneme ücretini 250 lira olarak yeniden düzenliyor.' }] });
+    const notes = await loadGazetteSummaries((await loadGazetteDay(DAY))!);
+    expect(notes['20270102-1']!.headline).toBeUndefined();
+    expect(notes['20270102-1']!.text).toContain('250');
   });
   it('model hata verirse bölüm özetsiz kalır, hata vermez', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});

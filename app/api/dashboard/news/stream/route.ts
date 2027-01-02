@@ -1,6 +1,6 @@
 import { unstable_cache } from 'next/cache';
 import { z } from 'zod';
-import { gazetteDateAllowed, loadGazetteDay, loadGazetteExcerpts, loadGazetteSummaries } from '@/lib/news/gazette';
+import { gazetteDateAllowed, loadGazetteDay, loadGazetteExcerpts, loadGazetteSummaries, prepareGazette } from '@/lib/news/gazette';
 import { buildDashboardNewsPayload, getPreparedNewsSnapshot, isShareable } from '@/lib/news/live-stream';
 import type { DashboardCaseLite } from '@/lib/news/types';
 import { createClient } from '@/utils/supabase/server';
@@ -72,14 +72,18 @@ async function loadActiveCasesForCurrentUser(supabase: Awaited<ReturnType<typeof
 
 const NO_STORE = { headers: { 'Cache-Control': 'private, no-store' } };
 
-/** Haber akışının Resmî Gazete bölümü: ?gazete=son veya ?gazete=2027-01-02, içerik: liste, alinti, ozet. */
+/** Haber akışının Resmî Gazete bölümü: ?gazete=son veya ?gazete=2027-01-02, içerik: liste, alinti, ozet. Sabah görevi: hazirla. */
 async function gazetteResponse(params: URLSearchParams) {
   const date = params.get('gazete');
   const part = params.get('icerik') ?? 'liste';
-  if (!date || (date !== 'son' && !gazetteDateAllowed(date)) || !['liste', 'alinti', 'ozet'].includes(part)) {
+  if (!date || (date !== 'son' && !gazetteDateAllowed(date)) || !['liste', 'alinti', 'ozet', 'hazirla'].includes(part)) {
     return Response.json({ error: 'Bu tarihin Resmî Gazetesi burada açılamıyor.' }, { status: 400 });
   }
   try {
+    if (part === 'hazirla') {
+      await prepareGazette();
+      return Response.json({ ok: true }, NO_STORE);
+    }
     const day = await loadGazetteDay(date === 'son' ? null : date);
     if (part === 'liste') return Response.json({ day }, NO_STORE);
     return Response.json({ notes: !day ? {} : part === 'alinti' ? await loadGazetteExcerpts(day) : await loadGazetteSummaries(day) }, NO_STORE);
