@@ -13,7 +13,7 @@ import {ReadAnswer} from './local-tools';
 import {Menu} from './menu';
 import {CommandPaletteTrigger} from '@/components/ui/command-palette';
 import { takeDocument, type DocumentTransfer } from '@/lib/udf/document-transfer';
-import {anonymousName} from '@/lib/hukuk-ai/redact';
+import {anonymousName,approvalProblem} from '@/lib/hukuk-ai/redact';
 import {emptyVault,maskText,roleConflicts,vaultAfter,type Masked,type Vault} from '@/lib/hukuk-ai/pseudonyms';
 import {restoreReport,restoreText} from '@/lib/hukuk-ai/restore';
 import {tagPattern,tagsIn} from '@/lib/hukuk-ai/tags';
@@ -29,18 +29,13 @@ import {AskMissing,Review,RealValues} from './answer';
 import {RevealingAnswer,stillMotion} from './revealing-answer';
 import {stageText} from '@/lib/hukuk-ai/stage';
 import { takeNobleraiFile } from '@/lib/arac-sihirbazi/noblerai-handoff';
-import { useEffect, useLayoutEffect, useRef, useState, useMemo, useCallback, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useMemo, useCallback, useDeferredValue, type ReactNode } from 'react';
 import {
   Plus,
   PanelLeft,
-  FilePenLine,
   FileSearch,
-  Library,
-  BookOpen,
-  AlignLeft,
   PenLine,
   PenTool,
-  ShieldCheck,
   Maximize2,
   Minimize2,
   ArrowDown,
@@ -79,20 +74,12 @@ import { defaults, preferences } from '@/lib/hukuk-ai/preferences';
 import type { HistoryState } from '@/lib/hukuk-ai/history.server';
 import { canExplain, isPlain, plainCost, plainLabel, plainQuestion } from '@/lib/hukuk-ai/plain';
 import { onlyArticles } from '@/lib/mevzuat/cite';
+import { fold } from '@/lib/hukuk-ai/names';
+import { quietMask } from '@/lib/hukuk-ai/quiet-mask';
+import { choices, Start } from './start';
 import './workspace.css';
 const url = '/api/hukuk-ai/workspace';
 const guestChoiceKey = 'noblerai.consent.guest.v1';
-// İlk dördü ana karttır, kalanı altındaki sade satırdadır. Soru sormak için seçim gerekmez; soru kutusu hep açıktır.
-// Son alan seçilince soru kutusunda ne yazılacağını söyler; kutuya örnek metin doldurulmaz.
-const choices = [
-  [FilePenLine, 1, 'Dilekçe hazırla', 'Olayı anlatın, taslağı çıksın', 'Olayı ve talebinizi kısaca anlatın…'],
-  [FileSearch, 2, 'Sözleşme incele', 'Riskli maddeleri ve önerileri görün', 'Sözleşmeyi ekleyin veya metnini yapıştırın…'],
-  [AlignLeft, 5, 'Belge özetle', 'Ana noktalar, tarihler, tutarlar', 'Belgeyi ekleyin veya metnini yapıştırın…'],
-  [BookOpen, 4, 'Mevzuat incele', 'İlgili maddeyi metniyle okuyun', 'Konuyu veya maddeyi yazın. Örnek: TBK 347'],
-  [ShieldCheck, 7, 'Riskleri değerlendir', '', 'Olayı anlatın, riskleri sıralayalım…'],
-  [PenLine, 6, 'Metin düzenle', '', 'Düzeltilecek metni yapıştırın…'],
-  [Library, 3, 'İçtihat araştır', '', 'Konuyu yazın, arama terimlerini önerelim…'],
-] as const;
 /** Kutudan kaldırılan sınırlar ataş düğmesinin açıklamasındadır. */
 const attachHint = 'Belge ekle · PDF seçimi 100 MB, kayıt 5 MB · En fazla 60 sayfa · DOCX, UDF, TXT, JPG, PNG · 10 MB';
 async function request(body: object, endpoint = url) {
@@ -190,7 +177,8 @@ export function Workspace({
     [mode, setMode] = useState(modes[0]),
     [note, setNote] = useState(''),
     [quota, setQuota] = useState('—');
-  const hits=useMemo(()=>privacyRanges(draft),[draft]);
+  // Sorudaki kişisel bilgiler pencere açılmadan maskelenir; ne gizleneceği kutuda tek satırda görünür.
+  const [kept, setKept] = useState<readonly string[]>([]);
   // file yalnız "Kontrol ettim, gönder" ile onaylanmış belgedir; onay bekleyen belge pending'dedir.
   const [removingPdf, setRemovingPdf] = useState(false);
   const [file, setFile] = useState<ChosenDocument>(),
@@ -204,6 +192,10 @@ export function Workspace({
   // Etiketlerin gerçek karşılıkları. Yalnız bellekte durur; hiçbir isteğe veya depolamaya yazılmaz.
   const [vault, setVault] = useState<Vault>(emptyVault);
   const otherVaults = useRef(new Map<string, Vault>());
+  const typing = useDeferredValue(draft);
+  const hidden = useMemo(() => (typing.trim() ? quietMask(typing, vault, kept).hidden : []), [typing, vault, kept]);
+  /** Kullanıcının yazdığı hâl; yalnız bu ekranda gösterilir, istekte ve kayıtta etiketli metin vardır. */
+  const [typed, setTyped] = useState<Record<string, string>>({});
   const [revealed, setRevealed] = useState<ReadonlySet<string>>(new Set());
   const [masking, setMasking] = useState<Masked | null>(null);
   const [readingAnswer, setReadingAnswer] = useState<Turn | null>(null);
@@ -589,7 +581,7 @@ export function Workspace({
       try {
         const skipped: number[] = [];
         const raw = await extractRaw(f, setNote, skipped);
-        setPending({
+        place({
           name,
           masked: maskText(raw, vault),
           origin: { name },
@@ -639,9 +631,16 @@ export function Workspace({
   function focusNext(selector: string) {
     setTimeout(() => dock.current?.querySelector<HTMLElement>(selector)?.focus(), 60);
   }
-  function approve({ text, vault: next }: Masked) {
-    if (!pending) return;
-    setFile({ name: pending.name, origin: pending.origin, content: text, original: pending.original, keep: pending.keep });
+  /** Kişisel bilgi veya okunamayan sayfa yoksa belge doğrudan eklenir; "Metni gör" her zaman açıktır. */
+  function place(document: PendingDocument) {
+    const { text, vault: next, suspects } = document.masked;
+    const clean = !suspects?.length && !tagsIn(text).size && !text.startsWith('Okunamayan PDF sayfaları:') && !approvalProblem(text) && !roleConflicts(text, next).length;
+    if (clean) approve(document.masked, document);
+    else setPending(document);
+  }
+  function approve({ text, vault: next }: Masked, document: PendingDocument | null = pending) {
+    if (!document) return;
+    setFile({ name: document.name, origin: document.origin, content: text, original: document.original, keep: document.keep });
     setVault(next);
     setDocId('');
     setPending(null);
@@ -649,6 +648,8 @@ export function Workspace({
     if (mode === modes[0]) setMode(modes[5]);
     focusNext('.hai-tasks button');
   }
+  const placing = useRef(place);
+  placing.current = place;
   // Dosya detayındaki "Noblerai'de aç": adreste yalnız kimlikler vardır, belge burada okunup onaya sunulur.
   const linked = useRef(false);
   useEffect(() => {
@@ -665,7 +666,7 @@ export function Workspace({
     setNote('Belge bu cihazda okunuyor…');
     loadCaseDocument(guest, caseId, documentId)
       .then(({ origin, text }) => {
-        setPending({ name: origin.name, origin, masked: maskText(text, vault) });
+        placing.current({ name: origin.name, origin, masked: maskText(text, vault) });
         setNote('');
       })
       .catch((e) => setNote(e instanceof Error ? e.message : 'Belge okunamadı.'))
@@ -724,17 +725,14 @@ export function Workspace({
       setPermissions(true);
       return;
     }
-    // Kişisel bilgi içeren soru gönderilmez; maskelenmiş hâli önce gösterilir.
-    const masked = maskText(q, vault);
-    const added = !approved && [...tagsIn(masked.text)].some((tag) => !q.includes(tag));
-    // Yalnız "Ödeme Emri" gibi büyük harfli genel ifadeler küçültüldüyse gizlenecek bilgi yoktur.
-    const plain = !approved && masked.text.toLocaleLowerCase('tr-TR') === q.toLocaleLowerCase('tr-TR') && !privacyRanges(masked.text).length;
-    const question = plain ? masked.text : q;
-    // Ad olabilecek sözcük veya zıt sıfatla geçen kişi varsa da soru önce gösterilir.
-    if (added || privacyRanges(question).length || (!approved && (masked.suspects?.length || roleConflicts(masked.text, masked.vault).length))) {
+    // Kişisel bilgiler burada etiketlenir; ham metin isteğe girmez.
+    const masked = approved ? { text: q, vault, hidden: [] } : quietMask(q, vault, kept);
+    const question = masked.text;
+    // Beklenmeyen bir bölüm kaldıysa soru gönderilmez, kullanıcıya gösterilir.
+    if (privacyRanges(question).length) {
       setDraft(q);
       setMode(work);
-      setMasking(masked);
+      setMasking(maskText(q, vault));
       return;
     }
     if (!explain && file && sanitize(file.content) !== file.content) {
@@ -754,6 +752,11 @@ export function Workspace({
     const id = crypto.randomUUID(),
       ctrl = new AbortController();
     active.current = ctrl;
+    setVault(masked.vault);
+    setKept([]);
+    if (masked.hidden.length) setTyped((old) => ({ ...old, [id]: q }));
+    // Yanıttaki etiketlerin yerine gerçek bilgiler bu ekranda kendiliğinden gelir.
+    if (masked.vault.entities.length) setRevealed((old) => new Set(old).add(id));
     const item: Turn = { id, question, answer: '', mode: work, state: 'pending', sources: [] };
     const origin = explain ? origins[explain.id] : file ? file.origin : origins[docId];
     if (explain) setExplained((old) => ({ ...old, [id]: explain.id }));
@@ -905,20 +908,11 @@ export function Workspace({
   const saveChat = (format: string) => withChoice(answered, (real) => void save(chatText(real), format));
   const title = current?.title || (turns.length ? threadTitle(turns[0].question, turns[0].answer, turns[0].mode) : '');
   const Brand = compact ? 'strong' : 'h1';
-  const chosen = choices.find(([, at]) => mode === modes[at]);
+  const chosen = choices.find((item) => mode === item.mode);
   const pick = (next: string) => {
     setMode(next);
     input.current?.focus();
   };
-  const card = ([Glyph, at, name, desc]: (typeof choices)[number]) => (
-    <button key={name} type="button" disabled={unavailable} aria-pressed={mode === modes[at]} onClick={() => pick(mode === modes[at] ? modes[0] : modes[at])}>
-      <Glyph aria-hidden="true" />
-      <span>
-        {name}
-        {desc && <small>{desc}</small>}
-      </span>
-    </button>
-  );
   if(privacy)return <section className="mx-auto h-full max-w-2xl space-y-5 overflow-auto p-5">
     <h2 className="text-xl font-semibold">Gizlilik ve veri</h2>
     <h3 className="font-semibold">Saklama</h3>
@@ -998,7 +992,7 @@ export function Workspace({
           close={() => setPicking(false)}
           onPick={(document) => {
             setPicking(false);
-            setPending(document);
+            place(document);
           }}
         />
       )}
@@ -1018,7 +1012,7 @@ export function Workspace({
           action="Kontrol ettim, devam et"
           initial={pending.masked}
           close={() => {setPending(null);focusNext('.hai-from-case')}}
-          approve={approve}
+          approve={(result) => approve(result)}
         />
       )}
       {masking && (
@@ -1080,7 +1074,7 @@ export function Workspace({
             <PanelLeft />
           </Icon>
         )}
-        <Brand className="hai-brand"><PenTool aria-hidden="true" /><span className={title ? 'hai-brand-name' : undefined}>Noblerai</span>{title && <span className="hai-topic" title={title}>{title}</span>}</Brand>
+        <Brand className="hai-brand"><PenTool aria-hidden="true" /><span className={title ? 'hai-brand-name' : undefined}>Noblerai</span>{title && <span className="hai-topic" title={restoreText(title, vault)}>{restoreText(title, vault)}</span>}</Brand>
         {compact ? <small className="hai-beta">Beta</small> : <a href="/bilgi#beta" className="hai-beta" title="Beta sürümü hakkında">Beta</a>}
         {!compact && <CommandPaletteTrigger className="hai-search" />}
         <Icon name="Yeni sohbet" disabled={locked} run={() => hasGuestWork?leave('new'):open()}>
@@ -1238,29 +1232,21 @@ export function Workspace({
             onPointerDown={() => { moved.current = true; }}
           >
             {blankChat ? (
-              <div className="hai-hero">
-                <h2>Bugün neyi inceleyelim?</h2>
-                <p>Sorunuzu aşağıya yazın veya bir işlemle başlayın.</p>
-                {!hideSuggestions && (
-                  <>
-                    <div className="hai-acts">{choices.slice(0, 4).map(card)}</div>
-                    <div className="hai-more">{choices.slice(4).map(card)}</div>
-                  </>
-                )}
-              </div>
+              <Start mode={mode} disabled={unavailable} plain={hideSuggestions} pick={pick} />
             ) : (
               turns.map((t) => (
                 <article key={t.id} className={t.id === asked ? 'hai-asked' : undefined}>
-                  <div className="hai-question">{t.question}</div>
+                  <div className="hai-question">{typed[t.id] ?? t.question}</div>
+                  {typed[t.id] && <p className="hai-kept">Yapay zekâya gönderilmedi: {[...tagsIn(t.question)].map((tag) => vault.entities.find((entity) => entity.tag === tag)?.value).filter(Boolean).join(', ')}</p>}
                   <div className="hai-tools end">
-                    <Icon name="Soruyu kopyala" run={() => copy(t.question)}>
+                    <Icon name="Soruyu kopyala" run={() => copy(typed[t.id] ?? t.question)}>
                       <Copy />
                     </Icon>
                     <Icon
                       disabled={locked}
                       name="Soruyu düzenleyip yeniden gönder"
                       run={() => {
-                        setDraft(t.question);
+                        setDraft(typed[t.id] ?? t.question);
                         setMode(t.mode);
                         input.current?.focus();
                         setNote('Düzenleyip gönderdiğiniz soru yeni bir mesaj olarak eklenir.');
@@ -1471,13 +1457,21 @@ export function Workspace({
                 ))}
               </select>
             )}
-            {hits.length>0 && <div id="noblerai-soru-uyari" role="alert" className="max-h-32 overflow-auto rounded-lg border p-2 text-sm">
-              {hits.some(h=>h.high)?'Soruda kişisel veya gizli bilgi olabilir.':'Soruda kişi adı olabilir.'} Bu hâliyle gönderilmez.
-              {hits.map(h=><button type="button" key={h.start} onClick={()=>{input.current?.focus();input.current?.setSelectionRange(h.start,h.end);}}>
-                <mark>{h.high?'Bölümü seç ('+(h.start+1)+'–'+h.end+')':draft.slice(h.start,h.end)}</mark>
-              </button>)}
-              <button type="button" onClick={()=>void send()}>Maskele ve gönder</button>
-            </div>}
+            {hidden.length > 0 && !busy && (
+              <div id="noblerai-soru-uyari" className="hai-veil">
+                <span>Gizlenerek gönderilecek:</span>
+                {hidden.map(({ tag, value, doubt }) => (
+                  <span key={tag} className="hai-veiled">
+                    {value}
+                    {doubt && (
+                      <button type="button" title="Ad değil, açık gönder" onClick={() => { setKept((old) => [...old, fold(value)]); input.current?.focus(); }}>
+                        <X aria-hidden="true" /><span className="sr-only">{value}: ad değil, açık gönder</span>
+                      </button>
+                    )}
+                  </span>
+                ))}
+              </div>
+            )}
             {/* Yeri baştan ayrılır; kutu sonradan gelince soru alanı ve sayfa kaymaz. */}
             {needsCheck && challenge && !busy && (!exhausted || freeDraft) && <div className="hai-check flex min-h-[92px] flex-col justify-end gap-1 pb-1">
               <BotCheck action="noblerai" cycle={0} onToken={setProof} />
@@ -1502,9 +1496,8 @@ export function Workspace({
                 disabled={locked||joined}
                 maxLength={4000}
                 aria-label="Hukuki soru"
-                aria-invalid={hits.length > 0 || undefined}
-                aria-describedby={hits.length > 0 ? 'noblerai-soru-uyari' : undefined}
-                placeholder={chosen && !file && !docId ? chosen[4] : blankChat ? 'Hukuki sorunuzu yazın…' : 'Sorunuzu yazın…'}
+                aria-describedby={hidden.length > 0 ? 'noblerai-soru-uyari' : undefined}
+                placeholder={chosen && !file && !docId ? chosen.hint : blankChat ? 'Hukuki sorunuzu yazın…' : 'Sorunuzu yazın…'}
                 onFocus={() => setWriting(true)}
                 onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={(e) => {
@@ -1539,7 +1532,7 @@ export function Workspace({
                 </button>
                 {chosen && (
                   <button type="button" className="hai-chosen" disabled={locked} title="İşlemi kaldır" onClick={() => pick(modes[0])}>
-                    {chosen[2]}<X aria-hidden="true" /><span className="sr-only">: işlemi kaldır</span>
+                    {chosen.name}<X aria-hidden="true" /><span className="sr-only">: işlemi kaldır</span>
                   </button>
                 )}
                 {lowQuota && !visitor && <small className="hai-left" title="Günlük kalan soru hakkı">{lowQuota}</small>}
@@ -1596,13 +1589,10 @@ function TagNote({ text, vault, shown }: { text: string; vault: Vault; shown: bo
   const { unknown, unsure, restorable } = useMemo(() => restoreReport(text, vault), [text, vault]);
   if (restorable && !shown) return null;
   if (!restorable && !new RegExp(tagPattern).test(text)) return null;
+  if (restorable && !unknown.length && !unsure) return null;
   return (
     <div role="status" className="hai-tag-note">
-      {restorable ? (
-        <p>Gerçek bilgiler yalnızca bu ekranda gösteriliyor. Kayıtlı sohbet etiketli kalır.</p>
-      ) : (
-        <p>Etiketlerin karşılıkları bu sekmede yok. Sayfa yenilendiğinde veya başka oturumda silinir.</p>
-      )}
+      {!restorable && <p>Gizlenen bilgiler kaydedilmez; sayfa yenilendiği için etiket olarak görünüyor.</p>}
       {unknown.length > 0 && restorable && <p>Karşılığı bilinmediği için doldurulmadı: {unknown.join(', ')}</p>}
       {shown && unsure > 0 && <p>{unsure} yerde ekin uyumundan emin olunamadı; ⚑ ile işaretlendi.</p>}
     </div>

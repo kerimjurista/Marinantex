@@ -75,7 +75,7 @@ export function prepareAttachment(text: string) {
   return result + clean.slice(start);
 }
 const secretWords =
-  /(?:isim\s*[:=]|ikametg[aâ]h|doğum yeri|tc kimlik|hasta raporu|e-nabız|gsm\s*[:=]|özel nitelikli|sigorta sicil|plaka\s*[:=]|tr\d{2}\s*\d{4}|hasta adı|tanı[: ]|teşhis|kanser|iban|hesap no|mahallesi|sokağı|caddesi|pasaport|tckn|kimlik no|dosya no|banka hesabı|kart no|(?:^|\s)adım |soyad|doğum tarihi|e-posta:|şifre|@|\d(?:[\s.-]*\d){8,})/u;
+  /(?:isim\s*[:=]|ikametg[aâ]h|doğum yeri|tc kimlik|hasta raporu|e-nabız|gsm\s*[:=]|özel nitelikli|sigorta sicil|plaka\s*[:=]|tr\d{2}\s*\d{4}|hasta adı|tanı[: ]|teşhis|kanser|iban|hesap no|mahallesi|sokağı|caddesi|pasaport|tckn|kimlik no|dosya no|banka hesabı|kart no|(?:^|(?<!(?<!\p{L})(?:ilk|ikinci|üçüncü|sonraki|önceki|son|bir|her|hangi|kaç|hukuki|yasal))\s)adım |soyad|doğum tarihi|e-posta:|şifre|@|\d(?:[\s.-]*\d){8,})/u;
 // Bu sözcükler yalnız etiket veya damga olarak geçtiğinde engeldir: "Adres: …", "GİZLİ", "gizli belge", "Sağlık raporu" başlığı.
 const labels = new RegExp(
   [

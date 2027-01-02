@@ -1160,26 +1160,52 @@ html[data-theme='dark-mode'] .hai .hai-bottom form .hai-submit:not(:disabled) { 
 .hai.hai-compact .hai-bar { padding-left: 14px; }
 @container (max-width: 345px) { .hai .hai-bottom form:not([data-rest]) .hai-row { flex-wrap: wrap; } }
 
-/* Açılış: karşılama ve işlemler üstte, soru kutusu sohbetteki gibi hep altta durur. */
+/* Açılış: solda fihrist, sağda örnek kâğıt; soru kutusu sohbetteki gibi hep altta durur. */
+.hai .hai-center[data-empty] { --desk: color-mix(in srgb, var(--primary) 6%, var(--surface)); background: var(--desk); }
 .hai .hai-center[data-empty] .hai-feed { display: flex; flex-direction: column; }
-.hai .hai-hero { width: min(700px, 100%); margin: auto; padding: 28px 6px; }
-.hai .hai-hero h2 { margin: 0; font: 500 clamp(30px, 5cqw, 44px)/1.12 var(--font-serif), serif; letter-spacing: -0.035em; text-align: center; text-wrap: balance; }
-.hai .hai-hero > p { margin: 12px auto 32px; color: color-mix(in srgb, var(--text) 72%, var(--surface)); font-size: 17px; line-height: 1.5; text-align: center; text-wrap: balance; }
-.hai .hai-acts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.hai .hai-acts button { justify-content: flex-start; align-items: flex-start; gap: 16px; min-height: 92px; padding: 20px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); box-shadow: 0 1px 2px #0928300a; transition: border-color 0.18s, box-shadow 0.18s, translate 0.18s; }
-.hai .hai-acts svg { width: 24px; height: 24px; margin-top: 1px; color: var(--primary); stroke-width: 1.6; }
-.hai .hai-acts span { font-size: 17px; font-weight: 600; line-height: 1.35; letter-spacing: -0.01em; }
-.hai .hai-acts small { margin-top: 4px; color: color-mix(in srgb, var(--text) 72%, var(--surface)); font-size: 15px; font-weight: 400; line-height: 1.4; letter-spacing: 0; opacity: 1; }
-.hai .hai-acts button:hover:not(:disabled) { border-color: color-mix(in srgb, var(--primary) 55%, var(--line)); background: var(--surface); color: inherit; box-shadow: 0 10px 28px #09283014; translate: 0 -2px; }
-.hai .hai-acts button[aria-pressed='true'] { border-color: var(--primary); background: var(--wash); color: inherit; box-shadow: inset 0 0 0 1px var(--primary); }
-.hai .hai-more { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 8px; margin-top: 16px; }
-.hai .hai-more button { min-height: 44px; padding: 8px 14px; border-radius: 22px; color: color-mix(in srgb, var(--text) 82%, var(--surface)); font-size: 15px; font-weight: 500; }
-.hai .hai-more svg { color: var(--primary); stroke-width: 1.7; }
-.hai .hai-more button[aria-pressed='true'] { box-shadow: inset 0 0 0 1px var(--primary); }
-html[data-keyboard] .hai :is(.hai-acts, .hai-more, .hai-hero > p) { display: none; }
-
+.hai .hai-center[data-empty] .hai-bottom { max-width: min(1064px, 100%); padding-inline: 22px; }
+.hai .hai-hero { display: grid; grid-template: auto 1fr / minmax(0, 1fr); gap: 24px 64px; width: min(1020px, 100%); margin: auto; padding: 28px 0 20px; }
+.hai .hai-lead h2 { margin: 0; font: 500 clamp(28px, 4.4cqw, 46px)/1.1 var(--font-serif), serif; letter-spacing: -0.025em; text-wrap: balance; }
+.hai .hai-lead p { margin: 10px 0 0; color: color-mix(in srgb, var(--text) 74%, var(--surface)); font-size: 15px; line-height: 1.5; }
+.hai .hai-hero[data-plain] { text-align: center; }
+.hai .hai-index { align-self: start; margin: 0; padding: 0; list-style: none; border-top: 1px solid color-mix(in srgb, var(--text) 24%, var(--surface)); }
+.hai .hai-index li { border-bottom: 1px solid color-mix(in srgb, var(--text) 13%, var(--surface)); }
+.hai .hai-index button { position: relative; display: flex; align-items: baseline; justify-content: space-between; gap: 16px; width: 100%; min-height: 46px; padding: 9px 2px; border-radius: 0; background: none; color: var(--text); transition: padding-left 0.16s, color 0.16s; }
+.hai .hai-index button::before { content: ''; position: absolute; inset: 8px auto 8px 0; width: 3px; background: var(--primary); scale: 1 0; transition: scale 0.16s; }
+.hai .hai-index span { flex: none; font: 500 17px/1.5 var(--font-serif), serif; letter-spacing: -0.01em; }
+.hai .hai-index small { color: color-mix(in srgb, var(--text) 74%, var(--surface)); font-size: 13px; line-height: 1.4; text-align: right; opacity: 1; }
+.hai .hai-index button:is(:hover:not(:disabled), :focus-visible, [aria-pressed='true']) { padding-left: 16px; background: none; color: var(--primary); }
+.hai .hai-index button:is(:hover:not(:disabled), :focus-visible, [aria-pressed='true'])::before { scale: 1 1; }
+.hai .hai-index button[aria-pressed='true'] span { font-weight: 700; }
+.hai .hai-sample { display: none; margin: 0; }
+@container (min-width: 860px) {
+  .hai .hai-hero:not([data-plain]) { grid-template: auto 1fr / minmax(0, 1.15fr) minmax(0, 1fr); }
+  .hai .hai-sample { display: grid; grid-area: 1 / 2 / 3 / 3; grid-template-rows: 1fr auto; align-self: center; }
+}
+/* Kâğıt: sol kenarında çift çizgi, arkasında dosyanın öteki yaprağı. */
+.hai .hai-leaf { position: relative; height: 388px; padding: 30px 28px 20px 58px; background: var(--surface); box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary) 16%, var(--desk)), 8px 8px 0 color-mix(in srgb, var(--primary) 14%, var(--desk)), 0 24px 44px -20px #09283045; font: 400 15px/1.55 var(--font-serif), serif; color: var(--text); overflow: hidden; animation: hai-leaf 0.22s ease-out; }
+.hai .hai-leaf::before { content: ''; position: absolute; inset: 0 auto 0 38px; z-index: 1; width: 4px; border-inline: 1px solid color-mix(in srgb, var(--primary) 42%, var(--surface)); }
+.hai .hai-leaf::after { content: ''; position: absolute; inset: auto 0 0; height: 28px; background: linear-gradient(transparent, var(--surface)); }
+.hai .hai-leaf :is(p, h3, blockquote) { margin: 0 0 8px; }
+.hai .hai-leaf h3 { margin-top: 16px; font-size: 15px; font-weight: 700; }
+.hai .hai-leaf > h3:first-child { margin-top: 0; }
+.hai .hai-leaf blockquote { padding: 0; font-style: italic; }
+.hai .hai-leaf .hai-court { margin-bottom: 18px; font-weight: 700; text-align: center; }
+.hai .hai-leaf del { color: color-mix(in srgb, var(--text) 74%, var(--surface)); }
+.hai .hai-sample figcaption { margin-top: 20px; font-size: 13px; color: color-mix(in srgb, var(--text) 76%, var(--surface)); text-align: right; }
+@keyframes hai-leaf { from { opacity: 0; translate: 0 6px; } }
+html[data-keyboard] .hai .hai-index { display: none; }
+/* Gizlenen bilgiler: pencere açılmaz, kutunun üstünde tek satır. */
+.hai .hai-veil { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; max-height: 84px; margin: 0 4px 8px; overflow: auto; font-size: 13px; }
+.hai .hai-veiled { display: inline-flex; align-items: center; gap: 2px; padding: 2px 8px; border-radius: 6px; background: color-mix(in srgb, var(--primary) 14%, var(--surface)); font-weight: 600; }
+.hai .hai-veiled button { min-width: 28px; min-height: 28px; margin-right: -6px; padding: 4px; }
+.hai .hai-veiled svg { width: 14px; height: 14px; }
+.hai .hai-kept { margin: 4px 0 0; color: color-mix(in srgb, var(--text) 74%, var(--surface)); font-size: 13px; text-align: right; }
 /* Soru kutusu: yardımcı düğmeler sessiz, seçilen işlem ve gönder düğmesi belirgindir. */
-.hai .hai-bottom form { padding: 14px 12px 10px 18px; border-radius: 22px; }
+.hai .hai-bottom form { padding: 14px 12px 10px 18px; border-radius: 10px; }
+.hai .hai-bottom .hai-upgrade { border-radius: 8px; }
+.hai .hai-bottom form .hai-submit.hai-submit:is(:disabled, :enabled) { border-radius: 8px; }
+.hai .hai-bottom form .hai-row > .hai-chosen.hai-chosen { border-radius: 6px; }
 .hai .hai-bottom form textarea { padding: 2px 0; font-size: 17px; line-height: 1.5; }
 .hai .hai-bottom form:not([data-rest]) .hai-row { margin-left: -8px; }
 .hai .hai-bottom form .hai-row > button[type='button']:not(.hai-submit, .hai-chosen) { min-height: 40px; padding: 8px 10px; border-color: transparent; background: none; color: color-mix(in srgb, var(--text) 80%, var(--surface)); font-size: 15px; }
@@ -1188,22 +1214,24 @@ html[data-keyboard] .hai :is(.hai-acts, .hai-more, .hai-hero > p) { display: non
 .hai .hai-chosen svg { width: 15px; height: 15px; }
 
 @container (max-width: 570px) {
-  .hai .hai-hero { padding: 20px 2px; }
-  .hai .hai-hero > p { margin: 8px auto 20px; font-size: 15px; }
-  .hai .hai-acts { gap: 8px; }
-  .hai .hai-acts button { flex-direction: column; gap: 10px; min-height: 0; padding: 14px; border-radius: 16px; }
-  .hai .hai-acts span { font-size: 15px; }
-  .hai .hai-acts small { font-size: 13px; }
-  .hai .hai-more { flex-wrap: nowrap; justify-content: space-between; gap: 0; margin-top: 6px; }
-  .hai .hai-more button { padding: 8px 6px; font-size: 13px; white-space: nowrap; }
-  .hai .hai-more svg { display: none; }
+  .hai .hai-hero { gap: 16px; padding: 18px 4px 12px; }
+  .hai .hai-center[data-empty] .hai-bottom { padding-inline: 10px; }
+  .hai .hai-index button { min-height: 44px; }
+  .hai .hai-veiled button { min-width: 44px; min-height: 36px; }
   .hai .hai-wide { display: none; }
   .hai .hai-upgrade.is-info { flex-wrap: nowrap; align-items: center; justify-content: space-between; }
   .hai .hai-bottom form[data-rest] .hai-chosen { display: none; }
   .hai .hai-bottom form:has(.hai-chosen) .hai-from-case { width: 44px; padding: 8px; gap: 0; overflow: hidden; font-size: 0 !important; }
 }
 @media (max-width: 480px) and (max-height: 720px) {
-  .hai .hai-hero > p, .hai .hai-acts small { display: none; }
-  .hai .hai-hero h2 { margin-bottom: 16px; }
+  .hai .hai-hero { gap: 10px; padding-block: 10px 6px; }
+  .hai .hai-lead p { display: none; }
+  .hai .hai-index button { min-height: 39px; padding-block: 4px; }
 }
-@media (prefers-reduced-motion: reduce) { .hai .hai-acts button { transition: none; } .hai .hai-acts button:hover:not(:disabled) { translate: none; } }
+@media (min-width: 768px) and (max-height: 800px) {
+  .hai .hai-hero { gap: 14px 56px; padding-block: 12px 8px; }
+  .hai .hai-lead h2 { font-size: clamp(28px, 3.3cqw, 34px); }
+  .hai .hai-index button { min-height: 40px; padding-block: 5px; }
+  .hai .hai-leaf { height: 316px; padding-top: 24px; }
+}
+@media (prefers-reduced-motion: reduce) { .hai :is(.hai-leaf, .hai-index button, .hai-index button::before) { animation: none; transition: none; } }

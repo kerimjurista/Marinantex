@@ -2,6 +2,7 @@ import { nameRanges } from './context';
 import { genericWords } from './generic';
 import { homographs, termNames, commonWord, firstNames, fold, ordinary, placeNames, softNames, surnames, verbLike } from './names';
 import { known } from './phrases';
+import { notName } from './not-names';
 import { opposes, roleUses, roleWords } from './roles';
 import { fitSuffix, isSuffix } from './suffix';
 import { tagPattern } from './tags';
@@ -568,7 +569,7 @@ export function maskPersons(text: string, start: Vault, source = text): { text: 
   }
   result = quiet(result + source.slice(at));
   const rest = new Set(fold(result.replace(new RegExp(tagPattern, 'g'), ' ')).match(/[\p{L}\d'’-]+/gu) ?? []);
-  return { text: result, vault, suspects: [...doubts].filter((word) => rest.has(fold(word)) || [...rest].some((item) => item.startsWith(fold(word) + "'") || item.startsWith(fold(word) + '’'))) };
+  return { text: result, vault, suspects: [...doubts].filter((word) => !notName(word)).filter((word) => rest.has(fold(word)) || [...rest].some((item) => item.startsWith(fold(word) + "'") || item.startsWith(fold(word) + '’'))) };
 }
 
 /**
