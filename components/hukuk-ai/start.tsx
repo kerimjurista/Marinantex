@@ -14,13 +14,13 @@ export const choices: Choice[] = [
 ];
 
 /** Açılış: ortada başlık, altında oval işlem düğmeleri. Soru kutusu altta ayrı durur. */
-export function Start({ mode, disabled, plain, pick }: { mode: string; disabled: boolean; plain: boolean; pick: (mode: string) => void }) {
+export function Start({ mode, disabled, plain, ready = false, pick }: { mode: string; disabled: boolean; plain: boolean; /** Belge eklendi. */ ready?: boolean; pick: (mode: string) => void }) {
   const chosen = choices.find((item) => item.mode === mode);
   return (
     <div className="hai-hero">
-      <h2>{chosen?.title ?? 'Bugün neyi inceleyelim?'}</h2>
-      <p>{chosen ? 'Aşağıdaki kutuya yazın. Vazgeçmek için işlemi yeniden seçin.' : plain ? 'Sorunuzu aşağıya yazın.' : 'Bir işlem seçin veya sorunuzu aşağıya yazın.'}</p>
-      {!plain && (
+      <h2>{ready ? 'Belgeniz hazır' : chosen?.title ?? 'Bugün neyi inceleyelim?'}</h2>
+      <p>{ready ? 'Aşağıdan bir işlem seçin veya sorunuzu yazın.' : chosen ? 'Aşağıdaki kutuya yazın. Vazgeçmek için işlemi yeniden seçin.' : plain ? 'Sorunuzu aşağıya yazın.' : 'Bir işlem seçin veya sorunuzu aşağıya yazın.'}</p>
+      {!plain && !ready && (
         <ul className="hai-picks" aria-label="İşlemler">
           {choices.map(({ icon: Icon, ...item }) => (
             <li key={item.mode}>

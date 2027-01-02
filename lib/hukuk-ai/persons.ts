@@ -6,6 +6,7 @@ import { notName } from './not-names';
 import { opposes, roleUses, roleWords } from './roles';
 import { fitSuffix, isSuffix } from './suffix';
 import { tagPattern } from './tags';
+import { isWord, usedAsPerson, wordsReady } from './turkish';
 import { add, isUpper, lower, nameKey, type Entity, type Vault } from './vault';
 
 type Token = {
@@ -59,6 +60,10 @@ const label = new RegExp(
 const certainLabel = /(?:anne|baba|ana)(?:s[iı]n[iı]n)?[ \t]*ad[iı]?[ \t]*[:=–-]?[ \t]*$|(?:^|[^\p{L}])(?:ad[iı]?[ \t]*(?:ve|\/)?[ \t]*soyad[iı]?(?:[ \t]*(?:,|\/|ve)[ \t]*adresi)?|isim|ismi)[ \t]*[:=][ \t]*$/u;
 // Cümle başında sıfat olarak da sık geçen soyadları; tek başlarına bağlanmaz, işaretlenir.
 const misleading = new Set('dogru guzel uzun temiz temel turk can ornek guven saglam ozgur yeni kisa parlak'.split(' '));
+// Ad veya soyadı da olabilen, ad listelerinde bulunmayan sözcükler.
+const maybeNames = new Set('yayla cavus ogun'.split(' '));
+// Ad listesinde olup cümle başında çoğunlukla sözcük olarak geçenler: "Sera ürünleri", "Nadir hastalık".
+const doubleMeaning = new Set('sera nadir fikri tufan mirac mahir azat serap'.split(' '));
 const notInitials = new Set('tc as ao to tao tas tbk tmk ttk tck hmk cmk iik iyuk bk hk hd cd hgk cgk ybk khk gvk kvk vuk ssk sgk ktk kdv ek ke ts vs vb sk bam aym kvkk mk'.split(' '));
 
 const cache = new Map<string, boolean>();
@@ -230,6 +235,19 @@ function findSpans(text: string, folded: string, tokens: Token[], entities: Enti
   // Sözlükte olmayan ve gündelik bir sözcüğe benzemeyen sözcük.
   const unknown = (token: Token) => !blocked(token) && !token.common && !verbLike(token.f) && !token.place && token.f.length > 2;
 
+  const startsSentence = (token: Token) => /(?:^|[.!?:][ \t]*|\n[ \t]*)$/.test(text.slice(Math.max(0, token.start - 4), token.start));
+  const personal = (token: Token) => usedAsPerson(folded.slice(token.end, token.end + 160));
+  const nameLike = (token: Token) => token.first || token.soft || token.surname || homographs.has(token.f) || maybeNames.has(token.f);
+  /**
+   * Sözlükte olan sözcük, harfi büyük diye ad sayılmaz: "Kasap dükkânı", "Yayla evi", "Güneş paneli".
+   * Ad da olabiliyorsa cümledeki kullanıma bakılır: "Yayla kirayı ödemedi".
+   */
+  const plainWord = (token: Token) => {
+    if (!wordsReady() || !(isWord(token.f) || homographs.has(token.f) || doubleMeaning.has(token.f))) return false;
+    if (!nameLike(token)) return true;
+    return (token.plain || startsSentence(token)) && !personal(token);
+  };
+
   function scan(collect: boolean) {
     const taken = new Set<number>();
     let listed = -1;
@@ -277,7 +295,7 @@ function findSpans(text: string, folded: string, tokens: Token[], entities: Enti
           else if (unknown(token)) start = token.capital || colon || (!!next && (next.surname || next.first || next.soft || (unknown(next) && !next.capital)));
           else start = colon && token.capital && !token.common && !token.place;
           // "borçlu kartalcık itiraz etti": tek ve bilinmeyen sözcük maskelenmez, sorulur.
-          if (!start && (unknown(token) || token.soft) && !token.place) doubts.add(token.raw);
+          if (!start && (unknown(token) || token.soft) && !token.place && !(isWord(token.f) && !nameLike(token))) doubts.add(token.raw);
         }
         if (!start && next && nameable && !next.role && !next.title) {
           const pair = next.first || (next.surname && !ordinary.has(next.f)) || (next.surname && next.capital && !next.plain) || (unknown(next) && (next.capital || next.plain));
@@ -329,7 +347,7 @@ function findSpans(text: string, folded: string, tokens: Token[], entities: Enti
           single = count === 1;
           if (context || list) listed = tokens[i + count - 1].end;
           const last = tokens[i + count - 1];
-          if (single && !context && !list && !titled && !token.first) count = 0;
+          if (single && !context && !list && !titled && (!token.first || (doubleMeaning.has(token.f) && plainWord(token)))) count = 0;
           else if (!surnames.has(last.f) && !firstNames.has(last.f)) {
             const cut = split(last.raw, (base) => (count > 1 ? surnames.has(base) || firstNames.has(base) : strongFirst(base)));
             if (cut) suffix = cut.suffix;
@@ -345,12 +363,15 @@ function findSpans(text: string, folded: string, tokens: Token[], entities: Enti
               count = 1;
               suffix = cut.suffix;
             } else if (!token.phrase) doubts.add(token.raw);
-          } else if (token.capital && !token.plain && !(ordinary.has(token.f) && /(?:^|[.!?:][ \t]*|\n[ \t]*)$/.test(text.slice(Math.max(0, token.start - 4), token.start))) && !token.phrase && !token.common && !verbLike(token.f) && (unknown(token) || token.soft || token.surname)) doubts.add(token.raw);
+          } else if (plainWord(token)) {
+            // Gündelik sözcük: kuşku yok.
+          } else if (wordsReady() && !token.phrase && !token.role && !token.title && nameLike(token) && (token.plain || startsSentence(token)) && personal(token)) doubts.add(token.raw);
+          else if (token.capital && !token.plain && !(ordinary.has(token.f) && /(?:^|[.!?:][ \t]*|\n[ \t]*)$/.test(text.slice(Math.max(0, token.start - 4), token.start))) && !token.phrase && !token.common && !verbLike(token.f) && (unknown(token) || token.soft || token.surname)) doubts.add(token.raw);
           // Tamamı küçük veya büyük harfli satırda harf büyüklüğü yol göstermez; tanınmayan sözcük işaretlenir.
           else if (token.plain && !token.phrase && !token.common && !verbLike(token.f) && token.f.length > 3 && (unknown(token) || token.soft)) doubts.add(token.raw);
           else if (token.plain && !token.phrase && token.soft && next?.surname && next.plain) doubts.add(token.raw).add(next.raw);
         }
-        if (!count && !token.phrase && homographs.has(token.f)) {
+        if (!count && !token.phrase && homographs.has(token.f) && !plainWord(token)) {
           const before = text.slice(0, token.start).match(/(?:^|[.!?:;\n])[ \t]*$|(\p{L}+)[ \t]+$/u);
           const opens = !!before && (!before[1] || /(?:[iu]m|[iu]m[iu]z)$/.test(fold(before[1])));
           const acts = !!next && (/^(?:ile|bana|beni|bende|benden|benimle|bize|bizi|bizden|bizimle|ona|onu)$/.test(next.f) || /(?:[dt][iu]|[dt][iu]l[ae]r|yor|yorlar|m[iu]s)$/.test(next.f));

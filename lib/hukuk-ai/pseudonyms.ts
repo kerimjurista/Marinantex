@@ -57,7 +57,7 @@ export function maskText(raw: string, start: Vault): Masked {
   text = text
     .replace(/(?:IBAN(?:\s*no)?\s*[:=]?\s*)?\b(TR\s?[\dO]{2}(?:[ \t]?[\dO]){10,24})(?![\dO])/giu, (_a, value: string) => tag('IBAN', value))
     .replace(/((?<!\p{L})(?:e-?\s?posta|e-?mail)(?:[^\S\n]*adresi)?\s*[:=]?\s*)?([\p{L}\d._%+-]+@[\p{L}\d.-]+\.\p{L}{2,})/giu, (_all, _label, value: string) => tag('E-POSTA', value));
-  text = each(text, /doğum (?:tarihi|yeri)(?:(?: ve (?:tarihi|yeri|yılı))?[^\n\S]*(?:[:=][^\n\S]*[^\n,;]{2,40}(?:,[^\n\S]*\d[\d./]{3,10})?|\d[\d./]{3,9}\d)|[^\n\S]+(?!ve )\p{L}+(?:[^\n\S]*\d[\d./]{3,9}\d)?)/gu, (_m, value) => tag('BİLGİ', value));
+  text = each(text, /doğum (?:tarihi|yeri)(?:(?: ve (?:tarihi|yeri|yılı))?[^\n\S]*(?:[:=][^\n\S]*[^\n,;]{2,40}(?:,[^\n\S]*\d[\d./]{3,10})?|\d[\d./]{3,9}\d)|(?<=yeri)[^\n\S]+(?!ve )\p{L}+(?:[^\n\S]*\d[\d./]{3,9}\d)?)/gu, (_m, value) => tag('BİLGİ', value));
   text = each(text, /plaka(?:sı|lı)?[^\S\n]*[:=]?[^\S\n]*\d{2}[^\S\n]?\p{L}{1,3}[^\S\n]?\d{2,5}/gu, (_m, value) => tag('BİLGİ', value));
   // Ehliyet, poliçe, abone ve sicil numaraları; sözcük kalır, numara maskelenir.
   text = each(text, /((?<!\p{L})(?:ehliyet|sürücü belgesi|poliçe|abone(?:lik)?|sicil|tesisat)(?:i|si|nin|in|ın)?[^\S\n]*(?:(?:seri|belge)[^\S\n]*)?(?:no|nosu|numara(?:sı)?)?[^\S\n]*[.:=]{0,2}[^\S\n]*)((?:\p{L}{1,4}[-/ ]?)?\d(?:[\d./-]*\d)?(?:[-/]\p{L}{1,3})?)(?![\p{L}\d])/gu, (match, value) => {

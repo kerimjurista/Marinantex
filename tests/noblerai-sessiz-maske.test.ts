@@ -29,6 +29,12 @@ describe('soru penceresiz maskelenir', () => {
   it('gerçek adlar "ad değil" listesine girmez', () => {
     for (const name of ['Ahmet', 'Deniz', 'Savaş', 'Yılmaz', 'zerkan', 'kartalcık', 'Kaya', 'Nedim', 'Nazlı', 'Davut', 'İtri']) expect(notName(name), name).toBe(false);
   });
+  it.each(['Kasko ödeme yapmıyor', 'Kaskom hasarı karşılamadı', 'Taşeronun işçisi asıl işverenden alacak ister mi?', 'Malulen emeklilik', 'Mülakatın iptali için dava', 'Ziynet eşyaları kimde kalır?', 'Ziynet alacağı davası', 'Eşin rızası olmadan kefalet geçerli mi?', 'Eşimin borcundan sorumlu muyum?', 'Azilname nasıl düzenlenir?', 'Cezaevinden izin', 'Trendyol’dan aldığım ürün bozuk çıktı', 'Forkliftin çarptığı işçi'])(
+    'cümle başındaki gündelik sözcük ad sayılmaz: %s', (text) => expect(ask(text)).toMatchObject({ text, hidden: [] }));
+  it('gündelik sözcükten türeyen soyadı ve benzer adlar yine gizlenir', () => {
+    for (const text of ['Traktörcü bey ödemedi', 'Kasap Hüseyin dolandırdı', 'Mahmut Kasap kirayı ödemedi', 'Çavuşoğlu tapuyu vermiyor', 'Esin kirayı ödemedi', 'Ziynet hanım kirayı ödemedi'])
+      expect(ask(text).text, text).toContain('[KİŞİ-1]');
+  });
   it('"adım Ahmet" yine korunur', () => {
     expect(sensitive('Benim adım neidi')).toBe(true);
     expect(maskText('benim adım ahmet', emptyVault()).text).not.toContain('ahmet');

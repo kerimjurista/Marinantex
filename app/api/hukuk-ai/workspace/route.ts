@@ -1,3 +1,4 @@
+import { loadWords } from '@/lib/hukuk-ai/turkish';
 import { reserveAssistant } from '@/lib/dashboard/document-storage';
 import { maxPdf, reference, saveText, readText, writePdf, readPdf, removeAttachment } from '@/lib/hukuk-ai/documents.server';
 import { PART_BYTES } from '@/lib/dashboard/document-parts';
@@ -150,6 +151,7 @@ export async function POST(req: Request) {
     const personal = req.headers.get('x-lexlieu-local') === 'member';
     const access = personal ? await personalAccess() : await requireInternalOfficeUser();
     if (!access.ok) return fail(access.message, access.status);
+    await loadWords();
     const parsed = schema.safeParse(await req.json().catch(() => null));
     if (!parsed.success) return fail('Alanları ve anonim içerik onayını kontrol edin.');
     if(parsed.data.action==='ask'&&process.env.NOBLERAI_ENABLED==='false')return fail('Noblerai şu an yoğun, lütfen daha sonra deneyin.',503);
@@ -543,6 +545,8 @@ export async function POST(req: Request) {
                     ? 'Yanıt gecikti. Sorunuz yazı alanında, yeniden gönderebilirsiniz. Günlük hakkınız korunuyor.'
                     : result.reason === 'daily' || result.reason === 'rate'
                       ? 'Hizmetin istek sınırına ulaşıldı. Lütfen daha sonra tekrar deneyin. Günlük hakkınız korunuyor.'
+                      : /^http_5/.test(result.reason || '')
+                        ? 'Yapay zekâ hizmeti şu an yoğun. Biraz sonra tekrar gönderebilirsiniz. Günlük hakkınız korunuyor.'
                       : 'Şu anda yanıt alınamadı. Sorunuzu tekrar gönderebilirsiniz. Günlük hakkınız korunuyor.',
             });
           else send({ thread, state: result.state, sources, backup: 'provider' in result && usedBackup(result.provider), attachmentFailed: !!body.document && !payload.document });

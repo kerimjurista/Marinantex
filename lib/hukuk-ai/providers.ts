@@ -136,6 +136,10 @@ const markdownReview =
   '. İlk başlığın altına doğrudan cevabı yaz. Diğer başlıkların altında kısa maddeler kullan; yazacak bilgi yoksa o başlığı yazma.';
 /** Yedeğe düşen kısa yanıtın, sorunun başından itibaren en uzun süresi. */
 const BACKUP_TOTAL = 15000;
+/** Google'ın anlık yoğunluğu; birkaç saniyede geçer, hizmeti herkes için kapatmaz. */
+const busy = (reason?: string | null) => /^http_5\d\d$/.test(reason || '');
+/** Modellerin hepsi yoğunsa ana model bu aralıklarla yeniden denenir. */
+const BUSY_WAITS = [1500, 4000];
 /** Yazmaya başlayan model bu kadar süre yeni parça göndermezse kesilir. */
 const STALL = 6000;
 export async function generate(
@@ -177,7 +181,7 @@ export async function generate(
     : process.env.AI_FALLBACK_ENABLED === 'false' ? list.slice(0, 1) : list;
   const candidates = allowed.filter((p) => {
     const h = health.find((v) => v.provider === p.id);
-    return p.ready && h?.enabled && (!(Date.parse(h.cooldown || '') > start) || h.reason === 'timeout');
+    return p.ready && h?.enabled && (!(Date.parse(h.cooldown || '') > start) || h.reason === 'timeout' || busy(h.reason));
   }).map((p) => ({ ...p, model: passage ? cloudEditModel : p.model, short: false }));
   const main = list.find((p) => p.id === 'gemini');
   const mainHealth = health.find((h) => h.provider === 'gemini');
@@ -192,7 +196,14 @@ export async function generate(
   if (!allowBackup && !passage) {
     candidates.splice(0, candidates.length, ...candidates.filter((p) => p.id !== 'cloudflare'));
   }
+  if (!passage && !candidates.length) {
+    // Google'ın kotası dolmuş ve bekleniyorsa nedeni budur; "tekrar deneyin" denmez ve boşuna yeniden denenmez.
+    const causes = health.filter((h) => h.enabled && h.provider !== 'cloudflare' && Date.parse(h.cooldown || '') > start).map((h) => h.reason);
+    if (causes.includes('rate')) out.reason = 'rate';
+    else if (causes.length && causes.every((cause) => cause === 'daily')) out.reason = 'daily';
+  }
   let retried = false;
+  const waits = [...BUSY_WAITS];
   const tried = new Set<string>();
   // Belge ve uzun taslaklar on beş saniyeye sığmaz; bunlarda yalnız işlevin süre sınırı geçerlidir.
   const slow = document || long.includes(task) || task === 'expand' || task === 'contract';
@@ -212,6 +223,7 @@ export async function generate(
     tried.add(p.id);
     out.chained = tried.size > 1;
     if (backup) out.fallback_reason = mainReason;
+    else delete out.fallback_reason;
     const controller = new AbortController();
     const stop = () => controller.abort();
     signal.addEventListener('abort', stop, { once: true });
@@ -362,6 +374,7 @@ export async function generate(
       if (
         p.id === 'gemini' &&
         !next &&
+        tried.size === 1 &&
         !retried &&
         Date.now() - start < 21000 &&
         retryAfter <= 3000 &&
@@ -383,6 +396,11 @@ export async function generate(
           ? null
           : new Date(Date.now() + Math.min(cool, 90000000)).toISOString(),
       });
+      const again = candidates.find((c) => c.id === 'gemini');
+      if (!next && !passage && again && tried.size > 1 && busy(mainReason) && waits.length && Date.now() - start < 21000) {
+        await new Promise((resolve) => setTimeout(resolve, waits.shift()));
+        candidates.splice(index + 1, 0, again);
+      }
     } finally {
       clearTimeout(first);
       clearTimeout(total);

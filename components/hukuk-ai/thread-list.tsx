@@ -137,7 +137,7 @@ export const ThreadList = memo(function ThreadList({ threads, trash, status, vie
           </>
         )}
         {ready && !bin && !buckets.some((items) => items.length) && (
-          <p>{search || tag || code ? 'Eşleşen başlık yok.' : view === 'archive' ? 'Arşiv boş.' : 'İlk yanıtınızdan sonra sohbetiniz burada görünecek.'}</p>
+          <p>{search || tag || code ? 'Eşleşen sohbet yok.' : view === 'archive' ? 'Arşiv boş.' : 'İlk yanıtınızdan sonra sohbetiniz burada görünecek.'}</p>
         )}
         {ready && !bin && groups.map((label, i) => buckets[i].length > 0 && (
           <section key={label} aria-label={label}>

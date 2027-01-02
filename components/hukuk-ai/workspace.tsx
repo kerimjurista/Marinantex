@@ -73,6 +73,7 @@ import { canExplain, isPlain, plainCost, plainLabel, plainQuestion } from '@/lib
 import { onlyArticles } from '@/lib/mevzuat/cite';
 import { fold } from '@/lib/hukuk-ai/names';
 import { quietMask } from '@/lib/hukuk-ai/quiet-mask';
+import { loadWords } from '@/lib/hukuk-ai/turkish';
 import { NibIcon } from '@/components/layout/side-icons';
 import { choices, Start } from './start';
 import { useAssistantStore } from '@/store/assistant-store';
@@ -194,7 +195,11 @@ export function Workspace({
   const [vault, setVault] = useState<Vault>(emptyVault);
   const otherVaults = useRef(new Map<string, Vault>());
   const typing = useDeferredValue(draft);
-  const hidden = useMemo(() => (typing.trim() ? quietMask(typing, vault, kept).hidden : []), [typing, vault, kept]);
+  // Türkçe sözcük listesi sonradan iner; inince yazılmakta olan soru yeniden değerlendirilir.
+  const [wordsLoaded, setWordsLoaded] = useState(false);
+  useEffect(() => { void loadWords().then(setWordsLoaded); }, []);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- liste modül belleğindedir, yüklenmesi sonucu değiştirir
+  const hidden = useMemo(() => (typing.trim() ? quietMask(typing, vault, kept).hidden : []), [typing, vault, kept, wordsLoaded]);
   /** Kullanıcının yazdığı hâl; yalnız bu ekranda gösterilir, istekte ve kayıtta etiketli metin vardır. */
   const [typed, setTyped] = useState<Record<string, string>>({});
   const [revealed, setRevealed] = useState<ReadonlySet<string>>(new Set());
@@ -1143,7 +1148,7 @@ export function Workspace({
             onPointerDown={() => { moved.current = true; }}
           >
             {blankChat ? (
-              <Start mode={mode} disabled={unavailable} plain={hideSuggestions} pick={pick} />
+              <Start mode={mode} disabled={unavailable} plain={hideSuggestions} ready={!!file} pick={pick} />
             ) : (
               turns.map((t) => (
                 <article key={t.id} className={t.id === asked ? 'hai-asked' : undefined}>

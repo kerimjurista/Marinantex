@@ -75,10 +75,13 @@ export function prepareAttachment(text: string) {
   return result + clean.slice(start);
 }
 const secretWords =
-  /(?:isim\s*[:=]|ikametg[aâ]h|doğum yeri|tc kimlik|hasta raporu|e-nabız|gsm\s*[:=]|özel nitelikli|sigorta sicil|plaka\s*[:=]|tr\d{2}\s*\d{4}|hasta adı|tanı[: ]|teşhis|kanser|iban|hesap no|mahallesi|sokağı|caddesi|pasaport|tckn|kimlik no|dosya no|banka hesabı|kart no|(?:^|(?<!(?<!\p{L})(?:ilk|ikinci|üçüncü|sonraki|önceki|son|bir|her|hangi|kaç|hukuki|yasal))\s)adım |soyad|doğum tarihi|e-posta:|şifre|@|\d(?:[\s.-]*\d){8,})/u;
+  /(?:isim\s*[:=]|doğum yeri|gsm\s*[:=]|plaka\s*[:=]|tr\d{2}\s*\d{4}|hasta adı|tanı\s*:|tckn|mahallesi|sokağı|caddesi|(?:^|(?<!(?<!\p{L})(?:ilk|ikinci|üçüncü|sonraki|önceki|son|bir|her|hangi|kaç|hukuki|yasal))\s)adım |e-posta:|@|\d(?:[\s.-]*\d){8,})/u;
 // Bu sözcükler yalnız etiket veya damga olarak geçtiğinde engeldir: "Adres: …", "GİZLİ", "gizli belge", "Sağlık raporu" başlığı.
 const labels = new RegExp(
   [
+    '(?:ikametg[aâ]h|iban|pasaport|şifre|parola|soyad|teşhis|tckn|(?:hesap|kart|kimlik|dosya) no|doğum tarihi)\\p{L}{0,8}\\s*[:=]',
+    '(?:iban|pasaport|tckn|sigorta sicil|(?:hesap|kart|kimlik|dosya) no|doğum tarihi)\\p{L}{0,8}\\s*(?:no|numarası)?\\s*\\d',
+    '(?:şifre|parola)\\p{L}{0,4}\\s+(?=[^\\s]*\\d)(?=[^\\s]*\\p{L})[^\\s]{4,}',
     'adres\\s*[:=]',
     'adres\\s+(?:' + places + ')(?!\\p{L})',
     'adres\\s[^.?!\\n]{0,60}(?<!\\p{L})(?:no|kat|daire|apt)\\.?\\s*:?\\s*\\d',
@@ -95,7 +98,7 @@ const words = new RegExp(secretWords.source + '|' + labels.source, 'u');
  * Avukatın gündelik sözcükleri tek başına engel değildir ("Müvekkilim kiracı…", "Gizli ayıp nedir?").
  * Aynı metinde maskeleyicinin bulduğu bir ad, unvan, numara, adres veya iletişim bilgisi varsa metin yine reddedilir.
  */
-const everyday = /m[üu]vekkil|gizli|adres|hastalık|sağlık raporu/u;
+const everyday = /m[üu]vekkil|gizli|adres|hastalık|sağlık raporu|ikametg[aâ]h|tc kimlik|hasta raporu|e-nabız|özel nitelikli|sigorta sicil|tanı |teşhis|kanser|iban|hesap no|pasaport|kimlik no|dosya no|banka hesabı|kart no|soyad|doğum tarihi|şifre/u;
 function identified(s: string): { start: number; end: number }[] {
   const view = s.toLocaleLowerCase('tr-TR');
   const word = everyday.exec(view);
