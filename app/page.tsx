@@ -319,15 +319,14 @@ export default async function HomePage({ searchParams }: HomePageProps) {
         <p>Üye olmanız gerekmez. Kayıtlar kurgusaldır, yaptığınız değişiklikler kaydedilmez.</p>
         <div className="contact" id="iletisim">
           <h3>İletişim</h3>
-          {process.env.PUBLIC_LINKEDIN_URL && <a href={process.env.PUBLIC_LINKEDIN_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Kerim Can Güzel · LinkedIn ↗
-          </a>}
+          {founders.map(({ name, links: [[label, href]] }) => href && (
+            <a key={name} href={href} target="_blank" rel="noopener noreferrer">
+              {name} · {label} ↗
+            </a>
+          ))}
         </div>
         <PrivacyLinks/>
-<p>© Lexlieu · Kerim Can Güzel · Hukuki danışmanlık sunmaz.</p>
+<p>© Lexlieu · Kerim Can Güzel, Zümra Vefa · Hukuki danışmanlık sunmaz.</p>
       </footer>
     </main>
   );
